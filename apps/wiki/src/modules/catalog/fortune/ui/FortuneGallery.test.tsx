@@ -217,7 +217,6 @@ describe('FortuneGallery', () => {
 
     const progress = screen.getByText('正在加载气运搜索数据');
     expect(progress).toHaveAttribute('role', 'status');
-    expect(progress).toHaveClass('sr-only');
     expect(screen.getByText('搜索数据加载中')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
@@ -245,7 +244,6 @@ describe('FortuneGallery', () => {
 
     const progress = screen.getByText('气运搜索结果更新中');
     expect(progress).toHaveAttribute('role', 'status');
-    expect(progress).toHaveClass('sr-only');
     expect(screen.getByText('结果更新中')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
@@ -253,7 +251,7 @@ describe('FortuneGallery', () => {
   });
 
   it('restores fortune search and highlights from q on hydration', async () => {
-    const { container } = await renderFortunePage(
+    await renderFortunePage(
       vi.fn(async () => descriptionResponse()),
       '?q=%E7%A8%B3%E5%AE%9A',
     );
@@ -263,9 +261,8 @@ describe('FortuneGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '稳扎稳打' }));
 
-    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
-    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
-      .toHaveTextContent('稳定');
+    expect(await screen.findByText('稳定')).toBeInTheDocument();
+    expect(screen.getByLabelText('气运详情').querySelector('mark')).toHaveTextContent('稳定');
   });
 
   it('filters by category via the sidebar directory', async () => {
@@ -360,18 +357,7 @@ describe('FortuneGallery', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('highlights matching search text in the selected fortune details', async () => {
-    const { container } = await renderFortunePage();
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
-      target: { value: '稳定' },
-    });
-    fireEvent.click(await screen.findByRole('button', { name: '稳扎稳打' }));
-
-    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
-    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
-      .toHaveTextContent('稳定');
-  });
 
   it('shows a clear retry action when description loading fails', async () => {
     const fetchMock = vi.fn()

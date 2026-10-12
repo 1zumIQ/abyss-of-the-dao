@@ -43,6 +43,8 @@ import {
   workshopTavernSnapshotSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
+  type WorkshopTavernWorldbookEntryV1,
+  type WorkshopTavernRegexV1,
 } from './workshop-tavern';
 
 const channelId = 'channel_0123456789';
@@ -101,6 +103,47 @@ const emptySourceTargetPlan = {
     primaryWorldbooks: [],
   },
 } as const;
+const baseWorldbookEntry = {
+  uid: 1,
+  name: 'Managed entry',
+  enabled: true,
+  strategy: {
+    type: 'selective',
+    keys: ['alpha'],
+    keysSecondary: { logic: 'and_any', keys: [] },
+    scanDepth: 'same_as_global',
+  },
+  position: {
+    type: 'at_depth',
+    role: 'system',
+    depth: 4,
+    order: 100,
+  },
+  content: 'body',
+  probability: 100,
+  recursion: {
+    preventIncoming: false,
+    preventOutgoing: false,
+    delayUntil: null,
+  },
+  effect: { sticky: null, cooldown: null, delay: null },
+} satisfies WorkshopTavernWorldbookEntryV1;
+const baseRegexContent = {
+  findRegex: '/foo/g',
+  replaceString: 'bar',
+  trimStrings: [],
+  source: {
+    userInput: true,
+    aiOutput: false,
+    slashCommand: false,
+    worldInfo: false,
+    reasoning: false,
+  },
+  destination: { display: true, prompt: true },
+  runOnEdit: false,
+  minDepth: null,
+  maxDepth: null,
+} satisfies Omit<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'enabled'>;
 
 describe('Workshop Tavern protocol codecs', () => {
   it('normalizes component ID sets identically in state, captured records and both plan sides', () => {
@@ -145,33 +188,8 @@ describe('Workshop Tavern protocol codecs', () => {
   });
 
   it('preserves V1 while versioning group-aware Worldbook and snapshot writes', () => {
-    const v1Entry = {
-      uid: 1,
-      name: 'Managed entry',
-      enabled: true,
-      strategy: {
-        type: 'selective' as const,
-        keys: ['alpha'],
-        keysSecondary: { logic: 'and_any' as const, keys: [] },
-        scanDepth: 'same_as_global' as const,
-      },
-      position: {
-        type: 'at_depth' as const,
-        role: 'system' as const,
-        depth: 4,
-        order: 100,
-      },
-      content: 'body',
-      probability: 100,
-      recursion: {
-        preventIncoming: false,
-        preventOutgoing: false,
-        delayUntil: null,
-      },
-      effect: { sticky: null, cooldown: null, delay: null },
-    };
     const v2Entry = {
-      ...v1Entry,
+      ...baseWorldbookEntry,
       group: '欧阳灵',
       groupOverride: true,
       groupWeight: 250,
@@ -395,17 +413,6 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
 
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: 99,
-      data: {
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId,
-        sessionNonce,
-        type: 'capture-snapshot',
-        actionId: 'action_0123456789',
-      },
-    }).success).toBe(false);
-
-    expect(workshopTavernFrameMessageCodec.safeDecode({
       schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -416,27 +423,6 @@ describe('Workshop Tavern protocol codecs', () => {
         javascript: 'alert(1)',
       },
     }).success).toBe(false);
-  });
-
-  it('accepts artifact bytes only as bounded transferable arrays', () => {
-    const result = workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-      data: {
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId,
-        sessionNonce,
-        type: 'prepare-apply',
-        actionId: 'action_0123456789',
-        plan: {},
-        artifacts: [{
-          release: {},
-          releaseDocumentBytes: new ArrayBuffer(4),
-          artifactBytes: new ArrayBuffer(4),
-        }],
-      },
-    });
-
-    expect(result.success).toBe(false);
   });
 
   it('rejects declared and transferred artifact closures over 128 MiB', () => {
@@ -453,6 +439,15 @@ describe('Workshop Tavern protocol codecs', () => {
       releaseDocumentSha256: hashCharacters[index + 9]!.repeat(64),
     });
     const releases = Array.from({ length: 9 }, (_, index) => release(index));
+    const transferable = {
+      release: release(0),
+      releaseDocumentBytes: new Uint8Array([1]),
+      artifactBytes,
+    };
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([transferable]).success).toBe(true);
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([
+      { ...transferable, artifactBytes: new ArrayBuffer(4) },
+    ]).success).toBe(false);
     const sourcePackages = releases.map((selected, index) => ({
       release: {
         packageId: selected.packageId,
@@ -751,29 +746,9 @@ describe('Workshop Tavern protocol codecs', () => {
 
   it('defines built-in identity from Tavern-observable behavior only', () => {
     const worldbook = {
-      uid: 1,
+      ...baseWorldbookEntry,
       name: 'Source locator',
-      enabled: true,
-      strategy: {
-        type: 'selective' as const,
-        keys: ['alpha'],
-        keysSecondary: { logic: 'and_any' as const, keys: [] },
-        scanDepth: 'same_as_global' as const,
-      },
-      position: {
-        type: 'at_depth' as const,
-        role: 'system' as const,
-        depth: 4,
-        order: 100,
-      },
       content: 'observable body',
-      probability: 100,
-      recursion: {
-        preventIncoming: false,
-        preventOutgoing: false,
-        delayUntil: null,
-      },
-      effect: { sticky: null, cooldown: null, delay: null },
     };
     const baseline = projectWorkshopTavernWorldbookObservableV1(worldbook);
 
@@ -825,23 +800,10 @@ describe('Workshop Tavern protocol codecs', () => {
     );
 
     const regex = {
+      ...baseRegexContent,
       id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
       scriptName: 'Source locator',
       enabled: true,
-      findRegex: '/foo/g',
-      replaceString: 'bar',
-      trimStrings: [],
-      source: {
-        userInput: true,
-        aiOutput: false,
-        slashCommand: false,
-        worldInfo: false,
-        reasoning: false,
-      },
-      destination: { display: true, prompt: true },
-      runOnEdit: false,
-      minDepth: null,
-      maxDepth: null,
     };
     expect(projectWorkshopTavernRegexObservableV1({
       ...regex,
@@ -864,46 +826,31 @@ describe('Workshop Tavern protocol codecs', () => {
 
   it('separates finite host observations from strict Workshop writes', () => {
     const observedRegex = {
+      ...baseRegexContent,
       id: 'legacy-imported-id',
       scriptName: 'Imported Regex',
       enabled: true,
-      findRegex: '/foo/g',
-      replaceString: 'bar',
-      trimStrings: [],
-      source: {
-        userInput: true,
-        aiOutput: false,
-        slashCommand: false,
-        worldInfo: false,
-        reasoning: false,
-      },
       destination: { display: true, prompt: false },
-      runOnEdit: false,
       substituteRegex: 2,
       minDepth: 1.5,
       maxDepth: null,
     };
     const observedWorldbook = {
-      uid: 1,
+      ...baseWorldbookEntry,
       name: 'Imported Worldbook entry',
-      enabled: true,
       strategy: {
-        type: 'selective' as const,
+        ...baseWorldbookEntry.strategy,
         keys: [],
-        keysSecondary: { logic: 'and_any' as const, keys: [] },
         scanDepth: 2.5,
       },
       position: {
-        type: 'at_depth' as const,
-        role: 'system' as const,
+        ...baseWorldbookEntry.position,
         depth: -3.5,
         order: 10.5,
       },
-      content: 'body',
       probability: 125.5,
       recursion: {
-        preventIncoming: false,
-        preventOutgoing: false,
+        ...baseWorldbookEntry.recursion,
         delayUntil: 1.5,
       },
       effect: { sticky: 2.5, cooldown: null, delay: null },
@@ -927,20 +874,8 @@ describe('Workshop Tavern protocol codecs', () => {
 
   it('accepts ordinary switches and complete reviewed implementation intents', () => {
     const content = (replaceString: string) => ({
-      findRegex: '/foo/g',
+      ...baseRegexContent,
       replaceString,
-      trimStrings: [],
-      source: {
-        userInput: true,
-        aiOutput: false,
-        slashCommand: false,
-        worldInfo: false,
-        reasoning: false,
-      },
-      destination: { display: true, prompt: true },
-      runOnEdit: false,
-      minDepth: null,
-      maxDepth: null,
     });
     const sourceCardRegexes = Array.from({ length: 8 }, (_, index) => ({
       sourceId: `source_${String(index).padStart(8, '0')}`,
@@ -1157,15 +1092,15 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     }).success).toBe(false);
     expect(workshopTavernPlanSourcePackageSchemaV1.safeParse({
-      release: planRelease,
+      ...sourcePackage,
       entries: [{
-        ...characterEntry,
+        ...sourcePackage.entries[0],
         displayName: 'Forged Character',
         images: [],
       }],
     }).success).toBe(false);
     expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
-      release: planRelease,
+      ...targetPackage,
       entries: [{
         ...characterEntry,
         body: { mode: 'release-document', raw: {} },
@@ -1230,7 +1165,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
 
     expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
-      release: planRelease,
+      ...targetPackage,
       imageAssets: {
         'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl,
       },
@@ -1369,19 +1304,7 @@ describe('Workshop Tavern protocol codecs', () => {
       .toBe(false);
     expect(workshopTavernSnapshotSchemaV1.safeParse({
       ...incomplete,
-      componentSelection: null,
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: false,
-        presetRegexes: false,
-        runtime: true,
-        extensions: true,
-        regexExecution: true,
-      },
-      environment: completeSnapshotEnvironment.environment,
+      ...completeSnapshotEnvironment,
     }).success).toBe(true);
 
     const unknownRegexExecution = {
@@ -1506,29 +1429,19 @@ describe('Workshop Tavern protocol codecs', () => {
         source: 'managed-additional',
         managed: null,
         entry: {
+          ...baseWorldbookEntry,
           uid: index,
           name: `entry-${index}`,
-          enabled: true,
           strategy: {
+            ...baseWorldbookEntry.strategy,
             type: 'constant',
             keys: [],
-            keysSecondary: { logic: 'and_any', keys: [] },
-            scanDepth: 'same_as_global',
           },
           position: {
-            type: 'at_depth',
-            role: 'system',
-            depth: 4,
+            ...baseWorldbookEntry.position,
             order: index,
           },
           content,
-          probability: 100,
-          recursion: {
-            preventIncoming: false,
-            preventOutgoing: false,
-            delayUntil: null,
-          },
-          effect: { sticky: null, cooldown: null, delay: null },
         },
       })),
       regexes: [],

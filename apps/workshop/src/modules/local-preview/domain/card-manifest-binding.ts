@@ -30,10 +30,7 @@ import {
   type LocalRegexProjectionV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
-import {
-  requireVerifiedPinnedRegistryIndexV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from './pinned-registry';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 export const localManagedEntryBindingStatuses = [
   'exact',
@@ -763,8 +760,7 @@ function prepareLocalCardManifestV1(
 export function prepareLocalCardManifestCatalogV1(
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): PreparedLocalCardManifestCatalogV1 {
-  const manifests = requireVerifiedPinnedRegistryIndexV1(pinnedIndex)
-    .current.cardManifests;
+  const manifests = pinnedIndex.current.cardManifests;
   const nameIndex = createCardManifestExactNameIndex(manifests);
   const manifestsByCoreVersion = new Map<string, PreparedLocalCardManifestV1>(
     manifests.map((manifest) => [

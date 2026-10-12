@@ -20,6 +20,7 @@ import {
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -167,8 +168,7 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
 async function seedAwaitingSubmission(): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -290,9 +290,7 @@ async function seedAwaitingSubmission(): Promise<void> {
         package_record_id, work_item_id, content_owner_profile_id, content_bytes
       ) values ($1, $2, $3, $4)
     `, [ids.packageRecord, ids.workItem, ids.owner, encodedContent.payloadBytes]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 beforeEach(async () => {
@@ -488,8 +486,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
   ].join('/');
   const assetUrl = `${previewPublicOrigin}/${assetPathname}`;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_validation_snapshots
       set source_draft_hash = $1, snapshot_hash = $2,
@@ -627,9 +624,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
         object_plan_hash = $1, object_plan_sealed_at = statement_timestamp()
       where release_publication_id = $2
     `, ['1'.repeat(64), ids.publication]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 
   return { assetId, assetUrl, inheritedSource };
 }
@@ -707,8 +702,7 @@ async function seedDraftPrivateAsset(options: {
     `packages/${ids.packageRecord}/drafts/${uploadDraftId}/assets/${privateObjectId}/${assetSha256}.webp`
   );
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_authoring_drafts
       set draft_id = $1
@@ -782,9 +776,7 @@ async function seedDraftPrivateAsset(options: {
       privateObjectId,
       assetBlobId,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 
   return {
     assetId,
@@ -798,8 +790,7 @@ async function setApprovedPublicationState(
   workflowStatus: 'approved' | 'published',
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded',
 ): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     if (publicationStatus === 'pending') {
       await database.query(`
         update workshop_publication_attempts
@@ -886,9 +877,7 @@ async function setApprovedPublicationState(
         updated_at = statement_timestamp()
       where release_publication_id = $2
     `, [publicationStatus, ids.publication, ids.initialAttempt, 'e'.repeat(64)]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 describe('Drizzle Workshop review persistence', () => {
@@ -1064,8 +1053,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('enforces the immutable queue summary byte and schema boundary in PostgreSQL', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await expect(database.query(`
         update workshop_submissions
         set review_queue_summary_envelope = jsonb_build_object(
@@ -1081,9 +1069,7 @@ describe('Drizzle Workshop review persistence', () => {
       `, [ids.submission])).rejects.toThrow(
         'workshop_submissions_review_queue_summary',
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(database.query(`
       update workshop_submissions
@@ -1094,16 +1080,13 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
     const persistence = createTestReviewPersistence();
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_submissions
         set submitted_at = '2026-07-19T00:00:00.001200Z'
         where submission_id = $1
       `, [ids.submission]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const firstPage = await inTransaction((transaction) => persistence.listQueue(
       transaction,
@@ -1322,8 +1305,7 @@ describe('Drizzle Workshop review persistence', () => {
         additiveData: { capability: 'future-plan-reader' },
       },
     };
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_release_publications
         set input_envelope = $1::jsonb, input_hash = $2
@@ -1333,9 +1315,7 @@ describe('Drizzle Workshop review persistence', () => {
         hashPersistedReviewEnvelope(extendedInputEnvelope),
         ids.publication,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const persistence = createTestReviewPersistence();
     await expect(inTransaction((transaction) => persistence.readSubmission(

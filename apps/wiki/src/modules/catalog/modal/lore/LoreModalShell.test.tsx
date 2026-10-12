@@ -160,7 +160,7 @@ describe('LoreModalShell Escape hardening', () => {
     const { container } = renderLoreShell('青木');
     await waitForPreferenceHydration();
 
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['青木', '青木', '青木']);
   });
 });

@@ -43,8 +43,6 @@ export type StreamingHighlightController = {
   processRoots(roots: Iterable<Element>, mode?: HighlightAdvanceMode): void;
   handleMutations(mutationRecords: MutationRecord[]): void;
   dispose(): void;
-  /** Test/debug surface */
-  getMessageState(messageId: number): HighlightMessageState | undefined;
 };
 
 export type StreamingHighlightControllerOptions = {
@@ -739,9 +737,6 @@ export function createStreamingHighlightController(
       withDomWrite(() => {
         unwrapWidgetTerms(options.root, options.widgetId);
       });
-    },
-    getMessageState(messageId) {
-      return states.get(messageId);
     },
   };
 }

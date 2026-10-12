@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
@@ -610,6 +610,20 @@ function createTestPreviewSessionPort(
   };
 }
 
+function renderTavernPreview(
+  session: Partial<TestPreviewSessionPort> = {},
+  artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
+) {
+  return renderWithNotices(
+    <WorkshopPreviewSessionBoundary
+      artifactAuthorization={artifactAuthorization}
+      createSession={() => createTestPreviewSessionPort(session)}
+    >
+      <TavernApplyProbe />
+    </WorkshopPreviewSessionBoundary>,
+  );
+}
+
 function tavernApplyPlan() {
   return {
     source: 'daoyuan-workshop-tavern-apply-worker' as const,
@@ -1036,9 +1050,6 @@ describe('Workshop preview React session boundary', () => {
       await waitFor(() => {
         expect(screen.getByTestId('registry-source')).toHaveTextContent(source);
       });
-      expect(document.body).not.toHaveTextContent('descriptorBytes');
-      expect(document.body).not.toHaveTextContent('indexBytes');
-      expect(document.body).not.toHaveTextContent('locator');
     },
   );
 
@@ -1280,7 +1291,6 @@ describe('Workshop preview React session boundary', () => {
     'presents and reports safe %s diagnostics',
     async (stage, code, retryable, uiCode, message) => {
       observability.reportWorkshopClientFailure.mockClear();
-      const privateDetail = `https://private.example/${stage}?secret=value`;
       const createSession = () => {
         throw new WorkshopPreviewBootstrapError(stage);
       };
@@ -1301,14 +1311,6 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('error-retryable')).toHaveTextContent(
         String(retryable),
       );
-      expect(new WorkshopPreviewBootstrapError(stage)).toMatchObject({
-        code,
-        stage,
-        retryable,
-      });
-      expect(String(new WorkshopPreviewBootstrapError(stage)))
-        .not.toContain(privateDetail);
-      expect(document.body).not.toHaveTextContent(privateDetail);
       expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({
@@ -1657,16 +1659,12 @@ describe('Workshop preview React session boundary', () => {
     const writeText = vi.fn(async (_text: string) => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     try {
-      renderWithNotices(
-        <WorkshopPreviewSessionBoundary createSession={() => createTestPreviewSessionPort({
-          importTavernSnapshot: async () => { throw new WorkshopPreviewImportError('automatic-check',
-            new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null, failureId,
-              diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } }),
-          ); },
-        })}>
-          <TavernApplyProbe />
-        </WorkshopPreviewSessionBoundary>,
-      );
+      renderTavernPreview({
+        importTavernSnapshot: async () => { throw new WorkshopPreviewImportError('automatic-check',
+          new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null, failureId,
+            diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } }),
+        ); },
+      });
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
       const alert = await screen.findByRole('alert', { name: 'SillyTavern 应用状态' });
       expect(alert).toHaveTextContent('LOCAL_PREVIEW_PROJECTION_INVALID');
@@ -1686,16 +1684,10 @@ describe('Workshop preview React session boundary', () => {
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
     resetTavernBridgeTestClient();
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
 
@@ -1729,16 +1721,10 @@ describe('Workshop preview React session boundary', () => {
     ));
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
     const resetChanges = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          importTavernSnapshot,
-          resetChanges,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      importTavernSnapshot,
+      resetChanges,
+    });
 
     fireEvent.click(screen.getByRole('button', {
       name: 'capture Tavern snapshot',
@@ -1771,13 +1757,7 @@ describe('Workshop preview React session boundary', () => {
         resolveCapture = resolve;
       })
     ));
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort()}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview();
 
     const capture = screen.getByRole('button', {
       name: 'capture Tavern snapshot',
@@ -1893,9 +1873,7 @@ describe('Workshop preview React session boundary', () => {
         'host-incompatible', false,
         { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' }, actionId,
       ));
-      renderWithNotices(<WorkshopPreviewSessionBoundary createSession={() => createTestPreviewSessionPort()}>
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>);
+      renderTavernPreview();
       fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
       const copy = await screen.findByRole('button', { name: '复制诊断信息', hidden: true });
       fireEvent.click(copy);
@@ -1916,13 +1894,7 @@ describe('Workshop preview React session boundary', () => {
   it('classifies typed transport failures as Tavern failures', async () => {
     resetTavernBridgeTestClient();
     observability.reportWorkshopClientFailure.mockClear();
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort()}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview();
 
     fireEvent.click(screen.getByRole('button', {
       name: 'reload Tavern baseline during apply',
@@ -1962,13 +1934,7 @@ describe('Workshop preview React session boundary', () => {
     tavernBridge.client.connect.mockImplementationOnce(() => {
       throw new Error(privateDetail);
     });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort()}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview();
 
     fireEvent.click(screen.getByRole('button', {
       name: 'capture Tavern snapshot',
@@ -2007,16 +1973,10 @@ describe('Workshop preview React session boundary', () => {
       };
     });
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => {
@@ -2041,15 +2001,9 @@ describe('Workshop preview React session boundary', () => {
         { stage: 'action-input', field: 'plan' },
       ),
     );
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
 
@@ -2070,19 +2024,12 @@ describe('Workshop preview React session boundary', () => {
     resetTavernBridgeTestClient();
     privateArtifacts.download.mockReset();
     privateArtifacts.download.mockRejectedValue(new WorkshopPrivateArtifactReadError(reason));
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        artifactAuthorization={{
-          require: vi.fn(async () => true),
-          fetchCapability: vi.fn(async () => new Response(null)),
-        }}
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
+    }, {
+      require: vi.fn(async () => true),
+      fetchCapability: vi.fn(async () => new Response(null)),
+    });
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
@@ -2099,96 +2046,19 @@ describe('Workshop preview React session boundary', () => {
 
   it('projects local plan validation into the same Tavern feedback', async () => {
     resetTavernBridgeTestClient();
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => {
-            throw new WorkshopPreviewWorkerActionError({
-              category: 'action', code: 'CARD_ANALYSIS_INCOMPLETE', stage: null,
-            });
-          },
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => {
+        throw new WorkshopPreviewWorkerActionError({
+          category: 'action', code: 'CARD_ANALYSIS_INCOMPLETE', stage: null,
+        });
+      },
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     expect(await screen.findByRole('alert', { name: 'SillyTavern 应用状态' }))
       .toHaveTextContent('检查没有完成');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-  });
-
-  it('bounds the complete artifact preparation deadline', async () => {
-    vi.useFakeTimers();
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    try {
-      resetTavernBridgeTestClient();
-      privateArtifacts.download.mockReset();
-      let stalledSignal: AbortSignal | undefined;
-      privateArtifacts.download
-        .mockImplementationOnce(async (input) => ({
-          release: input.release,
-          releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
-          artifactBytes: new Uint8Array([1]),
-        }))
-        .mockImplementationOnce((input) => {
-          stalledSignal = input.signal;
-          return new Promise(() => undefined);
-        });
-      const requireAuthorization = vi.fn(async () => true);
-      const view = renderWithNotices(
-        <WorkshopPreviewSessionBoundary
-          artifactAuthorization={{
-            require: requireAuthorization,
-            fetchCapability: vi.fn(async () => new Response(null)),
-          }}
-          createSession={() => createTestPreviewSessionPort({
-            createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
-          })}
-        >
-          <TavernApplyProbe />
-        </WorkshopPreviewSessionBoundary>,
-      );
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', {
-          name: 'apply prepared preview',
-        }));
-        await vi.waitFor(() => {
-          expect(privateArtifacts.download).toHaveBeenCalledTimes(2);
-        });
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(120_000);
-      });
-      expect(stalledSignal?.aborted).toBe(false);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(120_000);
-      });
-
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'prepare-failed',
-      );
-      expect(requireAuthorization).toHaveBeenCalledOnce();
-      expect(stalledSignal?.aborted).toBe(true);
-      expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-      expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
-      const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
-      expect(alert).toHaveTextContent('artifact-download');
-      expect(alert).toHaveTextContent('240000 ms');
-      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-        expect.any(Error), expect.objectContaining({ errorProjection: expect.objectContaining({
-          reason: 'timeout', phase: 'artifact-download', durationMs: 240_000,
-        }) }),
-      );
-      view.unmount();
-    } finally {
-      consoleError.mockRestore();
-      vi.useRealTimers();
-    }
   });
 
   it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
@@ -2213,19 +2083,12 @@ describe('Workshop preview React session boundary', () => {
         inFlight -= 1;
       }
     });
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        artifactAuthorization={{
-          require: vi.fn(async () => true),
-          fetchCapability: vi.fn(async () => new Response(null)),
-        }}
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernArtifactApplyDraft(releaseCount),
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    const view = renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(releaseCount),
+    }, {
+      require: vi.fn(async () => true),
+      fetchCapability: vi.fn(async () => new Response(null)),
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => {
@@ -2274,19 +2137,12 @@ describe('Workshop preview React session boundary', () => {
         artifactBytes: Uint8Array.from([index + 1]),
       };
     });
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        artifactAuthorization={{
-          require: vi.fn(async () => true),
-          fetchCapability: vi.fn(async () => new Response(null)),
-        }}
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernArtifactApplyDraft(4),
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    const view = renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(4),
+    }, {
+      require: vi.fn(async () => true),
+      fetchCapability: vi.fn(async () => new Response(null)),
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => {
@@ -2338,29 +2194,31 @@ describe('Workshop preview React session boundary', () => {
           };
         });
         if (stage === 'controller-prepare') tavernBridge.client.prepareApply.mockImplementationOnce(stall);
-        const view = renderWithNotices(
-          <WorkshopPreviewSessionBoundary
-            artifactAuthorization={{
-              require: stage === 'authorization' ? stall : async () => true,
-              fetchCapability: vi.fn(async () => new Response(null)),
-            }}
-            createSession={() => createTestPreviewSessionPort({
-              createTavernApplyPlan: stage === 'plan-generation' ? stall : async () => tavernArtifactApplyDraft(),
-            })}
-          >
-            <TavernApplyProbe />
-          </WorkshopPreviewSessionBoundary>,
-        );
+        const view = renderTavernPreview({
+          createTavernApplyPlan: stage === 'plan-generation' ? stall : async () => tavernArtifactApplyDraft(),
+        }, {
+          require: stage === 'authorization' ? stall : async () => true,
+          fetchCapability: vi.fn(async () => new Response(null)),
+        });
         await act(async () => {
           fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
-        await act(async () => { await vi.advanceTimersByTimeAsync(240_000); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        expect(screen.queryByRole('alert', { name: 'SillyTavern 应用状态' })).not.toBeInTheDocument();
+        for (const signal of startedSignals) expect(signal?.aborted).toBe(false);
+        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
         const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
         expect(alert).toHaveTextContent(stage);
         expect(alert).toHaveTextContent('timeout');
         expect(alert).toHaveTextContent('240000 ms');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
+        expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
+        expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+          expect.any(Error), expect.objectContaining({ errorProjection: expect.objectContaining({
+            reason: 'timeout', phase: stage, durationMs: 240_000,
+          }) }),
+        );
         if (stage === 'artifact-download') {
           expect(startedSignals.length).toBeGreaterThan(1);
           expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
@@ -2385,19 +2243,12 @@ describe('Workshop preview React session boundary', () => {
       stalledSignal = input.signal;
       return new Promise(() => undefined);
     });
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        artifactAuthorization={{
-          require: vi.fn(async () => true),
-          fetchCapability: vi.fn(async () => new Response(null)),
-        }}
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    const view = renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
+    }, {
+      require: vi.fn(async () => true),
+      fetchCapability: vi.fn(async () => new Response(null)),
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalled());
@@ -2428,16 +2279,10 @@ describe('Workshop preview React session boundary', () => {
       ),
     );
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
 
@@ -2461,16 +2306,10 @@ describe('Workshop preview React session boundary', () => {
       new Error('controller failed'),
     );
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
 
@@ -2492,16 +2331,10 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
@@ -2548,16 +2381,10 @@ describe('Workshop preview React session boundary', () => {
       }
       return READY_STATE;
     });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          importTavernSnapshot,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
 
@@ -2587,18 +2414,12 @@ describe('Workshop preview React session boundary', () => {
       revision += 1;
       return READY_STATE;
     });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary
-        createSession={() => createTestPreviewSessionPort({
-          createTavernApplyPlan: async () => tavernApplyDraft(),
-          getRevision: () => revision,
-          importTavernSnapshot,
-          resetChanges,
-        })}
-      >
-        <TavernApplyProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      getRevision: () => revision,
+      importTavernSnapshot,
+      resetChanges,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
     await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());

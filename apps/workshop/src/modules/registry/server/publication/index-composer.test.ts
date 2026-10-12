@@ -1,8 +1,6 @@
 import { registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
-import { brotliDecompressSync } from 'node:zlib';
-
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
@@ -10,10 +8,10 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
+  encodeRegistryIndexWire,
   identifyRegistryCanonicalJson,
-  inspectRegistryIndexBudgetsV1,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV4,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV2,
@@ -21,9 +19,7 @@ import {
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
-  type RegistryIndexBootstrapBaseV1,
   type RegistryIndexCompositionBaseV1,
-  type RegistryIndexPublicationCompositionV1,
 } from './index-composer';
 
 const sha = (character: string) => character.repeat(64);
@@ -231,7 +227,7 @@ async function verifiedIndex(
       )
     )),
   });
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
+  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV4, encodeRegistryIndexWire(index));
   return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
@@ -273,20 +269,8 @@ async function composeMutation(
   });
 }
 
-function expectCanonicalComposition(
-  result: RegistryIndexPublicationCompositionV1 | RegistryIndexBootstrapBaseV1,
-): void {
-  if (!('brotliBytes' in result)) throw new Error('Expected materialized Registry Index');
-  const bytes = result.verifiedIndex.identity.bytes;
-  expect(Uint8Array.from(brotliDecompressSync(result.brotliBytes))).toEqual(bytes);
-  expect(result.budgetUsage).toEqual(inspectRegistryIndexBudgetsV1(
-    JSON.parse(result.verifiedIndex.identity.canonicalJson) as unknown,
-    result.brotliBytes.byteLength,
-  ));
-}
-
 describe('Registry Index publication composer v1', () => {
-  it('replays a frozen V2 plan byte-for-byte and uses V3 for a new plan', async () => {
+  it('replays a frozen V2 plan byte-for-byte and uses V4 for a new plan', async () => {
     const historical = await identifyRegistryCanonicalJson(registryIndexWireSchemaV2, {
       schemaVersion: 2, cardManifests: [], packages: [], openingDirectory: emptyDirectoryLocator,
     });
@@ -294,17 +278,39 @@ describe('Registry Index publication composer v1', () => {
     const sourceEnvelope = { schemaVersion: 2, data: { kind: 'card_manifests_changed', cardManifests: [] } };
     const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
     const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: historical });
-    expectCanonicalComposition(recovered);
     expect(recovered.verifiedIndex.sourceSchemaVersion).toBe(2);
     expect(recovered.verifiedIndex.identity.bytes).toEqual(historical.bytes);
     const fresh = await composeRegistryIndexPublicationV1(input);
-    expectCanonicalComposition(fresh);
-    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(3);
+    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(4);
     const retried = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: fresh.verifiedIndex.identity });
     expect(retried.verifiedIndex.identity.bytes).toEqual(fresh.verifiedIndex.identity.bytes);
   });
 
-  it('recovers a frozen V1 metadata plan while new compositions still write V3', async () => {
+  it('recovers a frozen V3 plan without requiring its historical records to fit V4', async () => {
+    const frozenBytes = new TextEncoder().encode(
+      '{"cardManifests":[],"openingDirectory":{"byteLength":65,"pathname":"workshop-static/registry/v1/opening-directories/067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680.json","sha256":"067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680"},"packages":[{"availability":"available","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.frozen","publisher":{"currentAvatarUrl":null,"currentDisplayName":"Frozen publisher","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"releases":[{"artifact":{"byteLength":512,"mediaType":"application/vnd.daoyuan.dymod+zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"availability":"available","conflicts":{},"counts":{"assets":0,"characterEntries":0,"conflicts":0,"dependencies":1,"openingPresets":0,"regexEntries":0,"styles":0,"worldbookEntries":1},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"displayName":"Frozen V3","publishedAt":"2026-09-13T00:00:00.000Z","releaseDocument":{"byteLength":256,"mediaType":"application/json","pathname":"packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/release-document.json","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"summary":"Historical package records","tags":[],"thumbnail":null,"version":"2.0.0"},{"artifact":{"byteLength":512,"mediaType":"application/vnd.daoyuan.dymod+zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"availability":"available","conflicts":{},"counts":{"assets":0,"characterEntries":0,"conflicts":0,"dependencies":1,"openingPresets":0,"regexEntries":0,"styles":0,"worldbookEntries":1},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"displayName":"Frozen V3","publishedAt":"2026-09-13T00:00:00.000Z","releaseDocument":{"byteLength":256,"mediaType":"application/json","pathname":"packages/018f0000-0000-7000-8000-000000000003/releases/1.0.0/release-document.json","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"summary":"Historical package records","tags":[],"thumbnail":null,"version":"1.0.0"}],"type":"mod"}],"schemaVersion":3}',
+    );
+    const previous = await verifyRegistryIndexCanonicalBytes(frozenBytes);
+    const input = {
+      base: { kind: 'previous' as const, verifiedIndex: previous },
+      sourceEnvelope: { schemaVersion: 3, data: { kind: 'card_manifests_changed', cardManifests: [] } },
+      expectedReleaseExecutionIdentity: null,
+    };
+
+    const recovered = await composeRegistryIndexPublicationV1({
+      ...input,
+      frozenIndexIdentity: previous.identity,
+    });
+    expect(recovered.verifiedIndex.sourceSchemaVersion).toBe(3);
+    expect(recovered.verifiedIndex.identity.bytes).toEqual(frozenBytes);
+    await expect(composeRegistryIndexPublicationV1({
+      ...input,
+      frozenIndexIdentity: { ...previous.identity, sha256: '0'.repeat(64) },
+    })).rejects.toMatchObject({ reason: 'composed-index-invalid' });
+
+  });
+
+  it('recovers a frozen V1 metadata plan while new compositions still write V4', async () => {
     const initial = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1, cardManifests: [], packages: [],
     });
@@ -317,14 +323,13 @@ describe('Registry Index publication composer v1', () => {
     const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
 
     const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: frozen });
-    expectCanonicalComposition(recovered);
     expect(recovered).toMatchObject({
       kind: 'card_manifests_changed', openingDirectory: null,
       verifiedIndex: { sourceSchemaVersion: 1, identity: { sha256: frozen.sha256, byteLength: frozen.byteLength } },
     });
     expect(recovered.verifiedIndex.identity.bytes).toEqual(frozen.bytes);
     const fresh = await composeRegistryIndexPublicationV1(input);
-    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(3);
+    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(4);
     expect(fresh.verifiedIndex.current.openingDirectory).not.toBeNull();
 
     await expect(composeRegistryIndexPublicationV1({
@@ -368,7 +373,6 @@ describe('Registry Index publication composer v1', () => {
       composeRegistryBootstrapBaseV1(bootstrapInput),
       composeRegistryBootstrapBaseV1(bootstrapInput),
     ]);
-    expectCanonicalComposition(bootstrap);
     expect(bootstrap.verifiedIndex.identity.sha256)
       .toBe(retriedBootstrap.verifiedIndex.identity.sha256);
     expect(bootstrap.verifiedIndex.identity.bytes)
@@ -385,8 +389,6 @@ describe('Registry Index publication composer v1', () => {
       packageId,
       `mod:${secondPublisherId}.bootstrap_mod`,
     ]);
-    expect(Uint8Array.from(brotliDecompressSync(result.brotliBytes)))
-      .toEqual(result.verifiedIndex.identity.bytes);
   });
 
   it('overlays the first release onto valid manifests without package history', async () => {
@@ -756,7 +758,7 @@ describe('Registry Index publication composer v1', () => {
     });
   });
 
-  it('renews by re-verifying raw bytes and returning a defensive copy', async () => {
+  it('renews the verified Index only when the source pins its identity', async () => {
     const previous = await verifiedIndex([modPackage({})]);
     const source = {
       kind: 'snapshot_renewal',
@@ -771,23 +773,17 @@ describe('Registry Index publication composer v1', () => {
     );
 
     expect(result.kind).toBe('snapshot_renewal');
-    expect(result.verifiedIndex).not.toBe(previous);
-    expect(result.verifiedIndex.current).not.toBe(previous.current);
-    expect(result.verifiedIndex.identity.bytes).not.toBe(previous.identity.bytes);
-    expect(result.verifiedIndex.identity).toEqual(previous.identity);
+    expect(result.verifiedIndex).toBe(previous);
 
-    const tamperedBytes = Uint8Array.from(previous.identity.bytes);
-    tamperedBytes[tamperedBytes.length - 1] ^= 1;
-    await expect(composeMutation(
-      {
-        kind: 'previous',
-        verifiedIndex: {
-          ...previous,
-          identity: { ...previous.identity, bytes: tamperedBytes },
-        },
-      },
-      source,
-    )).rejects.toMatchObject({ reason: 'renewal-index-invalid' });
+    for (const indexIdentity of [
+      { ...source.indexIdentity, sha256: sha('f') },
+      { ...source.indexIdentity, byteLength: previous.identity.byteLength + 1 },
+    ]) {
+      await expect(composeMutation(
+        { kind: 'previous', verifiedIndex: previous },
+        { ...source, indexIdentity },
+      )).rejects.toMatchObject({ reason: 'renewal-index-identity-mismatch' });
+    }
   });
 
   it('renews historical V1 bytes without rewriting their immutable identity', async () => {

@@ -251,20 +251,14 @@ function renderWorkspace(options: Readonly<{
   );
 }
 
-function displayedEntryLabels(container: HTMLElement): readonly string[] {
-  return [...container.querySelectorAll('.c-entries-item__label')]
-    .map((element) => element.textContent ?? '');
+function displayedEntryLabels(): readonly string[] {
+  const group = screen.getByRole('region', { name: '世界书与角色顺序' });
+  return within(group).getAllByRole('button', { name: /^(世界书|角色)/u })
+    .map((button) => button.textContent?.replace(/^(世界书|角色)/u, '').trim() ?? '');
 }
 
 function entrySelectionButton(label: string): HTMLButtonElement {
-  const labelNode = screen.getAllByText(label).find((element) => (
-    element.classList.contains('c-entries-item__label')
-  ));
-  const button = labelNode?.closest('button');
-  if (!(button instanceof HTMLButtonElement)) {
-    throw new TypeError(`Missing entry selection button for ${label}`);
-  }
-  return button;
+  return screen.getByRole('button', { name: new RegExp(`^(世界书|角色)\\s*${label}$`, 'u') });
 }
 
 beforeEach(() => {
@@ -912,10 +906,10 @@ describe('EntryWorkspace ordering coordination', () => {
     const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault();
     });
-    const { container } = renderWorkspace({ onNavigate });
+    renderWorkspace({ onNavigate });
 
     fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
-    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'A', 'C']);
+    expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'A', 'C']);
 
     fireEvent.click(screen.getByRole('link', { name: '基本信息' }));
 
@@ -956,7 +950,7 @@ describe('EntryWorkspace ordering coordination', () => {
     const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault();
     });
-    const { container } = renderWorkspace({ onNavigate });
+    renderWorkspace({ onNavigate });
 
     fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
     fireEvent.click(screen.getByRole('link', { name: '基本信息' }));
@@ -966,12 +960,12 @@ describe('EntryWorkspace ordering coordination', () => {
       'true',
     ));
     expect(screen.getByTestId('coordinator')).toHaveAttribute('data-state', 'conflict');
-    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'A', 'C']);
+    expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'A', 'C']);
     expect(api.reorderEntries).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
-    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'C', 'A']);
+    expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'C', 'A']);
     expect(api.reorderEntries).toHaveBeenCalledTimes(1);
   });
 
@@ -1142,7 +1136,7 @@ describe('EntryWorkspace ordering coordination', () => {
       ...initialEntries.slice(3),
     ]));
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));
-    const { container } = renderWorkspace();
+    renderWorkspace();
 
     fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
       target: { value: 'New' },
@@ -1155,7 +1149,7 @@ describe('EntryWorkspace ordering coordination', () => {
     const moveButton = screen.getByRole('button', { name: '下移 A' });
     expect(moveButton).toBeDisabled();
     fireEvent.click(moveButton);
-    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['A', 'B', 'C']);
+    expect(displayedEntryLabels().slice(0, 3)).toEqual(['A', 'B', 'C']);
 
     await act(async () => {
       createResult.resolve({ revision: 2, changed: true, entryId: newEntryId });
@@ -1164,7 +1158,7 @@ describe('EntryWorkspace ordering coordination', () => {
       await Promise.resolve();
     });
     await vi.waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(displayedEntryLabels(container).slice(0, 4)).toEqual([
+    await vi.waitFor(() => expect(displayedEntryLabels().slice(0, 4)).toEqual([
       'A',
       'B',
       'C',
@@ -1219,7 +1213,7 @@ describe('EntryWorkspace ordering coordination', () => {
       initialEntries[3]!,
       initialEntries[4]!,
     ]));
-    const { container } = renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: '删除条目' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
@@ -1227,11 +1221,7 @@ describe('EntryWorkspace ordering coordination', () => {
     }));
     await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
-    const dragHandle = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="拖动排序 A"]',
-    );
-    expect(dragHandle).not.toBeNull();
-    if (!dragHandle) throw new TypeError('Expected the entry drag handle');
+    const dragHandle = screen.getByRole('button', { name: '拖动排序 A', hidden: true });
     expect(dragHandle).toBeDisabled();
     fireEvent.keyDown(dragHandle, { code: 'Space', key: ' ' });
     fireEvent.keyDown(dragHandle, { code: 'ArrowDown', key: 'ArrowDown' });
@@ -1239,7 +1229,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.pointerDown(dragHandle, { clientX: 1, clientY: 1, pointerId: 1 });
     fireEvent.pointerMove(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
     fireEvent.pointerUp(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
-    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['A', 'B', 'C']);
+    expect(displayedEntryLabels().slice(0, 3)).toEqual(['A', 'B', 'C']);
 
     await act(async () => {
       deleteResult.resolve({ revision: 2, changed: true });
@@ -1249,7 +1239,7 @@ describe('EntryWorkspace ordering coordination', () => {
     });
     await waitForWithFakeTimers(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitForWithFakeTimers(() => {
-      expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']);
+      expect(displayedEntryLabels().slice(0, 2)).toEqual(['B', 'C']);
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);

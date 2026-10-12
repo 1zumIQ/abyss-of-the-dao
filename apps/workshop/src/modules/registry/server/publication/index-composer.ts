@@ -1,34 +1,18 @@
 import 'server-only';
 
-import {
-  constants as zlibConstants,
-  brotliCompressSync,
-} from 'node:zlib';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
 import { packageVersionSchema } from '@/modules/content/domain';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELATION_EDGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  RegistryIndexSchemaVersion,
+  encodeRegistryIndexWire,
   identifyOpeningDirectory,
   openingDirectoryLocator,
   type VerifiedOpeningDirectoryV1,
-  RegistryProtocolBudgetExceededError,
-  assessRegistryIndexBudgetUsageV1,
   parseRegistryReleaseLocatorPathnameV1,
-  registryAvailablePackageSchemaV3,
   registryCardManifestSchemaV1,
   identifyRegistryIndex,
-  registryIndexWireSchemaV3,
-  registryIndexWireSchemaV2,
   registryIndexWireSchemaV1,
   registryPackageSchemaV3,
   registryPackageSchemaV1,
@@ -38,11 +22,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV3,
   type RegistryCardManifestV1,
-  type RegistryIndexBudgetCountersV1,
-  type RegistryIndexBudgetUsageV1,
   type RegistryIndex,
-  type RegistryIndexWireV1,
-  type RegistryIndexWireV2,
   type RegistryCanonicalIdentity,
   type RegistryPackageRestoredMutationV3,
   type RegistryPackageWithdrawnMutationV2,
@@ -83,8 +63,6 @@ export type RegistryIndexBootstrapInputV1 = Readonly<{
 export type RegistryIndexBootstrapBaseV1 = Readonly<{
   kind: 'bootstrap';
   verifiedIndex: VerifiedRegistryIndex;
-  brotliBytes: Uint8Array;
-  budgetUsage: RegistryIndexBudgetUsageV1;
 }>;
 
 export type RegistryIndexCompositionInputV1 = Readonly<{
@@ -92,7 +70,7 @@ export type RegistryIndexCompositionInputV1 = Readonly<{
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
   resolveOpeningDirectory?: (index: RegistryIndex) => Promise<VerifiedOpeningDirectoryV1>;
-  /** Recovery only: an existing V1 building plan, never a new writer choice. */
+  /** Recovery only: an existing building plan, never a new writer choice. */
   frozenIndexIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>;
 }>;
 
@@ -105,8 +83,6 @@ export type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
   openingDirectory: VerifiedOpeningDirectoryV1 | null;
   verifiedIndex: VerifiedRegistryIndex;
-  brotliBytes: Uint8Array;
-  budgetUsage: RegistryIndexBudgetUsageV1;
 }>;
 
 export type RegistryIndexRenewalPublicationV1 = Readonly<{
@@ -126,7 +102,6 @@ export type RegistryIndexCompositionFailure =
   | 'bootstrap-only-supports-release-published'
   | 'mutation-requires-previous-index'
   | 'renewal-index-identity-mismatch'
-  | 'renewal-index-invalid'
   | 'package-not-found'
   | 'release-not-found'
   | 'release-package-record-mismatch'
@@ -135,7 +110,6 @@ export type RegistryIndexCompositionFailure =
   | 'release-version-not-newer'
   | 'restored-artifact-identity-mismatch'
   | 'restored-package-history-mismatch'
-  | 'composed-index-budget-exceeded'
   | 'composed-index-invalid';
 
 /** Stable and safe to persist: the message never contains source values. */
@@ -183,7 +157,7 @@ function createBootstrapIndex(
       fail('bootstrap-catalog-invalid');
     }
     const packages = parseBootstrapPackages(input.packages);
-    return { schemaVersion: RegistryIndexSchemaVersion, cardManifests: [...cardManifests], packages: [...packages], openingDirectory: null };
+    return { schemaVersion: 3, cardManifests: [...cardManifests], packages: [...packages], openingDirectory: null };
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
     fail('bootstrap-catalog-invalid', { cause: error });
@@ -253,7 +227,7 @@ function convergePublisherProjection(
 function targetHistoryWithoutNewRelease(
   mutation: RegistryReleasePublishedMutationV3,
 ): Extract<RegistryPackageV3, { availability: 'withdrawn' }> | null {
-  const targetPackage = registryAvailablePackageSchemaV3.parse(mutation.targetPackage);
+  const targetPackage = mutation.targetPackage;
   const releases = targetPackage.releases.filter(
     ({ version }) => version !== mutation.release.version,
   );
@@ -269,7 +243,7 @@ function overlayReleasePublished(
   mutation: RegistryReleasePublishedMutationV3,
 ): RegistryIndex {
   const converged = convergePublisherProjection(previous, mutation);
-  const targetPackage = registryAvailablePackageSchemaV3.parse(mutation.targetPackage);
+  const targetPackage = mutation.targetPackage;
   const packages = [...converged.packages];
   const packageIndex = packages.findIndex(
     (pkg) => pkg.packageId === mutation.package.packageId,
@@ -415,9 +389,7 @@ function overlayPackageTargetState(
   previous: RegistryIndex,
   mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV3,
 ): RegistryIndex {
-  const targetPackage = mutation.package.availability === 'available'
-    ? registryAvailablePackageSchemaV3.parse(mutation.package)
-    : mutation.package;
+  const targetPackage = mutation.package;
   const packageIndex = previous.packages.findIndex(
     (pkg) => pkg.packageId === targetPackage.packageId,
   );
@@ -522,92 +494,26 @@ function overlayMutation(
   }
 }
 
-function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1 | RegistryIndexWireV2): Readonly<{
-  canonical: Uint8Array;
-  counters: Omit<RegistryIndexBudgetCountersV1, 'indexBrotliBytes'>;
-}> {
-  const releaseCount = index.packages.reduce(
-    (count, pkg) => count + pkg.releases.length,
-    0,
-  );
-  const releasesPerPackage = index.packages.reduce(
-    (maximum, pkg) => Math.max(maximum, pkg.releases.length),
-    0,
-  );
-  const relationEdges = index.packages.reduce(
-    (count, pkg) => count + pkg.releases.reduce(
-      (releaseCountValue, release) => releaseCountValue
-        + Object.keys(release.dependencies).length
-        + Object.keys(release.conflicts).length,
-      0,
-    ),
-    0,
-  );
-  if (
-    index.packages.length > REGISTRY_INDEX_MAX_PACKAGES
-    || releaseCount > REGISTRY_INDEX_MAX_RELEASES
-    || releasesPerPackage > REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE
-    || relationEdges > REGISTRY_INDEX_MAX_RELATION_EDGES
-    || index.cardManifests.length > REGISTRY_INDEX_MAX_CARD_MANIFESTS
-  ) {
-    fail('composed-index-budget-exceeded');
-  }
-  const bytes = new TextEncoder().encode(requireCanonicalJson(index));
-  if (bytes.byteLength > REGISTRY_INDEX_MAX_CANONICAL_BYTES) {
-    fail('composed-index-budget-exceeded');
-  }
-  return {
-    canonical: bytes,
-    counters: {
-      indexCanonicalBytes: bytes.byteLength,
-      packages: index.packages.length,
-      releases: releaseCount,
-      releasesPerPackage,
-      relationEdges,
-      cardManifests: index.cardManifests.length,
-    },
-  };
-}
-
 async function verifyComposedIndex(
   input: RegistryIndex,
   kind: MaterializedRegistryIndexMutationKind,
   openingDirectory: VerifiedOpeningDirectoryV1,
 ): Promise<RegistryIndexComposedPublicationV1> {
-  const materialized = await materializeRegistryIndex({...input, openingDirectory: openingDirectoryLocator(openingDirectory)});
-  return Object.freeze({ kind, openingDirectory, ...materialized });
+  const verifiedIndex = await materializeRegistryIndex(() => encodeRegistryIndexWire({
+    ...input,
+    openingDirectory: openingDirectoryLocator(openingDirectory),
+  }));
+  return Object.freeze({ kind, openingDirectory, verifiedIndex });
 }
 
 async function materializeRegistryIndex(
-  input: RegistryIndex | RegistryIndexWireV1 | RegistryIndexWireV2,
+  buildInput: () => unknown,
   expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
-): Promise<Readonly<{
-  verifiedIndex: VerifiedRegistryIndex;
-  brotliBytes: Uint8Array;
-  budgetUsage: RegistryIndexBudgetUsageV1;
-}>> {
+): Promise<VerifiedRegistryIndex> {
   try {
-    const { canonical, counters } = assertPrecompressionBudgets(input);
-    // The canonical-byte verifier validates the complete wire, including every
-    // Index schema budget. Reuse the counters measured for those exact bytes.
-    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
-    const brotliBytes = Uint8Array.from(brotliCompressSync(canonical, {
-      params: {
-        [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
-        [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
-        [zlibConstants.BROTLI_PARAM_SIZE_HINT]: canonical.byteLength,
-      },
-    }));
-    const budgetUsage = assessRegistryIndexBudgetUsageV1({
-      ...counters,
-      indexBrotliBytes: brotliBytes.byteLength,
-    });
-    return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
+    const canonical = new TextEncoder().encode(requireCanonicalJson(buildInput()));
+    return await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
   } catch (error) {
-    if (error instanceof RegistryIndexCompositionError) throw error;
-    if (error instanceof RegistryProtocolBudgetExceededError) {
-      fail('composed-index-budget-exceeded', { cause: error });
-    }
     fail('composed-index-invalid', { cause: error });
   }
 }
@@ -621,16 +527,19 @@ export async function composeRegistryBootstrapBaseV1(
 ): Promise<RegistryIndexBootstrapBaseV1> {
   const bootstrapIndex = createBootstrapIndex(input);
   const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
-  const materialized = await materializeRegistryIndex({...bootstrapIndex, openingDirectory: openingDirectoryLocator(directory)});
-  return Object.freeze({ kind: 'bootstrap', ...materialized });
+  const verifiedIndex = await materializeRegistryIndex(() => encodeRegistryIndexWire({
+    ...bootstrapIndex,
+    openingDirectory: openingDirectoryLocator(directory),
+  }));
+  return Object.freeze({ kind: 'bootstrap', verifiedIndex });
 }
 
-async function renewVerifiedIndex(
+function renewVerifiedIndex(
   base: RegistryIndexCompositionBaseV1,
   source: Extract<RegistrySnapshotPublicationSourceReadData, {
     kind: 'snapshot_renewal';
   }>,
-): Promise<RegistryIndexRenewalPublicationV1> {
+): RegistryIndexRenewalPublicationV1 {
   if (base.kind !== 'previous') fail('mutation-requires-previous-index');
   const { identity } = base.verifiedIndex;
   if (
@@ -639,15 +548,7 @@ async function renewVerifiedIndex(
   ) {
     fail('renewal-index-identity-mismatch');
   }
-  try {
-    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(
-      identity.bytes,
-      source.indexIdentity,
-    );
-    return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex });
-  } catch (error) {
-    fail('renewal-index-invalid', { cause: error });
-  }
+  return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex: base.verifiedIndex });
 }
 
 /** Applies exactly one frozen mutation to one verified or explicit bootstrap Index. */
@@ -695,8 +596,8 @@ export async function composeRegistryIndexPublicationV1(
     if (historical.success) {
       const identity = await identifyRegistryIndex(historical.data);
       if (identity.sha256 === input.frozenIndexIdentity.sha256 && identity.byteLength === input.frozenIndexIdentity.byteLength) {
-        const materialized = await materializeRegistryIndex(historical.data, input.frozenIndexIdentity);
-        return Object.freeze({ kind: source.kind, openingDirectory: null, ...materialized });
+        const verifiedIndex = await materializeRegistryIndex(() => historical.data, input.frozenIndexIdentity);
+        return Object.freeze({ kind: source.kind, openingDirectory: null, verifiedIndex });
       }
     }
   }
@@ -708,15 +609,18 @@ export async function composeRegistryIndexPublicationV1(
     // A committed plan owns exact bytes. A historical source may already have
     // produced a current plan, so select by its persisted identity, not source version.
     const current = { ...target, openingDirectory: openingDirectoryLocator(openingDirectory) };
-    const candidates: unknown[] = [current];
-    if (sourceVersion <= 2) candidates.push({ ...current, schemaVersion: 2 });
+    // Try historical bytes before constructing V4: its compact representation
+    // must not become a new prerequisite for recovering an older frozen plan.
+    const candidates: (() => unknown)[] = [() => current];
+    if (sourceVersion <= 2) candidates.push(() => ({ ...current, schemaVersion: 2 }));
+    candidates.push(() => encodeRegistryIndexWire(current));
     for (const candidate of candidates) {
-      const parsed = z.union([registryIndexWireSchemaV3, registryIndexWireSchemaV2, registryIndexWireSchemaV1]).safeParse(candidate);
-      if (!parsed.success) continue;
-      const identity = await identifyRegistryIndex(parsed.data);
-      if (identity.sha256 !== input.frozenIndexIdentity.sha256 || identity.byteLength !== input.frozenIndexIdentity.byteLength) continue;
-      const materialized = await materializeRegistryIndex(parsed.data, input.frozenIndexIdentity);
-      return Object.freeze({ kind: source.kind, openingDirectory: parsed.data.schemaVersion === 1 ? null : openingDirectory, ...materialized });
+      try {
+        const verifiedIndex = await materializeRegistryIndex(candidate, input.frozenIndexIdentity);
+        return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex });
+      } catch {
+        // A different historical representation may own the frozen identity.
+      }
     }
     fail('composed-index-invalid');
   }

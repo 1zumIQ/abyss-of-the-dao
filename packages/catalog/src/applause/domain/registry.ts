@@ -1,6 +1,6 @@
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import sourceRegistryJson from './character-registry.json';
+import sourceRegistryJson from './character-registry.json' with { type: 'json' };
 
 export type ApplauseCharacterStatus = 'active' | 'retired';
 

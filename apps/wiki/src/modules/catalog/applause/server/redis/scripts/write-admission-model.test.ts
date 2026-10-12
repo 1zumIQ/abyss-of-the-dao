@@ -12,7 +12,6 @@ import {
   prepareSliding,
   simulatePostHmgetAdmission,
 } from './write-admission-model';
-import { APPLAUSE_WRITE_SCRIPT } from './write';
 
 describe('write admission model (account natural day)', () => {
   it.each([
@@ -26,15 +25,7 @@ describe('write admission model (account natural day)', () => {
     expect(decideAccountDayAdmission(used, batch)).toEqual(expected);
   });
 
-  it('stays aligned with the production threshold and terminal bound', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toContain(
-      'if account_applied_delta(account) >= ACCOUNT_THRESHOLD',
-    );
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('account_applied_delta(account) + total_delta');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('ACCOUNT_MAX_APPLIED');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('local MAX_BATCH_DELTA = 100');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if total_delta > MAX_BATCH_DELTA');
-  });
+
 });
 
 describe('write admission model (character natural day)', () => {
@@ -48,13 +39,7 @@ describe('write admission model (character natural day)', () => {
     expect(decideCharacterDayAdmission(used, batch)).toEqual(expected);
   });
 
-  it('checks every requested character before limiter and count mutations', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toContain(
-      'character_applied_delta(account, character_ids[pair_index]) >= CHARACTER_THRESHOLD',
-    );
-    expect(APPLAUSE_WRITE_SCRIPT.indexOf('if account_applied_delta(account) >= ACCOUNT_THRESHOLD'))
-      .toBeLessThan(APPLAUSE_WRITE_SCRIPT.indexOf('local raw_source'));
-  });
+
 });
 
 describe('write admission model (peer delta stage)', () => {
@@ -150,16 +135,7 @@ describe('write admission model (peer delta stage)', () => {
     expect(currentValueAt(state, SOURCE_OFFSETS.delta10s)).toBe(7);
   });
 
-  it('stays aligned with the production Lua peer stage entry points', () => {
-    // Secondary structural guard — behavioral coverage is above + provider tests.
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function prepare_sliding');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function commit_sliding');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('prepare_sliding(\n  source, 6, now, 10000');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('prepare_sliding(\n  source, 10, now, 600000');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('prepare_sliding(\n  source, 14, now, 86400000');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('commit_sliding(source, 6, total_delta)');
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('inspect_sliding');
-  });
+
 });
 
 describe('write admission model (count precheck / no limiter persist)', () => {

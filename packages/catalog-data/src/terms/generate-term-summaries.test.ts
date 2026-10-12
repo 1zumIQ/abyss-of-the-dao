@@ -12,7 +12,7 @@ import {
   datasetLoreIndexCodec,
   type DatasetLoreIndex,
 } from '@daoyuan/catalog-data/artifacts';
-import { TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
+import { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
 import {
   decodeOpenAiCompatibleSummaryResponse,
   decodeTermSummaryFile,
@@ -871,6 +871,9 @@ describe('openAiCompatibleLlmClient', () => {
     expect(body.reasoning_effort).toBe('xhigh');
     expect(body.response_format).toEqual({ type: 'json_object' });
     expect(body.messages?.[0]?.role).toBe('system');
+    expect(body.messages?.[0]?.content).toContain(
+      `summary 最多 ${MAX_TERM_SUMMARY_CHARS} 个 Unicode 字符`,
+    );
     expect(body.messages?.[1]?.role).toBe('user');
     expect(JSON.parse(body.messages?.[1]?.content ?? '{}')).toMatchObject({
       version: 'v52',

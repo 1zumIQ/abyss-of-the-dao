@@ -17,54 +17,7 @@ import {
 import { createWorkshopTavernControlEntry } from '../domain/durable-state';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-
-function persistedWorldbookEntry(
-  overrides: Readonly<Record<string, unknown>> = {},
-): Readonly<Record<string, unknown>> {
-  return {
-    uid: 1,
-    displayIndex: 0,
-    comment: 'Persisted entry',
-    disable: false,
-    constant: false,
-    selective: true,
-    key: ['/persisted/gu'],
-    selectiveLogic: 0,
-    keysecondary: [],
-    scanDepth: null,
-    vectorized: false,
-    position: 4,
-    role: 0,
-    depth: 4,
-    order: 100,
-    content: 'Persisted content',
-    useProbability: true,
-    probability: 100,
-    excludeRecursion: false,
-    preventRecursion: false,
-    delayUntilRecursion: false,
-    sticky: null,
-    cooldown: null,
-    delay: null,
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: null,
-    outletName: '',
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-    ...overrides,
-  };
-}
+import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;

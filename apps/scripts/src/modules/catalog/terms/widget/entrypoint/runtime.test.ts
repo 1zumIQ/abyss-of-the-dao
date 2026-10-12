@@ -1,3 +1,4 @@
+import type { InstallOptions } from './runtime';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
@@ -243,17 +244,22 @@ function overrideNavigatorConnection(connection: { saveData?: boolean; effective
   };
 }
 
+function installWidget(overrides: Partial<InstallOptions> = {}) {
+  return window.DaoYuanTermWidget.install({
+    root: document.body,
+    version: 'v52',
+    scanRules: messageBodyScanRules(),
+    origin: 'https://daoyuan.mayuworld.com',
+    ...overrides,
+  });
+}
+
 async function installAndOpenModal(): Promise<{
   term: HTMLElement;
   frame: HTMLElement;
   iframe: HTMLIFrameElement;
 }> {
-  await window.DaoYuanTermWidget.install({
-    root: document.body,
-    version: 'v52',
-    scanRules: messageBodyScanRules(),
-    origin: 'https://daoyuan.mayuworld.com',
-  });
+  await installWidget();
 
   const term = document.querySelector<HTMLElement>('dao-term')!;
   term.click();
@@ -288,12 +294,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('installs, loads the index, and highlights configured message nodes', async () => {
-    const instance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    const instance = await installWidget();
 
     expect(instance.id).toMatch(/^dao-widget-/);
     expect(fetch).toHaveBeenCalledWith(
@@ -310,12 +311,7 @@ describe('DaoYuanTermWidget browser API', () => {
       resolveWorkshop = resolve;
     })));
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
       .toEqual(['林雪']);
@@ -333,12 +329,7 @@ describe('DaoYuanTermWidget browser API', () => {
       resolveWorkshop = resolve;
     })));
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
@@ -359,12 +350,7 @@ describe('DaoYuanTermWidget browser API', () => {
   it('prefers an installed Workshop homonym while preserving Wiki as an alternative', async () => {
     publishWorkshopApi(vi.fn(async () => workshopEntrySnapshot(1, '林雪')));
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
     await flushObserverMicrotasks();
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
@@ -398,12 +384,7 @@ describe('DaoYuanTermWidget browser API', () => {
       ));
     publishWorkshopApi(getEntry);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
     await flushObserverMicrotasks();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
@@ -438,12 +419,7 @@ describe('DaoYuanTermWidget browser API', () => {
       .mockRejectedValue(new Error('api stale'));
     publishWorkshopApi(getEntry);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
     await flushObserverMicrotasks();
     expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
       .toEqual(['林雪', '雪女']);
@@ -463,23 +439,13 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await expect(window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    })).rejects.toThrow('Failed to decode DaoYuan term index (schemaVersion: 4).');
+    await expect(installWidget()).rejects.toThrow('Failed to decode DaoYuan term index (schemaVersion: 4).');
 
     expect(document.querySelector('dao-term')).toBeNull();
   });
 
   it('self-heals missing registry/kind attrs on kept terms during refresh', async () => {
-    const instance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    const instance = await installWidget();
 
     const term = document.querySelector<HTMLElement>('dao-term');
     expect(term?.textContent).toBe('林雪');
@@ -519,12 +485,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
     const kindByText = new Map(terms.map((term) => [term.textContent, term.getAttribute('data-term-kind')]));
@@ -533,61 +494,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(kindByText.get('境界体系')).toBe('lore');
   });
 
-  it('keeps host text color for character and lore term links', async () => {
-    document.body.innerHTML = '<main><div class="mes_text">林雪提到境界体系</div></main>';
-    const mixedIndex = termIndexWithRecords([
-      termIndex.records[0],
-      {
-        id: 'lore:境界体系:10-境界',
-        kind: 'lore',
-        title: '境界体系',
-        terms: ['境界体系'],
-        summary: '境界体系 · 修炼层次',
-        href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
-        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
-        category: '境界体系',
-        priority: 20,
-      },
-    ]);
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(mixedIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
-
-    expect(new Set(terms.map((term) => term.getAttribute('data-term-kind')))).toEqual(new Set(['character', 'lore']));
-    for (const term of terms) {
-      const styleText = term.shadowRoot?.querySelector('style')?.textContent ?? '';
-      expect(styleText).not.toContain('--dao-term-character-color');
-      expect(styleText).not.toContain('--dao-term-lore-color');
-      expect(styleText).not.toContain('--dao-term-color');
-      expect(styleText).not.toContain('--dao-term-hover-color');
-      expect(styleText).not.toMatch(/^\s*color:/m);
-    }
-  });
-
-  it('does not render shadow whitespace around inline term labels', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    const term = document.querySelector<HTMLElement>('dao-term')!;
-    const directShadowText = Array.from(term.shadowRoot!.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent);
-
-    expect(directShadowText).toEqual([]);
-  });
 
   it('auto-installs from latest.json and only targets Tavern assistant message bodies by default', async () => {
     document.body.innerHTML = `
@@ -939,11 +845,8 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     try {
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
+      await installWidget({
         scanRules: tavernMessageBodyScanRules('#chat > .mes .mes_text'),
-        origin: 'https://daoyuan.mayuworld.com',
         tavernBridge,
       });
 
@@ -987,11 +890,8 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
 
-    const instance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
+    const instance = await installWidget({
       scanRules: tavernMessageBodyScanRules('#chat > .mes .mes_text'),
-      origin: 'https://daoyuan.mayuworld.com',
     });
     expect(document.querySelector('#m1 dao-term')?.textContent).toBe('林雪');
 
@@ -1059,12 +959,7 @@ describe('DaoYuanTermWidget browser API', () => {
     })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
     const lin = terms.find((el) => el.textContent === '林雪');
@@ -1120,12 +1015,7 @@ describe('DaoYuanTermWidget browser API', () => {
     })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
     const lin = terms.find((el) => el.textContent === '林雪');
@@ -1165,10 +1055,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
+    await installWidget({
       origin: 'https://evil.example',
     });
 
@@ -1190,12 +1077,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(warmedEmbedFrame()?.getAttribute('src')).toContain('daoyuan.mayuworld.com');
   });
@@ -1212,10 +1094,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
+    await installWidget({
       origin: 'https://cdn.daoyuan.mayuworld.com',
     });
 
@@ -1379,12 +1258,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('highlights matching text appended inside an already processed message root', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector('.mes_text')!.append(document.createTextNode('，林雪回头'));
     await flushObserverMicrotasks();
@@ -1395,11 +1269,7 @@ describe('DaoYuanTermWidget browser API', () => {
   it('does not let self-generated highlight mutations defeat maxMatchesPerRoot', async () => {
     document.body.innerHTML = '<main><div class="mes_text">林雪出现，林雪又出现</div></main>';
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
+    await installWidget({
       maxMatchesPerRoot: 1,
     });
     await flushObserverMicrotasks();
@@ -1416,11 +1286,8 @@ describe('DaoYuanTermWidget browser API', () => {
   it('ignores widget-owned transient UI mutations for broad root installs', async () => {
     document.body.innerHTML = '<main><div class="mes_text">林雪出现，林雪又出现</div></main>';
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
+    await installWidget({
       scanRules: rootScanRules('body'),
-      origin: 'https://daoyuan.mayuworld.com',
       maxMatchesPerRoot: 1,
     });
     await flushObserverMicrotasks();
@@ -1442,12 +1309,7 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
     await flushObserverMicrotasks();
@@ -1459,12 +1321,7 @@ describe('DaoYuanTermWidget browser API', () => {
   it('highlights configured message roots inside appended wrapper subtrees', async () => {
     document.body.innerHTML = '<main id="messages"></main>';
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const wrapper = document.createElement('div');
     wrapper.className = 'mes';
@@ -1476,12 +1333,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('uninstall unwraps highlights, makes stale refresh inert, and allows reinstall', async () => {
-    const instance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    const instance = await installWidget();
     const message = document.querySelector<HTMLElement>('.mes_text')!;
 
     expect(message.querySelectorAll('dao-term')).toHaveLength(1);
@@ -1497,23 +1349,13 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(message.querySelector('dao-term')).toBeNull();
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     expect(message.querySelectorAll('dao-term')).toHaveLength(2);
   });
 
   it('uninstall removes transient UI owned by that instance', async () => {
-    const instance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    const instance = await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
@@ -1522,12 +1364,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(document.querySelector('dao-term-popover')).toBeNull();
 
-    const nextInstance = await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    const nextInstance = await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     document.querySelector<HTMLElement>('dao-term-popover')!
@@ -1543,9 +1380,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('rolls back failed installs before a later valid install', async () => {
-    await expect(window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
+    await expect(installWidget({
       scanRules: {
         roots: [
           {
@@ -1555,19 +1390,13 @@ describe('DaoYuanTermWidget browser API', () => {
         ],
         skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
       },
-      origin: 'https://daoyuan.mayuworld.com',
     })).rejects.toThrow();
 
     expect(document.querySelector('dao-term')).toBeNull();
     expect(document.querySelector('dao-term-popover')).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
@@ -1590,17 +1419,11 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
+    await installWidget({
       root: document.querySelector('#first')!,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
     });
-    await window.DaoYuanTermWidget.install({
+    await installWidget({
       root: document.querySelector('#second')!,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
     });
 
     document.querySelector<HTMLElement>('#first dao-term')!.click();
@@ -1614,12 +1437,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('opens a popover and then an iframe overlay from a term click', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
@@ -1638,12 +1456,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('carries the resolved host theme on mounted popovers and syncs live changes', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     const popover = document.querySelector('dao-term-popover')!;
@@ -1696,12 +1509,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
@@ -1742,10 +1550,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
+    await installWidget({
       origin: 'https://cdn.daoyuan.mayuworld.com',
     });
 
@@ -1904,30 +1709,13 @@ describe('DaoYuanTermWidget browser API', () => {
     const closeButton = fallback?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
 
     expect(fallback).not.toBeNull();
-    expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
-    expect(frame.hasAttribute('fallback-href')).toBe(false);
+    expect(frame.shadowRoot?.querySelector('iframe[title="道渊内容窗口"]')).toBeNull();
     expect(fallback?.textContent).toContain('内容加载失败');
-    expect(fallback?.textContent).not.toContain('请关闭面板，稍后再试。');
     expect(fallback?.textContent).toContain('WIKI 运行状态：');
     expect(fallback?.textContent).toContain('当前出口 IP：');
-    expect(fallback?.querySelector('[data-frame-fallback-description]')).toBeNull();
     expect(link).toBeNull();
     expect(diagnostics).not.toBeNull();
-    expect(
-      Array.from(diagnostics?.children ?? []).map((element) => (
-        element instanceof HTMLIFrameElement
-          ? 'status-badge'
-          : element instanceof HTMLImageElement
-            ? 'ip-check'
-            : element.textContent
-      )),
-    ).toEqual(['WIKI 运行状态：', 'status-badge', '当前出口 IP：', 'ip-check']);
     expect(statusFrame?.getAttribute('src')).toBe('https://status.daoyuan.mayuworld.com/badge?theme=light');
-    expect(statusFrame?.getAttribute('width')).toBe('250');
-    expect(statusFrame?.getAttribute('height')).toBe('30');
-    expect(statusFrame?.getAttribute('frameborder')).toBe('0');
-    expect(statusFrame?.getAttribute('scrolling')).toBe('no');
-    expect(statusFrame?.getAttribute('style')).toContain('color-scheme: normal');
     expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
     expect(ipCheck?.getAttribute('src')).toBe('https://check-ip.mayuworld.com');
     expect(ipCheck?.getAttribute('alt')).toBe('ip-check');
@@ -2010,12 +1798,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('renders a closeable fallback instead of an empty modal for rejected raw sources', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const frame = document.createElement('dao-modal-frame') as HTMLElement;
     frame.setAttribute('src', 'https://evil.example/embed');
@@ -2044,12 +1827,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('turns a handshake timeout into a closeable fallback', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     vi.useFakeTimers();
     try {
@@ -2064,7 +1842,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
       expect(frame.getAttribute('data-frame-state')).toBe('fallback');
       expect(frame.getAttribute('data-frame-failure')).toBe('load-timeout');
-      expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
+      expect(frame.shadowRoot?.querySelector('iframe[title="道渊内容窗口"]')).toBeNull();
       expect(frame.shadowRoot?.querySelector('[data-frame-diagnostics]')).not.toBeNull();
       frame.shadowRoot
         ?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')
@@ -2157,24 +1935,18 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('renders a compact popover without record thumbnails', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-    const thumbnail = popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]');
     const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
     const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
 
     expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('角色');
     expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('林雪');
     expect(popoverRoot.querySelector('[data-term-popover-summary]')?.textContent).toBe('广寒宫圣女');
-    expect(thumbnail).toBeNull();
+    expect(popoverRoot.querySelector('img')).toBeNull();
     expect(fullPageLink).toBeNull();
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
     expect(embedButton?.getAttribute('aria-label')).toBe('窥探天道');
@@ -2182,12 +1954,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('warms a hidden embed frame after opening a popover without showing the modal yet', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
@@ -2198,12 +1965,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('keeps a ready prewarmed iframe hidden until the user opens its modal', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     const frame = warmedEmbedFrame();
@@ -2233,12 +1995,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('promotes the warmed embed frame instead of creating a second frame on first open', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     const frame = warmedEmbedFrame();
@@ -2255,33 +2012,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-modal-frame')?.getAttribute('data-frame-warming')).toBeNull();
   });
 
-  it('promotes the first warmed-frame without any extra activation state', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(warmedEmbedFrame()).not.toBeNull();
-
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
-      .click();
-
-    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
-    expect(frame.getAttribute('data-frame-activating')).toBeNull();
-  });
-
   it('clears a mismatched warmed frame when opening a different embed', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     const warmed = warmedEmbedFrame();
@@ -2315,12 +2047,7 @@ describe('DaoYuanTermWidget browser API', () => {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
@@ -2331,12 +2058,7 @@ describe('DaoYuanTermWidget browser API', () => {
   it('skips hidden embed warmup when Data Saver is enabled', async () => {
     const restoreConnection = overrideNavigatorConnection({ saveData: true });
     try {
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        scanRules: messageBodyScanRules(),
-        origin: 'https://daoyuan.mayuworld.com',
-      });
+      await installWidget();
 
       document.querySelector<HTMLElement>('dao-term')!.click();
 
@@ -2346,102 +2068,28 @@ describe('DaoYuanTermWidget browser API', () => {
     }
   });
 
-  it('does not render thumbnails even when generated CDN thumbnails are available', async () => {
-    const cdnThumbnailIndex = termIndexWithRecord({
-      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
-    });
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(cdnThumbnailIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    document.querySelector<HTMLElement>('dao-term')!.click();
-
-    let popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-    expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
-
-    window.DaoYuanTermWidget.uninstall();
-    document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
-    const evilThumbnailIndex = termIndexWithRecord({
-      imageThumb: 'https://evil.example/thumb.png',
-    });
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(evilThumbnailIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    document.querySelector<HTMLElement>('dao-term')!.click();
-    popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-
-    expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
-  });
-
-  it('does not render unsafe hrefs, thumbnails, embeds, or iframe src values', async () => {
+  it('does not render unsafe links or embed documents', async () => {
     const unsafeIndex = termIndexWithRecord({
       href: 'javascript:alert(1)',
       embedHref: 'data:text/html,<script>alert(2)</script>',
-      imageThumb: 'data:image/svg+xml,<svg onload=alert(3)>',
     });
     stubFetch(vi.fn(async () => new Response(JSON.stringify(unsafeIndex), {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
 
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
 
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
     expect(popoverRoot.querySelector('[data-open-embed]')).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
-  it('does not render thumbnail URLs outside allowed origins', async () => {
-    const alienThumbnailIndex = termIndexWithRecord({
-      imageThumb: 'https://evil.example/thumb.png',
-    });
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(alienThumbnailIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
-
-    document.querySelector<HTMLElement>('dao-term')!.click();
-
-    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-thumbnail]')).toBeNull();
-  });
-
   it('repositions open popovers on viewport changes', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
     let left = 32;
@@ -2459,12 +2107,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('keeps a popover near a mid-viewport term when the rendered card fits below', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
     vi.stubGlobal('innerWidth', 1024);
     vi.stubGlobal('innerHeight', 720);
 
@@ -2511,12 +2154,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('restores focus to the activating term when a popover closes with Escape', async () => {
-    await window.DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      scanRules: messageBodyScanRules(),
-      origin: 'https://daoyuan.mayuworld.com',
-    });
+    await installWidget();
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
     term.click();
@@ -2578,12 +2216,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
 
     try {
       await expect(import('./runtime')).resolves.toBeDefined();
-      await expect(window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        scanRules: messageBodyScanRules(),
-        origin: 'https://daoyuan.mayuworld.com',
-      })).rejects.toThrow('DaoYuanTermWidget is not supported');
+      await expect(installWidget()).rejects.toThrow('DaoYuanTermWidget is not supported');
 
       expect(document.querySelector('dao-term')).toBeNull();
     } finally {

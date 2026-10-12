@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -80,8 +81,7 @@ beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -119,9 +119,7 @@ beforeEach(async () => {
       version: '2.0.0',
       yanked: true,
     });
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 });
 
 afterEach(async () => {

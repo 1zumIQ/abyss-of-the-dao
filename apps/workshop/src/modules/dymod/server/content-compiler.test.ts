@@ -1,3 +1,5 @@
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
@@ -37,49 +39,15 @@ const decoder = new TextDecoder();
 
 function worldbook(id: number, enabled: boolean) {
   return {
+    ...createDymodTestWorldbook(),
     id,
     keys: ['snow'],
-    secondary_keys: [],
     comment: 'Snow',
     content: 'Snow falls.',
-    constant: false,
-    selective: false,
-    insertion_order: 100,
     enabled,
-    position: 'before_char' as const,
-    use_regex: true as const,
     extensions: {
-      position: 0,
-      exclude_recursion: false,
+      ...createDymodTestWorldbook().extensions,
       display_index: id,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
     },
   };
 }

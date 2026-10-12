@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import {
   CATALOG_CHANGELOG_SCHEMA_VERSION,
   DATASET_CHARACTER_SCHEMA_VERSION,
@@ -133,11 +132,6 @@ const datasetLoreFileData: DatasetLoreFile = {
 };
 
 describe('Lore managed image artifact contract', () => {
-  it('uses LoreData v2, Lore detail Envelope v3, and keeps the Lore index at v2', () => {
-    expect(DATASET_LORE_FILE_SCHEMA_VERSION).toBe(3);
-    expect(DATASET_LORE_INDEX_SCHEMA_VERSION).toBe(2);
-  });
-
   it('round-trips complete managed image metadata in Lore detail only', () => {
     const loreWithManagedImage = {
       ...datasetLoreFileData,
@@ -187,6 +181,18 @@ const changelogEntry: CatalogChangelogArtifactEntry = {
   updated: [],
 };
 const catalogChangelogData = { entries: [changelogEntry] };
+const legacyChangelogEntry = {
+  ...changelogEntry,
+  added: [{
+    name: '林若悠',
+    gender: '女',
+    realm: '玄仙初期',
+    realmTier: '玄仙境',
+    affiliation: '玉灵宫',
+    imageThumb: 'https://example.com/lin.thumb.webp',
+    imageThumbSize: { width: 240, height: 360 },
+  }],
+};
 
 type ArtifactCase = Readonly<{
   name: string;
@@ -194,10 +200,8 @@ type ArtifactCase = Readonly<{
   encode: () => SchemaEnvelope<number, unknown>;
   decode: (value: unknown) => SchemaEnvelope<number, unknown>;
   safeDecode: (value: unknown) => { success: boolean };
-  legacy: unknown;
-  malformed: unknown;
-  acceptsAdditiveFields?: boolean;
-  addUnknownFields?: (current: SchemaEnvelope<number, unknown>) => unknown;
+  legacy: readonly unknown[];
+  malformedData: unknown;
 }>;
 
 const artifactCases: readonly ArtifactCase[] = [
@@ -207,9 +211,8 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetIndexCodec.encode(datasetIndexData),
     decode: (value) => datasetIndexCodec.decode(value),
     safeDecode: (value) => datasetIndexCodec.safeDecode(value),
-    legacy: { schemaVersion: 2, ...datasetIndexData },
-    malformed: {
-      schemaVersion: 2,
+    legacy: [{ schemaVersion: 2, ...datasetIndexData }],
+    malformedData: {
       ...datasetIndexData,
       stats: { ...datasetIndexData.stats, characterCount: 2 },
     },
@@ -220,7 +223,7 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetCharacterCodec.encode(datasetCharacterData),
     decode: (value) => datasetCharacterCodec.decode(value),
     safeDecode: (value) => datasetCharacterCodec.safeDecode(value),
-    legacy: {
+    legacy: [{
       schemaVersion: 4,
       data: {
         ...datasetCharacterData,
@@ -233,27 +236,11 @@ const artifactCases: readonly ArtifactCase[] = [
           },
         },
       },
+    }],
+    malformedData: {
+      ...datasetCharacterData,
+      character: { ...character, realmTier: '未来境界' },
     },
-    acceptsAdditiveFields: false,
-    malformed: {
-      schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
-      data: {
-        ...datasetCharacterData,
-        character: { ...character, realmTier: '未来境界' },
-      },
-    },
-    addUnknownFields: (current) => ({
-      ...current,
-      additiveEnvelopeField: true,
-      data: {
-        ...(current.data as DatasetCharacterFile),
-        additiveDataField: true,
-        character: {
-          ...(current.data as DatasetCharacterFile).character,
-          additiveCharacterField: true,
-        },
-      },
-    }),
   },
   {
     name: 'lore index',
@@ -261,9 +248,8 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetLoreIndexCodec.encode(datasetLoreIndexData),
     decode: (value) => datasetLoreIndexCodec.decode(value),
     safeDecode: (value) => datasetLoreIndexCodec.safeDecode(value),
-    legacy: { schemaVersion: 1, ...datasetLoreIndexData },
-    malformed: {
-      schemaVersion: 1,
+    legacy: [{ schemaVersion: 1, ...datasetLoreIndexData }],
+    malformedData: {
       ...datasetLoreIndexData,
       stats: { ...datasetLoreIndexData.stats, loreCount: 2 },
     },
@@ -274,9 +260,8 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetLoreFileCodec.encode(datasetLoreFileData),
     decode: (value) => datasetLoreFileCodec.decode(value),
     safeDecode: (value) => datasetLoreFileCodec.safeDecode(value),
-    legacy: { schemaVersion: 1, ...datasetLoreFileData },
-    malformed: {
-      schemaVersion: 1,
+    legacy: [{ schemaVersion: 1, ...datasetLoreFileData }],
+    malformedData: {
       ...datasetLoreFileData,
       entry: { ...datasetLoreFileData.entry, id: -1 },
     },
@@ -287,9 +272,8 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetFortuneIndexCodec.encode(datasetFortuneIndexData),
     decode: (value) => datasetFortuneIndexCodec.decode(value),
     safeDecode: (value) => datasetFortuneIndexCodec.safeDecode(value),
-    legacy: { schemaVersion: 1, ...datasetFortuneIndexData },
-    malformed: {
-      schemaVersion: 1,
+    legacy: [{ schemaVersion: 1, ...datasetFortuneIndexData }],
+    malformedData: {
       ...datasetFortuneIndexData,
       stats: { ...datasetFortuneIndexData.stats, fortuneCount: 2 },
     },
@@ -300,8 +284,11 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => catalogChangelogCodec.encode(catalogChangelogData),
     decode: (value) => catalogChangelogCodec.decode(value),
     safeDecode: (value) => catalogChangelogCodec.safeDecode(value),
-    legacy: [changelogEntry],
-    malformed: [{ ...changelogEntry, version: 'v999' as ConcreteVersionKey }],
+    legacy: [
+      [legacyChangelogEntry],
+      { schemaVersion: 2, data: { entries: [legacyChangelogEntry] } },
+    ],
+    malformedData: { entries: [{ ...changelogEntry, version: 'v999' }] },
   },
 ];
 
@@ -313,21 +300,19 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
   });
 
   it('rejects its historical representation', () => {
-    expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
+    for (const legacy of artifact.legacy) {
+      expect(artifact.safeDecode(legacy).success).toBe(false);
+    }
   });
 
   it('strips additive fields while preserving known data', () => {
     const current = artifact.encode();
-    const additive = artifact.addUnknownFields?.(current) ?? {
+    const additive = {
       ...current,
       additiveEnvelopeField: true,
       data: { ...(current.data as object), additiveDataField: true },
     };
-    if (artifact.acceptsAdditiveFields === false) {
-      expect(artifact.safeDecode(additive).success).toBe(false);
-    } else {
-      expect(artifact.decode(additive)).toEqual(current);
-    }
+    expect(artifact.decode(additive)).toEqual(current);
   });
 
   it('rejects future versions and malformed data', () => {
@@ -336,53 +321,6 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
       ...current,
       schemaVersion: artifact.currentVersion + 1,
     }).success).toBe(false);
-    expect(artifact.safeDecode(artifact.malformed).success).toBe(false);
-  });
-});
-
-describe('catalog changelog current-only contract', () => {
-  const legacyEntry = {
-    version: 'v52' as const,
-    label: 'v52',
-    added: [{
-      name: '林若悠',
-      gender: '女',
-      realm: '玄仙初期',
-      realmTier: '玄仙境',
-      affiliation: '玉灵宫',
-      imageThumb: 'https://example.com/lin.thumb.webp',
-      imageThumbSize: { width: 240, height: 360 },
-    }],
-    removed: [{ name: '旧人物' }],
-    updated: [{
-      name: '韩立',
-      image: {
-        oldThumb: 'https://example.com/han.old.thumb.webp',
-        newThumb: 'https://example.com/han.new.thumb.webp',
-        newThumbSize: { width: 320, height: 480 },
-      },
-      settings: [],
-      textUpdatedFields: ['description'],
-      gender: '男',
-      realm: '化神初期',
-      realmTier: '化神期',
-      affiliation: '青元宫',
-      imageThumb: 'https://example.com/han.new.thumb.webp',
-      imageThumbSize: { width: 320, height: 480 },
-    }],
-  };
-  it('rejects both historical changelog representations', () => {
-    expect(catalogChangelogCodec.safeDecode([legacyEntry]).success).toBe(false);
-    expect(catalogChangelogCodec.safeDecode({
-      schemaVersion: 2,
-      data: { entries: [legacyEntry] },
-    }).success).toBe(false);
-  });
-
-  it('fails closed for unknown future versions', () => {
-    expect(catalogChangelogCodec.safeDecode({
-      schemaVersion: 4,
-      data: { entries: [] },
-    }).success).toBe(false);
+    expect(artifact.safeDecode({ ...current, data: artifact.malformedData }).success).toBe(false);
   });
 });

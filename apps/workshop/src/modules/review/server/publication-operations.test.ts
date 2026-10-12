@@ -94,14 +94,9 @@ beforeEach(() => {
 });
 
 describe('Workshop publication review operations', () => {
-  it('projects only reviewer-visible status and limits operation package types', async () => {
+  it('projects only reviewer-visible status', async () => {
     const reviewer = actor(['moderator']);
     const result = await readWorkshopPublicationStatus(reviewer, ids.publication);
-    await listWorkshopPublicationOperations(reviewer, {
-      packageType: 'all',
-      cursor: null,
-      limit: 20,
-    });
 
     expect(result).toMatchObject({
       releasePublicationId: ids.publication,
@@ -109,10 +104,6 @@ describe('Workshop publication review operations', () => {
     });
     expect(result).not.toHaveProperty('activeAttemptId');
     expect(result.attempts[0]).not.toHaveProperty('workflowRunId');
-    expect(mocks.listPublicationOperations).toHaveBeenCalledWith({
-      allowedPackageTypes: ['mod'],
-      query: { packageType: 'all', cursor: null, limit: 20 },
-    });
   });
 
   it('rejects an ordinary publisher before reading reviewer-only state', async () => {
@@ -172,26 +163,14 @@ describe('Workshop publication review operations', () => {
 });
 
 describe('Workshop publication request behavior', () => {
-  it('limits operation listings to each reviewer package capability', async () => {
-    await listWorkshopPublicationOperations(actor(['moderator']), {
-      packageType: 'all',
-      cursor: null,
-      limit: 20,
-    });
-    await listWorkshopPublicationOperations(actor(['admin']), {
-      packageType: 'all',
-      cursor: null,
-      limit: 20,
-    });
+  it.each([
+    { role: 'moderator', allowedPackageTypes: ['mod'] },
+    { role: 'admin', allowedPackageTypes: ['dlc', 'mod'] },
+  ] as const)('limits $role listings to permitted package types', async ({ role, allowedPackageTypes }) => {
+    const query = { packageType: 'all', cursor: null, limit: 20 } as const;
+    await listWorkshopPublicationOperations(actor([role]), query);
 
-    expect(mocks.listPublicationOperations).toHaveBeenNthCalledWith(1, {
-      allowedPackageTypes: ['mod'],
-      query: { packageType: 'all', cursor: null, limit: 20 },
-    });
-    expect(mocks.listPublicationOperations).toHaveBeenNthCalledWith(2, {
-      allowedPackageTypes: ['dlc', 'mod'],
-      query: { packageType: 'all', cursor: null, limit: 20 },
-    });
+    expect(mocks.listPublicationOperations).toHaveBeenCalledWith({ allowedPackageTypes, query });
   });
 
   it('keeps DLC status admin-only and rejects ordinary publishers before mutation', async () => {

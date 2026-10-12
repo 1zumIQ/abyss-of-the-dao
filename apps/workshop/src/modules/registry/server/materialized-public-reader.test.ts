@@ -6,10 +6,10 @@ import {
   identifyReleaseDocument,
   packageListQueryCodec,
   decodeRegistryIndexWire,
-  registryIndexCurrentSchema,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
+  type RegistryIndex,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
@@ -303,9 +303,9 @@ describe('materialized Registry public reader', () => {
       ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId] },
     });
     const identity = await identifyReleaseDocument(presetDocument);
-    const index = registryIndexCurrentSchema.parse({
+    const index: RegistryIndex = {
       ...current.snapshot.index,
-      packages: current.snapshot.index.packages.map((workshopPackage) => ({
+      packages: current.snapshot.index.packages.map((workshopPackage) => workshopPackage.availability === 'withdrawn' ? workshopPackage : ({
         ...workshopPackage,
         releases: workshopPackage.releases.map((release) => release.version !== '1.0.0'
           ? release
@@ -322,11 +322,11 @@ describe('materialized Registry public reader', () => {
                 pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
                 sha256: identity.sha256,
                 byteLength: identity.byteLength,
-                mediaType: 'application/json',
+                mediaType: 'application/json' as const,
               },
             }),
       })),
-    });
+    };
     current.bytesByUrl.set(
       `${contentBaseUrl}packages/${packageRecordId}/releases/1.0.0/release-document.json`,
       identity.bytes,

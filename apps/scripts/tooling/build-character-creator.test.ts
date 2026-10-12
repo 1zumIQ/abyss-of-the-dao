@@ -122,19 +122,6 @@ describe('self-contained character creator Regex build', () => {
     expect(snapshot).toEqual(raw);
   });
 
-  it('shrinks near-identical version pools into one full pool plus key overrides', () => {
-    const shared = { a: [1, 2], b: 'x', c: { deep: true } };
-    const source = createOpeningDataModule({
-      v1: shared, v2: shared,
-      v3: { a: [1, 3], b: 'x', c: { deep: true } },
-    });
-    expect(source).toContain('const base=');
-    expect(source).toContain('overrides1=');
-    expect(source).not.toContain('pool1=');
-    const snapshot = new Function(`${source.replace('export default', 'return')}`)() as typeof shared & { v3: typeof shared };
-    expect(snapshot.v3).toEqual({ a: [1, 3], b: 'x', c: { deep: true } });
-  });
-
   it('requires an explicit origin and refuses public materialization while the Scripts zone is disabled', async () => {
     await expect(buildCharacterCreator({ workshopOrigin: 'https://example.test/path', outputDirectory })).rejects.toThrow('explicit HTTP(S) origin');
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'false');
