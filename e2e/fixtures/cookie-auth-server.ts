@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { createRequire } from 'node:module';
@@ -27,11 +28,14 @@ export type AuthHttpEvidence = {
 type AuthRouteBundle = {
   handle(url: string, init: RequestInit): Promise<Response>;
   providerRequests: Array<{ url: string; body: string }>;
+  holdNextPreview(): void;
+  releasePreview(): void;
+  previewWaiting(): boolean;
 };
 
 export async function startCookieAuthFixture(
   withoutOpener = false,
-  options: Readonly<{ consumer?: DpopBrowserScenario }> = {},
+  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean }> = {},
 ) {
   const root = path.resolve(import.meta.dirname, '../..');
   const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
@@ -45,6 +49,7 @@ export async function startCookieAuthFixture(
 
   let routes: AuthRouteBundle;
   let browserBundle = '';
+  let browserCss = '';
   const evidence: AuthHttpEvidence[] = [];
   const providerNavigations: Array<{ referer: string | null }> = [];
   const errors: string[] = [];
@@ -64,6 +69,11 @@ export async function startCookieAuthFixture(
           ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`);
         return;
       }
+      if (options.workshopReact && url.pathname === '/workshop/__e2e__/dpop') {
+        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+        outgoing.end('<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Workshop React auth fixture</title><link rel="stylesheet" href="/browser.css"><div id="workshop-root"></div><script type="module" src="/browser.js"></script></html>');
+        return;
+      }
       if (url.pathname === '/embed/applause' || url.pathname === '/v52' || url.pathname === '/workshop/__e2e__/dpop') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
         outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
@@ -71,7 +81,8 @@ export async function startCookieAuthFixture(
           <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
           <button id="cancel" hidden>取消登录</button>
           <output id="status" aria-live="polite">尚未登录</output>
-          ${options.consumer ? '<button id="resource">请求受保护资源</button><button id="logout" hidden>退出登录</button><p id="resource-result"></p>' : ''}
+          <button id="logout" hidden>退出登录</button>
+          ${options.consumer ? '<button id="resource">请求受保护资源</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
           <script type="module" src="/browser.js"></script></html>`);
         return;
       }
@@ -84,6 +95,11 @@ export async function startCookieAuthFixture(
         if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
           <a href="${callback.href.replaceAll('&', '&amp;')}">授权 Discord</a>`);
+        return;
+      }
+      if (url.pathname === '/browser.css') {
+        outgoing.setHeader('Content-Type', 'text/css');
+        outgoing.end(browserCss);
         return;
       }
       if (url.pathname === '/browser.js') {
@@ -112,7 +128,7 @@ export async function startCookieAuthFixture(
       // Model a denied third-party Cookie write while keeping the production
       // issue/confirm handlers and their fresh challenge validation unchanged.
       // The sandbox also denies Storage Access through the browser's native API.
-      if (options.consumer && url.pathname === '/api/auth/embed/cookie-probe') {
+      if (options.consumer && !options.cookieAvailable && url.pathname === '/api/auth/embed/cookie-probe') {
         response.headers.delete('set-cookie');
       }
       const responseBody = await response.text();
@@ -174,26 +190,53 @@ export async function startCookieAuthFixture(
       bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
       cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
       dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
+      externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',
     };
     const source = `${Object.entries(routeModules).map(([name, route]) => (
       `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
     )).join('\n')}
+      ${options.workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
       import { NextRequest } from 'next/server';
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
-      import { WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+      import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
       import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/modules/auth/server/config.ts'))};
       import { createRuntimeDpopSecurityRepository } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
       export { providerRequests } from ${JSON.stringify(providerPath)};
       const routes = { ${Object.entries(routeModules).map(([name, route]) => (
         `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
       )).join(',')} };
+      let previewHandler;
+      let pausePreview;
+      let releasePause;
+      let previewPending = false;
+      export function holdNextPreview() { pausePreview = new Promise(resolve => { releasePause = resolve; }); }
+      export function releasePreview() { releasePause?.(); }
+      export function previewWaiting() { return previewPending; }
       export async function handle(url, init) {
         const request = new NextRequest(url, init);
+        ${options.workshopReact ? `if (request.nextUrl.pathname === previewFixturePath) {
+          previewHandler ??= createAuthenticatedPreviewFixture(process.env, {
+            claimProof: claim => createRuntimeDpopSecurityRepository().claimProof(claim.policyId, claim.jkt, claim.proofId, claim.ttlSeconds),
+          });
+          const response = await (await previewHandler)(request, previewFixtureEntry);
+          if (response.ok && pausePreview) {
+            const pause = pausePreview; pausePreview = undefined; previewPending = true;
+            try { await pause; } finally { previewPending = false; }
+          }
+          return response;
+        }` : ''}
         const resourcePolicyId = request.nextUrl.pathname === '/api/v1/characters/applause/quota'
           ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
           : request.nextUrl.pathname === '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact'
             ? WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID : null;
         if (resourcePolicyId) {
+          // Cookie requests use the production session route; DPoP requests keep
+          // the exact shared consumer verifier and replay repository below.
+          if (!request.headers.has('authorization')) {
+            const response = await session.GET(request);
+            const current = decodeAuthSessionResponse(await response.json());
+            return new Response(null, { status: current?.authenticated ? 204 : 401 });
+          }
           const config = readDpopConsumerRuntimeConfig();
           const security = createRuntimeDpopSecurityRepository();
           const result = await authenticateDpopConsumerRequest(request, {
@@ -215,16 +258,28 @@ export async function startCookieAuthFixture(
       logOverride: { 'empty-import-meta': 'silent' },
       inject: [providerPath],
       define: { 'process.env': JSON.stringify({
-        DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_AUTH_ORIGIN: authOrigin,
+        DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
         DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
         APPLAUSE_IP_HMAC_SECRET: randomBytes(32).toString('base64'),
         DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
       }) },
       plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
+        builder.onResolve({ filter: /^@\// }, args => {
+          if (!args.importer.includes('/apps/workshop/')) return undefined;
+          const base = path.join(root, 'apps/workshop/src', args.path.slice(2));
+          const resolved = [base, `${base}.ts`, `${base}/index.ts`].find(candidate => existsSync(candidate) && path.extname(candidate));
+          return resolved ? { path: resolved } : undefined;
+        });
+        if (options.workshopReact) {
+          builder.onResolve({ filter: /^jsonc-parser$/ }, () => ({ path: wikiRequire.resolve('jsonc-parser'), external: true }));
+        }
         builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
         builder.onResolve({ filter: /\/redis-embed-grant-repository$/ }, () => ({ path: 'grant-store', namespace: 'fixture' }));
         builder.onResolve({ filter: /\/redis-dpop-(attempt|security)-repository$/ }, () => ({
+          path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
+        }));
+        builder.onResolve({ filter: /\/redis-external-attempt-repository$/ }, () => ({
           path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
         }));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
@@ -249,13 +304,33 @@ export async function startCookieAuthFixture(
     routes = createRequire(import.meta.url)(routePath) as AuthRouteBundle;
     const browser = await build({
       absWorkingDir: root,
-      entryPoints: [options.consumer
+      entryPoints: [options.workshopReact
+        ? 'apps/workshop/tooling/browser-fixtures/auth/app.tsx' : options.consumer
         ? 'e2e/fixtures/dpop-browser-acceptance.ts'
         : 'e2e/fixtures/cookie-auth-browser.ts'],
-      bundle: true, format: 'esm', target: 'es2022', write: false,
+      bundle: true, format: 'esm', target: 'es2022', write: false, outfile: path.join(directory, 'browser.js'),
+      ...(options.workshopReact ? {
+        tsconfig: path.join(root, 'apps/workshop/tsconfig.json'),
+        define: {
+          'process.env.NODE_ENV': JSON.stringify('production'),
+          'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED': JSON.stringify('false'),
+          'process.env.NEXT_PUBLIC_SENTRY_DSN': JSON.stringify(''),
+        },
+        plugins: [{ name: 'workshop-browser-shell', setup(plugin) {
+          plugin.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'workshop-fixture' }));
+          plugin.onResolve({ filter: /^@\/platform\/observability\/client\/loader$/ }, () => ({ path: 'observability', namespace: 'workshop-fixture' }));
+          plugin.onLoad({ filter: /.*/, namespace: 'workshop-fixture' }, ({ path: name }) => ({
+            contents: name === 'navigation'
+              ? 'export const useRouter = () => ({ refresh() {} });'
+              : 'export const loadWorkshopBrowserObservability = () => {};',
+          }));
+        } }],
+      } : {}),
     });
-    browserBundle = browser.outputFiles[0]!.text;
-    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests, stop };
+    browserBundle = browser.outputFiles.find(file => file.path.endsWith('/browser.js'))!.text;
+    browserCss = browser.outputFiles.find(file => file.path.endsWith('/browser.css'))?.text ?? '';
+    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
+      holdNextPreview: () => routes.holdNextPreview(), releasePreview: () => routes.releasePreview(), previewWaiting: () => routes.previewWaiting(), stop };
   } catch (error) {
     await stop();
     throw error;

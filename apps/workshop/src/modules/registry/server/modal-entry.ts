@@ -1,15 +1,9 @@
 import 'server-only';
 
-import { cache } from 'react';
+import { projectMaterializedArtifactAdmission } from './materialized-artifact';
+import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@/modules/registry/domain/snapshot-descriptor';
 
-import {
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
-import {
-  decodeCanonicalWorkshopRouteSegment,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import {
   type WorkshopModalAssetEnvelopeV4,
 } from '@daoyuan/catalog/modal/asset';
@@ -26,12 +20,6 @@ import {
   loadWorkshopMaterializedRegistrySnapshot,
 } from './materialized-read-runtime';
 
-export type WorkshopModalEntryRouteParams = Readonly<{
-  packageId: string;
-  version: string;
-  entryId: string;
-}>;
-
 export type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;
   packageId: string;
@@ -41,8 +29,9 @@ export type WorkshopModalEntryProjection = Readonly<{
 
 export type WorkshopModalEntryDependencies = Readonly<{
   loadSnapshot: typeof loadWorkshopMaterializedRegistrySnapshot;
-  getRuntime: typeof getWorkshopMaterializedRegistryRuntime;
+  getRuntime: () => Pick<ReturnType<typeof getWorkshopMaterializedRegistryRuntime>, 'fetchReleaseDocumentBytes'>;
   loadVerified: typeof loadVerifiedMaterializedReleaseDocument;
+  now?: () => number;
 }>;
 
 const defaultDependencies: WorkshopModalEntryDependencies = {
@@ -51,30 +40,19 @@ const defaultDependencies: WorkshopModalEntryDependencies = {
   loadVerified: loadVerifiedMaterializedReleaseDocument,
 };
 
-function decodeRouteParams(
-  params: WorkshopModalEntryRouteParams,
-): Readonly<{ packageId: string; version: string; entryId: string }> | null {
-  const decodedPackageId = decodeCanonicalWorkshopRouteSegment(params.packageId);
-  const decodedVersion = decodeCanonicalWorkshopRouteSegment(params.version);
-  const decodedEntryId = decodeCanonicalWorkshopRouteSegment(params.entryId);
-  if (decodedPackageId === null || decodedVersion === null || decodedEntryId === null) return null;
-
-  const packageId = workshopDymodPackageIdSchemaV1.safeParse(decodedPackageId);
-  const version = workshopDymodVersionSchemaV1.safeParse(decodedVersion);
-  const entryId = workshopDymodEntryIdSchemaV1.safeParse(decodedEntryId);
-  if (!packageId.success || !version.success || !entryId.success) return null;
-  return { packageId: packageId.data, version: version.data, entryId: entryId.data };
-}
 
 export async function loadWorkshopModalEntryWithDependencies(
   params: WorkshopModalEntryRouteParams,
   dependencies: WorkshopModalEntryDependencies,
 ): Promise<WorkshopModalEntryProjection | null> {
-  const identities = decodeRouteParams(params);
+  const identities = decodeWorkshopPreviewRouteParams(params);
   if (!identities) return null;
 
   try {
     const snapshot = await dependencies.loadSnapshot();
+    const now = dependencies.now ?? Date.now;
+    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
+    projectMaterializedArtifactAdmission(snapshot, identities);
     const runtime = dependencies.getRuntime();
     const verified = await dependencies.loadVerified(
       snapshot,
@@ -82,6 +60,7 @@ export async function loadWorkshopModalEntryWithDependencies(
       identities.version,
       runtime.fetchReleaseDocumentBytes,
     );
+    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
     const entry = verified.document.entries[identities.entryId];
     if (!entry || entry.type === 'regex') return null;
 
@@ -106,8 +85,6 @@ export async function loadWorkshopModalEntryWithDependencies(
   }
 }
 
-export const loadWorkshopModalEntry = cache(
-  async (params: WorkshopModalEntryRouteParams) => (
-    loadWorkshopModalEntryWithDependencies(params, defaultDependencies)
-  ),
+export const loadWorkshopModalEntry = (params: WorkshopModalEntryRouteParams) => (
+  loadWorkshopModalEntryWithDependencies(params, defaultDependencies)
 );

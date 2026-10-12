@@ -67,36 +67,69 @@ describe('directory entry search', () => {
     ]);
   });
 
-  it('keeps at most two reads in flight and publishes matches as progress advances', async () => {
+  it('refills a bounded pool as each read finishes and preserves result order', async () => {
     let active = 0;
     let maximum = 0;
-    const pending: (() => void)[] = [];
-    matchesEntries.mockImplementation(() => {
+    const pending = new Map<string, () => void>();
+    matchesEntries.mockImplementation((id: string) => {
       active++;
       maximum = Math.max(maximum, active);
-      return new Promise<boolean>(resolve => pending.push(() => { active--; resolve(true); }));
+      return new Promise<boolean>(resolve => pending.set(id, () => { active--; pending.delete(id); resolve(true); }));
     });
     const view = renderHook(() => useDirectoryEntrySearch(items, 'needle'));
-    for (const checked of [2, 4, 6, 8, 9]) {
-      await waitFor(() => expect(pending.length).toBeGreaterThan(0));
-      await act(async () => { pending.splice(0).forEach(complete => complete()); });
-      await waitFor(() => expect(view.result.current.checked).toBe(checked));
-      expect(view.result.current.items).toHaveLength(checked + 1);
+    await waitFor(() => expect(pending.size).toBe(4));
+    // Keep the first request slow: completing another must immediately refill its slot.
+    await act(async () => { pending.get(items[2].packageId)!(); });
+    await waitFor(() => expect(pending.has(items[4].packageId)).toBe(true));
+    expect(view.result.current.checked).toBe(1);
+    expect(view.result.current.items.map(item => item.packageId)).toEqual([items[2].packageId, items[9].packageId]);
+    while (view.result.current.loading) {
+      await act(async () => { [...pending.values()].forEach(complete => complete()); });
     }
-    expect(maximum).toBe(2);
-    expect(view.result.current.loading).toBe(false);
+    expect(maximum).toBe(4);
+    expect(view.result.current.checked).toBe(9);
+    expect(view.result.current.items).toEqual(items);
+    expect(matchesEntries).toHaveBeenCalledTimes(9);
   });
 
   it('aborts superseded searches and ignores late matches', async () => {
     const pending: { signal: AbortSignal; resolve: (value: boolean) => void }[] = [];
     matchesEntries.mockImplementation((_id, _version, _query, signal) => new Promise<boolean>((resolve) => pending.push({ signal, resolve })));
     const view = renderHook(({ text }) => useDirectoryEntrySearch(items, text), { initialProps: { text: 'needle' as string | null } });
-    await waitFor(() => expect(pending).toHaveLength(2));
+    await waitFor(() => expect(pending).toHaveLength(4));
     view.rerender({ text: null });
     expect(pending.every(({ signal }) => signal.aborted)).toBe(true);
     await act(async () => { pending.forEach(({ resolve }) => resolve(true)); });
     expect(view.result.current.items).toEqual(items);
     expect(view.result.current.checked).toBe(0);
     expect(view.result.current.loading).toBe(false);
+  });
+});
+
+describe('repeated search scopes', () => {
+  it('does not refetch the same trimmed query or reuse an old retry scope after returning to it', async () => {
+    let unavailable = true;
+    matchesEntries.mockImplementation(async (id: string) => {
+      if (unavailable && id === items[2].packageId) throw new Error('Unavailable');
+      return id === items[0].packageId;
+    });
+    const view = renderHook(({ text }) => useDirectoryEntrySearch(items, text), { initialProps: { text: 'needle' } });
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.failed).toBe(1);
+    unavailable = false;
+    act(() => view.result.current.retry());
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.failed).toBe(0);
+    const settledCalls = matchesEntries.mock.calls.length;
+    view.rerender({ text: ' needle ' });
+    expect(matchesEntries).toHaveBeenCalledTimes(settledCalls);
+    view.rerender({ text: 'other' });
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    const beforeReturn = matchesEntries.mock.calls.length;
+    view.rerender({ text: 'needle' });
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(matchesEntries.mock.calls.length - beforeReturn).toBe(9);
+    expect(view.result.current.checked).toBe(9);
+    expect(view.result.current.items.map(item => item.packageId)).toEqual([items[0].packageId, items[9].packageId]);
   });
 });

@@ -1,12 +1,77 @@
 ---
 feature: unified-capability-login
 status: in-progress
-updated: 2026-09-26
+updated: 2026-10-04
 branch: codex/unified-capability-login
 commits: a58accb85557efd8c6a8f34c9600e260cac255ef..f79c355b061a7e47e55d317756ac2bc36a04277d
 ---
 
 # Unified Wiki and Workshop Login
+
+## 2026-10-04 follow-up audit
+
+The follow-up starts from `dev-cf` at
+`f500941f344fbadd01678caf370205e01b5121ca` (PR4). Its authoritative logout
+confirmation, session generations, deterministic WASM and CPU concurrency
+changes remain intact. The report below records the earlier implementation and
+native investigation; it is not evidence of a new physical-device run.
+
+At this baseline, both account settings wrappers already request their existing
+consumer policy. The remaining Workshop inline login action requested only a
+Cookie session, while embedded entry and opening-directory previews still
+required Cookie access before rendering content. A successful reader login could
+therefore coexist with another login requirement. Slow consumer preflights could
+also reopen dismissed prompts, and an IndexedDB read already in progress could
+re-adopt credentials after local logout discarded that read.
+
+The repair gives inline login the same registered consumer as settings and
+downloads, binds prompt completion to its current request, and rejects discarded
+credential reads. Protected preview documents carry only a client shell. Their
+GET/HEAD APIs reuse the artifact consumer's proof, replay and subject limits,
+and expose only current available published content already downloadable by that
+consumer. Entry projection uses the same signed snapshot and admission rules as
+the artifact; opening-directory integrity and source-set checks remain in place.
+Cookie access flags still apply. No DPoP authorization becomes a Cookie session,
+Workshop actor or permission to create, manage, publish or read private content.
+The authoritative endpoint set is in `discord-auth-spec.md` and the shared policy.
+
+The term-widget entry already installs the existing external-auth host bridge.
+The creator opening-directory host also needs that bridge at its own trusted
+iframe lifecycle. Nested hosts must discover the existing native capability in
+an accessible ancestor while validating messages against the immediate iframe
+source and configured origin. This requires a Scripts release alongside app
+changes; an old independently published creator cannot acquire new host code
+from an app-only rollout.
+
+### Physical-device acceptance still required
+
+Use an authorized Preview release of the matching application and Scripts code;
+record the exact app, Scripts, OS and host versions. Do not infer physical iOS or
+Android results from Linux WebKit or Playwright device emulation.
+
+1. In TauriTavern and SillyDroid, open normal Workshop settings, consent and use
+   the single Discord login action. Complete any explicit continuation or native
+   permission prompt, authorize externally, then return to the original frame.
+   Confirm one connected state and no second OAuth for download and exact-entry
+   preview. Repeat from inline login and a download-triggered prompt.
+2. Open a term-widget Workshop entry and creator opening directory. Confirm
+   preview content after the same login, including a nested creator frame. In a
+   Cookie-blocked context confirm the server rejects authoring/admin/private
+   operations; a visible disabled control alone is insufficient evidence.
+3. Cancel before navigation, retry, click repeatedly, refresh, background/return,
+   and let an attempt expire. Confirm no duplicate navigation, stale prompt or
+   stale successful login. Logout during loading, refresh again, and confirm
+   protected content requires login; retain the existing cross-partition logout
+   limitation described in the auth specification.
+4. Repeat with Cookies available and unavailable. Record only sanitized endpoint
+   paths, status/error codes and chosen capability outcomes, never Cookie values,
+   grants, proofs, poll secrets or private keys. If the host blocks all popup or
+   external navigation, report that capability failure and the displayed recovery
+   action; a real user gesture or provider authorization cannot be simulated away.
+
+Local fixture coverage uses real browser navigation, WebCrypto and IndexedDB
+with isolated provider and persistence adapters. It does not verify real Discord,
+remote Redis, a Production publication or native cold-restart persistence.
 
 ## Report
 

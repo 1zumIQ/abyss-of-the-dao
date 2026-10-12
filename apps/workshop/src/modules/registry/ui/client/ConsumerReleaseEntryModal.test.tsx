@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import {
@@ -13,6 +13,11 @@ import type {
 } from '@/modules/registry/domain/release-document-presentation';
 
 import { ConsumerReleaseEntryModal } from './ConsumerReleaseEntryModal';
+
+beforeAll(async () => {
+  // Compile the real Markdown renderer before DOM wait timers start.
+  await import('@/modules/registry/ui/SafeMarkdown');
+});
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';

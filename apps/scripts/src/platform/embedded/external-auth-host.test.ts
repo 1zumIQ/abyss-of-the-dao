@@ -46,8 +46,8 @@ function dpopStartUrl(overrides?: Record<string, string>): string {
   return url.toString();
 }
 
-function installTauriHost(): void {
-  Object.defineProperty(window, '__TAURITAVERN__', {
+function installTauriHost(host: Window = window): void {
+  Object.defineProperty(host, '__TAURITAVERN__', {
     configurable: true,
     value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
   });
@@ -204,6 +204,61 @@ describe('external Auth host bridge', () => {
     );
     expect(capability?.bridgeId).toMatch(/^[a-f0-9]{32}$/u);
     bridge?.dispose();
+  });
+
+  it('uses an accessible ancestor host for navigation while trusting only the direct frame channel', () => {
+    const creator = document.createElement('iframe');
+    document.body.append(creator);
+    const surfaceWindow = creator.contentWindow!;
+    const hostWindow = surfaceWindow.parent;
+    installTauriHost(hostWindow);
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const hostOpen = vi.spyOn(hostWindow, 'open').mockReturnValue(null);
+    const localOpen = vi.spyOn(surfaceWindow, 'open').mockReturnValue(null);
+    const bridge = createExternalAuthHostBridge({ surfaceWindow, frameWindow, appOrigin: APP_ORIGIN });
+    try {
+      expect(bridge).toBeDefined();
+      bridge!.announce();
+      const capability = decodeExternalAuthHostCapability(vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0])!;
+      const href = dpopStartUrl();
+      const data = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'open-external-auth', bridgeId: capability.bridgeId, href,
+      });
+      const send = (target: Window, source: Window, origin = APP_ORIGIN) => {
+        target.dispatchEvent(new MessageEvent('message', { source, origin, data }));
+      };
+      send(window, frameWindow);
+      send(surfaceWindow, window);
+      send(surfaceWindow, frameWindow, 'https://untrusted.example');
+      expect(hostOpen).not.toHaveBeenCalled();
+      send(surfaceWindow, frameWindow);
+      expect(hostOpen).toHaveBeenCalledExactlyOnceWith(href, '_blank');
+      expect(localOpen).not.toHaveBeenCalled();
+      bridge!.dispose();
+      send(surfaceWindow, frameWindow);
+      expect(hostOpen).toHaveBeenCalledTimes(1);
+    } finally {
+      bridge?.dispose();
+      Reflect.deleteProperty(hostWindow, '__TAURITAVERN__');
+      creator.remove();
+    }
+  });
+
+  it('does not advertise when the ancestor host cannot be accessed', () => {
+    const creator = document.createElement('iframe');
+    document.body.append(creator);
+    const surfaceWindow = creator.contentWindow!;
+    const hostWindow = surfaceWindow.parent;
+    installTauriHost(hostWindow);
+    Object.defineProperty(surfaceWindow, 'parent', { get() { throw new DOMException('Cross-origin', 'SecurityError'); } });
+    try {
+      expect(createExternalAuthHostBridge({
+        surfaceWindow, frameWindow: {} as Window, appOrigin: APP_ORIGIN,
+      })).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(hostWindow, '__TAURITAVERN__');
+      creator.remove();
+    }
   });
 
   it('opens a valid server URL with a two-argument blank target call', () => {

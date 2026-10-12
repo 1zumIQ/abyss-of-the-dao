@@ -9,7 +9,12 @@ import {
 import {
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
+import {
+  authenticateDpopConsumerRequest,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+} from '@daoyuan/auth/server/dpop-consumer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../tooling/testing/artifact-dpop-fixture';
 
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -378,19 +383,25 @@ describe('Workshop request identity composition', () => {
   });
 
   it('accepts a verified embed Cookie for high-risk mutations without accepting DPoP', async () => {
-    const configEnvironment = environment();
+    vi.setSystemTime(NOW);
+    const configEnvironment = { ...environment(), ...ENVIRONMENT };
+    const sessionConfig = readAuthSessionRuntimeConfig(configEnvironment);
     const { token } = await tokenFor(configEnvironment);
     const fake = createFakeService();
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
     const embedRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
-      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+      headers: { Cookie: `${sessionConfig.embedCookieName}=${token}` },
     });
-    const dpopRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
-      headers: {
-        Authorization: 'DPoP consumer-token',
-        DPoP: 'proof',
-      },
-    });
+    const dpopRequest = await createRequest({ path: '/workshop/api/registry/opening-directory' });
+    // A real, currently valid reader credential must still never become an actor.
+    await expect(authenticateDpopConsumerRequest(dpopRequest, {
+      policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+      tokenConfig: sessionConfig,
+      publicOrigin: ENVIRONMENT.DAOYUAN_AUTH_ORIGIN,
+      clock: { now: () => NOW },
+      replay: new MemoryReplayPort(),
+    })).resolves.toMatchObject({ kind: 'authenticated' });
+    await expect(requestIdentity.readActor(dpopRequest, configEnvironment)).resolves.toBeNull();
 
     await expect(requestIdentity.withMutationActor(
       embedRequest,

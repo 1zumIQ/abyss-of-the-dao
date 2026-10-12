@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -24,6 +26,15 @@ describe('script release manifest codec', () => {
     assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
     appOrigin: 'https://preview.daoyuan.mayuworld.com',
   });
+  const historicalManifest = createScriptReleaseManifest({
+    channel: 'preview',
+    releaseId: '20260716153022-a1b2c3d',
+    gitSha: 'a1b2c3d4e5f6',
+    generatedAt: '2026-07-16T15:30:22.000Z',
+    assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
+    appOrigin: 'https://preview.daoyuan.mayuworld.com',
+    includeWorkshopSentry: false,
+  });
 
   it('migrates flat v1 and normalizes timestamps, origins, and unknown fields', () => {
     const decoded = decodeScriptReleaseManifest({
@@ -46,7 +57,7 @@ describe('script release manifest codec', () => {
 
     expect(decoded).toEqual({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
-      data: currentManifest,
+      data: historicalManifest,
     });
   });
 
@@ -62,7 +73,7 @@ describe('script release manifest codec', () => {
       },
     })).toEqual({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
-      data: currentManifest,
+      data: historicalManifest,
     });
   });
 
@@ -78,7 +89,7 @@ describe('script release manifest codec', () => {
       },
     })).toEqual({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
-      data: currentManifest,
+      data: historicalManifest,
     });
   });
 
@@ -92,6 +103,7 @@ describe('script release manifest codec', () => {
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
       data: currentManifest,
     });
+    expect(encoded.data.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
     expect(decodeScriptReleaseManifest({
       ...encoded,
       futureEnvelopeField: true,
@@ -108,9 +120,9 @@ describe('script release manifest codec', () => {
 
   it('rejects future versions, malformed JSON, incomplete pairs, and unsafe paths', () => {
     expect(() => decodeScriptReleaseManifest({
-      schemaVersion: 6,
+      schemaVersion: 7,
       data: currentManifest,
-    })).toThrow('Failed to decode script release manifest (schemaVersion: 6).');
+    })).toThrow('Failed to decode script release manifest (schemaVersion: 7).');
     expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
       'Failed to decode script release manifest (schemaVersion: unreadable).',
     );
@@ -128,6 +140,16 @@ describe('script release manifest codec', () => {
         termIndexes: ['../manifest.json', 'term-index/v52.json'],
       },
     })).toThrow();
+    expect(() => createScriptReleaseManifest({
+      channel: 'preview',
+      releaseId: 'local',
+      gitSha: 'local',
+      generatedAt: '2026-07-16T15:30:22.000Z',
+      assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
+      appOrigin: 'https://preview.daoyuan.mayuworld.com',
+      includeWorkshop: false,
+      includeWorkshopSentry: true,
+    })).toThrow('Sentry files require Workshop files');
   });
 });
 
@@ -186,9 +208,9 @@ describe('frozen shipped manifest bytes', () => {
     );
   });
 
-  it('keeps the shipped v5 Envelope bytes decodable as the current lineage', () => {
-    expectDecodedCurrentManifest(
-      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V5_MANIFEST_JSON),
-    );
+  it('keeps shipped v5 bytes decodable without inventing a reporter asset', () => {
+    const decoded = decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V5_MANIFEST_JSON);
+    expectDecodedCurrentManifest(decoded);
+    expect(decoded.data.files.workshopSentry).toBeUndefined();
   });
 });

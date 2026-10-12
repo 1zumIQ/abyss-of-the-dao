@@ -9,16 +9,29 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
+  AccountPrivacyDisclosure,
   AccountSettingsDialog,
+  SettingsToggleRow,
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
+import { ShieldAlert } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
+
+import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
+import {
+  readWorkshopErrorReportingPreference,
+  subscribeWorkshopErrorReportingPreference,
+  writeWorkshopErrorReportingPreference,
+} from '@/platform/observability/client/error-reporting-preference';
+import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 
 import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
 import {
@@ -35,6 +48,82 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
 }>;
+
+function WorkshopErrorReportingSettings() {
+  const titleId = useId();
+  const privacyId = useId();
+  const scopeId = useId();
+  const [preference, setPreference] = useState(() => ({
+    enabled: false,
+    storageAvailable: true,
+  }));
+  const reportingAvailable = readWorkshopBrowserSentryDsn(
+    process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+    process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ) !== null;
+
+  useEffect(() => {
+    const refresh = () => setPreference(readWorkshopErrorReportingPreference());
+    refresh();
+    return subscribeWorkshopErrorReportingPreference(refresh);
+  }, []);
+
+  return (
+    <div aria-labelledby={titleId}>
+      <div className="c-settings-dialog__section-heading">
+        <div className="c-settings-dialog__section-title">
+          <p className="c-settings-dialog__eyebrow">隐私偏好</p>
+          <div className="c-settings-dialog__section-title-row">
+            <h2 id={titleId}>诊断信息</h2>
+          </div>
+        </div>
+      </div>
+      <div className="c-settings-account c-settings-account--disconnected">
+        <p>
+          开启后，你的浏览器会自动向道渊 WIKI/工坊发送诊断信息，帮助排查工坊和已连接酒馆中的问题。
+        </p>
+        <SettingsToggleRow
+          label="自动发送诊断信息"
+          description="默认关闭，关闭后不再发送新的诊断信息。"
+          aria-describedby={`${privacyId} ${scopeId}`}
+          checked={preference.enabled}
+          disabled={!reportingAvailable && !preference.enabled}
+          onCheckedChange={(enabled) => {
+            if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
+              loadWorkshopBrowserObservability(
+                process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+                process.env.NEXT_PUBLIC_SENTRY_DSN,
+              );
+            }
+            setPreference(readWorkshopErrorReportingPreference());
+          }}
+        />
+        <AccountPrivacyDisclosure id={privacyId}>
+          诊断信息包括错误详情、出错位置和运行警告，可能带有角色、世界书或正则规则等私人内容。
+        </AccountPrivacyDisclosure>
+        <p id={scopeId}>
+          选择保存在当前浏览器中。换设备、浏览器或酒馆后，请检查此设置。网站自身的运行故障仍可能由道渊 WIKI/工坊记录。
+        </p>
+        {!reportingAvailable ? (
+          <FeedbackStatus
+            label="诊断信息"
+            tone="info"
+            summary="诊断信息发送不可用"
+            message="目前无法发送诊断信息，你仍可正常使用工坊。"
+          />
+        ) : null}
+        {!preference.storageAvailable ? (
+          <FeedbackStatus
+            label="诊断信息"
+            tone="error"
+            summary="设置未保存，本页已停止发送"
+            message="无法保存设置，当前页面已停止发送诊断信息。请重试；重新打开工坊时，请检查开关状态。"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export function WorkshopAccountSettingsDialog({
   open,
@@ -143,6 +232,12 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
+      sections={[{
+        id: 'error-reporting',
+        label: '诊断信息',
+        icon: <ShieldAlert aria-hidden="true" />,
+        content: <WorkshopErrorReportingSettings />,
+      }]}
       classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={(nextOpen) => {

@@ -1,15 +1,19 @@
+import { makeFetchTransport } from '@sentry/browser';
 import * as Sentry from '@sentry/nextjs';
 
 import {
   readWorkshopBrowserSentryDsn,
-  sanitizeWorkshopSentryEvent,
 } from '@/platform/observability';
+import {
+  guardWorkshopBrowserTransport,
+  sanitizeConsentedWorkshopBrowserSentryEvent,
+} from './sentry-privacy';
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
-): void {
+): boolean {
   const dsn = readWorkshopBrowserSentryDsn('true', configuredDsn);
-  if (dsn === null) return;
+  if (dsn === null) return false;
 
   try {
     Sentry.init({
@@ -18,18 +22,24 @@ export function initializeWorkshopBrowserObservability(
       sendClientReports: false,
       enableLogs: false,
       defaultIntegrations: false,
+      transport: (options: Parameters<typeof makeFetchTransport>[0]) => (
+        guardWorkshopBrowserTransport(makeFetchTransport(options))
+      ),
       tracePropagationTargets: [],
       integrations: [
         Sentry.inboundFiltersIntegration(),
         Sentry.functionToStringIntegration(),
         Sentry.globalHandlersIntegration(),
+        Sentry.linkedErrorsIntegration(),
         Sentry.dedupeIntegration(),
       ],
-      beforeSend: sanitizeWorkshopSentryEvent,
+      beforeSend: sanitizeConsentedWorkshopBrowserSentryEvent,
       beforeSendTransaction: () => null,
       beforeBreadcrumb: () => null,
     });
+    return true;
   } catch {
     // Browser observability must never prevent application hydration.
+    return false;
   }
 }

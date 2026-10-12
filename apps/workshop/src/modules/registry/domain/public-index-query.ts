@@ -783,7 +783,6 @@ type AvailableIndexRelease = Extract<
 type DirectoryCandidate = Readonly<{
   package: RegistryAvailablePackageV3;
   latestRelease: AvailableIndexRelease;
-  item: PublicPackageListItemV1;
 }>;
 
 function registryNotFound(
@@ -953,6 +952,7 @@ function projectListItem(
 
 function projectConsumerDirectoryItem(
   candidate: DirectoryCandidate,
+  contentBaseUrl: string,
 ): ConsumerDirectoryItemV1 {
   const recentAvailableVersions = candidate.package.releases
     .filter((release): release is AvailableIndexRelease => (
@@ -961,7 +961,7 @@ function projectConsumerDirectoryItem(
     .slice(0, CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT)
     .map(({ version }) => version);
   return consumerDirectoryItemSchemaV1.parse({
-    ...candidate.item,
+    ...projectListItem(candidate.package, candidate.latestRelease, contentBaseUrl),
     recentAvailableVersions,
   });
 }
@@ -999,7 +999,10 @@ function compareDirectoryCandidates(left: DirectoryCandidate, right: DirectoryCa
 }
 
 /** Shared metadata matching for the signed index and browser entry-search results. */
-export function publicPackageMatchesQuery(item: PublicPackageListItemV1, query: string): boolean {
+export function publicPackageMatchesQuery(
+  item: Pick<PublicPackageListItemV1, 'packageId' | 'latestRelease' | 'publisher'>,
+  query: string,
+): boolean {
   const needle = query.trim().toLowerCase();
   return [item.packageId, item.latestRelease.displayName, item.latestRelease.summary, item.publisher?.currentDisplayName]
     .some((value) => value?.toLowerCase().includes(needle) === true);
@@ -1010,8 +1013,11 @@ function directoryCandidateMatchesQuery(
   query: string | null,
 ): boolean {
   if (query === null) return true;
-  return publicPackageMatchesQuery(candidate.item, query);
-
+  return publicPackageMatchesQuery({
+    packageId: candidate.package.packageId,
+    latestRelease: candidate.latestRelease,
+    publisher: candidate.package.publisher,
+  }, query);
 }
 
 const WORKSHOP_REGISTRY_SEARCH_MATCH_TIER = Object.freeze({
@@ -1174,8 +1180,7 @@ export function createPublicIndexQuery(
 ): PublicIndexQuery {
   const authenticatedContentBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
   const packages = new Map<string, RegistryAvailablePackageV3>();
-  const publishers = new Map<string, PublicPublisherDetailV1>();
-  const directoryCandidates: DirectoryCandidate[] = [];
+  const publishers = new Map<string, NonNullable<RegistryAvailablePackageV3['publisher']>>();
 
   for (const workshopPackage of index.packages) {
     if (
@@ -1187,28 +1192,26 @@ export function createPublicIndexQuery(
     if (workshopPackage.publisher !== null) {
       publishers.set(
         workshopPackage.publisher.publisherId,
-        publicPublisherDetailSchemaV1.parse(workshopPackage.publisher),
+        workshopPackage.publisher,
       );
     }
-    const latestRelease = latestAvailableRelease(workshopPackage);
-    if (latestRelease === null) continue;
-    directoryCandidates.push({
-      package: workshopPackage,
-      latestRelease,
-      item: projectListItem(
-        workshopPackage,
-        latestRelease,
-        authenticatedContentBaseUrl,
-      ),
-    });
   }
-  directoryCandidates.sort(compareDirectoryCandidates);
+  // Exact reads need only the identity maps. Directory sorting and display
+  // projections belong to directory reads, and resolver candidates to targets.
+  let directoryCandidates: DirectoryCandidate[] | undefined;
+  const getDirectoryCandidates = (): DirectoryCandidate[] => {
+    directoryCandidates ??= [...packages.values()].flatMap((workshopPackage) => {
+      const latestRelease = latestAvailableRelease(workshopPackage);
+      return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease }];
+    }).sort(compareDirectoryCandidates);
+    return directoryCandidates;
+  };
   // This provider is scoped to this already verified, pinned Registry Index
   // closure. Replacing the Registry generation replaces the entire query and
   // therefore its provider identity without adding a second wire contract.
   const directorySearchProvider = createSubstringSearchProvider({
     provider: 'substring',
-    search: (query: string) => directoryCandidates
+    search: (query: string) => getDirectoryCandidates()
       .filter((candidate) => directoryCandidateMatchesQuery(candidate, query))
       .map((candidate) => ({
         key: candidate.package.packageId,
@@ -1216,33 +1219,6 @@ export function createPublicIndexQuery(
         score: 0,
       })),
   });
-
-  const packageTargetCandidates = directoryCandidates.map((candidate) => {
-    const availableVersions = candidate.package.releases
-      .filter((release): release is AvailableIndexRelease => (
-        release.availability === registryReleaseAvailabilitySchemaV1.enum.available
-      ))
-      .map(({ version }) => version);
-    return Object.freeze({
-      kind: 'package' as const,
-      targetId: candidate.package.packageId,
-      workshopPackage: candidate.package,
-      latestRelease: candidate.latestRelease,
-      availableVersions: availableVersions.slice(
-        0,
-        MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
-      ),
-      availableVersionsTruncated:
-        availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
-    });
-  });
-  const targetCandidates: MaterializedTargetCandidate[] = [
-    ...componentTargetCandidates(index.cardManifests),
-    ...packageTargetCandidates,
-  ];
-  targetCandidates.sort((left, right) => (
-    compareBinaryText(left.targetId, right.targetId)
-  ));
 
   const requirePackage = (rawPackageId: string): RegistryAvailablePackageV3 => {
     const packageId = parsePackageId(rawPackageId);
@@ -1255,7 +1231,7 @@ export function createPublicIndexQuery(
     const publisherId = parsePublisherId(rawPublisherId);
     const publisher = publishers.get(publisherId);
     if (!publisher) throw registryNotFound('PUBLISHER_NOT_FOUND');
-    return publisher;
+    return publicPublisherDetailSchemaV1.parse(publisher);
   };
 
   const history = (workshopPackage: RegistryAvailablePackageV3) => (
@@ -1375,7 +1351,7 @@ export function createPublicIndexQuery(
             .map((hit) => hit.key),
         );
       });
-    const selected = directoryCandidates.filter((candidate) => (
+    const selected = getDirectoryCandidates().filter((candidate) => (
       (input.type === 'all' || candidate.package.type === input.type)
       && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
       && (
@@ -1404,7 +1380,9 @@ export function createPublicIndexQuery(
   ): Promise<PackageListResponseDataV1> => {
     const { page, nextCursor } = await selectDirectoryPage(input);
     return packageListResponseDataSchemaV1.parse({
-      items: page.map(({ item }) => item),
+      items: page.map((candidate) => projectListItem(
+        candidate.package, candidate.latestRelease, authenticatedContentBaseUrl,
+      )),
       nextCursor,
     });
   };
@@ -1417,7 +1395,7 @@ export function createPublicIndexQuery(
       limit: Math.min(input.limit, CONSUMER_DIRECTORY_MAX_PAGE_SIZE),
     });
     return consumerDirectoryPageSchemaV1.parse({
-      items: page.map(projectConsumerDirectoryItem),
+      items: page.map((candidate) => projectConsumerDirectoryItem(candidate, authenticatedContentBaseUrl)),
       nextCursor,
     });
   };
@@ -1527,6 +1505,26 @@ export function createPublicIndexQuery(
 
     async listTargets(query) {
       const input = registryTargetsQueryCodec.decode(query).data;
+      const packageTargetCandidates = getDirectoryCandidates().map((candidate) => {
+        const availableVersions = candidate.package.releases
+          .filter((release): release is AvailableIndexRelease => (
+            release.availability === registryReleaseAvailabilitySchemaV1.enum.available
+          ))
+          .map(({ version }) => version);
+        return Object.freeze({
+          kind: 'package' as const,
+          targetId: candidate.package.packageId,
+          workshopPackage: candidate.package,
+          latestRelease: candidate.latestRelease,
+          availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
+          availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+        });
+      });
+      const targetCandidates: MaterializedTargetCandidate[] = [
+        ...componentTargetCandidates(index.cardManifests),
+        ...packageTargetCandidates,
+      ];
+      targetCandidates.sort((left, right) => compareBinaryText(left.targetId, right.targetId));
       const cursorScope = { query: input.query };
       const after = input.cursor === null
         ? null

@@ -1,20 +1,11 @@
 import 'server-only';
 
-import {
-  readAuthSessionRuntimeConfig,
-} from '@daoyuan/auth/session/config';
+import { createArtifactConsumerRuntime } from '@/modules/registry/server/artifact-consumer-runtime';
 
 import {
-  createArtifactConsumerAuthenticator,
-  createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort,
   createArtifactDownloadService,
   createMaterializedArtifactAdmissionLoader,
-  createRedisArtifactDownloadAuthority,
-  createUpstashArtifactDpopReplayStore,
-  createUpstashArtifactRedisBoundary,
   getWorkshopMaterializedRegistryRuntime,
-  readArtifactRedisConfig,
   readDrizzlePrivateArtifactFact,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
@@ -94,16 +85,7 @@ function createRuntimeHandlers(
   // Constructing the platform validates public/private token isolation. Only
   // the private token is passed to the signer.
   createWorkshopBlobPlatform(blobConfig);
-  const redisConfig = readArtifactRedisConfig(environment);
-  const authEnvironment = readAuthSessionRuntimeConfig(environment).environment;
-  const redis = createRedisArtifactDownloadAuthority({
-    environment: target,
-    redis: createUpstashArtifactRedisBoundary(redisConfig),
-  });
-  const dpopReplay = createArtifactDpopReplayPort({
-    environment: authEnvironment,
-    store: createUpstashArtifactDpopReplayStore(redisConfig),
-  });
+  const consumer = createArtifactConsumerRuntime(environment);
   const now = Date.now;
   return createWorkshopMaterializedRegistryArtifactHttpHandlers({
     environment,
@@ -117,14 +99,9 @@ function createRuntimeHandlers(
       ),
       environment,
     ),
-    authenticate: createArtifactConsumerAuthenticator({
-      dpopVerifier: createArtifactConsumerDpopVerifier({
-        environment,
-        replay: dpopReplay,
-      }),
-    }),
-    limiter: redis.limiter,
-    counts: redis.counts,
+    authenticate: consumer.authenticate,
+    limiter: consumer.limiter,
+    counts: consumer.counts,
     signer: createWorkshopPrivateArtifactSigner(environment, now),
     now,
   });

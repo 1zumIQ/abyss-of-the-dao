@@ -374,6 +374,11 @@ channel，并要求调用环境提供匹配注册表：release CLI 按环境变�
 `apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
 注册表缺失时在任何构建步骤前失败关闭。
 
+Workshop 错误报告由用户在设置中主动开启。Scripts 的可选 Sentry SDK 是同一 channel
+Manifest 声明的独立资产，仅在当前 Tavern 会话收到用户同意后加载。Scripts release 使用与
+Workshop 浏览器构建相同 channel 的公开 `NEXT_PUBLIC_SENTRY_DSN`；缺失时只保留本地控制台
+诊断。普通 build/deploy 仍不发布 CDN，只有显式 `release:script:*` 才会发布该资产。
+
 Streaming browser smoke 只从 `public/scripts/prod/latest/manifest.json` 的当前 channel root
 派生 Widget、runtime 和 term-index，并验证 manifest identity 与必需文件闭包；不保留历史
 worktree comparator、scratch bundle fallback 或 `no-llm-baseline` term summary 放行入口。
@@ -841,7 +846,7 @@ Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cooki
 原生宿主保留 fresh session/probe 与 external navigation。异步浏览器准备复用 `authorize`
 续接及绑定 attempt 轮询，不另建 popup 状态机；详细矩阵以认证规格为准。
 
-通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；TauriTavern Host 只在 Workshop iframe 完成可信 controller handshake 后公布同一 external-auth bridge，并在 session/recovery/uninstall 失活时立即撤销。新增 capability request 只让已注册 host 在校验精确 frame/origin 后重发既有公告；旧公告与旧 reader 保留，延迟订阅恢复需要更新 host，混合版本边界见 [`schema-evolution.md`](./schema-evolution.md)。原 iframe、页内内存状态与顶层 Cookie 分区保持不变。Cookie external result 在原分区写入 embed Cookie 后，Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；consumer 结果不生成 actor。Cookie reader 接受 primary 或 embed，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与共享 OAuth、Cookie 签发或 DPoP 登录契约，也不共享主域名 `__Host-` Cookie；它只在 Development/Preview 提供上述手工 Cookie introspection 与同源 mutation 开发例外。
+通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；TauriTavern Host 在 Workshop 主 iframe 完成可信 controller handshake 后公布同一 external-auth bridge，并在 session/recovery/uninstall 失活时立即撤销；term-widget 词条与 creator 目录 iframe 则绑定各自精确 source/origin 的 ready，目录卸载、刷新或销毁时撤销。嵌套 creator 可复用可访问祖先的宿主导航能力，消息接收仍留在直接父窗口。新增 capability request 只让已注册 host 在校验精确 frame/origin 后重发既有公告；旧公告与旧 reader 保留，延迟订阅恢复需要更新 host，混合版本边界见 [`schema-evolution.md`](./schema-evolution.md)。原 iframe、页内内存状态与顶层 Cookie 分区保持不变。Cookie external result 在原分区写入 embed Cookie 后，Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；consumer 结果不生成 actor。Cookie reader 接受 primary 或 embed，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与共享 OAuth、Cookie 签发或 DPoP 登录契约，也不共享主域名 `__Host-` Cookie；它只在 Development/Preview 提供上述手工 Cookie introspection 与同源 mutation 开发例外。
 
 Workshop artifact consumer 不改变上述签发 authority：Wiki 继续独占
 OAuth、grant、token exchange 和 access-token mint，并在全局 registry
@@ -1056,7 +1061,7 @@ hook 触发；不能仅凭本地配置推断远端 Queue、hook 或 Registry 已
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的公开 `test` 顺序聚合 Resolver、`test:unit`、`test:workflow` 与 `test:workflow:cloudflare`，保留直接 workspace 调试的既有语义。普通 Vitest workspace 将真实缓存任务统一命名为 `test:unit`；根 `pnpm test`、`pnpm check` 与 `pnpm check:affected` 直接请求 `test:unit` 及三项 Workshop 专属运行时任务，不经过 aggregate、`test:full` transit 或另一套 affected runner。四项 Workshop suite 使用安全的实际 package 输入独立缓存和并行执行；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob；真实 provider tests 继续显式执行且禁止缓存。
+Workshop 的公开 `test` 顺序聚合 Resolver、`test:unit`、`test:workflow` 与 `test:workflow:cloudflare`，保留直接 workspace 调试的既有语义。普通 Vitest workspace 将真实缓存任务统一命名为 `test:unit`；根 `pnpm test`、`pnpm check` 与 `pnpm check:affected` 直接请求 `test:unit` 及三项 Workshop 专属运行时任务，不经过 aggregate、`test:full` transit 或另一套 affected runner。四项 Workshop suite 使用安全的实际 package 输入独立缓存，按资源预算调度：根 check 先并行完成 typecheck、lint 与模块边界检查，成功后以 Turbo concurrency 1 执行原测试任务组；根 test 使用同一任务预算。Scripts 的大载荷容量用例使用 `maxWorkers: '33%'` 限制竞争的文件池；其余 suite 文件池和所有时限保留。affected 两阶段使用同一 merge-base，均保留 `--affected`。根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob；真实 provider tests 继续显式执行且禁止缓存。
 
 GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
@@ -1067,15 +1072,21 @@ Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断�
 `--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
-`GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖
-`minimatch@3/5/9` 的 ESLint、Workflow CLI/build adapter 仍要求旧 major；
-这些路径不接收产品用户 glob 输入，因此本地门禁暂时显式忽略该公告，并把
-旧 major 固定到各自可用的最新补丁。依赖方发布兼容升级后必须删除该例外。
-`image-size` 的 `GHSA-w3rx-r6r6-pgpr`（ICNS）与 `GHSA-5p2g-fcmc-qvqq`
-（JXL/HEIF）无限循环公告同理：官方尚无修复版本发布，唯一调用方 vinext 仅在
-构建期读取仓库自有图片尺寸（`metadata-route-build-data`），不接触用户输入，
-因此本地门禁暂时显式忽略这两个公告；`packages/catalog-data` 中未使用的
-`image-size` 直接依赖已移除。上游发布修复后必须删除该例外。
+2026-10-04 安全依赖更新后，`brace-expansion` 的各旧 major 已有兼容补丁，
+`image-size@2.0.4` 已修复 ICNS/JXL/HEIF 无限循环；对应三个历史审计例外已删除。
+Next、Undici、Workflow 的序列化与构建工具传递依赖也使用当前兼容的修复版本，
+由根 catalog/overrides 和单一 lockfile 管理，不改写应用 API 或持久化 schema。
+唯一保留的 high 公告例外是
+[`GHSA-vfj7-8cjw-p6xm`](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)：
+截至 2026-10-04，`braces@3.0.3` 仍无上游修复发布。完整依赖路径是
+`vinext → vite-plugin-commonjs → vite-plugin-dynamic-import → fast-glob → micromatch → braces`
+以及 `eslint-config-next → @next/eslint-plugin-next → fast-glob → micromatch → braces`。
+前者由 Vite transform 从仓库源码的动态 import 表达式生成文件匹配 glob，
+后者由 ESLint 从仓库配置与源码目录生成 glob；均不接收产品请求、用户上传内容或
+跨用户 HTTP 缓存输入，不属于部署后的业务请求执行路径。
+此例外只接受受信任源码的构建/检查风险；若增加不受信任 glob 的调用方，必须先
+删除例外并修复该边界。上游发布兼容修复后，更新 lockfile 并删除例外；
+所有其它未显式评审的 high/critical 公告继续阻塞 pre-push。
 该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
 deployment、release 或其它外部写入。Cloudflare Workers Builds 的 Git deployment
 独立遵守

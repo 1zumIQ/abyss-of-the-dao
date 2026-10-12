@@ -11,7 +11,7 @@ import {
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexCurrentSchema,
+  requireVerifiedRegistryIndex,
   registryReleaseDocumentPathnameSchemaV1,
   releaseDocumentPersistedWireSchema,
   verifyRegistryIndexCanonicalBytes,
@@ -134,26 +134,9 @@ async function prepareRegistryIndex(
   input: PublishRegistryIndexObjectV1Input,
 ): Promise<PreparedRegistryObjectV1> {
   try {
-    const supplied = input.verifiedIndex;
-    const verified = await verifyRegistryIndexCanonicalBytes(
-      supplied.identity.bytes,
-      supplied.identity,
-    );
-    const suppliedCurrent = encodeRegistryCanonicalJson(
-      registryIndexCurrentSchema,
-      supplied.current,
-    );
-    const verifiedCurrent = encodeRegistryCanonicalJson(
-      registryIndexCurrentSchema,
-      verified.current,
-    );
-    if (
-      !canonicalIdentityMatches(supplied, verified)
-      || supplied.sourceSchemaVersion !== verified.sourceSchemaVersion
-      || suppliedCurrent.canonicalJson !== verifiedCurrent.canonicalJson
-    ) {
-      return fail('invalid-canonical-input');
-    }
+    // The verifier owns immutable bytes/current in this realm. Blob readback
+    // remains a separate untrusted boundary and is always verified below.
+    const verified = requireVerifiedRegistryIndex(input.verifiedIndex);
 
     const pathname = registryIndexPathnameSchemaV1.parse(input.pathname);
     if (

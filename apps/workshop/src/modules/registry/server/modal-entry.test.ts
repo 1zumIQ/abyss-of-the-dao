@@ -6,6 +6,7 @@ import {
   createWorkshopModalTestDocument,
   workshopModalTestIds,
 } from '#test/workshop-modal-asset-fixture';
+import { decodeRegistryIndexWire, registrySnapshotDescriptorWireSchemaV1 } from '@/modules/registry/domain';
 import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
 import {
   loadWorkshopModalEntryWithDependencies,
@@ -21,7 +22,22 @@ const releaseAssets = {
 };
 
 function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
-  const snapshot = { index: { packages: [] }, descriptor: { contentBaseUrl } };
+  const snapshot = {
+    index: decodeRegistryIndexWire({ schemaVersion: 3, cardManifests: [], openingDirectory: { pathname: `workshop-static/registry/v1/opening-directories/${"c".repeat(64)}.json`, sha256: "c".repeat(64), byteLength: 128 }, packages: [{
+      packageId: 'dlc:daoyuan.cloud_guest', type: 'dlc', publisher: null, availability: 'available', releases: [{
+        version: '1.2.0', availability: 'available', displayName: '云海访客', summary: 'fixture', tags: [], publishedAt: '2026-07-20T00:00:00Z',
+        counts: { dependencies: 1, conflicts: 0, worldbookEntries: 0, characterEntries: 1, regexEntries: 0, styles: 0, assets: 0, openingPresets: 0 },
+        dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {}, thumbnail: null,
+        releaseDocument: { pathname: 'packages/018f0000-0000-7000-8000-000000000001/releases/1.2.0/release-document.json', sha256: 'a'.repeat(64), byteLength: 512, mediaType: 'application/json' },
+        artifact: { sha256: 'b'.repeat(64), byteLength: 1024, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+      }],
+    }] }),
+    descriptor: registrySnapshotDescriptorWireSchemaV1.parse({ schemaVersion: 1, trustDomain: 'preview', generation: '1',
+      createdAt: '2026-07-20T00:00:00Z', expiresAt: '2026-07-27T00:00:00Z', contentBaseUrl,
+      indexPath: `workshop-static/registry/v1/indexes/${'a'.repeat(64)}.json`, indexSha256: 'a'.repeat(64), indexByteLength: 512,
+      signature: { algorithm: 'Ed25519', keyId: 'fixture', value: 'A'.repeat(86) },
+    }),
+  };
   const fetchReleaseDocumentBytes = vi.fn();
   const verifiedLoader = loadVerified ?? vi.fn().mockResolvedValue({
     document: { entries: { [entryId]: entry }, assets: releaseAssets },
@@ -31,6 +47,7 @@ function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
     fetchReleaseDocumentBytes,
     loadVerified: verifiedLoader,
     value: {
+      now: () => Date.parse('2026-07-21T00:00:00Z'),
       loadSnapshot: vi.fn(async () => snapshot),
       getRuntime: vi.fn(() => ({ loadSnapshot: vi.fn(), fetchReleaseDocumentBytes })),
       loadVerified: verifiedLoader,
@@ -39,6 +56,24 @@ function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
 }
 
 describe('Workshop modal entry projection', () => {
+  it('rejects yanked or withdrawn content and expired snapshots before loading any entry bytes', async () => {
+    for (const kind of ['yanked', 'withdrawn', 'expired'] as const) {
+      const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
+      const original = harness.snapshot;
+      const altered = kind === 'expired' ? original : {
+        ...original,
+        index: decodeRegistryIndexWire({ ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn'
+          ? { packageId: pkg.packageId, availability: 'withdrawn', releases: pkg.releases.map(release => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
+          : { ...pkg, releases: pkg.releases.map(release => ({ ...release, availability: 'yanked' })) }) }),
+      };
+      const value = { ...harness.value, now: () => Date.parse(kind === 'expired' ? '2026-07-28T00:00:00Z' : '2026-07-21T00:00:00Z'), loadSnapshot: async () => altered };
+      const result = loadWorkshopModalEntryWithDependencies({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);
+      if (kind === 'expired') await expect(result).rejects.toThrow();
+      else await expect(result).resolves.toBeNull();
+      expect(harness.loadVerified).not.toHaveBeenCalled();
+    }
+  });
+
   it('reads one fixed snapshot and encodes only the exact character entry', async () => {
     const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
     const result = await loadWorkshopModalEntryWithDependencies({

@@ -48,10 +48,7 @@ import {
 } from './snapshot-common';
 import type {
   RegistryAvailablePackageReleaseV1,
-  RegistryAvailablePackageV3,
-  RegistryAvailablePackageV1,
 } from './snapshot-index';
-import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
 
 import { createPublicReleaseReadmePreview } from './readme-preview';
 
@@ -62,7 +59,7 @@ export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
 export const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
-/** Search only entry labels and trigger keywords, never injected bodies or assets. */
+/** Search entry labels/keywords and opening preset text, excluding runtime bodies and assets. */
 export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return false;
@@ -75,8 +72,19 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
       if ([displayName, worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
     }
   }
-  return 'openingPresets' in document
-    && Object.values(document.openingPresets).some((preset) => matches(preset.displayName));
+  const matchesText = (value: unknown): boolean => {
+    if (typeof value === 'string') return matches(value);
+    return typeof value === 'object' && value !== null && Object.values(value).some(matchesText);
+  };
+  return Object.values(document.openingPresets).some((preset) => {
+    const { values } = preset;
+    const openingText = values.opening?.kind === 'fixed' ? values.opening.text : values.opening?.scene;
+    return matches(preset.displayName)
+      || matchesText(values.protagonist)
+      || matchesText(values.companions)
+      || ('companion' in values && matchesText(values.companion))
+      || matchesText(openingText);
+  });
 }
 
 const utf8Encoder = new TextEncoder();
@@ -225,7 +233,7 @@ export const materializedReleaseEntriesSchemaV1 = z.strictObject({
   entries: z.array(publicReleaseEntrySchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
-  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addBoundedProjectionIssues(
@@ -348,7 +356,7 @@ const consumerReleaseEntriesSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
-  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addBoundedProjectionIssues(
@@ -443,8 +451,7 @@ const consumerReleaseStylesSchemaV1 = z.object({
   items: z.array(consumerReleaseStyleItemSchemaV1)
     .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
     .superRefine(addReleaseStylePageIssues),
-  totalCount: z.number().int().nonnegative()
-    .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().nonnegative().safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addReleaseStyleStartOrdinalIssue(projection.items, 0, context);
@@ -606,7 +613,7 @@ export const consumerReleaseEntryPageSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
     .superRefine(addConsumerEntryPageIssues),
-  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   nextOffset: consumerPageOffsetSchemaV1.nullable(),
 }).superRefine((page, context) => addConsumerPageBoundsIssues({
   offset: page.offset,
@@ -621,8 +628,7 @@ export const consumerReleaseAssetPageSchemaV1 = z.object({
   version: packageVersionSchema,
   offset: consumerPageOffsetSchemaV1,
   items: consumerReleaseAssetsSchemaV1.shape.items
-    .max(CONSUMER_RELEASE_ASSET_PAGE_ITEMS)
-    .superRefine(addReleaseAssetPreviewIssues),
+    .max(CONSUMER_RELEASE_ASSET_PAGE_ITEMS),
   totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
   nextOffset: consumerPageOffsetSchemaV1.nullable(),
 }).superRefine((page, context) => addConsumerPageBoundsIssues({
@@ -640,8 +646,7 @@ export const consumerReleaseStylePageSchemaV1 = z.object({
   items: z.array(consumerReleaseStyleItemSchemaV1)
     .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
     .superRefine(addReleaseStylePageIssues),
-  totalCount: z.number().int().nonnegative()
-    .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().nonnegative().safe(),
   nextOffset: consumerPageOffsetSchemaV1.nullable(),
 }).superRefine((page, context) => addConsumerPageBoundsIssues({
   offset: page.offset,
@@ -869,16 +874,16 @@ function projectReleaseEntries(
   packageId: string,
   version: string,
   document: ReleaseDocumentWire,
-) {
+): MaterializedReleaseEntriesV1 {
   const entries = projectAllReleaseEntries(document);
   const preview = entries.slice(0, MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS);
-  return materializedReleaseEntriesSchemaV1.parse({
+  return {
     packageId,
     version,
     entries: preview,
     totalCount: entries.length,
     truncated: preview.length < entries.length,
-  });
+  };
 }
 
 function projectAllReleaseAssets(
@@ -906,16 +911,16 @@ function projectReleaseAssets(
   version: string,
   contentBaseUrl: string,
   document: ReleaseDocumentWire,
-) {
+): MaterializedReleaseAssetsV1 {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
   const preview = assets.slice(0, MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS);
-  return materializedReleaseAssetsSchemaV1.parse({
+  return {
     packageId,
     version,
     assets: preview,
     totalCount: assets.length,
     truncated: preview.length < assets.length,
-  });
+  };
 }
 
 function projectAllReleaseStyles(document: ReleaseDocumentWire) {
@@ -930,14 +935,14 @@ function projectAllReleaseStyles(document: ReleaseDocumentWire) {
   });
 }
 
-function projectReleaseStyles(document: ReleaseDocumentWire) {
+function projectReleaseStyles(document: ReleaseDocumentWire): z.infer<typeof consumerReleaseStylesSchemaV1> {
   const styles = projectAllReleaseStyles(document);
   const items = styles.slice(0, CONSUMER_RELEASE_STYLE_PAGE_ITEMS);
-  return consumerReleaseStylesSchemaV1.parse({
+  return {
     items,
     totalCount: styles.length,
     truncated: items.length < styles.length,
-  });
+  };
 }
 
 function requirePageOffset(offset: number, totalCount: number): void {
@@ -1212,22 +1217,13 @@ function projectReleaseRelations(
   );
 }
 
+/** Caller owns byte verification and Index linkage; presentation borrows normalized data. */
 export function projectMaterializedReleaseDocument(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1 | RegistryAvailablePackageV3,
-  releaseVersion: string,
-  documentInput: ReleaseDocumentWire,
+  release: Pick<RegistryAvailablePackageReleaseV1, 'availability'>,
+  document: ReleaseDocumentWire,
 ): MaterializedReleaseDocumentProjectionV1 {
-  const verified = assertReleaseDocumentMatchesIndexReleaseV1(
-    workshopPackageInput,
-    releaseVersion,
-    documentInput,
-  );
-  const workshopPackage = verified.package;
-  const release = verified.release;
-  const document = verified.document;
-  const packageId = workshopPackage.packageId;
-  const version = release.version;
+  const { id: packageId, version } = document.package;
   const assets = projectReleaseAssets(
     packageId,
     version,
@@ -1262,18 +1258,10 @@ export function projectMaterializedReleaseDocument(
  */
 export function projectConsumerReleaseContent(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1 | RegistryAvailablePackageV3,
-  releaseVersion: string,
-  documentInput: ReleaseDocumentWire,
+  release: Pick<RegistryAvailablePackageReleaseV1, 'availability'>,
+  document: ReleaseDocumentWire,
 ): ConsumerReleaseContentV1 {
-  const verified = assertReleaseDocumentMatchesIndexReleaseV1(
-    workshopPackageInput,
-    releaseVersion,
-    documentInput,
-  );
-  const packageId = verified.package.packageId;
-  const version = verified.release.version;
-  const document = verified.document;
+  const { id: packageId, version } = document.package;
   const entryProjection = projectReleaseEntries(packageId, version, document);
   const assetProjection = projectReleaseAssets(
     packageId,
@@ -1288,7 +1276,7 @@ export function projectConsumerReleaseContent(
   return consumerReleaseContentSchemaV1.parse({
     packageId,
     version,
-    availability: verified.release.availability,
+    availability: release.availability,
     readme: {
       preview: readmePreview.preview,
       totalByteLength: document.readme === null

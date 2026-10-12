@@ -2565,6 +2565,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile: 'apps/workshop/src/modules/registry/domain/routes.ts',
         importPath: '@/modules/registry/domain/routes',
       },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/domain/preview-route.ts',
+        importPath: '@/modules/registry/domain/preview-route',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2597,6 +2601,8 @@ const workshopEntries: PublicEntryDefinition[] = [
       { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
       { entryFile: 'apps/workshop/src/modules/registry/server/materialized-opening-directory.ts', importPath: '@/modules/registry/server/materialized-opening-directory' },
       { entryFile: 'apps/workshop/src/modules/registry/server/materialized-registry-reader.ts', importPath: '@/modules/registry/server/materialized-registry-reader' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-artifact.ts', importPath: '@/modules/registry/server/materialized-artifact' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/artifact-download-service.ts', importPath: '@/modules/registry/server/artifact-download-service' },
       { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
       {
         entryFile:
@@ -2677,6 +2683,34 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/server/modal-entry.ts',
         importPath:
           '@/modules/registry/server/modal-entry',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-runtime.ts',
+        importPath: '@/modules/registry/server/artifact-consumer-runtime',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-auth.ts',
+        importPath: '@/modules/registry/server/artifact-consumer-auth',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-dpop.ts',
+        importPath: '@/modules/registry/server/artifact-consumer-dpop',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/consumer-preview-access.ts',
+        importPath: '@/modules/registry/server/consumer-preview-access',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/materialized-release-document.ts',
+        importPath: '@/modules/registry/server/materialized-release-document',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/entry-preview-http.ts',
+        importPath: '@/modules/registry/server/entry-preview-http',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/server/public-cache-policy.ts',
+        importPath: '@/modules/registry/server/public-cache-policy',
       },
       {
         entryFile:
@@ -2881,6 +2915,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/ui/client/WorkshopModalContent.tsx',
         importPath:
           '@/modules/registry/ui/client/WorkshopModalContent',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx',
+        importPath: '@/modules/registry/ui/client/WorkshopConsumerPreview',
       },
     ],
     runtimeKind: 'client',
@@ -3247,6 +3285,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/shell/ui/WorkshopLoginAction',
       },
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopAccountSettingsDialog.tsx',
+        importPath: '@/modules/shell/ui/WorkshopAccountSettingsDialog',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopNotice.tsx',
         importPath: '@/modules/shell/ui/WorkshopNotice',
@@ -3558,11 +3600,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability/client',
     entryFile: 'apps/workshop/src/platform/observability/client/index.ts',
     importPath: '@/platform/observability/client',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/platform/observability/client/loader.ts',
-      importPath: '@/platform/observability/client/loader',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/client/loader.ts',
+        importPath: '@/platform/observability/client/loader',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/client/error-reporting-preference.ts',
+        importPath: '@/platform/observability/client/error-reporting-preference',
+      },
+    ],
     runtimeKind: 'client',
   },
   {
@@ -4097,6 +4146,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
   { from: 'scripts.character-creator', to: 'catalog-data.opening' },
   { from: 'scripts.character-creator', to: 'scripts.workshop.tavern' },
+  { from: 'scripts.character-creator', to: 'platform.embedded' },
   { from: 'scripts.character-creator', to: 'schema.canonical-json' },
   { from: 'scripts.character-creator', to: 'schema.versioned-envelope' },
   { from: 'workshop.content.domain', to: 'catalog.opening.contracts' },
@@ -5247,6 +5297,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'shared-auth.principal-server' },
   { from: 'workshop.registry.server', to: 'shared-auth.session-config' },
   { from: 'workshop.registry.server', to: 'shared-auth.session-server' },
+  { from: 'workshop.registry.server', to: 'workshop.browser-json' },
   { from: 'workshop.registry.server', to: 'workshop.content.domain' },
   { from: 'workshop.registry.server', to: 'workshop.database.schema' },
   { from: 'workshop.registry.server', to: 'workshop.database.server' },
@@ -5286,6 +5337,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'workshop.content.domain' },
   { from: 'workshop.registry.ui.client', to: 'workshop.session-history' },
   { from: 'workshop.registry.ui.client', to: 'workshop.shell.ui' },
+  { from: 'workshop.registry.ui.client', to: 'shared-auth.contracts' },
   {
     from: 'workshop.registry.ui.client',
     to: 'workshop.local-preview.session',

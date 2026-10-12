@@ -72,9 +72,11 @@ export type BuildScriptAssetsOptions = {
   now?: () => Date;
   bundleWidget?: boolean;
   dymodPublicKeyRegistry?: unknown;
+  sentryDsn?: string | null;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
+    external?: string[];
     absWorkingDir: string;
     bundle: boolean;
     define?: Record<string, string>;
@@ -108,6 +110,7 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
       channelRoot,
       'daoyuan-workshop-controller.min.js',
     ),
+    workshopSentryBundle: path.join(channelRoot, 'daoyuan-workshop-sentry.js'),
     manifest: path.join(channelRoot, 'manifest.json'),
   };
 }
@@ -148,6 +151,16 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
           options.dymodPublicKeyRegistry,
         ),
       );
+  const workshopControllerDefinitions = workshopDefinitions === undefined
+    ? undefined
+    : {
+        ...workshopDefinitions,
+        __DAOYUAN_WORKSHOP_SENTRY_DSN__: JSON.stringify(
+          options.sentryDsn === undefined
+            ? process.env.NEXT_PUBLIC_SENTRY_DSN ?? null
+            : options.sentryDsn,
+        ),
+      };
   const paths = getScriptOutputPaths(outputRoot, channel);
   const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
 
@@ -216,32 +229,36 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         true,
         workshopDefinitions,
       ],
-      [
-        'src/entrypoints/workshop-controller.ts',
-        paths.workshopControllerBundle,
-        false,
-        workshopDefinitions,
-      ],
-      [
-        'src/entrypoints/workshop-controller.ts',
-        paths.workshopControllerMinBundle,
-        true,
-        workshopDefinitions,
-      ],
     ] as const;
     for (const [entryPoint, outfile, minify, define] of bundles) {
-      await buildWidgetBundle(build, entryPoint, outfile, minify, define);
+      await buildWidgetBundle(build, entryPoint, outfile, minify, define,
+        entryPoint === 'src/entrypoints/workshop-bootstrap.ts'
+          ? ['./daoyuan-workshop-sentry.js'] : undefined);
     }
+    for (const [controllerFile, minify] of [
+      [paths.workshopControllerBundle, false],
+      [paths.workshopControllerMinBundle, true],
+    ] as const) {
+      await buildWidgetBundle(build, 'src/entrypoints/workshop-controller.ts',
+        controllerFile, minify, workshopControllerDefinitions,
+        ['./daoyuan-workshop-sentry.js']);
+    }
+    await buildWidgetBundle(build,
+      'src/modules/workshop/tavern/runtime/daoyuan-workshop-sentry.ts',
+      paths.workshopSentryBundle, true);
     if (releaseId === 'local') {
       // A mutable local/test-zone release label cannot identify evaluated code.
-      // Fingerprint the four canonical bundles before substituting the same ID
-      // into both entrypoints and their minified variants. This is reproducible
-      // and avoids a circular hash of the final files containing their own ID.
+      // Include both Workshop entrypoints and the deferred SDK in the local
+      // build identity before substituting that identity into the entrypoints.
+      // This avoids a circular hash of the final files containing their own ID.
       const files = [paths.workshopBundle, paths.workshopMinBundle,
         paths.workshopControllerBundle, paths.workshopControllerMinBundle];
       const sources = files.map((file) => fs.readFileSync(file, 'utf8'));
+      const sentrySource = fs.readFileSync(paths.workshopSentryBundle, 'utf8');
       const hash = createHash('sha256').update('daoyuan-workshop-local-build-v1\0');
-      for (const source of sources) hash.update(String(Buffer.byteLength(source))).update(':').update(source);
+      for (const source of [...sources, sentrySource]) {
+        hash.update(String(Buffer.byteLength(source))).update(':').update(source);
+      }
       const buildId = hash.digest('hex');
       files.forEach((file, index) => fs.writeFileSync(file, sources[index]!.replaceAll(LOCAL_WORKSHOP_BUILD_ID, buildId)));
     }
@@ -275,6 +292,7 @@ async function buildWidgetBundle(
   outfile: string,
   minify: boolean,
   define?: Record<string, string>,
+  external?: string[],
 ): Promise<void> {
   await build({
     entryPoints: [path.join(projectRoot, entryPoint)],
@@ -282,6 +300,7 @@ async function buildWidgetBundle(
     absWorkingDir: projectRoot,
     bundle: true,
     define,
+    external,
     format: 'esm',
     target: 'es2022',
     sourcemap: false,

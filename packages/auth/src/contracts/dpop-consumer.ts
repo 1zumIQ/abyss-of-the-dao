@@ -254,8 +254,10 @@ export function isWikiApplauseConsumerRequest(method: string, path: string): boo
   return false;
 }
 
-const WORKSHOP_ARTIFACT_PATH =
-  /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
+// Preview responses are authenticated projections of currently downloadable
+// published artifacts. They share the existing reader authority, never an actor.
+const WORKSHOP_ARTIFACT_READ_PATH =
+  /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/(?:artifact|entries\/[^/]+\/preview)$/u;
 
 export function isDpopConsumerRequest(
   consumerPolicyId: ConsumerPolicyId,
@@ -273,9 +275,13 @@ export function isDpopConsumerRequest(
   }
   return (
     url.origin === CONSUMER_REQUEST_BASE
+    && `${url.pathname}${url.search}` === pathWithQuery
     && url.search === ''
     && url.hash === ''
     && (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD')
-    && WORKSHOP_ARTIFACT_PATH.test(url.pathname)
+    && (
+      WORKSHOP_ARTIFACT_READ_PATH.test(url.pathname)
+      || url.pathname === '/workshop/api/registry/opening-directory'
+    )
   );
 }

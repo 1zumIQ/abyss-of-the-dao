@@ -3,6 +3,9 @@ import { writeFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type FrameLocator, type Page, type Request } from '@playwright/test';
 import { DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { startCookieAuthFixture } from './fixtures/cookie-auth-server';
+import { skipUnavailableCloudWebkit } from './fixtures/cloud-browser-coverage';
+
+skipUnavailableCloudWebkit('Cookie flow');
 
 for (const withoutOpener of [false, true]) {
   test(`native cross-site iframe OAuth confirms a real session ${withoutOpener ? 'after returning without an opener' : 'with an opener'}`, async ({ browserName, context, page }, testInfo) => {
@@ -10,6 +13,7 @@ for (const withoutOpener of [false, true]) {
     const startRequests: Request[] = [];
     const pageErrors: string[] = [];
     let storageAccessAfterReload: boolean | null = null;
+    let iframeLogout: 'success' | 'cookie-write-blocked' | null = null;
     context.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/auth/discord/start') startRequests.push(request);
     });
@@ -63,19 +67,26 @@ for (const withoutOpener of [false, true]) {
         await expect(embed.getByRole('status')).toContainText('尚未取得登录状态');
         expect(startRequests).toHaveLength(1);
       }
+      const storageAccessBeforeCallback = await iframe.evaluate(() => document.hasStorageAccess());
       await popup.getByRole('link', { name: '授权 Discord' }).click();
 
-      if (withoutOpener || browserName === 'webkit') {
-        if (!withoutOpener) {
-          await expect.poll(() => fixture.evidence.some((entry) => entry.path === '/api/auth/embed/bootstrap' && entry.status === 204)).toBe(true);
-          await expect(embed.getByRole('status')).not.toContainText('已登录：');
-        }
+      if (!withoutOpener) {
+        // Native Storage Access differs across WebKit ports and browser profiles.
+        // Assert the path implied by the granted capability, not the browser name.
+        const credentialPath = storageAccessBeforeCallback
+          ? '/api/auth/embed/fallback' : '/api/auth/embed/bootstrap';
+        await expect.poll(() => fixture.evidence.some((entry) => entry.path === credentialPath && entry.status === 204)).toBe(true);
+      }
+      const confirm = embed.getByRole('button', { name: '已完成授权，继续', exact: true });
+      if (!withoutOpener) {
+        await expect.poll(async () => popup.isClosed() || await confirm.isVisible()).toBe(true);
+      }
+      if (!popup.isClosed()) {
         await expect(popup.getByRole('heading', { name: 'Discord 已连接' })).toBeVisible();
         await expect(popup.getByRole('button', { name: '返回原页面' })).toBeVisible();
-        await popup.getByRole('button', { name: '返回原页面' }).click();
+        await returnFromNativePopup(popup, page);
         await expect.poll(() => popup.isClosed()).toBe(true);
         await page.bringToFront();
-        const confirm = embed.getByRole('button', { name: '已完成授权，继续', exact: true });
         if (await confirm.isVisible()) await confirm.click();
       }
       await confirmIframeSession(page);
@@ -94,7 +105,7 @@ for (const withoutOpener of [false, true]) {
         entry.path === '/api/auth/session'
         && decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
       ))).toBe(true);
-      if (!withoutOpener && browserName === 'webkit') {
+      if (!withoutOpener && !storageAccessBeforeCallback) {
         const bootstrap = fixture.evidence.find((entry) => entry.path === '/api/auth/embed/bootstrap')!;
         expect(bootstrap.status).toBe(204);
         const frame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
@@ -117,10 +128,38 @@ for (const withoutOpener of [false, true]) {
       if (!withoutOpener) {
         await test.step('retains native Storage Access permission through logout and reload, then opens OAuth in one click', async () => {
           expect(await iframe.evaluate(() => document.hasStorageAccess())).toBe(true);
-          const logoutStatus = await iframe.evaluate(async () => (
-            await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
-          ).status);
-          expect(logoutStatus).toBe(204);
+          const logoutResponse = page.waitForResponse(`${fixture.authOrigin}/api/auth/logout`);
+          await embed.getByRole('button', { name: '退出登录', exact: true }).click();
+          expect((await logoutResponse).status()).toBe(204);
+          await expect(embed.getByText(/^退出成功$|^退出失败：/u)).toBeVisible();
+          const afterLogout: unknown = await iframe.evaluate(async (): Promise<unknown> => (
+            await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+          ).json());
+          const session = decodeAuthSessionResponse(afterLogout);
+          expect(session).not.toBeNull();
+          if (session?.authenticated) {
+            // Linux WebKit permits reading the top-level Cookie but rejects
+            // third-party Set-Cookie. A 204 must not become a false UI logout.
+            iframeLogout = 'cookie-write-blocked';
+            await expect(embed.getByText(/^退出失败：/u)).toBeVisible();
+            await expect(embed.getByRole('status')).toContainText('已登录：Browser Fixture');
+            await expect(embed.getByRole('button', { name: '退出登录', exact: true })).toBeVisible();
+            // Separately verify the same production logout in a writable first-
+            // party context. This is not an automatic iframe recovery feature.
+            const firstParty = await context.newPage();
+            try {
+              await firstParty.goto(`${fixture.authOrigin}/v52`);
+              await firstParty.getByRole('button', { name: '退出登录', exact: true }).click();
+              await expect(firstParty.getByText('退出成功', { exact: true })).toBeVisible();
+              await expect(firstParty.getByRole('status')).not.toContainText('已登录：');
+            } finally {
+              await firstParty.close();
+            }
+          } else {
+            iframeLogout = 'success';
+            await expect(embed.getByText('退出成功', { exact: true })).toBeVisible();
+            await expect(embed.getByRole('status')).not.toContainText('已登录：');
+          }
           await page.reload();
           await expect(embed.getByRole('checkbox')).not.toBeChecked();
           await expect(login).toBeDisabled();
@@ -151,7 +190,7 @@ for (const withoutOpener of [false, true]) {
       const evidencePath = testInfo.outputPath('native-cookie-flow-evidence.json');
       await writeFile(evidencePath, JSON.stringify({
         browser: browserName, authOrigin: fixture.authOrigin, hostOrigin: fixture.hostOrigin,
-        initialStorageAccess, neededAuthorizationContinuation, withoutOpener, storageAccessAfterReload,
+        initialStorageAccess, storageAccessBeforeCallback, neededAuthorizationContinuation, withoutOpener, storageAccessAfterReload, iframeLogout,
         providerNavigations: fixture.providerNavigations,
         requests: fixture.evidence.map(({ method, path, origin, destination, status, cookie }) => ({
           method, path, origin, destination, status, hasCookie: cookie.length > 0,
@@ -163,6 +202,38 @@ for (const withoutOpener of [false, true]) {
     }
   });
 }
+
+// Keep grant redemption coverage deterministic even on ports that grant native
+// Storage Access immediately. Only this capability is injected; OAuth, PKCE,
+// postMessage delivery, grant storage and HTTP handlers remain the real fixture.
+test('a denied Storage Access capability redeems the OAuth grant only once', async ({ context, page }) => {
+  await context.addInitScript(() => {
+    document.hasStorageAccess = async () => false;
+    document.requestStorageAccess = async () => { throw new DOMException('Denied by test policy', 'NotAllowedError'); };
+  });
+  const fixture = await startCookieAuthFixture();
+  try {
+    await page.goto(`${fixture.hostOrigin}/host`);
+    const embed = page.frameLocator('iframe[title="Wiki login"]');
+    await embed.getByRole('checkbox', { name: '我已阅读并同意当前协议' }).check();
+    const { popup } = await openNativeLogin(context, embed);
+    await expect(embed.getByRole('status')).not.toContainText('已登录：');
+    await popup.getByRole('link', { name: '授权 Discord' }).click();
+    await expect.poll(() => fixture.evidence.some((entry) => entry.path === '/api/auth/embed/bootstrap' && entry.status === 204)).toBe(true);
+    const bootstrap = fixture.evidence.find((entry) => entry.path === '/api/auth/embed/bootstrap')!;
+    const iframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
+    const replayStatus = await iframe.evaluate(async (body) => (
+      await fetch('/api/auth/embed/bootstrap', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body,
+      })
+    ).status, bootstrap.body);
+    expect(replayStatus).toBe(401);
+    expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(1);
+    expect(fixture.errors).toEqual([]);
+  } finally {
+    await fixture.stop();
+  }
+});
 
 for (const navigation of ['popup', 'redirect'] as const) {
   test.describe(`top-level ${navigation}`, () => {
@@ -228,7 +299,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     const failureScreenshot = testInfo.outputPath('invalid-state-recovery.png');
     await popup.screenshot({ path: failureScreenshot });
     await testInfo.attach('invalid-state-recovery', { path: failureScreenshot, contentType: 'image/png' });
-    await returnButton.click();
+    await returnFromNativePopup(popup, page);
     await expect.poll(() => popup.isClosed()).toBe(true);
     await page.bringToFront();
     const cancel = embed.getByRole('button', { name: '取消登录', exact: true });
@@ -255,6 +326,23 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     await fixture.stop();
   }
 });
+
+async function returnFromNativePopup(popup: Page, host: Page): Promise<void> {
+  // A real return action (or confirmed session completion) can close the popup
+  // before the browser acknowledges native input. Other failures still fail.
+  const closed = popup.waitForEvent('close', { timeout: 8_000 });
+  const [closure, click] = await Promise.allSettled([
+    closed,
+    popup.getByRole('button', { name: '返回原页面' }).click({ noWaitAfter: true }),
+  ]);
+  if (closure.status === 'rejected') throw closure.reason;
+  if (click.status === 'rejected' && (!(click.reason instanceof Error)
+    || click.reason.message.split('\n')[0] !== 'locator.click: Target page, context or browser has been closed')) {
+    throw click.reason;
+  }
+  expect(popup.context().browser()?.isConnected()).toBe(true);
+  expect(host.isClosed()).toBe(false);
+}
 
 async function openNativeLogin(context: BrowserContext, embed: FrameLocator) {
   const pageCount = context.pages().length;
