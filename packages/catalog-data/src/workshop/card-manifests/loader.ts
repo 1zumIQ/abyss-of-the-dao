@@ -94,10 +94,6 @@ export function createPublishedCardManifestLoader(
   if (invalidSource) {
     throw new TypeError(`Invalid published CardManifest source: ${invalidSource[0]}`);
   }
-  const registry = Object.freeze(
-    Object.fromEntries(sourceEntries),
-  ) as PublishedCardManifestSources;
-
   const externalNodeInventoryEntries = Object.entries(
     options.externalNodesByCoreVersion ?? {},
   );
@@ -136,7 +132,7 @@ export function createPublishedCardManifestLoader(
 
   const has = (coreVersion: unknown): coreVersion is CardCoreVersion => (
     typeof coreVersion === 'string'
-    && Object.hasOwn(registry, coreVersion)
+    && Object.hasOwn(sources, coreVersion)
   );
 
   const reviewedSnapshotPromises = new Map<
@@ -156,7 +152,7 @@ export function createPublishedCardManifestLoader(
     const pending = (async (): Promise<PublishedCardManifestReviewedSnapshot> => {
       let rawManifest: unknown;
       try {
-        const source = registry[coreVersion];
+        const source = sources[coreVersion];
         if (!source) throw new Error('Published CardManifest source is missing');
         rawManifest = await source();
       } catch (error) {

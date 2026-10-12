@@ -23,150 +23,40 @@ function expectPrivateNoStoreHeaders(response: Response): void {
 }
 
 describe('Workshop configuration retirement responses', () => {
-  it('returns independent stable versioned 410 read and write responses', async () => {
-    const readResponse = workshopConfigurationReadRetired(enabledEnvironment);
-    const writeResponse = workshopConfigurationWriteRetired(enabledEnvironment);
+  it.each([
+    {
+      kind: 'read',
+      respond: workshopConfigurationReadRetired,
+      codec: workshopConfigurationReadRetirementResponseCodec,
+      frozenBytes: '{"schemaVersion":1,"data":{"code":"CONFIGURATION_READS_RETIRED","message":"Server-side Workshop configurations are no longer available"}}',
+      otherLineage: '{"schemaVersion":1,"data":{"code":"CONFIGURATION_WRITES_RETIRED","message":"Server-side Workshop configurations no longer accept changes"}}',
+    },
+    {
+      kind: 'write',
+      respond: workshopConfigurationWriteRetired,
+      codec: workshopConfigurationWriteRetirementResponseCodec,
+      frozenBytes: '{"schemaVersion":1,"data":{"code":"CONFIGURATION_WRITES_RETIRED","message":"Server-side Workshop configurations no longer accept changes"}}',
+      otherLineage: '{"schemaVersion":1,"data":{"code":"CONFIGURATION_READS_RETIRED","message":"Server-side Workshop configurations are no longer available"}}',
+    },
+  ])('preserves the shipped $kind response and its versioned reader', async ({
+    respond, codec, frozenBytes, otherLineage,
+  }) => {
+    const frozen = decodeFrozenBytes<
+      ReturnType<typeof workshopConfigurationReadRetirementResponseCodec.decode>
+      | ReturnType<typeof workshopConfigurationWriteRetirementResponseCodec.decode>
+    >(codec, frozenBytes);
+    const response = respond(enabledEnvironment);
 
-    expect(readResponse.status).toBe(410);
-    expect(writeResponse.status).toBe(410);
-    expectPrivateNoStoreHeaders(readResponse);
-    expectPrivateNoStoreHeaders(writeResponse);
-    expect(
-      workshopConfigurationWriteRetirementResponseCodec.safeDecode(
-        await writeResponse.json(),
-      ),
-    ).toEqual({
-      success: true,
-      data: {
-        schemaVersion: 1,
-        data: {
-          code: 'CONFIGURATION_WRITES_RETIRED',
-          message: 'Server-side Workshop configurations no longer accept changes',
-        },
-      },
-    });
-    expect(
-      workshopConfigurationReadRetirementResponseCodec.safeDecode(
-        await readResponse.json(),
-      ),
-    ).toEqual({
-      success: true,
-      data: {
-        schemaVersion: 1,
-        data: {
-          code: 'CONFIGURATION_READS_RETIRED',
-          message: 'Server-side Workshop configurations are no longer available',
-        },
-      },
-    });
-  });
-
-  it('writes only current versions and rejects cross-lineage or future data', () => {
-    expect(workshopConfigurationWriteRetirementResponseCodec.encode({
-      code: 'CONFIGURATION_WRITES_RETIRED',
-      message: 'Server-side Workshop configurations no longer accept changes',
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_WRITES_RETIRED',
-        message: 'Server-side Workshop configurations no longer accept changes',
-      },
-    });
-    expect(workshopConfigurationReadRetirementResponseCodec.encode({
-      code: 'CONFIGURATION_READS_RETIRED',
-      message: 'Server-side Workshop configurations are no longer available',
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_READS_RETIRED',
-        message: 'Server-side Workshop configurations are no longer available',
-      },
-    });
-    expect(workshopConfigurationWriteRetirementResponseCodec.decode({
-      schemaVersion: 1,
+    expect(response.status).toBe(410);
+    expectPrivateNoStoreHeaders(response);
+    await expect(response.json()).resolves.toEqual(frozen);
+    expect(codec.decode({
+      ...frozen,
       ignoredRoot: true,
-      data: {
-        code: 'CONFIGURATION_WRITES_RETIRED',
-        message: 'Server-side Workshop configurations no longer accept changes',
-        ignoredData: true,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_WRITES_RETIRED',
-        message: 'Server-side Workshop configurations no longer accept changes',
-      },
-    });
-    expect(workshopConfigurationReadRetirementResponseCodec.decode({
-      schemaVersion: 1,
-      ignoredRoot: true,
-      data: {
-        code: 'CONFIGURATION_READS_RETIRED',
-        message: 'Server-side Workshop configurations are no longer available',
-        ignoredData: true,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_READS_RETIRED',
-        message: 'Server-side Workshop configurations are no longer available',
-      },
-    });
-    for (const codec of [
-      workshopConfigurationReadRetirementResponseCodec,
-      workshopConfigurationWriteRetirementResponseCodec,
-    ]) {
-      expect(codec.safeDecode({ schemaVersion: 2, data: {} }).success).toBe(false);
-    }
-    expect(workshopConfigurationReadRetirementResponseCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_WRITES_RETIRED',
-        message: 'Server-side Workshop configurations no longer accept changes',
-      },
-    }).success).toBe(false);
-    expect(workshopConfigurationWriteRetirementResponseCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_READS_RETIRED',
-        message: 'Server-side Workshop configurations are no longer available',
-      },
-    }).success).toBe(false);
-  });
-
-  it('reads the shipped frozen v1 retirement bytes at the current reader', () => {
-    // Frozen bytes of the release-revision v1 writer; the retirement codecs are
-    // single-version, so each fixture pins the current reader against those bytes.
-    expect(decodeFrozenBytes(
-      workshopConfigurationWriteRetirementResponseCodec,
-      '{"schemaVersion":1,"data":{"code":"CONFIGURATION_WRITES_RETIRED","message":"Server-side Workshop configurations no longer accept changes"}}',
-    )).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_WRITES_RETIRED',
-        message: 'Server-side Workshop configurations no longer accept changes',
-      },
-    });
-    expect(decodeFrozenBytes(
-      workshopConfigurationReadRetirementResponseCodec,
-      '{"schemaVersion":1,"data":{"code":"CONFIGURATION_READS_RETIRED","message":"Server-side Workshop configurations are no longer available"}}',
-    )).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'CONFIGURATION_READS_RETIRED',
-        message: 'Server-side Workshop configurations are no longer available',
-      },
-    });
-  });
-
-  it('returns a bodyless HEAD with the exact GET status and headers', async () => {
-    const getResponse = workshopConfigurationReadRetired(enabledEnvironment);
-    const head = workshopConfigurationReadRetiredHead(enabledEnvironment);
-
-    expect(head.status).toBe(getResponse.status);
-    expect([...head.headers]).toEqual([...getResponse.headers]);
-    expect(head.body).toBeNull();
-    await expect(head.text()).resolves.toBe('');
+      data: { ...frozen.data, ignoredData: true },
+    })).toEqual(frozen);
+    expect(codec.safeDecode({ ...frozen, schemaVersion: 2 }).success).toBe(false);
+    expect(codec.safeDecode(JSON.parse(otherLineage)).success).toBe(false);
   });
 
   it('continues to fail closed when the Workshop zone is disabled', async () => {

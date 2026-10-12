@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import CharacterEmbedPage, { generateStaticParams } from './page';
+import CharacterEmbedPage from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -40,12 +40,6 @@ describe('CharacterEmbedPage', () => {
     notFoundMock.mockClear();
   });
 
-  it('generates static params from modal character params', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
-  });
 
   it('renders the character modal inside the embed bridge', async () => {
     const ui = await CharacterEmbedPage({

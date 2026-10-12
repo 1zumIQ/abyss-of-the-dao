@@ -634,13 +634,6 @@ function resolveSourcePlan(
   };
 }
 
-export function inspectCardManifestSourceCoverage(
-  sourceInput: unknown,
-  planInput: unknown,
-): CardManifestSourceCoverage {
-  return resolveSourcePlan(sourceInput, planInput).coverage;
-}
-
 /**
  * Generates a publishable manifest only when every source Worldbook and Regex
  * entry has one reviewed mapping. There is intentionally no partial mode.

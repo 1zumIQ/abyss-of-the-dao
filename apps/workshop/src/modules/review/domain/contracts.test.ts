@@ -201,8 +201,8 @@ describe('frozen review persistence envelopes', () => {
 
   it('fails closed on a future review feedback envelope version', () => {
     expect(reviewFeedbackCodec.safeDecode({
+      ...decodeFrozenBytes(reviewFeedbackCodec, frozenReviewFeedbackV1),
       schemaVersion: 2,
-      data: {},
     }).success).toBe(false);
   });
 });

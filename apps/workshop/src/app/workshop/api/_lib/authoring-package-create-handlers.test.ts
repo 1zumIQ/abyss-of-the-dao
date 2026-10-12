@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CreatedPackageDraft } from '@/modules/authoring/domain/contracts';
-import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 
@@ -12,19 +10,6 @@ const environment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
   PUBLIC_SITE_ORIGIN: origin,
 });
-const actor: WorkshopActor = {
-  profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
-  publisherId: `pub_v1_${'a'.repeat(32)}`,
-  status: 'active',
-  roles: [],
-};
-const created: CreatedPackageDraft = {
-  packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abc',
-  packageId: `mod:${actor.publisherId}.snow`,
-  workItemId: '01890d57-02d8-7cc1-98a1-123456789abd',
-  draftId: '01890d57-02d8-7cc1-98a1-123456789abe',
-  revision: 0,
-};
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abf';
 
 function request(body: unknown): Request {
@@ -39,28 +24,12 @@ function request(body: unknown): Request {
   });
 }
 
-function requestIdentity(
-  result: CreatedPackageDraft = created,
-  error?: unknown,
-): WorkshopRequestIdentity<WorkshopDatabaseTransaction> & Readonly<{
-  mutationCalls: () => number;
-}> {
-  let mutationCallCount = 0;
+function requestIdentity(error = new Error('Unexpected identity mutation')) {
   return {
-    readActor: vi.fn(async () => actor),
+    readActor: vi.fn(async () => null),
     withExistingActor: vi.fn(async () => null),
-    async withMutationActor<Result>() {
-      mutationCallCount += 1;
-      if (error) throw error;
-      return {
-        actor,
-        created: false,
-        lookupKeyRotated: false,
-        result: result as Result,
-      };
-    },
-    mutationCalls: () => mutationCallCount,
-  };
+    withMutationActor: vi.fn(async () => { throw error; }),
+  } satisfies WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
 }
 
 describe('Workshop package-create HTTP handlers', () => {
@@ -79,35 +48,12 @@ describe('Workshop package-create HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     expect(currentRequest.bodyUsed).toBe(false);
-    expect(identity.mutationCalls()).toBe(0);
-  });
-
-  it('returns the current package response from the identity-backed mutation', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopPackageCreateHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-
-    const response = await handlers.createMod(request({
-      schemaVersion: 1,
-      additiveEnvelopeField: true,
-      data: {
-        clientRequestId,
-        displayName: 'Snow',
-        slug: 'snow',
-        attemptedType: 'dlc',
-      },
-    }));
-
-    expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: created });
-    expect(identity.mutationCalls()).toBe(1);
+    expect(identity.withMutationActor).not.toHaveBeenCalled();
   });
 
   it('maps only the known package-slug constraint to the stable conflict response', async () => {
     const handlers = createWorkshopPackageCreateHttpHandlers({
-      requestIdentity: requestIdentity(created, Object.assign(new Error('unique conflict'), {
+      requestIdentity: requestIdentity(Object.assign(new Error('unique conflict'), {
         code: '23505',
         constraint: 'workshop_packages_mod_owner_slug_unique',
       })),

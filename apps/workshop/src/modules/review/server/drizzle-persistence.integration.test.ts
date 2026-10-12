@@ -1366,14 +1366,14 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
-  it('reads a draft private asset with matching upload draft identity', async () => {
-    const fixture = await seedDraftPrivateAsset();
+  it.each([
+    { history: 'the upload Draft', snapshotDraftId: ids.draft },
+    { history: 'a revised Draft', snapshotDraftId: ids.draftRevision },
+  ])('reads a private asset from $history using its original upload pathname', async ({ snapshotDraftId }) => {
+    const fixture = await seedDraftPrivateAsset({ uploadDraftId: ids.draft, snapshotDraftId });
     const persistence = createTestReviewPersistence();
-
     await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
-      transaction,
-      ids.submission,
-      fixture.assetId,
+      transaction, ids.submission, fixture.assetId,
     ))).resolves.toMatchObject({
       ok: true,
       value: {
@@ -1392,34 +1392,6 @@ describe('Drizzle Workshop review persistence', () => {
           byteLength: fixture.privateSource.byteLength,
           width: fixture.privateSource.width,
           height: fixture.privateSource.height,
-        },
-      },
-    });
-  });
-
-  it('reads a draft private asset when draft was revised and retains original upload draft pathname', async () => {
-    const fixture = await seedDraftPrivateAsset({
-      uploadDraftId: ids.draft,
-      snapshotDraftId: ids.draftRevision,
-    });
-    const persistence = createTestReviewPersistence();
-
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
-      transaction,
-      ids.submission,
-      fixture.assetId,
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: {
-        submissionId: ids.submission,
-        assetId: fixture.assetId,
-        source: {
-          kind: 'draft_private',
-          environment: 'preview',
-          privateObjectId: fixture.privateObjectId,
-          access: 'private',
-          pathname: fixture.pathname,
-          etag: 'portrait-etag',
         },
       },
     });

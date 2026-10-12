@@ -44,8 +44,8 @@ describe('authoring draft aggregate persistence codec', () => {
 
   it('fails closed on a future draft envelope version', () => {
     expect(authoringDraftCodec.safeDecode({
+      ...decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });

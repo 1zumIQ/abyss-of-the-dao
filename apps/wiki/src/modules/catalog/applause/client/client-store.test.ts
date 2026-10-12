@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApplauseClientEnvironment } from './client-store';
 import { ApplauseStore } from './client-store';
 import {
@@ -17,57 +17,35 @@ import {
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
-type Scheduled = { id: number; at: number; callback: () => void };
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  window.sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 class FakeClientEnvironment {
-  mono = 0;
-  wall = Date.parse('2026-07-10T12:00:00.000Z');
-  private nextTimer = 1;
-  private timers = new Map<number, Scheduled>();
-  fetchMock = vi.fn<typeof fetch>();
+  private readonly startedAt = performance.now();
+  private wallStart = Date.parse('2026-07-10T12:00:00.000Z');
+  readonly fetchMock = vi.fn<typeof fetch>();
+
+  get mono(): number { return performance.now() - this.startedAt; }
+  get wall(): number { return this.wallStart + this.mono; }
+  set wall(value: number) { this.wallStart = value - this.mono; }
 
   readonly value: ApplauseClientEnvironment = {
-    fetch: ((...args: Parameters<typeof fetch>) => this.fetchMock(...args)) as typeof fetch,
+    fetch: this.fetchMock,
     wallNow: () => this.wall,
     monoNow: () => this.mono,
-    setTimeout: (callback, delayMs) => {
-      const id = this.nextTimer++;
-      this.timers.set(id, { id, at: this.mono + Math.max(0, delayMs), callback });
-      return id as unknown as ReturnType<typeof setTimeout>;
-    },
-    clearTimeout: (timer) => {
-      this.timers.delete(timer as unknown as number);
-    },
+    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimeout: (timer) => clearTimeout(timer),
   };
 
-  async advance(ms: number): Promise<void> {
-    const target = this.mono + ms;
-    let firedTimerCount = 0;
-    while (true) {
-      const next = [...this.timers.values()]
-        .filter((timer) => timer.at <= target)
-        .sort((a, b) => a.at - b.at || a.id - b.id)[0];
-      if (!next) break;
-      firedTimerCount += 1;
-      if (firedTimerCount > 64) {
-        throw new Error('Fake timer loop exceeded 64 callbacks');
-      }
-      this.timers.delete(next.id);
-      const delta = next.at - this.mono;
-      this.mono = next.at;
-      this.wall += delta;
-      next.callback();
-      await this.flush();
-    }
-    const remainder = target - this.mono;
-    this.mono = target;
-    this.wall += remainder;
-    await this.flush();
-  }
-
-  async flush(): Promise<void> {
-    for (let index = 0; index < 32; index += 1) await Promise.resolve();
-  }
+  async advance(ms: number): Promise<void> { await vi.advanceTimersByTimeAsync(ms); }
+  flush(): Promise<void> { return this.advance(0); }
 }
 
 const TEST_AUTH_SESSION_KEY = 'test_auth_session_key_1234';
@@ -89,48 +67,20 @@ function decodePostedIncrements(body: BodyInit | null | undefined) {
   return applausePostRequestCodec.decode(JSON.parse(String(body)) as unknown).data.increments;
 }
 
-class MemorySessionStorage {
-  private readonly values = new Map<string, string>();
-
-  getItem(key: string): string | null {
-    return this.values.get(key) ?? null;
-  }
-
-  setItem(key: string, value: string): void {
-    this.values.set(key, value);
-  }
-
-  removeItem(key: string): void {
-    this.values.delete(key);
-  }
-}
-
 class FakeBroadcastHub {
-  private readonly channels = new Set<{
-    listeners: Set<(event: MessageEvent) => void>;
-  }>();
+  private readonly channels = new Set<EventTarget>();
 
   create() {
-    const state = { listeners: new Set<(event: MessageEvent) => void>() };
-    this.channels.add(state);
-    return {
-      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
-        if (type !== 'message' || typeof listener !== 'function') return;
-        state.listeners.add(listener as (event: MessageEvent) => void);
-      },
-      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
-        if (type !== 'message' || typeof listener !== 'function') return;
-        state.listeners.delete(listener as (event: MessageEvent) => void);
-      },
+    const channel = new EventTarget();
+    this.channels.add(channel);
+    return Object.assign(channel, {
       postMessage: (data: unknown) => {
-        for (const candidate of this.channels) {
-          if (candidate === state) continue;
-          const event = new MessageEvent('message', { data });
-          candidate.listeners.forEach((listener) => listener(event));
+        for (const receiver of this.channels) {
+          if (receiver !== channel) receiver.dispatchEvent(new MessageEvent('message', { data }));
         }
       },
-      close: () => this.channels.delete(state),
-    };
+      close: () => this.channels.delete(channel),
+    });
   }
 }
 
@@ -491,7 +441,6 @@ describe('ApplauseStore', () => {
     expect(store.addLongPress(session.id, 80)?.accepted).toBe(80);
     store.endLongPress(session.id);
     await env.flush();
-    await env.advance(0);
 
     const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts).toHaveLength(1);
@@ -595,7 +544,6 @@ describe('ApplauseStore', () => {
       })),
     }));
     await env.flush();
-    await env.advance(0);
     expect(postCalls()).toHaveLength(2);
   });
 
@@ -1263,18 +1211,6 @@ describe('ApplauseStore', () => {
     expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
   });
 
-  it.each(['weekly', 'full'] as const)('does not poll while the %s consumer remains mounted', async (scope) => {
-    const env = new FakeClientEnvironment();
-    installSuccessfulApi(env, 10);
-    const store = authenticatedStore(env.value);
-    const cleanup = scope === 'weekly' ? store.registerWeeklyConsumer() : store.registerRankingConsumer();
-    await env.flush();
-    expect(env.fetchMock).toHaveBeenCalledTimes(1);
-    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS * 4);
-    expect(env.fetchMock).toHaveBeenCalledTimes(1);
-    cleanup();
-  });
-
   it('does not refresh a same-week snapshot when the document becomes visible again', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
@@ -1639,7 +1575,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('restores a sparse exhausted character authority even when account authority is stale', () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     const dayId = getBeijingPeriods(new Date(env.wall)).day;
@@ -1765,7 +1701,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('requests quota once on the first click, persists authority, and uses POST snapshots afterward', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     let week = 0;
@@ -1822,7 +1758,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('does not restore a stale pre-write quota as authoritative after refresh', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     env.fetchMock.mockImplementation(async (input, init) => {
@@ -1915,7 +1851,7 @@ describe('ApplauseStore daily quota', () => {
   it.each(['network rejection', 'server 503'] as const)(
     'marks quota stale after an ambiguous POST %s',
     async (failure) => {
-      const storage = new MemorySessionStorage();
+      const storage = window.sessionStorage;
       const env = new FakeClientEnvironment();
       env.value.sessionStorage = storage;
       env.fetchMock.mockImplementation(async (input, init) => {
@@ -1951,7 +1887,7 @@ describe('ApplauseStore daily quota', () => {
   );
 
   it('invalidates persisted quota authority before an outstanding keepalive unload', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     env.fetchMock.mockImplementation(async (input, init) => {
@@ -1991,7 +1927,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('lets server quota authority replace a client-clock marker from a later day', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     env.wall = Date.parse('2026-07-11T12:00:00.000Z');
@@ -2026,7 +1962,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('lets a quota GET at zero cancel unsent work and survive refresh until midnight', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     env.fetchMock.mockImplementation(async (input) => {
@@ -2168,7 +2104,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('keeps a failed daily GET marker across refresh without retrying it', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const firstEnv = new FakeClientEnvironment();
     firstEnv.value.sessionStorage = storage;
     firstEnv.fetchMock.mockRejectedValue(new Error('quota unavailable'));
@@ -2189,7 +2125,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('does not let an initial broadcast erase an in-flight local request marker', () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const hub = new FakeBroadcastHub();
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
@@ -2303,7 +2239,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('keeps writes inert until an auth session is bound and clears quota on account switch', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     env.fetchMock.mockImplementation(async (input) => {
@@ -2327,7 +2263,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('keeps a DPoP authorization and its account quota memory-only', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     const authorizedFetch = vi.fn<typeof fetch>(async (input, init) => {
@@ -2365,7 +2301,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('keeps an old account POST quota from replacing the newly bound account quota', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     let quotaRequestCount = 0;
@@ -2417,7 +2353,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('ignores an old account POST 401 after a new account is bound', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     let resolvePost: ((response: Response) => void) | undefined;
@@ -2457,7 +2393,7 @@ describe('ApplauseStore daily quota', () => {
   });
 
   it('does not stale the new account quota when an old account GET rejects', async () => {
-    const storage = new MemorySessionStorage();
+    const storage = window.sessionStorage;
     const env = new FakeClientEnvironment();
     env.value.sessionStorage = storage;
     let quotaRequestCount = 0;

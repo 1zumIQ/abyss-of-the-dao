@@ -263,8 +263,13 @@ describe('download ranking service', () => {
 
   it.each([
     ['unknown future cache', {
+      ...downloadRankingSnapshotCodec.encode({
+        asOf: new Date(authorityNow).toISOString(),
+        registryIdentity: registrySnapshot().descriptor.indexSha256,
+        rankedItems: [],
+        visiblePackageCounts: {},
+      }),
       schemaVersion: 2,
-      data: {},
     }],
     ['wrong Registry identity', downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),

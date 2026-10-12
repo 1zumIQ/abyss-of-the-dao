@@ -12,9 +12,6 @@ import {
   decodeIframeToParentEmbedMessage,
   decodeParentToIframeEmbedMessage,
   encodeDaoyuanEmbedMessage,
-  isDaoyuanEmbedMessage,
-  isIframeToParentEmbedMessage,
-  isParentToIframeEmbedMessage,
   type DaoyuanEmbedMessage,
 } from './embed-messages';
 
@@ -70,28 +67,28 @@ describe('embed message protocol', () => {
       schemaVersion: DAOYUAN_EMBED_MESSAGE_VERSION + 1,
       data: createEmbedReadyMessage(),
     })).toBeNull();
-    expect(isDaoyuanEmbedMessage({
+    expect(decodeDaoyuanEmbedMessage({
       version: 1,
       source: 'evil',
       type: 'ready',
-    })).toBe(false);
-    expect(isDaoyuanEmbedMessage({
+    })).toBeNull();
+    expect(decodeDaoyuanEmbedMessage({
       source: 'daoyuan-embed',
       type: 'unknown',
       version: 1,
-    })).toBe(false);
-    expect(isDaoyuanEmbedMessage({
+    })).toBeNull();
+    expect(decodeDaoyuanEmbedMessage({
       source: 'daoyuan-embed',
       type: 'route-change',
       version: 1,
       payload: { path: false },
-    })).toBe(false);
-    expect(isDaoyuanEmbedMessage({
+    })).toBeNull();
+    expect(decodeDaoyuanEmbedMessage({
       source: 'daoyuan-embed',
       type: 'route-change',
       version: 1,
       payload: { path: 'https://example.test' },
-    })).toBe(false);
+    })).toBeNull();
   });
 
   it.each([
@@ -130,7 +127,5 @@ describe('embed message protocol', () => {
     expect(decodeParentToIframeEmbedMessage(parentMessage))
       .toEqual(createEmbedCloseRequestMessage());
     expect(decodeIframeToParentEmbedMessage(parentMessage)).toBeNull();
-    expect(isIframeToParentEmbedMessage(iframeMessage)).toBe(true);
-    expect(isParentToIframeEmbedMessage(parentMessage)).toBe(true);
   });
 });

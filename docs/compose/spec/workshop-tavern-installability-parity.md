@@ -105,10 +105,13 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 
 ### [S2.1] One installability owner
 
-- `@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector` 提供唯一纯函数
-  `inspectWorkshopDymodTavernInstallability`。输入为 `worldbook | character | regex` 和已发布 DYM V1
-  正文，输出冻结的结构化 finding 列表；每项至少包含稳定 code、相对 DYM path 与可直接呈现的中文
-  message。schema 解析失败继续抛出并由现有边界失败关闭，不伪装成兼容性 finding。
+- `@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector` 由
+  `prepareWorkshopDymodTavernProjection` 准备 `worldbook | character | regex` 的 DYM V1 正文，
+  再由同一个 `tavernInstallabilityRule` 在检查和安装 ruleset 中产出结构化 finding；每项至少
+  包含稳定 code、相对 DYM path 与可直接呈现的中文 message。schema 解析失败继续抛出并由
+  现有边界失败关闭，不伪装成兼容性 finding。2026-10-12 测试清理删除了没有生产调用方的
+  `inspectWorkshopDymodTavernInstallability` 便利 wrapper；诊断矩阵直接验证真实检查与安装规则，
+  projector 的失败仍核对相同 finding。
 - 当前 installability owner 与当前 projector 共用一个 projection result，不再手写字段能力矩阵。
   Worldbook/Regex V2 body 通过严格目标 schema 时返回 target；目标 schema 的数量、单项长度或其它
   表达错误转换为稳定 code、DYM path 与中文 message。DYM schema 自身无效仍由调用边界失败关闭。

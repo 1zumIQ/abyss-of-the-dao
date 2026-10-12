@@ -17,6 +17,7 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
+import { createPreviewContextFixture } from '#test/local-preview-context';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -151,50 +152,10 @@ function createPreview(
   state = INITIAL_STATE,
   source: 'current' | 'last-known-good' = 'current',
 ) {
-  const actions = {
-    activateTavernBridge: vi.fn(async () => undefined),
-    start: vi.fn(async () => true),
-    importCardFile: vi.fn(async () => true),
-    captureTavernSnapshot: vi.fn(async () => true),
-    setPackageIntent: vi.fn(async () => true),
-    repair: vi.fn(async () => 'applied' as const),
-    undo: vi.fn(async () => true),
-    resetChanges: vi.fn(async () => true),
-    hydrateReleaseDocuments: vi.fn(async () => true),
-    applyDirectSwitch: vi.fn(async () => true),
-    selectComponent: vi.fn(async () => true),
-    applyPackageContent: vi.fn(async () => true),
-    prepareTavernApply: vi.fn(async () => null),
-    applyTavernPrepared: vi.fn(async () => true),
-    cancelTavernPrepared: vi.fn(async () => undefined),
-  };
-  return {
-    actions,
-    value: {
-      actions,
-      localDetails: {
-        loadNode: vi.fn(async () => {
-          throw new Error('No preview node is selected by this fixture');
-        }),
-        loadEntryContent: vi.fn(async () => {
-          throw new Error('No preview entry is selected by this fixture');
-        }),
-      },
-      actionError: null,
-      revision: 1,
-      tavern: {
-        bridge: { status: 'unavailable' },
-        operation: { status: 'idle' },
-        snapshotAvailable: false,
-      },
-      registry: {
-        status: 'available',
-        source,
-        error: null,
-      },
-      state,
-    } satisfies WorkshopPreviewContextValue,
-  };
+  const value = createPreviewContextFixture(state, {
+    registry: { status: 'available', source, error: null },
+  });
+  return { actions: value.actions, value };
 }
 
 describe('LocalPreviewWorkspace', () => {

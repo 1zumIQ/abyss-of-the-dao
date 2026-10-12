@@ -31,10 +31,13 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
   await page.setContent(`
     <!doctype html>
     <style>
+      html { color-scheme: dark; background: rgb(24, 24, 24); }
       html, body { margin: 0; }
+      #SillyTavernTheme { display: none; }
       #chat { min-height: 100dvh; }
       .status-frame { border: 0.125rem solid transparent; margin: 3rem 0 0 2rem; }
     </style>
+    <div id="SillyTavernTheme"></div>
     <main id="chat">
       <iframe class="status-frame" id="status-a"></iframe>
       <iframe class="status-frame" id="status-b"></iframe>
@@ -66,6 +69,9 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
     const rect = host.getBoundingClientRect();
     return {
       height: rect.height,
+      hostBackground: getComputedStyle(host).backgroundColor,
+      iframeBackground: frame ? getComputedStyle(frame).backgroundColor : null,
+      iframeColorScheme: frame ? getComputedStyle(frame).colorScheme : null,
       iframeParentIsHost: frame?.parentNode === host.shadowRoot,
       ownerIsTavern: host.ownerDocument === document,
       validSource: frame?.contentDocument?.documentElement.dataset.validSource,
@@ -75,6 +81,9 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
   const viewport = page.viewportSize();
   if (!viewport) throw new Error('Expected a viewport.');
 
+  expect(surface.hostBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(surface.iframeBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(surface.iframeColorScheme).toBe('normal');
   expect(surface.ownerIsTavern).toBe(true);
   expect(surface.iframeParentIsHost).toBe(true);
   expect(surface.validSource).toBe('true');
@@ -133,18 +142,16 @@ function fakeApplauseEmbed(): string {
     <script>
       const channelId = new URLSearchParams(location.hash.slice(1)).get('channel');
       const envelope = (type, extra = {}) => ({
-        channelId,
-        source: 'daoyuan-applause-embed',
-        type,
-        version: 2,
-        ...extra,
+        schemaVersion: 3,
+        data: { channelId, source: 'daoyuan-applause-embed', type, ...extra },
       });
       addEventListener('message', (event) => {
-        if (event.data?.source !== 'daoyuan-applause-host' || event.data?.type !== 'gesture') return;
+        const message = event.data?.schemaVersion === 3 ? event.data.data : null;
+        if (message?.source !== 'daoyuan-applause-host' || message?.type !== 'gesture') return;
         document.documentElement.dataset.validSource = String(event.source === parent);
         if (event.source !== parent) return;
-        const owner = { ownerId: event.data.ownerId, revision: event.data.revision };
-        if (event.data.payload?.intent?.kind !== 'pointer-end') return;
+        const owner = { ownerId: message.ownerId, revision: message.revision };
+        if (message.payload?.intent?.kind !== 'pointer-end') return;
         parent.postMessage(envelope('state', {
           ...owner,
           payload: { busy: false, disabled: false, holdState: 'complete' },

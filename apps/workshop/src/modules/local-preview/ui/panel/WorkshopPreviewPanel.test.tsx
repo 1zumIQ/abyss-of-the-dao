@@ -23,6 +23,8 @@ import {
 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
+import { createPreviewContextFixture } from '#test/local-preview-context';
+
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
 import { workshopPreviewHeaderStats } from './presentation';
@@ -127,60 +129,21 @@ function createPreview(
       tavernApply: null,
     },
   };
-  return {
-    actions: {
-      activateTavernBridge: vi.fn(async () => undefined),
-      start: vi.fn(async () => true),
-      importCardFile: vi.fn(async () => true),
-      captureTavernSnapshot: vi.fn(async () => true),
-      setPackageIntent: vi.fn(async () => true),
-      repair: vi.fn(async () => 'applied' as const),
-      undo: vi.fn(async () => true),
-      resetChanges: vi.fn(async () => true),
-      hydrateReleaseDocuments: vi.fn(async () => true),
-      applyDirectSwitch: vi.fn(async () => true),
-      selectComponent: vi.fn(async () => true),
-      applyPackageContent: vi.fn(async () => true),
-      prepareTavernApply: vi.fn(async () => null),
-      applyTavernPrepared: vi.fn(async () => true),
-      cancelTavernPrepared: vi.fn(async () => undefined),
+  return createPreviewContextFixture(workshopPreviewWorkerCurrentViewStateSchema.parse({
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason,
     },
-    localDetails: {
-      loadNode: vi.fn(async () => {
-        throw new Error('No preview node is selected by this panel fixture');
-      }),
-      loadEntryContent: vi.fn(async () => {
-        throw new Error('No preview entry is selected by this panel fixture');
-      }),
+    readOnly: false,
+    card: {
+      status: 'exact',
+      coreVersion: '5.2.0',
     },
-    actionError: null,
-    revision: 1,
-    tavern: {
-      bridge: { status: 'unavailable' },
-      operation: { status: 'idle' },
-      snapshotAvailable: false,
-    },
-    registry: {
-      status: 'available',
-      source: 'current',
-      error: null,
-    },
-    state: workshopPreviewWorkerCurrentViewStateSchema.parse({
-      analysis: {
-        status: 'no-verdict',
-        verdict: null,
-        reason,
-      },
-      readOnly: false,
-      card: {
-        status: 'exact',
-        coreVersion: '5.2.0',
-      },
-      undoDepth: 0,
-      packageIntentDirection,
-      projection,
-    }),
-  };
+    undoDepth: 0,
+    packageIntentDirection,
+    projection,
+  }));
 }
 
 describe('WorkshopPreviewPanel', () => {

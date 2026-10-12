@@ -316,12 +316,12 @@ describe('frozen review transport envelopes', () => {
 
   it('fails closed on future transport envelope versions', () => {
     expect(reviewSubmissionDetailTransportCodec.safeDecode({
+      ...decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
     expect(reviewSubmissionSectionTransportCodec.safeDecode({
+      ...decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });

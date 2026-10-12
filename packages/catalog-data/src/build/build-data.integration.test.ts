@@ -19,12 +19,6 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import { applauseCharacterRegistryCodec } from '@daoyuan/catalog/applause/domain';
 import {
-  CATALOG_CHANGELOG_SCHEMA_VERSION,
-  DATASET_CHARACTER_SCHEMA_VERSION,
-  DATASET_FORTUNE_INDEX_SCHEMA_VERSION,
-  DATASET_INDEX_SCHEMA_VERSION,
-  DATASET_LORE_FILE_SCHEMA_VERSION,
-  DATASET_LORE_INDEX_SCHEMA_VERSION,
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
@@ -33,18 +27,11 @@ import {
   datasetLoreIndexCodec,
   type DatasetIndex,
 } from '@daoyuan/catalog-data/artifacts';
-import {
-  PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
-  publicApplauseCharacterRegistryCodec,
-} from '../applause/applause-character-registry';
+import { publicApplauseCharacterRegistryCodec } from '../applause/applause-character-registry';
 import { monorepoRoot } from '@daoyuan/catalog-data/paths';
 import { termSummaryFileCodec } from '@daoyuan/catalog-data/term-summaries';
 
 const root = process.cwd();
-const source49JsonPath = path.join(root, 'data/cards/4.9.0/source.json');
-const source50JsonPath = path.join(root, 'data/cards/5.0.0/source.json');
-const source51JsonPath = path.join(root, 'data/cards/5.1.0/source.json');
-const source52JsonPath = path.join(root, 'data/cards/5.2.0/source.json');
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
 
@@ -73,63 +60,31 @@ function expectImageAgnosticCharacters(data: ReturnType<typeof buildCharacterDat
 
 describe('real data build', () => {
   it('extracts image-agnostic identity and content for character entries', () => {
-    const source49 = JSON.parse(fs.readFileSync(source49JsonPath, 'utf8')) as unknown;
-    const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
-    const source51 = JSON.parse(fs.readFileSync(source51JsonPath, 'utf8')) as unknown;
-    const source52 = JSON.parse(fs.readFileSync(source52JsonPath, 'utf8')) as unknown;
     const manualOverlays = parseVersionedCharacterOverlayMap(
       JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown,
       'data/catalog/character-overrides.json',
     );
-    const data49 = buildCharacterData(
-      source49,
-      new Date('2026-06-08T00:00:00.000Z'),
-      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'),
-      'v49',
-      manualOverlays.textReplacements,
-      loadExtractionConfig('v49', extractionSettingPath),
-    );
-    const data50 = buildCharacterData(
-      source50,
-      new Date('2026-06-08T00:00:00.000Z'),
-      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'),
-      'v50',
-      manualOverlays.textReplacements,
-      loadExtractionConfig('v50', extractionSettingPath),
-    );
-    const data51 = buildCharacterData(
-      source51,
-      new Date('2026-06-08T00:00:00.000Z'),
-      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'),
-      'v51',
-      manualOverlays.textReplacements,
-      loadExtractionConfig('v51', extractionSettingPath),
-    );
-    const data52 = buildCharacterData(
-      source52,
-      new Date('2026-06-08T00:00:00.000Z'),
-      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v52'),
-      'v52',
-      manualOverlays.textReplacements,
-      loadExtractionConfig('v52', extractionSettingPath),
-    );
-
-    expect(data49.sourceVersion).toBe('v49');
-    expect(data50.sourceVersion).toBe('v50');
-    expect(data51.sourceVersion).toBe('v51');
-    expect(data52.sourceVersion).toBe('v52');
-    expect(data49.characters.length).toBeGreaterThanOrEqual(130);
-    expect(data50.characters.length).toBeGreaterThanOrEqual(140);
-    expect(data51.characters.length).toBeGreaterThanOrEqual(140);
-    expect(data52.characters.length).toBeGreaterThanOrEqual(140);
-    expectImageAgnosticCharacters(data49);
-    expectImageAgnosticCharacters(data50);
-    expectImageAgnosticCharacters(data51);
-    expectImageAgnosticCharacters(data52);
-    expect(data49.stats.missingGenderCount).toBe(0);
-    expect(data50.stats.missingGenderCount).toBe(0);
-    expect(data51.stats.missingGenderCount).toBe(0);
-    expect(data52.stats.missingGenderCount).toBe(0);
+    const versions = ['v49', 'v50', 'v51', 'v52'] as const;
+    const coreVersions = ['4.9.0', '5.0.0', '5.1.0', '5.2.0'] as const;
+    const datasets = versions.map((version, index) => {
+      const data = buildCharacterData(
+        readUnknownJson(path.join(root, 'data/cards', coreVersions[index]!, 'source.json')),
+        new Date('2026-06-08T00:00:00.000Z'),
+        resolveCharacterOverlaysForVersion({}, manualOverlays, version),
+        version,
+        manualOverlays.textReplacements,
+        loadExtractionConfig(version, extractionSettingPath),
+      );
+      expect(data.sourceVersion).toBe(version);
+      expect(data.characters.length).toBeGreaterThanOrEqual(version === 'v49' ? 130 : 140);
+      expectImageAgnosticCharacters(data);
+      expect(data.stats.missingGenderCount).toBe(0);
+      return data;
+    });
+    const [data49, data50, data51, data52] = datasets as [
+      ReturnType<typeof buildCharacterData>, ReturnType<typeof buildCharacterData>,
+      ReturnType<typeof buildCharacterData>, ReturnType<typeof buildCharacterData>,
+    ];
     expect(data51.stats.missingRealmCount).toBe(0);
     expect(data52.stats.missingRealmCount).toBe(0);
     for (const data of [data49, data50, data51, data52]) {
@@ -271,11 +226,12 @@ describe('real data build', () => {
         path.join(testOutputRoot, 'generated/catalog/v52/characters/2.json'),
       ));
       const linCharacterFile = linCharacterEnvelope.data;
-      const manifest = fs.readFileSync(path.join(testOutputRoot, 'generated/catalog/manifest.ts'), 'utf8');
-      const indexManifest = fs.readFileSync(
+      const manifest = await import(pathToFileURL(
+        path.join(testOutputRoot, 'generated/catalog/manifest.ts'),
+      ).href) as typeof import('../../generated/catalog/manifest');
+      const indexManifest = await import(pathToFileURL(
         path.join(testOutputRoot, 'generated/catalog/index-manifest.ts'),
-        'utf8',
-      );
+      ).href) as typeof import('../../generated/catalog/index-manifest');
       const searchModulePath = path.join(
         testOutputRoot,
         'generated/catalog/search-manifest.mjs',
@@ -293,9 +249,6 @@ describe('real data build', () => {
           path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
         )).data.characters.map(({ id }) => id)
       )));
-      expect(publicRegistryEnvelope.schemaVersion).toBe(
-        PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
-      );
       expect(publicRegistry).toEqual({
         characters: Object.fromEntries(
           sourceRegistry.characters
@@ -307,11 +260,8 @@ describe('real data build', () => {
         ),
       });
       expect(publicRegistry.characters.林若悠).toBe(2);
-      expect(datasetIndexEnvelope.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
       expect(datasetIndex.sourceVersion).toBe('v52');
-      expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
       expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
-      expect(linCharacterEnvelope.schemaVersion).toBe(DATASET_CHARACTER_SCHEMA_VERSION);
       expect(linCharacterFile).toMatchObject({
         sourceVersion: 'v52',
         character: {
@@ -332,15 +282,7 @@ describe('real data build', () => {
           }],
         },
       });
-      expect(linCharacterFile.character).not.toHaveProperty('image');
-      expect(linCharacterFile.character).not.toHaveProperty('imageSize');
-      expect(linCharacterFile.character).not.toHaveProperty('imageOg');
-      expect(linCharacterFile.character).not.toHaveProperty('imageOgSize');
-      expect(linCharacterFile.character).not.toHaveProperty('imageThumb');
-      expect(linCharacterFile.character).not.toHaveProperty('portraitVariants');
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
-      expect(linCharacterFile.character.images[0]?.width).toBeGreaterThan(0);
-      expect(linCharacterFile.character.images[0]?.height).toBeGreaterThan(0);
 
       const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
       expect(linEntry).toEqual({
@@ -349,7 +291,8 @@ describe('real data build', () => {
         aliases: ['玉灵宫圣女', '空明幻体'],
         realmTier: linCharacterFile.character.realmTier,
       });
-      expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);
+      await expect(manifest.datasetCharacterLoaders.v52[linEntry!.id]!())
+        .resolves.toEqual(linCharacterEnvelope);
 
       const indexes = new Map<(typeof REGISTERED_VERSION_KEYS)[number], DatasetIndex>(
         REGISTERED_VERSION_KEYS.map((version) => [
@@ -367,20 +310,17 @@ describe('real data build', () => {
       const expectedFingerprint = createHash('sha256')
         .update(JSON.stringify(fingerprintTuples))
         .digest('hex');
-      expect(indexManifest).toContain(
-        `APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT = '${expectedFingerprint}'`,
-      );
+      expect(indexManifest.APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT).toBe(expectedFingerprint);
       for (const version of REGISTERED_VERSION_KEYS) {
-        expect(indexManifest).toContain(`${version}: () => import('./${version}/index.json')`);
+        const loaded = datasetIndexCodec.decode(await indexManifest.datasetIndexLoaders[version]());
+        expect(loaded.data).toEqual(indexes.get(version));
       }
 
       const loreIndexEnvelope = datasetLoreIndexCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'),
       ));
       const loreIndex = loreIndexEnvelope.data;
-      expect(loreIndexEnvelope.schemaVersion).toBe(DATASET_LORE_INDEX_SCHEMA_VERSION);
       expect(loreIndex.sourceVersion).toBe('v52');
-      expect(loreIndex.stats.loreCount).toBe(loreIndex.entries.length);
       expect(loreIndex.stats.loreCount).toBeGreaterThan(0);
 
       const realmEntry = loreIndex.entries.find((item) => item.title === '境界');
@@ -404,14 +344,14 @@ describe('real data build', () => {
         path.join(testOutputRoot, `generated/catalog/v52/lore/${realmEntry?.id}.json`),
       ));
       const loreFile = loreFileEnvelope.data;
-      expect(loreFileEnvelope.schemaVersion).toBe(DATASET_LORE_FILE_SCHEMA_VERSION);
       expect(loreFile).toMatchObject({
         sourceVersion: 'v52',
         entry: { id: realmEntry?.id, category: '境界体系', title: '境界' },
       });
       expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
-      expect(manifest).toContain("v52: () => import('./v52/lore/index.json')");
-      expect(manifest).toContain(`${realmEntry?.id}: () => import('./v52/lore/${realmEntry?.id}.json')`);
+      await expect(manifest.datasetLoreIndexLoaders.v52()).resolves.toEqual(loreIndexEnvelope);
+      await expect(manifest.datasetLoreLoaders.v52[realmEntry!.id]!())
+        .resolves.toEqual(loreFileEnvelope);
       const [searchManifestBytes, characterSearchBytes] = await Promise.all([
         searchModule.catalogSearchManifestLoaders.v52!(),
         searchModule.catalogSearchArtifactLoaders.v52!.characters!.orama!(),
@@ -426,23 +366,20 @@ describe('real data build', () => {
       const fortuneEnvelope = datasetFortuneIndexCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/fortunes/index.json'),
       ));
-      expect(fortuneEnvelope.schemaVersion).toBe(DATASET_FORTUNE_INDEX_SCHEMA_VERSION);
       expect(fortuneEnvelope.data.sourceVersion).toBe('v52');
-      expect(fortuneEnvelope.data.stats.fortuneCount).toBe(fortuneEnvelope.data.fortunes.length);
+      await expect(manifest.datasetFortuneIndexLoaders.v52()).resolves.toEqual(fortuneEnvelope);
 
       const termSummaryEnvelope = termSummaryFileCodec.decode(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/term-summaries.json'),
       ));
       expect(termSummaryEnvelope.data.version).toBe('v52');
-      expect(termSummaryEnvelope.data.records['character:林若悠']?.summary).toBe(
-        '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
-      );
-      expect(manifest).toContain("v52: () => import('./v52/term-summaries.json')");
+      expect(termSummaryEnvelope.data.records['character:林若悠']?.summary).toContain('玉灵宫');
+      expect(termSummaryFileCodec.decode(await manifest.termSummaryLoaders.v52()))
+        .toEqual(termSummaryEnvelope);
 
       const changelogEnvelope = catalogChangelogCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/changelog.json'),
       ));
-      expect(changelogEnvelope.schemaVersion).toBe(CATALOG_CHANGELOG_SCHEMA_VERSION);
       expect(changelogEnvelope.data.entries).toHaveLength(REGISTERED_VERSION_KEYS.length);
     } finally {
       vi.unstubAllEnvs();

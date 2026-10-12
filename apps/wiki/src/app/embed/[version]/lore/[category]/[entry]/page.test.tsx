@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import LoreEmbedPage, { generateStaticParams } from './page';
+import LoreEmbedPage from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -34,15 +34,6 @@ describe('LoreEmbedPage', () => {
     notFoundMock.mockClear();
   });
 
-  it('generates static params from lore entry params', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({
-      version: 'v51',
-      category: '境界体系',
-      entry: '10-境界',
-    });
-  });
 
   it('renders the lore modal inside the embed bridge', async () => {
     const ui = await LoreEmbedPage({

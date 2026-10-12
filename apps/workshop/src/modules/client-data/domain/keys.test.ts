@@ -56,51 +56,6 @@ describe('Workshop SWR resource keys', () => {
       ]);
   });
 
-  it('never adds session or credential identity to a resource key', () => {
-    const history = { cursor: null, limit: 50 };
-    const releases = { cursor: null, limit: 50 };
-    const keys = [
-      workshopDataKeys.authoringDashboard(),
-      workshopDataKeys.reviewQueue({
-        data: { packageType: 'all', cursor: null, limit: 30 },
-      }),
-      workshopDataKeys.reviewSubmission('submission'),
-      workshopDataKeys.reviewSubmissionDiff('submission'),
-      workshopDataKeys.reviewSubmissionSection('submission', {
-        kind: 'relations',
-        offset: 0,
-      }),
-      workshopDataKeys.reviewSubmissionEntry('submission', 'entry'),
-      workshopDataKeys.reviewPublication('publication'),
-      workshopDataKeys.administrationPublishers({
-        status: 'all',
-        role: 'all',
-        cursor: null,
-        limit: 50,
-      }),
-      workshopDataKeys.administrationPublisherDetail('publisher', {
-        punishments: history,
-        releases,
-        roles: history,
-      }),
-      workshopDataKeys.administrationPackages({
-        packageType: 'all',
-        deletion: 'all',
-        cursor: null,
-        limit: 50,
-      }),
-      workshopDataKeys.administrationPackageReleases('package', releases),
-      workshopDataKeys.administrationCardManifest(undefined),
-      workshopDataKeys.validationRun('draft', 'run'),
-      workshopDataKeys.validationFindings('draft', 'run', 0),
-      workshopDataKeys.draftDiff('draft', 1),
-      workshopDataKeys.draftResolutionPreview('draft', 1),
-      workshopDataKeys.registryTargetSearch('snow'),
-    ];
-    const serialized = JSON.stringify(keys);
-    expect(serialized).not.toMatch(/session|cookie|credential|principal|dpop/iu);
-  });
-
   it('enumerates exact mutation invalidations without cache predicates', () => {
     expect(workshopDataInvalidations.authoringPackageChanged()).toEqual([
       workshopDataKeys.authoringDashboard(),

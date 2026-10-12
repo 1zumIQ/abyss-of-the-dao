@@ -63,29 +63,6 @@ function loadRegistry(value: unknown): { characters: readonly ApplauseCharacterI
   };
 }
 
-export function projectPublishedActiveApplauseCharacters(
-  characters: readonly ApplauseCharacterIdentity[],
-  publishedCharacters: Readonly<Record<string, number>>,
-): readonly ApplauseCharacterIdentity[] {
-  const byId = new Map(characters.map((character) => [character.characterId, character]));
-  const publishedIds = new Set<number>();
-
-  for (const [name, characterId] of Object.entries(publishedCharacters)) {
-    if (!name || !Number.isSafeInteger(characterId) || characterId <= 0 || publishedIds.has(characterId)) {
-      throw new Error('Invalid public applause character registry entry');
-    }
-    const character = byId.get(characterId);
-    if (!character || character.name !== name || character.status !== 'active') {
-      throw new Error('Public applause character registry is not an active source projection');
-    }
-    publishedIds.add(characterId);
-  }
-
-  return Object.freeze(characters.filter((character) => (
-    character.status === 'active' && publishedIds.has(character.characterId)
-  )));
-}
-
 const registry = loadRegistry(sourceRegistryJson);
 
 export const APPLAUSE_CHARACTERS = Object.freeze(registry.characters);
