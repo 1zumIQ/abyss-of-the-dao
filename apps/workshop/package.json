@@ -111,6 +111,7 @@
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#resolver-wasm-url": "./generated/resolver/workshop_resolver_url.ts",
     "#test/vinext-cdn-admission": "./tooling/testing/vinext-cdn-admission.ts",
+    "#test/response-store": "./tooling/testing/response-store.ts",
     "#test/dymod-archive-fixtures": "./tooling/testing/dymod-archive-fixtures.ts",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",

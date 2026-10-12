@@ -2,7 +2,9 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { installResponseStorePurge } from '../../tooling/testing/response-store';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { buildAppPageTags } from '../../node_modules/vinext/dist/server/implicit-tags.js';
 import { runCdnRoute } from '../../tooling/testing/vinext-cdn-admission';
@@ -70,7 +72,7 @@ const { config } = await vi.importActual<{ config: { matcher: readonly string[] 
 let previousAdapter: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => {
   previousAdapter = getCdnCacheAdapter();
-  setCdnCacheAdapter(new CloudflareCdnCacheAdapter());
+  setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
   vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
   vi.stubEnv('VERCEL_ENV', 'preview');
 });
@@ -91,12 +93,12 @@ function cacheRefreshFixture() {
   // Cache external responses by their actual framework/application tags.
   const cachedResponses = new Map([
     ['/workshop', new Response('directory', { headers: {
-      'Cache-Tag': buildAppPageTags('/workshop', [], ['workshop', '(consumer)']).join(','),
+      'Cache-Tag': buildAppPageTags('/workshop', [], ['workshop', '(consumer)']).map(encodeCloudflareCacheTag).join(','),
     } })],
     ['/workshop/api/registry/packages', new Response('packages', {
       headers: publicRegistryReadHeaders(environment),
     })],
-    ['/unrelated', new Response('unrelated', { headers: { 'Cache-Tag': 'other-content' } })],
+    ['/unrelated', new Response('unrelated', { headers: { 'Cache-Tag': encodeCloudflareCacheTag('other-content') } })],
   ]);
   const ack = vi.fn();
   const retry = vi.fn();
@@ -104,14 +106,14 @@ function cacheRefreshFixture() {
   const failures: unknown[] = [];
   const receiverContext = {
     waitUntil(promise: Promise<unknown>) { void promise.catch(() => undefined); },
-    cache: { purge: async ({ tags }: { tags: string[] }) => {
+  };
+  installResponseStorePurge(async ({ tags = [] }) => {
       for (const [url, response] of cachedResponses) {
         const responseTags = response.headers.get('cache-tag')?.split(',') ?? [];
         if (tags.some(tag => responseTags.includes(tag))) cachedResponses.delete(url);
       }
-      return { success: true, errors: [] };
-    } },
-  };
+      return { backingStoreUpdated: true, edgePurgeAccepted: true };
+  });
   const maintenance = createWorkshopConsumerCacheRefreshHandler({
     environment,
     refreshConsumerPages: revalidateWorkshopConsumerCache,

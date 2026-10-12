@@ -1,8 +1,8 @@
 # Dependency patches
 
-## Vinext beta9
+## Vinext 1.1.0
 
-`vinext@1.0.0-beta.9` retains six repository-owned capabilities:
+`vinext@1.1.0` retains seven repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -13,8 +13,11 @@
 - Send only navigation-owned route graph fields to the browser.
 - Preserve the application's `no-transform` directive when replacing storage policy, keeping
   Registry pointer and search byte/ETag contracts without changing CDN admission.
+- Honor explicit provider cache policy for public Route Handlers that read their keyed URL/query.
+  Retain their already-authored policy and tags after complete-body admission; page static proof,
+  credentials, forced vetoes, Vary, Set-Cookie and stream-error checks stay authoritative.
 
-Beta9 optimistic loading-shell navigation also consumes route `paramNames` and layout
+Vinext optimistic loading-shell navigation also consumes route `paramNames` and layout
 `id`, `patternParts`, and `rootBoundaryId`; those belong in the browser projection. Its regression
 tests execute the generated bootstrap and pass the projected graph to the installed navigation
 consumers, in addition to checking that server-only graph data stays out.
@@ -23,23 +26,30 @@ Remove each capability only after an upstream release provides equivalent behavi
 regression passes. The local capability manifest is installation metadata checked against the
 lockfile-selected package, not a public or durable application format.
 
-Beta9 replaces the old static RSC header patch with completed-response CDN admission, replaces
-the canonical client-reuse policy with [upstream canonical RSC requests](https://github.com/cloudflare/vinext/pull/3002),
-and replaces intercepted background-slot preservation with [upstream parallel-route handling](https://github.com/cloudflare/vinext/pull/2880).
-Do not restore those old implementations. Ordinary Wrangler deployments retain the upstream
-no-manifest runtime path. Middleware-eligible routes remain no-store by default. The App Router
-patch allows an explicitly `public` middleware pass-through to proceed to normal completed-response
-CDN admission, provided it performs no rewrite or request-header override and sets no cookie.
-Only the anonymous Workshop Registry document allowlist opts in; dynamic rendering and final
-private/no-store/Set-Cookie/stream-failure vetoes remain authoritative. This fixes beta9's blanket
-middleware veto without making access-controlled pages cacheable.
+Vinext 1.1.0's request/response stages replace the old public middleware pass-through
+patch. The request entry runs routing and access control on every request; the official
+Response Store adapter owns shared response admission, persistent data caching, streaming
+fill, and revalidation. Do not restore the old middleware helper, static RSC header patch,
+or parallel-route implementation.
 
-`@vinext/cloudflare@1.0.0-beta.7` still needs the explicit `success: true` purge acceptance check.
-Rejected or malformed results throw bounded numeric diagnostics; provider messages are omitted,
-and owning callers retain retry responsibility. Remove this patch when upstream rejects these
-results and the purge contract tests pass.
+`@vinext/cloudflare@1.1.0` needs corrections at its existing store boundaries:
+propagate a rejected edge invalidation (`edgePurgeAccepted: false`) to the existing caller
+retry boundary. Both purge and SWR invalidation return an explicit acceptance result.
+`backingStoreUpdated: false` alone is a valid empty match set, not an error. The old direct
+Workers Cache purge patch is removed because that adapter no longer owns these caches.
+Conditional and Range requests bypass the store before lookup, preserving origin validators and
+partial-response semantics. Standalone 206/304 responses cannot populate a full-representation key.
+These headers are absent from the upstream store key, so both the hit and fill paths need this
+boundary. Regressions use the installed adapters and substitute only storage/render stages.
 
-See [the upgrade specification](../docs/compose/spec/vinext-beta9-upgrade.md) for delivery evidence.
+The capability manifest is current-only installation metadata: pnpm atomically installs
+its package bytes, patch, and manifest from the lockfile. It is not shipped as application
+storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
+Schema 8 identifies this release's seven capabilities. Old framework/browser wire readers
+and application schema readers are unchanged.
+
+See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
+for the cache topology and deployment boundary.
 
 ## xyflow static node measurement
 

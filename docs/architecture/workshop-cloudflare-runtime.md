@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-30
+> 最近更新：2026-10-12
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -452,30 +452,35 @@ Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来
 
 ## 8. Cache 与 background plane
 
-vinext beta9 与现有 `cdnAdapter()` 在生产构建中使用 canonical RSC 和完整响应后的
-CDN 准入；普通完整导航不携带来源 router state/client reuse，上下文变体保持独立身份。
-动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。公开目录、作品／版本
-详情与作者页的 GET/HEAD 向所有访问者提供相同的已发布 Registry 投影；
-`/workshop/configurations` 的 GET/HEAD 提供相同的配置页面外壳，个人配置、Tavern 会话与
-artifact 授权在浏览器中加载。以上页面的 Proxy 在 zone enable 检查后匿名放行，并显式声明
-`Cache-Control: public, max-age=0, must-revalidate`。
-beta9 的本地补丁仅对这一类明确 public、无 URL rewrite、无请求头 override、无 Set-Cookie 的
-middleware 直通响应跳过 pathname-eligible 强制动态判定；实际渲染和最终响应的全部 CDN 禁令
-仍有效。公开页面继续按既有一年 revalidate 和 consumer layout tags 缓存、失效，原
-`workshop:smoke:revalidation:*` 以真实 `HIT → MISS/EXPIRED → HIT` 验收。配置页面外壳同样使用
-一年 ISR 与 consumer layout tags，无需新增失效操作；其子路径、非 GET/HEAD 方法、创作、审核、
-embed 和受控 API 继续使用原门禁及 no-store，不因公开页面外壳而放开私有数据或写操作。
-存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
-与 strong ETag 身份。
-公开的 `/workshop-static/registry/v1/current.json` 不进入 access Proxy matcher：该端点
-本来不检查用户身份，zone 开关与错误响应由 Route Handler 自行处理。保留 `force-dynamic`
-以逐请求读取当前指针、处理 GET/HEAD/If-None-Match，同时沿用既有的浏览器重验证
-和 CDN 60 秒策略。beta9 的 middleware 准入否决不能覆盖这项显式公开策略；
-`src/app/workshop-static/registry/v1/current.json/_lib/cache-admission.test.ts` 通过实际 matcher、动态处理器和最终
-Cloudflare CDN adapter 验证完整响应，不能只检查处理器返回前的缓存头。
-该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
-现有 Wrangler 发布流程采用无分类 manifest 的运行时准入，不接入两阶段探测、预热或切流；
-完整准入规则见 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane)。
+vinext 1.1.0 使用官方 self-contained Response Store，与 Wiki 复用相同框架 adapter，
+但缓存资源和部署完全独立。默认入口逐次执行 Workshop enable/access gate；只有生成的
+`ResponseStoreBinding` 入口启用 Workers Cache。R2 `CACHE_BODIES` 保存可重建响应，
+SQLite `CACHE_METADATA` 协调 revision 和失效；不创建额外缓存 Worker、分片或业务服务层。
+公开目录、作品／版本详情、作者页和 `/workshop/configurations` 外壳沿用现有匿名放行、
+一年 revalidate 与 consumer layout tags。私有配置、Tavern 会话、artifact 授权仍按原边界
+读取；非 GET/HEAD、创作、审核、embed 与受控 API 不因响应缓存放宽访问。
+1.1 的 request/response-stage 分离已取代 beta9 的 middleware pass-through 本地补丁；
+Proxy 不再附加 public Cache-Control，避免覆盖页面最终的私有/错误策略。公开读取路由
+使用默认 `dynamic = auto`，TTL/tag 仍由既有响应 owner 声明，MISS 才执行实际读取；
+私有 artifact、维护和写入路径保持 force-dynamic。
+
+Registry pointer 继续保留 GET/HEAD/If-None-Match、canonical bytes、strong ETag、
+`no-transform` 和普通读取的 60 秒共享策略；条件/Range 请求绕过 Response Store，
+304/206 不进入完整响应 key。公开 API 保留既有 tag 和 TTL，Cloudflare header provider
+使用上游 tag encoder，与失效 adapter 保持同一身份。数据/页面失效由
+Response Store 的 data adapter 一并提交到持久存储与边缘缓存。边缘失效未获接受必须
+抛错，交给既有 Queue/Workflow 重试，不能提前 ack。仅针对这一上游缺陷保留小补丁。
+
+Production/Preview 分别需要授权创建 `daoyuan-workshop-response-cache` 与
+`daoyuan-workshop-preview-response-cache`；Development 使用本地
+`daoyuan-workshop-local-response-cache` 模拟存储。缓存与业务 R2 bucket 分离。
+保留 Wrangler、既有发布命令及独立交付方式。版本隔离、存留、冷启动、回滚与本地验证
+边界与 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane) 相同。
+
+1.1 流式页面遵循 Next.js 的 not-found 状态语义：若 loading shell 已发送，后续
+`notFound()` 的 HTTP 状态为 200，页面仍显示不可访问内容并返回 no-store；尚未开始
+流式输出的拒绝仍可返回 404。浏览器回归验证未授权 `/workshop/create` 的不可访问
+界面与 no-store，以及 Authoring API 的 401，不把流式页面状态当作授权成功。
 
 download rankings 等派生 cache 通过 provider-neutral port 使用
 `caches.default`。adapter 以 canonical synthetic `Request` 为 key，以 versioned
@@ -492,11 +497,11 @@ Registry HTTP 缓存按数据用途区分，完整契约见
   不能等同于永久可见的不可变对象。
 - 现有 consumer cache 维护操作同时失效页面和该 API 标签，发布、撤回、恢复、资料与候选内容
   变更复用既有 Workflow/Queue 重试。纯续期和无内容变化保留缓存；任一必要 purge 失败不能返回
-  成功或 ack。Cloudflare 调用已配置的 vinext CDN adapter，沿用默认 Worker entrypoint 和明确
-  `success: true` 检查；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
+  成功或 ack。Cloudflare 调用已配置的 Response Store data adapter，沿用默认 Worker entrypoint 并检查
+  `edgePurgeAccepted`；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
 - Queue 和 Publication Workflow 都通过 `ctx.exports.default.fetch()` 进入默认入口的维护请求，
   由接收 fetch invocation 提供缓存上下文；不在 Queue 事件中直接调用框架 fetch handler，
-  不新增具名缓存入口或公网回环。维护请求仍严格鉴权并使用 `no-store` 响应。
+  维护请求不走具名缓存入口或公网回环。维护请求仍严格鉴权并使用 `no-store` 响应。
 - 下载排行、批量和单包下载量同为匿名读取，但保留 authority `asOf` 和最长 11 秒的剩余缓存预算。
   不将统计放进一年缓存，也不因每次下载 purge 元数据。
 - 所有 API 的非法、关闭、未找到、拒绝与失败响应不缓存。`opening-directory` 和 artifact 下载
