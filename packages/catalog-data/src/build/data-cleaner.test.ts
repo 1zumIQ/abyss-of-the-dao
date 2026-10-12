@@ -3,7 +3,7 @@ import {
   buildCharacterData,
   buildLoreData,
   classifyLoreEntry,
-  cleanupAffiliation,
+  cleanupAffiliations,
   deriveLoreTitle,
   extractAffiliationMap,
   extractKnownFactions,
@@ -966,42 +966,29 @@ describe('extractKnownFactions', () => {
   });
 });
 
-describe('cleanupAffiliation', () => {
+describe('cleanupAffiliations', () => {
   const factions = [
     '上古妖族圣地', '云上瑶池', '大周仙朝', '九尾天狐族', '柳蛇族',
     '广寒宫', '蜀山剑门', '万法宗', '合欢宗', '大雷音寺', '万宝楼',
     '散修',
   ];
 
-  it('extracts faction from position suffix', () => {
-    expect(cleanupAffiliation('广寒宫圣女', factions)).toBe('广寒宫');
-    expect(cleanupAffiliation('蜀山剑门掌门', factions)).toBe('蜀山剑门');
-    expect(cleanupAffiliation('万法宗宗主', factions)).toBe('万法宗');
-    expect(cleanupAffiliation('合欢宗长老', factions)).toBe('合欢宗');
-  });
-
-  it('matches known faction in long text', () => {
-    expect(cleanupAffiliation('万法宗圣女，名义上为\u201c唐弎\u201d守节的贞妻', factions)).toBe('万法宗');
-    expect(cleanupAffiliation('万宝楼万璇玑贴身侍女，万宝楼收养孤儿', factions)).toBe('万宝楼');
-  });
-
-  it('extracts 散修 from mixed descriptions', () => {
-    expect(cleanupAffiliation('现代穿越者、散修、神级选择系统宿主', factions)).toBe('散修');
-    expect(cleanupAffiliation('散修（苏灿灿的母亲，苏辰的道侣）', factions)).toBe('散修');
-  });
-
-  it('keeps short affiliations as-is', () => {
-    expect(cleanupAffiliation('散修', factions)).toBe('散修');
-    expect(cleanupAffiliation('散修 / 魔女', factions)).toBe('散修');
-    expect(cleanupAffiliation('天庭公主', factions)).toBe('天庭');
-  });
-
-  it('strips faction from 柳蛇族最高领袖', () => {
-    expect(cleanupAffiliation('柳蛇族最高领袖', factions)).toBe('柳蛇族');
-  });
-
-  it('returns empty for empty input', () => {
-    expect(cleanupAffiliation('', factions)).toBe('');
+  it.each([
+    ['广寒宫圣女', ['广寒宫']],
+    ['蜀山剑门掌门', ['蜀山剑门']],
+    ['万法宗宗主', ['万法宗']],
+    ['合欢宗长老', ['合欢宗']],
+    ['万法宗圣女，名义上为“唐弎”守节的贞妻', ['万法宗']],
+    ['万宝楼万璇玑贴身侍女，万宝楼收养孤儿', ['万宝楼']],
+    ['现代穿越者、散修、神级选择系统宿主', ['散修']],
+    ['散修（苏灿灿的母亲，苏辰的道侣）', ['散修']],
+    ['散修', ['散修']],
+    ['散修 / 魔女', ['散修']],
+    ['天庭公主', ['天庭']],
+    ['柳蛇族最高领袖', ['柳蛇族']],
+    ['', []],
+  ])('extracts memberships from %s', (raw, expected) => {
+    expect(cleanupAffiliations(raw, factions)).toEqual(expected);
   });
 });
 

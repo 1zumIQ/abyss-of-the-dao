@@ -152,9 +152,11 @@ async function probePublicWorkshop(
   if (contentType !== 'text/html') {
     return rejectProbe(response, 'expected an HTML document');
   }
-  const cacheStatus = parseCacheStatus(response.headers.get('cf-cache-status'));
+  const cacheStatus = parseCacheStatus(
+    response.headers.get('x-vinext-cache') ?? response.headers.get('cf-cache-status'),
+  );
   if (!cacheStatus) {
-    return rejectProbe(response, 'CF-Cache-Status is missing or unsupported');
+    return rejectProbe(response, 'cache status is missing or unsupported');
   }
   if (uncacheableStatuses.has(cacheStatus)) {
     return rejectProbe(response, `the route is not cacheable (${cacheStatus})`);

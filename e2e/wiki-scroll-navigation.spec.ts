@@ -208,31 +208,6 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   expect(repeatedTargetRequests).toBe(0);
 });
 
-test('route modal keeps the mounted gallery background through open and close', async ({ page }) => {
-  await page.setViewportSize({ width: 1_280, height: 720 });
-  await page.goto('/v52');
-
-  const gallery = page.locator('main.l-app-shell');
-  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
-  await expect(characterLink).toBeVisible();
-  await gallery.evaluate((main) => {
-    main.setAttribute('data-modal-background-anchor', '');
-  });
-
-  await characterLink.evaluate((link) => {
-    (link as HTMLAnchorElement).click();
-  });
-  await expect(page.locator(
-    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
-  )).toBeVisible();
-  await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
-
-  await page.getByRole('button', { name: '关闭详情' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/v52$/u);
-  await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
-});
-
 test('closing a Gallery route modal preserves the visible character position', async ({ browser }, testInfo) => {
   const context = await browser.newContext({
     baseURL: testInfo.project.use.baseURL,

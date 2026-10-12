@@ -1721,7 +1721,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(source.fetch).not.toHaveBeenCalled();
   });
 
-  it('treats a missing current-character raw Regex collection as empty', async () => {
+  it.each([true, false])('writes a first Regex when the collection is absent (json_data=%s)', async (withJsonData) => {
     const writeExtensionField = vi.fn(async (
       _characterId: string,
       _field: string,
@@ -1761,7 +1761,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         3: {
           avatar: 'character.png',
           data: { extensions: {} },
-          json_data: JSON.stringify({ data: { extensions: {} } }),
+          ...(withJsonData ? { json_data: JSON.stringify({ data: { extensions: {} } }) } : {}),
         },
       },
       extensionSettings: {
@@ -1782,7 +1782,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       (context.characters as Record<number, unknown>)[3] = {
         avatar: 'character.png',
         data,
-        json_data: JSON.stringify({ data }),
+        ...(withJsonData ? { json_data: JSON.stringify({ data }) } : {}),
       };
     });
     const selectCharacterById = vi.fn(async (
@@ -1791,10 +1791,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ) => {
       expect(characterId).toBe(3);
       expect(options).toEqual({ switchMenu: false });
-      const selected = (context.characters as Record<number, {
-        json_data: string;
-      }>)[characterId]!;
-      setCharacterEditorJsonData(selected.json_data);
+      if (withJsonData) {
+        const selected = (context.characters as Record<number, { json_data: string }>)[characterId]!;
+        setCharacterEditorJsonData(selected.json_data);
+      }
     });
     const reloadCurrentChat = vi.fn(async () => undefined);
     context.getOneCharacter = getOneCharacter;
@@ -1847,112 +1847,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
-  });
-
-  it('writes character Regexes when the host character record omits json_data', async () => {
-    let persistedRegexes: unknown[] = [];
-    const fetch = vi.fn(async (pathname: string, init: RequestInit) => {
-      if (pathname === '/api/characters/merge-attributes') {
-        const body = JSON.parse(String(init.body)) as Readonly<{
-          avatar: string;
-          data: { extensions: { regex_scripts: unknown[] } };
-        }>;
-        expect(body.avatar).toBe('character.png');
-        persistedRegexes = structuredClone(
-          body.data.extensions.regex_scripts,
-        );
-        return { ok: true };
-      }
-      expect(pathname).toBe('/api/characters/get');
-      expect(JSON.parse(String(init.body))).toEqual({
-        avatar_url: 'character.png',
-      });
-      return {
-        ok: true,
-        json: async () => ({
-          data: {
-            extensions: {
-              regex_scripts: persistedRegexes,
-            },
-          },
-        }),
-      };
-    });
-    const context: Record<string, unknown> = {
-      characterId: 3,
-      characters: {
-        3: {
-          avatar: 'character.png',
-          data: { extensions: {} },
-        },
-      },
-      getRequestHeaders: () => ({}),
-    };
-    setCharacterEditorJsonData(JSON.stringify({
-      data: { extensions: {} },
-    }));
-    const getOneCharacter = vi.fn(async (avatar: string) => {
-      expect(avatar).toBe('character.png');
-      const data = {
-        extensions: { regex_scripts: structuredClone(persistedRegexes) },
-      };
-      (context.characters as Record<number, unknown>)[3] = {
-        avatar: 'character.png',
-        data,
-      };
-    });
-    const selectCharacterById = vi.fn(async (
-      characterId: number,
-      options: Readonly<{ switchMenu: boolean }>,
-    ) => {
-      expect(characterId).toBe(3);
-      expect(options).toEqual({ switchMenu: false });
-    });
-    const reloadCurrentChat = vi.fn(async () => undefined);
-    context.getOneCharacter = getOneCharacter;
-    context.selectCharacterById = selectCharacterById;
-    context.reloadCurrentChat = reloadCurrentChat;
-    const source = ownerSource({
-      fetch,
-      SillyTavern: {
-        getContext: () => context,
-      },
-    });
-    const bridge = createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities(source),
-    );
-
-    const capture = await (
-      bridge.captureWorkshopCharacterRegexes as () => Promise<{
-        target: { sessionIndex: number; avatar: string };
-        rawRegexes: unknown[];
-      }>
-    )();
-    expect(capture.rawRegexes).toEqual([]);
-    await expect((bridge.mutateWorkshopCharacterRegexes as (
-      input: unknown,
-    ) => Promise<void>)({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
-      removals: [],
-      updates: [{
-        id: 'first-install',
-        scriptName: 'First install',
-        expectedScriptName: null,
-        expected: null,
-        mode: 'replace',
-        fields: { disabled: false },
-      }],
-      managedOrderIds: ['first-install'],
-    })).resolves.toBeUndefined();
-    expect(persistedRegexes).toEqual([{
-      id: 'first-install',
-      scriptName: 'First install',
-      disabled: false,
-    }]);
-    expect(getOneCharacter).toHaveBeenCalledOnce();
-    expect(selectCharacterById).toHaveBeenCalledOnce();
-    expect(reloadCurrentChat).toHaveBeenCalledOnce();
   });
 
   it('classifies character record admission failures for support diagnostics', async () => {

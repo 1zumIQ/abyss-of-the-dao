@@ -1141,6 +1141,14 @@ function createStepService(
   });
 }
 
+function initialPublicationAddress(workflowRunId: string) {
+  return {
+    releasePublicationId: ids.publication,
+    attemptId: ids.initialAttempt,
+    workflowRunId,
+  };
+}
+
 async function readPublicationStatus(releasePublicationId: string) {
   const result = await inTransaction((transaction) => (
     createDrizzleWorkshopPublicationPersistence().readStatus(
@@ -1214,17 +1222,8 @@ async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
   const services = createStepService();
   const persistence = createDrizzleWorkshopPublicationPersistence();
-  const fence = {
-    releasePublicationId: ids.publication,
-    attemptId: ids.initialAttempt,
-    generation: 1,
-    workflowRunId: 'publication-integration-current-eligibility',
-  } as const;
-  await services.registerAndClaimAttempt({
-    releasePublicationId: ids.publication,
-    attemptId: ids.initialAttempt,
-    workflowRunId: fence.workflowRunId,
-  });
+  const fence = { ...initialPublicationAddress('publication-integration-current-eligibility'), generation: 1 };
+  await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
   await services.buildAndPublishArtifact(fence);
   await publishPreparedAssets(services, fence);
   return Object.freeze({ persistence, fence });
@@ -1525,17 +1524,8 @@ describe('Drizzle Workshop publication runtime', () => {
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-read-failure',
-    } as const;
-    await services.registerAndClaimAttempt({
-      releasePublicationId: fence.releasePublicationId,
-      attemptId: fence.attemptId,
-      workflowRunId: fence.workflowRunId,
-    });
+    const fence = { ...initialPublicationAddress('publication-integration-read-failure'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
     await services.buildAndPublishArtifact(fence);
     if (operation === 'readFinalization') await publishPreparedAssets(services, fence);
 
@@ -1586,17 +1576,8 @@ describe('Drizzle Workshop publication runtime', () => {
       undefined,
       operation => unavailableDatabase.transaction(operation),
     );
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-seal-readback-failure',
-    } as const;
-    await services.registerAndClaimAttempt({
-      releasePublicationId: fence.releasePublicationId,
-      attemptId: fence.attemptId,
-      workflowRunId: fence.workflowRunId,
-    });
+    const fence = { ...initialPublicationAddress('publication-integration-seal-readback-failure'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
     const error = await services.buildAndPublishArtifact(fence).catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(Error);
     expect(classifyPublicationFailure('artifact_build', error).failure).toMatchObject({
@@ -1622,17 +1603,8 @@ describe('Drizzle Workshop publication runtime', () => {
 
   it('continues to reject corrupted frozen Submission content', async () => {
     const services = createStepService();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-corrupt-submission',
-    } as const;
-    await services.registerAndClaimAttempt({
-      releasePublicationId: fence.releasePublicationId,
-      attemptId: fence.attemptId,
-      workflowRunId: fence.workflowRunId,
-    });
+    const fence = { ...initialPublicationAddress('publication-integration-corrupt-submission'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_validation_runs
@@ -1656,12 +1628,7 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId,
     });
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId,
-    } as const;
+    const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
     await service.buildAndPublishArtifact(fence);
     await publishPreparedAssets(service, fence);
     await prepareRegistrySnapshotFixture({
@@ -1761,12 +1728,7 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId: firstWorkflowRunId,
     });
-    const firstFence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: firstWorkflowRunId,
-    } as const;
+    const firstFence = { ...initialPublicationAddress(firstWorkflowRunId), generation: 1 };
     await service.buildAndPublishArtifact(firstFence);
     await publishPreparedAssets(service, firstFence);
     const registry = await prepareRegistrySnapshotFixture({
@@ -1933,7 +1895,7 @@ describe('Drizzle Workshop publication runtime', () => {
     expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
       status: 'running', executable: false, attempts: [{ status: 'running' }],
     });
-    const fence = { releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId, generation: 1 };
+    const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
     await service.buildAndPublishArtifact(fence);
     await publishPreparedAssets(service, fence);
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -2540,17 +2502,8 @@ describe('Drizzle Workshop publication runtime', () => {
     const facts = await seedPublicationAsset();
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-asset-work',
-    } as const;
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: fence.workflowRunId,
-    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    const fence = { ...initialPublicationAddress('publication-integration-asset-work'), generation: 1 };
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired', generation: 1 });
     await sealPublicationAssetLedger(facts, fence);
 
     const readWork = () => inTransaction((transaction) => (
@@ -2647,17 +2600,8 @@ describe('Drizzle Workshop publication runtime', () => {
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-private-owner-release',
-    } as const;
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: fence.workflowRunId,
-    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    const fence = { ...initialPublicationAddress('publication-integration-private-owner-release'), generation: 1 };
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired', generation: 1 });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -2968,17 +2912,8 @@ describe('Drizzle Workshop publication runtime', () => {
 
   it('keeps the PostgreSQL release asset pathname CHECK in parity with the public builder', async () => {
     const facts = await seedPublicationAsset();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-pathname-parity',
-    } as const;
-    await expect(createStepService().registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: fence.workflowRunId,
-    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    const fence = { ...initialPublicationAddress('publication-pathname-parity'), generation: 1 };
+    await expect(createStepService().registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired', generation: 1 });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildReleaseImageBlobPathname({
       packageRecordId: ids.packageRecord,
@@ -3158,12 +3093,7 @@ describe('Drizzle Workshop publication runtime', () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
     const workflowRunId = 'publication-integration-run-registry-cas';
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId,
-    } as const;
+    const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
@@ -3338,12 +3268,7 @@ describe('Drizzle Workshop publication runtime', () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
     const workflowRunId = 'publication-integration-run-withdrawn-relation-target';
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId,
-    } as const;
+    const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
@@ -3474,12 +3399,7 @@ describe('Drizzle Workshop publication runtime', () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
     const initialWorkflowRunId = 'publication-integration-run-post-cas-repair';
-    const initialFence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: initialWorkflowRunId,
-    } as const;
+    const initialFence = { ...initialPublicationAddress(initialWorkflowRunId), generation: 1 };
     await services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
@@ -3745,8 +3665,8 @@ describe('Drizzle Workshop publication runtime', () => {
       writes += 1;
       if (writes === 1) throw new Error('Interrupted private upload after sealing');
     });
-    const initialFence = { releasePublicationId: ids.publication, attemptId: ids.initialAttempt, generation: 1, workflowRunId: 'historical-sealed-upload' } as const;
-    await services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId: initialFence.workflowRunId });
+    const initialFence = { ...initialPublicationAddress('historical-sealed-upload'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(initialFence.workflowRunId));
     await expect(services.buildAndPublishArtifact(initialFence)).rejects.toThrow();
     expect(writes).toBe(1);
 
@@ -3806,17 +3726,8 @@ describe('Drizzle Workshop publication runtime', () => {
     }, () => {
       cryptoResolveCount += 1;
     });
-    const initialFence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-artifact-failed',
-    } as const;
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: initialFence.workflowRunId,
-    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    const initialFence = { ...initialPublicationAddress('publication-integration-artifact-failed'), generation: 1 };
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress(initialFence.workflowRunId))).resolves.toEqual({ status: 'acquired', generation: 1 });
     const initialArtifact = await services.buildAndPublishArtifact(initialFence);
     expect(privatePutCount).toBe(1);
     expect(cryptoResolveCount).toBe(1);
@@ -3894,17 +3805,8 @@ describe('Drizzle Workshop publication runtime', () => {
       pathname: facts.sourcePathname,
       bytes: facts.sourceBytes,
     });
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-plan-replay-drift',
-    } as const;
-    await initialServices.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: fence.workflowRunId,
-    });
+    const fence = { ...initialPublicationAddress('publication-integration-plan-replay-drift'), generation: 1 };
+    await initialServices.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
     await initialServices.buildAndPublishArtifact(fence);
 
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -4031,17 +3933,8 @@ describe('Drizzle Workshop publication runtime', () => {
 
   it('stages publication fan-out and closes it once at the parent seal', async () => {
     const services = createStepService();
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-atomic-seal-negative',
-    } as const;
-    await services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: fence.workflowRunId,
-    });
+    const fence = { ...initialPublicationAddress('publication-atomic-seal-negative'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
     const database = testDatabase.database;
     const inventoryHash = 'd'.repeat(64);
     const artifactSha256 = 'e'.repeat(64);
@@ -4145,12 +4038,7 @@ describe('Drizzle Workshop publication runtime', () => {
     await seedPackageRelationPublication();
     const services = createStepService();
     const workflowRunId = 'publication-integration-run-expired';
-    const oldFence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId,
-    } as const;
+    const oldFence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
 
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,

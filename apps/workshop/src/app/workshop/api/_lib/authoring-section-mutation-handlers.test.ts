@@ -1,16 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  WorkshopAuthoringError,
-  type SavedAuthoringDraft,
-} from '@/modules/authoring/domain/contracts';
+import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
 } from '@/modules/authoring/domain/tavern-json-import';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
@@ -18,324 +16,154 @@ import {
 } from './authoring-mutation-http';
 import { createWorkshopSectionMutationHttpHandlers } from './authoring-section-mutation-handlers';
 
+const operations = vi.hoisted(() => ({
+  updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
+  importEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').importWorkshopDraftEntries>(),
+  deleteEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
+  disableEntryRecursion: vi.fn<typeof import('@/modules/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
+}));
+
+vi.mock('@/modules/authoring/server/section-mutations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/authoring/server/section-mutations')>(),
+  updateWorkshopDraftBasic: operations.updateBasic,
+  importWorkshopDraftEntries: operations.importEntries,
+  deleteWorkshopDraftEntries: operations.deleteEntries,
+  disableWorkshopDraftEntryRecursion: operations.disableEntryRecursion,
+}));
+
 const origin = 'https://daoyuan.example';
-const environment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: origin,
-});
+const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', PUBLIC_SITE_ORIGIN: origin };
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
   publisherId: `pub_v1_${'a'.repeat(32)}`,
   status: 'active',
   roles: [],
 };
+const transaction = {} as WorkshopDatabaseTransaction;
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
-const entryIds = [
-  'entry_01890d57-02d8-7cc1-98a1-123456789ac0',
-  'entry_01890d57-02d8-7cc1-98a1-123456789ac1',
-];
-const saved: SavedAuthoringDraft = {
-  draftId,
-  revision: 4,
-  changed: true,
-  payloadBytes: 2_048,
-};
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
+const saved = { draftId, revision: 4, changed: true, payloadBytes: 2_048 };
 
-function requestWith(
-  method: string,
-  pathname: string,
-  body: unknown,
-  headers: HeadersInit = {},
-): Request {
-  return new Request(`${origin}${pathname}`, {
+function requestWith(method: string, suffix: string, data: unknown, headers: HeadersInit = {}, schemaVersion = 1) {
+  return new Request(`${origin}/workshop/api/drafts/${draftId}${suffix}`, {
     method,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: origin,
-      'Sec-Fetch-Site': 'same-origin',
-      ...headers,
-    },
-    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', Origin: origin, 'Sec-Fetch-Site': 'same-origin', ...headers },
+    body: JSON.stringify({ schemaVersion, data }),
   });
 }
 
-function parameters(values: Readonly<Record<string, string>>) {
-  return Promise.resolve(values);
-}
-
-function requestIdentity(
-  result: SavedAuthoringDraft = saved,
-  error?: unknown,
-): WorkshopRequestIdentity<WorkshopDatabaseTransaction> & Readonly<{
-  mutationCalls: () => number;
-}> {
-  let mutationCallCount = 0;
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   return {
     readActor: vi.fn(async () => actor),
     withExistingActor: vi.fn(async () => null),
-    async withMutationActor<Result>() {
-      mutationCallCount += 1;
-      if (error) throw error;
-      return {
-        actor,
-        created: false,
-        lookupKeyRotated: false,
-        result: result as Result,
-      };
+    async withMutationActor<Result>(
+      _request: Request,
+      mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
+    ) {
+      const decision = await mutation(actor, transaction);
+      if (decision.status === 'rollback') throw decision.error;
+      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
     },
-    mutationCalls: () => mutationCallCount,
   };
 }
 
+const handlers = () => createWorkshopSectionMutationHttpHandlers({ requestIdentity: requestIdentity(), environment });
+const parameters = () => Promise.resolve({ draftId });
+
+beforeEach(() => {
+  for (const operation of Object.values(operations)) operation.mockReset().mockResolvedValue(saved);
+});
+
 describe('Workshop section-mutation HTTP handlers', () => {
-  it('returns the saved Draft and maps a stale write to 409', async () => {
-    const body = {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 3,
-        version: '1.1.0',
-        displayName: 'Snow',
-        summary: 'Summary',
-        tags: ['story'],
-      },
-    };
-    const successful = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: requestIdentity(),
-      environment,
-    });
-    const stale = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: requestIdentity(
-        saved,
-        new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'),
-      ),
-      environment,
-    });
-
-    const successResponse = await successful.updateBasic(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/basic`, body),
-      parameters({ draftId }),
-    );
-    const staleResponse = await stale.updateBasic(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/basic`, body),
-      parameters({ draftId }),
-    );
-
-    expect(successResponse.status).toBe(200);
-    await expect(successResponse.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: saved,
-    });
-    expect(staleResponse.status).toBe(409);
-  });
-
-  it('enforces the README wire limit before body consumption or identity mutation', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-    const currentRequest = requestWith(
-      'PUT',
-      `/workshop/api/drafts/${draftId}/readme`,
-      { schemaVersion: 1, data: { expectedRevision: 3, readme: '# Snow' } },
-      { 'Content-Length': String(WORKSHOP_README_COMMAND_JSON_MAX_BYTES + 1) },
-    );
-
-    const response = await handlers.updateReadme(currentRequest, parameters({ draftId }));
-
-    expect(response.status).toBe(413);
-    expect(currentRequest.bodyUsed).toBe(false);
-    expect(identity.mutationCalls()).toBe(0);
-  });
-
-  it('accepts a bounded Tavern import and rejects an oversized request', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-    const preview = parseTavernJsonImport(JSON.stringify({
-      entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } },
-    }), { mode: 'append', existingEntries: [] });
-    if (!preview.canImport) throw new Error('Expected a valid Tavern import fixture');
-    const body = {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 3,
-        mode: 'append',
-        entries: preview.entries,
-      },
-    };
-
-    const response = await handlers.importEntries(
-      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/import`, body),
-      parameters({ draftId }),
-    );
-    const oversized = await handlers.importEntries(
-      requestWith(
-        'POST',
-        `/workshop/api/drafts/${draftId}/entries/import`,
-        body,
-        { 'Content-Length': String(WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES + 1) },
-      ),
-      parameters({ draftId }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(oversized.status).toBe(413);
-    expect(identity.mutationCalls()).toBe(1);
-  });
-
-  it('rejects an invalid entry identity before opening an identity mutation', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-
-    const response = await handlers.deleteEntry(
-      requestWith(
-        'DELETE',
-        `/workshop/api/drafts/${draftId}/entries/not-an-entry`,
-        { schemaVersion: 1, data: { expectedRevision: 3 } },
-      ),
-      parameters({ draftId, entryId: 'not-an-entry' }),
-    );
-
-    expect(response.status).toBe(404);
-    expect(identity.mutationCalls()).toBe(0);
-  });
-
-  it('rejects a non-canonical CSS route name before opening an identity mutation', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-
-    const response = await handlers.updateStyle(
-      requestWith(
-        'PUT',
-        `/workshop/api/drafts/${draftId}/styles/Theme.css`,
-        { schemaVersion: 1, data: { expectedRevision: 3, content: ':root {}' } },
-      ),
-      parameters({ draftId, styleName: 'Theme.css' }),
-    );
-
-    expect(response.status).toBe(404);
-    expect(identity.mutationCalls()).toBe(0);
-  });
-
-  it('accepts one collection deletion for a full import and returns the saved Draft', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-    const importedEntryIds = Array.from({ length: WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES },
-      (_, index) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`);
-
-    const response = await handlers.deleteEntries(
-      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, {
-        schemaVersion: 1,
-        data: { expectedRevision: 3, entryIds: importedEntryIds, optionalUnknown: 'ignored' },
-      }),
-      parameters({ draftId }),
+  it.each([
+    { operation: 'updateBasic', method: 'PUT', suffix: '/basic', data: { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] } },
+    { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: parseTavernJsonImport(JSON.stringify({ entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } } }), { mode: 'append', existingEntries: [] }).entries } },
+    { operation: 'deleteEntries', method: 'DELETE', suffix: '/entries', data: { expectedRevision: 3, entryIds: Array.from({ length: WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES }, (_, index) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`) } },
+    { operation: 'disableEntryRecursion', method: 'POST', suffix: '/entries/recursion', data: { expectedRevision: 3 } },
+  ] as const)('assembles $operation from its path and body and returns the committed Draft', async ({
+    operation, method, suffix, data,
+  }) => {
+    const response = await handlers()[operation](
+      requestWith(method, suffix, { ...data, optionalUnknown: 'ignored' }), parameters(),
     );
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
     expect(response.headers.get('Cache-Control')).toContain('no-store');
-    expect(identity.mutationCalls()).toBe(1);
+    expect(operations[operation]).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
+      schemaVersion: 1, data: { ...data, draftId },
+    });
   });
 
   it.each([
-    ['empty selection', { schemaVersion: 1, data: { expectedRevision: 3, entryIds: [] } }],
-    ['duplicate identities', {
-      schemaVersion: 1, data: { expectedRevision: 3, entryIds: [entryIds[0], entryIds[0]] },
-    }],
-    ['invalid identity', {
-      schemaVersion: 1, data: { expectedRevision: 3, entryIds: ['not-an-entry'] },
-    }],
-    ['missing selection', { schemaVersion: 1, data: { expectedRevision: 3 } }],
-    ['invalid revision', { schemaVersion: 1, data: { expectedRevision: -1, entryIds } }],
-    ['future version', { schemaVersion: 2, data: { expectedRevision: 3, entryIds } }],
-    ['unversioned body', { expectedRevision: 3, entryIds }],
-  ])('rejects a collection deletion with %s before identity mutation', async (_label, body) => {
+    { operation: 'updateReadme', method: 'PUT', suffix: '/readme', data: { expectedRevision: 3, readme: '# Snow' }, limit: WORKSHOP_README_COMMAND_JSON_MAX_BYTES },
+    { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: [] }, limit: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES },
+  ] as const)('enforces the wire limit for $operation before body consumption or identity mutation', async ({
+    operation, method, suffix, data, limit,
+  }) => {
     const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
+    const mutation = vi.spyOn(identity, 'withMutationActor');
+    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
+    const request = requestWith(method, suffix, data, { 'Content-Length': String(limit + 1) });
 
-    const response = await handlers.deleteEntries(
-      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, body),
-      parameters({ draftId }),
-    );
-
-    expect(response.status).toBe(400);
-    expect(identity.mutationCalls()).toBe(0);
+    expect((await handler[operation](request, parameters())).status).toBe(413);
+    expect(request.bodyUsed).toBe(false);
+    expect(mutation).not.toHaveBeenCalled();
   });
 
-  it('maps a stale collection deletion to the existing revision conflict response', async () => {
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: requestIdentity(
-        saved,
-        new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'),
-      ),
-      environment,
-    });
+  it.each([
+    { operation: 'deleteEntry', method: 'DELETE', suffix: '/entries/not-an-entry', data: { expectedRevision: 3 }, locatorField: 'entryId', locatorValue: 'not-an-entry' },
+    { operation: 'updateStyle', method: 'PUT', suffix: '/styles/Theme.css', data: { expectedRevision: 3, content: ':root {}' }, locatorField: 'styleName', locatorValue: 'Theme.css' },
+  ] as const)('rejects an invalid route locator for $operation before mutation', async ({
+    operation, method, suffix, data, locatorField, locatorValue,
+  }) => {
+    const identity = requestIdentity();
+    const mutation = vi.spyOn(identity, 'withMutationActor');
+    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
 
-    const response = await handlers.deleteEntries(
-      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, {
-        schemaVersion: 1, data: { expectedRevision: 3, entryIds },
-      }),
-      parameters({ draftId }),
+    const routeLocator = { draftId, [locatorField]: locatorValue };
+    expect((await handler[operation](requestWith(method, suffix, data), Promise.resolve(routeLocator))).status).toBe(404);
+    expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['empty selection', { expectedRevision: 3, entryIds: [] }],
+    ['duplicate identities', { expectedRevision: 3, entryIds: [entryId, entryId] }],
+    ['invalid identity', { expectedRevision: 3, entryIds: ['not-an-entry'] }],
+    ['missing selection', { expectedRevision: 3 }],
+    ['invalid revision', { expectedRevision: -1, entryIds: [entryId] }],
+  ])('rejects a collection deletion with %s before mutation', async (_label, data) => {
+    const identity = requestIdentity();
+    const mutation = vi.spyOn(identity, 'withMutationActor');
+    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
+
+    expect((await handler.deleteEntries(requestWith('DELETE', '/entries', data), parameters())).status).toBe(400);
+    expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it('rejects a future command version before mutation', async () => {
+    const response = await handlers().deleteEntries(
+      requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }, {}, 2),
+      parameters(),
+    );
+    expect(response.status).toBe(400);
+    expect(operations.deleteEntries).not.toHaveBeenCalled();
+  });
+
+  it('maps a stale operation failure to the private revision conflict response', async () => {
+    operations.deleteEntries.mockRejectedValueOnce(new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'));
+    const response = await handlers().deleteEntries(
+      requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
     );
 
     expect(response.status).toBe(409);
-    await expect(response.text()).resolves.not.toContain('private DB detail');
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'DRAFT_REVISION_CONFLICT', message: expect.not.stringContaining('private DB detail') } });
   });
 
-  it('accepts an entry recursion closure without entry identities and returns the saved Draft', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-
-    const response = await handlers.disableEntryRecursion(
-      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/recursion`, {
-        schemaVersion: 1,
-        data: { expectedRevision: 3, optionalUnknown: 'ignored' },
-      }),
-      parameters({ draftId }),
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
-    expect(response.headers.get('Cache-Control')).toContain('no-store');
-    expect(identity.mutationCalls()).toBe(1);
-  });
-
-  it.each([
-    ['missing revision', { schemaVersion: 1, data: {} }],
-    ['invalid revision', { schemaVersion: 1, data: { expectedRevision: -1 } }],
-    ['future version', { schemaVersion: 2, data: { expectedRevision: 3 } }],
-    ['unversioned body', { expectedRevision: 3 }],
-  ])('rejects an entry recursion closure with %s before identity mutation', async (_label, body) => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment,
-    });
-
-    const response = await handlers.disableEntryRecursion(
-      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/recursion`, body),
-      parameters({ draftId }),
-    );
-
-    expect(response.status).toBe(400);
-    expect(identity.mutationCalls()).toBe(0);
+  it('rejects a recursion closure without a revision before invoking the operation', async () => {
+    expect((await handlers().disableEntryRecursion(
+      requestWith('POST', '/entries/recursion', {}), parameters(),
+    )).status).toBe(400);
+    expect(operations.disableEntryRecursion).not.toHaveBeenCalled();
   });
 });

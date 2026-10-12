@@ -11,6 +11,8 @@ import {
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const rootLayout = 'apps/wiki/src/app/layout.tsx';
+const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
+const applauseServerRoot = 'apps/wiki/src/modules/catalog/applause/server/';
 const loreIndexRouteEntries = [
   'apps/wiki/src/app/[version]/lore/layout.tsx',
   'apps/wiki/src/app/[version]/lore/page.tsx',
@@ -33,7 +35,7 @@ const loreIndexRouteOwnedRuntimeFiles = [
   'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
 ] as const;
 
-describe('Wiki route client boundaries', () => {
+describe('Wiki route runtime boundaries', () => {
   let graph: ImportGraph;
 
   beforeAll(() => {
@@ -58,6 +60,16 @@ describe('Wiki route client boundaries', () => {
       loreIndexRouteEntries,
       loreIndexRouteOwnedRuntimeFiles,
     );
+  });
+
+  it('keeps the Discord login start route outside the Applause runtime', () => {
+    const closure = collectStaticRuntimeClosure(graph, [discordStartRoute]);
+    const violations = [...closure.files]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith(applauseServerRoot))
+      .sort();
+
+    expect(violations).toEqual([]);
   });
 });
 

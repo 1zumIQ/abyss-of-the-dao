@@ -8,9 +8,7 @@ import {
 } from '@daoyuan/catalog/applause/domain';
 import { z } from 'zod';
 import {
-  APPLAUSE_FEATURED_TOP_LIMIT,
   APPLAUSE_SCHEMA_VERSION,
-  type ApplauseFeaturedTop,
   type ApplauseIncrement,
   type ApplausePeriods,
   type ApplausePostResponse,
@@ -23,21 +21,6 @@ import {
   applauseRankingResponseCodec,
   applauseWeeklyResponseCodec,
 } from './wire-codecs';
-
-const nonNegativeSafeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-const positiveSafeIntegerSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-const featuredTopSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('unavailable') }),
-  z.object({
-    state: z.literal('ready'),
-    source: z.enum(['previous', 'current']),
-    weekId: z.string(),
-    characters: z.array(z.object({
-      characterId: positiveSafeIntegerSchema,
-      week: nonNegativeSafeIntegerSchema,
-    })),
-  }),
-]);
 
 const canonicalIsoTimestampSchema = z.string().refine((value) => {
   const timestamp = Date.parse(value);
@@ -81,37 +64,6 @@ function validateCompleteCharacterIds(characterIds: readonly number[]): boolean 
     return false;
   }
   return characterIds.every(isApplauseResponseCharacterIdAllowed);
-}
-
-/**
- * Decodes a wire featured Top N value. The `current` source was a historical
- * client fallback and is migrated to `unavailable` on read: the Gallery now
- * receives the previous-week Top N as SSR data and never derives one locally.
- */
-export function parseFeaturedTop(
-  value: unknown,
-  previousWeekId: string,
-): ApplauseFeaturedTop | null {
-  const decoded = featuredTopSchema.safeParse(value);
-  if (!decoded.success) return null;
-  if (decoded.data.state === 'unavailable') return decoded.data;
-  if (decoded.data.source !== 'previous') return { state: 'unavailable' };
-
-  if (
-    decoded.data.weekId !== previousWeekId
-    || decoded.data.characters.length === 0
-    || decoded.data.characters.length > APPLAUSE_FEATURED_TOP_LIMIT
-  ) return null;
-
-  const seenIds = new Set<number>();
-  for (const character of decoded.data.characters) {
-    if (
-      !isApplauseResponseCharacterIdAllowed(character.characterId)
-      || seenIds.has(character.characterId)
-    ) return null;
-    seenIds.add(character.characterId);
-  }
-  return decoded.data;
 }
 
 export function parseApplauseWeeklyResponse(

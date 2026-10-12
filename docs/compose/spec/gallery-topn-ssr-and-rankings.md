@@ -65,7 +65,11 @@ cron route handler 校验来源:Cron Trigger 的 scheduled 事件通过 `cloudfl
 - 上一周计数缺失/任一角色计数非有效时,该版本返回 `{ state: 'unavailable' }`;不再 fallback 到本周 Top 7。
 - 单版本 dataset 加载异常仍只映射该版本到 `unavailable`,不影响其他版本。
 
-`ApplauseFeaturedTopSource` 协议枚举保留 `'previous' | 'current'` 以兼容历史 cache/codec 旧读入;但生产端不再产出 `'current'`,reader 解码出 `'current'` 视为历史数据迁移为 `unavailable`(在 `parseFeaturedTop` 层级处理:source 非 `'previous'` 即视为不可用)。
+`ApplauseFeaturedTopSource` 枚举仍保留 `'previous' | 'current'`，但生产 SSR 解算只产出
+`'previous'`。旧 weekly wire 的兼容归 `applauseWeeklyResponseCodec` 所有：flat v1 与
+Envelope v2 中的 `featuredTopByVersion` 在归一化到 v3 时整体丢弃，不再进入 SSR 或客户端状态。
+2026-10-12 测试清理删除了仅由测试消费的 `parseFeaturedTop` helper 与其独立用例；真实 codec
+的历史字节读取与字段丢弃覆盖继续保留。
 
 ### S2.5 weekly API 彻底移除 featuredTopByVersion
 

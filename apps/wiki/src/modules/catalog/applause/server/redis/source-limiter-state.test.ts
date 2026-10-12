@@ -39,6 +39,9 @@ describe('source limiter persistence schema', () => {
 
   it('rejects malformed legacy and unknown future versions', () => {
     expect(sourceLimiterStateCodec.safeDecode([...legacy.slice(0, -1)]).success).toBe(false);
-    expect(sourceLimiterStateCodec.safeDecode({ schemaVersion: 3, data: {} }).success).toBe(false);
+    expect(sourceLimiterStateCodec.safeDecode({
+      schemaVersion: 3,
+      data: sourceLimiterStateCodec.decode(legacy).data,
+    }).success).toBe(false);
   });
 });

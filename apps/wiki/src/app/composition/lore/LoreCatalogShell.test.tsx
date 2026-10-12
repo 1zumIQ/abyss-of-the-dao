@@ -20,7 +20,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import { LoreCatalogShell } from './LoreCatalogShell';
+import { LoreCatalogView } from './LoreCatalogContent';
 import type { CatalogSearchState } from '@/modules/catalog/search/client/use-catalog-search';
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';
@@ -92,13 +92,12 @@ function shell() {
   return (
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
-        <LoreCatalogShell
+        <LoreCatalogView
           version="v51"
-          generatedAt={GENERATED_AT}
-          groups={groups}
+          data={{ generatedAt: GENERATED_AT, groups }}
         >
           <div>原始设定内容</div>
-        </LoreCatalogShell>
+        </LoreCatalogView>
       </MobileShell>
     </WikiCatalogDataProvider>
   );
@@ -149,7 +148,9 @@ describe('LoreCatalogShell search presentation', () => {
     expect((await screen.findAllByText('正在加载设定搜索数据')).length).toBeGreaterThan(0);
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0]!;
-    expect(within(directory).getByRole('link', { name: '境界' })).toBeInTheDocument();
+    expect(within(directory).getByRole('link', { name: '境界' })).toHaveAttribute(
+      'href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?q=%E6%B7%AC%E4%BD%93',
+    );
   });
 
   it('renders search hits and restores the base page when cleared', async () => {

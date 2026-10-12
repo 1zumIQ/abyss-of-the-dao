@@ -113,6 +113,7 @@
     "#test/vinext-cdn-admission": "./tooling/testing/vinext-cdn-admission.ts",
     "#test/response-store": "./tooling/testing/response-store.ts",
     "#test/dymod-archive-fixtures": "./tooling/testing/dymod-archive-fixtures.ts",
+    "#test/local-preview-context": "./tooling/testing/local-preview-context.ts",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
     "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts",

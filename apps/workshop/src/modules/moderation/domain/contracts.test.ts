@@ -209,18 +209,12 @@ describe('Workshop package availability state and HTTP responses', () => {
         state: { ...encoded.data.state, additiveState: true },
       },
     }).data).toEqual(mutation);
+    expect(workshopPackageModerationHttpResponseCodec.safeDecode({
+      ...encoded, schemaVersion: 2,
+    }).success).toBe(false);
   });
 
-  it('fails closed on unknown HTTP response versions', () => {
-    expect(workshopPackageModerationHttpResponseCodec.safeDecode({
-      schemaVersion: 2,
-      data: {},
-    }).success).toBe(false);
-    expect(workshopPackageModerationHttpResponseCodec.safeDecode({
-      schemaVersion: 3,
-      data: {},
-    }).success).toBe(false);
-  });
+
 });
 
 describe('Workshop package availability audit', () => {

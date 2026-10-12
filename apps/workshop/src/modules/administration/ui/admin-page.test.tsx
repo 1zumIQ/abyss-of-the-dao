@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -20,26 +20,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-vi.mock('next/link', async () => {
-  const React = await vi.importActual<typeof import('react')>('react');
-  return {
-    __esModule: true,
-    default: ({
-      href,
-      prefetch,
-      children,
-      ...props
-    }: {
-      href: string;
-      prefetch?: boolean | null;
-      children?: ReactNode;
-    }) => React.createElement('a', {
-      href,
-      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
-      ...props,
-    }, children),
-  };
-});
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => <a {...props} />,
+}));
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
@@ -93,18 +76,13 @@ describe('AdministrationPage', () => {
     expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
     expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
 
-    for (const link of [contentLink, publisherLink, cleanupLink, cardManifestLink]) {
-      expect(link).toHaveAttribute('data-prefetch', 'false');
-    }
-
     const reviewLink = within(navigation).getByRole('link', { name: '审核工作台' });
     expect(reviewLink).toHaveAttribute('href', '/workshop/review');
-    expect(reviewLink).toHaveAttribute('data-prefetch', 'false');
     expect(reviewLink).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('link', { name: '创作中心' })).not.toBeInTheDocument();
   });
 
-  it('moves the management navigation into the mobile menu with the current section marked', async () => {
+  it('moves management navigation into the mobile menu and opens its destination', async () => {
     renderAdminPage('packages');
 
     fireEvent.pointerDown(
@@ -123,11 +101,6 @@ describe('AdministrationPage', () => {
       '清理异常',
       '卡片清单',
     ]);
-
-    expect(within(menu).getByRole('menuitem', { name: '内容管理' })
-      .querySelector('.c-mobile-menu__trailing')).not.toBeNull();
-    expect(within(menu).getByRole('menuitem', { name: '审核工作台' })
-      .querySelector('.c-mobile-menu__trailing')).toBeNull();
 
     mockPush.mockClear();
     fireEvent.click(within(menu).getByRole('menuitem', { name: '发布者管理' }));

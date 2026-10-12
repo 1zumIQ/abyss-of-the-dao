@@ -30,7 +30,7 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
   );
   await runWorkshopCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
-    workshopWorkersBuildCheckArguments(),
+    ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...'],
     { cwd: monorepoRoot, environment: isolatedEnvironment },
   );
   await cloudflareDeploymentProvider.build({
@@ -40,10 +40,6 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     runCommand: runWorkshopCommand,
   }, target);
   await assertCloudflareDeploymentArtifact(projectRoot, target);
-}
-
-export function workshopWorkersBuildCheckArguments(): readonly string[] {
-  return ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...'];
 }
 
 async function publish(
