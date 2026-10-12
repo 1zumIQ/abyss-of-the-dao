@@ -1,20 +1,13 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPackageGovernanceReadModelV1 } from '@/modules/moderation/domain';
 
 import { PackageGovernance } from './package-governance';
 
-const mocks = vi.hoisted(() => ({ moderationAction: vi.fn() }));
-
-vi.mock('./actions/package-moderation-action', () => ({
-  PackageModerationAction: (props: unknown) => {
-    mocks.moderationAction(props);
-    return null;
-  },
-}));
+const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
 const packageId = 'dlc:daoyuan.snow';
@@ -41,11 +34,14 @@ const packages: WorkshopPackageGovernanceReadModelV1 = {
 };
 
 beforeEach(() => {
-  mocks.moderationAction.mockReset();
+  fetchMutation.mockClear();
+  vi.stubGlobal('fetch', fetchMutation);
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('PackageGovernance', () => {
-  it('renders governance truth and passes the exact availability token to mutations', () => {
+  it('submits the package availability token read by the page', async () => {
     render(
       <PackageGovernance
         deletion="all"
@@ -54,20 +50,30 @@ describe('PackageGovernance', () => {
       />,
     );
 
-    expect(screen.getByText('上架状态')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '可用' })).toBeInTheDocument();
-    expect(screen.queryByText('公开状态')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '管理版本' })).toHaveAttribute(
       'href',
       `/workshop/admin/packages/${packageRecordId}`,
     );
-    expect(mocks.moderationAction).toHaveBeenCalledWith({
-      availability: 'available',
-      availabilityRevision: 8,
-      availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
-      disabled: false,
-      packageId,
-      packageRecordId,
+    fireEvent.click(screen.getByRole('button', { name: `下架 ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: '下架原因' }), {
+      target: { value: 'Policy violation' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `确认下架 ${packageId}` }));
+
+    await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
+    const [url, request] = fetchMutation.mock.calls[0]!;
+    expect(new URL(String(url)).pathname).toBe(`/workshop/api/admin/packages/${packageRecordId}`);
+    expect(request?.method).toBe('DELETE');
+    expect(JSON.parse(String(request?.body))).toEqual({
+      schemaVersion: 1,
+      data: {
+        mutationId: expect.any(String),
+        packageRecordId,
+        reason: 'Policy violation',
+        expectedAvailability: 'available',
+        expectedAvailabilityRevision: 8,
+        expectedAvailabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+      },
     });
   });
 });

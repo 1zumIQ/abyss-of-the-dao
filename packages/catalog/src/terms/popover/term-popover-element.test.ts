@@ -1,7 +1,9 @@
+import { within } from '@testing-library/react';
 import {
   DAO_TERM_POPOVER_CHANGE_EVENT,
   DAO_TERM_POPOVER_CLOSE_EVENT,
   DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE,
+  DAO_TERM_POPOVER_OPEN_EVENT,
   hasMountedTermPopoverOverlay,
   registerDaoTermPopoverElement,
   shouldDeferModalEscapeToOverlay,
@@ -50,7 +52,7 @@ function configuredPopover() {
     },
   });
 
-  return { anchor, popover };
+  return { anchor, popover, ui: within(popover.shadowRoot as unknown as HTMLElement) };
 }
 
 describe('dao-term-popover element', () => {
@@ -58,43 +60,28 @@ describe('dao-term-popover element', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders a configured primary record and switches alternatives without navigating', () => {
-    const { popover } = configuredPopover();
-    const root = popover.shadowRoot;
+  it('renders the primary record, switches alternatives, and opens the selected record', () => {
+    const { popover, ui } = configuredPopover();
+    const opened: TermPopoverRecord[] = [];
+    popover.addEventListener(DAO_TERM_POPOVER_OPEN_EVENT, (event) => {
+      opened.push((event as CustomEvent<{ record: TermPopoverRecord }>).detail.record);
+    });
 
-    expect(root?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
-    expect(root?.querySelector('[data-kind-badge]')?.textContent).toBe('设定 - 地点');
-    expect(root?.querySelector('[data-term-popover-summary]')?.textContent).toBe('地点 · 青木灵气汇聚之地');
-    expect(root?.querySelector<HTMLButtonElement>('[data-open-record]')?.textContent).toBe('打开词条');
+    expect(ui.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
+    expect(ui.getByText('地点 · 青木灵气汇聚之地')).toBeInTheDocument();
+    expect(ui.getByRole('button', { name: /东极青木域/ })).toHaveAttribute('aria-current', 'true');
+    expect(ui.getByRole('button', { name: /苏琉璃/ })).toHaveAttribute('aria-current', 'false');
 
-    const relatedButtons = Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? []);
-    expect(relatedButtons.map((button) => button.dataset.kind)).toEqual(['lore', 'character']);
-    expect(relatedButtons.map((button) => button.getAttribute('aria-current'))).toEqual(['true', 'false']);
+    ui.getByRole('button', { name: /苏琉璃/ }).click();
 
-    root?.querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')?.click();
-
-    expect(root?.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
-    expect(root?.querySelector('[data-kind-badge]')?.textContent).toBe('角色');
-    expect(root?.querySelector('[data-term-popover-summary]')?.textContent).toBe('青木域修士，擅长阵法。');
-  });
-
-  it('uses compact related chips with type-specific project colors', () => {
-    const { popover } = configuredPopover();
-    const root = popover.shadowRoot;
-    const styles = root?.querySelector('style')?.textContent ?? '';
-    const relatedList = root?.querySelector('.c-term-popover__related-list');
-    const relatedButtons = Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? []);
-
-    expect(root?.querySelector('[data-kind-badge]')?.getAttribute('data-kind')).toBe('lore');
-    expect(relatedList).not.toBeNull();
-    expect(relatedButtons.map((button) => button.dataset.kind)).toEqual(['lore', 'character']);
-    expect(styles).toContain('--dao-popover-gold: #e4c878;');
-    expect(styles).toContain('--dao-popover-lore: #9ed8cf;');
-    expect(styles).toMatch(/\.c-term-popover__related-list\s*{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
-    expect(styles).toMatch(/\.c-term-popover__related-button\s*{[^}]*border-radius:\s*999rem;/s);
-    expect(styles).toContain('.c-term-popover__related-button[data-kind="character"]');
-    expect(styles).toContain(":host([data-theme='light'])");
-    expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
+    expect(ui.getByRole('dialog', { name: '苏琉璃' })).toBeInTheDocument();
+    expect(ui.getByText('青木域修士，擅长阵法。')).toBeInTheDocument();
+    expect(ui.getByRole('button', { name: /苏琉璃/ })).toHaveAttribute('aria-current', 'true');
+    ui.getByRole('button', { name: '打开词条' }).click();
+    expect(opened).toEqual([expect.objectContaining({
+      id: 'character:苏琉璃',
+      href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+    })]);
   });
 
   it('renders source attribution separately from an ordinary summary', () => {
@@ -118,11 +105,9 @@ describe('dao-term-popover element', () => {
 
     const attribution = popover.shadowRoot?.querySelector('cite');
     expect(attribution?.textContent).toBe('——「雪境奇谭」');
-    expect(popover.shadowRoot?.querySelector('[data-term-popover-summary]'))
-      .toBeNull();
   });
 
-  it('writes the configured theme before the first render so no dark flash occurs', () => {
+  it('honors the configured theme', () => {
     const { popover } = configuredPopover();
     popover.configure({
       anchor: document.createElement('button'),
@@ -143,23 +128,8 @@ describe('dao-term-popover element', () => {
     expect(popover.getAttribute('data-theme')).toBe('light');
   });
 
-  it('dispatches open events with the current selected record', () => {
-    const { popover } = configuredPopover();
-    const opened: TermPopoverRecord[] = [];
-    popover.addEventListener('dao-term-popover-open', (event) => {
-      opened.push((event as CustomEvent<{ record: TermPopoverRecord }>).detail.record);
-    });
-
-    popover.shadowRoot
-      ?.querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')
-      ?.click();
-    popover.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
-
-    expect(opened.map((item) => item.id)).toEqual(['character:苏琉璃']);
-  });
-
   it('dispatches change and close events, then restores focus to the anchor', () => {
-    const { anchor, popover } = configuredPopover();
+    const { anchor, popover, ui } = configuredPopover();
     const changed: TermPopoverRecord[] = [];
     const closed = vi.fn();
     popover.addEventListener(DAO_TERM_POPOVER_CHANGE_EVENT, (event) => {
@@ -167,9 +137,7 @@ describe('dao-term-popover element', () => {
     });
     popover.addEventListener(DAO_TERM_POPOVER_CLOSE_EVENT, closed);
 
-    popover.shadowRoot
-      ?.querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')
-      ?.click();
+    ui.getByRole('button', { name: /苏琉璃/ }).click();
     popover.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     expect(changed.map((item) => item.id)).toEqual(['character:苏琉璃']);

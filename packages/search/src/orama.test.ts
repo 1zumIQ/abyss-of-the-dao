@@ -124,35 +124,19 @@ describe('Orama search adapter', () => {
     ]);
   });
 
-  it('combines hard tiers before engine score', async () => {
+  it.each([
+    ['林若悠', 'character:1', 0],
+    ['卡斯蒂利亚·哈布斯堡', 'character:3', 0],
+    ['斯蒂利亚', 'character:3', 1],
+    ['lin ruo you', 'character:1', 2],
+    ['lry', 'character:1', 4],
+  ] as const)('ranks %s for %s in tier %s', async (query, key, matchTier) => {
     const provider = searchProvider();
     const signal = new AbortController().signal;
-
-    const exact = await provider.search('林若悠', signal);
-    expect(exact.status).toBe('success');
-    if (exact.status === 'success') {
-      expect(exact.hits.find(({ key }) => key === 'character:1')?.matchTier).toBe(0);
-    }
-    const punctuatedTitle = await provider.search('卡斯蒂利亚·哈布斯堡', signal);
-    expect(punctuatedTitle.status).toBe('success');
-    if (punctuatedTitle.status === 'success') {
-      expect(punctuatedTitle.hits.find(({ key }) => key === 'character:3')?.matchTier).toBe(0);
-    }
-    const titleSubstring = await provider.search('斯蒂利亚', signal);
-    expect(titleSubstring.status).toBe('success');
-    if (titleSubstring.status === 'success') {
-      expect(titleSubstring.hits.find(({ key }) => key === 'character:3')?.matchTier).toBe(1);
-    }
-    const pinyin = await provider.search('lin ruo you', signal);
-    expect(pinyin.status).toBe('success');
-    if (pinyin.status === 'success') {
-      expect(pinyin.hits.find(({ key }) => key === 'character:1')?.matchTier).toBe(2);
-    }
-    const initials = await provider.search('lry', signal);
-    expect(initials.status).toBe('success');
-    if (initials.status === 'success') {
-      expect(initials.hits.find(({ key }) => key === 'character:1')?.matchTier).toBe(4);
-    }
+    expect(await provider.search(query, signal)).toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([expect.objectContaining({ key, matchTier })]),
+    });
   });
 
   it('requires every query token to match within a tier query', async () => {

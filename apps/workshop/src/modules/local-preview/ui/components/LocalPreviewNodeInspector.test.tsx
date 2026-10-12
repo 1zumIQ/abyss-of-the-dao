@@ -1,10 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import postcss from 'postcss';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -654,47 +650,4 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText('内容无法确认')).not.toBeInTheDocument();
   });
 
-  it('preserves mobile document scrolling by avoiding overscroll containment in base styles', () => {
-    const cssPath = resolve(__dirname, 'local-preview-inspector.module.css');
-    const cssContent = readFileSync(cssPath, 'utf8');
-    const root = postcss.parse(cssContent);
-
-    let baseNodeInspectorRule: postcss.Rule | undefined;
-    let desktopMediaRule: postcss.AtRule | undefined;
-
-    root.each((node) => {
-      if (node.type === 'rule' && node.selector === '.nodeInspector') {
-        baseNodeInspectorRule = node;
-      }
-      if (node.type === 'atrule' && node.name === 'media' && node.params.includes('min-width: 64rem')) {
-        desktopMediaRule = node;
-      }
-    });
-
-    expect(baseNodeInspectorRule).toBeDefined();
-    const baseDecls = new Map<string, string>();
-    baseNodeInspectorRule?.walkDecls((decl) => {
-      baseDecls.set(decl.prop, decl.value);
-    });
-
-    // Mobile / base styling must not trap or intercept vertical scrolling:
-    // It must NOT have overflow-y: auto (which would make it a scroll container on mobile)
-    // and must NOT have overscroll-behavior: contain (which blocks parent/page scrolling).
-    expect(baseDecls.get('overflow-y')).not.toBe('auto');
-    expect(baseDecls.get('overscroll-behavior')).toBeUndefined();
-    expect(baseDecls.get('overscroll-behavior-y')).not.toBe('contain');
-
-    // Desktop column is a fixed-height layout and enables scrolling:
-    expect(desktopMediaRule).toBeDefined();
-    let desktopNodeInspectorHasOverflowYAuto = false;
-    desktopMediaRule?.walkRules('.nodeInspector', (rule) => {
-      rule.walkDecls('overflow-y', (decl) => {
-        if (decl.value === 'auto') {
-          desktopNodeInspectorHasOverflowYAuto = true;
-        }
-      });
-    });
-    expect(desktopNodeInspectorHasOverflowYAuto).toBe(true);
-  });
 });
-

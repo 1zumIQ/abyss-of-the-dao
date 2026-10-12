@@ -16,10 +16,11 @@ import './fixture.css';
  * 移动端冷启动量级——既真实,也让"阻断期间看得到加载动画"这一段可稳定断言。
  */
 const TOTAL_ITEMS = 120;
-const COUNTS_RTT_MS = 600;
+const fixtureParams = new URLSearchParams(window.location.search);
+const COUNTS_RTT_MS = fixtureParams.has('holdCounts') ? 3_000 : 600;
 
 /** Mirrors the production spread of card heights (portrait / landscape / square). */
-const allItems: PublicPackageListItemV1[] = Array.from({ length: TOTAL_ITEMS }, (_, index) => {
+const allItems: PublicPackageListItemV1[] = Array.from({ length: fixtureParams.has('small') ? 4 : TOTAL_ITEMS }, (_, index) => {
   const height = [300, 600, 500, 720][index % 4];
   return {
     packageId: `dlc:daoyuan.motion_${index}`,

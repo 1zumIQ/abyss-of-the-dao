@@ -17,12 +17,12 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-async function openDirectory(page: Page) {
+async function openDirectory(page: Page, query = '') {
   await stubDirectoryCardImages(page, 'https://directory.example');
-  await page.goto(fixture.origin);
+  await page.goto(`${fixture.origin}${query}`);
   const region = page.getByRole('region', { name: '公开内容', exact: true });
   await expect(region).toBeAttached();
-  await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
+  await expect(region.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   // The reveal window animates the same cards: its entry animation must be over
   // before the reorder measurements mean anything.
@@ -148,41 +148,39 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
   expectNoOverlap(sample.frames.at(-1)!.cards);
 });
 
-/**
- * 骨架要预演读者看得见的那一屏:瓦片数由列数与首屏高度算出,而不是一个固定值,
- * 否则高视口下揭示会让首屏凭空长出一排卡片。瓦片数不模仿瀑布流的 overscan
- * (那是屏幕外的滚动缓冲),所以这里断言的是"铺满首屏"这个可观察性质;目录条目比
- * 首屏还少时骨架只铺满条目数(那是内容本身的高度),所以这里用未被筛选的完整目录。
- */
-for (const viewport of [{ width: 1440, height: 2_400 }, { width: 2160, height: 3_750 }]) {
-  test(`the skeleton fills the first screen while the grid is hidden at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await openDirectory(page);
+/** Real first-screen coverage must survive a resize while counts are pending. */
+test('the skeleton covers the viewport after a resize while download counts are pending', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const region = await openDirectory(page, '/?holdCounts');
+  await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  await expect(region).not.toBeVisible();
 
-    // 下载量排序要等完整计数:遮罩在这里出现,目录仍是完整的一百多条。
-    await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
-    await expect(page.getByRole('status')).toBeVisible();
-    await expect(page.getByRole('region', { name: '公开内容', exact: true })).not.toBeVisible();
+  await page.setViewportSize({ width: 2160, height: 3750 });
+  await expect.poll(() => page.getByRole('status').evaluate(
+    (status) => status.getBoundingClientRect().bottom,
+  )).toBeGreaterThanOrEqual(3750);
 
-    const covered = await page.evaluate(() => {
-      const tiles = document.querySelector('.c-directory-order__tiles');
-      if (!tiles) return null;
-      const bounds = tiles.getBoundingClientRect();
-      return {
-        count: tiles.children.length,
-        top: Math.round(bounds.top),
-        bottom: Math.round(bounds.bottom),
-        innerHeight: window.innerHeight,
-      };
-    });
-    if (!covered) throw new Error('Skeleton tiles are unavailable');
-    expect(covered.count).toBeGreaterThan(0);
-    expect(
-      covered.bottom,
-      `skeleton covered ${covered.top}–${covered.bottom} of a ${covered.innerHeight}px screen`,
-    ).toBeGreaterThanOrEqual(covered.innerHeight);
+  await expect(region).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
 
-    await expect.poll(() => page.getByRole('article').count()).toBeGreaterThan(3);
-    await expect(page.getByRole('status')).toHaveCount(0);
-  });
-}
+test('a small directory does not grow a full screen of placeholders while waiting', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  const region = await openDirectory(page, '/?holdCounts&small');
+  await expect(region.getByRole('article')).toHaveCount(4);
+  const readyHeight = await region.evaluate((element) => element.getBoundingClientRect().height);
+
+  await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
+  const status = page.getByRole('status');
+  await expect(status).toBeVisible();
+  await expect(region).not.toBeVisible();
+  const waitingHeight = await status.evaluate((element) => element.getBoundingClientRect().height);
+  // A small result remains content-sized rather than filling a 2400px viewport.
+  expect(waitingHeight).toBeLessThan(readyHeight * 2);
+  expect(waitingHeight).toBeLessThan(2400 / 2);
+
+  await expect(region).toBeVisible();
+  await expect(region.getByRole('article')).toHaveCount(4);
+  await expect(status).toHaveCount(0);
+});

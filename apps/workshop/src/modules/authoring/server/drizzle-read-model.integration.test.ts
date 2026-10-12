@@ -1,3 +1,5 @@
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -42,6 +44,7 @@ import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -151,50 +154,10 @@ function createValidationFixtureDraft() {
           displayName: 'Snow',
           images: [],
           worldbook: {
+            ...createDymodTestWorldbook(),
             id: 0,
-            keys: [],
-            secondary_keys: [],
             comment: 'Snow',
             content: 'A quiet field of snow.',
-            constant: false,
-            selective: false,
-            insertion_order: 100,
-            enabled: true,
-            position: 'before_char',
-            use_regex: true,
-            extensions: {
-            position: 0,
-            exclude_recursion: false,
-            display_index: 0,
-            probability: 100,
-            useProbability: true,
-            depth: 4,
-            selectiveLogic: 0,
-            outlet_name: '',
-            group: '',
-            group_override: false,
-            group_weight: 100,
-            prevent_recursion: false,
-            delay_until_recursion: false,
-            scan_depth: null,
-            match_whole_words: null,
-            use_group_scoring: false,
-            case_sensitive: null,
-            automation_id: '',
-            role: 0,
-            vectorized: false,
-            sticky: null,
-            cooldown: null,
-            delay: null,
-            match_persona_description: false,
-            match_character_description: false,
-            match_character_personality: false,
-            match_character_depth_prompt: false,
-            match_scenario: false,
-            match_creator_notes: false,
-            triggers: [],
-            ignore_budget: false,
-            },
           },
         },
       },
@@ -339,8 +302,7 @@ async function replaceActiveDraftAssets(
     displayName: 'Active',
     assets,
   }));
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_authoring_drafts set
         content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
@@ -352,9 +314,7 @@ async function replaceActiveDraftAssets(
       encoded.payloadBytes,
       ids.activeDraft,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function submitActiveWorkflowWithCover(): Promise<void> {
@@ -403,8 +363,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     feedback: [],
   });
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(
       'delete from workshop_authoring_drafts where draft_id = $1',
       [ids.activeDraft],
@@ -430,9 +389,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
         updated_at = '2026-07-19T02:00:01Z'
       where work_item_id = $1
     `, [ids.terminalWorkItem]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function insertRejectedSubmissionEvidence(input: Readonly<{
@@ -535,8 +492,7 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
 }
 
 async function seedDashboard(): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -679,9 +635,7 @@ async function seedDashboard(): Promise<void> {
         },
       }),
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 beforeEach(async () => {
@@ -773,16 +727,13 @@ describe('Workshop authoring private read models', () => {
       /privateObjectId|blobId|sha256|pathname/iu,
     );
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_validation_runs set
           submission_candidate_envelope = '{"schemaVersion":1,"data":{}}'::jsonb
         where validation_run_id = $1
       `, [ids.validationRun]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     dashboard = await inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
     );
@@ -869,8 +820,7 @@ describe('Workshop authoring private read models', () => {
       permissions: { canEdit: false, canSubmit: false, canDeletePackage: false },
     });
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         insert into workshop_validation_snapshots (
           snapshot_id, package_record_id, work_item_id, draft_id, revision,
@@ -905,9 +855,7 @@ describe('Workshop authoring private read models', () => {
         ids.snapshot,
         ids.owner,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
     )).resolves.toMatchObject({
@@ -925,21 +873,17 @@ describe('Workshop authoring private read models', () => {
       })]),
     });
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(
         'update workshop_authoring_drafts set frozen_at = statement_timestamp() where draft_id = $1',
         [ids.activeDraft],
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(
         'update workshop_authoring_drafts set frozen_at = null where draft_id = $1',
         [ids.activeDraft],
@@ -948,9 +892,7 @@ describe('Workshop authoring private read models', () => {
         'delete from workshop_package_releases where release_id = $1',
         [ids.removedRelease],
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
@@ -965,8 +907,7 @@ describe('Workshop authoring private read models', () => {
     });
     const detailsHash = sha256CanonicalJson(details).sha256;
     const lineageHash = 'f'.repeat(64);
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       // 让被驳回的终态工作流成为该 package 的当前工作流。
       await database.query(
         'delete from workshop_authoring_drafts where draft_id = $1',
@@ -981,9 +922,7 @@ describe('Workshop authoring private read models', () => {
         detailsHash,
         contentHash: lineageHash,
       });
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const dashboard = await inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
@@ -1081,8 +1020,7 @@ describe('Workshop authoring private read models', () => {
       findings: [finding],
       summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
     });
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts set
           revision = 7, content_envelope = $1::jsonb, content_hash = $2,
@@ -1162,9 +1100,7 @@ describe('Workshop authoring private read models', () => {
         encodedReport.reportHash,
         ids.owner,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const shellQueries: QueryLogEntry[] = [];
     const shell = await inLoggedTransaction(
@@ -1321,8 +1257,7 @@ describe('Workshop authoring private read models', () => {
     if (!submissionCandidate.success) {
       throw new Error(`Expected a valid submission candidate: ${submissionCandidate.reason}`);
     }
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_validation_runs set
           report_envelope = $1::jsonb, report_hash = $2,
@@ -1338,9 +1273,7 @@ describe('Workshop authoring private read models', () => {
         submissionCandidate.contentHash,
         submissionCandidate.payloadBytes,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     )).resolves.toMatchObject({
@@ -1369,8 +1302,7 @@ describe('Workshop authoring private read models', () => {
         retryable: false,
       },
     });
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
@@ -1423,9 +1355,7 @@ describe('Workshop authoring private read models', () => {
         update workshop_authoring_drafts
         set frozen_at = statement_timestamp() where draft_id = $1
       `, [ids.activeDraft]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const historicalReadModel = createReadModel({
       validationCatalog: {
@@ -1452,8 +1382,7 @@ describe('Workshop authoring private read models', () => {
       },
     });
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(
         'delete from workshop_submissions where submission_id = $1',
         [ids.submission],
@@ -1470,9 +1399,7 @@ describe('Workshop authoring private read models', () => {
         update workshop_authoring_drafts
         set frozen_at = null where draft_id = $1
       `, [ids.activeDraft]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const changedCatalogReadModel = createReadModel({
       validationCatalog: createStaticWorkshopValidationCatalogPort({
@@ -1501,8 +1428,7 @@ describe('Workshop authoring private read models', () => {
       ...draft,
       summary: 'Edited after the latest validation run.',
     });
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts set
           revision = 8, content_envelope = $1::jsonb, content_hash = $2,
@@ -1515,9 +1441,7 @@ describe('Workshop authoring private read models', () => {
         edited.payloadBytes,
         ids.activeDraft,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
@@ -1547,8 +1471,7 @@ describe('Workshop authoring private read models', () => {
         failedRuleId: 'test.rule',
       },
     });
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_validation_runs set
           status = 'failed', report_envelope = $1::jsonb, report_hash = $2,
@@ -1561,9 +1484,7 @@ describe('Workshop authoring private read models', () => {
         failedReport.reportHash,
         ids.validationRun,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     )).resolves.toMatchObject({
@@ -1577,8 +1498,7 @@ describe('Workshop authoring private read models', () => {
       ...failedReport.envelope.data,
       catalogHash: 'a'.repeat(64),
     });
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_validation_runs
         set report_envelope = $1::jsonb, report_hash = $2
@@ -1588,9 +1508,7 @@ describe('Workshop authoring private read models', () => {
         mismatchedReport.reportHash,
         ids.validationRun,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
@@ -1621,8 +1539,7 @@ describe('Workshop authoring private read models', () => {
     });
     const detailsHash = sha256CanonicalJson(details).sha256;
     const lineageHash = 'f'.repeat(64);
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await insertRejectedSubmissionEvidence({
         detailsEnvelope: details,
         detailsHash,
@@ -1633,9 +1550,7 @@ describe('Workshop authoring private read models', () => {
         set revised_from_submission_id = $1
         where work_item_id = $2
       `, [ids.submission, ids.activeWorkItem]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const shell = await inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
@@ -1667,17 +1582,14 @@ describe('Workshop authoring private read models', () => {
     };
     const canonical = requireCanonicalJson(invalidEnvelope);
     const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts
         set content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
             base_content_hash = $2, base_payload_bytes = $3
         where draft_id = $4
       `, [invalidEnvelope, hash, Buffer.byteLength(canonical, 'utf8'), ids.activeDraft]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
@@ -1692,8 +1604,7 @@ describe('Workshop authoring private read models', () => {
       readme: '"'.repeat(2 * 1024 * 1024),
     });
     const encoded = encodeAuthoringDraftForStorage(escapedDraft);
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts set
           content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
@@ -1705,9 +1616,7 @@ describe('Workshop authoring private read models', () => {
         encoded.payloadBytes,
         ids.activeDraft,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),

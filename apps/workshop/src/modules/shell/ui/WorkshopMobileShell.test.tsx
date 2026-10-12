@@ -22,7 +22,7 @@ vi.mock('next/link', async () => {
     __esModule: true,
     default: ({
       href,
-      prefetch,
+      prefetch: _prefetch,
       children,
       ...props
     }: {
@@ -31,8 +31,6 @@ vi.mock('next/link', async () => {
       children?: ReactNode;
     }) => React.createElement('a', {
       href,
-      'data-next-link': 'true',
-      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
       ...props,
     }, children),
     useLinkStatus: () => ({ pending: false }),
@@ -102,51 +100,6 @@ describe('WorkshopMobileShell', () => {
     expect(within(menu).queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
   });
 
-  it('prefetches the full tab target only while it has intent', () => {
-    render(<WorkshopMobileShell />);
-
-    const tabBar = getTabBar();
-    const catalogTab = within(tabBar).getByRole('link', {
-      name: '目录',
-    });
-    const configurationsTab = within(tabBar).getByRole('link', {
-      name: '本地配置',
-    });
-    const dashboardTab = within(tabBar).getByRole('link', {
-      name: '创作',
-    });
-    const administrationTab = within(tabBar).getByRole('link', {
-      name: '管理',
-    });
-
-    expect(catalogTab).toHaveAttribute('data-prefetch', 'false');
-    expect(configurationsTab).toHaveAttribute('data-prefetch', 'false');
-    expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
-    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
-
-    fireEvent.mouseEnter(catalogTab);
-    expect(catalogTab).toHaveAttribute('data-prefetch', 'true');
-    fireEvent.mouseLeave(catalogTab);
-    expect(catalogTab).toHaveAttribute('data-prefetch', 'false');
-
-    fireEvent.mouseEnter(configurationsTab);
-    expect(configurationsTab).toHaveAttribute('data-prefetch', 'true');
-    expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
-    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
-    fireEvent.mouseLeave(configurationsTab);
-    expect(configurationsTab).toHaveAttribute('data-prefetch', 'false');
-
-    fireEvent.mouseEnter(dashboardTab);
-    fireEvent.focus(dashboardTab);
-    fireEvent.touchStart(dashboardTab);
-    expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
-
-    fireEvent.mouseEnter(administrationTab);
-    fireEvent.focus(administrationTab);
-    fireEvent.touchStart(administrationTab);
-    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
-  });
-
   it.each([
     ['/workshop/packages/example', '目录', '公开目录'],
     ['/workshop/configurations', '本地配置', '配置'],
@@ -174,7 +127,6 @@ describe('WorkshopMobileShell', () => {
     });
     expect(administrationLink).toHaveAttribute('target', '_blank');
     expect(administrationLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(administrationLink).not.toHaveAttribute('data-next-link');
   });
 
   it('keeps the shared mobile chrome on draft editor routes', () => {

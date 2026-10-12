@@ -1,3 +1,5 @@
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -20,6 +22,7 @@ import {
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -58,50 +61,8 @@ function packageId(slug: string): `mod:${string}` {
 
 function worldbook() {
   return {
-    id: 7,
-    keys: [],
-    secondary_keys: [],
+    ...createDymodTestWorldbook(),
     comment: 'Catalog fixture',
-    content: 'Snow falls over DaoYuan.',
-    constant: false,
-    selective: false,
-    insertion_order: 100,
-    enabled: true,
-    position: 'before_char' as const,
-    use_regex: true as const,
-    extensions: {
-      position: 0,
-      exclude_recursion: false,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
   };
 }
 
@@ -457,8 +418,7 @@ async function seedCatalog(): Promise<void> {
     slug: 'deleted',
     version: '2.0.0',
   });
-  await testDatabase.database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await testDatabase.database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -483,9 +443,7 @@ async function seedCatalog(): Promise<void> {
     ]);
     await insertRelease(availableRelease);
     await insertRelease(deletedRelease);
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 function inTransaction<Result>(
@@ -593,8 +551,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
   it('projects release yank and restore without dropping immutable facts', async () => {
     const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
     const yankedAt = '2026-07-19T02:00:00.000Z';
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_package_releases
         set yanked_at = $2,
@@ -603,9 +560,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
             availability_updated_at = $2
         where release_id = $1
       `, [availableRelease.releaseId, yankedAt, profileId]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     const yanked = await inTransaction((transaction) => (
       port.loadTrustedPackages(transaction)
@@ -624,8 +579,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
       }),
     );
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_package_releases
         set yanked_at = null,
@@ -634,9 +588,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
             availability_updated_at = $2
         where release_id = $1
       `, [availableRelease.releaseId, '2026-07-19T03:00:00.000Z']);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     const restored = await inTransaction((transaction) => (
       port.loadTrustedPackages(transaction)
@@ -650,8 +602,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
 
   it('does not load authoring snapshots or build envelopes into resolver catalogs', async () => {
     const tamperedBuild = { ...availableRelease.build, unexpected: true };
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_publication_builds
         set build_envelope = $2::jsonb, build_hash = $3
@@ -671,9 +622,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
             snapshot_hash = $2
         where release_id = $1
       `, [availableRelease.releaseId, 'f'.repeat(64)]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
     await expect(inTransaction((transaction) => (
@@ -687,16 +636,13 @@ describe('Drizzle trusted Workshop package catalog', () => {
   });
 
   it('fails closed when bounded resolver projection rows are invalid', async () => {
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_package_release_relations
         set version_range = 'not-a-semver-range'
         where release_id = $1
       `, [availableRelease.releaseId]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
     await expect(inTransaction((transaction) => (

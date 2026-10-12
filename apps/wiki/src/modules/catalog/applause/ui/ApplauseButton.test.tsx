@@ -19,6 +19,12 @@ import { ApplauseProvider } from '../client/ApplauseProvider';
 import { ToastProvider, useToast } from '@/shared/ui';
 import type { ApplauseGestureController } from './useApplauseLongPress';
 
+function feedback(): HTMLElement | null {
+  const trigger = screen.queryAllByRole('button', { name: /^为 .* 点赞$/, expanded: true })[0];
+  const id = trigger?.getAttribute('aria-controls');
+  return id ? document.getElementById(id) : null;
+}
+
 /** Pending forever so accidental ranking reads (if any) do not flip character readState. */
 function pendingFetch(): typeof fetch {
   return vi.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
@@ -203,12 +209,10 @@ describe('ApplauseButton', () => {
     fireEvent.click(button);
 
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
     });
-    const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
-    expect(feedback).toHaveAttribute('data-current-value', '+1');
-    const quotaRing = feedback?.querySelector('.c-applause-quota-ring');
-    expect(quotaRing?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('80');
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    expect(screen.getByText('80')).toBeInTheDocument();
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
@@ -216,6 +220,7 @@ describe('ApplauseButton', () => {
     // Settle the debounced feedback announcement inside act instead of in the
     // gap after the test ends.
     await flushPendingUpdates(400);
+    expect(screen.getByRole('status')).toHaveTextContent('1');
   });
 
   it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {
@@ -240,19 +245,18 @@ describe('ApplauseButton', () => {
 
       fireEvent.click(button);
 
-      const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
-      expect(feedback).toBeInTheDocument();
-      expect(feedback?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('0');
+      expect(feedback()).toBeInTheDocument();
+      expect(screen.getByText('0')).toBeInTheDocument();
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
 
       act(() => vi.advanceTimersByTime(2_000));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+      expect(feedback())
         .toBeInTheDocument();
 
       fireEvent.keyDown(document, { key: 'Escape' });
       act(() => vi.advanceTimersByTime(100));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+      expect(feedback()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -286,15 +290,10 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
-    expect(button).toHaveClass('c-applause-embed__trigger');
     expect(button).toBeEmptyDOMElement();
 
     fireEvent.click(button);
 
-    await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toBeInTheDocument();
-    });
     expect(onAction).toHaveBeenCalledWith(1, false);
     expect(onFeedbackPresentationChange).toHaveBeenLastCalledWith(expect.objectContaining({
       currentText: '+1',
@@ -367,8 +366,7 @@ describe('ApplauseButton', () => {
       fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'mouse' });
       fireEvent.click(button);
 
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+1');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
     } finally {
       vi.useRealTimers();
     }
@@ -408,7 +406,7 @@ describe('ApplauseButton', () => {
       fireEvent.pointerUp(button, { pointerId: 3, pointerType: 'touch' });
       fireEvent.click(button);
 
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+      expect(feedback()).toBeNull();
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -438,7 +436,7 @@ describe('ApplauseButton', () => {
       fireEvent.click(button);
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+      expect(feedback()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -463,24 +461,19 @@ describe('ApplauseButton', () => {
       fireEvent.keyDown(button, { key: ' ', repeat: false });
       fireEvent.keyDown(button, { key: ' ', repeat: true });
       act(() => vi.advanceTimersByTime(400));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+1');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
 
       act(() => vi.advanceTimersByTime(3_120));
-      const feedbackAt79 = document.querySelector('[data-applause-count-popover-open="true"]');
-      expect(feedbackAt79).toHaveAttribute('data-current-value', '+79');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(79);
 
       act(() => vi.advanceTimersByTime(40));
-      const feedbackAt80 = document.querySelector('[data-applause-count-popover-open="true"]');
-      expect(feedbackAt80).toHaveAttribute('data-current-value', '+80');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
 
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+80');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
 
       fireEvent.keyUp(button, { key: ' ' });
       fireEvent.click(button);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+80');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
     } finally {
       vi.useRealTimers();
     }
@@ -511,8 +504,7 @@ describe('ApplauseButton', () => {
       await act(async () => Promise.resolve());
       act(() => vi.advanceTimersByTime(400 + 8_000));
 
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+50');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(50);
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(applausePostRequestCodec.decode(
         JSON.parse(String(post?.[1]?.body)) as unknown,
@@ -554,10 +546,9 @@ describe('ApplauseButton', () => {
       act(() => vi.advanceTimersByTime(400 + 1_960));
       await act(async () => Promise.resolve());
 
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+50');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(50);
       act(() => vi.advanceTimersByTime(2_000));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
       expect(resolvePost).toBeDefined();
       await act(async () => {
         resolvePost?.(applausePostResponse(postInit, 0, 0));
@@ -567,12 +558,10 @@ describe('ApplauseButton', () => {
         confirmedWeek: 50,
         optimisticDelta: 0,
       });
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '50');
       await act(async () => vi.advanceTimersByTimeAsync(1_499));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
       await act(async () => vi.advanceTimersByTimeAsync(1));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+      expect(feedback()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -636,7 +625,7 @@ describe('ApplauseButton', () => {
     });
 
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '…');
+      expect(feedback()).toHaveTextContent('…');
     });
     expect(screen.getByText('点赞失败')).toBeInTheDocument();
   });
@@ -653,14 +642,13 @@ describe('ApplauseButton', () => {
 
     fireEvent.click(buttons[0]);
     await waitFor(() => {
-      expect(document.querySelectorAll('[data-applause-count-popover-open="true"]')).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: '为 林若悠 点赞', expanded: true })).toHaveLength(1);
     });
     fireEvent.click(buttons[1]);
 
     await waitFor(() => {
-      const openFeedback = document.querySelectorAll('[data-applause-count-popover-open="true"]');
-      expect(openFeedback).toHaveLength(1);
-      expect(openFeedback[0]).toHaveAttribute('data-current-value', '+2');
+      expect(screen.getAllByRole('button', { name: '为 林若悠 点赞', expanded: true })).toHaveLength(1);
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(2);
     });
     expect(buttons[0]).toHaveAttribute('aria-expanded', 'false');
     expect(buttons[1]).toHaveAttribute('aria-expanded', 'true');
@@ -677,7 +665,7 @@ describe('ApplauseButton', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: `为 ${first.name} 点赞` }));
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
     });
 
     rerender(
@@ -686,7 +674,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
 
-    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+    expect(feedback()).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: `为 ${second.name} 点赞` })).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -701,13 +689,13 @@ describe('ApplauseButton', () => {
       );
       const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
       fireEvent.click(button);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(350));
       expect(screen.getByText('本次已点赞 1 次，本周总数正在确认')).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(1_150));
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+      expect(feedback()).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -723,14 +711,14 @@ describe('ApplauseButton', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
     });
     const outside = screen.getByRole('button', { name: '继续浏览' });
 
     fireEvent.pointerDown(outside);
     fireEvent.click(outside);
 
-    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+    expect(feedback()).not.toBeInTheDocument();
     expect(outsideAction).toHaveBeenCalledTimes(1);
   });
 
@@ -779,12 +767,12 @@ describe('ApplauseButton', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
     });
 
     fireEvent.keyDown(button, { key: 'Escape' });
 
-    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+    expect(feedback()).not.toBeInTheDocument();
     expect(button).toHaveFocus();
     expect(parentKeyDown).not.toHaveBeenCalled();
   });

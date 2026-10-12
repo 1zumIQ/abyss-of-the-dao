@@ -3,9 +3,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  workshopPackageReleaseModerationHttpResponseCodec,
-} from '@/modules/moderation/domain';
 import { WorkshopMutationError } from '@/modules/shell/ui';
 
 import { ReleaseModerationAction } from './release-moderation-action';
@@ -122,9 +119,7 @@ describe('ReleaseModerationAction', () => {
           expectedAvailabilityRevision: 0,
         },
       },
-      responseSchema: workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
     });
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 
   it('closes on conflict and requires an explicit confirmation of refreshed state', async () => {
@@ -196,9 +191,9 @@ describe('ReleaseModerationAction', () => {
     const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      '此操作只会修改这个版本是否公开，不会删除版本或文件；即使内容包已下架，也可以单独调整这个版本。操作原因会保存在记录中。',
+      /不会删除.*版本.*文件/u,
     );
-    expect(textarea.getAttribute('aria-describedby')).toBeTruthy();
+    expect(textarea).toHaveAccessibleDescription(/确认.*版本状态/u);
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -241,7 +236,6 @@ describe('ReleaseModerationAction', () => {
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
   });
 });

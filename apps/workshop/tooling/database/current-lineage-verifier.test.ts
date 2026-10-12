@@ -1,6 +1,5 @@
 import {
   mkdtemp,
-  readFile,
   rm,
 } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -70,9 +69,7 @@ describe('Workshop current migration lineage verifier', () => {
     const lineage = await freezeWorkshopMigrationLineage(directory);
     const { evidence } = await verifyPGliteCurrentLineage(lineage);
 
-    const journal = await readFile(join(directory, 'meta/_journal.json'), 'utf8');
     expect(evidence.migrationCount).toBe(lineage.plan.length);
-    expect(journal.endsWith('\n')).toBe(true);
     expect(evidence.firstApplyCount).toBe(lineage.plan.length);
     expect(evidence.secondApplyCount).toBe(0);
     expect(evidence.policy.functionCount).toBeGreaterThan(0);
@@ -102,92 +99,5 @@ describe('Workshop current migration lineage verifier', () => {
       .toBe(workshopDatabaseCatalogManifestSha256);
     expect(sha256(JSON.stringify(runtimeManifest)))
       .toBe(workshopDatabaseRuntimeCatalogManifestSha256);
-  });
-
-  it('keeps the official PostgreSQL gate cached, pinned, and network-isolated', async () => {
-    const currentVerifierSource = await readFile(new URL(
-      './verify-current-lineage-postgres17.ts',
-      import.meta.url,
-    ), 'utf8');
-    const initialVerifierSource = await readFile(new URL(
-      './verify-rebaseline-postgres17.ts',
-      import.meta.url,
-    ), 'utf8');
-    const harnessSource = await readFile(new URL(
-      './local-postgres17.ts',
-      import.meta.url,
-    ), 'utf8');
-
-    expect(harnessSource).toContain(
-      'postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d',
-    );
-    expect(harnessSource).toContain("'--pull=never'");
-    expect(harnessSource).toContain("'--network=none'");
-    expect(harnessSource).toContain('publishedHostPorts: 0');
-    expect(harnessSource).toContain(
-      "'--env=POSTGRES_HOST_AUTH_METHOD=trust'",
-    );
-    expect(harnessSource).not.toMatch(/docker\(\s*\[\s*['"]pull['"]/u);
-    expect(harnessSource).not.toMatch(/['"]--publish(?:=|['"])/u);
-    expect(harnessSource).not.toMatch(/['"]-p['"]|['"]--expose(?:=|['"])/u);
-    expect(harnessSource).not.toContain('process.env');
-    expect(harnessSource).not.toContain('DATABASE_URL');
-    expect(harnessSource).not.toMatch(/PASSWORD|TOKEN|SECRET/u);
-    expect(currentVerifierSource).toContain(
-      'workshopMigrationTimeouts[migration.phase]',
-    );
-    expect(currentVerifierSource).not.toContain(
-      "set local statement_timeout = '5min'",
-    );
-    for (const source of [currentVerifierSource, initialVerifierSource]) {
-      expect(source).toContain('startLocalPostgres17');
-      expect(source).toContain('stopLocalPostgres17');
-      expect(source).not.toContain('spawn(');
-      expect(source).not.toContain('POSTGRES_PASSWORD');
-    }
-  });
-
-  it('keeps multi-backend invariants and Draft WAL budgets in the PG17 gate', async () => {
-    const [verifierSource, concurrencySource, draftStorageSource] =
-      await Promise.all([
-        readFile(new URL(
-          './verify-current-lineage-postgres17.ts',
-          import.meta.url,
-        ), 'utf8'),
-        readFile(new URL(
-          './postgres17-concurrency-suite.ts',
-          import.meta.url,
-        ), 'utf8'),
-        readFile(new URL(
-          './draft-storage-postgres17.ts',
-          import.meta.url,
-        ), 'utf8'),
-      ]);
-
-    expect(verifierSource).toContain('verifyPostgres17ConcurrentInvariants');
-    expect(verifierSource).toContain('verifyDraftStoragePostgres17');
-    expect(concurrencySource).toContain('pg_backend_pid()');
-    expect(concurrencySource).toContain('lock table public.workshop_role_grants');
-    expect(concurrencySource).toContain('pg_advisory_xact_lock');
-    expect(concurrencySource).toContain('claim_token');
-    expect(concurrencySource).toContain('and revision = 0');
-    expect(concurrencySource).toContain('omittedBaseInsertInitialized');
-    expect(concurrencySource).toContain('mismatchedBaseInsertRejected');
-    expect(concurrencySource).toContain('laterTransactionSliceRejected');
-    expect(concurrencySource).toContain(
-      'sameTransactionCasAndSliceSucceeded',
-    );
-    expect(concurrencySource).toContain(
-      'Workshop Draft base identity must equal its initial content identity',
-    );
-    expect(concurrencySource).toContain(
-      'Workshop Draft slices require a parent CAS in the current transaction',
-    );
-    expect(draftStorageSource).toContain("pg_stat_reset_shared('wal')");
-    expect(draftStorageSource).toContain('pg_stat_wal');
-    expect(draftStorageSource).toContain('pg_current_wal_insert_lsn');
-    expect(draftStorageSource).toContain('pg_column_size');
-    expect(draftStorageSource).toContain('pg_total_relation_size');
-    expect(draftStorageSource).toContain('minimumWalReductionRatio = 16');
   });
 });

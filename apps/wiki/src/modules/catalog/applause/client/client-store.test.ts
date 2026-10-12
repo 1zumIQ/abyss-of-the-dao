@@ -13,10 +13,8 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getApplausePeriodEndMs,
   getBeijingPeriods,
-  getPreviousBeijingWeekId,
 } from '@daoyuan/catalog/applause/domain';
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
 type Scheduled = { id: number; at: number; callback: () => void };
@@ -241,39 +239,16 @@ function rankingBody(
   };
 }
 
-function weeklyBody(
-  week = 10,
-  asOf = '2026-07-10T12:00:00.000Z',
-  featuredTopState: 'current' | 'previous' | 'unavailable' = 'current',
-) {
-  const asOfDate = new Date(asOf);
-  const weekId = getBeijingPeriods(asOfDate).week;
-  const featuredWeekId = featuredTopState === 'previous'
-    ? getPreviousBeijingWeekId(asOfDate)
-    : weekId;
+function weeklyBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
   return {
     schemaVersion: 1,
     asOf,
     timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
+    periods: { week: getBeijingPeriods(new Date(asOf)).week },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
       characterId: character.characterId,
       week: index === 0 ? week : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-      version,
-      featuredTopState === 'unavailable'
-        ? { state: 'unavailable' }
-        : {
-          state: 'ready',
-          source: featuredTopState,
-          weekId: featuredWeekId,
-          characters: [{
-            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-            week,
-          }],
-        },
-    ])),
   };
 }
 
@@ -323,17 +298,6 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 }
 
 describe('ApplauseStore', () => {
-  it('consumes only weekly counts from the response; featured Top N is SSR-only', async () => {
-    const env = new FakeClientEnvironment();
-    env.fetchMock.mockResolvedValue(weeklyResponse(10, new Date(env.wall).toISOString()));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-
-    const snapshot = store.getWeeklyRankingSnapshot();
-    expect(snapshot.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(10);
-    expect(snapshot).not.toHaveProperty('featuredTopByVersion');
-  });
 
   it.each([
     ['weekly', '周榜加载失败，请稍后再试'],
@@ -948,17 +912,18 @@ describe('ApplauseStore', () => {
     releaseWeeklyConsumer();
   });
 
-  it('retains Runtime Cache plus CDN age as metadata without turning it into a client TTL', async () => {
+  it.each([
+    ['5', '3', 7_000],
+    ['not-an-integer', '1', 14_000],
+  ] as const)('keeps origin age %s and CDN age %s as metadata without implicit refresh', async (originAge, cdnAge, deadline) => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(jsonResponse(
-      weeklyBody(5, new Date(env.wall).toISOString()),
-      200,
-      { Age: '3', [APPLAUSE_ORIGIN_AGE_HEADER]: '5' },
+      weeklyBody(5, new Date(env.wall).toISOString()), 200,
+      { Age: cdnAge, [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
     ));
     const store = authenticatedStore(env.value);
-
     await store.ensureWeeklyRanking();
-    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(7_000);
+    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(deadline);
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
@@ -966,126 +931,42 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('ignores malformed Runtime Cache age without scheduling a client refresh', async () => {
-    const env = new FakeClientEnvironment();
-    env.fetchMock.mockResolvedValue(jsonResponse(
-      weeklyBody(5, new Date(env.wall).toISOString()),
-      200,
-      { Age: '1', [APPLAUSE_ORIGIN_AGE_HEADER]: 'not-an-integer' },
-    ));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(14_000);
-    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
-    await store.ensureWeeklyRanking();
-    expect(env.fetchMock).toHaveBeenCalledTimes(1);
-    void store.refreshWeeklyRanking();
-    expect(env.fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('accepts a weekly asOf within the response Date second despite clock skew', async () => {
+  it.each(['weekly', 'full'] as const)('accepts %s asOf inside the response Date second despite clock skew', async (scope) => {
     const env = new FakeClientEnvironment();
     const asOf = new Date(env.wall + 121).toISOString();
     env.fetchMock.mockResolvedValue(jsonResponse(
-      weeklyBody(5, asOf),
-      200,
-      { Date: new Date(env.wall).toUTCString() },
+      scope === 'weekly' ? weeklyBody(5, asOf) : rankingBody(5, asOf),
+      200, { Date: new Date(env.wall).toUTCString() },
     ));
     const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-
-    expect(store.getWeeklyRankingSnapshot()).toMatchObject({
-      state: 'ready',
-      authorityAtMs: env.wall + 121,
-    });
+    if (scope === 'weekly') await store.ensureWeeklyRanking();
+    else await store.ensureRankings();
+    const snapshot = scope === 'weekly' ? store.getWeeklyRankingSnapshot() : store.getRankingSnapshot();
+    expect(snapshot).toMatchObject({ state: 'ready', authorityAtMs: env.wall + 121 });
   });
 
-  it('accepts a full-ranking asOf within the response Date second despite clock skew', async () => {
-    const env = new FakeClientEnvironment();
-    const asOf = new Date(env.wall + 121).toISOString();
-    env.fetchMock.mockResolvedValue(jsonResponse(
-      rankingBody(5, asOf),
-      200,
-      { Date: new Date(env.wall).toUTCString() },
-    ));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureRankings();
-
-    expect(store.getRankingSnapshot()).toMatchObject({
-      state: 'ready',
-      authorityAtMs: env.wall + 121,
-    });
-  });
-
-  it.each([
-    ['an asOf beyond the response Date second', 1_000, '0', '0'],
-    ['an exhausted 15s shared-cache age', 0, '10', '5'],
-    ['an over-budget 16s shared-cache age', 0, '10', '6'],
-  ])('rejects weekly rankings with %s before publishing authority', async (
-    _caseName,
-    asOfOffsetMs,
-    originAge,
-    cdnAge,
-  ) => {
-    const env = new FakeClientEnvironment();
-    const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
-    const asOf = new Date(env.wall + asOfOffsetMs).toISOString();
-    env.fetchMock.mockResolvedValue(jsonResponse(
-      weeklyBody(5, asOf),
-      200,
-      {
-        Age: cdnAge,
-        Date: new Date(env.wall).toUTCString(),
-        [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
-      },
-    ));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-
-    expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'failed', refreshing: false });
-    expect(store.getCharacterSnapshot(characterId)).toMatchObject({
-      confirmedWeek: undefined,
-      readState: 'failed',
-    });
-  });
-
-  it.each([
-    ['an asOf beyond the response Date second', 1_000, '0', '0'],
-    ['an exhausted 15s shared-cache age', 0, '10', '5'],
-    ['an over-budget 16s shared-cache age', 0, '10', '6'],
-  ])('rejects full rankings with %s before publishing authority', async (
-    _caseName,
-    asOfOffsetMs,
-    originAge,
-    cdnAge,
-  ) => {
-    const env = new FakeClientEnvironment();
-    const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
-    const asOf = new Date(env.wall + asOfOffsetMs).toISOString();
-    env.fetchMock.mockResolvedValue(jsonResponse(
-      rankingBody(5, asOf),
-      200,
-      {
-        Age: cdnAge,
-        Date: new Date(env.wall).toUTCString(),
-        [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
-      },
-    ));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureRankings();
-
-    expect(store.getRankingSnapshot()).toEqual({ state: 'failed', refreshing: false });
-    expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'idle', refreshing: false });
-    expect(store.getCharacterSnapshot(characterId)).toMatchObject({
-      confirmedWeek: undefined,
-      statsTotal: undefined,
-      periods: {},
-      readState: 'idle',
+  describe.each(['weekly', 'full'] as const)('%s ranking authority', (scope) => {
+    it.each([
+      ['an asOf beyond the response Date second', 1_000, '0', '0'],
+      ['an exhausted 15s shared-cache age', 0, '10', '5'],
+      ['an over-budget 16s shared-cache age', 0, '10', '6'],
+    ] as const)('rejects %s before publishing authority', async (_name, offset, originAge, cdnAge) => {
+      const env = new FakeClientEnvironment();
+      const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
+      const asOf = new Date(env.wall + offset).toISOString();
+      env.fetchMock.mockResolvedValue(jsonResponse(
+        scope === 'weekly' ? weeklyBody(5, asOf) : rankingBody(5, asOf),
+        200, { Age: cdnAge, Date: new Date(env.wall).toUTCString(), [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
+      ));
+      const store = authenticatedStore(env.value);
+      if (scope === 'weekly') await store.ensureWeeklyRanking();
+      else await store.ensureRankings();
+      const snapshot = scope === 'weekly' ? store.getWeeklyRankingSnapshot() : store.getRankingSnapshot();
+      expect(snapshot).toEqual({ state: 'failed', refreshing: false });
+      if (scope === 'full') expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'idle', refreshing: false });
+      expect(store.getCharacterSnapshot(characterId)).toMatchObject(scope === 'weekly'
+        ? { confirmedWeek: undefined, readState: 'failed' }
+        : { confirmedWeek: undefined, statsTotal: undefined, periods: {}, readState: 'idle' });
     });
   });
 
@@ -1382,21 +1263,15 @@ describe('ApplauseStore', () => {
     expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
   });
 
-  it('does not poll while a weekly surface remains mounted', async () => {
+  it.each(['weekly', 'full'] as const)('does not poll while the %s consumer remains mounted', async (scope) => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
     const store = authenticatedStore(env.value);
-    const cleanup = store.registerWeeklyConsumer();
+    const cleanup = scope === 'weekly' ? store.registerWeeklyConsumer() : store.registerRankingConsumer();
     await env.flush();
-
-    const weeklyGetCount = () => env.fetchMock.mock.calls.filter(([input, init]) => (
-      String(input) === '/api/v1/characters/applause/rankings/weekly'
-      && (init?.method ?? 'GET') === 'GET'
-    )).length;
-    expect(weeklyGetCount()).toBe(1);
-
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS * 4);
-    expect(weeklyGetCount()).toBe(1);
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
@@ -1434,23 +1309,6 @@ describe('ApplauseStore', () => {
     }
   });
 
-  it('does not poll while a full-ranking consumer remains open', async () => {
-    const env = new FakeClientEnvironment();
-    installSuccessfulApi(env, 10);
-    const store = authenticatedStore(env.value);
-    const cleanup = store.registerRankingConsumer();
-    await env.flush();
-
-    const rankingGetCount = () => env.fetchMock.mock.calls.filter(([input, init]) => (
-      String(input) === '/api/v1/characters/applause/rankings'
-      && (init?.method ?? 'GET') === 'GET'
-    )).length;
-    expect(rankingGetCount()).toBe(1);
-
-    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS * 4);
-    expect(rankingGetCount()).toBe(1);
-    cleanup();
-  });
 
   it('requests full rankings on each completed consumer registration without polling between opens', async () => {
     const env = new FakeClientEnvironment();

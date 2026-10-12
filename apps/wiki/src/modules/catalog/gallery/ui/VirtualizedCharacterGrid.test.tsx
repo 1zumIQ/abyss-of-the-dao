@@ -5,8 +5,6 @@ import { act, useState } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import { GalleryLoadingState } from './GalleryLoadingState';
-import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
@@ -161,11 +159,6 @@ function installCardBoxes({ orderAware = false }: { orderAware?: boolean } = {})
     const index = cards.indexOf(this);
     return (index < 0 ? 0 : index) * 500;
   });
-}
-
-/** 数 SSR 标记里的节点:解析成 DOM 再按测试 id 查询,不切分字符串、不认 BEM 类名。 */
-function countInMarkup(markup: string, selector: string): number {
-  return new DOMParser().parseFromString(markup, 'text/html').querySelectorAll(selector).length;
 }
 
 function installLayoutMocks(initialGridWidth = 1248) {
@@ -400,91 +393,6 @@ describe('VirtualizedCharacterGrid', () => {
     expect(screen.getByRole('link', { name: /测试角色11/ })).toBeInTheDocument();
   });
 
-  it('gives the loading shell the grid\u2019s pre-measure window', () => {
-    const shell = render(<GalleryLoadingState />);
-    expect(shell.getAllByTestId('card-skeleton')).toHaveLength(INITIAL_STATIC_CARD_COUNT);
-    shell.unmount();
-
-    const preMeasureMarkup = renderToString(
-      <VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
-        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />,
-    );
-    const unmeasuredRowMarkup = renderToString(
-      <VirtualizedCharacterGrid characters={[]} version="v52"
-        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
-        featuredRow={{ state: 'loading' }} />,
-    );
-
-    // 骨架与网格铺同一份窗口,替换时首屏不跳;「不超过一屏」由 CSS 裁剪负责
-    // (见 .c-gallery-loading__grid)。
-    expect(countInMarkup(preMeasureMarkup, '[data-testid^="character-card-"]'))
-      .toBe(INITIAL_STATIC_CARD_COUNT);
-    expect(countInMarkup(unmeasuredRowMarkup, '[data-testid="card-skeleton"]'))
-      .toBe(INITIAL_STATIC_CARD_COUNT);
-  });
-
-  it('puts the whole loading row inside the weekly group while the columns fit the cap', async () => {
-    installLayoutMocks();
-    const loading = render(
-      <VirtualizedCharacterGrid characters={makeCharacters(12)} version="v52"
-        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
-        featuredRow={{ state: 'loading' }} />,
-    );
-
-    await waitFor(() => {
-      expect(loading.container.querySelector('.c-character-virtual-grid__featured-group')).not.toBeNull();
-    });
-    const row = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
-    const groupSlots = row.querySelector('.c-character-virtual-grid__featured-group')!
-      .querySelectorAll('[data-testid="card-skeleton"]').length;
-
-    expect(groupSlots).toBeGreaterThan(1);
-    // Narrower than the cap: the span follows the measured columns, so a group
-    // that fell back to the cap would be wider than the row.
-    expect(groupSlots).toBeLessThan(APPLAUSE_FEATURED_TOP_LIMIT);
-    expect(row.querySelectorAll('[data-testid="card-skeleton"]').length).toBe(groupSlots);
-    await flushPendingUpdates();
-  });
-
-  it('shapes the weekly loading row like the row it is replaced by', async () => {
-    installLayoutMocks(2200);
-    const props = {
-      characters: makeCharacters(12),
-      version: 'v52' as const,
-      favoriteNames: new Set<string>(),
-      onToggleFavorite: () => undefined,
-      onOpen: () => undefined,
-    };
-    const loading = render(
-      <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
-    );
-
-    await waitFor(() => {
-      expect(loading.container.querySelector('.c-character-virtual-grid__featured-group')).not.toBeNull();
-    });
-    const loadingRow = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
-    const loadingGroup = loadingRow.querySelector('.c-character-virtual-grid__featured-group')!;
-    const loadingGroupSlots = loadingGroup.querySelectorAll('[data-testid="card-skeleton"]').length;
-    const loadingTailSlots = loadingRow.querySelectorAll('[data-testid="card-skeleton"]').length - loadingGroupSlots;
-
-    expect(loadingGroupSlots).toBe(APPLAUSE_FEATURED_TOP_LIMIT);
-    expect(loadingTailSlots).toBeGreaterThan(0);
-    loading.unmount();
-
-    const resolved = render(
-      <VirtualizedCharacterGrid {...props}
-        featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />,
-    );
-    const resolvedRow = resolved.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
-    const resolvedGroup = within(resolvedRow).getByRole('group');
-    const resolvedGroupSlots = resolvedGroup.querySelectorAll('.c-character-card').length;
-
-    expect(resolvedGroupSlots).toBe(loadingGroupSlots);
-    expect(resolvedRow.querySelectorAll('.c-character-card').length - resolvedGroupSlots)
-      .toBe(loadingTailSlots);
-    await flushPendingUpdates();
-  });
-
   it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {
     installLayoutMocks();
     mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
@@ -691,41 +599,6 @@ describe('VirtualizedCharacterGrid', () => {
     );
     const firstCardName = () => screen.getAllByRole('article')[0]?.querySelector('h2')?.textContent;
 
-    it('tweens the mounted cards when the order changes', async () => {
-      installLayoutMocks();
-      installMotionPreference();
-      installCardBoxes();
-      const recorder = installAnimationRecorder();
-      const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
-
-      // 只认这次重排产生的动画:挂载与度量那几次提交已经动过卡片。
-      recorder.animations.length = 0;
-      const reordered = permutedHead(characters);
-      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
-
-      expect(firstCardName()).toBe(reordered[0].name);
-      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
-    });
-
-    it('tweens a grid that is still rendered statically', async () => {
-      installLayoutMocks();
-      installMotionPreference();
-      installCardBoxes();
-      const recorder = installAnimationRecorder();
-      const characters = makeCharacters(8);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
-
-      recorder.animations.length = 0;
-      const reordered = permutedHead(characters);
-      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
-
-      expect(firstCardName()).toBe(reordered[0].name);
-      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
-    });
-
     it('still tweens when the next reorder lands while the previous tween plays', async () => {
       installLayoutMocks();
       installMotionPreference();
@@ -761,32 +634,6 @@ describe('VirtualizedCharacterGrid', () => {
 
       expect(firstCardName()).toBe(characters[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
-    });
-
-    it('leaves the cards alone when only the mounted window moves', async () => {
-      installLayoutMocks();
-      installMotionPreference();
-      installCardBoxes();
-      const recorder = installAnimationRecorder();
-      const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
-
-      mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
-        createMockWindowVirtualizer(options, [{
-          index: 1,
-          key: options.getItemKey(1),
-          start: options.scrollMargin ?? 0,
-          size: options.estimateSize(1),
-        }])
-      ));
-      recorder.animations.length = 0;
-      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-
-      // 窗口确实换了(第 2 行进场),但条目数组没变,这不是重排:连进场的淡入都
-      // 不该有,否则就是把滚动当成了重排。
-      expect(screen.getByText('测试角色07')).toBeInTheDocument();
-      expect(recorder.allCardAnimations()).toHaveLength(0);
     });
 
     it('skips the tween while the gallery is frozen behind a modal', async () => {

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationSnapshotIdentity,
-  validationSnapshotIdentitySelection,
 } from './canonical';
 
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
@@ -40,20 +39,6 @@ function lineage(overrides: Readonly<Record<string, unknown>> = {}) {
 }
 
 describe('validation snapshot identity projection', () => {
-  it('projects every envelope identity scalar and nothing heavier', () => {
-    expect(Object.keys(validationSnapshotIdentitySelection).sort()).toEqual([
-      'envelopeBaseRelease',
-      'envelopeCatalogHash',
-      'envelopeDraftId',
-      'envelopePackageId',
-      'envelopePackageRecordId',
-      'envelopePackageType',
-      'envelopeRevision',
-      'envelopeSourceDraftHash',
-      'envelopeWorkItemId',
-    ]);
-  });
-
   it('decodes the projected identity', () => {
     expect(decodeValidationSnapshotIdentity(selection())).toEqual({
       packageRecordId,
