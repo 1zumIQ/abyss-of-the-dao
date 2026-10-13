@@ -474,12 +474,12 @@ type PreparedDraftUpdate<Result> = Readonly<{
   proposal: DraftUpdateProposal<Result>;
   proposedDraft: AuthoringDraftDataV2;
   encodedDraft: EncodedAuthoringDraft;
-  changedSlices: readonly AuthoringDraftSliceAddressV2[];
+  sliceWrites: readonly AuthoringDraftSliceWrite[];
   identityDelta: ExactIdentityDelta;
 }>;
 
 function prepareDraftUpdate<Result>(
-  currentDraft: ReadonlyAuthoringDraftDataV2,
+  current: VerifiedEditableDraft,
   proposal: DraftUpdateProposal<Result>,
   proposalStartedAt: number,
   profile?: DraftUpdateProfileRecorder,
@@ -488,7 +488,7 @@ function prepareDraftUpdate<Result>(
   const changedSlices = requireChangedSlices(proposal.changedSlices);
   requireWorkshopAuthoringChangedSliceSizes(proposedDraft, changedSlices);
   const identityDelta = requireExactIdentityDelta(
-    currentDraft,
+    current.draft,
     proposedDraft,
     proposal.identityDelta,
   );
@@ -496,7 +496,13 @@ function prepareDraftUpdate<Result>(
   const canonicalStartedAt = profile ? performance.now() : 0;
   const encodedDraft = encodeValidatedAuthoringDraftForStorage(proposedDraft);
   profile?.('canonical-hash', performance.now() - canonicalStartedAt);
-  return { proposal, proposedDraft, encodedDraft, changedSlices, identityDelta };
+  const slicePlanningStartedAt = profile ? performance.now() : 0;
+  const sliceWrites = current.row.contentHash === encodedDraft.contentHash
+    && current.row.payloadBytes === encodedDraft.payloadBytes
+    ? []
+    : encodeChangedSlices(proposedDraft, changedSlices);
+  profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
+  return { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta };
 }
 
 async function updateEditableDraft<Result>(
@@ -511,7 +517,7 @@ async function updateEditableDraft<Result>(
   const proposalStartedAt = profile ? performance.now() : 0;
   const pending = 'reduce' in source
     ? { prepared: prepareDraftUpdate(
-        current.value.draft,
+        current.value,
         source.reduce(current.value.draft),
         proposalStartedAt,
         profile,
@@ -529,9 +535,9 @@ async function updateEditableDraft<Result>(
     const proposalStartedAt = profile ? performance.now() : 0;
     const proposal = await pending.createProposal({ transaction, lockedDraft: locked.value });
     if (isPersistenceFailure(proposal)) return proposal;
-    prepared = prepareDraftUpdate(currentDraft, proposal, proposalStartedAt, profile);
+    prepared = prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile);
   }
-  const { proposal, proposedDraft, encodedDraft, changedSlices, identityDelta } = prepared;
+  const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
 
   if (locked.value.authoringMode === 'single_character'
     && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
@@ -589,9 +595,6 @@ async function updateEditableDraft<Result>(
   )).returning({ revision: workshopAuthoringDrafts.revision });
   if (!updated) return failure('DRAFT_REVISION_CONFLICT');
 
-  const slicePlanningStartedAt = profile ? performance.now() : 0;
-  const sliceWrites = encodeChangedSlices(proposedDraft, changedSlices);
-  profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
   await persistAuthoringDraftSlices(transaction, {
     draftId: record.draftId,
     draftRevision: nextRevision,

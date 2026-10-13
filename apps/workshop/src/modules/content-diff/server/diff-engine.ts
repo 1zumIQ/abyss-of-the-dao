@@ -133,6 +133,16 @@ function mapStructuredDelta(
     ));
 }
 
+function countStructuredDelta(delta: unknown): number {
+  if (Array.isArray(delta)) return 1;
+  if (typeof delta !== 'object' || delta === null) return 0;
+  const record = delta as Readonly<Record<string, unknown>>;
+  if (record._t === 'a') return 1;
+  return Object.entries(record).reduce((count, [key, value]) => (
+    count + (key === '_t' ? 0 : countStructuredDelta(value))
+  ), 0);
+}
+
 /** Opening bodies are field data, so expose scalar paths to the existing bounded
  * metadata diff rather than hiding an added preset as one oversized object. */
 function openingDiffFields(projection: ReviewDiffProjectionV1 | null): Record<string, unknown> {
@@ -438,22 +448,23 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
   baseline: ReviewDiffProjectionV1 | null;
   current: ReviewDiffProjectionV1;
 }>, includeDetails: boolean) {
-  const packageDelta = structuredDiffer.diff(baseline?.package ?? {}, current.package);
-  const packageChanges = packageDelta === undefined
+  const differ = includeDetails ? structuredDiffer : overviewDiffer;
+  const packageDelta = differ.diff(baseline?.package ?? {}, current.package);
+  const packageChanges = !includeDetails || packageDelta === undefined
     ? []
     : mapStructuredDelta(packageDelta, baseline?.package ?? {}, current.package)
       .sort((left, right) => compareBinaryText(left.pointer, right.pointer));
   const beforeOpening = openingDiffFields(baseline);
   const afterOpening = openingDiffFields(current);
-  const openingDelta = structuredDiffer.diff(beforeOpening, afterOpening);
-  if (openingDelta !== undefined) {
+  const openingDelta = differ.diff(beforeOpening, afterOpening);
+  if (includeDetails && openingDelta !== undefined) {
     packageChanges.push(...mapStructuredDelta(openingDelta, beforeOpening, afterOpening).map((change) => ({
       ...change, pointer: change.pointer.slice(1).replaceAll('~1', '/').replaceAll('~0', '~'),
     })));
     packageChanges.sort((left, right) => compareBinaryText(left.pointer, right.pointer));
   }
   const relations = relationChanges(baseline, current);
-  const entryComparisons = compareEntries(baseline, current, includeDetails ? structuredDiffer : overviewDiffer);
+  const entryComparisons = compareEntries(baseline, current, differ);
   const entries = includeDetails ? entryChanges(entryComparisons) : undefined;
   const assets = assetChanges(baseline, current);
   const readme = textFileChange({
@@ -476,7 +487,8 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
     readmeChange: readme,
     styleChanges: styles,
     summary: {
-      packageFieldChanges: packageChanges.length,
+      packageFieldChanges: includeDetails ? packageChanges.length
+        : countStructuredDelta(packageDelta) + countStructuredDelta(openingDelta),
       relationChanges: relations.length,
       entryChanges: entryComparisons.length,
       assetChanges: assets.length,

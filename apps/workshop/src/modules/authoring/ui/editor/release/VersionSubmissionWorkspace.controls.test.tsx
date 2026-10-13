@@ -274,6 +274,52 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('VersionSubmissionWorkspace release controls', () => {
+  it('shows the published stage when the editor lifecycle poll completes publication', async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = editorModel({
+        stage: 'publishing',
+        draft: { ...editorModel().draft, frozen: true },
+        submission: {
+          submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+          version: '1.2.0',
+          submittedAt,
+        },
+        publication: {
+          releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a05',
+          version: '1.2.0',
+          status: 'running',
+          failure: null,
+          createdAt: submittedAt,
+          updatedAt: submittedAt,
+        },
+        permissions: {
+          ...editorModel().permissions,
+          canEdit: false,
+          canValidate: false,
+          canSubmit: false,
+          canDeletePackage: false,
+          canCreateNextVersion: false,
+        },
+      });
+      api.getEditorShell.mockResolvedValue({
+        ...initial,
+        stage: 'published',
+        publication: { ...initial.publication!, status: 'succeeded' },
+      });
+      renderWorkspaceInShell(initial);
+
+      expect(screen.getByRole('list', { name: '发布进度：正在发布' })).toBeVisible();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.getByRole('list', { name: '发布进度：已发布' })).toBeVisible();
+      expect(screen.queryByRole('list', { name: '发布进度：正在发布' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens a published package as an edit outside dangerous operations and restores the action', async () => {
     const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
     const created = deferred<{ draftId: string }>();
@@ -323,18 +369,19 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(api.submitDraft).not.toHaveBeenCalled();
   });
 
-  it('keeps a newly queued validation visible after the editor shell reloads', async () => {
+  it('keeps the new validation after a slower pre-mutation focus refresh completes', async () => {
     const initial = editorModel();
+    const focusRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
     const editorReload = deferred<WorkshopAuthoringEditorReadModelV1>();
     api.startValidation.mockResolvedValue(queuedTransportRun());
-    api.getEditorShell.mockReturnValue(editorReload.promise);
+    api.getEditorShell
+      .mockReturnValueOnce(focusRefresh.promise)
+      .mockReturnValue(editorReload.promise);
     renderWorkspaceInShell(initial);
 
+    window.dispatchEvent(new Event('focus'));
     fireEvent.click(screen.getByRole('button', { name: '开始校验' }));
 
-    await waitFor(() => {
-      expect(api.getEditorShell).toHaveBeenCalledWith(draftId);
-    });
     expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toBeDisabled();
     expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toHaveAttribute('aria-busy', 'true');
 
@@ -343,6 +390,13 @@ describe('VersionSubmissionWorkspace release controls', () => {
       await editorReload.promise;
     });
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '重试启动' })).toBeEnabled();
+    });
+    await act(async () => {
+      focusRefresh.resolve(initial);
+      await focusRefresh.promise;
+    });
     expect(screen.getByText('已排队')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试启动' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();

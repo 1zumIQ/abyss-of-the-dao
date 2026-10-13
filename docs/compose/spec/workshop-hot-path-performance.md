@@ -1,7 +1,7 @@
 ---
 feature: workshop-hot-path-performance
 status: delivered
-updated: 2026-10-12
+updated: 2026-10-13
 branch: codex/workshop-hot-path-performance
 ---
 
@@ -296,3 +296,95 @@ Preview unpooled 连接运行同一个仓库迁移器，未 relink、创建资�
 solver 源码、Cargo.lock、Rust 1.92.0 和 wasm-bindgen 0.2.126 均未变化；在不同绝对
 路径、全新 target cache 的临时 workspace 重建并重复生成，六个产物逐字节一致。
 因此仅刷新 WASM 与其 integrity manifest，保留原 drift 门禁，没有添加构建兼容层。
+
+## 2026-10-13 follow-up
+
+本轮基于已合并的 `128b3048b`，本地分支为
+`codex/workshop-performance-followup`。重点消除仍由真实调用者触发的重复工作，
+不新增数据库迁移、依赖、通用缓存或服务框架。本节是本地实现与验证记录；前文
+Preview 发布证据只对应上一轮代码。
+
+### Changes
+
+- Dashboard 的 workflow、validation、publication attempt 与 release 窗口子查询，
+  在排序前限制为现有权限条件允许访问的完整 package partitions。保留原来的
+  active-first、最新记录和 semver 选择规则；其他查询默认行为不变。
+- 纯 Draft mutation 的 changed slices 在既有 `PreparedDraftUpdate` 阶段完成编码，
+  正式提交只写入已编码的值。内容 hash/bytes 不变时跳过 slice 编码；依赖数据库
+  锁状态的 proposal 仍在锁内准备，原 CAS、配额和原子提交规则保持。
+- Publication planning 按私有对象与继承 release 来源批读，用同一个 owning resolver
+  替代逐资产串行 SQL；来源查询从 N 次降到至多两次。继承来源始终按精确
+  `(releaseId, assetId)` 配对，每个来源继续核对 environment、package、可用性和
+  frozen metadata。单资产 Workflow step 复用同一 owner。
+- Review projector 直接复用 decoder 给出的当前 content/report envelope，删除后续
+  重复 encode/parse/clone；approved decision 的 build plan 只由严格 decoder 校验
+  raw hash。原始字节 hash/length、历史 reader 与全部 submission/snapshot/run 血缘
+  检查保持。
+- Metadata diff 只对既有 delta 计算改动数量，不再复制 package/opening 正文并构造
+  随后丢弃的字段详情。完整 diff 保留原映射，metadata/full summary 继续一致。
+- Completed validation findings 的分页追加不再重新读取第一页；run 改变仍从第一页
+  加载，每页沿用原 run identity 和权限检查。
+- 发布页直接显示 lifecycle store 的最新状态，移除旧 release section 快照对轮询结果
+  的覆盖。Release section 仍承担 structural mutation 与不确定网络结果的恢复。
+- Shell 的 focus/online/poll 共享既有 lifecycle store 中同一代的在途请求；结构操作
+  和 reconcile 明确开启新请求，不能复用 mutation 前的响应，即使 Draft revision
+  没有改变。WebMCP 提交在其他分区也使用主动刷新，因此保留该路径，不承诺每次
+  submit 只发一个 GET。没有新增跨请求缓存、额外请求协调器或独立状态层。
+
+### Measurements
+
+以下均为本地范围的对照，不能换算为线上整页或 Workflow 总延迟：
+
+| 范围与固定数据 | 修改前 | 修改后 | 口径 |
+| --- | --- | --- | --- |
+| Dashboard：1 个可见 Draft、1000 个其他作者的合法 package/workflow/draft | workflow rank 输入 1001 行 | 输入 1 行 | 同库 `EXPLAIN (ANALYZE, BUFFERS)` |
+| 上述 Dashboard SELECT | 1.691 ms | 0.154 ms | 单次本地 query execution；没有网络 |
+| 上述 Dashboard read + Repeatable Read | P50 4.515 ms | P50 3.940 ms | 2 次预热、8 次样本；输出 912 B，SHA-256 相同 |
+| Review：4096 条目、4096 warning findings | P50 102.270 ms | P50 82.626 ms | content/report codec 阶段；正文 8,322,503 B、报告 5,325,389 B，2 次预热、8 次交替计量，输出 deepEqual |
+| 原 autosave fixture 的 README 更新 | lock-held P50 2.47 ms | 2.24 ms | package lock 取得后；7,866,098 B 草稿，2 次预热、8 次样本 |
+| 同一 autosave fixture 的 300 KB 条目更新 | lock-held P50 4.82 ms | 4.13 ms | 同上 |
+
+Dashboard 对照启用当前 migrations 与真实 guards，执行 `ANALYZE` 后比较原始查询和
+修改后的查询。这里只扩展无关 workflow 库存，没有据此推算大量 publication/release
+库存的收益。临时测量脚本已删除，未加入测试或构建流水线。
+
+Autosave request-total P50 分别为 README 45.31→43.16 ms、entry 44.52→43.62 ms；
+materialization 本身也存在波动，不能把整段差值全部归因于 slice 前移。入口 actor
+profile 锁仍然覆盖草稿准备，`lock-held` 不能表示整个请求已解除同作者串行。
+复现现有 autosave fixture：`pnpm --filter @daoyuan/workshop profile:authoring-autosave`。
+
+本轮还读取 Preview Neon 的 `outliers`、`locks` 和 `table-sizes`，目标是
+`polished-frog-76125629`／`br-lucky-sea-az2qy70h`／`neondb`。观测时没有持锁；
+Dashboard 4 次调用累计执行 55.879 ms，占该次统计结果 45%。样本过少，且不包含
+应用 CPU、HTTP 和网络等待，不支持据此宣称线上根因或扩容需求。没有执行任何远端写入。
+
+### Verification scope
+
+复用既有数据库与组件回归验证 CAS/no-op/配额、作者及管理员权限、历史内容、精确来源
+绑定、metadata/full parity 与发布阶段可见更新。只扩展实际新行为或缺失的数据完整性
+场景，不新增测试文件、source-text 断言、私有实现断言或永久性能测试。
+
+- Authoring persistence：既有 47 项通过，含 CAS/no-op/quota；Dashboard read model
+  与 publication timestamp 投影：既有 16 项通过。
+- Publication persistence：40 项通过，只新增混合来源与精确 release/asset 绑定的
+  一项数据库行为回归。
+- Review persistence 与历史 baseline：17 项通过；完整/metadata diff：16 项通过；
+  移除重复 plan hash 后的 review persistence 与 Publication canonical 回归通过。
+- Editor 四个既有测试文件：44 项通过。新增一项发布进度可见更新回归；迁移已有
+  竞态场景，覆盖慢 focus refresh、同 revision 的 validation 成功、操作后 fresh
+  reload 与随后到达的旧响应。新增发布进度测试在旧实现失败；竞态场景在取消 fresh
+  读取时失败。
+- Workshop typecheck 的四组配置、全 Workshop 零警告 lint、4087 个 production
+  source 的模块边界检查均通过；最终编辑后补充类型检查与聚焦 lint。
+- 独立审查对正确性、历史兼容、数据完整性及净复杂度给出 APPROVE。审查发现并修复
+  同 revision mutation 复用操作前响应的竞态，最终无剩余 finding。
+
+未重复上一轮全仓测试、双平台完整构建或浏览器/远端 Preview 验收。本轮没有改变
+workspace、provider、部署和 route public entry 边界，不需要数据库迁移，也未执行
+push、deploy 或 release。
+
+普通分区 targeted reads 已走 owning SQL projection，没有完整 materialization fallback，
+本轮未再建立一套读取实现。publication shell 的摘要仍有 JSONB entry/style 计数，
+后台计时器仍可能在页面隐藏或离线时刷新；reviewer status 端点的权限不适用于作者，
+本轮没有通过误用该端点来绕开这些成本。跨组件本地规则缓存的潜在收益不足以支持
+额外共享机制，未实施。

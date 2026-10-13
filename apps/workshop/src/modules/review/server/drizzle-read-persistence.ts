@@ -19,7 +19,6 @@ import {
 import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-  validationExecutionReportCodec,
 } from '@/modules/validation/domain';
 import {
   decodeValidationExecutionReport,
@@ -205,8 +204,7 @@ export async function readPersistedReviewDecision(
 
     if (!publication) return undefined;
     if (
-      publication.inputHash !== hashPersistedReviewEnvelope(publication.inputEnvelope)
-      || publication.approvalDecisionId !== decision.decisionId
+      publication.approvalDecisionId !== decision.decisionId
       || publication.decisionOutcome !== 'approved'
     ) {
       return undefined;
@@ -288,7 +286,8 @@ export async function projectPersistedReviewSubmission(
     ) {
       return null;
     }
-    const content = submissionContentCodec.decode(row.contentEnvelope).data;
+    const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
+    const content = contentEnvelope.data;
     if (
       content.package.id !== row.packageId
       || content.package.version !== row.version
@@ -296,8 +295,6 @@ export async function projectPersistedReviewSubmission(
     ) {
       return null;
     }
-    const contentEnvelope = submissionContentCodec.encode(content);
-
     if (
       !row.reportEnvelope
       || !row.reportHash
@@ -305,10 +302,11 @@ export async function projectPersistedReviewSubmission(
     ) {
       return null;
     }
-    const report = decodeValidationExecutionReport(
+    const validationReportEnvelope = decodeValidationExecutionReport(
       row.reportEnvelope,
       row.reportHash,
-    ).envelope.data;
+    ).envelope;
+    const report = validationReportEnvelope.data;
     if (
       report.status !== 'completed'
       || report.summary.gate !== 'passed'
@@ -343,9 +341,6 @@ export async function projectPersistedReviewSubmission(
     ) {
       return null;
     }
-    const validationReportEnvelope = validationExecutionReportCodec.encode(report) as
-      ReviewSubmissionRead['validationReportEnvelope'];
-
     const queueItem = reviewQueueItemSchemaV1.parse({
       ...lineage,
       packageType: context.packageType,
@@ -374,7 +369,8 @@ export async function projectPersistedReviewSubmission(
       contentEnvelope,
       content,
       validationSnapshot,
-      validationReportEnvelope,
+      validationReportEnvelope: validationReportEnvelope as
+        ReviewSubmissionRead['validationReportEnvelope'],
       decision,
     });
   } catch {
