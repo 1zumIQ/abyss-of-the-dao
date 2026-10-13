@@ -5,7 +5,7 @@ import {
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from './_lib/handlers';
 
 export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const dynamic = 'auto';
 
 let pointerStore: ReturnType<
   typeof createWorkshopRegistryCurrentPointerStore

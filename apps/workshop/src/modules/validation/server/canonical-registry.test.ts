@@ -159,12 +159,27 @@ describe('validation canonical identities and code registry', () => {
       registry: activeWorkshopValidationRuleset,
     });
     if (report.status !== 'completed') throw new Error('Expected a completed report');
-    const encodedReport = encodeValidationExecutionReport(report);
+    const callerReport = structuredClone(report);
+    const encodedReport = encodeValidationExecutionReport(callerReport);
+    callerReport.rulesetVersion = 'caller-only-change';
+    expect(encodedReport.envelope.data.rulesetVersion).toBe(report.rulesetVersion);
     if (encodedReport.envelope.data.status !== 'completed') {
       throw new Error('Expected an encoded completed report');
     }
     expect(sha256CanonicalJson(encodedReport.envelope).sha256)
       .toBe(encodedReport.reportHash);
+    const callerEnvelope = structuredClone(encodedReport.envelope);
+    const decodedReport = decodeValidationExecutionReport(callerEnvelope, encodedReport.reportHash);
+    callerEnvelope.data.rulesetVersion = 'caller-only-change';
+    expect(decodedReport.envelope).toEqual(encodedReport.envelope);
+    expect(Object.isFrozen(callerEnvelope.data)).toBe(false);
+    expect(Object.isFrozen(decodedReport.envelope.data)).toBe(true);
+    if (decodedReport.envelope.data.status === 'completed') {
+      expect(Object.isFrozen(decodedReport.envelope.data.findings)).toBe(true);
+    }
+    const futureReport = { ...encodedReport.envelope, schemaVersion: 2 };
+    expect(() => decodeValidationExecutionReport(futureReport, sha256CanonicalJson(futureReport).sha256))
+      .toThrow();
     const extendedReportEnvelope = {
       ...encodedReport.envelope,
       envelopeExtension: true,

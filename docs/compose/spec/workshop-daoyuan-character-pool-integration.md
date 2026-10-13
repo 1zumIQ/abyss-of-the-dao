@@ -12,6 +12,30 @@ commits: 1099bb87b
 
 ## Report
 
+**2026-10-12 词条开关联动更新** — Workshop 角色池中的原版候选现在按当前主世界书
+词条的 `enabled` 过滤。Content runtime 直接复用 applause 永久角色身份查询，将启用 UID
+转成规范角色名后与各版本静态候选求交；使用包含 retired 身份的 `getApplauseCharacterById`，
+不依赖当前点赞资格。5.2 的 `柳青螭,顾清清` 保留为一个明确的复合候选，两个词条都启用才参与。
+Controller 在同一次 read scope 中读取主世界书启用 UID 与已验证的 Mod 角色；主世界书或
+受管世界书保存、角色／聊天切换以及 apply 终态均刷新现有内容快照。抽取等待当前快照完成，
+刷新重叠时只返回最新快照的结果，相关书名之外的保存事件不触发读取。apply 期间沿用现有
+终态刷新合并中间写入，候选按 core 缓存，无轮询、逐次抽取 I/O 或新增 npm 依赖。
+
+本轮收敛删除了重复的 `CHARACTER_ENTRY_IDS` 生成表及生成逻辑、四个构建导出及其依赖登记，
+并去掉候选签名、重复 UID 去重和候选的重复缓存副本。原版静态随机宏组件、
+历史 CardManifest、ReleaseDocument、Tavern ledger 和跨应用消息 bytes 均不变。
+新增世界书保存订阅是可选 owner bridge capability，历史 chat-only bridge 仍可接入；
+手动开关联动需要当前 bootstrap。真实 Tavern Prompt Inspector 验收仍属于下述发布前证据。
+
+本轮收敛验证：Scripts 全量 980 项、Catalog Data 396 项通过；类型／lint／模块边界阶段
+39/39 tasks 通过，模块边界覆盖 4083 个 production sources。身份与新版本接入回归、
+Scripts 资产构建、Cloudflare 与 Vercel 根构建、Manifest 生成一致性检查及独立复杂度审查通过。
+`pnpm check` 仍因既有时区敏感断言失败：`authoring/ui/dashboard/format.test.ts` 固定要求
+日期为 19 日，洛杉矶时区实际为 18 日；Workshop 其余 5415 项通过。该未修改的测试文件此前
+以 `TZ=UTC` 独立复核 6/6 通过；根检查被中断后的 Wiki 1743 项、Workshop 工作流 9 项及
+Cloudflare 工作流 51 项已在前轮独立验证，本轮未重复补跑。本次没有修改日期功能，没有
+发布、部署、push 或远程写入。
+
 **What was built** — Workshop 与 Tavern 的角色池链路已经闭合：
 
 - CardManifest V2 直接使用 source-backed / build-generated provenance 最终态。v5.2、v5.3
@@ -198,18 +222,20 @@ Character 仍是三套彼此断开的状态。
   对 Character entry 增加可选 `displayName` 并保持现有 Envelope 单向兼容。旧 ledger 可继续被
   新 Controller 读取，但缺少 displayName 的历史 Character 不进入 runtime，直到一次成功 apply
   用当前 ReleaseDocument 重写 ledger；Regex/Worldbook 不携带该字段。
-- Controller bootstrap、current character/chat 切换和成功 apply 后都通过同一 ownership reader
+- Controller bootstrap、current character/chat 切换、相关世界书保存和 apply 终态都通过同一 ownership reader
   刷新 runtime。reader 只接受当前角色精确绑定、有效 ledger marker 和当前 managed Worldbook
-  中已安装且 `enabled` 的 Character；不扫描主世界书或任意 Tavern Worldbook，不使用名称猜测。
+  中已安装且 `enabled` 的 Character；同一 read scope 读取当前主世界书启用 UID，由 content
+  runtime 用 applause 永久身份投影规范角色名后过滤原版候选，不扫描任意 Tavern Worldbook，
+  也不根据词条标题或关键词猜测身份。
   读取失败、ownership ambiguous 或 controller uninstall 时原子清空候选，避免沿用上一角色状态。
-- 每个 core 的八个 legacy pools 来自构建生成的共享只读数据；当前启用 Workshop Character 的
+- 每个 core 的八个 legacy pools 来自构建生成的共享只读数据，并按主世界书启用 UID 过滤；当前启用 Workshop Character 的
   displayName 去重后加入每个 slot。`rand()` 在该 core 的全部静态与动态候选 union 中选择；
   `randLegacy()` 对八个 slot 做确定性、无重试的唯一匹配。若无法为八个 slot 找到八个不同姓名，
   整体返回 `null`，不循环重抽、不返回部分 tuple。
 - 选择由稳定种子、coreVersion 和排序后的候选快照共同决定。同一输入即使调用顺序不同也得到
   同一结果；实现可做有界 memoization 以避免八条 EJS 重复计算，但缓存不定义语义。未知 core、
   非法 seed 或候选不足均失败关闭；没有已启用 Workshop Character 时仍使用静态 legacy pools，
-  且静态名单本身在生成时验证至少存在一个完整唯一
+  且未过滤的静态名单本身在生成时验证至少存在一个完整唯一
   matching。
 
 ### [S2.5] 验证与发布边界
@@ -228,8 +254,8 @@ Character 仍是三套彼此断开的状态。
 
 ## [S3] Out of Scope
 
-- 不扫描角色卡原有 Worldbook 来识别上游人物，不给 Character 增加 realm、tier、beauty 等
-  eligibility metadata。
+- 不给 Character 增加 realm、tier、beauty 等 eligibility metadata；原版人物复用既有永久角色
+  身份 registry，并按当前主世界书开关控制参与资格，不建立第二套身份表或通用人物识别系统。
 - 不自动发现包含 Character 的 package、不补依赖、不弹自动切换建议，也不改变 resolver 的
   内容无关性。
 - 不建立任意 built-in entry override、通用 patch、字段级 merge 或多实现框架；build-generated

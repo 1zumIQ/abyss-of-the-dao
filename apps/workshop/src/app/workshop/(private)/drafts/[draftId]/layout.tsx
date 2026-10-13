@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function DraftLayout({ children, params }: { children: ReactNode; params: Promise<{ draftId: string }> }) {
   const { draftId } = await params;
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'shell');
   if (!bundle) notFound();
   const { editor } = bundle;
   const props = assertWorkshopBrowserJsonSize({ editor });

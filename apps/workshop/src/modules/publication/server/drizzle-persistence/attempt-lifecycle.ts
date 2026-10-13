@@ -60,6 +60,7 @@ import {
   success,
   type AttemptRow,
   type PublicationRow,
+  type PublicationStateRow,
 } from './shared';
 
 const STATUS_ATTEMPT_LIMIT = 100;
@@ -611,6 +612,15 @@ export async function renewLease(
 ) {
   const publication = await lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
+  return renewLockedPublicationLease(transaction, fence, publication);
+}
+
+/** The caller owns the publication row lock for this transaction. */
+export async function renewLockedPublicationLease(
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+  publication: PublicationStateRow,
+) {
   if (!exactFence(publication, fence)) return failure('fence_lost');
   const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
   if (

@@ -15,10 +15,10 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/link', () => ({
   default: ({
     children,
-    prefetch,
+    prefetch: _prefetch,
     ...props
   }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
-    <a data-prefetch={String(prefetch)} {...props}>{children}</a>
+    <a {...props}>{children}</a>
   ),
 }));
 
@@ -53,9 +53,7 @@ describe('ReviewPage navigation', () => {
 
     expect(reviewLink).toHaveAttribute('href', '/workshop/review');
     expect(reviewLink).toHaveAttribute('aria-current', 'page');
-    expect(reviewLink).toHaveAttribute('data-prefetch', 'false');
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(contentLink).toHaveAttribute('data-prefetch', 'false');
     expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
     expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
     expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');

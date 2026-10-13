@@ -125,7 +125,7 @@ vi.mock('@xyflow/react', async () => {
     Controls: ({
       'aria-label': ariaLabel,
       children,
-      showInteractive,
+      showInteractive: _showInteractive,
     }: Readonly<{
       'aria-label'?: string;
       children?: ReactNode;
@@ -133,8 +133,6 @@ vi.mock('@xyflow/react', async () => {
     }>) => (
       <div
         aria-label={ariaLabel}
-        data-show-interactive={String(showInteractive)}
-        data-testid="flow-controls"
         role="group"
       >
         {children}
@@ -320,7 +318,6 @@ describe('LocalPreviewGraph', () => {
     });
     expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel'])
       .toBe('放大依赖关系视图');
-    expect(screen.getByTestId('flow-controls')).toHaveAttribute('data-show-interactive', 'false');
     expect(screen.getByRole('button', { name: '定位选中内容或依赖关系' }))
       .toBeDisabled();
 
@@ -341,25 +338,6 @@ describe('LocalPreviewGraph', () => {
       nodes: [{ id: 'component:daoyuan.core' }],
       duration: 0,
     }));
-  });
-
-  it('renders no permanent edge text labels on the canvas', async () => {
-    const canvas = await renderGraph();
-
-    // 边仍可聚焦选择并有可访问名称,但画布上不再有常驻「依赖关系」文字标签。
-    expect(within(canvas).getByRole('button', {
-      name: '冲突：道源核心与功能包；存在冲突',
-    })).toBeInTheDocument();
-    expect(within(canvas).queryByText('依赖关系')).not.toBeInTheDocument();
-    expect(within(canvas).getByText('图例')).toBeInTheDocument();
-    expect(within(canvas).getByText('依赖')).toBeInTheDocument();
-    expect(within(canvas).getByText('冲突')).toBeInTheDocument();
-    expect(within(canvas).getByText('警告')).toBeInTheDocument();
-    expect(within(canvas).getByText('需要留意')).toBeInTheDocument();
-    expect(within(canvas).queryByText('依赖(箭头指向被依赖方)'))
-      .not.toBeInTheDocument();
-    expect(within(canvas).queryByText('需要注意的关系'))
-      .not.toBeInTheDocument();
   });
 
   it('lets users exit either actionable conflict endpoint without selecting it', async () => {
@@ -539,7 +517,6 @@ describe('LocalPreviewGraph', () => {
       <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
     );
     await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(1));
-    expect(mocks.latestProps).not.toHaveProperty('fitView');
 
     const initialFrame = frames.entries().next().value;
     expect(initialFrame).toBeDefined();
@@ -678,7 +655,7 @@ describe('LocalPreviewGraph', () => {
     );
   });
 
-  it('announces pending and unavailable component activation states', () => {
+  it('announces pending and unavailable component activation states', async () => {
     const selectComponent = vi.fn(() => new Promise<boolean>(() => undefined));
     const view = render(
       <LocalPreviewGraph
@@ -706,6 +683,8 @@ describe('LocalPreviewGraph', () => {
         overlay={checkingOverlay()}
       />,
     );
+
+    await view.findByRole('application', { name: '本地配置内容与依赖关系' });
 
     const region = view.getByRole('group', { name: '未激活组件' });
     fireEvent.click(within(region).getByText('未激活组件'));

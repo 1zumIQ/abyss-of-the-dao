@@ -68,6 +68,26 @@ function createWindowHarness() {
   };
 }
 
+function createBridgeHarness(
+  harness: ReturnType<typeof createWindowHarness>,
+  options: Omit<NonNullable<Parameters<typeof createWorkshopTavernBridgeClient>[0]>, 'targetWindow'> = {},
+) {
+  const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target, ...options });
+  const disconnect = bridge.connect();
+  const channel = new MessageChannel();
+  return { bridge, disconnect, channel };
+}
+
+function startReadyHost(channel: MessageChannel) {
+  channel.port2.addEventListener('message', (event) => {
+    const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+    if (decoded.data.type === 'handshake') {
+      channel.port2.postMessage(ready(decoded.data.actionId));
+    }
+  });
+  channel.port2.start();
+}
+
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
 
@@ -290,23 +310,74 @@ describe('Workshop Tavern iframe bridge', () => {
     });
   });
 
-  it.each([1, 2, 3])('connects and captures through a V%s host offer and port', async (schemaVersion) => {
+  // Host ready/snapshot shapes: shipped e69328810 (v1) and e98d71bee (v2).
+  // Both historical envelopes use the same non-failure data; freeze it independently
+  // of the current host encoder and its capabilities schema.
+  const frozenHostReadyData = {
+    source: 'daoyuan-workshop-tavern-host',
+    channelId: 'channel_0123456789',
+    sessionNonce: 'session_0123456789',
+    type: 'ready',
+    actionId: 'connect_0123456789',
+    releaseId: 'release-1',
+    generation: 1,
+    capabilities: {
+      captureSnapshot: true,
+      prepareApply: true,
+      applyPrepared: true,
+      transferableArtifacts: true,
+      transferableSnapshots: true,
+      pageOwnedChrome: true,
+    },
+  } as const;
+  // Verbatim canonical fixtures from the protocol owner workshop-tavern.test.ts.
+  const frozenRawV1SnapshotBytes = `{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v1_0123456789","worldbookEntries":[{"entry":{"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"name":"Managed entry","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"uid":1},"managed":null,"source":"managed-additional","sourceId":"source_v1_0123456789"}]}`;
+  const frozenSnapshotEnvelopeV2Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":2}`;
+  const frozenSnapshotEnvelopeV3Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"[MOD][包名][1.0.0][条目名]","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":{"artifactSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","packageId":"mod:pub_v1_11111111111111111111111111111111.package","version":"1.0.0"},"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":3}`;
+
+  it.each([
+    {
+      ready: { schemaVersion: 1, data: frozenHostReadyData },
+      snapshotId: 'snapshot_v1_0123456789',
+      snapshotJson: frozenRawV1SnapshotBytes,
+    },
+    {
+      ready: { schemaVersion: 2, data: frozenHostReadyData },
+      snapshotId: 'snapshot_v2_0123456789',
+      snapshotJson: frozenSnapshotEnvelopeV2Bytes,
+    },
+    {
+      ready: { schemaVersion: 3, data: frozenHostReadyData },
+      snapshotId: 'snapshot_v2_0123456789',
+      snapshotJson: frozenSnapshotEnvelopeV3Bytes,
+    },
+  ] as const)('connects and captures through frozen V$ready.schemaVersion host input', async (fixture) => {
     const harness = createWindowHarness();
-    const actions = ['capture_0123456789'];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-      createActionId: () => actions.shift()!,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
+      createActionId: () => 'capture_0123456789',
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     const hostMessages: unknown[] = [];
+    let transferredByteLength: number | undefined;
     channel.port2.addEventListener('message', (event) => {
       hostMessages.push(event.data);
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage({ ...ready(decoded.data.actionId), schemaVersion });
+        channel.port2.postMessage(fixture.ready);
       } else if (decoded.data.type === 'capture-snapshot') {
-        channel.port2.postMessage({ ...snapshot(decoded.data.actionId), schemaVersion });
+        const historicalBytes = new TextEncoder().encode(fixture.snapshotJson);
+        channel.port2.postMessage({
+          schemaVersion: fixture.ready.schemaVersion,
+          data: {
+            source: 'daoyuan-workshop-tavern-host',
+            channelId: 'channel_0123456789',
+            sessionNonce: 'session_0123456789',
+            type: 'snapshot',
+            actionId: 'capture_0123456789',
+            snapshotId: fixture.snapshotId,
+            snapshotBytes: historicalBytes,
+          },
+        }, [historicalBytes.buffer]);
+        transferredByteLength = historicalBytes.byteLength;
       }
     });
     channel.port2.start();
@@ -315,29 +386,33 @@ describe('Workshop Tavern iframe bridge', () => {
       source: harness.parent,
       origin: 'https://tavern.example',
       ports: [channel.port1],
-      data: { ...ready(), schemaVersion },
+      data: fixture.ready,
     } as unknown as MessageEvent<unknown>);
 
-    await waitForBridgeStatus(bridge, 'ready');
-    expect(bridge.getSnapshot()).toEqual({
-      status: 'ready',
-      releaseId: 'release-1',
-      generation: 1,
-      dismissible: true,
-    });
-    await expect(bridge.captureSnapshot()).resolves.toMatchObject({
-      snapshotId: 'snapshot_0123456789',
-      snapshotBytes: expect.any(Uint8Array),
-    });
-    expect(hostMessages).toHaveLength(2);
-    expect(workshopTavernFrameMessageCodec.decode(hostMessages[0]).data)
-      .toMatchObject({
-        type: 'handshake',
-        actionId: 'connect_0123456789',
-        capabilities: { pageOwnedChrome: true },
+    try {
+      await waitForBridgeStatus(bridge, 'ready');
+      expect(bridge.getSnapshot()).toEqual({
+        status: 'ready',
+        releaseId: 'release-1',
+        generation: 1,
+        dismissible: true,
       });
-    disconnect();
-    channel.port2.close();
+      await expect(bridge.captureSnapshot()).resolves.toEqual({
+        snapshotId: fixture.snapshotId,
+        snapshotBytes: new TextEncoder().encode(fixture.snapshotJson),
+      });
+      expect(transferredByteLength).toBe(0);
+      expect(hostMessages).toHaveLength(2);
+      expect(workshopTavernFrameMessageCodec.decode(hostMessages[0]).data)
+        .toMatchObject({
+          type: 'handshake',
+          actionId: 'connect_0123456789',
+          capabilities: { pageOwnedChrome: true },
+        });
+    } finally {
+      disconnect();
+      channel.port2.close();
+    }
   });
 
   it('sends a separate consent signal only after the current host is ready and revokes it when switched off', async () => {
@@ -345,16 +420,8 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const message = workshopTavernFrameMessageCodec.decode(event.data).data;
-      if (message.type === 'handshake') {
-        channel.port2.postMessage(ready(message.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
 
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
     expect(harness.parent.postMessage).not.toHaveBeenCalled();
@@ -404,14 +471,8 @@ describe('Workshop Tavern iframe bridge', () => {
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const message = workshopTavernFrameMessageCodec.decode(event.data).data;
-      if (message.type === 'handshake') channel.port2.postMessage(ready(message.actionId));
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -434,18 +495,8 @@ describe('Workshop Tavern iframe bridge', () => {
     'connects from %s and addresses its parent safely',
     async (_platform, origin, expectedTargetOrigin) => {
       const harness = createWindowHarness();
-      const bridge = createWorkshopTavernBridgeClient({
-        targetWindow: harness.target,
-      });
-      const disconnect = bridge.connect();
-      const channel = new MessageChannel();
-      channel.port2.addEventListener('message', (event) => {
-        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-        if (decoded.data.type === 'handshake') {
-          channel.port2.postMessage(ready(decoded.data.actionId));
-        }
-      });
-      channel.port2.start();
+      const { bridge, disconnect, channel } = createBridgeHarness(harness);
+      startReadyHost(channel);
 
       try {
         harness.dispatch('message', {
@@ -480,18 +531,8 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
 
     try {
       harness.dispatch('message', {
@@ -536,16 +577,8 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('publishes trusted host theme changes without reconnecting', async () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
 
     harness.dispatch('message', {
       source: harness.parent,
@@ -579,18 +612,8 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -648,18 +671,8 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('routes ready-frame Escape through trusted modal control', async () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -711,12 +724,9 @@ describe('Workshop Tavern iframe bridge', () => {
   it('uses trusted modal state instead of unrelated business failures to unlock', async () => {
     const harness = createWindowHarness();
     const actions = ['apply_0123456789', 'cancel_0123456789'];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let finishMutation: (() => void) | undefined;
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
@@ -840,12 +850,9 @@ describe('Workshop Tavern iframe bridge', () => {
   it('preserves safe controller diagnostics on rejected actions', async () => {
     const harness = createWindowHarness();
     const actions = ['capture_0123456789'];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
@@ -1136,11 +1143,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1166,11 +1169,7 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('reports the original handshake delivery failure before invalidation', () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
     const handshakeError = new Error('detached handshake port');
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1202,19 +1201,10 @@ describe('Workshop Tavern iframe bridge', () => {
     async (operation) => {
       vi.useFakeTimers();
       const harness = createWindowHarness();
-      const bridge = createWorkshopTavernBridgeClient({
-        targetWindow: harness.target,
+      const { bridge, disconnect, channel } = createBridgeHarness(harness, {
         createActionId: () => `${operation}_not_delivered_0123456789`,
       });
-      const disconnect = bridge.connect();
-      const channel = new MessageChannel();
-      channel.port2.addEventListener('message', (event) => {
-        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-        if (decoded.data.type === 'handshake') {
-          channel.port2.postMessage(ready(decoded.data.actionId));
-        }
-      });
-      channel.port2.start();
+      startReadyHost(channel);
       harness.dispatch('message', {
         source: harness.parent,
         origin: 'https://tavern.example',
@@ -1264,12 +1254,9 @@ describe('Workshop Tavern iframe bridge', () => {
       'capture_timeout_0123456789',
       'capture_retry_0123456789',
     ];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let actionRequests = 0;
     let receiveAction!: () => void;
     const actionReceived = new Promise<void>((resolve) => { receiveAction = resolve; });
@@ -1340,21 +1327,11 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('reports the original dismissal delivery failure before recovery', async () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
     const dismissalError = new Error('host window unavailable');
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1391,11 +1368,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1422,19 +1395,10 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => 'capture_pending_0123456789',
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1462,18 +1426,8 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1520,12 +1474,9 @@ describe('Workshop Tavern iframe bridge', () => {
   it('transfers artifact buffers exactly once without cloning them into the iframe', async () => {
     const harness = createWindowHarness();
     const actions = ['prepare_0123456789'];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     const received: WorkshopTavernArtifactTransferV1[] = [];
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
@@ -1579,12 +1530,9 @@ describe('Workshop Tavern iframe bridge', () => {
       'prepare_registry_first_0123456789',
       'prepare_registry_second_0123456789',
     ];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     const received: number[][][] = [];
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
@@ -1633,19 +1581,9 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('invalidates the port and pending capability on pagehide', async () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
-    });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
     const closePort = vi.spyOn(channel.port1, 'close');
-    channel.port2.addEventListener('message', (event) => {
-      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-      if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
-      }
-    });
-    channel.port2.start();
+    startReadyHost(channel);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1669,12 +1607,9 @@ describe('Workshop Tavern iframe bridge', () => {
   it('waits for the exact apply terminal after controller admission crosses the local deadline', async () => {
     vi.useFakeTimers();
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => 'apply_progress_0123456789',
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let finishApply!: () => void;
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
@@ -1742,12 +1677,9 @@ describe('Workshop Tavern iframe bridge', () => {
       .mockImplementation(() => undefined);
     const actionId = 'apply_ack_replay_0123456789';
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actionId,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let finishApply!: () => void;
     let admitApply!: () => void;
     const admitted = new Promise<void>((resolve) => {
@@ -1863,12 +1795,9 @@ describe('Workshop Tavern iframe bridge', () => {
 
   it('settles the active apply before publishing a deferred session invalidation', async () => {
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => 'apply_invalidated_0123456789',
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let finishApply!: () => void;
     let invalidationSent!: () => void;
     const hostInvalidated = new Promise<void>((resolve) => {
@@ -1960,12 +1889,9 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     const harness = createWindowHarness();
     const actions = ['apply_0123456789'];
-    const bridge = createWorkshopTavernBridgeClient({
-      targetWindow: harness.target,
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => actions.shift()!,
     });
-    const disconnect = bridge.connect();
-    const channel = new MessageChannel();
     let applyActionId: string | null = null;
     let receiveApply!: () => void;
     const applyReceived = new Promise<void>((resolve) => {
@@ -2079,13 +2005,7 @@ describe('Workshop Tavern iframe bridge', () => {
       activateBrowserWorkshopTavernBridgeForDocument();
       const bridge = getBrowserWorkshopTavernBridgeClient();
       const releaseRouteOwner = bridge.connect();
-      channel.port2.addEventListener('message', (event) => {
-        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
-        if (decoded.data.type === 'handshake') {
-          channel.port2.postMessage(ready(decoded.data.actionId));
-        }
-      });
-      channel.port2.start();
+      startReadyHost(channel);
       harness.dispatch('message', {
         source: harness.parent,
         origin: 'https://tavern.example',

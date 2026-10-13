@@ -18,6 +18,8 @@ import type {
   CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import {
   createLocalPreviewActualStateV1,
   applyLocalPreviewDirectSwitchActionV1,
@@ -129,50 +131,12 @@ const BODY_DOCUMENT_HASH = '4'.repeat(64);
 
 function characterWorldbookSource() {
   return {
+    ...createDymodTestWorldbook(),
     id: 12,
     keys: ['DaoYuan'],
-    secondary_keys: [],
     comment: 'Character fixture',
     content: 'Character fixture body',
-    constant: false,
     selective: true,
-    insertion_order: 100,
-    enabled: true,
-    position: 'before_char',
-    use_regex: true,
-    extensions: {
-      position: 0,
-      exclude_recursion: false,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
   };
 }
 
@@ -2879,63 +2843,32 @@ describe('Workshop Tavern structural-component apply plan', () => {
     expect(plan.target.cardRegexes).toEqual([]);
   });
 
-  it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
-    const plan = structuralCorePlan(true, true, 'unchecked');
-
-    expect(plan.source.primaryWorldbooks).toEqual([]);
-    expect(plan.target.primaryWorldbooks).toEqual([]);
-    expect(plan.source.cardRegexes).toEqual([]);
-    expect(plan.target.cardRegexes).toEqual([]);
-  });
-
-  it('writes only the changed 桃幽 switch', () => {
-    const plan = structuralCorePlan(false, true);
-
-    expect(plan.source.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: true,
-    }]);
-    expect(plan.target.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: false,
-    }]);
-    expect(plan.source.cardRegexes).toEqual([]);
-    expect(plan.target.cardRegexes).toEqual([]);
-  });
-
-  it('writes only the changed ordinary built-in Regex switch', () => {
-    const plan = structuralCorePlan(true, false);
-
-    expect(plan.source.primaryWorldbooks).toEqual([]);
-    expect(plan.target.primaryWorldbooks).toEqual([]);
-    expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
+  it.each([
+    [true, true, 'unchecked'],
+    [false, true, 'resolved'],
+    [true, false, 'resolved'],
+    [false, false, 'resolved'],
+  ] as const)('writes only changed built-in switches (桃幽=%s, Regex=%s, %s)', (peachEnabled, regexEnabled, resolutionStatus) => {
+    const plan = structuralCorePlan(peachEnabled, regexEnabled, resolutionStatus);
+    const worldbookSource = peachEnabled ? [] : [{ sourceId: SOURCE_ID, enabled: true }];
+    const worldbookTarget = peachEnabled ? [] : [{ sourceId: SOURCE_ID, enabled: false }];
+    const regexOperation = {
       sourceId: REGEX_SOURCE_ID,
       entryId: REGEX_ENTRY_ID,
       sourceIdentity: { id: REGEX_ID, scriptName: '开局创造人物2' },
       componentId: null,
+    };
+
+    expect(plan.source.primaryWorldbooks).toEqual(worldbookSource);
+    expect(plan.target.primaryWorldbooks).toEqual(worldbookTarget);
+    expect(plan.source.cardRegexes).toEqual(regexEnabled ? [] : [expect.objectContaining({
+      ...regexOperation,
       enabled: true,
     })]);
-    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
-      sourceId: REGEX_SOURCE_ID,
-      entryId: REGEX_ENTRY_ID,
-      sourceIdentity: { id: REGEX_ID, scriptName: '开局创造人物2' },
-      componentId: null,
+    expect(plan.target.cardRegexes).toEqual(regexEnabled ? [] : [expect.objectContaining({
+      ...regexOperation,
       enabled: false,
     })]);
   });
 
-  it('keeps 桃幽 and ordinary Regex changes as two exact operations', () => {
-    const plan = structuralCorePlan(false, false);
-
-    expect(plan.source.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: true,
-    }]);
-    expect(plan.target.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: false,
-    }]);
-    expect(plan.source.cardRegexes).toHaveLength(1);
-    expect(plan.target.cardRegexes).toHaveLength(1);
-  });
 });

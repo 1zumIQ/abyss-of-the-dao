@@ -69,26 +69,18 @@ describe('CardManifest v1 contracts', () => {
         && candidate.provenance === 'source-backed',
     )!;
 
-    expect(cardManifestCodec.safeDecode({
-      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-      data: {
-        ...manifest,
-        components: [{
-          ...component,
-          displayName: 'x'.repeat(CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH + 1),
-        }, ...manifest.components.slice(1)],
-      },
-    }).success).toBe(false);
-    expect(cardManifestCodec.safeDecode({
-      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-      data: {
-        ...manifest,
-        components: [{
-          ...component,
-          description: 'x'.repeat(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH + 1),
-        }, ...manifest.components.slice(1)],
-      },
-    }).success).toBe(false);
+    for (const [field, maxLength] of [
+      ['displayName', CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH],
+      ['description', CARD_COMPONENT_DESCRIPTION_MAX_LENGTH],
+    ] as const) {
+      expect(cardManifestCodec.safeDecode({
+        schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
+        data: {
+          ...manifest,
+          components: [{ ...component, [field]: 'x'.repeat(maxLength + 1) }, ...manifest.components.slice(1)],
+        },
+      }).success).toBe(false);
+    }
     expect(managedEntryDefinitionSchemaV1.safeParse({
       ...entry,
       sourceBinding: {
@@ -113,38 +105,18 @@ describe('CardManifest v1 contracts', () => {
       ...source,
       importedAt: '2026-07-18T00:00:00.000Z',
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['Alias A', 'Alias B'],
-    }).success).toBe(true);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['Alias B', 'Alias A'],
-    }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['Alias A', 'Alias A'],
-    }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['\u{10000}', '\uE000'],
-    }).success).toBe(true);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['\uE000', '\u{10000}'],
-    }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: [source.formalName],
-    }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH + 1)],
-    }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
-      ...source,
-      aliases: ['bad\uD800'],
-    }).success).toBe(false);
+    for (const [aliases, expected] of [
+      [['Alias A', 'Alias B'], true],
+      [['Alias B', 'Alias A'], false],
+      [['Alias A', 'Alias A'], false],
+      [['\u{10000}', '\uE000'], true],
+      [['\uE000', '\u{10000}'], false],
+      [[source.formalName], false],
+      [['x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH + 1)], false],
+      [['bad\uD800'], false],
+    ] as const) {
+      expect(cardSourceDescriptorSchemaV1.safeParse({ ...source, aliases }).success).toBe(expected);
+    }
     expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       data: {
@@ -164,7 +136,7 @@ describe('CardManifest v1 contracts', () => {
   it('requires entry kind, stable ID namespace, and source type to agree', () => {
     const contentHash = `sha256:${'c'.repeat(64)}`;
 
-    expect(managedEntryDefinitionSchemaV1.safeParse({
+    const entry = {
       entryId: 'daoyuan.character.桃幽',
       kind: 'character',
       provenance: 'source-backed',
@@ -175,24 +147,14 @@ describe('CardManifest v1 contracts', () => {
         sourceName: '人物详情：桃幽',
         contentHash,
       },
-    }).success).toBe(true);
+    };
+    expect(managedEntryDefinitionSchemaV1.safeParse(entry).success).toBe(true);
     expect(managedEntryDefinitionSchemaV1.safeParse({
+      ...entry,
       entryId: 'daoyuan.regex.桃幽',
-      kind: 'character',
-      provenance: 'source-backed',
-      defaultEnabled: true,
-      sourceBinding: {
-        sourceType: 'worldbook',
-        sourceId: 293,
-        sourceName: '人物详情：桃幽',
-        contentHash,
-      },
     }).success).toBe(false);
     expect(managedEntryDefinitionSchemaV1.safeParse({
-      entryId: 'daoyuan.character.桃幽',
-      kind: 'character',
-      provenance: 'source-backed',
-      defaultEnabled: true,
+      ...entry,
       sourceBinding: {
         sourceType: 'regex',
         sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
@@ -264,55 +226,26 @@ describe('CardManifest v1 contracts', () => {
 
   it('requires a dependency-free root and leaves graph completeness to the catalog', () => {
     const manifest = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
-    const rootWithDependency = {
-      ...manifest,
-      components: manifest.components.map((component) => (
-        component.id === 'daoyuan.core'
-          ? {
-              ...component,
-              dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
-            }
-          : component
-      )),
-    };
-    const externalPackagePath = {
-      ...manifest,
-      components: manifest.components.map((component) => (
-        component.id === 'daoyuan.聚宝乾坤'
-          ? {
-              ...component,
-              dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
-            }
-          : component
-      )),
-    };
-    const deadInternalComponent = {
-      ...manifest,
-      components: manifest.components.map((component) => (
-        component.id === 'daoyuan.聚宝乾坤'
-          ? { ...component, dependencies: {} }
-          : component
-      )),
-    };
-
-    expect(cardManifestCodec.safeDecode({
-      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-      data: rootWithDependency,
-    }).success).toBe(false);
-    expect(cardManifestCodec.safeDecode({
-      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-      data: externalPackagePath,
-    }).success).toBe(true);
-    expect(cardManifestCodec.safeDecode({
-      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-      data: deadInternalComponent,
-    }).success).toBe(true);
+    for (const [id, dependencies, expected] of [
+      ['daoyuan.core', { 'dlc:daoyuan.bridge': '^1.0.0' }, false],
+      ['daoyuan.聚宝乾坤', { 'dlc:daoyuan.bridge': '^1.0.0' }, true],
+      ['daoyuan.聚宝乾坤', {}, true],
+    ] as const) {
+      expect(cardManifestCodec.safeDecode({
+        schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
+        data: {
+          ...manifest,
+          components: manifest.components.map((component) => (
+            component.id === id ? { ...component, dependencies } : component
+          )),
+        },
+      }).success).toBe(expected);
+    }
   });
 
   it('requires stable IDs to use NFC normalization', () => {
     const decomposedHangul = '가'.normalize('NFD');
 
-    expect(decomposedHangul.normalize('NFC')).not.toBe(decomposedHangul);
     expect(cardComponentIdSchema.safeParse(`daoyuan.${decomposedHangul}`).success).toBe(false);
     expect(builtinEntryIdSchema.safeParse(
       `daoyuan.worldbook.${decomposedHangul}`,

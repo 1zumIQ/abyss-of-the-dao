@@ -15,15 +15,8 @@ import {
   applyImageAssetManifest,
   buildApplauseFeaturedTopDatasetFingerprint,
   buildChangelog,
-  getApplauseCharacterRegistryOutputPath,
-  getDatasetCharacterOutputPathForVersion,
-  getDatasetFortuneOutputPathForVersion,
-  getDatasetIndexManifestOutputPath,
-  getDatasetIndexOutputPathForVersion,
-  getDatasetManifestOutputPath,
   getImagesPathForVersion,
   getSourcePathForVersion,
-  getTermSummaryOutputPathForVersion,
   selectLatestIsoTimestamp,
 } from './build-data';
 import type {
@@ -194,20 +187,13 @@ describe('deterministic build helpers', () => {
     ]).toISOString()).toBe('2026-06-08T00:00:00.000Z');
   });
 
-  it('derives source, images, and output paths for v53', () => {
+  it('selects exact source and image inputs for each series', () => {
     expect(path.relative(process.cwd(), getSourcePathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/cards/5.3.0/source.json');
     expect(path.relative(process.cwd(), getSourcePathForVersion('v54')).replaceAll(path.sep, '/'))
       .toBe('data/cards/5.4.2/source.json');
     expect(path.relative(process.cwd(), getImagesPathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/catalog/versions/v53/images.json');
-    expect(getApplauseCharacterRegistryOutputPath()).toMatch(/applause-character-registry\.json$/u);
-    expect(getDatasetManifestOutputPath()).toMatch(/generated\/catalog\/manifest\.ts$/u);
-    expect(getDatasetIndexManifestOutputPath()).toMatch(/generated\/catalog\/index-manifest\.ts$/u);
-    expect(getDatasetIndexOutputPathForVersion('v53')).toMatch(/v53\/index\.json$/u);
-    expect(getDatasetCharacterOutputPathForVersion('v53', 12)).toMatch(/v53\/characters\/12\.json$/u);
-    expect(getDatasetFortuneOutputPathForVersion('v53')).toMatch(/v53\/fortunes\/index\.json$/u);
-    expect(getTermSummaryOutputPathForVersion('v53')).toMatch(/v53\/term-summaries\.json$/u);
   });
 
   it('fingerprints only configured published versions', () => {

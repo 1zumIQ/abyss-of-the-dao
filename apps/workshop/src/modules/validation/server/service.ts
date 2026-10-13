@@ -20,6 +20,7 @@ import {
   type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 import { v7 as uuidV7 } from 'uuid';
+import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@/platform/database/schema';
 
 import type {
   FrozenWorkshopValidationCatalog,
@@ -147,6 +148,7 @@ export function createWorkshopValidationService<Transaction>(
   async function finishAttempt(
     claimed: ClaimValidationRunResult,
     settleOnly: boolean,
+    claimStartedAt = performance.now(),
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     if (claimed.kind === 'settled') {
       const run = projectPersistedValidationRun(
@@ -196,6 +198,7 @@ export function createWorkshopValidationService<Transaction>(
 
     const registryMatchesClaim = activeClaim.rulesetVersion
       === options.registry.rulesetVersion;
+    let lastRenewalStartedAt = claimStartedAt;
     const report = budgetExhausted
       ? budgetFailure()
       : registryMatchesClaim
@@ -208,9 +211,16 @@ export function createWorkshopValidationService<Transaction>(
           }, {
             aggregateDeadlineAt: activeClaim.deadlineAt,
             onRuleComplete: async () => {
+              // A rule is bounded to 5 seconds. Renew after one third of the
+              // 45-second lease, leaving time for the next rule and database IO.
+              const renewalStartedAt = performance.now();
+              if (renewalStartedAt - lastRenewalStartedAt
+                < WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS * 1_000 / 3) return;
               unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
                 options.persistence.renewRunClaim(transaction, activeClaim.claim)
               )));
+              // Measure from before the transaction, so its latency is included.
+              lastRenewalStartedAt = renewalStartedAt;
             },
           })
         : validationExecutionReportDataSchemaV1.parse({
@@ -323,6 +333,7 @@ export function createWorkshopValidationService<Transaction>(
     settleOnly: boolean,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
+    const claimStartedAt = performance.now();
     const claimed = await options.runTransaction(async (transaction) => (
       unwrapValidationPersistenceResult(
         await options.persistence.claimRun(
@@ -333,7 +344,7 @@ export function createWorkshopValidationService<Transaction>(
         ),
       )
     ));
-    return finishAttempt(claimed, settleOnly);
+    return finishAttempt(claimed, settleOnly, claimStartedAt);
   }
 
   return Object.freeze({

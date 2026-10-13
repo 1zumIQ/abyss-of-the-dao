@@ -474,7 +474,7 @@ describe('public configuration document', () => {
       const gate = accessProxy({ kind: 'unauthenticated' });
       const response = await gate.proxy(workshopRequest(pathname, { method }));
       expect(response.headers.get('x-middleware-next')).toBe('1');
-      expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+      expect(response.headers.get('cache-control')).toBeNull();
       expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
       expect(response.headers.get('set-cookie')).toBeNull();
       expect(gate.readAccess).not.toHaveBeenCalled();
@@ -557,7 +557,7 @@ describe('authenticated preview ingress', () => {
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(path));
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(response.headers.get('cache-control')).toBeNull();
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(gate.readAccess).not.toHaveBeenCalled();
     const disabled = createWorkshopAccessProxy({ readAccess: gate.readAccess, environment: {} });

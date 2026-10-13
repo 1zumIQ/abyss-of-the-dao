@@ -5,6 +5,7 @@ import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/reg
 import { registryIndexWireSchemaV1, registryIndexWireSchemaV3, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
 import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@/modules/registry/domain/release-document';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@/modules/registry/domain/snapshot-common';
 
 const packageId = 'dlc:daoyuan.opening_fixture';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
@@ -40,6 +41,28 @@ async function fixture() {
     return bytes;
   });
   return {index, documents, readReleaseDocument};
+}
+
+async function multiPackageFixture(count: number) {
+  const input = await fixture();
+  const template = availablePackage(input.index);
+  const documents = new Map<string, Uint8Array>();
+  const packages = await Promise.all(Array.from({ length: count }, async (_, index) => {
+    const id = `dlc:daoyuan.opening_${index}`;
+    const releases = await Promise.all(template.releases.map(async release => {
+      const original = JSON.parse(new TextDecoder().decode(input.documents.get(release.releaseDocument.pathname)!));
+      const document = releaseDocumentWireSchemaV2.parse({ ...original, package: {
+        ...original.package, id, name: `daoyuan.opening_${index}`,
+      } });
+      const identity = await identifyReleaseDocument(document);
+      const recordId = `018f0000-0000-7000-8000-${(index + 1).toString(16).padStart(12, '0')}`;
+      const pathname = `packages/${recordId}/releases/${release.version}/release-document.json`;
+      documents.set(pathname, identity.bytes);
+      return { ...release, releaseDocument: { ...release.releaseDocument, pathname, sha256: identity.sha256, byteLength: identity.byteLength } };
+    }));
+    return { ...template, packageId: id, releases };
+  }));
+  return { index: registryIndexWireSchemaV3.parse({ ...input.index, packages }), documents };
 }
 
 function availablePackage(index: RegistryIndex) {
@@ -93,6 +116,66 @@ describe('Registry opening directory publication projection', () => {
     const input = await fixture();
     const olderBytes = [...input.documents.values()][1];
     await expect(composeRegistryOpeningDirectory({...input, readReleaseDocument: async () => olderBytes})).rejects.toMatchObject({reason: 'sha256-mismatch'});
+  });
+
+  it('bounds concurrent document reads and renews once per batch without changing bytes', async () => {
+    const input = await multiPackageFixture(9);
+    let active = 0;
+    let peak = 0;
+    let batches = 0;
+    const concurrent = await composeRegistryOpeningDirectory({
+      index: input.index,
+      beforeBatch: async () => { expect(active).toBe(0); batches += 1; },
+      readReleaseDocument: async pathname => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await Promise.resolve();
+        active -= 1;
+        return input.documents.get(pathname)!;
+      },
+    });
+    const replay = await composeRegistryOpeningDirectory({
+      index: input.index, readReleaseDocument: async pathname => input.documents.get(pathname)!,
+    });
+    expect(peak).toBe(4);
+    expect(batches).toBe(3);
+    expect(concurrent.identity.sha256).toBe(replay.identity.sha256);
+  });
+
+  it('drains the batch and propagates the original failure without publishing partial content', async () => {
+    const input = await multiPackageFixture(4);
+    const failure = new Error('Exact source unavailable');
+    let started = 0;
+    let settled = 0;
+    await expect(composeRegistryOpeningDirectory({
+      index: input.index,
+      readReleaseDocument: async pathname => {
+        started += 1;
+        if (started === 1) throw failure;
+        await Promise.resolve();
+        settled += 1;
+        return input.documents.get(pathname)!;
+      },
+    })).rejects.toBe(failure);
+    expect(settled).toBe(3);
+  });
+
+  it('does not fetch several large documents together', async () => {
+    const input = await multiPackageFixture(2);
+    const largeIndex: RegistryIndex = { ...input.index, packages: input.index.packages.map(pkg => {
+      if (pkg.availability !== 'available') return pkg;
+      return { ...pkg, releases: pkg.releases.map(release => ({ ...release, releaseDocument: {
+        ...release.releaseDocument, byteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+      } })) };
+    }) };
+    let reads = 0;
+    await expect(composeRegistryOpeningDirectory({
+      index: largeIndex,
+      readReleaseDocument: async pathname => { reads += 1; return input.documents.get(pathname)!; },
+    })).rejects.toMatchObject({ reason: 'byte-length-mismatch' });
+    // The exact-size failure drains its one-document batch without beginning
+    // the next large read. The Index is authoritative for the allocation budget.
+    expect(reads).toBe(1);
   });
 
   it('rejects the whole directory above eight MiB before publication', async () => {

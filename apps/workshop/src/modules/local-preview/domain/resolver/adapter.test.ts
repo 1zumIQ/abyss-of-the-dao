@@ -2,13 +2,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/modules/registry/domain', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('@/modules/registry/domain')
-  >();
-  return { ...actual, requireVerifiedRegistryIndex: (input: unknown) => input };
-});
-
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,

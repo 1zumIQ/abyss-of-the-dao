@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -22,27 +22,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-vi.mock('next/link', async () => {
-  const React = await vi.importActual<typeof import('react')>('react');
-  return {
-    __esModule: true,
-    default: ({
-      href,
-      prefetch,
-      children,
-      ...props
-    }: {
-      href: string;
-      prefetch?: boolean | null;
-      children?: ReactNode;
-    }) => React.createElement('a', {
-      href,
-      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
-      ...props,
-    }, children),
-    useLinkStatus: () => ({ pending: false }),
-  };
-});
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => <a {...props} />,
+  useLinkStatus: () => ({ pending: false }),
+}));
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;

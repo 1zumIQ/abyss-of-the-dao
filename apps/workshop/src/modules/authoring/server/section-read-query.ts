@@ -26,10 +26,12 @@ import {
 import {
   draftStylePathSchemaV1,
   type AuthoringDraftDataV2,
-  type DraftEntryV1,
 } from '@/modules/content/domain/draft';
-import { projectDraftEntryPlatformIdentity } from '@/modules/content/domain/draft-entry-identity';
 import { entryIdSchema } from '@/modules/content/domain/primitives';
+import type {
+  AuthoringDraftReadProjection,
+  AuthoringDraftReadSelection,
+} from '@/modules/content/server/draft-read-projection';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@/platform/database/schema/blobs';
 import { workshopPackageReleaseAssetLineage } from '@/platform/database/schema/projections';
@@ -41,6 +43,8 @@ import {
   authoringReadIntegrityFailure,
   boundedAuthoringResponse,
   loadAuthoringDraftContext,
+  loadAuthoringDraftProjection,
+  requireAuthoringDraftProjectionValue as requireProjection,
   type LoadedAuthoringDraftContext,
 } from './draft-read-context';
 import { WorkshopAuthoringReadModelError } from './read-model';
@@ -67,42 +71,10 @@ function requireTextBytes(section: string, value: string, limit: number): number
   return byteLength;
 }
 
-function entryLabel(entry: DraftEntryV1): string {
-  const label = entry.type === 'regex'
-    ? entry.content.scriptName
-    : entry.content.displayName;
-  return Array.from(label).slice(0, 120).join('');
-}
-
-function orderedEntries(draft: AuthoringDraftDataV2) {
-  return [
-    ...draft.ordering.worldbookOrder,
-    ...draft.ordering.regexOrder,
-  ].map((entryId, order) => {
-    const entry = draft.entries[entryId];
-    if (!entry) {
-      return authoringReadIntegrityFailure(
-        'Workshop Draft ordering references a missing entry',
-      );
-    }
-    const identity = projectDraftEntryPlatformIdentity(entry);
-    return {
-      entryId,
-      type: entry.type,
-      localId: identity.localId,
-      label: entryLabel(entry),
-      order,
-    };
-  });
-}
-
-export function projectAuthoringEditorBasic(context: LoadedAuthoringDraftContext) {
-  const basic = {
-    version: context.draft.version,
-    displayName: context.draft.displayName,
-    summary: context.draft.summary,
-    tags: context.draft.tags,
-  };
+export function projectAuthoringEditorBasic(
+  context: LoadedAuthoringDraftContext,
+  basic: Pick<AuthoringDraftDataV2, 'version' | 'displayName' | 'summary' | 'tags'>,
+) {
   requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
   return boundedAuthoringResponse(
     'basic information',
@@ -115,11 +87,10 @@ export function projectAuthoringEditorBasic(context: LoadedAuthoringDraftContext
   );
 }
 
-export function projectAuthoringEditorRelations(context: LoadedAuthoringDraftContext) {
-  const relations = {
-    dependencies: context.draft.dependencies,
-    conflicts: context.draft.conflicts,
-  };
+export function projectAuthoringEditorRelations(
+  context: LoadedAuthoringDraftContext,
+  relations: Pick<AuthoringDraftDataV2, 'dependencies' | 'conflicts'>,
+) {
   requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
   return boundedAuthoringResponse(
     'relations',
@@ -131,24 +102,26 @@ export function projectAuthoringEditorRelations(context: LoadedAuthoringDraftCon
   );
 }
 
-export function projectAuthoringEntryList(context: LoadedAuthoringDraftContext) {
+export function projectAuthoringEntryList(
+  context: LoadedAuthoringDraftContext,
+  entries: NonNullable<AuthoringDraftReadProjection['entryList']>,
+) {
   return boundedAuthoringResponse(
     'entry list',
     workshopAuthoringEntryListSchemaV1.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
-      entries: orderedEntries(context.draft),
+      entries,
     }),
   );
 }
 
 export function projectAuthoringEntry(
   context: LoadedAuthoringDraftContext,
-  rawEntryId: string,
+  value: NonNullable<AuthoringDraftReadProjection['entry']> | null,
 ) {
-  const entryId = entryIdSchema.parse(rawEntryId);
-  const entry = context.draft.entries[entryId];
-  if (!entry) return null;
+  if (!value) return null;
+  const { entryId, entry } = value;
   requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
   return boundedAuthoringResponse(
     'entry',
@@ -161,12 +134,15 @@ export function projectAuthoringEntry(
   );
 }
 
-export function projectAuthoringReadme(context: LoadedAuthoringDraftContext) {
-  const byteLength = context.draft.readme === null
+export function projectAuthoringReadme(
+  context: LoadedAuthoringDraftContext,
+  readme: string | null,
+) {
+  const byteLength = readme === null
     ? 0
     : requireTextBytes(
         'README',
-        context.draft.readme,
+        readme,
         WORKSHOP_EDITOR_README_MAX_BYTES,
       );
   return boundedAuthoringResponse(
@@ -174,38 +150,32 @@ export function projectAuthoringReadme(context: LoadedAuthoringDraftContext) {
     workshopAuthoringReadmeReadModelSchemaV1.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
-      readme: context.draft.readme,
+      readme,
       byteLength,
     }),
   );
 }
 
-export function projectAuthoringStyleList(context: LoadedAuthoringDraftContext) {
+export function projectAuthoringStyleList(
+  context: LoadedAuthoringDraftContext,
+  styles: NonNullable<AuthoringDraftReadProjection['styleList']>,
+) {
   return boundedAuthoringResponse(
     'style list',
     workshopAuthoringStyleListSchemaV1.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
-      styles: context.draft.ordering.styleOrder.map((path, order) => {
-        const content = context.draft.styles[path];
-        if (content === undefined) {
-          return authoringReadIntegrityFailure(
-            'Workshop style ordering references a missing file',
-          );
-        }
-        return { path, order, byteLength: Buffer.byteLength(content, 'utf8') };
-      }),
+      styles,
     }),
   );
 }
 
 export function projectAuthoringStyle(
   context: LoadedAuthoringDraftContext,
-  rawPath: string,
+  value: NonNullable<AuthoringDraftReadProjection['style']> | null,
 ) {
-  const path = draftStylePathSchemaV1.parse(rawPath);
-  const content = context.draft.styles[path];
-  if (content === undefined) return null;
+  if (!value) return null;
+  const { path, content } = value;
   const byteLength = requireTextBytes(
     'CSS file',
     content,
@@ -226,9 +196,10 @@ export function projectAuthoringStyle(
 async function loadAssetDescriptors(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
+  draftAssets: AuthoringDraftDataV2['assets'],
 ): Promise<readonly WorkshopAuthoringAssetDescriptorV1[]> {
-  const { row, draft } = context;
-  const assets = Object.entries(draft.assets);
+  const { row } = context;
+  const assets = Object.entries(draftAssets);
   if (assets.length === 0) return [];
 
   const privateObjectIds = assets.flatMap(([, asset]) => (
@@ -404,13 +375,14 @@ async function loadAssetDescriptors(
 export async function projectAuthoringAssets(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
+  assets: AuthoringDraftDataV2['assets'],
 ) {
   return boundedAuthoringResponse(
     'assets',
     workshopAuthoringAssetsReadModelSchemaV1.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
-      assets: await loadAssetDescriptors(transaction, context),
+      assets: await loadAssetDescriptors(transaction, context, assets),
     }),
   );
 }
@@ -419,29 +391,40 @@ async function withDraftContext<Result>(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-  project: (context: LoadedAuthoringDraftContext) => Result | Promise<Result>,
+  selection: AuthoringDraftReadSelection,
+  project: (
+    context: LoadedAuthoringDraftContext,
+    projection: AuthoringDraftReadProjection,
+  ) => Result | Promise<Result>,
 ) {
   const context = await loadAuthoringDraftContext(transaction, actor, draftId);
-  return context ? project(context) : null;
+  if (!context) return null;
+  return project(context, await loadAuthoringDraftProjection(transaction, context, selection));
 }
 
 export const readAuthoringEditorBasic = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, projectAuthoringEditorBasic);
+) => withDraftContext(transaction, actor, draftId, { fixed: ['basic'] }, (context, content) => (
+  projectAuthoringEditorBasic(context, requireProjection(content.basic))
+));
 
 export const readAuthoringEditorRelations = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, projectAuthoringEditorRelations);
+) => withDraftContext(transaction, actor, draftId, { fixed: ['relations'] }, (context, content) => (
+  projectAuthoringEditorRelations(context, requireProjection(content.relations))
+));
 
 export const readAuthoringEntryList = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, projectAuthoringEntryList);
+) => withDraftContext(transaction, actor, draftId, { entryList: true }, (context, content) => (
+  projectAuthoringEntryList(context, requireProjection(content.entryList))
+));
 
 export async function readAuthoringEntry(
   transaction: WorkshopDatabaseTransaction,
@@ -452,7 +435,8 @@ export async function readAuthoringEntry(
     transaction,
     actor,
     address.draftId,
-    (context) => projectAuthoringEntry(context, address.entryId),
+    { entryId: entryIdSchema.parse(address.entryId) },
+    (context, content) => projectAuthoringEntry(context, requireProjection(content.entry)),
   );
 }
 
@@ -460,13 +444,17 @@ export const readAuthoringReadme = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, projectAuthoringReadme);
+) => withDraftContext(transaction, actor, draftId, { fixed: ['readme'] }, (context, content) => (
+  projectAuthoringReadme(context, requireProjection(content.readme))
+));
 
 export const readAuthoringStyleList = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, projectAuthoringStyleList);
+) => withDraftContext(transaction, actor, draftId, { styleList: true }, (context, content) => (
+  projectAuthoringStyleList(context, requireProjection(content.styleList))
+));
 
 export async function readAuthoringStyle(
   transaction: WorkshopDatabaseTransaction,
@@ -477,7 +465,8 @@ export async function readAuthoringStyle(
     transaction,
     actor,
     address.draftId,
-    (context) => projectAuthoringStyle(context, address.path),
+    { stylePath: draftStylePathSchemaV1.parse(address.path) },
+    (context, content) => projectAuthoringStyle(context, requireProjection(content.style)),
   );
 }
 
@@ -486,17 +475,22 @@ export async function readAuthoringAssets(
   actor: WorkshopActor,
   draftId: string,
 ) {
-  const context = await loadAuthoringDraftContext(transaction, actor, draftId);
-  return context ? projectAuthoringAssets(transaction, context) : null;
+  return withDraftContext(transaction, actor, draftId, { fixed: ['assets'] }, (context, content) => (
+    projectAuthoringAssets(transaction, context, requireProjection(content.assets))
+  ));
 }
 
-export function projectAuthoringOpeningPresets(context: LoadedAuthoringDraftContext) {
-  const value = { openingPresets: context.draft.openingPresets, openingPresetOrder: context.draft.ordering.openingPresetOrder };
+export function projectAuthoringOpeningPresets(
+  context: LoadedAuthoringDraftContext,
+  value: NonNullable<AuthoringDraftReadProjection['openingPresets']>,
+) {
   requireWorkshopAuthoringOpeningPresetsSize(value);
   return boundedAuthoringResponse('opening presets', workshopAuthoringOpeningPresetsReadModelSchemaV1.parse({ draftId: context.row.draftId, revision: context.row.revision, ...value }));
 }
-export async function loadAuthoringOpeningPresets(actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, draftId: string) {
-  return withDraftContext(transaction, actor, draftId, projectAuthoringOpeningPresets);
-}
-
-export const readAuthoringOpeningPresets = (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => withDraftContext(transaction, actor, draftId, projectAuthoringOpeningPresets);
+export const readAuthoringOpeningPresets = (
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+) => withDraftContext(transaction, actor, draftId, { fixed: ['opening_presets'] }, (context, content) => (
+  projectAuthoringOpeningPresets(context, requireProjection(content.openingPresets))
+));

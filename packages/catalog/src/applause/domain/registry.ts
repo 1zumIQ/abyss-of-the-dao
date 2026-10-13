@@ -1,6 +1,6 @@
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import sourceRegistryJson from './character-registry.json';
+import sourceRegistryJson from './character-registry.json' with { type: 'json' };
 
 export type ApplauseCharacterStatus = 'active' | 'retired';
 
@@ -61,29 +61,6 @@ function loadRegistry(value: unknown): { characters: readonly ApplauseCharacterI
   return {
     characters: decoded.data.characters.map((entry) => Object.freeze(entry)),
   };
-}
-
-export function projectPublishedActiveApplauseCharacters(
-  characters: readonly ApplauseCharacterIdentity[],
-  publishedCharacters: Readonly<Record<string, number>>,
-): readonly ApplauseCharacterIdentity[] {
-  const byId = new Map(characters.map((character) => [character.characterId, character]));
-  const publishedIds = new Set<number>();
-
-  for (const [name, characterId] of Object.entries(publishedCharacters)) {
-    if (!name || !Number.isSafeInteger(characterId) || characterId <= 0 || publishedIds.has(characterId)) {
-      throw new Error('Invalid public applause character registry entry');
-    }
-    const character = byId.get(characterId);
-    if (!character || character.name !== name || character.status !== 'active') {
-      throw new Error('Public applause character registry is not an active source projection');
-    }
-    publishedIds.add(characterId);
-  }
-
-  return Object.freeze(characters.filter((character) => (
-    character.status === 'active' && publishedIds.has(character.characterId)
-  )));
 }
 
 const registry = loadRegistry(sourceRegistryJson);

@@ -59,8 +59,8 @@ describe('package release authoring snapshot persistence codec', () => {
 
   it('fails closed on a future snapshot envelope version', () => {
     expect(packageReleaseAuthoringSnapshotCodec.safeDecode({
+      ...decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });

@@ -1,5 +1,4 @@
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
-import { runWithExecutionContext } from 'vinext/shims/request-context';
+import { createResponseStoreCacheHandler } from '#test/response-store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -153,17 +152,14 @@ describe('Workshop Registry metadata Queue consumer', () => {
       },
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
-    const purge = vi.fn<() => Promise<unknown>>(async () => {
+    const purge = vi.fn(async () => {
       fixture.cachedPages.clear();
-      return { success: true, errors: [] };
+      return { backingStoreUpdated: true, edgePurgeAccepted: true };
     }).mockResolvedValueOnce({
-      success: false,
-      errors: [{ code: 10001, message: 'Purge temporarily unavailable' }],
+      backingStoreUpdated: true, edgePurgeAccepted: false,
     });
-    fixture.values.refreshConsumerPages.mockImplementation(() => runWithExecutionContext(
-      { cache: { purge }, waitUntil() {} },
-      () => new CloudflareCdnCacheAdapter().revalidateTag('workshop-consumer'),
-    ));
+    fixture.values.refreshConsumerPages.mockImplementation(() =>
+      createResponseStoreCacheHandler(purge).revalidateTag('workshop-consumer', { expire: 0 }));
 
     await routeWorkshopRegistryMetadataQueueBatch(
       batch(firstDelivery), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,

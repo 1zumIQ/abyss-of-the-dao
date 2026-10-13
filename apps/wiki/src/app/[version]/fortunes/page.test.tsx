@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
-import FortunePage, { generateMetadata, generateStaticParams } from './page';
+import FortunePage, { generateMetadata } from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -48,9 +48,6 @@ describe('fortune route page', () => {
     });
   });
 
-  it('generates static params for concrete versions', () => {
-    expect(generateStaticParams()).toContainEqual({ version: 'v52' });
-  });
 
   it('renders server-provided fortune data on the first render', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });

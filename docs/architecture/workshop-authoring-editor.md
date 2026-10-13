@@ -146,6 +146,27 @@ V1 不做标签页身份判断、客户端时钟排序、字段级自动合并�
 
 ### 3.3 草稿保存与提交校验分离
 
+性能边界（2026-10-12）：持久化 slices 由同一 bulk owner 顺序应用，每批只复制需要
+修改的 entries/styles 一次，避免条目数量的平方级复制；完整 aggregate 身份仍保留。
+Dashboard 与普通编辑器读取由 content owner 直接投影所需 base 字段与 owning slices，
+条目列表只取身份／名称／顺序，CSS 列表只取路径／UTF-8 长度。请求字段从 unknown 经
+现有领域 Schema 解码，完整目标 slice 仍核对版本、revision、hash 和 bytes；摘要不读取
+正文，不声称验证其完整 hash。完整物化与 aggregate 校验由保存、验证、提交、diff 和
+执行等完整内容消费者承担。不能让无关分区的正文迫使每个小读取都重建整份 Draft。
+持久 layout 读取窄 shell，leaf 在自己的只读事务内加载本页内容和所需 assets；普通 leaf
+不读取 validation report/catalog。不同快照下旧 section 不得绑定较新的 shell revision
+保存，沿用 coordinator 的 conflict/blocked 恢复路径，不增加自动重试或同步框架。
+Shell／版本页的报告状态只投影既有 V1 identity、summary 或 failure，依赖已验证 writer
+与终态 ValidationRun 不可变约束，继续核对 run/snapshot/Submission 血缘、计数与 gate。
+该路径不读取 findings，不重算完整 reportHash；hash 只作为关系身份，canSubmit 只是
+界面状态。Findings、提交／重放、审核、发布和执行继续验证完整报告原始 hash 与 Schema。
+纯 mutation 的计算先于 authoring package/quota/workflow/draft 锁，锁定后复核全部
+revision/身份再原子提交；需要数据库 context 的 mutation 仍锁内运行。identity 入口
+已有 actor profile 锁，不能把该阶段前移当成解除整个事务或同账号串行。
+输入、排序摘要与辅助预览采用已有组件/订阅边界，隐藏 JSON 不计算正文，Markdown
+预览退出紧急输入 render。具体验证与残余读取范围见
+[`workshop-hot-path-performance`](../compose/spec/workshop-hot-path-performance.md)。
+
 可恢复的自动保存不能被正式发布 Schema 阻断。版本化 Draft Schema 必须有明确方式表示缺失或尚未填完的作者字段，并保留作者当前输入；它仍是严格、可验证的编辑结构，不使用允许任意未知字段的 JSON 容器。只有提交用例才把草稿规范化并转换为严格 submission/PackageRelease 结构。
 
 编辑器校验遵守以下交互：

@@ -1,11 +1,16 @@
 import { expect, test } from '@playwright/test';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
 import {
-  ACTIVE_APPLAUSE_CHARACTERS,
+  applausePostRequestCodec,
+  applausePostResponseCodec,
+  applauseWeeklyResponseCodec,
+} from '@daoyuan/catalog/applause/protocol';
+import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/catalog/applause/domain/periods';
 
-function quotaHeaders(remaining: number): Record<string, string> {
+function quotaHeaders(remaining: number, characterRemaining: number, characterId: number): Record<string, string> {
   const date = new Date().toUTCString();
   const dateMs = Date.parse(date);
   const dayId = getBeijingPeriods(new Date(dateMs)).day;
@@ -13,7 +18,7 @@ function quotaHeaders(remaining: number): Record<string, string> {
   if (resetAt === null) throw new Error('Expected a Beijing quota reset');
   return {
     date,
-    ratelimit: `"applause-day";r=${remaining};t=${Math.ceil((resetAt - dateMs) / 1000)}`,
+    ratelimit: `"applause-day";r=${remaining};t=${Math.ceil((resetAt - dateMs) / 1000)}, "applause-character-day";id=${characterId};r=${characterRemaining};t=${Math.ceil((resetAt - dateMs) / 1000)}`,
     'cache-control': 'private, no-store',
   };
 }
@@ -24,6 +29,7 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
     if (window.sessionStorage.getItem(guard)) return;
     window.sessionStorage.removeItem('daoyuan:applause-quota:v1');
     window.sessionStorage.removeItem('daoyuan:applause-quota:v2');
+    window.sessionStorage.removeItem('daoyuan:applause-quota');
     window.sessionStorage.setItem(guard, '1');
   });
   const consoleErrors: string[] = [];
@@ -31,6 +37,14 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
+
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'image') return route.fallback();
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#444"/></svg>',
+    });
+  });
 
   await page.route('**/api/auth/session', async (route) => {
     await route.fulfill({
@@ -55,13 +69,12 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   if (!target) throw new Error(`Missing applause fixture: ${targetName}`);
   const weeklyCounts = new Map<number, number>([[target.characterId, 10]]);
   let quotaRequests = 0;
-  let postRequests = 0;
+  let postedDelta = 0;
+  let releaseQuota = () => {};
+  const quotaResponse = new Promise<void>((resolve) => { releaseQuota = resolve; });
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (url.pathname.endsWith('/quota')) quotaRequests += 1;
-    if (url.pathname === '/api/v1/characters/applause' && request.method() === 'POST') {
-      postRequests += 1;
-    }
   });
 
   await page.route((url) => (
@@ -76,37 +89,31 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
         status: 200,
         contentType: 'application/json',
         headers: { 'cache-control': 'public, max-age=0, must-revalidate' },
-        body: JSON.stringify({
-          schemaVersion: 1,
+        body: JSON.stringify(applauseWeeklyResponseCodec.encode({
           asOf,
           timezone: 'Asia/Shanghai',
           periods: { week: getBeijingPeriods(new Date(asOf)).week },
-          characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
-            characterId,
-            week: weeklyCounts.get(characterId) ?? 0,
-          })),
-        }),
+          characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: weeklyCounts.get(characterId) ?? 0 })),
+        })),
       });
       return;
     }
     if (url.pathname.endsWith('/quota')) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      await route.fulfill({ status: 204, headers: quotaHeaders(173), body: '' });
+      await quotaResponse;
+      await route.fulfill({ status: 204, headers: quotaHeaders(173, 70, target.characterId), body: '' });
       return;
     }
     if (url.pathname === '/api/v1/characters/applause' && request.method() === 'POST') {
-      const body = request.postDataJSON() as {
-        increments: Array<{ characterId: number; delta: number }>;
-      };
+      const body = applausePostRequestCodec.decode(request.postDataJSON()).data;
       const appliedAt = new Date().toISOString();
       const periods = getBeijingPeriods(new Date(appliedAt));
       const totalDelta = body.increments.reduce((sum, increment) => sum + increment.delta, 0);
+      postedDelta += totalDelta;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        headers: quotaHeaders(Math.max(0, 173 - totalDelta)),
-        body: JSON.stringify({
-          schemaVersion: 1,
+        headers: quotaHeaders(173 - postedDelta, 70 - postedDelta, target.characterId),
+        body: JSON.stringify(applausePostResponseCodec.encode({
           appliedAt,
           timezone: 'Asia/Shanghai',
           periods,
@@ -118,7 +125,7 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
               counts: { day: week, week, month: week, year: week, total: week },
             };
           }),
-        }),
+        })),
       });
       return;
     }
@@ -126,55 +133,51 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   });
 
   await page.goto('/v52');
-  await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /人物小全/ })).toBeVisible();
   await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
-  const card = page.getByTestId(`character-card-${targetName}`);
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) });
   await expect(card).toBeVisible();
   const applause = card.getByRole('button', { name: `为 ${targetName} 点赞` });
 
   await applause.click();
-  const popover = page.locator('[data-applause-count-popover-open="true"]');
-  const ring = popover.locator('.c-applause-quota-ring');
+  await expect(applause).toHaveAttribute('aria-expanded', 'true');
+  const feedbackId = await applause.getAttribute('aria-controls');
+  if (!feedbackId) throw new Error('Expanded applause button must identify its feedback');
+  const popover = page.locator(`[id="${feedbackId}"]`);
   await expect(popover).toBeVisible();
-  await expect(ring).toHaveAttribute('data-state', 'unknown');
-  await expect(ring).toHaveAttribute('data-remaining', '200');
+  await expect(popover.getByText('80', { exact: true })).toBeVisible();
+  releaseQuota();
   await applause.click();
   await applause.click();
   await expect.poll(() => quotaRequests).toBe(1);
-  await expect(popover).toHaveAttribute('data-current-value', '13');
-  await expect(ring).toHaveAttribute('data-state', 'authoritative');
-  await expect(ring).toHaveAttribute('data-remaining', '170');
+  await expect(popover.getByText('67', { exact: true })).toBeVisible();
   const geometry = await popover.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     return {
-      flexLayout: getComputedStyle(element).display.includes('flex'),
       left: rect.left,
       right: rect.right,
       viewportWidth: window.innerWidth,
     };
   });
-  expect(geometry.flexLayout).toBe(true);
   expect(geometry.left).toBeGreaterThanOrEqual(0);
   expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth);
   await page.screenshot({ path: '/tmp/daoyuan-applause-quota-popover.png' });
-  await expect.poll(() => postRequests).toBe(1);
-  await expect.poll(() => page.evaluate(() => {
-    const raw = window.sessionStorage.getItem('daoyuan:applause-quota:v2');
-    if (!raw) return null;
-    return (JSON.parse(raw) as { localSnapshot?: { remaining?: number } })
-      .localSnapshot?.remaining ?? null;
-  })).toBe(170);
+  await expect.poll(() => postedDelta).toBe(3);
 
   await page.reload();
   await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
   const refreshedButton = page
-    .getByTestId(`character-card-${targetName}`)
+    .getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) })
     .getByRole('button', { name: `为 ${targetName} 点赞` });
   await refreshedButton.click();
   await expect.poll(() => quotaRequests).toBe(1);
-  await expect(page.locator('.c-applause-quota-ring')).toHaveAttribute('data-state', 'authoritative');
+  await expect(refreshedButton).toHaveAttribute('aria-expanded', 'true');
+  const restoredFeedbackId = await refreshedButton.getAttribute('aria-controls');
+  if (!restoredFeedbackId) throw new Error('Refreshed applause must identify its feedback');
+  // The new press reserves one increment from the persisted remaining quota.
+  await expect(page.locator(`[id="${restoredFeedbackId}"]`).getByText('66', { exact: true })).toBeVisible();
   expect(consoleErrors).toEqual([]);
   expect(await page.locator('[data-nextjs-dialog]').count()).toBe(0);
 });

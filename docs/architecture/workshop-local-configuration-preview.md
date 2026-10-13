@@ -270,6 +270,9 @@ component-selection reader 只接受 current v1；未知或未来版本失败关
 - 每个可达 `packageId` 或 CardComponent 只有一个可视节点；package 节点同时携带 `actual` 与 `proposed` 的精确 PackageRelease 版本，换版不复制成两个节点。共享依赖通过多条入边自然表达，不复制节点，也不增加“同时被谁依赖”的冗余说明。条目正文不成为依赖节点。
 - 节点直接区分保留、换版、版本锁定与冲突，并按 owner 类型表达变化：Package 使用“准备安装 / 已安装 / 将卸载”，普通 component 使用“准备激活 / 已激活 / 将停用”，互斥 implementation 使用“当前角色池方案 / 准备切换 / 将切换”。actual-only owner 只出现在统一差异而不进入 proposed 主图。dependency 始终按 membership 扩张：仍被选择但全部停用的目标正常满足依赖并继续扩张，未选择且没有可操作 component choice 或 Package candidate 的目标形成阻断证据；conflict 只有两个选中端点都在 proposed 图中时才展示，不能把仅有冲突声明的组件拉入默认图。
 - 图布局是确定性的只读分析结果。用户可以平移、缩放、聚焦和选择节点，但不得拖拽节点或边来暗示依赖、加载顺序或配置已经改变；所有状态改变通过明确操作完成。
+- ELK 几何计算运行于由同一构建发射的专用 Worker，使用库自身协议与既有 Provider
+  资产管线。仅复用当前 node IDs、edge IDs/端点及固定尺寸对应的几何 Promise，标题、状态、
+  诊断和无障碍文本使用最新投影；不为每条 progress/state 消息重新布局。
 - 求解无解时保留调整前最后一张完整图，只叠加用户刚发起的直接操作与已经证明的最小冲突关系。不得渲染求解器中途候选或不完整 closure。
 - “尝试修复”可以从面板问题摘要直接执行。成功结果原子更新同一张图并提供整次撤销；无解遵守上一条。配置完整视图只增加完整原因、开关和正文差异，不拥有第二份状态。
 

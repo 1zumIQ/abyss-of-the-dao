@@ -15,6 +15,11 @@ function isLowSurrogate(codeUnit: number): boolean {
 
 /** Returns true only when every UTF-16 surrogate is part of a valid pair. */
 export function isWellFormedUnicode(value: string): boolean {
+  const nativeIsWellFormed = (String.prototype as typeof String.prototype & {
+    isWellFormed?: () => boolean;
+  }).isWellFormed;
+  if (typeof nativeIsWellFormed === 'function') return nativeIsWellFormed.call(value);
+
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
 

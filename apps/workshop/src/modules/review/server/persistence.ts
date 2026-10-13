@@ -158,9 +158,10 @@ export interface WorkshopReviewReadPersistence<Transaction> {
 }
 
 export interface WorkshopReviewAssetPersistence<Transaction> {
+  /** Uses the already verified submission read in the same transaction. */
   readSubmissionAsset(
     transaction: Transaction,
-    submissionId: string,
+    submission: ReviewSubmissionRead,
     assetId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>>;
 }

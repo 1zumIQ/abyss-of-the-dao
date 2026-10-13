@@ -82,9 +82,13 @@ Gallery 首屏有两处卡片占位，两处的数量都不是网格真实的首
 
 - SSR 解算 `selectTopWeeklyCharacters(..., limit)` 最多取 10 位；
 - 客户端首行跨度 `min(列数, 10, 候选数)`；
-- wire reader `parseFeaturedTop` 的上限校验（`> limit` 即拒绝，本特性补上该分支的用例）。
+- 当时仍保留的 `parseFeaturedTop` helper 上限校验（本特性交付时补上了该分支用例；后续清理见下文）。
 
 这是**放宽**而非收窄：新 reader 继续接受历史 7 人负载；旧客户端收到 10 人负载时按自身上限取前 7 位渲染，不报错（兼容性落在渲染侧上限，不依赖 `parseFeaturedTop` —— 它在 v3 迁移后已无生产调用方，仅由测试持有）。该值是容量上限、不是持久化结构，因此不改协议版本、不改 schema 版本、不迁移历史数据。
+
+2026-10-12 测试清理移除了未消费的 `parseFeaturedTop` helper 与专属用例。当前容量行为由
+SSR 解算与真实网格覆盖；`applauseWeeklyResponseCodec` 继续读取 flat v1、Envelope v2/v3，
+并在迁移历史 weekly body 时丢弃 `featuredTopByVersion`，此次清理没有改变该兼容路径。
 
 同时按本文 §6.3 既有契约收口成组资格：零赞人物不是合法首行候选，`resolveTop` 先过滤 `count > 0` 再取前 10，成组人数因此等于该版本上一周实际有点赞的人物数（不足上限不补齐）。该收口顺带删除了与过滤条件重复的 `hasPositiveCount` 守卫。收口前，上限越大会让「上周 Top N」越多地混入零赞人物（dev 数据实测：上一周仅 7 人有赞，收口前会补齐成 10 人组）。
 

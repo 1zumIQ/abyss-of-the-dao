@@ -54,7 +54,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   ssr: {
-    noExternal: ['nuqs'],
+    noExternal: ['nuqs', '@vinext/cloudflare'],
   },
   test: {
     clearMocks: true,

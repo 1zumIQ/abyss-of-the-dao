@@ -21,10 +21,9 @@ beforeEach(() => {
 function bundle(authoringMode: 'full' | 'single_character', frozen = false) {
   return {
     authoringMode,
-    editor: { permissions: { canEdit: true }, draft: { frozen } },
-    getBasic: () => ({ draftId, revision: 0, displayName: '工坊角色：小雪', version: '1.0.0', summary: '', tags: [] }),
-    getEntryList: () => ({ entries: [{ entryId }] }),
-    getEntry: () => ({ draftId, entryId, revision: 0, entry: { type: 'character' } }),
+    editable: !frozen,
+    basic: ({ draftId, revision: 0, displayName: '工坊角色：小雪', version: '1.0.0', summary: '', tags: [] }),
+    entry: ({ draftId, entryId, revision: 0, entry: { type: 'character' } }),
     assets: { draftId, revision: 0, assets: [] },
   };
 }

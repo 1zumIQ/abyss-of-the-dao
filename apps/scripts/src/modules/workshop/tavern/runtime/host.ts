@@ -16,7 +16,8 @@ import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
-  readWorkshopTavernRuntimeEntities,
+  readWorkshopTavernRuntimeContent,
+  type WorkshopTavernRuntimeContent,
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import {
@@ -50,7 +51,7 @@ import {
   createWorkshopContentRuntime,
   type WorkshopContentSnapshot,
   type WorkshopContentRuntime,
-  type WorkshopRuntimeEntity,
+  type WorkshopCharacters,
 } from './content';
 import { notifyWorkshopEntryIndexStateChanged } from './entry-index-state';
 import {
@@ -170,12 +171,15 @@ type HostState = {
   contentRuntimeAttempt: ContentRuntimeAttempt;
   entryIndexStateKey: string | null;
   contentRefreshPending: boolean;
+  contentWorldbookNames: readonly string[] | null;
   stopCharacterRefresh: (() => void) | null;
   disposed: boolean;
 };
 
 type WorkshopTavernLifecycleBridge = Readonly<{
   onChatChanged(listener: () => void): Readonly<{ stop(): void }>;
+  // Older bootstraps can still register their chat-only lifecycle bridge.
+  onWorldbookChanged?(listener: (name: unknown) => void): Readonly<{ stop(): void }>;
 }>;
 
 function lifecycleBridge(value: unknown): WorkshopTavernLifecycleBridge {
@@ -824,10 +828,11 @@ function invalidateContentRuntimeSnapshot(state: HostState): void {
 function activateBridge(state: HostState, bridge: unknown): void {
   stopContentRuntimeRefresh(state);
   state.contentRefreshPending = false;
+  state.contentWorldbookNames = null;
   state.bridge = bridge;
   state.generation += 1;
   try {
-    const subscription = lifecycleBridge(bridge).onChatChanged(() => {
+    const requestRefresh = () => {
       const mutation = state.mutation;
       if (mutation !== null) {
         if (!state.contentRefreshPending) {
@@ -842,9 +847,22 @@ function activateBridge(state: HostState, bridge: unknown): void {
         return;
       }
       refreshContentRuntimeInBackground(state);
-    });
-    state.stopCharacterRefresh = () => subscription.stop();
+    };
+    const lifecycle = lifecycleBridge(bridge);
+    const subscriptions = [lifecycle.onChatChanged(() => {
+      state.contentWorldbookNames = null;
+      requestRefresh();
+    })];
+    state.stopCharacterRefresh = () => subscriptions.forEach((subscription) => subscription.stop());
+    if (lifecycle.onWorldbookChanged) {
+      subscriptions.push(lifecycle.onWorldbookChanged((name) => {
+        if (typeof name !== 'string') return;
+        if (state.contentWorldbookNames?.includes(name) === false) return;
+        requestRefresh();
+      }));
+    }
   } catch (error) {
+    stopContentRuntimeRefresh(state);
     reportWorkshopTavernFailure(
       'content runtime lifecycle subscription',
       error,
@@ -863,10 +881,10 @@ function activateBridge(state: HostState, bridge: unknown): void {
 async function refreshContentRuntime(state: HostState): Promise<void> {
   if (state.disposed) return;
   const attempt = beginContentRuntimeAttempt(state);
-  let entities: readonly WorkshopRuntimeEntity[];
+  let content: WorkshopTavernRuntimeContent;
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    entities = await readWorkshopTavernRuntimeEntities(adapter);
+    content = await readWorkshopTavernRuntimeContent(adapter);
   } catch (error) {
     if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
@@ -887,10 +905,12 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
   }
   if (attempt !== state.contentRuntimeAttempt) return;
   try {
-    const snapshot = state.contentRuntime.replaceInstalledEntities(
-      entities,
+    const snapshot = state.contentRuntime.replaceContent(
+      content.entities,
       state.registration.workshopOrigin,
+      content.enabledBuiltinEntryUids,
     );
+    state.contentWorldbookNames = content.worldbookNames;
     settleContentRuntimeAttempt(
       state,
       attempt,
@@ -1778,6 +1798,21 @@ function createRuntime(
     }
     throw new DaoyuanWorkshopApiError('WORKSHOP_API_STALE');
   }
+  async function selectCharacters<T>(select: () => Promise<T>): Promise<T | null> {
+    for (;;) {
+      if (state.disposed) return null;
+      const attempt = state.contentRuntimeAttempt;
+      const result = await attempt.completion;
+      if (attempt !== state.contentRuntimeAttempt) continue;
+      if (result.status !== 'available') return null;
+      const selected = await select();
+      if (attempt === state.contentRuntimeAttempt) return selected;
+    }
+  }
+  const characters: WorkshopCharacters = Object.freeze({
+    rand: (seed) => selectCharacters(() => contentRuntime.characters.rand(seed)),
+    randLegacy: (seed) => selectCharacters(() => contentRuntime.characters.randLegacy(seed)),
+  });
   const publicApi = createDaoyuanWorkshopPublicApi({
     open,
     getEntry,
@@ -1803,6 +1838,7 @@ function createRuntime(
     contentRuntimeAttempt: createContentRuntimeAttempt(),
     entryIndexStateKey: null,
     contentRefreshPending: false,
+    contentWorldbookNames: null,
     stopCharacterRefresh: null,
     disposed: false,
   };
@@ -1886,7 +1922,7 @@ function createRuntime(
         ? state.mutation === null ? 'disposed' : 'disposing'
         : 'active',
     } satisfies WorkshopRuntimeLifecycle),
-    characters: contentRuntime.characters,
+    characters,
   };
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;

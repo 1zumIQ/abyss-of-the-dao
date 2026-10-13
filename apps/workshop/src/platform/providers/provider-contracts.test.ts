@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 
 const providerMocks = vi.hoisted(() => ({
   connection: vi.fn(async () => undefined),
@@ -55,7 +56,7 @@ describe('Workshop provider leaf contracts', () => {
   it('emits only the selected CDN headers', () => {
     expect(CLOUDFLARE_CDN_PROVIDER).toBe('cloudflare');
     expect(createCloudflareCacheHeaders('public, max-age=60', 'registry')).toEqual({
-      'Cache-Tag': 'registry',
+      'Cache-Tag': encodeCloudflareCacheTag('registry'),
       'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
     });
 

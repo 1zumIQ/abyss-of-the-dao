@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   isManagedImageProviderUrl,
   resolveImageProviderSource,
-  resolveImageProviderUrl,
 } from './image-provider';
 
 describe('image provider resolution', () => {
   it('resolves a Postimg preview through the page original download link', async () => {
-    const resolved = await resolveImageProviderUrl(
+    const resolved = await resolveImageProviderSource(
       'https://i.postimg.cc/nV1cb8cp/e545aea65f57427b.png',
       {
         readText: async (url) => {
@@ -30,7 +29,8 @@ describe('image provider resolution', () => {
       },
     );
 
-    expect(resolved.href)
+    expect(resolved.sourceKind).toBe('external');
+    expect(resolved.url.href)
       .toBe('https://i.postimg.cc/gpCwhdCX/e545aea65f57427b.png');
   });
 
@@ -41,18 +41,20 @@ describe('image provider resolution', () => {
       },
     };
 
-    await expect(resolveImageProviderUrl(
+    await expect(resolveImageProviderSource(
       'https://free-img.400040.xyz/4/2026/04/25/69ebbf6726ea3.png',
       context,
-    )).resolves.toEqual(
-      new URL('https://free-img.400040.xyz/4/2026/04/25/69ebbf6726ea3.png'),
-    );
-    await expect(resolveImageProviderUrl(
+    )).resolves.toEqual({
+      sourceKind: 'external',
+      url: new URL('https://free-img.400040.xyz/4/2026/04/25/69ebbf6726ea3.png'),
+    });
+    await expect(resolveImageProviderSource(
       'https://cdn.daoyuan.mayuworld.com/others/legacy.png',
       context,
-    )).resolves.toEqual(
-      new URL('https://cdn.daoyuan.mayuworld.com/others/legacy.png'),
-    );
+    )).resolves.toEqual({
+      sourceKind: 'managed',
+      url: new URL('https://cdn.daoyuan.mayuworld.com/others/legacy.png'),
+    });
   });
 
   it('classifies only the exact credential-free Daoyuan CDN origin as managed', async () => {
@@ -80,12 +82,12 @@ describe('image provider resolution', () => {
   });
 
   it('fails closed when the Postimg page omits or redirects the original link', async () => {
-    await expect(resolveImageProviderUrl(
+    await expect(resolveImageProviderSource(
       'https://i.postimg.cc/preview/image.png',
       { readText: async () => '<html><body>No download link</body></html>' },
     )).rejects.toThrow('does not expose an original image');
 
-    await expect(resolveImageProviderUrl(
+    await expect(resolveImageProviderSource(
       'https://i.postimg.cc/preview/image.png',
       {
         readText: async () => (

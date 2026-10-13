@@ -12,11 +12,8 @@ import {
   getWorkshopPublicationPlanSelection,
 } from '@/modules/publication/server/runtime-configuration';
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/published-catalog';
+  createDrizzleWorkshopValidationCatalogPort,
+} from '@/modules/validation/server/drizzle-catalog';
 import type {
   WorkshopValidationCatalogPort,
 } from '@/modules/validation/server/catalog';
@@ -31,7 +28,6 @@ import {
   encodeReviewDecisionDetails,
   encodeReviewFeedback,
   encodePublicationBuildPlan,
-  hashPersistedReviewEnvelope,
 } from './canonical';
 import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
@@ -166,10 +162,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
     let approvalCatalog = null;
     if (command.action === 'approve') {
       const catalog = await options.catalog.readCurrent(transaction);
-      if (
-        hashPersistedReviewEnvelope(catalog.envelope) !== catalog.catalogHash
-        || !isSubmissionCurrentlyPublishable(target.content, catalog)
-      ) {
+      if (!isSubmissionCurrentlyPublishable(target.content, catalog)) {
         throw reviewFailure('REVIEW_DEPENDENCY_INVALID');
       }
       approvalCatalog = catalog;
@@ -270,12 +263,9 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
   };
 }
 
-const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
-const catalog = createPublishedWorkshopValidationCatalogPort(
-  trustedPackages.loadTrustedPackages,
-);
+const catalog = createDrizzleWorkshopValidationCatalogPort();
 
 export function decideWorkshopReviewSubmission(
   actor: WorkshopActor,

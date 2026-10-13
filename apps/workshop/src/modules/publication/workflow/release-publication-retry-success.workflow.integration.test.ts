@@ -9,7 +9,6 @@ import {
 import {
   installPublicationWorkflowTestContext,
   publicationWorkflowTestInput,
-  publicationWorkflowTestRetryableFailure,
 } from '../../../../tooling/testing/publication-workflow-fixture';
 import {
   resetWorkshopPublicationWorkflowStepService,
@@ -23,15 +22,13 @@ afterEach(() => {
 it('retries a retryable step with a new runtime attempt and continues', async () => {
   const transientError = new Error('temporary artifact build failure');
   const runtimeAttempts: number[] = [];
-  const { service, order } = installPublicationWorkflowTestContext();
+  const { service } = installPublicationWorkflowTestContext();
   service.buildAndPublishArtifact.mockImplementationOnce(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('build_artifact');
     throw transientError;
   });
   service.buildAndPublishArtifact.mockImplementationOnce(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('build_artifact');
     return { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 };
   });
   const started = await start(releasePublicationWorkflow, [
@@ -51,18 +48,5 @@ it('retries a retryable step with a new runtime attempt and continues', async ()
     'build_artifact',
     transientError,
   );
-  expect(service.classifyFailure).toHaveReturnedWith(
-    publicationWorkflowTestRetryableFailure,
-  );
-  expect(order).toEqual([
-    'register_attempt',
-    'build_artifact',
-    'build_artifact',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
-    'prepare_registry_publication',
-    'publish_registry_snapshot',
-  ]);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
 });

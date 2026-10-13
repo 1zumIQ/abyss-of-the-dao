@@ -6,4 +6,6 @@
 // firing (prewarm on intersect).
 import { installNeverFiringIntersectionObserver } from '@daoyuan/config/testing/intersection-observer';
 
-installNeverFiringIntersectionObserver();
+if (typeof window !== 'undefined') {
+  installNeverFiringIntersectionObserver();
+}

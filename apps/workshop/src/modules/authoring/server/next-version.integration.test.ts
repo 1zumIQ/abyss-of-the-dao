@@ -24,6 +24,7 @@ import { createStaticWorkshopValidationCatalogPort } from '#test/validation-cata
 import { workshopDraftPrivateImageReferences } from '@/platform/database/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -331,8 +332,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
 async function seedPublishedPackage(): Promise<void> {
   const older = createRelease(ids.olderRelease, ids.olderSubmission, '2.0.0', false);
   const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true);
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -368,14 +368,11 @@ async function seedPublishedPackage(): Promise<void> {
     `, [ids.asset, ids.packageRecord]);
     await seedRelease(older, false);
     await seedRelease(latest, true);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function seedActivePrivateImage(): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_profile_usage
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
@@ -422,9 +419,7 @@ async function seedActivePrivateImage(): Promise<void> {
       privateAssetBlobId,
       privateAssetSha256,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 function inTransaction<Result>(
@@ -602,16 +597,13 @@ describe('Workshop next-version Draft persistence', () => {
       nextVersionCommand(),
     ));
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts
         set updated_at = statement_timestamp() + interval '1 minute'
         where draft_id = $1
       `, [ids.draft]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     const before = await database.query<{ updated_at: Date }>(`
       select updated_at
       from workshop_authoring_drafts
@@ -909,8 +901,7 @@ describe('Workshop next-version Draft persistence', () => {
     }));
 
     if (failure !== 'wrong_environment') {
-      await database.exec('set session_replication_role = replica');
-      try {
+      await withReplicaFixtureWrites(database, async () => {
         if (failure === 'wrong_base_release') {
           await database.query(`
             update workshop_package_version_workflows
@@ -928,9 +919,7 @@ describe('Workshop next-version Draft persistence', () => {
             )
           `, [ids.latestRelease, ids.asset]);
         }
-      } finally {
-        await database.exec('set session_replication_role = origin');
-      }
+      });
     }
 
     const validation = createTestValidationService(
@@ -983,8 +972,7 @@ describe('Workshop next-version Draft persistence', () => {
       await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
         .toMatchObject({ status: 'completed', canSubmit: true });
 
-      await database.exec('set session_replication_role = replica');
-      try {
+      await withReplicaFixtureWrites(database, async () => {
         if (tampering === 'blob_identity') {
           const poisonedSha256 = 'a'.repeat(64);
           await database.query(`
@@ -1015,9 +1003,7 @@ describe('Workshop next-version Draft persistence', () => {
             )
           `, [ids.latestRelease, ids.asset]);
         }
-      } finally {
-        await database.exec('set session_replication_role = origin');
-      }
+      });
 
       await expect(inTransaction((transaction) => (
         validation.promoteValidatedSubmission(owner, transaction, {
@@ -1103,16 +1089,13 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       nextVersionCommand(),
     ));
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set type = 'dlc', owner_profile_id = null, publisher_id = null
         where package_record_id = $1
       `, [ids.packageRecord]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     const retryIds = [
       '019b1022-8a8e-7a86-96e8-3d458ac3801e',
       '019b1022-8a8e-7a86-96e8-3d458ac3801f',
@@ -1213,8 +1196,7 @@ describe('Workshop next-version Draft persistence', () => {
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_package_releases
         set content_hash = $1
@@ -1233,9 +1215,7 @@ describe('Workshop next-version Draft persistence', () => {
         hostileRelease.snapshotHash,
         ids.latestRelease,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     const usageBefore = await database.query<{ unpublished_content_bytes: bigint }>(`
       select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
     `, [ids.owner], { rowMode: 'object' });
@@ -1267,8 +1247,7 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('fails closed when the latest release snapshot hash no longer matches its envelope', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_package_release_authoring_snapshots
         set snapshot_envelope = jsonb_set(
@@ -1278,9 +1257,7 @@ describe('Workshop next-version Draft persistence', () => {
         )
         where release_id = $1
       `, [ids.latestRelease]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
     const service = createWorkshopAuthoringService(
       createDrizzleAuthoringPersistence(),

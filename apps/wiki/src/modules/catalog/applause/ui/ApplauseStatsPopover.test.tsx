@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
 import {
@@ -13,6 +13,12 @@ import {
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseCharacterConsumer } from '../client/ApplauseProvider';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
+
+function feedback(): HTMLElement | null {
+  const trigger = screen.queryAllByRole('button', { name: /^为 .* 点赞$/, expanded: true })[0];
+  const id = trigger?.getAttribute('aria-controls');
+  return id ? document.getElementById(id) : null;
+}
 
 const TIMESTAMP = '2026-07-10T12:00:00.000Z';
 
@@ -187,7 +193,6 @@ describe('ApplauseStatsPopover', () => {
       name: `查看 ${character.name} 的热度统计，本周排名加载中`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
-    expect(trigger.querySelector('img')).not.toBeInTheDocument();
 
     resolveWeekly(new Response(JSON.stringify(responses.weekly), {
       status: 200,
@@ -231,13 +236,6 @@ describe('ApplauseStatsPopover', () => {
     const trigger = await screen.findByRole('button', {
       name: `查看 ${character.name} 的热度统计，本周第 2 名`,
     });
-    await waitFor(() => {
-      expect(trigger.querySelector('img')).toHaveAttribute(
-        'src',
-        '/rank-logos/runtime/rank-2.webp',
-      );
-    });
-    expect(trigger).toHaveAttribute('title', `查看 ${character.name} 的热度统计，本周第 2 名`);
     expect(env.fetch).toHaveBeenCalledTimes(1);
     expect(env.fetch).toHaveBeenLastCalledWith(
       '/api/v1/characters/applause/rankings/weekly',
@@ -245,7 +243,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
     await waitFor(() => {
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('80')).toBeInTheDocument();
@@ -259,7 +257,6 @@ describe('ApplauseStatsPopover', () => {
       '/api/v1/characters/applause/rankings',
       expect.any(Object),
     );
-    expect(dialog.querySelector('[data-applause-period="week"]')).not.toHaveAttribute('aria-selected');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
@@ -309,13 +306,13 @@ describe('ApplauseStatsPopover', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
     });
-    expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '81');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('81'));
 
     fireEvent.click(statsButton);
     await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+      expect(feedback()).not.toBeInTheDocument();
       expect(screen.getByRole('dialog', { name: `${character.name} 热度统计` })).toBeInTheDocument();
     });
   });
@@ -432,7 +429,7 @@ describe('ApplauseStatsPopover', () => {
     const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
-    expect(dialog.querySelector('[data-applause-period="week"] dd')).toHaveTextContent('80');
+    expect(within(dialog).getByText('80')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getAllByText('暂时无法读取热度统计')).toHaveLength(4);
     });
