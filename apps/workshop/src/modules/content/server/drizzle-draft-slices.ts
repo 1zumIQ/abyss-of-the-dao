@@ -10,7 +10,6 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import { workshopAuthoringDraftSlices } from '@/platform/database/schema';
 import {
   eq,
-  inArray,
   sql,
 } from 'drizzle-orm';
 
@@ -30,38 +29,6 @@ export async function readMaterializedAuthoringDraft(
     row.draftId,
   ));
   return materializeAuthoringDraftFromStorage(row, slices);
-}
-
-export async function readMaterializedAuthoringDrafts(
-  transaction: WorkshopDatabaseTransaction,
-  rows: readonly MaterializedAuthoringDraftStorage[],
-): Promise<ReadonlyMap<string, MaterializedAuthoringDraft>> {
-  if (rows.length === 0) return new Map();
-  const slices = await transaction.select({
-    draftId: workshopAuthoringDraftSlices.draftId,
-    draftRevision: workshopAuthoringDraftSlices.draftRevision,
-    kind: workshopAuthoringDraftSlices.kind,
-    itemKey: workshopAuthoringDraftSlices.itemKey,
-    valueEnvelope: workshopAuthoringDraftSlices.valueEnvelope,
-    valueHash: workshopAuthoringDraftSlices.valueHash,
-    valueBytes: workshopAuthoringDraftSlices.valueBytes,
-  }).from(workshopAuthoringDraftSlices).where(inArray(
-    workshopAuthoringDraftSlices.draftId,
-    rows.map(({ draftId }) => draftId),
-  ));
-  const slicesByDraft = new Map<string, typeof slices>();
-  for (const slice of slices) {
-    const grouped = slicesByDraft.get(slice.draftId) ?? [];
-    grouped.push(slice);
-    slicesByDraft.set(slice.draftId, grouped);
-  }
-  return new Map(rows.map((row) => [
-    row.draftId,
-    materializeAuthoringDraftFromStorage(
-      row,
-      slicesByDraft.get(row.draftId) ?? [],
-    ),
-  ]));
 }
 
 export async function persistAuthoringDraftSlices(

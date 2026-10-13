@@ -72,6 +72,37 @@ describe('layoutDependencyGraph', () => {
     }
   });
 
+  it('keeps geometry while updating the latest node and edge presentation', async () => {
+    const graph = dependencyGraphViewFixture();
+    const first = await layoutDependencyGraph(graph);
+    const updated = {
+      ...graph,
+      nodes: graph.nodes.map((node) => ({
+        ...node, title: `Updated ${node.title}`, accessibleText: `Updated ${node.accessibleText}`,
+      })),
+      edges: graph.edges.map((edge) => ({
+        ...edge, accessibleText: `Updated ${edge.accessibleText}`,
+      })),
+    };
+    const second = await layoutDependencyGraph(updated);
+
+    expect(second.nodes.map(({ id, position }) => ({ id, position }))).toEqual(
+      first.nodes.map(({ id, position }) => ({ id, position })),
+    );
+    for (const node of second.nodes) {
+      const latest = updated.nodes.find(({ nodeId }) => nodeId === node.id)!;
+      expect(node.data.viewModel.title).toBe(latest.title);
+      expect(node.ariaLabel).toBe(latest.accessibleText);
+    }
+    for (const edge of second.edges) {
+      const latest = updated.edges.find(({ edgeId }) => edgeId === edge.id)!;
+      expect(edge.data.sourceTitle).toBe(
+        updated.nodes.find(({ nodeId }) => nodeId === latest.sourceNodeId)!.title,
+      );
+      expect(edge.ariaLabel).toBe(latest.accessibleText);
+    }
+  });
+
   it('projects complete authoritative geometry for every static node', async () => {
     const layout = await layoutDependencyGraph(dependencyGraphViewFixture());
 

@@ -4,9 +4,6 @@ import { notFound, redirect } from 'next/navigation';
 import {
   decodeEditorNavigationSearchParams,
 } from '@/modules/authoring/domain/editor-navigation';
-import type {
-  WorkshopAuthoringEntryListV1,
-} from '@/modules/authoring/domain/editor-read-model';
 import {
   EntryWorkspace,
 } from '@/modules/authoring/ui/editor/entries/EntryWorkspace';
@@ -26,7 +23,7 @@ export default async function DraftEntriesPage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'entries', navigation.entryId ?? undefined);
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     const search = new URLSearchParams();
@@ -36,19 +33,11 @@ export default async function DraftEntriesPage({ params, searchParams }: {
     }
     redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic?${search.toString()}`);
   }
-  const list = bundle.getEntryList();
-  const requestedEntry = navigation.entryId;
-  const selectedId = requestedEntry
-    ? list.entries.some((entry: WorkshopAuthoringEntryListV1['entries'][number]) => entry.entryId === requestedEntry)
-      ? requestedEntry
-      : null
-    : list.entries[0]?.entryId ?? null;
-  const initialEntry = selectedId ? bundle.getEntry(selectedId) : null;
   const props = assertWorkshopBrowserJsonSize({
-    initialList: list,
-    initialEntry,
+    initialList: bundle.entryList,
+    initialEntry: bundle.selectedEntry,
     assets: bundle.assets,
-    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    editable: bundle.editable,
     navigation,
   });
   return <EntryWorkspace {...props} />;

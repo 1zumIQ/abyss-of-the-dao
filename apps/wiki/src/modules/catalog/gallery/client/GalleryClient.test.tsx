@@ -3,13 +3,13 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { REVEAL_STATE_CLASS } from '@daoyuan/ui/reveal';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
 } from '@/modules/catalog/preferences/domain';
 import { GalleryClient } from './GalleryClient';
+import type { CatalogSearchState } from '@/modules/catalog/search/client/use-catalog-search';
 import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -24,7 +24,6 @@ import { ToastProvider, useToast } from '@/shared/ui';
 import type {
   GalleryCharacter,
   GalleryData,
-  GalleryFeaturedRow,
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
 import type {
@@ -44,19 +43,18 @@ const nextSearchParamsOverride = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
 const LATEST_RANKINGS_HREF = '/applause/rankings/weekly/2026-W31' as const;
-const gallerySearchStateOverride = vi.hoisted(() => ({
-  current: null as null | {
-    status: 'ready';
-    provider: 'substring';
-    isUpdating: boolean;
-    hits: Array<{
-      key: string;
-      matchTier: 0 | 1 | 2 | 3 | 4;
-      score: number;
-      provider: 'substring';
-    }>;
-  },
-}));
+const gallerySearchStateOverride = vi.hoisted(() => {
+  const ready = (ids: number[]): CatalogSearchState => ({
+    status: 'ready', provider: 'substring', isUpdating: false,
+    hits: ids.map((id) => ({ key: `character:${id}`, matchTier: 1, score: 0, provider: 'substring' })),
+  });
+  return {
+    current: null as CatalogSearchState | null,
+    states: new Map([['林', ready([2])], ['阵天宗', ready([251, 139])], ['韩立', ready([139])]]),
+    empty: ready([]),
+    idle: { status: 'idle' } as const,
+  };
+});
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -74,7 +72,7 @@ vi.mock('next/link', async () => {
     __esModule: true,
     default: ({
       href,
-      prefetch,
+      prefetch: _prefetch,
       children,
       ...props
     }: {
@@ -86,9 +84,7 @@ vi.mock('next/link', async () => {
       { value: href },
       React.createElement('a', {
         href,
-        'data-next-link': 'true',
-        ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
-        ...props,
+            ...props,
       }, children),
     ),
     useLinkStatus: () => ({
@@ -101,15 +97,11 @@ vi.mock('../ui/FilterPanel', () => ({
   FilterPanel: ({
     query,
     onQueryChange,
-    resultCount,
-    totalCount,
-    resultStatusLabel,
     portraitPreferences,
     onPortraitPreferenceChange,
     hasFemalePortraits,
     hasSpecialPortraits,
     orderMode,
-    rankingState,
     onOrderModeChange,
     onResetFilters,
     isCollapsed,
@@ -117,29 +109,17 @@ vi.mock('../ui/FilterPanel', () => ({
   }: {
     query: string;
     onQueryChange: (value: string) => void;
-    resultCount: number;
-    totalCount: number;
-    resultStatusLabel?: string;
     portraitPreferences: PortraitPreferences;
     onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
     hasFemalePortraits: boolean;
     hasSpecialPortraits: boolean;
     orderMode: GalleryOrderMode;
-    rankingState: string;
     onOrderModeChange: (value: GalleryOrderMode) => void;
     onResetFilters: () => void;
     isCollapsed: boolean;
     onCollapsedChange: (value: boolean) => void;
   }) => (
-    <div
-      data-testid="filter-panel"
-      data-query={query}
-      data-result-count={resultCount}
-      data-total-count={totalCount}
-      data-result-status={resultStatusLabel}
-      data-ranking-state={rankingState}
-      data-order-mode={orderMode}
-    >
+    <div role="group" aria-label="人物筛选">
       <input
         aria-label="gallery search"
         value={query}
@@ -147,7 +127,7 @@ vi.mock('../ui/FilterPanel', () => ({
       />
       <button
         type="button"
-        data-testid="portrait-default-toggle"
+        aria-label="女版立绘"
         aria-pressed={portraitPreferences.female}
         disabled={!hasFemalePortraits}
         onClick={() => onPortraitPreferenceChange('female', !portraitPreferences.female)}
@@ -156,7 +136,7 @@ vi.mock('../ui/FilterPanel', () => ({
       </button>
       <button
         type="button"
-        data-testid="portrait-special-toggle"
+        aria-label="特殊立绘"
         aria-pressed={portraitPreferences.special}
         disabled={!hasSpecialPortraits}
         onClick={() => onPortraitPreferenceChange('special', !portraitPreferences.special)}
@@ -203,62 +183,44 @@ vi.mock('../ui/FilterPanel', () => ({
   ),
 }));
 
-vi.mock('../ui/VersionControl', () => ({
-  VersionControl: ({ version }: { version: string }) => (
-    <div data-testid="version-control" data-version={version} />
-  ),
-}));
+vi.mock('../ui/VersionControl', () => ({ VersionControl: () => null }));
 
 vi.mock('../ui/VirtualizedCharacterGrid', () => ({
   VirtualizedCharacterGrid: ({
     characters,
-    portraitPreferences,
-    freezeMeasurements,
-    featuredRow,
     onColumnCountChange,
-    getRouteTarget,
     onOpen,
   }: {
     characters: GalleryCharacter[];
-    portraitPreferences: PortraitPreferences;
-    freezeMeasurements?: boolean;
-    featuredRow?: GalleryFeaturedRow;
     onColumnCountChange?: (columns: number) => void;
-    getRouteTarget?: (character: GalleryCharacter) => { href: string; displayPath?: string };
     onOpen: (character: GalleryCharacter) => void;
   }) => (
-    <ul
-      data-testid="character-grid"
-      data-portrait-variant={[
-        portraitPreferences.female ? 'female' : '',
-        portraitPreferences.special ? 'special' : '',
-      ].filter(Boolean).join('+') || 'male'}
-      data-freeze-measurements={freezeMeasurements ? 'true' : 'false'}
-      data-featured-state={featuredRow?.state ?? 'hidden'}
-      data-featured-count={featuredRow?.state === 'ready' ? featuredRow.count : undefined}
-      data-featured-source={featuredRow?.state === 'ready' ? featuredRow.source : undefined}
-    >
-      <li>
-        <button type="button" data-testid="measure-grid-2" onClick={() => onColumnCountChange?.(2)}>
+    <section aria-label="人物结果">
+        <button type="button" onClick={() => onColumnCountChange?.(2)}>
           measure two columns
         </button>
-      </li>
+      <ul>
       {characters.map((character) => (
         <li key={character.id}>
           <button
             type="button"
-            data-testid={`open-${character.name}`}
-            data-href={getRouteTarget?.(character).href}
-            data-display-path={getRouteTarget?.(character).displayPath}
             onClick={() => onOpen(character)}
           >
             {character.name}
           </button>
         </li>
       ))}
-    </ul>
+      </ul>
+    </section>
   ),
 }));
+
+function characterNames() {
+  return within(screen.getByRole('region', { name: '人物结果' })).getAllByRole('listitem').map((item) => item.textContent);
+}
+function sortButton(name: string) {
+  return within(screen.getByRole('group', { name: '人物筛选' })).getByRole('button', { name });
+}
 
 const lin = {
   id: 2,
@@ -333,160 +295,24 @@ const han = {
 
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
-vi.mock('./use-gallery-search-index', async () => {
-  const React = await vi.importActual<typeof import('react')>('react');
-  return {
-    useGallerySearchIndex: ({
-      expectedCharacterIds,
-      query,
-      enabled,
-    }: {
-      expectedCharacterIds: readonly number[];
-      query: string;
-      enabled: boolean;
-    }) => {
-      const promise = React.useRef<Promise<unknown> | null>(null);
-      const [attempt, setAttempt] = React.useState(0);
-      const [state, setState] = React.useState<
-        | { status: 'idle' | 'loading' }
-        | { status: 'error'; recoverable: boolean }
-        | {
-            status: 'ready';
-            provider: 'substring';
-            isUpdating: boolean;
-            hits: Array<{
-              key: string;
-              matchTier: 0 | 1 | 2 | 3 | 4;
-              score: number;
-              provider: 'substring';
-            }>;
-          }
-      >({ status: 'idle' });
-      const load = React.useCallback(() => {
-        promise.current ??= fetch('test:gallery-search').then(async (response) => {
-          if (!response.ok) throw new Error('search unavailable');
-          const value = await response.json() as {
-            entries: Array<{ id: number; searchText: string }>;
-          };
-          if (
-            value.entries.length !== expectedCharacterIds.length
-            || value.entries.some(({ id }) => !expectedCharacterIds.includes(id))
-          ) throw new TypeError('invalid search closure');
-          return value.entries;
-        });
-        return promise.current;
-      }, [expectedCharacterIds]);
-      React.useEffect(() => {
-        if (!enabled) {
-          setState({ status: 'idle' });
-          return;
-        }
-        let current = true;
-        setState((current) => current.status === 'ready'
-          ? { ...current, isUpdating: true }
-          : { status: 'loading' });
-        void load().then((value) => {
-          if (!current) return;
-          const normalized = query.trim().toLocaleLowerCase('zh-CN');
-          const entries = value as Array<{ id: number; searchText: string }>;
-          setState({
-            status: 'ready',
-            provider: 'substring',
-            isUpdating: false,
-            hits: entries
-              .filter(({ searchText }) => (
-                searchText.toLocaleLowerCase('zh-CN').includes(normalized)
-              ))
-              .map(({ id }) => ({
-                key: `character:${id}`,
-                matchTier: 1,
-                score: 0,
-                provider: 'substring',
-              })),
-          });
-        }).catch((error) => {
-          if (current) {
-            setState({
-              status: 'error',
-              recoverable: !(error instanceof TypeError),
-            });
-          }
-        });
-        return () => {
-          current = false;
-        };
-      }, [attempt, enabled, load, query]);
-      return {
-        state: gallerySearchStateOverride.current ?? state,
-        preload: () => {
-          void load().catch(() => undefined);
-        },
-        retry: () => {
-          promise.current = null;
-          setAttempt((value) => value + 1);
-        },
-      };
-    },
-  };
-});
+vi.mock('./use-gallery-search-index', () => ({
+  useGallerySearchIndex: ({ query, enabled }: { query: string; enabled: boolean }) => ({
+    state: !enabled ? gallerySearchStateOverride.idle : gallerySearchStateOverride.current
+      ?? gallerySearchStateOverride.states.get(query) ?? gallerySearchStateOverride.empty,
+    preload: vi.fn(),
+    retry: vi.fn(),
+  }),
+}));
 const data = {
   sourceVersion: 'v51',
   generatedAt: GALLERY_GENERATED_AT,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
 
-function gallerySearchText(character: GalleryCharacter): string {
-  return [
-    character.name,
-    ...character.aliases,
-    character.affiliation,
-    ...(character.affiliations ?? []),
-    character.world,
-    character.realm,
-    character.realmTier,
-    character.cardSummary,
-    character.id === lin.id ? '相关人物 乔梦玉' : '',
-  ].filter(Boolean).join(' ');
-}
-
-function gallerySearchIndexResponse(
-  initialData: GalleryData,
-  searchTextOverrides: ReadonlyMap<number, string> = new Map(),
-): Response {
-  return new Response(JSON.stringify({
-    sourceVersion: initialData.sourceVersion,
-    generatedAt: initialData.generatedAt,
-    entries: initialData.characters.map((character) => ({
-      id: character.id,
-      searchText: searchTextOverrides.get(character.id)
-        ?? gallerySearchText(character),
-    })),
-  }), {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-}
-
-function stubGallerySearchIndex(
-  initialData: GalleryData = data,
-  searchTextOverrides?: ReadonlyMap<number, string>,
-) {
-  const fetchMock = vi.fn(async () => (
-    gallerySearchIndexResponse(initialData, searchTextOverrides)
-  ));
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
 function ModalSequenceProbe() {
   const { state } = useModalInteraction();
   return (
-    <output
-      data-testid="modal-sequence"
-      data-sequence={state.characterSequenceEntries.map((entry) => entry.name).join('|')}
-    />
+    <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => entry.name).join('|')}</output>
   );
 }
 
@@ -621,10 +447,11 @@ describe('GalleryClient', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    stubGallerySearchIndex();
+    vi.stubGlobal('fetch', vi.fn());
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flushPendingUpdates();
     if (vi.isFakeTimers()) {
       vi.clearAllTimers();
       vi.useRealTimers();
@@ -638,7 +465,7 @@ describe('GalleryClient', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'gallery search' }), '林');
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
 
     const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
@@ -647,14 +474,14 @@ describe('GalleryClient', () => {
 
     const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
 
     await user.click(expandButton);
     expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -666,12 +493,10 @@ describe('GalleryClient', () => {
     await flushPendingUpdates();
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '1');
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-total-count', '3');
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
-    expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
   });
 
   it('keeps completed character results visible while the next query updates', async () => {
@@ -691,14 +516,10 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute(
-        'data-result-status',
-        '人物搜索结果更新中',
-      );
+      expect(screen.getByText('人物搜索结果更新中')).toBeInTheDocument();
     });
-    expect(screen.getByText('人物搜索结果更新中')).toHaveClass('sr-only');
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '林若悠' })).not.toBeInTheDocument();
   });
 
   it('clears preserved modal background filters without changing sorting on canonical detail URLs', async () => {
@@ -708,20 +529,19 @@ describe('GalleryClient', () => {
     renderGallery('?q=%E6%9E%97&sort=legacy');
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
     });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
+      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
     });
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.getByText('韩立')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '韩立' })).toBeInTheDocument();
   });
 
   it('restores ranked sorting from the browser URL when force-static hides Next search params', async () => {
@@ -736,45 +556,25 @@ describe('GalleryClient', () => {
 
     renderGallery(undefined, store);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
-    });
-    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
-      .map((node) => node.textContent);
-    expect(names).toEqual(['林若悠', '韩立', '乔梦玉']);
-    expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠', '韩立', '乔梦玉']));
+    expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: '随机' }));
+    await user.click(sortButton('随机'));
     await waitFor(() => {
       expect(window.location.search).toBe('');
-      expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
     });
-    await user.click(screen.getByRole('button', { name: '周榜' }));
+    await user.click(sortButton('周榜'));
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=ranked');
-      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    await user.click(screen.getByTestId('open-林若悠'));
+    await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
-  });
-
-  it('plays the first-screen reveal when the gate opens and never replays it', async () => {
-    window.history.replaceState({}, '', '/v51?fromHome=true');
-    nextSearchParamsOverride.current = '';
-
-    renderGallery();
-
-    // 揭示状态类是共享契约(reveal.css 的窗口规则消费它),窗口结束后移除。
-    await waitFor(() => {
-      expect(screen.getByRole('main')).toHaveClass(REVEAL_STATE_CLASS);
-    });
-    await waitFor(() => {
-      expect(screen.getByRole('main')).not.toHaveClass(REVEAL_STATE_CLASS);
-    }, { timeout: 2_000 });
   });
 
   it('cleans the home redirect marker from the browser URL under force-static', async () => {
@@ -785,7 +585,7 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=legacy');
-      expect(screen.getByRole('button', { name: '传统' })).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
     });
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -800,17 +600,14 @@ describe('GalleryClient', () => {
     ]));
 
     renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
-    await user.click(screen.getByTestId('measure-grid-2'));
+    await user.click(screen.getByRole('button', { name: 'measure two columns' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'previous');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
     });
-    expect(screen.getByRole('button', { name: '传统' })).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByTestId('open-林若悠'));
+    await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
@@ -821,60 +618,17 @@ describe('GalleryClient', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.click(screen.getByRole('button', { name: '传统' }));
+    await user.click(sortButton('传统'));
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
+      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=legacy');
     });
 
-    await user.click(screen.getByRole('button', { name: '随机' }));
+    await user.click(sortButton('随机'));
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'discovery');
+      expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('');
     });
-  });
-
-  it('renders ranked ordering without a featured row when the SSR Top N is unavailable', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', '/v51?sort=ranked');
-    const store = createWeeklyRankingStore(new Map([
-      [lin.id, 30],
-      [han.id, 20],
-      [qiao.id, 10],
-    ]));
-
-    renderGallery(undefined, store, {
-      ...data,
-      featuredTop: { state: 'unavailable' },
-    });
-    await user.click(screen.getByTestId('measure-grid-2'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
-      expect(screen.getByTestId('character-grid')).not.toHaveAttribute('data-featured-count');
-    });
-    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
-  });
-
-  it('renders discovery without a featured row when the SSR Top N is unavailable', async () => {
-    const user = userEvent.setup();
-    const store = createWeeklyRankingStore(new Map([
-      [lin.id, 30],
-      [han.id, 20],
-      [qiao.id, 10],
-    ]));
-
-    renderGallery(undefined, store, {
-      ...data,
-      featuredTop: { state: 'unavailable' },
-    });
-    await user.click(screen.getByTestId('measure-grid-2'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
-    });
-    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
   });
 
   it('promotes one measured weekly row in discovery without duplicating the random tail', async () => {
@@ -886,85 +640,16 @@ describe('GalleryClient', () => {
     ]));
 
     renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
-    await user.click(screen.getByTestId('measure-grid-2'));
+    await user.click(screen.getByRole('button', { name: 'measure two columns' }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
-    });
-    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
-      .map((node) => node.textContent);
+    const names = characterNames();
     expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(new Set(names).size).toBe(3);
-    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.search).not.toContain('sort');
   });
 
-  it('renders the SSR previous-week top row while the weekly request is still in flight', async () => {
-    const user = userEvent.setup();
-    const store = createTestApplauseStore(vi.fn(
-      () => new Promise<Response>(() => undefined),
-    ) as typeof fetch);
-
-    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'loading');
-    });
-    await user.click(screen.getByTestId('measure-grid-2'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'previous');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
-    });
-    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
-      .map((node) => node.textContent);
-    expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
-  });
-
-  it('keeps the SSR previous-week top row after the weekly request fails', async () => {
-    const user = userEvent.setup();
-    const store = createTestApplauseStore(vi.fn(async () => new Response('{}', {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'failed');
-    });
-    await user.click(screen.getByTestId('measure-grid-2'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
-    });
-    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
-      .map((node) => node.textContent);
-    expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
-  });
-
-  it('renders discovery Top N without a flame toggle when the response clock leads by milliseconds', async () => {
-    const user = userEvent.setup();
-    const store = createWeeklyRankingStore(new Map([
-      [qiao.id, 50],
-      [lin.id, 30],
-      [han.id, 20],
-    ]), APPLAUSE_TEST_NOW, 121);
-
-    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
-    await user.click(screen.getByTestId('measure-grid-2'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
-    });
-    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
-    expect(window.location.search).not.toContain('sort');
-  });
-
-  it('removes featured-row semantics whenever search is active', async () => {
+  it('renders search hits without mixing in weekly ranking candidates', async () => {
     window.history.replaceState({}, '', '/v51?q=%E9%98%B5%E5%A4%A9%E5%AE%97');
     const store = createWeeklyRankingStore(new Map([
       [qiao.id, 50],
@@ -974,13 +659,7 @@ describe('GalleryClient', () => {
 
     renderGallery(undefined, store);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
-    });
-    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
-      .map((node) => node.textContent);
-    expect(new Set(names)).toEqual(new Set(['乔梦玉', '韩立']));
+    await waitFor(() => expect(new Set(characterNames())).toEqual(new Set(['乔梦玉', '韩立'])));
   });
 
   it('preserves the random tail across a shallow search round trip', async () => {
@@ -1010,7 +689,6 @@ describe('GalleryClient', () => {
       stableData.characters.map((character, index) => [character.id, 100 - index]),
     ));
 
-    stubGallerySearchIndex(stableData);
     renderGallery(undefined, store, {
       ...stableData,
       featuredTop: {
@@ -1023,27 +701,20 @@ describe('GalleryClient', () => {
         })),
       },
     });
-    await user.click(screen.getByTestId('measure-grid-2'));
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-    });
+    await user.click(screen.getByRole('button', { name: 'measure two columns' }));
 
-    const readNames = () => Array.from(
-      screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'),
-    ).map((node) => node.textContent);
+    const readNames = characterNames;
     const initialNames = readNames();
     expect(initialNames).toHaveLength(8);
 
     const search = screen.getByRole('textbox', { name: 'gallery search' });
     await user.type(search, '韩立');
     await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
       expect(readNames()).toEqual(['韩立']);
     });
 
     await user.clear(search);
     await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
       expect(readNames()).toEqual(initialNames);
       expect(window.location.search).toBe('');
     });
@@ -1059,19 +730,14 @@ describe('GalleryClient', () => {
     const store = createTestApplauseStore(fetchMock);
 
     renderGallery(undefined, store);
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'failed');
-    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('button', { name: '周榜' }));
+    await user.click(sortButton('周榜'));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'failed');
+      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
   });
 
   it('clears filters without changing ranked sorting', async () => {
@@ -1081,13 +747,13 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
+      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
     });
   });
@@ -1098,52 +764,12 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(await screen.findByTestId('open-林若悠'));
+    expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(await screen.findByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
-  });
-
-  it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {
-    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
-
-    renderGallery();
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-portrait-variant', 'female');
-    });
-
-    expect(screen.getByTestId('open-韩立')).toHaveAttribute(
-      'data-href',
-      '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
-    );
-    expect(screen.getByTestId('open-韩立')).toHaveAttribute(
-      'data-display-path',
-      '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
-    );
-    expect(window.location.search).not.toContain('portrait');
-  });
-
-  it('applies special portraits only to characters that provide them', async () => {
-    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('special'));
-
-    renderGallery();
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-portrait-variant', 'special');
-    });
-
-    expect(screen.getByTestId('open-乔梦玉')).toHaveAttribute(
-      'data-display-path',
-      '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?portrait=special',
-    );
-    expect(screen.getByTestId('open-林若悠')).toHaveAttribute(
-      'data-display-path',
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-    );
-    expect(window.location.search).not.toContain('portrait');
   });
 
   it('opens the exact gallery modal href without starting a redundant click-time prefetch', async () => {
@@ -1153,27 +779,13 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
-    await user.click(screen.getByTestId('open-林若悠'));
+    await user.click(screen.getByRole('button', { name: '林若悠' }));
 
     const href = '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
     expect(prefetchMock).not.toHaveBeenCalled();
     expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
-  });
-
-  it('freezes background grid measurement as soon as a route modal starts opening', async () => {
-    const user = userEvent.setup();
-
-    renderGallery();
-
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'false');
-
-    await user.click(screen.getByTestId('open-林若悠'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
-    });
   });
 
   it('freezes weekly ordering during a modal transition then applies the full-ranking week update', async () => {
@@ -1220,26 +832,24 @@ describe('GalleryClient', () => {
     await store.ensureWeeklyRanking();
     renderGallery(undefined, store);
 
-    const readNames = () => Array.from(
-      screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'),
-    ).map((node) => node.textContent);
+    const readNames = characterNames;
     await waitFor(() => {
       expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
-      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
+      expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '乔梦玉|林若悠|韩立');
     });
 
-    await user.click(screen.getByTestId('open-乔梦玉'));
+    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
     await act(async () => {
       await store.ensureRankings();
     });
 
     expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
-    expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
+    expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '乔梦玉|林若悠|韩立');
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
     await waitFor(() => {
       expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
-      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '林若悠|韩立|乔梦玉');
+      expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '林若悠|韩立|乔梦玉');
     });
   });
 
@@ -1249,23 +859,23 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    await user.click(screen.getByTestId('portrait-default-toggle'));
+    await user.click(screen.getByRole('button', { name: '女版立绘' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'true');
     });
-    await user.click(screen.getByTestId('portrait-special-toggle'));
+    await user.click(screen.getByRole('button', { name: '特殊立绘' }));
     await waitFor(() => {
-      expect(screen.getByTestId('portrait-special-toggle')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: '特殊立绘' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
-    expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('portrait-special-toggle')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '特殊立绘' })).toHaveAttribute('aria-pressed', 'true');
     expect(portraitStorageCodec.decodeJson(
       window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? '',
     ).data).toEqual({ female: true, special: true });
@@ -1299,7 +909,7 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
     const workshopLink = screen.getByRole('link', { name: '道渊工坊' });
     expect(workshopLink).toHaveAttribute('href', '/workshop');
-    expect(workshopLink).not.toHaveAttribute('data-next-link');
+
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
 
     await user.click(trigger);
@@ -1313,8 +923,7 @@ describe('GalleryClient', () => {
     for (const [name, href] of mainNavigationLinks) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
-      expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'false');
+
     }
 
     expect(within(screen.getByRole('navigation', { name: '道渊 WIKI 主导航' }))

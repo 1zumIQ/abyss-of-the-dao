@@ -1,3 +1,5 @@
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { describe, expect, it } from 'vitest';
 import {
   IMAGE_COMMENT_MAX_LENGTH,
@@ -33,50 +35,8 @@ const runId = '01890d57-02d8-7cc1-98a1-123456789abc';
 
 function createWorldbookEntry(): WorldbookEntryV1 {
   return {
-    id: 7,
-    keys: [],
-    secondary_keys: [],
-    comment: '',
+    ...createDymodTestWorldbook(),
     content: '',
-    constant: false,
-    selective: false,
-    insertion_order: 100,
-    enabled: true,
-    position: 'before_char',
-    use_regex: true,
-    extensions: {
-      position: 0,
-      exclude_recursion: false,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
   };
 }
 

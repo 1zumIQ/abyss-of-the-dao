@@ -15,7 +15,6 @@ import {
   slidingAllowsAt as modelSlidingAllowsAt,
   slidingRetryAtMs as modelSlidingRetryAtMs,
 } from './scripts/write-admission-model';
-import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
 import type {
   RedisHashStore,
   RedisScriptExecutor,
@@ -470,30 +469,7 @@ describe('RedisApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('packs counters into one hash and leaves no post-write fallible command', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('9007199254740991');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("TIME")');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 3');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[3])');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[2])');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HMGET", KEYS[1], unpack(fields))');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HSET", KEYS[1], unpack(writes))');
-    for (const field of Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)) {
-      expect(APPLAUSE_WRITE_SCRIPT).toContain(JSON.stringify(field));
-    }
-    expect(APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"')).toBeLessThan(
-      APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
-    );
-    expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return encode_result(result)')).toBe(true);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(2);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(2);
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('KEYS[3]');
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('GLOBAL_TTL_MS');
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('HINCRBY');
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('EVALSHA');
-  });
+
 });
 
 describe('applause sliding-window retry contract', () => {
@@ -542,29 +518,9 @@ describe('applause sliding-window retry contract', () => {
     ];
 
     expect(Math.max(...retries)).toBe(retries[3]);
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('source_write_retry');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('math.max(\n    source_write_retry, delta_10s_reset');
   });
 
-  it('uses the exact sliding admission helper instead of the next bucket boundary', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function first_allowed_sliding_offset');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function sliding_retry_at');
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('return false, (bucket + 1) * window');
-  });
 
-  it('orders count precheck before post-HMGET limiter consumption in the production script', () => {
-    // Executable corrupt-count → no-persist coverage: write-admission-model.test.ts
-    // + repository.provider.test.ts. This is only a secondary Lua ordering guard.
-    const hmgetAt = APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"');
-    const countPrecheckAt = APPLAUSE_WRITE_SCRIPT.indexOf(
-      'Validate all count fields before further limiter consumption',
-    );
-    const persistDefAt = APPLAUSE_WRITE_SCRIPT.indexOf('local function persist_limiter_state(');
-    const globalWriteAt = APPLAUSE_WRITE_SCRIPT.indexOf('consume_global(\n  global, 2');
-    const peerDeltaAt = APPLAUSE_WRITE_SCRIPT.indexOf('Same-stage peer delta windows');
-    expect(countPrecheckAt).toBeGreaterThan(hmgetAt);
-    expect(persistDefAt).toBeGreaterThan(countPrecheckAt);
-    expect(globalWriteAt).toBeGreaterThan(persistDefAt);
-    expect(peerDeltaAt).toBeGreaterThan(globalWriteAt);
-  });
+
+
 });

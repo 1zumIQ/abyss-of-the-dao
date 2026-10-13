@@ -6,7 +6,9 @@ import {
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import type {
+  AuthoringDraftReadSelection,
+} from '@/modules/content/server/draft-read-projection';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
@@ -16,9 +18,12 @@ import type {
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
+  decodeValidationExecutionReportMetadata,
   decodeValidationSnapshotIdentity,
   sha256CanonicalJson,
   validationSnapshotIdentitySelection,
+  validationExecutionReportMetadataProjection,
+  type ValidationExecutionReportMetadata,
   type ValidationSnapshotIdentity,
   type ValidationSnapshotIdentityRow,
 } from '@/modules/validation/server/canonical';
@@ -40,7 +45,7 @@ import { workshopSubmissionLineage } from '@/platform/database/schema/projection
 import { workshopReviewDecisions } from '@/platform/database/schema/review';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import {
@@ -49,6 +54,8 @@ import {
   boundedAuthoringResponse as boundedResponse,
   canMutateAuthoringPackage as canMutatePackage,
   loadAuthoringDraftContext as loadDraftContext,
+  loadAuthoringDraftProjection as loadDraftProjection,
+  requireAuthoringDraftProjectionValue as requireProjection,
   type AuthoringDraftContextRow as DraftContextRow,
   type LoadedAuthoringDraftContext as LoadedDraftContext,
 } from './draft-read-context';
@@ -75,6 +82,8 @@ import {
 import {
   WorkshopAuthoringReadModelError,
   type WorkshopAuthoringEditorPageBundle,
+  type WorkshopAuthoringEditorPageRequest,
+  type WorkshopAuthoringEditorPageSection,
 } from './read-model';
 
 type EditorEvidenceRow = Readonly<{
@@ -117,7 +126,6 @@ type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 type LoadedEditorContext = Readonly<{
   actor: WorkshopActor;
   row: EditorContextRow;
-  draft: AuthoringDraftDataV2;
   validation: Readonly<{
     model: WorkshopAuthoringValidationReadModelV1;
     report: ValidationExecutionReportDataV1 | null;
@@ -131,8 +139,8 @@ type CurrentValidationIdentity = Readonly<{
 
 function decodeValidation(
   row: EditorContextRow,
-  draft: AuthoringDraftDataV2,
   current: CurrentValidationIdentity | null,
+  includeFindings: boolean,
 ): LoadedEditorContext['validation'] {
   if (row.validationRunId === null) return null;
   const purpose = row.workflowStatus === 'draft' ? 'draft_gate' : 'submission_evidence';
@@ -250,12 +258,15 @@ function decodeValidation(
     return integrityFailure('Terminal Workshop validation report is incomplete');
   }
 
-  let report: ValidationExecutionReportDataV1;
+  let report: ValidationExecutionReportMetadata;
+  let fullReport: ValidationExecutionReportDataV1 | null = null;
   try {
-    report = decodeValidationExecutionReport(
-      row.validationReportEnvelope,
-      row.validationReportHash,
-    ).envelope.data;
+    if (includeFindings) {
+      fullReport = decodeValidationExecutionReport(row.validationReportEnvelope, row.validationReportHash).envelope.data;
+      report = fullReport;
+    } else {
+      report = decodeValidationExecutionReportMetadata(row.validationReportEnvelope);
+    }
   } catch (error) {
     if (error instanceof WorkshopAuthoringReadModelError) throw error;
     return integrityFailure('Workshop validation report is not current-readable');
@@ -290,7 +301,7 @@ function decodeValidation(
         failure: report.failure,
         canSubmit: false,
       },
-      report,
+      report: fullReport,
     };
   }
   if (
@@ -305,9 +316,6 @@ function decodeValidation(
   if (purpose === 'submission_evidence' && report.summary.gate !== 'passed') {
     return integrityFailure('Workshop submission is not bound to a passing validation report');
   }
-  // Keeping the decoded Draft live here makes the integrity dependency explicit:
-  // no report reaches a browser unless the source Draft also decoded successfully.
-  void draft;
   return {
     model: {
       ...identity,
@@ -317,7 +325,7 @@ function decodeValidation(
       summary: report.summary,
       canSubmit: purpose === 'draft_gate' && report.summary.gate === 'passed' && !isStale,
     },
-    report,
+    report: fullReport,
   };
 }
 
@@ -416,6 +424,7 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
 async function loadEditorEvidence(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedDraftContext,
+  includeFindings: boolean,
 ): Promise<EditorEvidenceRow> {
   const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
   const revisedDecision = alias(workshopReviewDecisions, 'authoring_revised_decision');
@@ -429,7 +438,9 @@ async function loadEditorEvidence(
     validationRulesetVersion: latestValidation.rulesetVersion,
     validationSnapshotHash: latestValidation.snapshotHash,
     validationStatus: latestValidation.status,
-    validationReportEnvelope: latestValidation.reportEnvelope,
+    validationReportEnvelope: includeFindings
+      ? latestValidation.reportEnvelope
+      : validationExecutionReportMetadataProjection(sql`${latestValidation.reportEnvelope}`),
     validationReportHash: latestValidation.reportHash,
     validationErrorCount: latestValidation.errorCount,
     validationWarningCount: latestValidation.warningCount,
@@ -515,10 +526,11 @@ async function loadEditorContext(
   actor: WorkshopActor,
   draftId: string,
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+  includeFindings = false,
 ): Promise<LoadedEditorContext | null> {
   const context = await loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
-  const evidence = await loadEditorEvidence(transaction, context);
+  const evidence = await loadEditorEvidence(transaction, context, includeFindings);
   const row: EditorContextRow = { ...context.row, ...evidence };
   assertEditorLineageByStatus(row);
   if (
@@ -545,7 +557,7 @@ async function loadEditorContext(
   return {
     ...context,
     row,
-    validation: decodeValidation(row, context.draft, currentValidation),
+    validation: decodeValidation(row, currentValidation, includeFindings),
   };
 }
 
@@ -589,9 +601,14 @@ function submissionDescriptor(row: EditorContextRow) {
   };
 }
 
-function readEditorShell(context: LoadedEditorContext) {
-  const { row, draft } = context;
+async function readEditorShell(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedEditorContext,
+) {
+  const { row } = context;
   if (!row.packageId) return integrityFailure('Workshop package ID is missing');
+  const content = await loadDraftProjection(transaction, context, { summary: true });
+  const summary = requireProjection(content.summary);
   const stage = row.workflowStatus === 'approved' || row.workflowStatus === 'published'
     ? projectAuthorPublicationStage(
         row.workflowStatus,
@@ -611,17 +628,17 @@ function readEditorShell(context: LoadedEditorContext) {
     draft: {
       draftId: row.draftId,
       revision: row.revision,
-      displayName: draft.displayName,
+      displayName: summary.displayName,
       frozen: row.frozenAt !== null,
       updatedAt: row.draftUpdatedAt.toISOString(),
     },
     contentSummary: {
-      dependencyCount: Object.keys(draft.dependencies).length,
-      conflictCount: Object.keys(draft.conflicts).length,
-      entryCount: Object.keys(draft.entries).length,
-      assetCount: Object.keys(draft.assets).length,
-      styleCount: Object.keys(draft.styles).length,
-      hasReadme: draft.readme !== null,
+      dependencyCount: summary.dependencyCount,
+      conflictCount: summary.conflictCount,
+      entryCount: summary.entryCount,
+      assetCount: summary.assetCount,
+      styleCount: summary.styleCount,
+      hasReadme: summary.hasReadme,
     },
     baseRelease: releaseDescriptor(
       row.baseReleaseId,
@@ -663,35 +680,114 @@ export async function readAuthoringEditorShell(
     draftId,
     validationCatalog(options),
   );
-  return context ? readEditorShell(context) : null;
+  return context ? readEditorShell(transaction, context) : null;
 }
 
+function editorPageSelection(
+  request: Exclude<WorkshopAuthoringEditorPageRequest, { section: 'shell' }>,
+  authoringMode: 'full' | 'single_character',
+): AuthoringDraftReadSelection {
+  switch (request.section) {
+    case 'basic':
+      return {
+        fixed: ['basic', 'assets'],
+        ...(authoringMode === 'single_character' ? { entryId: null } : {}),
+      };
+    case 'relations':
+      return { fixed: ['relations'] };
+    case 'entries':
+      return { fixed: ['assets'], entryList: true, entryId: request.entryId ?? null };
+    case 'readme':
+      return { fixed: ['readme', 'assets'] };
+    case 'assets':
+      return { fixed: ['assets'], styleList: true, stylePath: request.path ?? null };
+    case 'opening-presets':
+      return { fixed: ['basic', 'opening_presets'] };
+  }
+}
+
+export function readAuthoringEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  request: WorkshopAuthoringEditorPageRequest<Section>,
+  options?: AuthoringEditorQueryOptions,
+): Promise<WorkshopAuthoringEditorPageBundle<Section> | null>;
 export async function readAuthoringEditorPageBundle(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
+  request: WorkshopAuthoringEditorPageRequest,
   options: AuthoringEditorQueryOptions = {},
 ): Promise<WorkshopAuthoringEditorPageBundle | null> {
-  const context = await loadEditorContext(
-    transaction,
-    actor,
-    draftId,
-    validationCatalog(options),
-  );
+  if (request.section === 'shell') {
+    const context = await loadEditorContext(transaction, actor, draftId, validationCatalog(options));
+    return context ? {
+      section: request.section,
+      authoringMode: context.row.authoringMode,
+      editor: await readEditorShell(transaction, context),
+    } : null;
+  }
+  const context = await loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
-  return Object.freeze({
+  const content = await loadDraftProjection(
+    transaction,
+    context,
+    editorPageSelection(request, context.row.authoringMode),
+  );
+  const common = {
     authoringMode: context.row.authoringMode,
-    editor: readEditorShell(context),
-    assets: await readAssets(transaction, context),
-    getBasic: () => readEditorBasic(context),
-    getRelations: () => readEditorRelations(context),
-    getEntryList: () => readEntryList(context),
-    getEntry: (entryId: string) => readEntry(context, entryId),
-    getReadme: () => readReadme(context),
-    getOpeningPresets: () => readOpeningPresets(context),
-    getStyleList: () => readStyleList(context),
-    getStyle: (path: string) => readStyle(context, path),
-  });
+    packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
+    editable: editorPermissions(context).canEdit,
+  };
+  switch (request.section) {
+    case 'basic':
+      return {
+        ...common,
+        section: 'basic',
+        basic: readEditorBasic(context, requireProjection(content.basic)),
+        entry: context.row.authoringMode === 'single_character'
+          ? readEntry(context, requireProjection(content.entry))
+          : null,
+        assets: await readAssets(transaction, context, requireProjection(content.assets)),
+      };
+    case 'relations':
+      return {
+        ...common,
+        section: 'relations',
+        relations: readEditorRelations(context, requireProjection(content.relations)),
+      };
+    case 'entries':
+      return {
+        ...common,
+        section: 'entries',
+        entryList: readEntryList(context, requireProjection(content.entryList)),
+        selectedEntry: readEntry(context, requireProjection(content.entry)),
+        assets: await readAssets(transaction, context, requireProjection(content.assets)),
+      };
+    case 'readme':
+      return {
+        ...common,
+        section: 'readme',
+        readme: readReadme(context, requireProjection(content.readme)),
+        assets: await readAssets(transaction, context, requireProjection(content.assets)),
+      };
+    case 'assets':
+      return {
+        ...common,
+        section: 'assets',
+        styleList: readStyleList(context, requireProjection(content.styleList)),
+        selectedStyle: readStyle(context, requireProjection(content.style)),
+        assets: await readAssets(transaction, context, requireProjection(content.assets)),
+      };
+    case 'opening-presets':
+      return {
+        ...common,
+        section: 'opening-presets',
+        basic: readEditorBasic(context, requireProjection(content.basic)),
+        openingPresets: readOpeningPresets(context, requireProjection(content.openingPresets)),
+      };
+  }
 }
 
 export async function readAuthoringValidationFindings(
@@ -706,6 +802,7 @@ export async function readAuthoringValidationFindings(
     actor,
     address.draftId,
     validationCatalog(options),
+    true,
   );
   if (!context) return null;
   const report = context.validation?.report;

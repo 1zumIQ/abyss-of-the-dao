@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import {
   AuthoringDraftSchemaVersion,
   authoringDraftDataSchemaV2,
+  authoringDraftEnvelopeSchemaV2,
   authoringDraftCodec,
   type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
@@ -19,6 +20,7 @@ export type EncodedAuthoringDraft = Readonly<{
 
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
+  persistedSchemaVersion: 1 | 2;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
   data: AuthoringDraftDataV2;
 }>;
@@ -58,9 +60,16 @@ export function decodeAuthoringDraftFromStorage(
     throw new AuthoringDraftIntegrityError('PAYLOAD_BYTES_MISMATCH');
   }
 
-  const decoded = authoringDraftCodec.decode(value);
+  const persistedSchemaVersion = typeof value === 'object' && value !== null
+    && 'schemaVersion' in value && value.schemaVersion === 2 ? 2 : 1;
+  // The current envelope already validates the current data. Going through the
+  // migration codec would parse the whole Draft again after that same schema.
+  const decoded = persistedSchemaVersion === 2
+    ? authoringDraftEnvelopeSchemaV2.parse(value)
+    : authoringDraftCodec.decode(value);
   return Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,
+    persistedSchemaVersion,
     envelope: decoded,
     data: decoded.data,
   });

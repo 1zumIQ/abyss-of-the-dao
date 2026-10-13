@@ -19,7 +19,6 @@ import {
   encodeAuthSessionResponse,
   encodeEmbedBootstrapRequest,
   encodePendingAuthRedirect,
-  isAuthResultMessage,
   resolveAuthResultMessage,
   type AuthResultMessage,
 } from './index';
@@ -154,10 +153,10 @@ describe('auth result messages', () => {
   });
 
   it('requires successful results to carry their server-validated surface', () => {
-    expect(isAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      ok: true,
-    })).toBe(false);
+    expect(decodeAuthResultMessage({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { type: AUTH_POPUP_MESSAGE_TYPE, ok: true },
+    })).toBeNull();
   });
 });
 

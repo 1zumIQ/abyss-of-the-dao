@@ -32,7 +32,7 @@ describe('ModalSearchHighlightProvider', () => {
       text: '随身携带灵石',
     });
 
-    expect(container.querySelector('.c-search-highlight')).toHaveTextContent('灵石');
+    expect(container.querySelector('mark')).toHaveTextContent('灵石');
     expect(window.location.search).toBe('');
   });
 
@@ -44,7 +44,7 @@ describe('ModalSearchHighlightProvider', () => {
       text: '灵石可以购买丹药',
     });
 
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['丹药']);
   });
 });

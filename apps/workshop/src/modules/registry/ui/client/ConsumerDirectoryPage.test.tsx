@@ -55,7 +55,6 @@ const mockedNavigation = vi.hoisted(() => ({
   },
 }));
 const mockedDownloadCounts = vi.hoisted(() => ({
-  packageCount: 12_345 as number | null,
   counts: new Map<string, number>(),
 }));
 
@@ -89,7 +88,7 @@ vi.mock(
 );
 
 vi.mock('@/modules/registry/ui/client/use-package-download-counts', () => ({
-  usePackageDownloadCount: () => mockedDownloadCounts.packageCount,
+  usePackageDownloadCount: (packageId: string) => mockedDownloadCounts.counts.get(packageId) ?? null,
   usePackageDownloadCounts: () => ({ counts: mockedDownloadCounts.counts, failed: false, retry: vi.fn() }),
 }));
 
@@ -279,7 +278,6 @@ describe('consumer directory Registry takeover', () => {
       selection: previewSelection(),
     };
     mockedPreview.packages = [];
-    mockedDownloadCounts.packageCount = 12_345;
     mockedDownloadCounts.counts = new Map();
   });
 
@@ -305,45 +303,6 @@ describe('consumer directory Registry takeover', () => {
     await flushPendingUpdates();
   });
 
-  it('shows the same compact download metric across directory and detail routes', async () => {
-    const directory = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
-    mockedDownloadCounts.counts = new Map([
-      ['dlc:daoyuan.alpha', 12_345],
-    ]);
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    const directoryView = renderPage(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(directory)}
-      />,
-    );
-
-    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
-    expect(screen.getByRole('list', { name: '主题标签' })).toHaveTextContent('剧情');
-    directoryView.unmount();
-
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    mockedRegistry.releaseContent.open.mockReturnValue(new Promise(() => undefined));
-    const packageView = renderPage(
-      <ConsumerPackagePage
-        initialProjection={packageProjection}
-        packageId={detailPackageId}
-      />,
-    );
-    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
-    packageView.unmount();
-
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    mockedRegistry.releaseContent.open.mockReturnValue(new Promise(() => undefined));
-    renderPage(
-      <ConsumerExactReleasePage
-        initialProjection={exactProjection}
-        packageId={detailPackageId}
-        version="2.0.0"
-      />,
-    );
-    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
-  });
-
   it.each([
     ['?query=Alpha', true],
     // 分页游标已不再是目录 URL 状态:遗留的 cursor 参数不再影响复用判断。
@@ -351,6 +310,7 @@ describe('consumer directory Registry takeover', () => {
     ['?query=Alpha&type=dlc', false],
     ['?query=Alpha&tag=story', false],
   ] as const)('reuses the directory SSR first page only for the default type/tag scope: %s', async (searchParams, reusable) => {
+    mockedDownloadCounts.counts = new Map([['dlc:daoyuan.alpha', 12_345]]);
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     render(<NuqsTestingAdapter searchParams={searchParams}>
       <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
@@ -358,6 +318,7 @@ describe('consumer directory Registry takeover', () => {
       )} />
     </NuqsTestingAdapter>);
     expect(screen.queryByRole('heading', { name: 'Alpha SSR' }) !== null).toBe(reusable);
+    if (reusable) expect(screen.getByLabelText('下载量 12,345')).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -366,46 +327,15 @@ describe('consumer directory Registry takeover', () => {
     const publisher = { publisherId, currentDisplayName: 'SSR Author', currentAvatarUrl: null };
     const packages = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Published', '1.0.0');
     packages.items[0] = { ...packages.items[0], type: 'mod', publisher };
+    mockedDownloadCounts.counts = new Map([[packages.items[0].packageId, 7]]);
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     render(<NuqsTestingAdapter searchParams="?query=Alpha&type=mod&tag=story">
       <ConsumerPublisherPage publisherId={publisherId}
         initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
     </NuqsTestingAdapter>);
     expect(screen.getByRole('heading', { name: 'Alpha Published' })).toBeInTheDocument();
+    expect(screen.getByLabelText('下载量 7')).toBeInTheDocument();
     await flushPendingUpdates();
-  });
-
-  it('shows the same download metric on publisher directory cards', async () => {
-    const publisherId = `pub_v1_${'c'.repeat(32)}`;
-    const packageId = `mod:${publisherId}.alpha`;
-    const publisher = {
-      publisherId,
-      currentDisplayName: 'Publisher Alpha',
-      currentAvatarUrl: null,
-    } as const;
-    const packages = directoryPage(packageId, 'Publisher Package', '1.0.0');
-    mockedDownloadCounts.counts = new Map([[packageId, 12_345]]);
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-
-    renderPage(
-      <ConsumerPublisherPage
-        initialProjection={consumerPublisherPageCodec.encode({
-          publisher,
-          packages: {
-            ...packages,
-            items: packages.items.map((item) => ({
-              ...item,
-              type: 'mod' as const,
-              publisher,
-            })),
-          },
-        })}
-        publisherId={publisherId}
-      />,
-    );
-    await flushPendingUpdates();
-
-    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
   });
 
   it('filters and sorts the full publisher collection without leaving the author scope', async () => {
@@ -796,6 +726,7 @@ describe('consumer directory Registry takeover', () => {
   });
 
   it('recovers package and exact-release 404s from the Registry-pinned Index', async () => {
+    mockedDownloadCounts.counts = new Map([[detailPackageId, 11]]);
     mockedRegistry.query.mockResolvedValue({
       kind: 'latest-package',
       projection: packageProjection,
@@ -810,6 +741,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Recovered Release' }))
         .toBeInTheDocument();
     });
+    expect(screen.getByLabelText('下载量 11')).toBeInTheDocument();
     packageView.unmount();
 
     mockedRegistry.query.mockResolvedValue({
@@ -827,6 +759,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Recovered Release' }))
         .toBeInTheDocument();
     });
+    expect(screen.getByLabelText('下载量 11')).toBeInTheDocument();
   });
 
   it('atomically replaces stale SSR detail with pinned not-found', async () => {

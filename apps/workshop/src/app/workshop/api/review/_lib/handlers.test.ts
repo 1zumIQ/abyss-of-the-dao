@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
+import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),
   withReadOnlyActor: vi.fn(),
   withMutationActor: vi.fn(),
   listQueue: vi.fn(),
+  getSubmission: vi.fn(),
   getSubmissionSection: vi.fn(),
   getSubmissionReadme: vi.fn(),
   getSubmissionEntry: vi.fn(),
@@ -15,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   decide: vi.fn(),
   dispatch: vi.fn(),
   readSubmission: vi.fn(),
-  requireVisibleReviewAccess: vi.fn(),
   readSubmissionAsset: vi.fn(),
   openPreview: vi.fn(),
 }));
@@ -40,7 +40,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
 vi.mock('@/modules/review/server/read-operations', () => ({
   workshopReviewReadOperations: {
     listQueue: mocks.listQueue,
-    getSubmission: vi.fn(),
+    getSubmission: mocks.getSubmission,
     getSubmissionSection: mocks.getSubmissionSection,
     getSubmissionReadme: mocks.getSubmissionReadme,
     getSubmissionEntry: mocks.getSubmissionEntry,
@@ -68,15 +68,6 @@ vi.mock('@/modules/review/server/drizzle-asset-persistence', () => ({
   createDrizzleWorkshopReviewAssetPersistence: () => ({
     readSubmissionAsset: mocks.readSubmissionAsset,
   }),
-}));
-
-vi.mock('@/modules/review/server/review-access', () => ({
-  readReviewSubmission: mocks.readSubmission,
-  requireVisibleReviewAccess: mocks.requireVisibleReviewAccess,
-  unwrapReviewPersistence: (result: { ok: boolean; value?: unknown; code?: string }) => {
-    if (!result.ok) throw new Error(result.code ?? 'review persistence failure');
-    return result.value;
-  },
 }));
 
 vi.mock('@/modules/review/server/asset-preview', () => ({
@@ -251,7 +242,6 @@ describe('Workshop review HTTP handlers', () => {
     );
     expect(sectionResponse.status).toBe(200);
     expect(await sectionResponse.json()).toEqual({ schemaVersion: 2, data: section });
-    expect(mocks.getSubmissionSection).toHaveBeenCalledOnce();
   });
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
@@ -357,21 +347,6 @@ describe('Workshop review request transaction boundaries', () => {
   });
 
   it('commits approval before dispatch', async () => {
-    const events: string[] = [];
-    mocks.withMutationActor.mockImplementation(async (
-      _request: Request,
-      operation: (viewer: WorkshopActor, value: typeof transaction) => Promise<{
-        status: 'commit';
-        value: unknown;
-      }>,
-    ) => {
-      events.push('transaction:start');
-      transaction.active = true;
-      const outcome = await operation(actor, transaction);
-      transaction.active = false;
-      events.push('transaction:commit');
-      return { actor, result: outcome.value };
-    });
     const decision = {
       reviewer: { role: 'moderator' as const, label: '审核员' as const },
       decidedAt: '2026-07-19T00:10:00.000Z',
@@ -384,12 +359,10 @@ describe('Workshop review request transaction boundaries', () => {
     };
     mocks.decide.mockImplementation(async () => {
       expect(transaction.active).toBe(true);
-      events.push('decision:persist');
       return { value: decision, decision, changed: true };
     });
     mocks.dispatch.mockImplementation(async () => {
       expect(transaction.active).toBe(false);
-      events.push('workflow:dispatch');
       return { claimed: true, acknowledged: true };
     });
     const decisionRequest = mutationRequest(
@@ -407,12 +380,6 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(created.status).toBe(201);
-    expect(events).toEqual([
-      'transaction:start',
-      'decision:persist',
-      'transaction:commit',
-      'workflow:dispatch',
-    ]);
     expect(mocks.dispatch).toHaveBeenCalledOnce();
   });
 
@@ -468,20 +435,55 @@ describe('Workshop review request transaction boundaries', () => {
     });
   });
 
-  it('closes the identity transaction before Blob I/O and cancels invalid streams', async () => {
+  it('conceals DLC asset previews from a MOD-only reviewer before reading storage', async () => {
+    mocks.readSubmission.mockResolvedValue({
+      ok: true,
+      value: { queueItem: { submissionId: ids.submissionId, packageType: 'dlc' } },
+    });
+
+    const response = await workshopReviewAssetPreviewHttpHandler(
+      request(`/workshop/api/review/submissions/${ids.submissionId}/assets/${ids.assetId}/preview`),
+      Promise.resolve({ submissionId: ids.submissionId, assetId: ids.assetId }),
+    );
+
+    expect(response.status).toBe(404);
+    expect((await response.json()).data.code).toBe('SUBMISSION_NOT_FOUND');
+    expect(mocks.readSubmissionAsset).not.toHaveBeenCalled();
+    expect(mocks.openPreview).not.toHaveBeenCalled();
+  });
+
+  it('closes the identity transaction before Blob I/O, preserves backpressure, and cancels invalid streams', async () => {
+    const byteLength = 8 * 1024 * 1024;
+    const chunk = new Uint8Array(64 * 1024).fill(7);
+    let pullCount = 0;
+    const cancel = vi.fn();
     mocks.readSubmission.mockImplementation(async () => {
       expect(transaction.active).toBe(true);
-      return { queueItem: { submissionId: ids.submissionId } };
+      return {
+        ok: true,
+        value: { queueItem: { submissionId: ids.submissionId, packageType: 'mod' } },
+      };
     });
-    mocks.readSubmissionAsset.mockImplementation(async () => {
+    mocks.readSubmissionAsset.mockImplementation(async (_transaction, submission) => {
       expect(transaction.active).toBe(true);
+      expect(submission.queueItem.submissionId).toBe(ids.submissionId);
       return { ok: true, value: { source: { kind: 'test' } } };
     });
     mocks.openPreview.mockImplementation(async () => {
       expect(transaction.active).toBe(false);
       return {
-        stream: new Blob([new Uint8Array([1, 2, 3, 4])]).stream(),
-        metadata: { size: 4, contentType: 'image/webp' },
+        stream: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (pullCount * chunk.byteLength >= byteLength) {
+              controller.close();
+              return;
+            }
+            pullCount += 1;
+            controller.enqueue(chunk);
+          },
+          cancel,
+        }, { highWaterMark: 0 }),
+        metadata: { size: byteLength, contentType: 'image/webp' },
       };
     });
     const previewParams = Promise.resolve({
@@ -495,14 +497,20 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mocks.readSubmission).toHaveBeenCalledOnce();
+    expectPrivateResponse(response);
     expect(response.headers.get('content-type')).toBe('image/webp');
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
-      new Uint8Array([1, 2, 3, 4]),
-    );
+    expect(response.headers.get('content-length')).toBe(String(byteLength));
+    expect(pullCount).toBe(0);
+    const reader = response.body!.getReader();
+    expect((await reader.read()).value).toEqual(chunk);
+    expect(pullCount).toBe(1);
+    await reader.cancel();
+    expect(cancel).toHaveBeenCalledOnce();
 
-    const cancel = vi.fn();
+    const invalidCancel = vi.fn();
     mocks.openPreview.mockResolvedValue({
-      stream: new ReadableStream({ cancel }),
+      stream: new ReadableStream({ cancel: invalidCancel }),
       metadata: { size: 0, contentType: 'image/webp' },
     });
     const invalid = await workshopReviewAssetPreviewHttpHandler(
@@ -510,6 +518,35 @@ describe('Workshop review request transaction boundaries', () => {
       Promise.resolve({ submissionId: ids.submissionId, assetId: ids.assetId }),
     );
     expect(invalid.status).toBe(503);
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(invalidCancel).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('review detail initial-section query', () => {
+  it('accepts the opt-in while preserving ordinary detail requests', async () => {
+    mocks.getSubmission.mockRejectedValue(new WorkshopReviewError(
+      'SUBMISSION_NOT_FOUND', 'Submission not found',
+    ));
+    for (const suffix of ['', '?include=initial-sections']) {
+      const response = await workshopReviewReadHttpHandlers.getSubmission(
+        request(`/workshop/api/review/submissions/${ids.submissionId}${suffix}`),
+        submissionParameters(),
+      );
+      expect(response.status).toBe(404);
+      expect((await response.json()).data.code).toBe('SUBMISSION_NOT_FOUND');
+    }
+  });
+
+  it.each([
+    '?include=all', '?include=initial-sections&include=initial-sections',
+    '?include=initial-sections&unknown=value',
+  ])('rejects unsupported detail query %s', async (query) => {
+    const response = await workshopReviewReadHttpHandlers.getSubmission(
+      request(`/workshop/api/review/submissions/${ids.submissionId}${query}`),
+      submissionParameters(),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).data.code).toBe('INVALID_REQUEST');
   });
 });

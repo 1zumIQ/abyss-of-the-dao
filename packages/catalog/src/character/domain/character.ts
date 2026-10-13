@@ -1,11 +1,7 @@
-import type {
-  ConcreteVersionKey,
-  VersionKey,
-} from '@daoyuan/catalog/versioning';
+import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import {
   REALM_TIERS,
   type CharacterImage,
-  type CharacterImageSize,
   type CharacterRecord,
   type Gender,
   type PortraitAsset,
@@ -74,19 +70,6 @@ export type PortraitVariant = 'male' | 'female' | 'special';
 export const OPT_IN_CHARACTER_IMAGE_THEMES = ['nai', 'real'] as const;
 export type OptInCharacterImageTheme = (typeof OPT_IN_CHARACTER_IMAGE_THEMES)[number];
 
-export interface CharacterPortraitAsset {
-  image: string;
-  imageSize?: CharacterImageSize;
-  imageOg?: string;
-  imageOgSize?: CharacterImageSize;
-  imageThumb?: string;
-  imageThumbSize?: CharacterImageSize;
-}
-
-export interface CharacterPortraitVariants {
-  female?: CharacterPortraitAsset;
-}
-
 export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'aliases'>;
 
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
@@ -111,17 +94,12 @@ export interface CharacterData {
   characters: CharacterRecord[];
 }
 
-type CharacterPortraitLike = CharacterPortraitAsset & {
-  gender?: Gender;
-  portraitVariants?: CharacterPortraitVariants;
-};
 type CharacterPrimaryPortraitLike = {
   images?: readonly CharacterImage[];
 };
 type CharacterFemalePortraitLike = {
   gender?: Gender;
   images?: readonly CharacterImage[];
-  portraitVariants?: CharacterPortraitVariants;
 };
 
 const realmPatterns: Array<[RealmTier, RegExp]> = [
@@ -185,10 +163,7 @@ export function normalizePortraitVariant(value: unknown): PortraitVariant | unde
 
 export function hasFemalePortraitVariant(character: CharacterFemalePortraitLike): boolean {
   if (character.gender !== '男') return false;
-  return Boolean(
-    character.images?.some((image) => image.theme === 'female' && image.url.trim())
-    || character.portraitVariants?.female?.image?.trim(),
-  );
+  return Boolean(character.images?.some((image) => image.theme === 'female' && image.url.trim()));
 }
 
 export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLike): boolean {
@@ -223,35 +198,4 @@ export function characterPrimaryPortraitFor(
 ): PortraitAsset | undefined {
   const assets = characterPortraitAssetsFor(character, variant, options);
   return assets[index] ?? assets[0] ?? characterPortraitAssetsFor(character, 'male', options)[0];
-}
-
-export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {
-  return {
-    image: character.image,
-    ...(character.imageSize ? { imageSize: character.imageSize } : {}),
-    ...(character.imageOg ? { imageOg: character.imageOg } : {}),
-    ...(character.imageOgSize ? { imageOgSize: character.imageOgSize } : {}),
-    ...(character.imageThumb ? { imageThumb: character.imageThumb } : {}),
-    ...(character.imageThumbSize ? { imageThumbSize: character.imageThumbSize } : {}),
-  };
-}
-
-export function characterPortraitAssetFor(character: CharacterPortraitLike, variant?: PortraitVariant): CharacterPortraitAsset {
-  if (variant === 'female' && hasFemalePortraitVariant(character)) {
-    return character.portraitVariants!.female!;
-  }
-  return defaultCharacterPortraitAsset(character);
-}
-
-export function characterImageFor(character: CharacterPortraitLike, _version: VersionKey, variant?: PortraitVariant): string {
-  return characterPortraitAssetFor(character, variant).image;
-}
-
-export function characterOgImageFor(character: CharacterPortraitLike, variant?: PortraitVariant): string {
-  const asset = characterPortraitAssetFor(character, variant);
-  const ogImage = asset.imageOg?.trim();
-  if (ogImage) return ogImage;
-
-  const image = asset.image.trim();
-  return /\.webp(?:[?#].*)?$/i.test(image) ? '' : image;
 }

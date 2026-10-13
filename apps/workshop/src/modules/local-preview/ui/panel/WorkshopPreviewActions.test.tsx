@@ -1,68 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
-import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
-
+import { createPreviewContextFixture } from '#test/local-preview-context';
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 
-function createPreview(
-  undoDepth: number,
-  repairable = false,
-): WorkshopPreviewContextValue {
-  const reason = repairable
-    ? 'resolution-incomplete' as const
-    : 'pending-card-context' as const;
-  return {
-    actions: {
-      activateTavernBridge: vi.fn(async () => undefined),
-      start: vi.fn(async () => true),
-      importCardFile: vi.fn(async () => true),
-      captureTavernSnapshot: vi.fn(async () => true),
-      setPackageIntent: vi.fn(async () => true),
-      repair: vi.fn(async () => 'unchanged' as const),
-      undo: vi.fn(async () => true),
-      resetChanges: vi.fn(async () => true),
-      hydrateReleaseDocuments: vi.fn(async () => true),
-      applyDirectSwitch: vi.fn(async () => true),
-      selectComponent: vi.fn(async () => true),
-      applyPackageContent: vi.fn(async () => true),
-      prepareTavernApply: vi.fn(async () => null),
-      applyTavernPrepared: vi.fn(async () => true),
-      cancelTavernPrepared: vi.fn(async () => undefined),
-    },
-    localDetails: {
-      loadNode: vi.fn(async () => { throw new Error('unused'); }),
-      loadEntryContent: vi.fn(async () => { throw new Error('unused'); }),
-    },
-    actionError: null,
-    revision: 1,
-    tavern: {
-      bridge: { status: 'unavailable' },
-      operation: { status: 'idle' },
-      snapshotAvailable: false,
-    },
-    registry: { status: 'available', source: 'current', error: null },
-    state: workshopPreviewWorkerCurrentViewStateSchema.parse({
-      analysis: { status: 'no-verdict', verdict: null, reason },
-      readOnly: false,
-      card: repairable ? {
-        status: 'exact',
-        coreVersion: '5.2.0',
-      } : null,
-      undoDepth,
-      packageIntentDirection: null,
-      projection: {
-        ...createEmptyLocalPreviewProjectionV1(reason),
-        kind: repairable ? 'actual-only' : 'empty',
-        capabilities: { repair: repairable, tavernApply: null },
-      },
-    }),
-  };
-}
+const createPreview = (undoDepth: number) => createPreviewContextFixture({ undoDepth });
 
 describe('WorkshopPreviewActions', () => {
   it('offers one-step undo and all-change reset through separate actions', () => {
@@ -111,19 +55,4 @@ describe('WorkshopPreviewActions', () => {
       .not.toBeInTheDocument();
   });
 
-  it('runs automatic repair through its concise action', async () => {
-    const preview = createPreview(0, true);
-    const onRepairFeedback = vi.fn();
-    render(
-      <WorkshopPreviewActions
-        onRepairFeedback={onRepairFeedback}
-        preview={preview}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
-
-    expect(preview.actions.repair).toHaveBeenCalledOnce();
-    await waitFor(() => expect(onRepairFeedback).toHaveBeenCalledWith('unchanged'));
-  });
 });

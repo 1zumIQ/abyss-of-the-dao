@@ -184,13 +184,21 @@ describe('local preview selected-detail protocol', () => {
   });
 
   it('fails closed on old, future outer, and future nested versions', () => {
+    const data = {
+      channel: 'local-preview-detail',
+      requestId: 'detail_request_3',
+      sessionRevision: 9,
+      kind: 'node',
+      nodeKind: 'package',
+      ownerId: PACKAGE_ID,
+    };
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
       schemaVersion: 2,
-      data: {},
+      data,
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
       schemaVersion: 3,
-      data: {},
+      data,
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
       schemaVersion: 1,

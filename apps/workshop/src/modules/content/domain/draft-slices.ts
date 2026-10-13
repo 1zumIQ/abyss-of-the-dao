@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   authoringDraftDataSchemaV1,
   authoringDraftDataSchemaV2,
+  authoringDraftOpeningPresetsSliceValueSchemaV2,
   draftEntrySchemaV1,
   draftStylePathSchemaV1,
   type AuthoringDraftDataV2,
@@ -133,7 +134,7 @@ export function parseAuthoringDraftSlice(
         value: authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
       });
     case 'opening_presets':
-      return Object.freeze({ kind: 'opening_presets', itemKey: '', present: true, value: z.object({ openingPresets: authoringDraftDataSchemaV2.shape.openingPresets, openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder }).parse(data.value) });
+      return Object.freeze({ kind: 'opening_presets', itemKey: '', present: true, value: authoringDraftOpeningPresetsSliceValueSchemaV2.parse(data.value) });
     case 'assets':
       return Object.freeze({
         kind: 'assets',
@@ -212,47 +213,54 @@ export function applyAuthoringDraftSlice(
   draft: AuthoringDraftDataV2,
   slice: ParsedAuthoringDraftSliceV1,
 ): AuthoringDraftDataV2 {
-  if (!slice.present) {
-    if (slice.kind === 'entry') {
-      const entries = { ...draft.entries };
-      delete entries[slice.itemKey];
-      return { ...draft, entries };
-    }
-    if (slice.kind === 'style') {
-      const styles = { ...draft.styles };
-      delete styles[slice.itemKey];
-      return { ...draft, styles };
-    }
-  }
+  return applyAuthoringDraftSlices(draft, [slice]);
+}
 
-  switch (slice.kind) {
-    case 'basic':
-      return { ...draft, ...slice.value };
-    case 'relations':
-      return { ...draft, ...slice.value };
-    case 'readme':
-      return { ...draft, readme: slice.value };
-    case 'ordering':
-      return { ...draft, ordering: { ...draft.ordering, ...slice.value } };
-    case 'opening_presets':
-      return { ...draft, openingPresets: slice.value.openingPresets, ordering: { ...draft.ordering, openingPresetOrder: slice.value.openingPresetOrder } };
-    case 'assets':
-      return { ...draft, assets: slice.value };
-    case 'entry':
-      return {
-        ...draft,
-        entries: {
-          ...draft.entries,
-          [slice.itemKey]: slice.value,
-        },
-      };
-    case 'style':
-      return {
-        ...draft,
-        styles: {
-          ...draft.styles,
-          [slice.itemKey]: slice.value,
-        },
-      };
+/** Applies a persisted overlay without copying growing collections per item. */
+export function applyAuthoringDraftSlices(
+  draft: AuthoringDraftDataV2,
+  slices: readonly ParsedAuthoringDraftSliceV1[],
+): AuthoringDraftDataV2 {
+  if (slices.length === 0) return draft;
+  const result = {
+    ...draft,
+    entries: slices.some((slice) => slice.kind === 'entry') ? { ...draft.entries } : draft.entries,
+    styles: slices.some((slice) => slice.kind === 'style') ? { ...draft.styles } : draft.styles,
+  };
+  for (const slice of slices) {
+    switch (slice.kind) {
+      case 'basic':
+        result.version = slice.value.version;
+        result.displayName = slice.value.displayName;
+        result.summary = slice.value.summary;
+        result.tags = slice.value.tags;
+        break;
+      case 'relations':
+        result.dependencies = slice.value.dependencies;
+        result.conflicts = slice.value.conflicts;
+        break;
+      case 'readme':
+        result.readme = slice.value;
+        break;
+      case 'ordering':
+        result.ordering = { ...result.ordering, ...slice.value };
+        break;
+      case 'opening_presets':
+        result.openingPresets = slice.value.openingPresets;
+        result.ordering = { ...result.ordering, openingPresetOrder: slice.value.openingPresetOrder };
+        break;
+      case 'assets':
+        result.assets = slice.value;
+        break;
+      case 'entry':
+        if (slice.present) result.entries[slice.itemKey] = slice.value;
+        else delete result.entries[slice.itemKey];
+        break;
+      case 'style':
+        if (slice.present) result.styles[slice.itemKey] = slice.value;
+        else delete result.styles[slice.itemKey];
+        break;
+    }
   }
+  return result;
 }

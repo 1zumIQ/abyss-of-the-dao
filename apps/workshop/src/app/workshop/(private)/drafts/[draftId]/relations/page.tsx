@@ -28,16 +28,15 @@ export default async function DraftRelationsPage({
     params,
     searchParams.then(decodeEditorNavigationSearchParams),
   ]);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'relations');
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
   }
-  const { editor } = bundle;
   const props = assertWorkshopBrowserJsonSize({
-    initial: bundle.getRelations(),
-    editable: editor.permissions.canEdit && !editor.draft.frozen,
-    packageId: editor.package.packageId,
+    initial: bundle.relations,
+    editable: bundle.editable,
+    packageId: bundle.packageId,
     focusPointer: navigation.focusPointer,
     focusRelation: navigation.relation && navigation.relationTargetId
       ? { kind: navigation.relation, targetId: navigation.relationTargetId }

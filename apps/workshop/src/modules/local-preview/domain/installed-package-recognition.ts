@@ -3,10 +3,7 @@ import {
   safeParsePackageReleaseMarker,
   type PackageReleaseMarkerIdentity,
 } from './package-release-marker';
-import {
-  requireVerifiedPinnedRegistryIndexV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from './pinned-registry';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 export const installedPackageReleaseRecognitionStatuses = [
   'available',
@@ -568,7 +565,7 @@ export function recognizeInstalledPackageReleases(
   snapshot: LocalSnapshotV1,
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): InstalledPackageRecognitionV1 {
-  const index = requireVerifiedPinnedRegistryIndexV1(pinnedIndex).current;
+  const index = pinnedIndex.current;
   const observations = collectMarkerObservations(snapshot);
   const registryReleaseLookup = createRegistryReleaseLookup(index);
   const groupsByKey = new Map<string, MutableRecognitionGroup>();

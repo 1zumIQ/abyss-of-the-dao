@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
-import { cdnAdapter } from '@vinext/cloudflare/cache/cdn-adapter';
+import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Plugin } from 'vite';
 import vinext from 'vinext';
@@ -245,9 +245,7 @@ export default defineConfig({
     inlineRegistryBuildTrustRoot(),
     enforceCloudflareBundleBoundaries(),
     vinext({
-      cache: {
-        cdn: cdnAdapter(),
-      },
+      cache: responseStoreAdapter({ mode: 'self-contained' }),
       images: {
         optimizer: imagesOptimizer(),
       },

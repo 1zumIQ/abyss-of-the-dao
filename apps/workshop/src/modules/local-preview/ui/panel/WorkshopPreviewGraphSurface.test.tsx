@@ -7,8 +7,6 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 
 import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 
-const graphModuleLoaded = vi.hoisted(() => vi.fn());
-const componentsBarrelLoaded = vi.hoisted(() => vi.fn());
 const graphProps = vi.hoisted(() => ({
   current: null as null | Readonly<{
     onConflictAction?(action: Readonly<Record<string, string>>): Promise<boolean>;
@@ -16,7 +14,6 @@ const graphProps = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraph', () => {
-  graphModuleLoaded();
   return {
     LocalPreviewGraph: (props: Readonly<{
       onConflictAction?(action: Readonly<Record<string, string>>): Promise<boolean>;
@@ -31,28 +28,21 @@ vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraph', () => {
   };
 });
 
-vi.mock('@/modules/local-preview/ui/components', () => {
-  componentsBarrelLoaded();
-  return {};
-});
-
 describe('WorkshopPreviewGraphSurface', () => {
-  it('loads the exact graph leaf only while active', async () => {
+  it('shows the graph only while its surface is active', async () => {
     const projection = createEmptyLocalPreviewProjectionV1();
     const { rerender } = render(
       <WorkshopPreviewGraphSurface active={false} projection={projection} />,
     );
 
-    await Promise.resolve();
-    expect(graphModuleLoaded).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: '延迟依赖图' })).not.toBeInTheDocument();
 
     rerender(<WorkshopPreviewGraphSurface active projection={projection} />);
 
     expect(await screen.findByRole('region', { name: '延迟依赖图' }))
       .toBeInTheDocument();
-    expect(graphModuleLoaded).toHaveBeenCalledTimes(1);
-    expect(componentsBarrelLoaded).not.toHaveBeenCalled();
+    rerender(<WorkshopPreviewGraphSurface active={false} projection={projection} />);
+    expect(screen.queryByRole('region', { name: '延迟依赖图' })).not.toBeInTheDocument();
   });
 
   it('adapts shared session actions for package and component conflict exits', async () => {

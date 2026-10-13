@@ -206,18 +206,6 @@ export function decodeParentToIframeEmbedMessage(
     : null;
 }
 
-export function isDaoyuanEmbedMessage(value: unknown): boolean {
-  return decodeDaoyuanEmbedMessage(value) !== null;
-}
-
-export function isIframeToParentEmbedMessage(value: unknown): boolean {
-  return decodeIframeToParentEmbedMessage(value) !== null;
-}
-
-export function isParentToIframeEmbedMessage(value: unknown): boolean {
-  return decodeParentToIframeEmbedMessage(value) !== null;
-}
-
 function createMessage<TType extends DaoyuanEmbedMessageType>(type: TType): {
   source: typeof DAOYUAN_EMBED_MESSAGE_SOURCE;
   type: TType;

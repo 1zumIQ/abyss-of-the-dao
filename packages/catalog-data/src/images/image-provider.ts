@@ -39,10 +39,3 @@ export async function resolveImageProviderSource(
     url: await provider.resolveSourceUrl(parsedSourceUrl, context),
   };
 }
-
-export async function resolveImageProviderUrl(
-  sourceUrl: string,
-  context: ImageProviderContext,
-): Promise<URL> {
-  return (await resolveImageProviderSource(sourceUrl, context)).url;
-}

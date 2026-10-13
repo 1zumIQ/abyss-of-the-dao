@@ -19,6 +19,21 @@ describe('well-formed Unicode text boundary', () => {
     expect(wellFormedUnicodeTextSchema.safeParse('\uD800').success).toBe(false);
   });
 
+  it('preserves the Unicode boundary in runtimes without the native check', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(String.prototype, 'isWellFormed');
+    Object.defineProperty(String.prototype, 'isWellFormed', { configurable: true, value: undefined });
+    try {
+      expect(isWellFormedUnicode('道渊 \uD83E\uDDED')).toBe(true);
+      expect(isWellFormedUnicode('\uD800')).toBe(false);
+      expect(isWellFormedUnicode('\uDC00')).toBe(false);
+      expect(isWellFormedUnicode('before\uD800after')).toBe(false);
+      expect(isWellFormedUnicode('before\uDC00after')).toBe(false);
+    } finally {
+      if (descriptor) Object.defineProperty(String.prototype, 'isWellFormed', descriptor);
+      else Reflect.deleteProperty(String.prototype, 'isWellFormed');
+    }
+  });
+
   it('composes with domain-specific string constraints', () => {
     const nonEmptyTextSchema = wellFormedUnicodeTextSchema.min(1);
 

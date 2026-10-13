@@ -209,6 +209,9 @@ export function AuthoringIssuesProvider({
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
+      // A completed run owns immutable findings; appending a page need not
+      // read and verify the same first page again.
+      revalidateFirstPage: false,
     },
   );
   const findingsPages = shouldWithdrawWorkshopData(findingsState.error)

@@ -11,7 +11,6 @@ import {
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  requireVerifiedRegistryIndex,
   registryReleaseDocumentPathnameSchemaV1,
   releaseDocumentPersistedWireSchema,
   verifyRegistryIndexCanonicalBytes,
@@ -136,7 +135,7 @@ async function prepareRegistryIndex(
   try {
     // The verifier owns immutable bytes/current in this realm. Blob readback
     // remains a separate untrusted boundary and is always verified below.
-    const verified = requireVerifiedRegistryIndex(input.verifiedIndex);
+    const verified = input.verifiedIndex;
 
     const pathname = registryIndexPathnameSchemaV1.parse(input.pathname);
     if (

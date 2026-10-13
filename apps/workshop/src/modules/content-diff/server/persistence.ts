@@ -8,6 +8,7 @@ export type ContentDiffBaselineAddress = Readonly<{
 }>;
 
 export type ContentDiffBaselinePort<Transaction> = Readonly<{
+  /** Returns decoded content after persisted snapshot hash and lineage checks. */
   readBaseline: (
     transaction: Transaction,
     address: ContentDiffBaselineAddress,

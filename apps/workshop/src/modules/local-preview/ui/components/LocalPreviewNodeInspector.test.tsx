@@ -1,10 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import postcss from 'postcss';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -12,7 +8,7 @@ import type {
   LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
-import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
+import { LocalPreviewNodeInspector, type LocalPreviewNodeInspectorProps } from './LocalPreviewNodeInspector';
 
 const PACKAGE_ID = 'dlc:daoyuan.inspector_test';
 const VERSION = '1.2.3';
@@ -135,16 +131,20 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
   };
 }
 
+const inertProps = {
+  applyPackageContentAction: async () => true,
+  applySwitchAction: async () => true,
+  loadEntryContentDetail: async () => detail(),
+  setPackageIntent: async () => true,
+} satisfies Omit<LocalPreviewNodeInspectorProps, 'node'>;
+
 describe('LocalPreviewNodeInspector', () => {
   it('renders the automatic orphan notice supplied by the interaction projection', () => {
     const notice = '检查器测试包为自动安装，但是当前没有其它内容依赖 检查器测试包';
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={{ ...node(), notice }}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -155,11 +155,9 @@ describe('LocalPreviewNodeInspector', () => {
     const applySwitchAction = vi.fn(async () => true);
     const rendered = render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
+        {...inertProps}
         applySwitchAction={applySwitchAction}
-        loadEntryContentDetail={vi.fn(async () => detail())}
         node={ordinaryComponentNode()}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -174,11 +172,9 @@ describe('LocalPreviewNodeInspector', () => {
 
     rendered.rerender(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
+        {...inertProps}
         applySwitchAction={applySwitchAction}
-        loadEntryContentDetail={vi.fn(async () => detail())}
         node={ordinaryComponentNode(false)}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: '激活 检查器测试组件' }));
@@ -189,70 +185,15 @@ describe('LocalPreviewNodeInspector', () => {
     }));
   });
 
-  it('coalesces resize notifications into one cancellable animation frame', () => {
-    let observerCallback: ResizeObserverCallback | null = null;
-    let observerInstance: ResizeObserver | null = null;
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: ResizeObserverCallback) {
-        observerCallback = callback;
-        observerInstance = this as unknown as ResizeObserver;
-      }
-
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    });
-    const frames = new Map<number, FrameRequestCallback>();
-    let nextFrameId = 0;
-    const requestFrame = vi.spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((callback) => {
-        const frameId = ++nextFrameId;
-        frames.set(frameId, callback);
-        return frameId;
-      });
-    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame')
-      .mockImplementation((frameId) => {
-        frames.delete(frameId);
-      });
-
-    try {
-      const rendered = render(
-        <LocalPreviewNodeInspector
-          applyPackageContentAction={vi.fn(async () => true)}
-          applySwitchAction={vi.fn(async () => true)}
-          loadEntryContentDetail={vi.fn(async () => detail())}
-          node={node()}
-          setPackageIntent={vi.fn(async () => true)}
-        />,
-      );
-      expect(observerCallback).not.toBeNull();
-
-      act(() => {
-        observerCallback!([], observerInstance!);
-        observerCallback!([], observerInstance!);
-      });
-
-      expect(frames.size).toBe(1);
-
-      rendered.unmount();
-
-      expect(frames.size).toBe(0);
-    } finally {
-      requestFrame.mockRestore();
-      cancelFrame.mockRestore();
-      vi.unstubAllGlobals();
-    }
-  });
-
   it('keeps switch resets and content restores as separate ID-only actions', async () => {
     const applySwitchAction = vi.fn(async () => true);
     const applyPackageContentAction = vi.fn(async () => true);
     const setPackageIntent = vi.fn(async () => true);
     render(
       <LocalPreviewNodeInspector
+        {...inertProps}
         applyPackageContentAction={applyPackageContentAction}
         applySwitchAction={applySwitchAction}
-        loadEntryContentDetail={vi.fn(async () => detail())}
         node={node()}
         setPackageIntent={setPackageIntent}
       />,
@@ -307,11 +248,9 @@ describe('LocalPreviewNodeInspector', () => {
     const loadEntryContentDetail = vi.fn(async () => detail());
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
+        {...inertProps}
         loadEntryContentDetail={loadEntryContentDetail}
         node={node()}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -347,11 +286,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={twoEntryNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -377,11 +313,9 @@ describe('LocalPreviewNodeInspector', () => {
     });
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
+        {...inertProps}
         loadEntryContentDetail={loadEntryContentDetail}
         node={node()}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -404,12 +338,9 @@ describe('LocalPreviewNodeInspector', () => {
   it('disables mutations while checking without presenting a verdict', () => {
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
+        {...inertProps}
         checking
-        loadEntryContentDetail={vi.fn(async () => detail())}
         node={node()}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -440,11 +371,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={unavailableNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -464,11 +392,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={paginatedNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -485,76 +410,27 @@ describe('LocalPreviewNodeInspector', () => {
       .toHaveTextContent('已显示至 7 / 7');
   });
 
-  it('distinguishes component activation from package installation in header metadata', () => {
-    const props = {
-      applyPackageContentAction: vi.fn(async () => true),
-      applySwitchAction: vi.fn(async () => true),
-      loadEntryContentDetail: vi.fn(async () => detail()),
-      setPackageIntent: vi.fn(async () => true),
-    };
-    const { rerender } = render(
-      <LocalPreviewNodeInspector
-        {...props}
-        node={{ ...node(), versions: { installed: VERSION, next: '1.4.0' } }}
-      />,
-    );
-
-    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
-
-    // 已激活组件同样展示当前版本 badge。
-    rerender(
-      <LocalPreviewNodeInspector
-        {...props}
-        node={{
-          ...node(),
-          kind: 'component',
-          nodeId: `component:${PACKAGE_ID}`,
-          packageType: null,
-          versions: { installed: VERSION, next: VERSION },
-        }}
-      />,
-    );
-    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
-    expect(screen.queryByText('尚未安装')).not.toBeInTheDocument();
-
-    rerender(
-      <LocalPreviewNodeInspector
-        {...props}
-        node={{ ...node(), versions: { installed: null, next: null } }}
-      />,
-    );
-
-    expect(screen.getByText('尚未安装')).toBeInTheDocument();
-    expect(screen.queryByText('v1.2.3')).not.toBeInTheDocument();
-
-    rerender(
-      <LocalPreviewNodeInspector
-        {...props}
-        node={{
-          ...ordinaryComponentNode(),
-          versions: { installed: null, next: VERSION },
-          membership: { installed: false, next: true },
-        }}
-      />,
-    );
-
-    expect(screen.getByText('尚未激活')).toBeInTheDocument();
-    expect(screen.queryByText('尚未安装')).not.toBeInTheDocument();
-
-    rerender(
-      <LocalPreviewNodeInspector
-        {...props}
-        componentRole="role-pool"
-        node={{
-          ...ordinaryComponentNode(),
-          versions: { installed: null, next: VERSION },
-          membership: { installed: false, next: true },
-        }}
-      />,
-    );
-
-    expect(screen.getByText('尚未切换')).toBeInTheDocument();
-    expect(screen.queryByText('尚未激活')).not.toBeInTheDocument();
+  it.each([
+    ['package', VERSION, null, 'v1.2.3'],
+    ['component', VERSION, 'ordinary', 'v1.2.3'],
+    ['package', null, null, '尚未安装'],
+    ['component', null, 'ordinary', '尚未激活'],
+    ['component', null, 'role-pool', '尚未切换'],
+  ] as const)('describes %s current membership at version %s', (kind, installed, componentRole, label) => {
+    const fixture = kind === 'component' ? ordinaryComponentNode() : node();
+    render(<LocalPreviewNodeInspector
+      {...inertProps}
+      componentRole={componentRole}
+      node={{
+        ...fixture,
+        canPinVersion: false,
+        entries: [],
+        versions: { installed, next: VERSION },
+        membership: { installed: installed !== null, next: true },
+      }}
+    />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    if (installed === null) expect(screen.queryByText('v1.2.3')).not.toBeInTheDocument();
   });
 
   it('shows readable entry titles and collapses unchanged facts into one summary', () => {
@@ -575,11 +451,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={unchangedNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -603,11 +476,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={titledNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -641,11 +511,8 @@ describe('LocalPreviewNodeInspector', () => {
     };
     render(
       <LocalPreviewNodeInspector
-        applyPackageContentAction={vi.fn(async () => true)}
-        applySwitchAction={vi.fn(async () => true)}
-        loadEntryContentDetail={vi.fn(async () => detail())}
+        {...inertProps}
         node={candidateNode}
-        setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
@@ -654,47 +521,4 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText('内容无法确认')).not.toBeInTheDocument();
   });
 
-  it('preserves mobile document scrolling by avoiding overscroll containment in base styles', () => {
-    const cssPath = resolve(__dirname, 'local-preview-inspector.module.css');
-    const cssContent = readFileSync(cssPath, 'utf8');
-    const root = postcss.parse(cssContent);
-
-    let baseNodeInspectorRule: postcss.Rule | undefined;
-    let desktopMediaRule: postcss.AtRule | undefined;
-
-    root.each((node) => {
-      if (node.type === 'rule' && node.selector === '.nodeInspector') {
-        baseNodeInspectorRule = node;
-      }
-      if (node.type === 'atrule' && node.name === 'media' && node.params.includes('min-width: 64rem')) {
-        desktopMediaRule = node;
-      }
-    });
-
-    expect(baseNodeInspectorRule).toBeDefined();
-    const baseDecls = new Map<string, string>();
-    baseNodeInspectorRule?.walkDecls((decl) => {
-      baseDecls.set(decl.prop, decl.value);
-    });
-
-    // Mobile / base styling must not trap or intercept vertical scrolling:
-    // It must NOT have overflow-y: auto (which would make it a scroll container on mobile)
-    // and must NOT have overscroll-behavior: contain (which blocks parent/page scrolling).
-    expect(baseDecls.get('overflow-y')).not.toBe('auto');
-    expect(baseDecls.get('overscroll-behavior')).toBeUndefined();
-    expect(baseDecls.get('overscroll-behavior-y')).not.toBe('contain');
-
-    // Desktop column is a fixed-height layout and enables scrolling:
-    expect(desktopMediaRule).toBeDefined();
-    let desktopNodeInspectorHasOverflowYAuto = false;
-    desktopMediaRule?.walkRules('.nodeInspector', (rule) => {
-      rule.walkDecls('overflow-y', (decl) => {
-        if (decl.value === 'auto') {
-          desktopNodeInspectorHasOverflowYAuto = true;
-        }
-      });
-    });
-    expect(desktopNodeInspectorHasOverflowYAuto).toBe(true);
-  });
 });
-

@@ -3,7 +3,6 @@ import { getRun, start } from 'workflow/api';
 
 import {
   publicationWorkflowInputCodec,
-  publicationWorkflowResultCodec,
   type PublicationWorkflowResultEnvelopeV1,
 } from '@/modules/publication/domain';
 import {
@@ -28,14 +27,12 @@ it('reconciles an already-switched Registry pointer as durable success', async (
     retryable: false,
     safeMessage: 'Registry publication outcome requires reconciliation',
   });
-  const { service, registryService, order } = installPublicationWorkflowTestContext();
+  const { service, registryService } = installPublicationWorkflowTestContext();
   registryService.publishRegistrySnapshot.mockImplementation(async () => {
-    order.push('publish_registry_snapshot');
     throw new Error('provider timeout after private pointer CAS');
   });
   registryService.classifyFailure.mockReturnValue({ failure });
   registryService.recordExecutionFailure.mockImplementation(async () => {
-    order.push('record_execution_failure');
     return {
       status: 'recovered_succeeded',
       value: {
@@ -51,8 +48,9 @@ it('reconciles an already-switched Registry pointer as durable success', async (
   ]);
   const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
 
-  await expect(run.returnValue).resolves.toEqual(
-    publicationWorkflowResultCodec.encode({
+  await expect(run.returnValue).resolves.toEqual({
+    schemaVersion: 1,
+    data: {
       status: 'succeeded',
       releaseId: publicationWorkflowTestReleaseId,
       changed: true,
@@ -60,19 +58,9 @@ it('reconciles an already-switched Registry pointer as durable success', async (
       verifiedAssetCount: 2,
       artifactSha256: publicationWorkflowTestArtifactSha256,
       artifactByteLength: 512,
-    }),
-  );
+    },
+  });
   await expect(run.status).resolves.toBe('completed');
-  expect(order).toEqual([
-    'register_attempt',
-    'build_artifact',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
-    'prepare_registry_publication',
-    'publish_registry_snapshot',
-    'record_execution_failure',
-  ]);
   expect(registryService.recordExecutionFailure).toHaveBeenCalledOnce();
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
 });

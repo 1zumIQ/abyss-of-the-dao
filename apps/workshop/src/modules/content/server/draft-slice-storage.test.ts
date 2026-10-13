@@ -216,4 +216,53 @@ describe('historical V1 slice materialization', () => {
     expect(materialized.data.summary).toBe('historical update');
     expect(materialized.data.openingPresets).toEqual({});
   });
+
+  it('uses current aggregate bytes when a current slice updates a historical base', () => {
+    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
+    void ignored;
+    void ignoredOrder;
+    const base = { schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } };
+    const proposed = { ...baseDraft, summary: 'current update' };
+    const current = encodeAuthoringDraftForStorage(proposed);
+    const slice = encodeAuthoringDraftSliceForStorage(basicAddress, {
+      present: true,
+      value: {
+        version: proposed.version,
+        displayName: proposed.displayName,
+        summary: proposed.summary,
+        tags: proposed.tags,
+      },
+    });
+    const baseIdentity = persistedIntegrity(base);
+    const storage = {
+      draftId: '01890d57-02d8-7cc1-98a1-123456789ab1',
+      revision: 1,
+      contentEnvelope: base,
+      baseContentHash: baseIdentity.contentHash,
+      basePayloadBytes: baseIdentity.payloadBytes,
+      contentHash: current.contentHash,
+      payloadBytes: current.payloadBytes,
+    };
+    const slices = [{
+      draftRevision: 1,
+      kind: 'basic' as const,
+      itemKey: '',
+      valueEnvelope: slice.envelope,
+      valueHash: slice.contentHash,
+      valueBytes: slice.payloadBytes,
+    }];
+    expect(materializeAuthoringDraftFromStorage(storage, slices).data).toEqual(proposed);
+
+    const oldAggregateIdentity = persistedIntegrity({
+      schemaVersion: 1,
+      data: { ...base.data, summary: proposed.summary },
+    });
+    expect(() => materializeAuthoringDraftFromStorage({
+      ...storage,
+      ...oldAggregateIdentity,
+    }, slices)).toThrow(expect.objectContaining({
+      code: 'MATERIALIZED_CONTENT_HASH_MISMATCH',
+    }));
+  });
 });

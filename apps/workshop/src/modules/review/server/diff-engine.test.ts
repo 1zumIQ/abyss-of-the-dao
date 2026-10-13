@@ -21,7 +21,7 @@ import {
   reviewTestIds,
 } from './test-fixtures';
 
-import { createReviewDiff } from './diff-engine';
+import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
 import { projectSubmissionForReviewDiff } from './diff-projection';
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
@@ -132,6 +132,7 @@ describe('Workshop review diff projection', () => {
     current.ordering.openingPresetOrder = [presetId];
     const diff = createReviewDiff({ baseline, current });
     expect(diff.entryChanges).toEqual([]);
+    expect(createReviewDiffMetadata({ baseline, current }).summary).toEqual(diff.summary);
     expect(diff.packageChanges.some((change) => change.pointer === `/openingPresets/${presetId}/displayName`)).toBe(true);
     expect(projectReviewDiffDataTransport(diff).packageChanges).toContainEqual({ kind: 'added', pointer: `/openingPresets/${presetId}/values/protagonist/race`, after: '狐族' });
     expect(diff.packageChanges.some((change) => change.pointer.startsWith('/ordering/openingPresetOrder'))).toBe(true);
@@ -148,6 +149,13 @@ describe('Workshop review diff projection', () => {
     const orderOnly = createReviewDiff({ baseline: current, current: reordered });
     expect(orderOnly.packageChanges.length).toBeGreaterThan(0);
     expect(orderOnly.packageChanges.every((change) => change.pointer.startsWith('/ordering/openingPresetOrder'))).toBe(true);
+    for (const input of [
+      { baseline: current, current: changed },
+      { baseline: current, current: baseline },
+      { baseline: current, current: reordered },
+    ]) {
+      expect(createReviewDiffMetadata(input).summary).toEqual(createReviewDiff(input).summary);
+    }
   });
   it('supports a pure-preset first release with no runtime entries or runtime dependencies', () => {
     const current = withReviewContent();
@@ -174,6 +182,35 @@ describe('Workshop review diff projection', () => {
     ]);
     expect(projection.assets).toHaveLength(1);
     expect(submission).toEqual(before);
+  });
+});
+
+describe('Workshop review overview diff metadata', () => {
+  it.each([
+    ['initial release', null, withReviewContent()],
+    ['unchanged release', withReviewContent(), withReviewContent()],
+    ['changed content', withReviewContent(), withReviewContent({
+      summary: 'Updated summary', tags: ['story'], entryContent: 'Rewritten body',
+      readme: '# New README\n', style: '.snow { color: blue; }',
+      dependencies: { 'dlc:daoyuan.core': '^2.0.0' },
+      assetPath: 'assets/replacement.webp', assetHash: secondAssetHash,
+    })],
+    ['removed content', withReviewContent(), withReviewContent({
+      includeSecondEntry: false, readme: null, styleOrder: [],
+    })],
+    ['large changed entry', withReviewContent({ entryContent: 'a'.repeat(300_000) }),
+      withReviewContent({ entryContent: 'b'.repeat(300_000) })],
+    ['moved entry', withReviewContent(), withReviewContent({
+      entryOrder: [secondEntryId, reviewTestIds.entryId],
+    })],
+  ] as const)('keeps %s counts identical to the expanded diff', (_label, baseline, current) => {
+    const full = createReviewDiff({ baseline, current });
+    expect(createReviewDiffMetadata({ baseline, current })).toEqual({
+      isInitialRelease: full.isInitialRelease,
+      baselinePackage: full.baselinePackage,
+      currentPackage: full.currentPackage,
+      summary: full.summary,
+    });
   });
 });
 

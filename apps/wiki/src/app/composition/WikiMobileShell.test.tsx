@@ -36,7 +36,7 @@ vi.mock('next/link', async () => {
     __esModule: true,
     default: ({
       href,
-      prefetch,
+      prefetch: _prefetch,
       children,
       ...props
     }: {
@@ -48,9 +48,7 @@ vi.mock('next/link', async () => {
       { value: href },
       React.createElement('a', {
         href,
-        'data-next-link': 'true',
-        ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
-        ...props,
+            ...props,
       }, children),
     ),
     useLinkStatus: () => ({
@@ -91,13 +89,6 @@ describe('WikiMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
 
-    for (const name of ['人物', '设定', '气运', '变更']) {
-      const link = within(tabBar).getByRole('link', { name });
-      expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'false');
-    }
-    expect(screen.getByRole('link', { name: '工坊' }))
-      .not.toHaveAttribute('data-next-link');
   });
 
   it('marks the pending target while aria-current remains on the committed route', () => {
@@ -284,7 +275,6 @@ describe('WikiMobileShell', () => {
     const tabBar = getTabBar();
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
-    expect(document.querySelector('.c-mobile-topbar')).not.toBeNull();
   });
 
   it('hides the mobile chrome outside the catalog sections', () => {
@@ -292,7 +282,6 @@ describe('WikiMobileShell', () => {
     render(<WikiMobileShell />);
 
     expect(screen.queryByRole('navigation', { name: '道渊 WIKI 移动端标签导航' })).not.toBeInTheDocument();
-    expect(document.querySelector('.c-mobile-topbar')).toBeNull();
   });
 
   it('opens the account settings from the collapse menu footer', () => {

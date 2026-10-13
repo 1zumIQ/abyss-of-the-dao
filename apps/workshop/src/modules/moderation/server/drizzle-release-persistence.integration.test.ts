@@ -13,6 +13,7 @@ import {
   RegistryAvailabilityGovernanceError,
 } from '@/modules/registry/server';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -152,8 +153,7 @@ async function auditCount() {
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -202,9 +202,7 @@ beforeEach(async () => {
       hash,
       ids.artifactObject,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 });
 
 afterEach(async () => {

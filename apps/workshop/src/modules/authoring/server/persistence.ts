@@ -105,7 +105,7 @@ export type MutateAuthoringDraftRecord<Result> = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
-  /** Runs synchronously against a readonly Draft after ownership, locks and revision checks. */
+  /** Pure computation on a verified Draft; locked identity and quota are rechecked before writing. */
   reduce: (
     currentDraft: ReadonlyAuthoringDraftDataV2,
   ) => AuthoringDraftMutation<Result>;

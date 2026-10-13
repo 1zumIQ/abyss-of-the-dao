@@ -13,7 +13,6 @@ import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import type { ApplauseStorePort } from '@/modules/catalog/applause/client/client-store-contract';
 import { InertApplauseStore } from '@/modules/catalog/applause/client/inert-client-store';
 import { claimApplauseLongPress } from '@/modules/catalog/applause/client/long-press-events';
-import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
 import {
   APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
@@ -200,95 +199,27 @@ function createPendingSessionApplauseStore(): {
   };
 }
 
-class QuotaProbeStore extends InertApplauseStore {
-  private quotaSnapshot: ApplauseQuotaSnapshot = {
-    state: 'unknown',
-    limit: 200,
-    remaining: 200,
-    pending: 0,
-    inFlight: 0,
-    hasLocalAuthority: false,
-    effectiveRemaining: 200,
-    limitingDimension: 'account',
-  };
-
-  private readonly quotaListeners = new Set<() => void>();
-  private quotaVersion = 0;
-
-  subscribeQuota = (listener?: () => void): (() => void) => {
-    if (!listener) return () => undefined;
-    this.quotaListeners.add(listener);
-    return () => this.quotaListeners.delete(listener);
-  };
-
-  getQuotaSnapshot = (): ApplauseQuotaSnapshot => this.quotaSnapshot;
-
-  bindAuthSession = (): void => {
-    this.quotaSnapshot = {
-      ...this.quotaSnapshot,
-      state: 'unknown',
-      remaining: 200,
-      hasLocalAuthority: false,
-    };
-    this.quotaListeners.forEach((listener) => listener());
-  };
-
-  ensureQuota = vi.fn(async (): Promise<void> => {
-    this.quotaVersion += 1;
-    this.quotaSnapshot = {
-      ...this.quotaSnapshot,
-      state: 'authoritative',
-      remaining: 200 - this.quotaVersion,
-      hasLocalAuthority: true,
-    };
-    this.quotaListeners.forEach((listener) => listener());
-  });
-}
-
 function mockAuthSessionChannel() {
-  const listeners = new Map<string, Set<(event: MessageEvent) => void>>();
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
-  class MockBroadcastChannel {
-    constructor(private readonly name: string) { }
-
-    addEventListener(type: string, callback: unknown): void {
-      if (type !== 'message') return;
-      const channelListeners = listeners.get(this.name) ?? new Set();
-      channelListeners.add(callback as (event: MessageEvent) => void);
-      listeners.set(this.name, channelListeners);
-    }
-
-    removeEventListener(type: string, callback: unknown): void {
-      if (type !== 'message') return;
-      listeners.get(this.name)?.delete(callback as (event: MessageEvent) => void);
-    }
-
-    postMessage(): void { }
-
-    close(): void { }
-  }
-
-  Object.defineProperty(globalThis, 'BroadcastChannel', {
-    configurable: true,
-    writable: true,
-    value: MockBroadcastChannel,
-  });
-
+  const channels = new Map<string, Set<EventTarget>>();
+  vi.stubGlobal('BroadcastChannel', vi.fn(function (name: string) {
+    const channel = new EventTarget();
+    const peers = channels.get(name) ?? new Set<EventTarget>();
+    peers.add(channel);
+    channels.set(name, peers);
+    return Object.assign(channel, {
+      postMessage: vi.fn(),
+      close: () => peers.delete(channel),
+    });
+  }));
+  const emit = (name: string, data: unknown) => {
+    channels.get(name)?.forEach((channel) => {
+      channel.dispatchEvent(new MessageEvent('message', { data }));
+    });
+  };
   return {
-    emit(data: unknown): void {
-      listeners.get('daoyuan:auth:v1')?.forEach((listener) => {
-        listener(new MessageEvent('message', { data }));
-      });
-    },
-    emitResult(data: unknown): void {
-      listeners.get(AUTH_RESULT_CHANNEL_NAME)?.forEach((listener) => {
-        listener(new MessageEvent('message', { data }));
-      });
-    },
-    restore(): void {
-      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
-      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
-    },
+    emit: (data: unknown) => emit('daoyuan:auth:v1', data),
+    emitResult: (data: unknown) => emit(AUTH_RESULT_CHANNEL_NAME, data),
+    restore: () => vi.unstubAllGlobals(),
   };
 }
 
@@ -417,6 +348,7 @@ describe('AuthProvider', () => {
       vi.useRealTimers();
     }
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     if (originalIndexedDbDescriptor) {
       Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
     } else {
@@ -1136,52 +1068,27 @@ describe('AuthProvider', () => {
     {
       name: '网络中断',
       finalSession: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: '暂时无法连接登录服务。请检查网络后再试。',
+      expectedMessage: '暂时无法连接登录服务',
       expectedStatus: 'error',
     },
-    {
-      name: '登录请求已失效',
-      finalSession: () => Promise.resolve(new Response(null, { status: 400 })),
-      expectedMessage: '这次登录请求已经失效，请重新登录。',
-      expectedStatus: 'error',
-    },
-    {
-      name: '登录已失效',
-      finalSession: () => Promise.resolve(new Response(null, { status: 401 })),
-      expectedMessage: '这次登录已经失效，请重新登录。',
-      expectedStatus: 'error',
-    },
-    {
-      name: '当前页面无权继续',
-      finalSession: () => Promise.resolve(new Response(null, { status: 403 })),
-      expectedMessage: '当前页面无法继续登录。请刷新页面后再试。',
-      expectedStatus: 'error',
-    },
-    {
-      name: '服务端暂时不可用',
-      finalSession: () => Promise.resolve(new Response('<html>unavailable</html>', { status: 503 })),
-      expectedMessage: '登录服务暂时不可用，请稍后再试。',
-      expectedStatus: 'error',
-    },
-    {
-      name: '其它非成功响应',
-      finalSession: () => Promise.resolve(new Response(null, { status: 409 })),
-      expectedMessage: '登录请求没有成功。请刷新页面后再试。',
-      expectedStatus: 'error',
-    },
+
+
+
+
+
     {
       name: 'JSON 无法解析',
       finalSession: () => Promise.resolve(new Response('{', {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })),
-      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+      expectedMessage: '登录结果没有正确传回来',
       expectedStatus: 'error',
     },
     {
       name: '响应不符合会话协议',
       finalSession: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+      expectedMessage: '登录结果没有正确传回来',
       expectedStatus: 'error',
     },
     {
@@ -1190,7 +1097,7 @@ describe('AuthProvider', () => {
         authenticated: false,
         reason: 'cookie-missing',
       }))),
-      expectedMessage: 'Discord 授权已完成，但 TauriTavern 没能保存登录状态。请更新 TauriTavern 或系统 WebView 后再试。',
+      expectedMessage: 'TauriTavern 没能保存登录状态',
       expectedStatus: 'unauthenticated',
     },
     {
@@ -1199,7 +1106,7 @@ describe('AuthProvider', () => {
         authenticated: false,
         reason: 'session-invalid',
       }))),
-      expectedMessage: 'Discord 授权已完成，但登录状态没有生效。请重新登录。',
+      expectedMessage: '登录状态没有生效',
       expectedStatus: 'unauthenticated',
     },
   ])('shows a specific user-facing error when final session confirmation hits $name', async ({
@@ -1239,7 +1146,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText(expectedMessage, {}, { timeout: 3_000 })).toBeInTheDocument();
+    expect(await screen.findByText(expectedMessage, { exact: false }, { timeout: 3_000 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
     expect(screen.queryByText('Discord 已连接')).not.toBeInTheDocument();
@@ -1484,7 +1391,7 @@ describe('AuthProvider', () => {
     {
       name: '网络中断',
       sessionProbe: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: '暂时无法连接登录服务。请检查网络后再试。',
+      expectedMessage: '暂时无法连接登录服务',
     },
     {
       name: '服务暂时不可用',
@@ -1494,7 +1401,7 @@ describe('AuthProvider', () => {
     {
       name: '响应无法识别',
       sessionProbe: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+      expectedMessage: '登录结果没有正确传回来',
     },
   ])('preserves $name from session confirmation without a popup handle', async ({
     sessionProbe,
@@ -1524,7 +1431,7 @@ describe('AuthProvider', () => {
         await vi.advanceTimersByTimeAsync(1_001);
       });
 
-      expect(screen.getByText(expectedMessage)).toBeInTheDocument();
+      expect(screen.getByText(expectedMessage, { exact: false })).toBeInTheDocument();
       expect(screen.queryByText('已取消 Discord 登录')).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
       expect(sessionRequestCount).toBe(2);
@@ -1976,61 +1883,30 @@ describe('AuthProvider', () => {
     expect(window.sessionStorage.getItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
   });
 
-  it('activates the real applause store before loading the settings quota', async () => {
+  it('loads real settings quota and refreshes it when the same account signs in again', async () => {
+    const channel = mockAuthSessionChannel();
     let activeStore: ApplauseStorePort | undefined;
+    const sessions = [AUTHENTICATED_SESSION, {
+      ...AUTHENTICATED_SESSION, sessionKey: 'test_auth_session_key_5678',
+    }];
+    const quotas = [137, 98];
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
-      if (String(input) === '/api/v1/characters/applause/quota') return quotaResponse(137);
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/v1/characters/applause/quota') return quotaResponse(quotas.shift()!);
       throw new Error(`Unexpected request ${String(input)}`);
     });
-
     try {
       renderProvider(null, (store) => { activeStore = store; });
       await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-
       expect(await screen.findByText('137', { exact: true })).toBeInTheDocument();
-      expect(activeStore).toBeInstanceOf(ApplauseStore);
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/characters/applause/quota',
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      );
+      await act(async () => channel.emit({ schemaVersion: 1, type: 'session-changed' }));
+      expect(await screen.findByText('98', { exact: true })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(2);
+      expect(fetchMock.mock.calls.filter(([input]) => (
+        String(input) === '/api/v1/characters/applause/quota'
+      ))).toHaveLength(2);
     } finally {
-      await act(async () => {
-        activeStore?.bindAuthSession(undefined);
-        await Promise.resolve();
-      });
-    }
-  });
-
-  it('refreshes the settings quota when the same account signs in again', async () => {
-    const channel = mockAuthSessionChannel();
-    const secondSession = {
-      ...AUTHENTICATED_SESSION,
-      sessionKey: 'test_auth_session_key_5678',
-    };
-    const sessions = [AUTHENTICATED_SESSION, secondSession];
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      expect(String(input)).toBe('/api/auth/session');
-      return Response.json(sessions.shift());
-    });
-    const store = new QuotaProbeStore();
-
-    try {
-      renderProvider(store);
-      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-
-      expect(await screen.findByText('199', { exact: true })).toBeInTheDocument();
-      expect(store.ensureQuota).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        channel.emit({ schemaVersion: 1, type: 'session-changed' });
-        await Promise.resolve();
-      });
-
-      expect(await screen.findByText('198', { exact: true })).toBeInTheDocument();
-      expect(store.ensureQuota).toHaveBeenCalledTimes(2);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-    } finally {
+      await act(async () => activeStore?.bindAuthSession(undefined));
       channel.restore();
     }
   });

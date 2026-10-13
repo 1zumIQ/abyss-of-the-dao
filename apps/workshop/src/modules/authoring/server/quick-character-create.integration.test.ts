@@ -103,7 +103,7 @@ describe('quick character creation persistence', () => {
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
     expect(packages).toHaveLength(1);
     expect(packages[0]).toMatchObject({ authoringMode: 'single_character', type: 'mod' });
-    const bundle = await transaction((tx) => readAuthoringEditorPageBundle(tx, actor, created.draftId));
+    const bundle = await transaction((tx) => readAuthoringEditorPageBundle(tx, actor, created.draftId, { section: 'shell' }));
     expect(bundle?.authoringMode).toBe('single_character');
     expect(bundle?.editor.package).not.toHaveProperty('authoringMode');
     const identities = await transaction((tx) => tx.select().from(workshopPackageEntryIdentities));

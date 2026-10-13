@@ -212,27 +212,25 @@ export function createWorkshopPublicationStepService<Transaction>(
   }
 
   async function readAssetWork(fence: PublicationFence) {
-    return runFencedOperation(
-      fence,
-      (transaction) => persistence.listUnverifiedAssetObjectIds(
+    return runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.listUnverifiedAssetObjectIds(
         transaction,
         fence,
       ),
-    );
+    ));
   }
 
   async function publishAssetObject(
     fence: PublicationFence,
     objectId: string,
   ): Promise<void> {
-    const tasks = await runFencedOperation(
-      fence,
-      (transaction) => persistence.listAssetTasks(
+    const tasks = await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.listAssetTasks(
         transaction,
         fence,
         [objectId],
       ),
-    );
+    ));
     // A retry after the verified ledger write must not re-read either Blob.
     if (tasks.length === 0) return;
     const task = tasks[0];
@@ -298,26 +296,13 @@ export function createWorkshopPublicationStepService<Transaction>(
       etag: verified.destination.etag,
       contentType: PUBLICATION_ASSET_CONTENT_TYPE,
     } as const;
-    if (task.ledger.status === 'planned') {
-      await runFencedOperation(
-        fence,
-        (transaction) => persistence.recordObjectWritten(transaction, {
-          fence,
-          objectId: task.ledger.objectId,
-          destination,
-          writtenAt: now(),
-        }),
-      );
-    }
-    await runFencedOperation(
-      fence,
-      (transaction) => persistence.recordObjectVerified(transaction, {
+    await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.recordPublishedObject(transaction, {
         fence,
         objectId: task.ledger.objectId,
         destination,
-        verifiedAt: now(),
       }),
-    );
+    ));
   }
 
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
@@ -510,26 +495,13 @@ export function createWorkshopPublicationStepService<Transaction>(
           etag: verified.destination.etag,
           contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         } as const;
-        if (sealed.artifact.status === 'planned') {
-          await runFencedOperation(
-            fence,
-            (transaction) => persistence.recordObjectWritten(transaction, {
-              fence,
-              objectId: sealed.artifact.objectId,
-              destination,
-              writtenAt: now(),
-            }),
-          );
-        }
-        await runFencedOperation(
-          fence,
-          (transaction) => persistence.recordObjectVerified(transaction, {
+        await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+          await persistence.recordPublishedObject(transaction, {
             fence,
             objectId: sealed.artifact.objectId,
             destination,
-            verifiedAt: now(),
           }),
-        );
+        ));
       }
       return publicationArtifactResultSchema.parse({
         assetObjectCount: sealed.assets.length,

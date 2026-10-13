@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { runWithExecutionContext } from 'vinext/shims/request-context';
+import { installResponseStorePurge } from '#test/response-store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('next/cache', () => import('vinext/shims/cache'));
@@ -18,7 +20,7 @@ import { revalidateWorkshopConsumerCache } from './consumer-cache';
 let previous: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => {
   previous = getCdnCacheAdapter();
-  setCdnCacheAdapter(new CloudflareCdnCacheAdapter());
+  setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
   vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
 });
 afterEach(() => { setCdnCacheAdapter(previous); vi.unstubAllEnvs(); });
@@ -32,24 +34,19 @@ it('purges page and all public API variants in the same Worker cache scope', asy
     ['production-api', 'workshop-registry-public:v1:production'],
     ['immutable-rd', 'immutable-object'],
   ]);
-  await runWithExecutionContext({
-    waitUntil() {},
-    cache: { purge: async ({ tags }: { tags: string[] }) => {
-      for (const [key, tag] of cache) if (tags.includes(tag)) cache.delete(key);
-      return { success: true, errors: [] };
-    } },
-  }, revalidateWorkshopConsumerCache);
+  installResponseStorePurge(async ({ tags = [] }) => {
+    for (const [key, tag] of cache) if (tags.includes(encodeCloudflareCacheTag(tag))) cache.delete(key);
+    return { backingStoreUpdated: true, edgePurgeAccepted: true };
+  });
+  await runWithExecutionContext({ waitUntil() {} }, revalidateWorkshopConsumerCache);
   expect([...cache.keys()]).toEqual(['production-api', 'immutable-rd']);
 });
 
 it('rejects failed API-tag purge even after the page purge was accepted', async () => {
-  const pending = runWithExecutionContext({
-    waitUntil() {},
-    cache: { purge: async ({ tags }: { tags: string[] }) => (
-      tags.includes('workshop-registry-public:v1:preview')
-        ? { success: false, errors: [{ code: 10001, message: 'unavailable' }] }
-        : { success: true, errors: [] }
-    ) },
-  }, revalidateWorkshopConsumerCache);
+  installResponseStorePurge(async ({ tags = [] }) => ({
+    backingStoreUpdated: true,
+    edgePurgeAccepted: !tags.includes(encodeCloudflareCacheTag('workshop-registry-public:v1:preview')),
+  }));
+  const pending = runWithExecutionContext({ waitUntil() {} }, revalidateWorkshopConsumerCache);
   await expect(pending).rejects.toThrow('Cloudflare cache purge failed');
 });

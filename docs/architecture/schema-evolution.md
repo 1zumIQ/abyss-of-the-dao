@@ -4,11 +4,17 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-26
+> 最近更新：2026-10-10
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
 本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
+
+2026-10-12 的 Workshop review detail V2 首屏扩展仅在新客户端显式 query 时输出
+optional `initialSections`，沿用既有分页 section contracts，不写入持久存储。旧默认 GET
+保持原响应；新 reader 接受历史 V1/V2 中缺省的字段，旧 server 不识别 query 时只针对
+`400 INVALID_REQUEST` 回退原 GET。完整 producer/HTTP/旧页面/cache 生命周期证明见
+[`Review HTTP lifecycle`](../compose/spec/workshop-hot-path-performance.md#review-http-lifecycle-and-compatibility)。
 
 版本化与历史兼容是两个不同决策。`schemaVersion` 始终用于严格识别当前形状、诊断陈旧或
 错配 bytes；只有旧 bytes 能通过独立生命周期合法到达新 reader 时，才保留历史 schema 与
@@ -425,8 +431,10 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | 新批准计划的编译／签名只写 strict signed root v2；历史冻结执行遵循下述重放规则。payload 内联 `openingPresets` 与精确 `openingPresetOrder`；运行条目与预设合计至少一项，纯预设可无依赖／运行文件 | Workshop 与共享安装 verifier 读 v1/v2；先按原 strict schema、canonical bytes、protected message 验签及验文件闭包。已验证 Manifest 保留原 v1/v2 wire，不改写历史签名；未知未来版本失败关闭 | `workshop-dymod-format.md` / `dymod/domain/codec.ts` / `@daoyuan/catalog/embed/protocol/workshop-dymod/contracts` |
-| Workshop Authoring Draft persistence | Draft Envelope v2，新增独立预设集合与顺序；新写入及物化输出只发 v2 | 读 v1/v2；先验证原始 base canonical hash／长度，再把 v1 归一化为空集合／顺序。旧 Neon rows 与旧 immutable base 仍可达，未知未来版本失败关闭 | `content/domain/draft.ts` / `content/server/draft-storage.ts` |
+| Workshop Authoring Draft persistence | Draft Envelope v2，新增独立预设集合与顺序；新写入及物化输出只发 v2 | 完整物化读 v1/v2，先验证原始 base canonical hash／长度，再把 v1 归一化为空集合／顺序。旧 Neon rows 与旧 immutable base 仍可达，未知未来版本失败关闭；只读 UI 投影遵循下列独立读取边界 | `content/domain/draft.ts` / `content/server/draft-storage.ts` |
 | Workshop Authoring Draft owning slices | 新 slice 写 Envelope v2；`opening_presets` owning slice 同时保存集合与顺序，原 `ordering` slice 仍只拥有运行顺序 | 读 v1/v2，先验各 slice hash／长度；v1 不允许 `opening_presets` 地址。全 v1 base/slices 按历史 v1 aggregate bytes 核对物化 identity，任何 v2 slice 切换 aggregate identity 到 v2；完整 Draft 最后再校验 | `content/domain/draft-slices.ts` / `content/server/draft-slice-storage.ts` |
+| Workshop authoring 只读 UI 投影 | 不写新的持久格式或 HTTP shape；在只读事务中直接投影 Dashboard、shell 和目标分区 | 显式识别 base/slice v1/v2，历史 v1 预设归一化为空，未知版本拒绝；目标字段经 Zod、相关完整 slice 验 hash/bytes/revision、tombstone 不回落 base。列表只读身份/名称/顺序/长度，不验证未读取正文的 hash；不重算完整 base/aggregate hash。依赖已验证 writer 与 base/frozen 不可变约束；完整物化、验证、提交、diff、审核正文和 artifact 执行保留全量校验 | `content/server/draft-read-projection.ts` / [性能边界与测量](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
+| Workshop ValidationExecutionReport UI metadata | producer/storage 仍是已验证 writer 写入的终态不可变 ValidationRun V1；SQL 只生成请求内 identity/summary/failure 投影，不存储另一份 Report、不改变 HTTP shape | 从 unknown 复用 V1 owning field schemas，识别原 source schemaVersion，未知版本拒绝；核对 run/snapshot/Submission lineage、relational counts、gate 与 failure。普通 shell/release 不读 findings、不重算完整 reportHash，也不声称验证 findings↔summary 全文；hash 仅作为 lineage。canSubmit 是界面状态，findings、提交/重放、审核、发布、execution 继续 full raw hash 与全文 Schema | `validation/server/canonical.ts` / `authoring/server/editor-query.ts` / [读取边界](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
 | Workshop ValidationSnapshot | 写 Envelope v2，冻结 Draft Envelope v2；trusted catalog 等未变化内层仍为各自 v1 | 读 v1/v2，验证原始 snapshot identity 后由 Draft codec 将内嵌 v1 归一化为 v2；数据库中的验证快照和恢复任务继续保留历史 hash／lineage | `validation/domain/contracts.ts` / `validation/server/canonical.ts` |
 | Workshop SubmissionContent | 写 Envelope v2，冻结独立预设集合／顺序，支持纯预设 submission | 读 v1/v2；v1 经原 schema 验证后补空预设。Submission、Validation candidate、审核和已发布快照可独立保留 v1，读取不覆盖 immutable content/hash | `validation/domain/submission-content.ts` / `validation/server/canonical.ts` |
 | Workshop PackageReleaseAuthoringSnapshot | 写 Envelope v2，内嵌 SubmissionContent Envelope v2 | 读 v1/v2；v1 content 通过 SubmissionContent codec 归一化到 v2。Publication、后续验证和 release diff 读取历史冻结快照，原存储 identity 保留 | `validation/domain/published-authoring-snapshot.ts` / `publication/domain/release-authoring-snapshot.ts` |
@@ -436,7 +444,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop Submission 审核队列摘要 | Envelope v1；新 submission 与当前 writer 只写当前版本 | projection 引入前的 submission 只在显式数据库 backfill 中执行一次 `NULL -> deterministic v1` 初始物化，来源 content/hash/lineage 不改写；后续历史版本必须由 codec 读取，未知未来版本失败关闭 | `apps/workshop/src/modules/validation/domain/submission-content.ts` |
 | Workshop CardManifest 管理响应 | shipped Envelope v1（data 为 view v1）；当前 writer 只发 v1 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭 | `apps/workshop/src/modules/administration/domain/contracts.ts` |
 | Workshop signed RegistrySnapshot descriptor | shipped strict signed v1；当前 writer 只发 v1；raw canonical decoder、低层签名 primitive 与 freshness boundary 保持不变，descriptor/protected-message shape 由共享 protocol 唯一拥有，Workshop 只组合 build trust root 与 publication/acceptance | reader 支持 v1；当前无已发布 pre-v1；未来版本先按 v1 验签和验证 identity 再归一化 | `workshop-registry-wire-v1.md` / `@daoyuan/catalog/embed/protocol/workshop-registry-authority` / `registry/domain/snapshot-descriptor.ts` |
-| Workshop Registry Index | 新 composition 写 strict canonical v2，增加 `openingDirectory` locator、`counts.openingPresets` 与纯数据合法性；descriptor-only renewal 原样复用已验证 Index v1/v2 | 读 v1/v2；先验证原始 canonical identity，v1 归一化为预设计数 0、目录 locator 为 `null`，不生成伪目录。旧 reader 拒绝整个 v2 Index；descriptor/history 引用、旧页面与独立 Scripts release 未退出前保留 v1 reader | `registry/domain/snapshot-index.ts` / `registry/domain/snapshot-verification.ts` / `registry/server/publication/index-composer.ts` |
+| Workshop Registry Index | 新 composition 写 strict canonical v4，内联 CardManifest 与 package/release 字段采用无损紧凑投影；descriptor-only renewal 原样复用已验证历史 Index | 读 v1–v4；先验证原始 canonical identity，再恢复既有完整领域模型；v1 的 openingDirectory 仍为 null。冻结计划按原 hash/length 恢复，descriptor/history、旧页面及独立 Scripts release 可达期间保留历史 reader；先发布 Scripts reader 再切换 Workshop writer | [Index v4 规范](./workshop-registry-index-v4.md) / `registry/domain/snapshot-index.ts` / `registry/server/publication/index-composer.ts` |
 | Workshop OpeningDirectory / 受保护目录 HTTP | 新 Envelope v1，canonical UTF-8 最多 8 MiB；Registry publication 写 hash 路径 `workshop-static/registry/v1/opening-directories/<sha256>.json`，Index v2 绑定 pathname/hash/length；GET API 返回同一 canonical bytes | 只读首版 v1，未知版本拒绝；不可变对象、Index history、Workshop 与创建器独立发布使它不是 current-only。服务端每次读取重新验 descriptor 有效期并验目录 identity／来源闭包；v1 Index 的 `null` locator 返回 `incompatible` | `@daoyuan/catalog/opening/directory` / `registry/domain/opening-directory.ts` / `registry/server/materialized-opening-directory.ts` |
 | Workshop OpeningDirectory 桥／HTTP error | 两条新 lineage 均写 Envelope v1；桥仅 `ready / load / result / error`，load/result/error 带 nonce/requestId；HTTP error 只携带有限 code | 当前只读 v1，未知版本／无效响应不进入草稿；桥检查精确 origin/source 和请求关联，错误或超时失败关闭。旧创建器 Regex、已缓存 iframe 与 Workshop 可混用，未来升级须保留仍可达 v1 reader | `@daoyuan/catalog/opening/bridge` / `registry/ui/client/opening-directory-bridge.ts` / `apps/scripts/src/modules/character-creator/directory/client.ts` |
 | Workshop Registry metadata Queue wake-up | shipped Envelope v1；当前 writer 只发 v1；消息只携带 request correlation 或 reconciliation/continuation kind，持久 FIFO 与失败状态仍由 Registry ledger 拥有 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭；后续版本须覆盖 Queue 中仍可投递的 v1 | `apps/workshop/src/modules/registry/domain/metadata-queue-message.ts` |
@@ -633,11 +641,21 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 
 密码学 strict 例外把第 3 项替换为“当前版本任意层级未知字段都拒绝”，并额外覆盖 protected 字段篡改、非 canonical JSON/Base64URL、unknown key/trust domain、历史验签后迁移和未知未来版本 fail closed。
 
-架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。冻结字节兼容夹具与多版本 codec 登记门禁已于 2026-09-17 实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`；JSON/storage 别名与赋值扫描仍待实现。
+架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。版本化 codec 登记门禁实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`；实际历史兼容由 owning codec 测试解码固定字节证明，不以测试源码中的 import 或变量名作为合规证据。JSON/storage 别名与赋值扫描仍待实现。
 
 ## Registry Discord 公开头像（2026-09-13）
 
 Index 与 PublicationSource 新 writer 升级为 v3，保留原 v1/v2 reader。descriptor v1、ReleaseDocument v2 和 HTTP DTO envelope 不变。原始签名/hash 校验先于归一化；building 历史计划按原 identity 恢复，续期保留原 bytes。可达性、迁移顺序、独立 Scripts 发布与回滚限制见 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)。本节是上述开局预设 v2 基线之后的增量演进，不重定义 v2。
+
+## Registry Index 无损精简（2026-10-10）
+
+新 Index composition 写 strict canonical v4，保持 CardManifest 与 packages 内联。
+省略可派生字段、固定 MIME、空默认值及重复路径；先验证原始 bytes，再恢复既有完整
+v3 领域模型和完全相同的 CardManifest v1 hash。v1/v2/v3 reader、冻结计划的精确身份恢复、
+descriptor-only renewal 原字节复用均保留。PublicationSource、数据库、HTTP DTO 与
+CardManifest 自身不变。先发布支持 v4 的 Scripts，再部署 Workshop writer；尚未部署。
+完整字段、生命周期、容量门禁精简及等价内容测量见
+[Index v4 规范](./workshop-registry-index-v4.md)。
 
 ## 下载失败诊断耗时（2026-09-13）
 
@@ -721,15 +739,16 @@ null，`z.infer` 输出类型不变，投影构造方仍必须携带计数器。
   Tavern host 消息 v1 failure diagnostic、applause wire 的 flat legacy 与 v2、auth
   popup/result channel 的无版本 legacy、shipped opening ownership v1、authoring
   draft slice v1 envelope 与 basic/ordering slice value。
-- 门禁实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`：扫描生产
-  源码中声明多版本 codec 的文件并要求登记；`fixture` 行必须有同目录冻结字节测试
-  （以 helper import 或 `frozen` 常量为机器标记），`grandfathered` 行登记一行理由
-  并按需迁移为 `fixture`。新增多版本 codec 未登记即失败。
+- 登记门禁实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`，约束生产
+  源码中的 versioned codec 都有已登记 owner，并清除已经消失的登记项。2026-10-10
+  删除同目录任意 helper import / `frozen` 变量名即可通过的存在性断言：它不能证明
+  对应 codec 的旧版本、消息分支或固定字节确实被读取。历史兼容要求仍由 owning
+  测试实际解码固定 JSON/对象并验证归一化结果，禁止用当前 writer 回造旧输入。
 - 同日完成 conformance 补全：74 个登记文件中，72 个多版本 codec 文件已逐 codec
   钉住已登记历史版本的冻结字节（历史分支形状以发布 revision `e693288` 或引入提交
   的 writer 为准）；仅剩 2 个同进程/同 build 的本地 harness（image-normalizer 测量、
-  浏览器导航 e2e fixture）按理由保持 grandfathered；current-only codec 按决定不纳入
-  （无历史 reader，声明历史版本时自动进入本门禁）。扫描同时修正为兼容
+  浏览器导航 e2e fixture）按理由保持 grandfathered；无需历史 reader 的 current-only lineage 不增加历史兼容矩阵；
+  登记本身不把其分类改变为兼容 lineage。扫描同时修正为兼容
   `createVersionedEnvelopeCodec<...>(` 泛型声明形式。
 
 ## Reader 冻结判定（2026-09-17）

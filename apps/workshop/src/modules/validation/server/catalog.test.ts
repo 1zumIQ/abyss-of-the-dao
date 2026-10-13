@@ -7,6 +7,7 @@ import type {
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { createWorkshopValidationCatalogPort } from './catalog';
+import { sha256CanonicalJson } from './canonical';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
@@ -42,11 +43,26 @@ describe('Workshop validation catalog port', () => {
     const catalog = await port.readCurrent({});
 
     expect(catalog.catalogHash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(catalog.canonicalBytes).toBe(Buffer.byteLength(
+      sha256CanonicalJson(catalog.envelope).canonicalJson,
+      'utf8',
+    ));
     expect(catalog.envelope.data.packages).toMatchObject([
       { id: `mod:${publisherId}.alpha` },
     ]);
     expect(Object.isFrozen(catalog)).toBe(true);
     expect(Object.isFrozen(catalog.envelope.data.packages)).toBe(true);
+  });
+
+  it('owns its frozen projection without freezing or retaining provider data', async () => {
+    const source = catalogFixture([packageFixture('alpha', '1.0.0')]);
+    const catalog = await createWorkshopValidationCatalogPort(async () => source)
+      .readCurrent(undefined);
+
+    source.packages[0]!.releases[0]!.version = '2.0.0';
+
+    expect(Object.isFrozen(source.packages)).toBe(false);
+    expect(catalog.envelope.data.packages[0]?.releases[0]?.version).toBe('1.0.0');
   });
 
   it('reports a catalog that cannot be frozen as CATALOG_SNAPSHOT_FAILED', async () => {

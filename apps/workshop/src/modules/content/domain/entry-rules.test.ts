@@ -1,16 +1,11 @@
-import {
-  tavernInstallabilityRule,
-  tavernInstallationRuleset,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 
 import type { DraftEntryV1 } from './draft';
 import {
-  authoringTavernInstallabilityBinding,
-  characterNameRule,
   editorEntryRuleset,
-  entryContentSchemaRule,
   tavernJsonImportEntryRuleset,
 } from './entry-rules';
 
@@ -44,49 +39,15 @@ function worldbookEntry(
       displayName: '雪境',
       images: [],
       worldbook: {
+        ...createDymodTestWorldbook(),
         id: 0,
         keys: ['雪'],
-        secondary_keys: [],
         comment: '雪境',
         content: '冰天雪地',
-        constant: false,
-        selective: false,
-        insertion_order: 100,
-        enabled: true,
-        position: 'before_char',
-        use_regex: true,
         extensions: {
-          position: 0,
+          ...createDymodTestWorldbook().extensions,
           exclude_recursion: true,
-          display_index: 0,
-          probability: 100,
-          useProbability: true,
-          depth: 4,
-          selectiveLogic: 0,
-          outlet_name: '',
-          group: '',
-          group_override: false,
-          group_weight: 100,
           prevent_recursion: true,
-          delay_until_recursion: false,
-          scan_depth: null,
-          match_whole_words: null,
-          use_group_scoring: false,
-          case_sensitive: null,
-          automation_id: '',
-          role: 0,
-          vectorized: false,
-          sticky: null,
-          cooldown: null,
-          delay: null,
-          match_persona_description: false,
-          match_character_description: false,
-          match_character_personality: false,
-          match_character_depth_prompt: false,
-          match_scenario: false,
-          match_creator_notes: false,
-          triggers: [],
-          ignore_budget: false,
           ...extensions,
         },
       },
@@ -95,22 +56,16 @@ function worldbookEntry(
 }
 
 describe('authoring entry rulesets', () => {
-  it('registers shared rules with explicit authoring and installation selections', () => {
-    expect(authoringTavernInstallabilityBinding.rule).toBe(tavernInstallabilityRule);
-    for (const ruleset of [editorEntryRuleset, tavernJsonImportEntryRuleset]) {
-      expect(ruleset.rules.find(({ definition }) => (
-        definition.ruleId === tavernInstallabilityRule.ruleId
-      ))?.definition).toBe(tavernInstallabilityRule);
-      expect(ruleset.rules.find(({ definition }) => (
-        definition.ruleId === entryContentSchemaRule.ruleId
-      ))?.definition).toBe(entryContentSchemaRule);
-    }
-    expect(editorEntryRuleset.rules.some(({ definition }) => (
-      definition === characterNameRule
-    ))).toBe(true);
-    expect(tavernInstallationRuleset.rules.some(({ definition }) => (
-      definition.ruleId === characterNameRule.ruleId
-    ))).toBe(false);
+  it('applies character naming policy in the editor while retaining imported names', () => {
+    const base = worldbookEntry();
+    const character = {
+      ...base,
+      type: 'character' as const,
+      content: { ...base.content, displayName: 'Old:Character' },
+    };
+
+    expect(runRulesetSync(editorEntryRuleset, character).summary.gate).toBe('blocked');
+    expect(runRulesetSync(tavernJsonImportEntryRuleset, character).summary.gate).toBe('passed');
   });
 
   it('changes only schema severity between editor and import stages', () => {
@@ -145,47 +100,25 @@ describe('authoring entry rulesets', () => {
     }
   });
 
-  it('emits non-blocking warning when an entry has recursive activation enabled', () => {
-    // 1. Both true -> no recursion warning, passes gate
-    const safeEntry = worldbookEntry({ exclude_recursion: true, prevent_recursion: true });
-    const safeResult = runRulesetSync(editorEntryRuleset, safeEntry);
-    expect(safeResult.results.find((rule) => rule.ruleId === 'entry.recursion_activation')?.findings).toEqual([]);
-    expect(safeResult.summary).toMatchObject({ errorCount: 0, warningCount: 0, gate: 'passed' });
+  it.each([
+    { exclude_recursion: true, prevent_recursion: true, path: null },
+    { exclude_recursion: true, prevent_recursion: false, path: 'prevent_recursion' },
+    { exclude_recursion: false, prevent_recursion: true, path: 'exclude_recursion' },
+  ])('reports recursive activation as a non-blocking editor warning ($path)', ({ path, ...extensions }) => {
+    const result = runRulesetSync(editorEntryRuleset, worldbookEntry(extensions));
 
-    // 2. prevent_recursion is false -> warning points to prevent_recursion
-    const outgoingEntry = worldbookEntry({ exclude_recursion: true, prevent_recursion: false });
-    const outgoingResult = runRulesetSync(editorEntryRuleset, outgoingEntry);
-    expect(outgoingResult.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
-    expect(outgoingResult.results.find((rule) => rule.ruleId === 'entry.recursion_activation')).toMatchObject({
-      severity: 'warning',
-      findings: [{
-        code: 'entry_recursion_activation_enabled',
-        message: '该条目开启了递归激活，请检查并确认。',
-        path: ['content', 'worldbook', 'extensions', 'prevent_recursion'],
-      }],
-    });
+    expect(result.summary).toMatchObject({ errorCount: 0, warningCount: path ? 1 : 0, gate: 'passed' });
+    const findings = result.results.flatMap(rule => rule.findings);
+    expect(findings).toEqual(path ? [expect.objectContaining({
+      code: 'entry_recursion_activation_enabled',
+      path: ['content', 'worldbook', 'extensions', path],
+    })] : []);
+  });
 
-    // 3. exclude_recursion is false -> warning points to exclude_recursion
-    const incomingEntry = worldbookEntry({ exclude_recursion: false, prevent_recursion: true });
-    const incomingResult = runRulesetSync(editorEntryRuleset, incomingEntry);
-    expect(incomingResult.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
-    expect(incomingResult.results.find((rule) => rule.ruleId === 'entry.recursion_activation')).toMatchObject({
-      severity: 'warning',
-      findings: [{
-        code: 'entry_recursion_activation_enabled',
-        message: '该条目开启了递归激活，请检查并确认。',
-        path: ['content', 'worldbook', 'extensions', 'exclude_recursion'],
-      }],
-    });
-
-    // 4. regex entries do not emit recursion warning
-    const regex = regexEntry();
-    const regexResult = runRulesetSync(editorEntryRuleset, regex);
-    expect(regexResult.results.find((rule) => rule.ruleId === 'entry.recursion_activation')?.findings).toEqual([]);
-
-    // 5. tavernJsonImportEntryRuleset does not include the recursion warning rule
-    expect(tavernJsonImportEntryRuleset.rules.some(({ definition }) => (
-      definition.ruleId === 'entry.recursion_activation'
-    ))).toBe(false);
+  it('does not warn about recursive activation in Regex entries or imported worldbooks', () => {
+    expect(runRulesetSync(editorEntryRuleset, regexEntry()).summary.warningCount).toBe(0);
+    expect(runRulesetSync(tavernJsonImportEntryRuleset, worldbookEntry({
+      prevent_recursion: false,
+    })).summary.warningCount).toBe(0);
   });
 });

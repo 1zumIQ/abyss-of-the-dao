@@ -3,12 +3,14 @@ import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import type { WorkshopAuthoringEntryListV1 } from '@/modules/authoring/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 
 import { AccessibleSortableItem, AccessibleSortableList } from '../../components/sortable-list';
+import { useDraftSectionSnapshot } from '../../state';
+import { localEntryIssues } from '../local-validation';
 
 export type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
 export const ENTRY_TYPE_COPY: Readonly<Record<DraftEntryV1['type'], string>> = {
@@ -50,10 +52,15 @@ export function EntryOrderGroup({
   onSelect,
   onToggle,
 }: EntryOrderGroupProps) {
+  const entryPositions = useMemo(
+    () => new Map(allEntries.map((entry, index) => [entry.entryId, index])),
+    [allEntries],
+  );
   const getEntrySortLabel = useCallback((entryId: string) => {
-    const entry = allEntries.find((candidate) => candidate.entryId === entryId);
+    const index = entryPositions.get(entryId);
+    const entry = index === undefined ? undefined : allEntries[index];
     return entry ? `${ENTRY_TYPE_COPY[entry.type]} ${entry.label}` : '条目';
-  }, [allEntries]);
+  }, [allEntries, entryPositions]);
   const titleId = `${contextId}-title`;
 
   if (selection !== null) {
@@ -72,7 +79,7 @@ export function EntryOrderGroup({
                   onCheckedChange={() => onToggle(entry.entryId)}
                 />
                 <FieldLabel htmlFor={`entry-check-${entry.entryId}`} className="c-entries-item">
-                  <EntrySummary entry={entry} issueCount={issueCountFor(entry.entryId)} />
+                  <EntrySummary entry={entry} issueCount={issueCountFor(entry.entryId)} selected={false} />
                 </FieldLabel>
               </Field>
             </li>
@@ -93,7 +100,7 @@ export function EntryOrderGroup({
       >
         <ol className="c-entries-list">
           {entries.map((entry) => {
-            const typeIndex = allEntries.findIndex((candidate) => candidate.entryId === entry.entryId);
+            const typeIndex = entryPositions.get(entry.entryId);
             const issueCount = issueCountFor(entry.entryId);
             return (
               <AccessibleSortableItem
@@ -112,7 +119,7 @@ export function EntryOrderGroup({
                       onClick={() => void onSelect(entry.entryId)}
                       type="button"
                     >
-                      <EntrySummary entry={entry} issueCount={issueCount} />
+                      <EntrySummary entry={entry} issueCount={issueCount} selected={selectedEntryId === entry.entryId} />
                     </button>
                     <div className="c-entries-item__controls">
                       <Button
@@ -140,14 +147,26 @@ export function EntryOrderGroup({
   );
 }
 
-function EntrySummary({ entry, issueCount }: Readonly<{ entry: EntryListItem; issueCount: number }>) {
+function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
+  const entry = useDraftSectionSnapshot<DraftEntryV1>(`entry:${entryId}`)?.value;
+  const localIssueCount = useMemo(() => entry ? localEntryIssues(entry).length : 0, [entry]);
+  return <EntryIssueCount count={issueCount + localIssueCount} />;
+}
+
+function EntryIssueCount({ count }: Readonly<{ count: number }>) {
+  return count > 0 ? <span className="c-entries-item__issues" role="img" aria-label={`${count} 个待处理问题`} /> : null;
+}
+
+function EntrySummary({ entry, issueCount, selected }: Readonly<{
+  entry: EntryListItem;
+  issueCount: number;
+  selected: boolean;
+}>) {
   return (
     <>
       <span className="c-entries-item__meta">
         <Badge variant="outline" className="c-entries-item__type">{ENTRY_TYPE_COPY[entry.type]}</Badge>
-        {issueCount > 0 ? (
-          <span className="c-entries-item__issues" role="img" aria-label={`${issueCount} 个待处理问题`} />
-        ) : null}
+        {selected ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
       </span>
       <strong className="c-entries-item__label" title={entry.label}>{entry.label}</strong>
     </>

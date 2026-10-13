@@ -30,11 +30,11 @@ const shortTermIndex: TermIndex = {
 };
 
 describe('extractNormalizedTextSnapshot', () => {
-  it('merges transparent stream-fade wrappers into one matchable run', () => {
+  it('merges transparent stream-fade wrappers inside paragraphs into one matchable run', () => {
     document.body.innerHTML = `
-      <div id="message">
+      <div id="message"><p>
         <span class="text_segment">境</span><span class="text_segment">界</span><span class="text_segment">体系</span>
-      </div>
+      </p></div>
     `;
     const root = document.querySelector('#message')!;
 
@@ -124,91 +124,24 @@ describe('extractNormalizedTextSnapshot', () => {
     expect(result.snapshot.aggregateText).toBe('前后');
   });
 
-  it('reports budget overflow without throwing', () => {
-    document.body.innerHTML = '<div id="message">0123456789</div>';
+  it.each([
+    ['plain text', '林雪出现'],
+    ['fragmented text', '<span class="text_segment">林雪</span><span class="text_segment">出现</span>'],
+  ])('enforces the character budget for %s at the boundary', (_, content) => {
+    document.body.innerHTML = `<div id="message">${content}</div>`;
     const root = document.querySelector('#message')!;
 
-    const result = extractNormalizedTextSnapshot(root, {
+    expect(extractNormalizedTextSnapshot(root, {
+      scanRules,
+      budget: { maxCharactersPerSnapshot: 4 },
+    }).status).toBe('ok');
+    expect(extractNormalizedTextSnapshot(root, {
       scanRules,
       budget: { maxCharactersPerSnapshot: 3 },
-    });
-
-    expect(result.status).toBe('budget-exceeded');
+    }).status).toBe('budget-exceeded');
   });
 
-  it('tracks character budget incrementally for fragmented text', () => {
-    document.body.innerHTML = '';
-    const root = document.createElement('div');
-    for (let index = 0; index < 20; index += 1) {
-      const span = document.createElement('span');
-      span.className = 'text_segment';
-      span.textContent = index % 2 === 0 ? '林雪' : '出现';
-      root.append(span);
-    }
-    document.body.append(root);
-
-    const originalReduce = Object.getOwnPropertyDescriptor(Array.prototype, 'reduce');
-    let reduceCalls = 0;
-    Object.defineProperty(Array.prototype, 'reduce', {
-      configurable: true,
-      value(this: unknown[], ...args: unknown[]) {
-        reduceCalls += 1;
-        return Reflect.apply(originalReduce?.value as (...reduceArgs: unknown[]) => unknown, this, args);
-      },
-    });
-
-    try {
-      const result = extractNormalizedTextSnapshot(root, { scanRules });
-      expect(result.status).toBe('ok');
-      expect(reduceCalls).toBe(0);
-    } finally {
-      if (originalReduce) {
-        Object.defineProperty(Array.prototype, 'reduce', originalReduce);
-      }
-    }
-  });
-
-  it('keeps real ST paragraph-shaped fade segments on the optimized semantic walker', () => {
-    document.body.innerHTML = '';
-    const root = document.createElement('div');
-    const paragraph = document.createElement('p');
-    const expected: string[] = [];
-    for (let index = 0; index < 1800; index += 1) {
-      const span = document.createElement('span');
-      span.className = 'text_segment';
-      span.textContent = index % 11 === 0 ? ' ' : index % 2 === 0 ? '林' : '雪';
-      paragraph.append(span);
-      if (span.textContent.trim()) {
-        expected.push(span.textContent);
-      }
-    }
-    root.append(paragraph);
-    document.body.append(root);
-
-    let skipMatchCalls = 0;
-    const instrumentedScanRules = {
-      ...scanRules,
-      skip: scanRules.skip.map((rule) => ({
-        ...rule,
-        matches(element: Element) {
-          skipMatchCalls += 1;
-          return rule.matches(element);
-        },
-      })),
-    };
-    const result = extractNormalizedTextSnapshot(root, { scanRules: instrumentedScanRules });
-
-    expect(result.status).toBe('ok');
-    if (result.status === 'ok') {
-      expect(result.snapshot.segments).toHaveLength(expected.length);
-      expect(result.snapshot.aggregateText).toBe(expected.join(''));
-      expect(result.snapshot.matchableRuns.length).toBeGreaterThan(1);
-    }
-    // Selector work follows the handful of semantic containers, not 1.8k fade leaves.
-    expect(skipMatchCalls).toBeLessThan(100);
-  });
-
-  it('applies default skip semantics to optimized text_segment leaves', () => {
+  it('skips hidden, ignored and editable stream-fade segments', () => {
     document.body.innerHTML = [
       '<div id="message"><p>',
       '<span class="text_segment">林</span>',

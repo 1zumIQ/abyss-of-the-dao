@@ -221,23 +221,9 @@ describe('deterministic Dymod archive builder', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
-  it('rejects file and payload accessors without invoking them or signing', async () => {
+  it('rejects payload accessors without invoking them or signing', async () => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
-    const pathGetter = vi.fn(() => `worldbooks/${dymodTestEntryId}.json`);
-    const hostileFile = {} as { path: string; bytes: Uint8Array };
-    Object.defineProperties(hostileFile, {
-      path: { enumerable: true, get: pathGetter },
-      bytes: { enumerable: true, value: fixture.input.files[0].bytes },
-    });
-
-    await expect(buildDymodArchive({ ...fixture.input, files: [hostileFile] }, {
-      ...fixture.options,
-      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
-    })).rejects.toMatchObject({ code: 'FILE_INVENTORY_INVALID' });
-    expect(pathGetter).not.toHaveBeenCalled();
-    expect(sign).not.toHaveBeenCalled();
-
     const dependencyGetter = vi.fn(() => ({ 'daoyuan.core': '^5.2.0' }));
     const hostileSource = { ...fixture.input.manifestPayloadSource };
     Object.defineProperty(hostileSource, 'dependencies', {

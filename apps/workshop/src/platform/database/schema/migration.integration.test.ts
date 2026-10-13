@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
@@ -152,17 +153,14 @@ describe('Workshop PostgreSQL foundation', () => {
       'Workshop package must start active at availability revision zero',
     );
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set first_published_at = statement_timestamp(),
           updated_at = statement_timestamp()
         where package_record_id = $1
       `, [packageRecordId]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(database.query(`
       update workshop_packages
       set availability_revision = availability_revision + 2
@@ -276,8 +274,7 @@ describe('Workshop PostgreSQL foundation', () => {
   });
 
   it('rejects package availability revisions outside the JavaScript integer boundary', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set first_published_at = statement_timestamp(),
@@ -310,9 +307,7 @@ describe('Workshop PostgreSQL foundation', () => {
       `, [packageRecordId])).rejects.toThrow(
         'workshop_packages_availability_revision_range',
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
   });
 
   it('indexes every package workflow for aggregate history and root deletion', async () => {
@@ -459,8 +454,7 @@ describe('Workshop PostgreSQL foundation', () => {
   });
 
   it('rejects authoring number-mode bigints outside the JavaScript integer boundary', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.exec(`
         update workshop_authoring_drafts
         set revision = 9007199254740991,
@@ -489,9 +483,7 @@ describe('Workshop PostgreSQL foundation', () => {
         set payload_bytes = 9007199254740992
         where draft_id = '${draftId}'
       `)).rejects.toThrow('workshop_authoring_drafts_payload_bytes_nonnegative');
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
   });
 
   it('keeps security audit events append-only', async () => {
@@ -548,8 +540,7 @@ describe('Workshop PostgreSQL foundation', () => {
   });
 
   it('uses the absolute upload deadline as the only normalization lifetime', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await expect(database.exec(`
         insert into workshop_image_upload_intents (
           upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
@@ -604,9 +595,7 @@ describe('Workshop PostgreSQL foundation', () => {
           statement_timestamp()
         )
       `)).rejects.toThrow('workshop_upload_intents_deadline');
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
   });
 
   it('keeps private image metadata, references, and quota counters consistent', async () => {

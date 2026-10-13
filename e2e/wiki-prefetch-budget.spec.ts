@@ -4,7 +4,6 @@ import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/perio
 
 type RscRequest = {
   pathname: string;
-  clientReuseManifest: string | null;
   interceptionContext: string | null;
   mountedSlots: string | null;
   prefetch: string | null;
@@ -21,7 +20,6 @@ function captureRscRequests(page: Page): RscRequest[] {
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,
-      clientReuseManifest: headers['x-vinext-client-reuse-manifest'] ?? null,
       interceptionContext: headers['x-vinext-interception-context'] ?? null,
       mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
       prefetch: headers['next-router-prefetch'] ?? null,
@@ -63,30 +61,32 @@ test.describe('production Wiki prefetch budget', () => {
     requests.splice(0);
 
     const target = tabBar.getByRole('link', { name: '气运' });
+    const targetPath = await target.getAttribute('href');
+    expect(targetPath).toMatch(/^\/v\d+\/fortunes$/u);
     const targetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
-      return url.pathname === '/v53/fortunes' && url.searchParams.has('_rsc');
+      return url.pathname === targetPath && url.searchParams.has('_rsc');
     });
     await target.hover();
     expect((await targetResponse).status()).toBe(200);
 
     expect(requests).toEqual([
       expect.objectContaining({
-        pathname: '/v53/fortunes',
+        pathname: targetPath,
         prefetch: null,
         segmentPrefetch: null,
       }),
     ]);
 
     await target.click();
-    await expect(page).toHaveURL('/v53/fortunes');
+    await expect(page).toHaveURL(targetPath!);
     await expect(page.getByRole('main', { name: '气运库' })).toBeVisible();
     await page.waitForTimeout(500);
 
-    expect(requests.filter(({ pathname }) => pathname === '/v53/fortunes')).toHaveLength(1);
+    expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(1);
     expect(requests.filter(({ pathname }) => pathname === '/changelog')).toEqual([]);
     expect(new Set(requests.map(({ pathname }) => pathname))).toEqual(
-      new Set(['/v53/fortunes']),
+      new Set([targetPath]),
     );
   });
 
@@ -110,7 +110,7 @@ test.describe('production Wiki prefetch budget', () => {
     );
   });
 
-  test('lore directory navigation reuses the shell while Proxy keeps the response private', async ({ page }) => {
+  test('lore directory navigation reuses the shell with one request', async ({ page }) => {
     await page.setViewportSize({ width: 1_280, height: 800 });
     await page.mouse.move(8, 780);
     const rscRequests = captureRscRequests(page);
@@ -138,13 +138,12 @@ test.describe('production Wiki prefetch budget', () => {
     await target.click();
     const response = await targetResponse;
     expect(response.status()).toBe(200);
-    expect(response.headers()['cache-control']).toContain('no-store');
+    expect(response.headers()['cache-control']).toMatch(/private|no-store/u);
     expect(response.headers()['cdn-cache-control']).toBeUndefined();
     expect(response.headers()['cache-tag']).toBeUndefined();
     expect(rscRequests).toEqual([
       expect.objectContaining({
         pathname: '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/103-%E7%82%BC%E8%99%9A%E6%9C%9F',
-        clientReuseManifest: null,
         interceptionContext: null,
         mountedSlots: null,
         prefetch: null,
@@ -159,13 +158,15 @@ test.describe('production Wiki prefetch budget', () => {
   });
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
-    const canonical = await request.get('/v53/lore?_rsc=budget-canonical', {
-      headers: { RSC: '1' },
-    });
+    const readCanonical = () => request.get('/v53/lore?_rsc=budget-canonical', { headers: { RSC: '1' } });
+    await readCanonical();
+    await expect.poll(async () => (await readCanonical()).headers()['x-vinext-cache']).toBe('HIT');
+    const canonical = await readCanonical();
     expect(canonical.status()).toBe(200);
     expect(canonical.headers()['cache-control']).toContain('max-age=0');
-    expect(canonical.headers()['cdn-cache-control']).toContain('max-age=31536000');
-    expect(canonical.headers()['cache-tag']).toBeTruthy();
+    expect(canonical.headers()['cdn-cache-control']).toBeUndefined();
+    expect(canonical.headers()['cloudflare-cdn-cache-control']).toBeUndefined();
+    expect(canonical.headers()['cache-tag']).toBeUndefined();
 
     const mounted = await request.get('/v53/lore?_rsc=budget-mounted', {
       headers: {

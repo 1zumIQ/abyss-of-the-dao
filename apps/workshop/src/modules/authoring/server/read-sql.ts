@@ -23,6 +23,7 @@ export function authoringPackageAccessCondition(actor: WorkshopActor): SQL {
 
 export function latestAuthoringWorkflowSubquery(
   transaction: WorkshopDatabaseTransaction,
+  condition?: SQL,
 ) {
   return transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
@@ -39,11 +40,12 @@ export function latestAuthoringWorkflowSubquery(
         ${workshopPackageVersionWorkflows.createdAt} desc,
         ${workshopPackageVersionWorkflows.workItemId} desc
     )`.as('workflow_selection_rank'),
-  }).from(workshopPackageVersionWorkflows).as('authoring_selected_workflows');
+  }).from(workshopPackageVersionWorkflows).where(condition).as('authoring_selected_workflows');
 }
 
 export function latestAuthoringReleaseSubquery(
   transaction: WorkshopDatabaseTransaction,
+  condition?: SQL,
 ) {
   return transaction.select({
     releaseId: workshopPackageReleases.releaseId,
@@ -57,7 +59,7 @@ export function latestAuthoringReleaseSubquery(
         split_part(${workshopPackageReleases.version}, '.', 2)::numeric desc,
         split_part(${workshopPackageReleases.version}, '.', 3)::numeric desc
     )`.as('semver_rank'),
-  }).from(workshopPackageReleases).as('authoring_latest_releases');
+  }).from(workshopPackageReleases).where(condition).as('authoring_latest_releases');
 }
 
 export function authoringWorkItemReleaseSubquery(

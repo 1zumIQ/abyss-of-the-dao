@@ -210,11 +210,7 @@ describe('publication asset work', () => {
       ok: true as const,
       value: verified || objectIds?.[0] !== objectId ? [] : [task],
     }));
-    const recordObjectWritten = vi.fn(async () => ({
-      ok: true as const,
-      value: task.ledger,
-    }));
-    const recordObjectVerified = vi.fn(async () => {
+    const recordPublishedObject = vi.fn(async () => {
       verified = true;
       return { ok: true as const, value: task.ledger };
     });
@@ -244,8 +240,7 @@ describe('publication asset work', () => {
         value: { assetObjectCount: 1, objectIds: verified ? [] : [objectId] },
       }),
       listAssetTasks,
-      recordObjectWritten,
-      recordObjectVerified,
+      recordPublishedObject,
       readFinalization: unsupported,
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,
@@ -281,7 +276,6 @@ describe('publication asset work', () => {
     expect(listAssetTasks).toHaveBeenCalledTimes(2);
     expect(listAssetTasks).toHaveBeenNthCalledWith(1, transaction, fence, [objectId]);
     expect(listAssetTasks).toHaveBeenNthCalledWith(2, transaction, fence, [objectId]);
-    expect(recordObjectWritten).toHaveBeenCalledOnce();
-    expect(recordObjectVerified).toHaveBeenCalledOnce();
+    expect(verified).toBe(true);
   });
 });

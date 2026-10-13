@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import ModalCharacterPage, { generateStaticParams } from './page';
+import ModalCharacterPage from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -31,13 +31,6 @@ describe('intercepted character modal route', () => {
     window.localStorage.clear();
   });
 
-  it('generates static params for canonical character routes', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
-    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
-  });
 
   it('renders a route-level modal for a canonical character', async () => {
     const route = await ModalCharacterPage({

@@ -209,7 +209,7 @@ describe('modal character static asset route view', () => {
       </ModalInteractionProvider>,
     );
 
-    expect(container.querySelector('.c-search-highlight')).toHaveTextContent('林');
+    expect(container.querySelector('mark')).toHaveTextContent('林');
     expect(window.location.search).toBe('');
   });
 });

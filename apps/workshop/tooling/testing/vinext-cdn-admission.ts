@@ -7,7 +7,7 @@ import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { applyAppMiddleware } from '../../node_modules/vinext/dist/server/app-middleware.js';
 import { executeAppRouteHandler } from '../../node_modules/vinext/dist/server/app-route-handler-execution.js';
 import { createWorkerCacheabilityAdmissionContext, finalizeWorkerCacheabilityResponse } from '../../node_modules/vinext/dist/server/cacheability-request.js';
-import { beginRouteCacheability, markRouteCacheabilityDynamic } from '../../node_modules/vinext/dist/shims/cacheability-classification.js';
+import { beginRouteCacheability } from '../../node_modules/vinext/dist/shims/cacheability-classification.js';
 
 type Middleware = Parameters<typeof applyAppMiddleware>[0]['module'];
 
@@ -25,6 +25,7 @@ export async function runCdnRoute(request: Request, options: Readonly<{
   const context = createWorkerCacheabilityAdmissionContext(
     options.context ?? { waitUntil() {} }, request, undefined, undefined,
     adapter.requiresCompletedResponseAdmission, adapter.responseVary,
+    undefined, undefined, { applyCompletedResponsePolicy: true },
   );
   return runWithExecutionContext(context, () => runWithHeadersContext(headersContextFromRequest(request), async () => {
     const middlewareContext = { headers: null, requestHeaders: null, status: null };
@@ -32,7 +33,6 @@ export async function runCdnRoute(request: Request, options: Readonly<{
       cleanPathname: pathname, context: middlewareContext, isProxy: true, request,
       module: options.middleware,
     });
-    if (middleware.pathnameEligible) markRouteCacheabilityDynamic('middleware is eligible for this pathname');
     if (middleware.kind === 'response') return finalizeWorkerCacheabilityResponse(middleware.response, context);
     beginRouteCacheability('app-route', pathname);
     const response = await executeAppRouteHandler({
@@ -44,7 +44,10 @@ export async function runCdnRoute(request: Request, options: Readonly<{
       setHeadersAccessPhase, clearRequestContext() {}, getCollectedFetchTags: () => [],
       buildPageCacheTags: () => [], isrRouteKey: (path) => path,
       isrSet: async () => { throw new Error('Explicit CDN responses must not create a second ISR store'); },
-      reportRequestError: options.onError ?? ((error) => { throw error; }),
+      reportRequestError: (error) => {
+        if (!options.onError || !(error instanceof Error)) throw error;
+        options.onError(error);
+      },
     });
     return finalizeWorkerCacheabilityResponse(response, context);
   }));

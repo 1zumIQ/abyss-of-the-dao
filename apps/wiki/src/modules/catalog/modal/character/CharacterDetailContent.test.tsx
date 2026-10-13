@@ -663,8 +663,8 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(within(screen.getByRole('heading', { name: '林若悠' })).getByText('林若悠'))
-      .toHaveClass('c-search-highlight');
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+      .toBeInTheDocument();
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(expect.arrayContaining(['林若悠', '玉灵宫', '空明幻体']));
   });
 

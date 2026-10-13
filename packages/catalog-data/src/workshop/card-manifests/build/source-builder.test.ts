@@ -7,10 +7,8 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
-  CardManifestSourceCoverageError,
   CardManifestSourceMappingError,
   buildCardManifestFromSource,
-  inspectCardManifestSourceCoverage,
   type CardManifestSourcePlan,
 } from './source-builder';
 import { V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE } from './testing/v52-partial-source-plan.fixture';
@@ -375,23 +373,20 @@ describe('CardManifest source builder', () => {
       catalogDataPath('data/cards/5.2.0/source.json'),
       'utf8',
     )) as unknown;
-    const coverage = inspectCardManifestSourceCoverage(
-      source,
-      V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE,
-    );
-
-    expect(coverage).toMatchObject({
-      sourceWorldbookCount: 307,
-      sourceRegexCount: 17,
-      mappedWorldbookCount: 2,
-      mappedRegexCount: 1,
-    });
-    expect(coverage.unmappedWorldbooks).toHaveLength(305);
-    expect(coverage.unmappedRegex).toHaveLength(16);
     expect(() => buildCardManifestFromSource(
       source,
       V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE,
-    )).toThrow(CardManifestSourceCoverageError);
+    )).toThrow(expect.objectContaining({
+      code: 'INCOMPLETE_CARD_MANIFEST_SOURCE_COVERAGE',
+      coverage: expect.objectContaining({
+        sourceWorldbookCount: 307,
+        sourceRegexCount: 17,
+        mappedWorldbookCount: 2,
+        mappedRegexCount: 1,
+        unmappedWorldbooks: expect.objectContaining({ length: 305 }),
+        unmappedRegex: expect.objectContaining({ length: 16 }),
+      }),
+    }));
   });
 
   it('matches the three documented v52 locators and checked-in content hashes', () => {

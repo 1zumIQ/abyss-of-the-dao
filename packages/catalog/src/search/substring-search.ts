@@ -40,15 +40,6 @@ export function searchMatchPriority(
   return 5;
 }
 
-export function filterBySearchText<T>(
-  items: readonly T[],
-  normalizedQuery: string,
-  getSearchText: (item: T) => string,
-): T[] {
-  if (!normalizedQuery) return [...items];
-  return items.filter((item) => matchesSearchText(getSearchText(item), normalizedQuery));
-}
-
 export function matchCatalogSearchDocumentsSubstring(
   documents: readonly Readonly<{
     key: string;

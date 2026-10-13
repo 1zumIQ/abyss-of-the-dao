@@ -1,3 +1,5 @@
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -232,55 +234,6 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
   } satisfies PublicationObjectLedger;
 }
 
-function worldbook() {
-  return {
-    id: 7,
-    keys: [],
-    secondary_keys: [],
-    comment: '',
-    content: 'Snow falls over DaoYuan.',
-    constant: false,
-    selective: false,
-    insertion_order: 100,
-    enabled: true,
-    position: 'before_char' as const,
-    use_regex: true as const,
-    extensions: {
-      position: 0,
-      exclude_recursion: false,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
-  };
-}
-
 function releaseFixture(): PackageReleasePrivateData {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
@@ -317,7 +270,7 @@ function releaseFixture(): PackageReleasePrivateData {
         type: 'worldbook',
         content: {
           displayName: 'Snow',
-          worldbook: worldbook(),
+          worldbook: createDymodTestWorldbook(),
           images: [{ assetId, theme: 'default', tags: ['snow'], comment: 'Snow portrait' }],
         },
       },
@@ -1149,7 +1102,7 @@ describe('opening preset immutable publication closure', () => {
 // must never be regenerated from the live schema.
 // ---------------------------------------------------------------------------
 
-const frozenWorldbookJson = JSON.stringify(worldbook());
+const frozenWorldbookJson = "{\"id\":7,\"keys\":[],\"secondary_keys\":[],\"comment\":\"\",\"content\":\"Snow falls over DaoYuan.\",\"constant\":false,\"selective\":false,\"insertion_order\":100,\"enabled\":true,\"position\":\"before_char\",\"use_regex\":true,\"extensions\":{\"position\":0,\"exclude_recursion\":false,\"display_index\":0,\"probability\":100,\"useProbability\":true,\"depth\":4,\"selectiveLogic\":0,\"outlet_name\":\"\",\"group\":\"\",\"group_override\":false,\"group_weight\":100,\"prevent_recursion\":false,\"delay_until_recursion\":false,\"scan_depth\":null,\"match_whole_words\":null,\"use_group_scoring\":false,\"case_sensitive\":null,\"automation_id\":\"\",\"role\":0,\"vectorized\":false,\"sticky\":null,\"cooldown\":null,\"delay\":null,\"match_persona_description\":false,\"match_character_description\":false,\"match_character_personality\":false,\"match_character_depth_prompt\":false,\"match_scenario\":false,\"match_creator_notes\":false,\"triggers\":[],\"ignore_budget\":false}}";
 const frozenAssetPathname = `packages/${ids.packageRecord}/releases/${version}/assets/${assetSha}.webp`;
 const frozenAssetUrl = `${origin}/${frozenAssetPathname}`;
 const frozenArtifactPathname = `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`;

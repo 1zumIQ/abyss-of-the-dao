@@ -1,10 +1,8 @@
 import 'server-only';
 
-import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
-  reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionEntryRawTransportSchemaV1,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
@@ -15,26 +13,20 @@ import {
   type ReviewSubmissionSectionTransportV2,
   type SubmissionRejectionReadModelV1,
 } from '@/modules/review/domain';
-import { submissionContentDataSchemaV2 } from '@/modules/validation/domain';
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/published-catalog';
+  createDrizzleWorkshopValidationCatalogPort,
+} from '@/modules/validation/server/drizzle-catalog';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@/modules/validation/server/ruleset-version';
 import type {
-  FrozenWorkshopValidationCatalog,
   WorkshopValidationCatalogPort,
 } from '@/modules/validation/server/catalog';
 
 import {
   resolveSubmissionPublicationCandidate,
 } from './current-publication-policy';
-import { hashPersistedReviewEnvelope } from './canonical';
-import { createReviewDiff } from './diff-engine';
+import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import type {
   ReviewBaselinePort,
@@ -68,6 +60,7 @@ export type WorkshopReviewReadOperations<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
+    queryOptions?: Readonly<{ includeInitialSections: boolean }>,
   ) => Promise<ReviewSubmissionDetailTransportV2>;
   getSubmissionSection: (
     actor: WorkshopActor,
@@ -111,11 +104,11 @@ export type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   currentRulesetVersion: string;
 }>;
 
-async function readDiff<Transaction>(
+async function readDiffContent<Transaction>(
   transaction: Transaction,
   submission: ReviewSubmissionRead,
   baseline: ReviewBaselinePort<Transaction>,
-): Promise<ReviewDiffDataV1> {
+) {
   let baselineContent = null;
   if (submission.baseReleaseId !== null) {
     const persisted = await baseline.readBaseline(transaction, {
@@ -125,15 +118,22 @@ async function readDiff<Transaction>(
     if (persisted === null) {
       throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    baselineContent = submissionContentDataSchemaV2.parse(persisted);
+    baselineContent = persisted;
   }
-  return createReviewDiff({ baseline: baselineContent, current: submission.content });
+  return { baseline: baselineContent, current: submission.content };
 }
 
-function assertCatalogIntegrity(catalog: FrozenWorkshopValidationCatalog): void {
-  if (hashPersistedReviewEnvelope(catalog.envelope) !== catalog.catalogHash) {
-    throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
+function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissionSectionQueryV2[] {
+  const content = submission.content;
+  return [
+    { kind: 'entries', offset: 0 },
+    ...(Object.keys(content.assets).length > 0 ? [{ kind: 'assets' as const, offset: 0 }] : []),
+    ...(content.readme !== null ? [{ kind: 'readme' as const }] : []),
+    ...(content.ordering.styleOrder.length > 0 ? [{ kind: 'styles' as const, offset: 0 }] : []),
+    ...(content.ordering.openingPresetOrder.length > 0 ? [{ kind: 'opening-presets' as const, offset: 0 }] : []),
+    ...(submission.validationReportEnvelope.data.findings.length > 0 ? [{ kind: 'validation' as const, offset: 0 }] : []),
+    ...(submission.decision?.outcome === 'rejected' ? [{ kind: 'feedback' as const, offset: 0 }] : []),
+  ];
 }
 
 export function createWorkshopReviewReadOperations<Transaction>(
@@ -167,10 +167,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
       return projectReviewQueueTransport(queue, actor);
     },
 
-    async getSubmission(actor, transaction, submissionId) {
+    async getSubmission(actor, transaction, submissionId, queryOptions) {
       const submission = await readVisibleSubmission(actor, transaction, submissionId);
       const currentCatalog = await options.catalog.readCurrent(transaction);
-      assertCatalogIntegrity(currentCatalog);
       let resolutionEvidence;
       try {
         resolutionEvidence = resolveSubmissionPublicationCandidate(
@@ -188,20 +187,29 @@ export function createWorkshopReviewReadOperations<Transaction>(
       if (report.catalogHash !== currentCatalog.catalogHash) {
         staleReasons.push('catalog_changed');
       }
-      return projectReviewSubmissionDetailTransport(
-        reviewSubmissionDetailReadModelSchemaV2.parse({
-          submission: submission.queueItem,
-          content: submission.contentEnvelope,
-          validationReport: submission.validationReportEnvelope,
-          decision: submission.decision,
-          diff: await readDiff(transaction, submission, options.baseline),
-          resolutionEvidence,
-          validationEvidence: {
-            isStale: staleReasons.length > 0,
-            staleReasons,
-          },
-        }),
-      );
+      return projectReviewSubmissionDetailTransport({
+        submission: submission.queueItem,
+        content: submission.contentEnvelope,
+        validationReport: submission.validationReportEnvelope,
+        decision: submission.decision,
+        diff: createReviewDiffMetadata(await readDiffContent(
+          transaction, submission, options.baseline,
+        )),
+        resolutionEvidence,
+        ...(queryOptions?.includeInitialSections ? {
+          initialSections: initialSectionQueries(submission).map((query) => (
+            projectReviewSubmissionSectionTransport({
+              content: submission.contentEnvelope,
+              validationReport: submission.validationReportEnvelope,
+              decision: submission.decision,
+            }, query)
+          )),
+        } : {}),
+        validationEvidence: {
+          isStale: staleReasons.length > 0,
+          staleReasons,
+        },
+      });
     },
 
     async getSubmissionSection(actor, transaction, submissionId, query) {
@@ -255,7 +263,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
         throw reviewFailure('SUBMISSION_NOT_FOUND');
       }
       return projectReviewDiffTransport(
-        await readDiff(transaction, submission, options.baseline),
+        createReviewDiff(await readDiffContent(transaction, submission, options.baseline)),
       );
     },
 
@@ -270,13 +278,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
   });
 }
 
-const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-
 export const workshopReviewReadOperations = createWorkshopReviewReadOperations({
   persistence: createDrizzleWorkshopReviewReadPersistence(),
   baseline: createDrizzleWorkshopReviewBaselinePort(),
-  catalog: createPublishedWorkshopValidationCatalogPort(
-    trustedPackages.loadTrustedPackages,
-  ),
+  catalog: createDrizzleWorkshopValidationCatalogPort(),
   currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 });

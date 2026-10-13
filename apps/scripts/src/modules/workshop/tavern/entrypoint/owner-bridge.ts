@@ -1786,5 +1786,17 @@ export function createWorkshopTavernOwnerBridge(
       listener as (...args: unknown[]) => void,
     );
   };
+  bridge.onWorldbookChanged = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop Worldbook listener must be a function');
+    }
+    return subscribeTavernEvent(
+      sourceWindow,
+      eventOn,
+      eventRemoveListener,
+      'worldinfo_updated',
+      listener as (...args: unknown[]) => void,
+    );
+  };
   return Object.freeze(bridge);
 }

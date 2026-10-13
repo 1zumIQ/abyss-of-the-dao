@@ -41,12 +41,12 @@ describe('validation execution workflow envelopes', () => {
 
   it('fails closed on future workflow envelope versions', () => {
     expect(validationExecutionWorkflowInputCodec.safeDecode({
+      ...decodeFrozenBytes(validationExecutionWorkflowInputCodec, frozenWorkflowInputV1),
       schemaVersion: 2,
-      data: {},
     }).success).toBe(false);
     expect(validationExecutionWorkflowResultCodec.safeDecode({
+      ...decodeFrozenBytes(validationExecutionWorkflowResultCodec, frozenWorkflowResultFailedV1),
       schemaVersion: 2,
-      data: {},
     }).success).toBe(false);
   });
 });
