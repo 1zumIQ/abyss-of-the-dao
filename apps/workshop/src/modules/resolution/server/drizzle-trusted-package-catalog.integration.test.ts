@@ -1,9 +1,16 @@
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -21,6 +28,13 @@ import {
   type PackageReleasePrivateData,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
+import { createDrizzleWorkshopValidationCatalogPort } from '@/modules/validation/server/drizzle-catalog';
+import { createPublishedWorkshopValidationCatalogPort } from '@/modules/validation/server/published-catalog';
+import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
+import { freezeWorkshopMigrationLineage } from '../../../../tooling/database/current-lineage-verifier';
+import { workshopMigrationsFolder } from '../../../../tooling/database/migration-contract';
+import { createWorkshopCatalogManifest, readWorkshopCatalog } from '../../../../tooling/testing/database-catalog';
+import { workshopDatabaseCatalogManifestSha256 } from '../../../../tooling/database/deployment-compatibility';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
@@ -260,6 +274,7 @@ function createRelease(input: Readonly<{
 let testDatabase: WorkshopPGliteTestDatabase;
 let availableRelease: PackageReleasePrivateData;
 let deletedRelease: PackageReleasePrivateData;
+let catalogEnvironment: Readonly<Record<string, string>>;
 
 async function insertRelease(release: PackageReleasePrivateData): Promise<void> {
   const lineage = release.sourceLineage;
@@ -454,6 +469,10 @@ function inTransaction<Result>(
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
+  catalogEnvironment = {
+    STORAGE_PREVIEW_DATABASE_URL:
+      `postgresql://test:local@ep-${randomUUID()}-pooler.test/workshop`,
+  };
   await seedCatalog();
 });
 
@@ -648,5 +667,267 @@ describe('Drizzle trusted Workshop package catalog', () => {
     await expect(inTransaction((transaction) => (
       port.loadTrustedPackages(transaction)
     ))).rejects.toBeInstanceOf(WorkshopTrustedPackageCatalogIntegrityError);
+  });
+});
+
+describe('current trusted catalog identity and reuse', () => {
+  async function allowCatalogFixtureMutations(): Promise<void> {
+    // Fixtures omit the full workflow ancestry. Keep the real catalog revision
+    // triggers active while fixture-only writes bypass those ancestry guards.
+    for (const table of [
+      'workshop_packages', 'workshop_package_releases',
+      'workshop_package_release_relations', 'workshop_package_release_entries',
+      'workshop_package_release_assets', 'workshop_release_publication_objects',
+    ]) {
+      await testDatabase.database.exec(
+        `alter table ${table} enable always trigger workshop_trusted_catalog_changed`,
+      );
+    }
+  }
+
+  function readCatalog(port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment)) {
+    return inTransaction((transaction) => port.readCurrent(transaction));
+  }
+
+  it('preserves the complete catalog hash and uses one scalar read for an unchanged catalog', async () => {
+    const queries: QueryLogEntry[] = [];
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const uncached = createPublishedWorkshopValidationCatalogPort(
+      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
+    );
+    const expected = await readCatalog(uncached);
+    const initial = await inLoggedTransaction(testDatabase.database, queries,
+      (transaction) => port.readCurrent(transaction));
+    const coldReads = queries.filter(({ query }) => query.startsWith('select'));
+    expect(initial).toEqual(expected);
+    expect(coldReads).toHaveLength(7);
+
+    queries.length = 0;
+    const current = await inLoggedTransaction(testDatabase.database, queries,
+      (transaction) => port.readCurrent(transaction));
+
+    expect(current).toBe(initial);
+    expect(queries.filter(({ query }) => query.startsWith('select'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['withdrawal', `update workshop_packages set deleted_at = '2026-07-19T02:00:00Z',
+      deleted_by_profile_id = '${profileId}', availability_revision = 1,
+      availability_updated_at = '2026-07-19T02:00:00Z', updated_at = '2026-07-19T02:00:00Z'
+      where package_record_id = '${records.available}'`],
+    ['yank', `update workshop_package_releases set yanked_at = '2026-07-19T02:00:00Z',
+      yanked_by_profile_id = '${profileId}', availability_revision = 1,
+      availability_updated_at = '2026-07-19T02:00:00Z'
+      where package_record_id = '${records.available}'`],
+    ['dependency', `update workshop_package_release_relations set version_range = '^5.3.0'
+      where package_record_id = '${records.available}'`],
+    ['entry selection', `update workshop_package_release_entries set default_enabled = false
+      where package_record_id = '${records.available}'`],
+    ['artifact identity', `update workshop_release_publication_objects set sha256 = '${'f'.repeat(64)}'
+      where package_record_id = '${records.available}'`],
+  ])('invalidates the frozen result after a committed %s change', async (_name, query) => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const initial = await readCatalog(port);
+
+    await withReplicaFixtureWrites(testDatabase.database,
+      () => testDatabase.database.exec(query));
+
+    const current = await readCatalog(port);
+    expect(current.catalogHash).not.toBe(initial.catalogHash);
+    expect(await readCatalog(port)).toBe(current);
+  });
+
+  it('does not invalidate on unrelated publication progress or changes with identical catalog content', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const initial = await readCatalog(port);
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_release_publication_objects set updated_by_generation = 2
+      where object_id = $1
+    `, [availableRelease.artifact.objectId]));
+    expect(await readCatalog(port)).toBe(initial);
+
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_package_release_entries set default_enabled = default_enabled
+      where release_id = $1
+    `, [availableRelease.releaseId]));
+    const reloaded = await readCatalog(port);
+    expect(reloaded.catalogHash).toBe(initial.catalogHash);
+  });
+
+  it('tracks asset membership and the blob identity joined from publication objects', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const initial = await readCatalog(port);
+    const assetObjectId = uuid(901);
+    const assetId = uuid(902);
+    const hash = 'c'.repeat(64);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        insert into workshop_release_publication_objects (
+          object_id, release_publication_id, ordinal, build_plan_hash, object_inventory_hash,
+          package_record_id, version, kind, asset_id, environment, store, store_identity,
+          public_origin, pathname, blob_id, sha256, byte_length, normalizer_version,
+          mime_type, width, height, blur_data_url, status, url, download_url, etag, content_type,
+          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+          created_at, written_at, verified_at, updated_at
+        ) select $1, release_publication_id, 1, build_plan_hash, object_inventory_hash,
+          package_record_id, version, 'asset', $2, environment, 'public',
+          'workshop-preview-blob-public', public_origin,
+          'packages/' || package_record_id::text || '/releases/' || version || '/assets/' || $3 || '.webp',
+          'sha256:' || $3, $3, 128, 'static-lossless-webp-v3', 'image/webp', 2, 2,
+          'data:image/webp;base64,AAAA', status, url, url, 'asset-etag', 'image/webp',
+          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+          created_at, written_at, verified_at, updated_at
+        from workshop_release_publication_objects where object_id = $4
+      `, [assetObjectId, assetId, hash, availableRelease.artifact.objectId]);
+      await testDatabase.database.query(`insert into workshop_package_release_assets
+        (release_id, package_record_id, asset_id, object_id, label, virtual_path)
+        values ($1, $2, $3, $4, 'Catalog asset', 'assets/catalog.webp')`,
+      [availableRelease.releaseId, records.available, assetId, assetObjectId]);
+    });
+    const withAsset = await readCatalog(port);
+    expect(withAsset.catalogHash).not.toBe(initial.catalogHash);
+    expect(withAsset.envelope.data.packages.find(({ id }) => id === packageId('available'))
+      ?.releases[0]?.blobIds).toEqual([`sha256:${hash}`]);
+
+    const updatedHash = 'd'.repeat(64);
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_release_publication_objects set sha256 = $2, blob_id = 'sha256:' || $2,
+        pathname = 'packages/' || package_record_id::text || '/releases/' || version || '/assets/' || $2 || '.webp'
+      where object_id = $1
+    `, [assetObjectId, updatedHash]));
+    const changedBlob = await readCatalog(port);
+    expect(changedBlob.catalogHash).not.toBe(withAsset.catalogHash);
+    expect(changedBlob.envelope.data.packages.find(({ id }) => id === packageId('available'))
+      ?.releases[0]?.blobIds).toEqual([`sha256:${updatedHash}`]);
+
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      delete from workshop_package_release_assets where asset_id = $1
+    `, [assetId]));
+    expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);
+  });
+
+  it('tracks row deletion and truncate as well as updates', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const initial = await readCatalog(port);
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(
+      'delete from workshop_packages where package_record_id = $1', [records.unpublished],
+    ));
+    const deleted = await readCatalog(port);
+    expect(deleted.catalogHash).not.toBe(initial.catalogHash);
+    expect(deleted.envelope.data.packages).toHaveLength(2);
+
+    await testDatabase.database.exec('truncate workshop_package_release_entries');
+    const truncated = await readCatalog(port);
+    expect(truncated.catalogHash).not.toBe(deleted.catalogHash);
+    expect(truncated.envelope.data.packages.flatMap(({ releases }) =>
+      releases.flatMap(({ entries }) => entries))).toEqual([]);
+  });
+
+  it('cannot reuse uncommitted catalog data after rollback and a later commit', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+    const initial = await readCatalog(port);
+    let rolledBackHash: string | undefined;
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await expect(inTransaction(async (transaction) => {
+        await transaction.execute(sql`update workshop_package_release_entries
+          set default_enabled = false where release_id = ${availableRelease.releaseId}`);
+        rolledBackHash = (await port.readCurrent(transaction)).catalogHash;
+        throw new Error('rollback fixture');
+      })).rejects.toThrow('rollback fixture');
+    });
+    expect(rolledBackHash).not.toBe(initial.catalogHash);
+    expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);
+
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_package_release_relations set version_range = '^5.4.0'
+      where release_id = $1
+    `, [availableRelease.releaseId]));
+    const committed = await readCatalog(port);
+    expect(committed.catalogHash).not.toBe(rolledBackHash);
+    expect(committed.catalogHash).not.toBe(initial.catalogHash);
+    expect(committed.envelope.data.packages.find(({ id }) => id === packageId('available'))
+      ?.releases[0]?.entries[0]?.defaultEnabled).toBe(true);
+  });
+
+  it('isolates database clones that copied the same persisted identity', async () => {
+    const initial = await readCatalog();
+    const clone = await createWorkshopPGliteTestDatabase();
+    try {
+      const identity = await testDatabase.database.query<{ database_id: string; revision: string }>(
+        'select database_id, revision::text from workshop_trusted_catalog_identity',
+      );
+      const row = identity.rows[0]!;
+      await clone.database.query(`update workshop_trusted_catalog_identity
+        set database_id = $1, revision = $2`, [row.database_id, row.revision]);
+      const clonePort = createDrizzleWorkshopValidationCatalogPort({
+        STORAGE_PREVIEW_DATABASE_URL: 'postgresql://test:local@ep-clone-pooler.test/workshop',
+      });
+      const cloned = await clone.execute((database) => database.transaction(
+        (transaction) => clonePort.readCurrent(transaction),
+      ));
+
+      expect(cloned.envelope.data.packages).toEqual([]);
+      expect(cloned.catalogHash).not.toBe(initial.catalogHash);
+    } finally {
+      await clone.close();
+    }
+  });
+
+  it('keeps the old reader valid and requires the forward migration before catalog reuse', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'workshop-catalog-upgrade-'));
+    const previousDatabase = new PGlite();
+    try {
+      const prefix = await freezeWorkshopMigrationLineage(directory, 12);
+      await migrate(drizzle(previousDatabase), {
+        migrationsFolder: prefix.folder,
+        migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
+      });
+      const port = createDrizzleWorkshopValidationCatalogPort(catalogEnvironment);
+      const oldReader = createPublishedWorkshopValidationCatalogPort(
+        createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
+      );
+      const before = await inLoggedTransaction(previousDatabase, [],
+        (transaction) => oldReader.readCurrent(transaction));
+      await expect(inLoggedTransaction(previousDatabase, [],
+        (transaction) => port.readCurrent(transaction))).rejects.toMatchObject({
+        code: 'CATALOG_SNAPSHOT_FAILED',
+      });
+
+      for (const count of [13, 14]) {
+        const phase = await freezeWorkshopMigrationLineage(directory, count);
+        await migrate(drizzle(previousDatabase), {
+          migrationsFolder: phase.folder,
+          migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
+        });
+        const partialManifest = createWorkshopCatalogManifest(await readWorkshopCatalog(
+          previousDatabase,
+        ));
+        // Deployment compatibility rejects the new application until the
+        // trigger-owning contract phase completes; old readers remain valid.
+        expect(createHash('sha256').update(JSON.stringify(partialManifest)).digest('hex'))
+          .not.toBe(workshopDatabaseCatalogManifestSha256);
+        expect((await inLoggedTransaction(previousDatabase, [],
+          (transaction) => oldReader.readCurrent(transaction))).catalogHash).toBe(before.catalogHash);
+      }
+
+      await migrate(drizzle(previousDatabase), {
+        migrationsFolder: workshopMigrationsFolder,
+        migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
+      });
+      const current = await inLoggedTransaction(previousDatabase, [],
+        (transaction) => port.readCurrent(transaction));
+
+      expect(current.catalogHash).toBe(before.catalogHash);
+      expect(await previousDatabase.query('select revision from workshop_trusted_catalog_identity'))
+        .toMatchObject({ rows: [{ revision: 1 }] });
+    } finally {
+      await previousDatabase.close();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });

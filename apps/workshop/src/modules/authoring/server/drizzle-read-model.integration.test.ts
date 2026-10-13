@@ -50,6 +50,10 @@ import {
 } from '#test/pglite-database';
 
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
+import { encodeAuthoringDraftSliceForStorage } from '@/modules/content/server/draft-slice-storage';
+import type {
+  AuthoringDraftSliceAddressV2,
+} from '@/modules/content/domain/draft-slices';
 import { readAuthoringDashboard } from './dashboard-query';
 import {
   readAuthoringEditorPageBundle,
@@ -63,10 +67,15 @@ import {
   readAuthoringEditorRelations,
   readAuthoringEntry,
   readAuthoringEntryList,
+  readAuthoringOpeningPresets,
   readAuthoringReadme,
   readAuthoringStyle,
   readAuthoringStyleList,
 } from './section-read-query';
+import type {
+  WorkshopAuthoringEditorPageRequest,
+  WorkshopAuthoringEditorPageSection,
+} from './read-model';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39001',
@@ -205,8 +214,13 @@ function createReadModel(options: AuthoringEditorQueryOptions = editorQueryOptio
     readEditorShell: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
       readAuthoringEditorShell(transaction, actor, draftId, options)
     ),
-    readEditorPageBundle: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
-      readAuthoringEditorPageBundle(transaction, actor, draftId, options)
+    readEditorPageBundle: <Section extends WorkshopAuthoringEditorPageSection>(
+      transaction: WorkshopDatabaseTransaction,
+      actor: WorkshopActor,
+      draftId: string,
+      request: WorkshopAuthoringEditorPageRequest<Section>,
+    ) => (
+      readAuthoringEditorPageBundle(transaction, actor, draftId, request, options)
     ),
     readEditorBasic: readAuthoringEditorBasic,
     readEditorRelations: readAuthoringEditorRelations,
@@ -315,6 +329,31 @@ async function replaceActiveDraftAssets(
       ids.activeDraft,
     ]);
   });
+}
+
+async function replaceActiveDraftEnvelope(envelope: unknown, revision = 0): Promise<void> {
+  const canonical = requireCanonicalJson(envelope);
+  const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
+  await withReplicaFixtureWrites(database, () => database.query(`
+    update workshop_authoring_drafts set
+      content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
+      base_content_hash = $2, base_payload_bytes = $3, revision = $4
+    where draft_id = $5
+  `, [JSON.stringify(envelope), hash, Buffer.byteLength(canonical), revision, ids.activeDraft]));
+}
+
+async function insertActiveDraftSliceEnvelope(
+  address: AuthoringDraftSliceAddressV2,
+  envelope: unknown,
+  revision = 1,
+): Promise<void> {
+  const canonical = requireCanonicalJson(envelope);
+  const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
+  await withReplicaFixtureWrites(database, () => database.query(`
+    insert into workshop_authoring_draft_slices
+      (draft_id, kind, item_key, draft_revision, value_envelope, value_hash, value_bytes)
+    values ($1, $2, $3, $4, $5::jsonb, $6, $7)
+  `, [ids.activeDraft, address.kind, address.itemKey, revision, JSON.stringify(envelope), hash, Buffer.byteLength(canonical)]));
 }
 
 async function submitActiveWorkflowWithCover(): Promise<void> {
@@ -649,6 +688,146 @@ afterEach(async () => {
 });
 
 describe('Workshop authoring private read models', () => {
+  it('reads Dashboard and section summaries without decoding unrelated large entry bodies', async () => {
+    const draft = createValidationFixtureDraft();
+    const entry = draft.entries[entryId]!;
+    if (entry.type === 'regex') throw new Error('Expected a worldbook fixture');
+    await replaceActiveDraftEnvelope({
+      schemaVersion: 2,
+      data: {
+        ...draft,
+        displayName: 'Active',
+        entries: {
+          [entryId]: {
+            ...entry,
+            content: {
+              ...entry.content,
+              worldbook: { ...entry.content.worldbook, content: { invalidBody: true } },
+            },
+          },
+        },
+        readme: '正文'.repeat(512 * 1024),
+        styles: { 'assets/large.css': '雪'.repeat(512 * 1024) },
+        ordering: { ...draft.ordering, styleOrder: ['assets/large.css'] },
+      },
+    });
+    const result = await inTransaction(async (transaction) => ({
+      dashboard: await readModel.readDashboard(transaction, owner),
+      shell: await readModel.readEditorShell(transaction, owner, ids.activeDraft),
+      basic: await readModel.readEditorBasic(transaction, owner, ids.activeDraft),
+      entries: await readModel.readEntryList(transaction, owner, ids.activeDraft),
+      styles: await readModel.readStyleList(transaction, owner, ids.activeDraft),
+      basicPage: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'basic' }),
+    }));
+    expect(result.dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({ displayName: 'Active', version: '1.0.0' });
+    expect(result.shell).toMatchObject({ contentSummary: { entryCount: 1, styleCount: 1, hasReadme: true } });
+    expect(result.basic?.displayName).toBe('Active');
+    expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
+    expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
+    expect(result.basicPage).toMatchObject({ editable: true, basic: result.basic });
+    await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))
+      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+  });
+
+  it('reads shipped v1 bases and mixed historical slices without reviving tombstones or null README', async () => {
+    // Frozen bytes from the shipped V1 empty-base and basic/ordering slice shapes.
+    const base = JSON.parse('{"schemaVersion":1,"data":{"version":"1.0.0","displayName":"Before","summary":"Old","tags":[],"dependencies":{},"conflicts":{},"entries":{},"ordering":{"worldbookOrder":[],"regexOrder":[],"styleOrder":[]},"readme":"Before","styles":{},"assets":{}}}') as unknown;
+    await replaceActiveDraftEnvelope(base, 1);
+    await insertActiveDraftSliceEnvelope({ kind: 'basic', itemKey: '' }, JSON.parse('{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.1.0","displayName":"After","summary":"Updated","tags":[]}}}') as unknown);
+    await insertActiveDraftSliceEnvelope({ kind: 'readme', itemKey: '' }, encodeAuthoringDraftSliceForStorage({ kind: 'readme', itemKey: '' }, { present: true, value: null }).envelope);
+    await insertActiveDraftSliceEnvelope({ kind: 'ordering', itemKey: '' }, JSON.parse('{"schemaVersion":1,"data":{"present":true,"value":{"worldbookOrder":[],"regexOrder":[],"styleOrder":[]}}}') as unknown);
+    await insertActiveDraftSliceEnvelope({ kind: 'entry', itemKey: entryId }, encodeAuthoringDraftSliceForStorage({ kind: 'entry', itemKey: entryId }, { present: false }).envelope);
+    await insertActiveDraftSliceEnvelope({ kind: 'style', itemKey: 'assets/deleted.css' }, encodeAuthoringDraftSliceForStorage({ kind: 'style', itemKey: 'assets/deleted.css' }, { present: false }).envelope);
+    const result = await inTransaction(async (transaction) => ({
+      dashboard: await readModel.readDashboard(transaction, owner),
+      shell: await readModel.readEditorShell(transaction, owner, ids.activeDraft),
+      basic: await readModel.readEditorBasic(transaction, owner, ids.activeDraft),
+      readme: await readModel.readReadme(transaction, owner, ids.activeDraft),
+      entries: await readModel.readEntryList(transaction, owner, ids.activeDraft),
+      entry: await readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId }),
+      styles: await readModel.readStyleList(transaction, owner, ids.activeDraft),
+      style: await readModel.readStyle(transaction, owner, { draftId: ids.activeDraft, path: 'assets/deleted.css' }),
+      presets: await readAuthoringOpeningPresets(transaction, owner, ids.activeDraft),
+    }));
+    expect(result.dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({ displayName: 'After', version: '1.1.0' });
+    expect(result.shell).toMatchObject({ draft: { revision: 1, displayName: 'After' }, contentSummary: { entryCount: 0, styleCount: 0, hasReadme: false } });
+    expect(result.basic).toMatchObject({ displayName: 'After', version: '1.1.0', revision: 1 });
+    expect(result.readme).toMatchObject({ readme: null, byteLength: 0 });
+    expect(result.entries?.entries).toEqual([]);
+    expect(result.styles?.styles).toEqual([]);
+    expect(result.entry).toBeNull();
+    expect(result.style).toBeNull();
+    expect(result.presets).toMatchObject({ openingPresets: {}, openingPresetOrder: [] });
+  });
+
+  it('does not fall back to base when the requested owning slice is corrupt or ahead of the Draft', async () => {
+    const encoded = encodeAuthoringDraftForStorage(createValidationFixtureDraft());
+    await replaceActiveDraftEnvelope(encoded.envelope, 1);
+    const address = { kind: 'basic', itemKey: '' } as const;
+    await insertActiveDraftSliceEnvelope(address, encodeAuthoringDraftSliceForStorage(address, {
+      present: true, value: { version: '1.1.0', displayName: 'Edited', summary: '', tags: [] },
+    }).envelope);
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_draft_slices set value_hash = $1 where draft_id = $2 and kind = 'basic'
+    `, ['f'.repeat(64), ids.activeDraft]));
+    await expect(inTransaction((transaction) => readModel.readEditorBasic(transaction, owner, ids.activeDraft)))
+      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+    await expect(inTransaction((transaction) => readModel.readDashboard(transaction, owner)))
+      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_draft_slices set draft_revision = 2 where draft_id = $1 and kind = 'basic'
+    `, [ids.activeDraft]));
+    await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
+      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+  });
+
+  it('keeps deleted base entries and styles absent and preserves selected-item navigation', async () => {
+    const draft = createValidationFixtureDraft();
+    await replaceActiveDraftEnvelope(encodeAuthoringDraftForStorage({
+      ...draft,
+      styles: { 'assets/deleted.css': 'before' },
+      ordering: { ...draft.ordering, styleOrder: ['assets/deleted.css'] },
+    }).envelope, 1);
+    const ordering = { kind: 'ordering', itemKey: '' } as const;
+    await insertActiveDraftSliceEnvelope(ordering, encodeAuthoringDraftSliceForStorage(ordering, {
+      present: true, value: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+    }).envelope);
+    const entryAddress = { kind: 'entry', itemKey: entryId } as const;
+    await insertActiveDraftSliceEnvelope(entryAddress, encodeAuthoringDraftSliceForStorage(entryAddress, { present: false }).envelope);
+    const styleAddress = { kind: 'style', itemKey: 'assets/deleted.css' } as const;
+    await insertActiveDraftSliceEnvelope(styleAddress, encodeAuthoringDraftSliceForStorage(styleAddress, { present: false }).envelope);
+    const pages = await inTransaction(async (transaction) => ({
+      shell: await readModel.readEditorShell(transaction, owner, ids.activeDraft),
+      entries: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries', entryId }),
+      styles: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/deleted.css' }),
+    }));
+    expect(pages.shell?.contentSummary).toMatchObject({ entryCount: 0, styleCount: 0 });
+    expect(pages.entries?.entryList.entries).toEqual([]);
+    expect(pages.entries?.selectedEntry).toBeNull();
+    expect(pages.styles?.styleList.styles).toEqual([]);
+    expect(pages.styles?.selectedStyle).toBeNull();
+  });
+
+  it('selects the first item by default and keeps an explicit missing item empty', async () => {
+    const draft = createValidationFixtureDraft();
+    await replaceActiveDraftEnvelope(encodeAuthoringDraftForStorage({
+      ...draft,
+      styles: { 'assets/theme.css': 'body {}' },
+      ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },
+    }).envelope);
+    const missingEntryId = `entry_${ids.asset}`;
+    const result = await inTransaction(async (transaction) => ({
+      defaultEntry: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries' }),
+      missingEntry: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries', entryId: missingEntryId }),
+      defaultStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets' }),
+      missingStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/missing.css' }),
+    }));
+    expect(result.defaultEntry?.selectedEntry?.entryId).toBe(entryId);
+    expect(result.defaultStyle?.selectedStyle?.path).toBe('assets/theme.css');
+    expect(result.missingEntry?.selectedEntry).toBeNull();
+    expect(result.missingStyle?.selectedStyle).toBeNull();
+  });
+
   it('selects an explicit cover or stable first image from the current Draft', async () => {
     await replaceActiveDraftAssets({
       [fallbackAssetId]: privateDraftAsset(
@@ -739,6 +918,49 @@ describe('Workshop authoring private read models', () => {
     );
     expect(dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview)
       .toBeNull();
+  });
+
+  it('reads frozen Submission card fields across shipped versions and rejects mismatched thumbnail sources', async () => {
+    await submitActiveWorkflowWithCover();
+    // Fixed fields from the shipped V1 Submission, independent of current encoders.
+    const data = {
+      package: {
+        type: 'mod', id: `mod:${ownerPublisherId}.snow`, name: `${ownerPublisherId}.snow`,
+        publisherId: ownerPublisherId, version: '1.0.0', displayName: 'Submitted Snow',
+      },
+      assets: {
+        [coverAssetId]: {
+          label: 'Submitted cover', path: WORKSHOP_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
+          source: {
+            kind: 'draft_private', environment: 'preview', privateObjectId: coverPrivateObjectId,
+            blobId: `sha256:${'9'.repeat(64)}`, sha256: '9'.repeat(64), mimeType: 'image/webp',
+            normalizerVersion: 'static-lossless-webp-v3', width: 1600, height: 900, byteLength: 4096,
+            blurDataURL: 'data:image/webp;base64,AAAA',
+          },
+        },
+      },
+      readme: { unrelatedInvalidBody: true },
+    };
+    const readThumbnail = async (envelope: unknown) => {
+      await withReplicaFixtureWrites(database, () => database.query(`
+        update workshop_validation_runs set submission_candidate_envelope = $1::jsonb
+        where validation_run_id = $2
+      `, [JSON.stringify(envelope), ids.validationRun]));
+      const dashboard = await inTransaction((transaction) => readModel.readDashboard(transaction, owner));
+      return dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview;
+    };
+    for (const schemaVersion of [1, 2]) {
+      await expect(readThumbnail({ schemaVersion, data })).resolves.toMatchObject({ assetId: coverAssetId, contentVersion: '9'.repeat(64) });
+    }
+    for (const invalidData of [
+      { ...data, package: { ...data.package, id: `mod:${ownerPublisherId}.other` } },
+      { ...data, package: { ...data.package, version: '2.0.0' } },
+      { ...data, package: { type: 'dlc', id: 'dlc:daoyuan.other', name: 'daoyuan.other', version: '1.0.0', displayName: 'Other' } },
+      { ...data, assets: { invalid_asset_id: data.assets[coverAssetId] } },
+      { ...data, assets: { [coverAssetId]: { ...data.assets[coverAssetId], blobId: 'invalid' } } },
+    ]) {
+      await expect(readThumbnail({ schemaVersion: 2, data: invalidData })).resolves.toBeNull();
+    }
   });
 
   it('builds one card per accessible package with active-first workflow selection', async () => {
@@ -939,7 +1161,7 @@ describe('Workshop authoring private read models', () => {
     expect(dashboard.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
   });
 
-  it('returns bounded editor sections and safe private asset descriptors', async () => {
+  it('returns bounded editor sections, safe private assets and small validation metadata', async () => {
     const finding = {
       source: 'validation' as const,
       ruleId: 'test.rule',
@@ -1174,26 +1396,29 @@ describe('Workshop authoring private read models', () => {
 
     const bundleQueries: QueryLogEntry[] = [];
     const bundle = await inLoggedTransaction(database, bundleQueries, (transaction) => (
-      readModel.readEditorPageBundle(transaction, owner, ids.activeDraft)
+      readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'basic' })
     ));
     if (!bundle) throw new Error('Expected an editor page bundle');
-    expect(bundle.editor).toMatchObject({
-      draft: { draftId: ids.activeDraft, revision: 7 },
-      contentSummary: { entryCount: 1, assetCount: 1 },
-    });
-    expect({
-      basic: bundle.getBasic(),
-      relations: bundle.getRelations(),
-      entryList: bundle.getEntryList(),
-      entry: bundle.getEntry(entryId),
-      readme: bundle.getReadme(),
-      styleList: bundle.getStyleList(),
-      style: bundle.getStyle('assets/theme.css'),
-    }).toEqual(sections);
+    expect(bundle).toMatchObject({ packageId: `mod:${ownerPublisherId}.snow`, editable: true });
+    expect(bundle.basic).toEqual(sections.basic);
     expect(bundle.assets).toEqual(assets);
     expect(bundleQueries.filter(({ query }) => (
       query.includes('"workshop_authoring_drafts"."content_envelope"')
     )).length).toBeLessThanOrEqual(1);
+    const leafPages = await inTransaction(async (transaction) => ({
+      relations: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'relations' }),
+      entries: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries', entryId }),
+      readme: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'readme' }),
+      styles: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/theme.css' }),
+    }));
+    expect(leafPages.relations?.relations).toEqual(sections.relations);
+    expect(leafPages.entries?.entryList).toEqual(sections.entryList);
+    expect(leafPages.entries?.selectedEntry).toEqual(sections.entry);
+    expect(leafPages.readme?.readme).toEqual(sections.readme);
+    expect(leafPages.styles?.styleList).toEqual(sections.styleList);
+    expect(leafPages.styles?.selectedStyle).toEqual(sections.style);
+    expect(leafPages.entries?.assets).toEqual(assets);
+    expect(leafPages.relations).not.toHaveProperty('assets');
 
     await expect(inTransaction(
       (transaction) => readModel.readValidationFindings(
@@ -1202,6 +1427,71 @@ describe('Workshop authoring private read models', () => {
         { draftId: ids.activeDraft, offset: 0 },
       ),
     )).resolves.toMatchObject({ total: 1, findings: [finding], nextOffset: null });
+
+    const originalDraft = await database.query<{ content_envelope: Record<string, unknown> }>(`
+      select content_envelope from workshop_authoring_drafts where draft_id = $1
+    `, [ids.activeDraft]);
+    const envelope = originalDraft.rows[0]!.content_envelope;
+    const unreadableSummary = {
+      ...envelope,
+      data: { ...(envelope.data as Record<string, unknown>), readme: { invalid: true } },
+    };
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_drafts set content_envelope = $1::jsonb where draft_id = $2
+    `, [JSON.stringify(unreadableSummary), ids.activeDraft]));
+    try {
+      await expect(inTransaction((transaction) => readModel.readValidationFindings(
+        transaction, owner, { draftId: ids.activeDraft, offset: 0 },
+      ))).resolves.toMatchObject({ total: 1, findings: [finding] });
+      await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
+        .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+    } finally {
+      await withReplicaFixtureWrites(database, () => database.query(`
+        update workshop_authoring_drafts set content_envelope = $1::jsonb where draft_id = $2
+      `, [JSON.stringify(envelope), ids.activeDraft]));
+    }
+
+    const largeReportData = {
+      ...reportLineage,
+      status: 'completed' as const,
+      findings: Array.from({ length: 1024 }, () => ({ ...finding, message: 'x'.repeat(1000) })),
+      summary: { errorCount: 1024, warningCount: 0, infoCount: 0, gate: 'blocked' as const },
+    };
+    const largeReport = encodeValidationExecutionReport(largeReportData);
+    expect(Buffer.byteLength(largeReport.canonicalJson)).toBeGreaterThan(1024 * 1024);
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_validation_runs set report_envelope = $1::jsonb, report_hash = $2,
+        error_count = 1024 where validation_run_id = $3
+    `, [JSON.stringify(largeReport.envelope), largeReport.reportHash, ids.validationRun]));
+    const statusQueries: QueryLogEntry[] = [];
+    const largeShell = await inLoggedTransaction(database, statusQueries, (transaction) => (
+      readModel.readEditorShell(transaction, owner, ids.activeDraft)
+    ));
+    expect(largeShell?.validation).toMatchObject({ status: 'completed', summary: largeReportData.summary });
+    let statusWireBytes = 0;
+    for (const query of statusQueries.filter(({ query }) => /^select\b/iu.test(query.trim()))) {
+      const result = await database.query(query.query, [...query.params]);
+      statusWireBytes += Buffer.byteLength(JSON.stringify(result.rows));
+    }
+    expect(statusWireBytes).toBeLessThan(4096);
+
+    const replaceReport = (data: unknown) => withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_validation_runs set report_envelope = $1::jsonb where validation_run_id = $2
+    `, [JSON.stringify({ schemaVersion: 1, data }), ids.validationRun]));
+    await replaceReport({ ...largeReportData, findings: [{ unrelatedInvalidFinding: true }] });
+    await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
+      .resolves.toEqual(largeShell);
+    await expect(inTransaction((transaction) => readModel.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset: 0 })))
+      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+    for (const invalidMetadata of [
+      { ...largeReportData, summary: { ...largeReportData.summary, gate: 'passed' } },
+      { ...largeReportData, summary: { ...largeReportData.summary, errorCount: 1023 } },
+      { ...largeReportData, draftId: ids.removedDraft },
+    ]) {
+      await replaceReport(invalidMetadata);
+      await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
+        .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+    }
 
     const passedReportData = {
       ...reportLineage,

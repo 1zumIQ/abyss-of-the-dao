@@ -18,17 +18,17 @@ export default async function DraftOpeningPresetsPage({ params, searchParams }: 
   const { preset, ...navigationParams } = await searchParams;
   const selectedPreset = entryIdSchema.safeParse(preset);
   const navigation = decodeEditorNavigationSearchParams(navigationParams);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'opening-presets');
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
   }
-  const basic = bundle.getBasic();
+  const basic = bundle.basic;
   const props = assertWorkshopBrowserJsonSize({
-    initial: bundle.getOpeningPresets(),
-    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    initial: bundle.openingPresets,
+    editable: bundle.editable,
     source: {
-      packageId: bundle.editor.package.packageId,
+      packageId: bundle.packageId,
       version: basic.version,
       displayName: basic.displayName,
     },

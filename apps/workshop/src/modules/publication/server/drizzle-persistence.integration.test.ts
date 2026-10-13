@@ -85,6 +85,7 @@ import {
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
+import { unwrapPublicationPersistenceResult } from './publication-error';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
 import {
@@ -2553,17 +2554,18 @@ describe('Drizzle Workshop publication runtime', () => {
       etag: 'publication-asset-destination-etag',
       contentType: 'image/webp' as const,
     };
-    await expect(inTransaction((transaction) => persistence.recordObjectWritten(
-      transaction,
-      {
-        fence,
-        objectId: ids.assetObject,
-        destination,
-        writtenAt: '2026-07-27T00:00:00.000Z',
-      },
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: { status: 'written' },
+    // A shipped executor may have committed written before its verification
+    // transaction. Keep that persisted recovery state reachable to the new owner.
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set status = 'written', url = $2, download_url = $3, etag = $4,
+          content_type = $5, written_at = statement_timestamp(),
+          updated_at = statement_timestamp(), updated_by_attempt_id = $6,
+          updated_by_generation = $7, updated_by_workflow_run_id = $8
+        where object_id = $1
+      `, [ids.assetObject, destination.url, destination.downloadUrl, destination.etag,
+        destination.contentType, fence.attemptId, fence.generation, fence.workflowRunId]);
     });
     await expect(readWork()).resolves.toMatchObject({
       ok: true,
@@ -2574,13 +2576,12 @@ describe('Drizzle Workshop publication runtime', () => {
       value: [{ ledger: { status: 'written' } }],
     });
 
-    await expect(inTransaction((transaction) => persistence.recordObjectVerified(
+    await expect(inTransaction((transaction) => persistence.recordPublishedObject(
       transaction,
       {
         fence,
         objectId: ids.assetObject,
         destination,
-        verifiedAt: '2026-07-27T00:00:01.000Z',
       },
     ))).resolves.toMatchObject({
       ok: true,
@@ -2591,6 +2592,38 @@ describe('Drizzle Workshop publication runtime', () => {
       value: { assetObjectCount: 1, objectIds: [] },
     });
     await expect(readTask()).resolves.toEqual({ ok: true, value: [] });
+  });
+
+  it('commits both object ledger transitions atomically and keeps exact replay fenced', async () => {
+    const facts = await seedPublicationAsset();
+    const service = createStepService();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const fence = { ...initialPublicationAddress('publication-atomic-object'), generation: 1 };
+    await service.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    await sealPublicationAssetLedger(facts, fence);
+    const tasks = await inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject]));
+    if (!tasks.ok || !tasks.value[0]) throw new Error('Expected planned asset');
+    const url = publicationObjectUrl(tasks.value[0].ledger.publicOrigin, tasks.value[0].ledger.pathname);
+    const record = { fence, objectId: ids.assetObject, destination: {
+      store: 'public' as const, url, downloadUrl: getDownloadUrl(url),
+      etag: 'atomic-object-etag', contentType: 'image/webp' as const,
+    } };
+    await expect(inTransaction(async transaction => {
+      unwrapPublicationPersistenceResult(await persistence.recordPublishedObject(transaction, record));
+      throw new Error('Lost commit');
+    })).rejects.toThrow('Lost commit');
+    await expect(inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject])))
+      .resolves.toMatchObject({ ok: true, value: [{ ledger: { status: 'planned', destination: null } }] });
+    await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, record)))
+      .resolves.toMatchObject({ ok: true, value: { status: 'verified', destination: record.destination } });
+    await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, record)))
+      .resolves.toMatchObject({ ok: true, value: { status: 'verified' } });
+    await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, {
+      ...record, destination: { ...record.destination, etag: 'displaced-etag' },
+    }))).resolves.toMatchObject({ ok: false, code: 'object_conflict' });
+    await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, {
+      ...record, fence: { ...fence, generation: fence.generation + 1 },
+    }))).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
   });
 
   it('releases a successful Submission private owner through the existing Asset GC lane', async () => {
@@ -2712,7 +2745,7 @@ describe('Drizzle Workshop publication runtime', () => {
     const reviewAsset = await inTransaction((transaction) => (
       createDrizzleWorkshopReviewAssetPersistence().readSubmissionAsset(
         transaction,
-        ids.submission,
+        reviewSubmission.value,
         facts.assetId,
       )
     ));

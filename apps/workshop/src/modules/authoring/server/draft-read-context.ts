@@ -1,9 +1,12 @@
 import 'server-only';
 
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import {
+  readAuthoringDraftProjections,
+  type AuthoringDraftReadProjection,
+  type AuthoringDraftReadSelection,
+} from '@/modules/content/server/draft-read-projection';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
@@ -54,11 +57,7 @@ export type AuthoringDraftContextRow = Readonly<{
   activeWorkItemId: string | null;
   draftId: string;
   revision: number;
-  contentEnvelope: unknown;
   contentHash: string;
-  payloadBytes: number;
-  baseContentHash: string;
-  basePayloadBytes: number;
   frozenAt: Date | null;
   draftUpdatedAt: Date;
   baseReleaseVersion: string | null;
@@ -82,8 +81,36 @@ export type AuthoringDraftContextRow = Readonly<{
 export type LoadedAuthoringDraftContext = Readonly<{
   actor: WorkshopActor;
   row: AuthoringDraftContextRow;
-  draft: AuthoringDraftDataV2;
 }>;
+
+export function requireAuthoringDraftProjectionValue<Value>(value: Value | undefined): Value {
+  if (value === undefined) {
+    return authoringReadIntegrityFailure('The requested Workshop Draft projection is missing');
+  }
+  return value;
+}
+
+export async function loadAuthoringDraftProjection(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedAuthoringDraftContext,
+  selection: AuthoringDraftReadSelection,
+): Promise<AuthoringDraftReadProjection> {
+  try {
+    const projections = await readAuthoringDraftProjections(
+      transaction,
+      [context.row.draftId],
+      selection,
+    );
+    const projection = projections.get(context.row.draftId);
+    if (!projection || projection.revision !== context.row.revision) {
+      return authoringReadIntegrityFailure('Workshop Draft projection revision does not match');
+    }
+    return projection;
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return authoringReadIntegrityFailure('The requested Workshop Draft content is not current-readable');
+  }
+}
 
 export function authoringReadIntegrityFailure(message: string): never {
   throw new WorkshopAuthoringReadModelError(
@@ -125,27 +152,6 @@ export function canMutateAuthoringPackage(
     actor,
     packageType === 'dlc' ? 'manage_dlc' : 'edit_owned_mod',
   );
-}
-
-async function decodeDraft(
-  transaction: WorkshopDatabaseTransaction,
-  row: Readonly<{
-    draftId: string;
-    revision: number;
-    contentEnvelope: unknown;
-    contentHash: string;
-    payloadBytes: number;
-    baseContentHash: string;
-    basePayloadBytes: number;
-  }>,
-): Promise<AuthoringDraftDataV2> {
-  try {
-    return (await readMaterializedAuthoringDraft(transaction, row)).data;
-  } catch {
-    return authoringReadIntegrityFailure(
-      'The persisted Workshop Draft is not canonical and current-readable',
-    );
-  }
 }
 
 export function assertAuthoringDraftFreezeByWorkflow(
@@ -201,11 +207,7 @@ export async function loadAuthoringDraftContext(
     activeWorkItemId: activeWorkflow.workItemId,
     draftId: workshopAuthoringDrafts.draftId,
     revision: workshopAuthoringDrafts.revision,
-    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
     contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    baseContentHash: workshopAuthoringDrafts.baseContentHash,
-    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
     frozenAt: workshopAuthoringDrafts.frozenAt,
     draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
     baseReleaseVersion: baseRelease.version,
@@ -289,6 +291,5 @@ export async function loadAuthoringDraftContext(
   if (typedRow.workflowStatus !== 'published' && typedRow.workItemReleaseId !== null) {
     return authoringReadIntegrityFailure('Non-published Workshop workflow has a release');
   }
-  const draft = await decodeDraft(transaction, typedRow);
-  return { actor, row: typedRow, draft };
+  return { actor, row: typedRow };
 }

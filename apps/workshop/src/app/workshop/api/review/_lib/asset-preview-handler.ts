@@ -119,7 +119,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
         return unwrapReviewPersistence(
           await assetPersistence.readSubmissionAsset(
             transaction,
-            command.data.submissionId,
+            submission,
             assetIdSchema.parse(command.data.assetId),
           ),
         );

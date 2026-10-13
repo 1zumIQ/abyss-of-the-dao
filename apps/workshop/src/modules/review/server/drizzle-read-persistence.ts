@@ -24,6 +24,7 @@ import {
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotWithLineage,
+  sha256CanonicalJson,
 } from '@/modules/validation/server/canonical';
 import {
   loadWorkshopSubmissionLineage,
@@ -280,10 +281,10 @@ export async function projectPersistedReviewSubmission(
   if (!lineage || context.packageDeletedAt !== null) return null;
   try {
     if (row.contentEnvelope === null || row.payloadBytes === null) return null;
-    const canonicalContent = requireCanonicalJson(row.contentEnvelope);
+    const persistedContent = sha256CanonicalJson(row.contentEnvelope);
     if (
-      hashPersistedReviewEnvelope(row.contentEnvelope) !== row.contentHash
-      || Buffer.byteLength(canonicalContent, 'utf8') !== row.payloadBytes
+      persistedContent.sha256 !== row.contentHash
+      || Buffer.byteLength(persistedContent.canonicalJson, 'utf8') !== row.payloadBytes
     ) {
       return null;
     }

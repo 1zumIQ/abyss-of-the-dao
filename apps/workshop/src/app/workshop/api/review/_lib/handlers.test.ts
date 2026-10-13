@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
+import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),
   withReadOnlyActor: vi.fn(),
   withMutationActor: vi.fn(),
   listQueue: vi.fn(),
+  getSubmission: vi.fn(),
   getSubmissionSection: vi.fn(),
   getSubmissionReadme: vi.fn(),
   getSubmissionEntry: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
 vi.mock('@/modules/review/server/read-operations', () => ({
   workshopReviewReadOperations: {
     listQueue: mocks.listQueue,
-    getSubmission: vi.fn(),
+    getSubmission: mocks.getSubmission,
     getSubmissionSection: mocks.getSubmissionSection,
     getSubmissionReadme: mocks.getSubmissionReadme,
     getSubmissionEntry: mocks.getSubmissionEntry,
@@ -463,8 +464,9 @@ describe('Workshop review request transaction boundaries', () => {
         value: { queueItem: { submissionId: ids.submissionId, packageType: 'mod' } },
       };
     });
-    mocks.readSubmissionAsset.mockImplementation(async () => {
+    mocks.readSubmissionAsset.mockImplementation(async (_transaction, submission) => {
       expect(transaction.active).toBe(true);
+      expect(submission.queueItem.submissionId).toBe(ids.submissionId);
       return { ok: true, value: { source: { kind: 'test' } } };
     });
     mocks.openPreview.mockImplementation(async () => {
@@ -495,6 +497,7 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mocks.readSubmission).toHaveBeenCalledOnce();
     expectPrivateResponse(response);
     expect(response.headers.get('content-type')).toBe('image/webp');
     expect(response.headers.get('content-length')).toBe(String(byteLength));
@@ -516,5 +519,34 @@ describe('Workshop review request transaction boundaries', () => {
     );
     expect(invalid.status).toBe(503);
     expect(invalidCancel).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('review detail initial-section query', () => {
+  it('accepts the opt-in while preserving ordinary detail requests', async () => {
+    mocks.getSubmission.mockRejectedValue(new WorkshopReviewError(
+      'SUBMISSION_NOT_FOUND', 'Submission not found',
+    ));
+    for (const suffix of ['', '?include=initial-sections']) {
+      const response = await workshopReviewReadHttpHandlers.getSubmission(
+        request(`/workshop/api/review/submissions/${ids.submissionId}${suffix}`),
+        submissionParameters(),
+      );
+      expect(response.status).toBe(404);
+      expect((await response.json()).data.code).toBe('SUBMISSION_NOT_FOUND');
+    }
+  });
+
+  it.each([
+    '?include=all', '?include=initial-sections&include=initial-sections',
+    '?include=initial-sections&unknown=value',
+  ])('rejects unsupported detail query %s', async (query) => {
+    const response = await workshopReviewReadHttpHandlers.getSubmission(
+      request(`/workshop/api/review/submissions/${ids.submissionId}${query}`),
+      submissionParameters(),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).data.code).toBe('INVALID_REQUEST');
   });
 });

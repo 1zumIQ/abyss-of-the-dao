@@ -18,8 +18,7 @@ import {
   listAssetTasks,
   listUnverifiedAssetObjectIds,
   readPlanning,
-  recordObjectVerified,
-  recordObjectWritten,
+  recordPublishedObject,
 } from './drizzle-persistence/object-planning';
 import {
   completeFinalization,
@@ -46,8 +45,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     sealBuild,
     listUnverifiedAssetObjectIds,
     listAssetTasks,
-    recordObjectWritten,
-    recordObjectVerified,
+    recordPublishedObject,
     readFinalization,
     lockCurrentEligibility,
     lockFinalization,

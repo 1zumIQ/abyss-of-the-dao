@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 
@@ -15,6 +16,14 @@ import {
 
 /** Stable per-deployment connection budget for the Vercel Node runtime. */
 export const WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS = 4;
+
+/** In-memory catalog cache namespace; never log or persist connection credentials. */
+export function resolveWorkshopDatabaseCacheNamespace(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const config = resolveVercelWorkshopDatabaseConnectionConfig(environment);
+  return createHash('sha256').update(`${config.environment}:${config.connectionString}`).digest('hex');
+}
 
 type WorkshopPgPoolFactory = (config: PoolConfig) => Pool;
 type VercelWorkshopDatabaseSessionFactory = (

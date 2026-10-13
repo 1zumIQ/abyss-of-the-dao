@@ -33,6 +33,37 @@ function coordinatorWith(adapter: DraftSectionAdapter<SectionValue>) {
 }
 
 describe('DraftMutationCoordinator', () => {
+  it('blocks an older section instead of saving its content with a newer shell revision', async () => {
+    const save = vi.fn();
+    const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 8 });
+    coordinator.register('basic', {
+      revision: 7,
+      value: { title: '较旧的内容' },
+    }, { load: vi.fn(), save });
+
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 8, blocked: true });
+    coordinator.update('basic', { title: '保留本地输入' });
+    await expect(coordinator.flush('basic')).rejects.toBeInstanceOf(DraftRevisionConflictError);
+    expect(coordinator.read('basic')).toMatchObject({
+      state: 'conflict', value: { title: '保留本地输入' },
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves a newer section using the revision belonging to its content', async () => {
+    const save = vi.fn(async () => ({ revision: 9, changed: true }));
+    const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 7 });
+    coordinator.register('basic', {
+      revision: 8,
+      value: { title: '最新内容' },
+    }, { load: vi.fn(), save });
+
+    coordinator.update('basic', { title: '作者输入' });
+    await coordinator.flush('basic');
+    expect(save).toHaveBeenCalledWith({ title: '作者输入' }, 8);
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 9, blocked: false });
+  });
+
   it('preserves quota guidance and unsaved input without reconciling a rejected write', async () => {
     const load = vi.fn();
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';

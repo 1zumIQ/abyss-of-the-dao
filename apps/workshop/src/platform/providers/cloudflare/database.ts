@@ -26,6 +26,19 @@ function resolveHyperdriveConnectionString(
     : null;
 }
 
+/** One database binding per Worker deployment; its module cache has the same scope. */
+export function resolveWorkshopDatabaseCacheNamespace(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const config = resolveWorkshopProviderDatabaseConfig(environment);
+  if (!env.WORKSHOP_DATABASE) {
+    throw new WorkshopDatabaseConfigurationError(config.environment, 'WORKSHOP_DATABASE');
+  }
+  // Hyperdrive connection strings contain generated hosts and credentials.
+  // Database identity/revision, read in the transaction, completes this key.
+  return `cloudflare:${config.environment}:WORKSHOP_DATABASE`;
+}
+
 export function createCloudflareWorkshopDatabaseSessionFactory(
   resolveBinding: () => Hyperdrive | undefined = () => env.WORKSHOP_DATABASE,
   createClient: WorkshopPgClientFactory = (config) => new Client(config),

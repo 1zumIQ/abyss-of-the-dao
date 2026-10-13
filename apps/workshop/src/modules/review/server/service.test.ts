@@ -230,7 +230,12 @@ function persistenceMock(
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
   const envelope = trustedCatalogSnapshotCodec.encode(value);
-  return { envelope, catalogHash: sha256CanonicalJson(envelope).sha256 };
+  const encoded = sha256CanonicalJson(envelope);
+  return {
+    envelope,
+    catalogHash: encoded.sha256,
+    canonicalBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
+  };
 }
 
 function service(
@@ -279,6 +284,40 @@ const queueQuery = {
 };
 
 describe('Workshop review operations authorization', () => {
+  it('bundles bounded initial sections from one verified submission only when requested', async () => {
+    const base = submissionRead();
+    const bundledContent = {
+      ...base.content, readme: '# Submission', styles: { 'assets/theme.css': '' },
+      ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
+    };
+    const submission = { ...base, content: bundledContent, contentEnvelope: submissionContentCodec.encode(bundledContent) };
+    let submissionReads = 0;
+    const review = service(persistenceMock({
+      readSubmission: async () => {
+        submissionReads += 1;
+        return { ok: true, value: submission };
+      },
+    }));
+    const moderator = actor(['moderator']);
+    const initial = await review.getSubmission(moderator, null, ids.submission, {
+      includeInitialSections: true,
+    });
+    expect(submissionReads).toBe(1);
+    expect(initial.initialSections?.map(({ kind }) => kind)).toEqual(
+      expect.arrayContaining(['entries', 'readme', 'styles']),
+    );
+    for (const section of initial.initialSections ?? []) {
+      const query = section.kind === 'readme'
+        ? { kind: 'readme' as const }
+        : { kind: section.kind, offset: 0 };
+      expect(section).toEqual(await review.getSubmissionSection(
+        moderator, null, ids.submission, query as Parameters<typeof review.getSubmissionSection>[3],
+      ));
+    }
+    expect((await review.getSubmission(moderator, null, ids.submission)).initialSections)
+      .toBeUndefined();
+  });
+
   it('enforces publisher, moderator, admin, and banned queue permissions', async () => {
     const seen: Array<readonly ('dlc' | 'mod')[]> = [];
     const review = service(persistenceMock({

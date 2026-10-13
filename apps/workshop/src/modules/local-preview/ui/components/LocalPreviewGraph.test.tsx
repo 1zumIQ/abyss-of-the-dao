@@ -655,7 +655,7 @@ describe('LocalPreviewGraph', () => {
     );
   });
 
-  it('announces pending and unavailable component activation states', () => {
+  it('announces pending and unavailable component activation states', async () => {
     const selectComponent = vi.fn(() => new Promise<boolean>(() => undefined));
     const view = render(
       <LocalPreviewGraph
@@ -683,6 +683,8 @@ describe('LocalPreviewGraph', () => {
         overlay={checkingOverlay()}
       />,
     );
+
+    await view.findByRole('application', { name: '本地配置内容与依赖关系' });
 
     const region = view.getByRole('group', { name: '未激活组件' });
     fireEvent.click(within(region).getByText('未激活组件'));

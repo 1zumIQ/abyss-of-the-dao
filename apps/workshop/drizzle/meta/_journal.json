@@ -85,6 +85,27 @@
       "when": 1790307600000,
       "tag": "20260925034000_expand_workflow_recovery_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791832123745,
+      "tag": "20261012190843_expand_trusted_catalog_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1791832123746,
+      "tag": "20261012190844_backfill_trusted_catalog_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1791832123747,
+      "tag": "20261012190845_contract_trusted_catalog_identity",
+      "breakpoints": true
     }
   ]
 }

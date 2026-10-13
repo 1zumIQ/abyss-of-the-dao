@@ -23,15 +23,15 @@ export default async function DraftReadmePage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'readme');
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
   }
   const props = assertWorkshopBrowserJsonSize({
-    initial: bundle.getReadme(),
+    initial: bundle.readme,
     assets: bundle.assets.assets,
-    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    editable: bundle.editable,
     textPosition: navigation.textPosition,
   });
   return <ReadmeEditor {...props} />;

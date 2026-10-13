@@ -17,9 +17,10 @@ const packageId = `mod:pub_v1_${'a'.repeat(32)}.openings`;
 
 function bundle(frozen = false) {
   return {
-    editor: { package: { packageId }, permissions: { canEdit: true }, draft: { frozen } },
-    getBasic: () => ({ version: '1.0.0', displayName: '仙缘合集' }),
-    getOpeningPresets: () => ({
+    packageId,
+    editable: !frozen,
+    basic: ({ version: '1.0.0', displayName: '仙缘合集' }),
+    openingPresets: ({
       draftId,
       revision: 4,
       openingPresets: {

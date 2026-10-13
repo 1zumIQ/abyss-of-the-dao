@@ -5,7 +5,7 @@ import {
   type MarkdownComponents,
 } from '@daoyuan/ui/markdown';
 import type { ComponentProps } from 'react';
-import { useMemo } from 'react';
+import { memo, useDeferredValue, useMemo } from 'react';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
 
 import type {
@@ -32,21 +32,29 @@ function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
   );
 }
 
-export function AuthoringMarkdownPreview({
-  assets,
-  className,
-  emptyClassName,
-  emptyMessage,
-  label,
-  value,
-}: Readonly<{
+type AuthoringMarkdownPreviewProps = Readonly<{
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   className: string;
   emptyClassName: string;
   emptyMessage: string;
   label: string;
   value: string;
-}>) {
+}>;
+
+export function AuthoringMarkdownPreview(props: AuthoringMarkdownPreviewProps) {
+  const deferredValue = useDeferredValue(props.value);
+  return <MarkdownPreviewContent {...props} value={deferredValue} />;
+}
+
+// Keep Markdown parsing and its React tree outside the urgent input render.
+const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
+  assets,
+  className,
+  emptyClassName,
+  emptyMessage,
+  label,
+  value,
+}: AuthoringMarkdownPreviewProps) {
   const assetByPath = useMemo(
     () => new Map(assets.map((asset) => [asset.path, asset])),
     [assets],
@@ -127,4 +135,4 @@ export function AuthoringMarkdownPreview({
       remarkPlugins={template.remarkPlugins}
     />
   );
-}
+});

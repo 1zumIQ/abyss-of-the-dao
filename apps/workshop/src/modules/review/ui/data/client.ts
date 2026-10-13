@@ -16,6 +16,7 @@ import {
 } from '@/modules/review/domain';
 import {
   requestWorkshopData,
+  WorkshopDataError,
 } from '@/modules/client-data';
 import {
   workshopPublicationStatusDataSchemaV1,
@@ -47,10 +48,24 @@ export async function getReviewQueue(
 
 export async function getReviewSubmission(
   submissionId: string,
+  options: Readonly<{ includeInitialSections?: boolean }> = {},
 ): Promise<ReviewSubmissionDetailTransportV2> {
+  const pathname = reviewSubmissionApiPath(submissionId);
+  if (options.includeInitialSections) {
+    try {
+      return (await requestWorkshopData(
+        `${pathname}?include=initial-sections`,
+        reviewSubmissionDetailTransportCodec.decodedSchema,
+      )).data;
+    } catch (error) {
+      // A cached page can reach an older deployment that rejects the additive
+      // query. Its ordinary detail/section endpoints remain supported.
+      if (!(error instanceof WorkshopDataError
+        && error.status === 400 && error.code === 'INVALID_REQUEST')) throw error;
+    }
+  }
   return (await requestWorkshopData(
-    reviewSubmissionApiPath(submissionId),
-    reviewSubmissionDetailTransportCodec.decodedSchema,
+    pathname, reviewSubmissionDetailTransportCodec.decodedSchema,
   )).data;
 }
 

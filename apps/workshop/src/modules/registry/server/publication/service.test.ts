@@ -605,8 +605,7 @@ function createHarness(options: Readonly<{
     sealBuild: unsupported,
     listUnverifiedAssetObjectIds: unsupported,
     listAssetTasks: unsupported,
-    recordObjectWritten: unsupported,
-    recordObjectVerified: unsupported,
+    recordPublishedObject: unsupported,
     readFinalization: async () => ({ ok: true as const, value: finalization }),
     lockCurrentEligibility: async (transaction: Transaction) => {
       eligibilityCheckCount += 1;
