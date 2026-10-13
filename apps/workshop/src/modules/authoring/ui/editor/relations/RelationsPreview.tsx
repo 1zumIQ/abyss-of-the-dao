@@ -87,13 +87,9 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
 export function RelationsPreview({
   draftId,
   revision,
-  dependencyCount,
-  conflictCount,
 }: Readonly<{
   draftId: string;
   revision: number | null;
-  dependencyCount: number;
-  conflictCount: number;
 }>) {
   const previewState = useDraftResolutionPreviewProjection(draftId, revision);
   const projectionSafe = revision !== null;
@@ -124,10 +120,6 @@ export function RelationsPreview({
         </Badge>
       </div>
       <div className="c-panel__body c-relations-preview__body">
-        <p className="c-relations-preview__summary">
-          当前直接声明 {dependencyCount} 项依赖、{conflictCount} 项冲突。
-          保存后自动检查依赖是否齐全、版本是否兼容。
-        </p>
         {previewMessage && !preview ? (
           <p className="c-relations-preview__summary" role="status">{previewMessage}</p>
         ) : null}

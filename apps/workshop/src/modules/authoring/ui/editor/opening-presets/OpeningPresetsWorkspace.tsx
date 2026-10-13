@@ -11,6 +11,7 @@ import { v7 as uuidV7 } from 'uuid';
 
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -110,7 +111,12 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   return (
     <section className="c-opening-workspace" aria-labelledby="opening-presets-title">
       <header className="c-opening-workspace__head">
-        <div><h2 id="opening-presets-title">开局预设</h2><p className="c-opening-note">分享完整仙缘，也可只分享一段情景、一部功法或一项人物资料。</p></div>
+        <div className="c-opening-workspace__title-row">
+          <h2 id="opening-presets-title">开局预设</h2>
+          <WorkshopHelpHint label="开局预设">
+            完整开局包含人物设定和开场；局部组合只分享选中的设定。作品可以只包含开局预设。
+          </WorkshopHelpHint>
+        </div>
         <span className="c-opening-workspace__count">{collection.openingPresetOrder.length} / {OPENING_PRESETS_PER_PACKAGE} 份</span>
       </header>
       <div className="c-opening-workspace__create">
@@ -126,7 +132,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
       </div>
 
       {collection.openingPresetOrder.length === 0 ? (
-        <div className="c-opening-empty c-panel"><h3>从一份预设开始</h3><p>完整开局会载入一整套人物配置；局部组合只应用你明确提供的字段。</p><p>只分享开局预设也可以提交作品，无需额外添加世界书、角色或正则。</p></div>
+        <div className="c-opening-empty c-panel"><h3>尚未创建开局预设</h3></div>
       ) : (
         <>
           <ol className="c-opening-list" aria-label="预设顺序">

@@ -48,7 +48,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
         title="暂时无法确认角色池依赖"
         tone="warning"
       >
-        依赖设置读取失败，请重试后再确认是否需要添加组件。
+        无法读取依赖设置，请重试。
       </WorkshopNotice>
     );
   }
@@ -72,7 +72,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
       title="缺少角色池依赖"
       tone="error"
     >
-      当前草稿尚未声明「Workshop 角色池注入」依赖。要发布启用的角色条目，请添加该组件并选择适用版本或版本范围。
+      发布角色条目需要「Workshop 角色池注入」组件，请在依赖设置中添加。
     </WorkshopNotice>
   );
 }

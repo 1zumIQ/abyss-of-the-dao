@@ -22,7 +22,7 @@ export interface AssetCardProps {
 }
 
 function assetSourceBadge(source: WorkshopAuthoringAssetDescriptorV1['source']): string {
-  return source === 'draft_private' ? '草稿新增' : '继承正式版';
+  return source === 'draft_private' ? '草稿新增' : '沿用已发布版本';
 }
 
 function AssetCardContent({

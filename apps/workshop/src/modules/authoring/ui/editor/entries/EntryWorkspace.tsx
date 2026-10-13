@@ -10,7 +10,7 @@ import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { ListChecks, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   EditorNavigationState,
@@ -169,6 +169,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const batchButtonRef = useRef<HTMLButtonElement>(null);
   const batchDeleteButtonRef = useRef<HTMLButtonElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const browserRef = useRef<HTMLElement>(null);
   const entryRequestSequence = useRef(0);
   const pendingListFocusRef = useRef<string | null>(null);
   const listValue = listController.snapshot.value;
@@ -195,6 +197,48 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const selectedBatchIds = visibleEntries
     .filter((entry) => batchSelection?.has(entry.entryId))
     .map((entry) => entry.entryId);
+
+  useLayoutEffect(() => {
+    const workspace = workspaceRef.current;
+    const browser = browserRef.current;
+    if (!workspace || !browser) return;
+    let frame: number | null = null;
+    const measure = () => {
+      frame = null;
+      if (getComputedStyle(browser).position !== 'sticky' || browser.getClientRects().length === 0) {
+        browser.style.removeProperty('--entry-browser-viewport-offset');
+        return;
+      }
+      // The normal-flow top and the stuck top differ, especially while details load.
+      const offset = `${Math.max(0, Math.ceil(browser.getBoundingClientRect().top))}px`;
+      if (browser.style.getPropertyValue('--entry-browser-viewport-offset') !== offset) {
+        browser.style.setProperty('--entry-browser-viewport-offset', offset);
+      }
+    };
+    const schedule = () => {
+      if (frame === null) frame = window.requestAnimationFrame(measure);
+    };
+    const onScroll = (event: Event) => {
+      if (event.target === browser) return;
+      if (event.target instanceof Element && !event.target.contains(browser)) return;
+      schedule();
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
+    observer?.observe(workspace);
+    observer?.observe(browser);
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.visualViewport?.addEventListener('resize', schedule);
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', onScroll, true);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      browser.style.removeProperty('--entry-browser-viewport-offset');
+    };
+  }, []);
 
   useEffect(() => {
     const targetId = pendingListFocusRef.current;
@@ -497,7 +541,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       : '例如：北境传说';
 
   return (
-    <section className="c-entries" aria-labelledby="entries-title">
+    <section ref={workspaceRef} className="c-entries" aria-labelledby="entries-title">
       <header className="c-entries-head">
         <div className="c-entries-head__copy">
           <h2 id="entries-title">内容条目</h2>
@@ -507,6 +551,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           </WorkshopHelpHint>
         </div>
         <div className="c-entries-head__actions">
+          <FeedbackStatus
+            className="c-entries-head__feedback"
+            label={operationError ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
+            message={operationError ?? notice?.message ?? listController.snapshot.message}
+            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
+          />
           {!batchMode ? (
             <Button
               type="button"
@@ -522,16 +572,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               导入 Tavern JSON
             </Button>
           ) : null}
-          <FeedbackStatus
-            className="w-0 flex-1"
-            label={operationError ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
-            message={operationError ?? notice?.message ?? listController.snapshot.message}
-            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
-          />
         </div>
       </header>
       <div className={cn('c-entries-layout', (selected || loading) && 'has-selection')}>
-        <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
+        <aside ref={browserRef} id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           {!batchMode ? (
             <div className="c-entries-browser__create">
               <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>

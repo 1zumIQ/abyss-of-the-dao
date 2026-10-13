@@ -35,7 +35,7 @@
   line-height: 1.3;
 }
 
-/* 副标题与状态说明同行排列,头部不再纵向堆叠。 */
+/* 当前审核状态说明。 */
 .c-release__head-meta {
   display: flex;
   flex-wrap: wrap;
@@ -280,14 +280,6 @@
   gap: var(--space-3);
   min-width: 0;
   max-width: 100%;
-}
-
-.c-release-diff__note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-  overflow-wrap: anywhere;
 }
 
 .c-release-diff__content {

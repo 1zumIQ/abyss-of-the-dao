@@ -147,7 +147,7 @@ describe('WorldbookFields advanced group summaries', () => {
 });
 
 describe('WorldbookFields advanced metadata', () => {
-  it('keeps every advanced control linked to its default copy and tucks descriptions into help hints', () => {
+  it('keeps every advanced control addressable and tucks descriptions into help hints', () => {
     const markup = renderToStaticMarkup(
       <WorldbookFields
         content={worldbookContent()}
@@ -165,9 +165,6 @@ describe('WorldbookFields advanced metadata', () => {
 
       expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
       expect(markup).toContain(`id="${controlId}"`);
-      expect(markup).toContain(`aria-describedby="${controlId}-default"`);
-      expect(markup).toContain(`id="${controlId}-default"`);
-      expect(markup).toContain(metadata.defaultValue);
       // 说明文案收进 ? popover,不再常驻静态标记。
       expect(markup).not.toContain(metadata.meaning);
       expect(markup).not.toContain(metadata.validRange);
@@ -178,7 +175,7 @@ describe('WorldbookFields advanced metadata', () => {
     ).size).toBe(Object.keys(WORLDBOOK_ADVANCED_FIELD_METADATA).length);
   });
 
-  it('reveals the meaning and valid range copy inside the help hint popover', async () => {
+  it('reveals the meaning, valid range and default inside the help hint popover', async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() { /* jsdom 无布局,空实现即可。 */ }
       unobserve() { /* jsdom 无布局,空实现即可。 */ }
@@ -191,6 +188,7 @@ describe('WorldbookFields advanced metadata', () => {
 
       expect(await screen.findByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.meaning)).toBeInTheDocument();
       expect(screen.getByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.validRange)).toBeInTheDocument();
+      expect(screen.getByText(`默认：${WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.defaultValue}`)).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

@@ -333,7 +333,6 @@ describe('VersionSubmissionWorkspace release controls', () => {
     }));
 
     const packageActions = screen.getByRole('region', { name: '作品操作' });
-    expect(packageActions).toHaveTextContent('正式版本保持只读');
     expect(packageActions).toContainElement(
       screen.getByRole('button', { name: '编辑' }),
     );
@@ -364,7 +363,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
-    expect(screen.getByText(/先运行完整校验/u)).toBeInTheDocument();
+    expect(screen.getByText(/请先校验/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
     expect(api.submitDraft).not.toHaveBeenCalled();
   });
@@ -490,8 +489,9 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
-    const notice = await screen.findByText('已提交审核；当前草稿已冻结为只读。');
+    const notice = await screen.findByRole('status', { name: '发布操作' });
     expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent(/已提交审核/u);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();

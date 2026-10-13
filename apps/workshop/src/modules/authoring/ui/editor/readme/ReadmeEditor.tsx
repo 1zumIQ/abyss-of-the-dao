@@ -41,8 +41,8 @@ const AuthoringMarkdownPreview = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="c-readme__preview" aria-label="README 安全预览">
-        <p className="c-readme__empty">正在准备安全预览…</p>
+      <div className="c-readme__preview" aria-label="README 预览">
+        <p className="c-readme__empty">正在加载预览…</p>
       </div>
     ),
   },
@@ -139,7 +139,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
       className="c-readme__preview"
       emptyClassName="c-readme__empty"
       emptyMessage="README 尚为空。"
-      label="README 安全预览"
+      label="README 预览"
       value={controller.snapshot.value}
     />
   );
@@ -150,7 +150,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         <div className="c-readme__title-row">
           <h2 className="c-readme__title" id="readme-title">README</h2>
           <WorkshopHelpHint label="README">
-            展示在公开页的作品说明，支持 Markdown。
+            在这里填写作品介绍和使用说明，支持 Markdown。发布后会展示在作品详情页。
           </WorkshopHelpHint>
         </div>
         <FeedbackHint label="README 保存" message={controller.snapshot.message} />

@@ -222,7 +222,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
           if (!deleting) setDeleteConfirmOpen(open);
         }}
         title={`删除 ${initial.path}?`}
-        description="删除后发布包不再包含这个 CSS 文件；已经发布的历史版本不受影响。"
+        description="这个 CSS 文件将从草稿中删除，已发布的版本不受影响。"
         confirmLabel="删除"
         destructive
         busy={deleting}
@@ -608,7 +608,7 @@ export function AssetStylesWorkspace({
         <div className="c-assets__title-row">
           <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
           <WorkshopHelpHint label="图片与样式">
-            上传图片供条目与 README 引用；CSS 控制最终展示样式。
+            上传作品图片，或编辑 CSS 样式。图片可用于条目、README 和 CSS。
           </WorkshopHelpHint>
         </div>
         <FeedbackHint label="图片与样式" message={workspaceMessage} />
@@ -769,8 +769,13 @@ export function AssetStylesWorkspace({
 
       <section className="c-panel" aria-labelledby="styles-title">
         <div className="c-panel__head">
-          <h3 className="c-panel__title" id="styles-title">CSS 样式</h3>
-          <span className="c-panel__meta">{styleItems.length} 个文件 · 按顺序发布</span>
+          <div className="c-assets__title-row">
+            <h3 className="c-panel__title" id="styles-title">CSS 样式</h3>
+            <WorkshopHelpHint label="CSS 样式" size="compact">
+              样式按列表顺序加载，可拖动或使用箭头调整顺序。
+            </WorkshopHelpHint>
+          </div>
+          <span className="c-panel__meta">{styleItems.length} 个文件</span>
         </div>
         <div className="c-panel__body">
           <div className="c-assets-styles" data-mobile-view={loadedStyle ? 'editor' : 'list'}>
@@ -779,7 +784,7 @@ export function AssetStylesWorkspace({
                 <div className="c-assets-style-create__field">
                   <label className="c-assets-style-create__label" htmlFor="new-style-name">新样式名称</label>
                   <Input id="new-style-name" value={newStyleName} disabled={!editable || pendingAction !== null} onChange={(event) => setNewStyleName(event.currentTarget.value.toLowerCase())} />
-                  <p className="c-assets-style-create__preview">保存为 assets/{newStyleName || 'theme'}.css</p>
+                  <p className="c-assets-style-create__preview">文件路径：assets/{newStyleName || 'theme'}.css</p>
                 </div>
                 <Button type="button" size="sm" disabled={!editable || pendingAction !== null || styleNameError(newStyleName) !== null} onClick={() => void createNewStyle()}>{pendingAction === 'style' ? '正在处理…' : '新建 CSS'}</Button>
               </div>
@@ -876,8 +881,8 @@ export function AssetStylesWorkspace({
         onOpenChange={(open) => {
           if (!open && pendingAction !== 'asset') setDeleteTarget(null);
         }}
-        title={deleteTarget ? `删除资源“${deleteTarget.label}”?` : '删除资源?'}
-        description="README 与 CSS 中引用这张图片的位置会由服务端安全清理；已经发布的历史版本不受影响。"
+        title={deleteTarget ? `删除图片“${deleteTarget.label}”？` : '删除图片？'}
+        description="README 和 CSS 中对这张图片的引用也会清除。已发布的版本不受影响。"
         confirmLabel="删除"
         destructive
         busy={pendingAction === 'asset'}

@@ -16,6 +16,7 @@ import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directo
 
 import { OPENING_MODE_LABELS, OPENING_VALUE_LABELS as VALUE_LABELS } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 function fieldLabel(field: AtomicField): string {
   if (field === 'protagonist') return '人物资料';
@@ -49,8 +50,12 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
 
   return (
     <aside className="c-opening-preview c-panel" aria-label="开局预设预览">
-      <header className="c-opening-preview__head"><span className="c-section-label">实时预览</span><h3>玩家会看到什么</h3></header>
-      <p className="c-opening-note">各步骤选项由实际填写的内容自动生成，空值不会产生选项。</p>
+      <header className="c-opening-preview__head">
+        <h3>预览</h3>
+        <WorkshopHelpHint label="开局预设预览" size="compact">
+          查看载入预设后的效果和各步骤的可选内容。空白内容不会显示为独立选项。
+        </WorkshopHelpHint>
+      </header>
       {value.scope === 'partial' ? (
         <Field>
           <FieldLabel htmlFor="opening-preview-mode">预览玩家模式</FieldLabel>
@@ -61,11 +66,11 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             {Object.entries(OPENING_MODE_LABELS).map(([mode, label]) => <NativeSelectOption key={mode} value={mode}>{label}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-      ) : <p className="c-opening-note">完整载入 · {OPENING_MODE_LABELS[value.values.mode]}模式</p>}
+      ) : <p className="c-opening-note">开局模式：{OPENING_MODE_LABELS[value.values.mode]}</p>}
 
       {preview.kind === 'invalid' ? (
         <div role="status" className="c-opening-preview__issues">
-          <h4>修正这些内容后即可预览与提交</h4>
+            <h4>请修正以下内容</h4>
           <ul>{preview.issues.map((issue, index) => {
             const field = issue.path.at(-1);
             const label = typeof field === 'string' ? VALUE_LABELS[field] : undefined;
@@ -85,16 +90,18 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             {preview.result.draft.companions.length > 0 ? <OpeningValuePreview value={preview.result.draft.companions.map((companion) => companion.name).join('、')} /> : null}
             <OpeningValuePreview value={preview.result.draft.opening} />
           </section>
-          <section className="c-opening-preview__section" aria-label="模式跳过项">
-            <h4>模式与目标提示</h4>
-            {preview.result.skipped.length > 0 ? (
-              <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{fieldLabel(issue.field as AtomicField)}：{issue.reason}</li>)}</ul>
-            ) : <p className="c-opening-note">当前模式下没有需要跳过的内容。</p>}
-            {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">玩家仍须完成本次灵根与气运抽取。</p> : null}
-          </section>
+          {preview.result.skipped.length > 0 || (value.scope === 'complete' && value.values.mode !== 'simple') ? (
+            <section className="c-opening-preview__section" aria-label="模式跳过项">
+              <h4>应用提示</h4>
+              {preview.result.skipped.length > 0 ? (
+                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{fieldLabel(issue.field as AtomicField)}：{issue.reason}</li>)}</ul>
+              ) : null}
+              {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">玩家仍须完成本次灵根与气运抽取。</p> : null}
+            </section>
+          ) : null}
           <section className="c-opening-preview__section" aria-label="各步骤可选内容">
             <h4>各步骤可选内容</h4>
-            {Object.keys(preview.directory.data.atoms).length === 0 ? <p className="c-opening-note">当前仅包含空值；可作为组合使用，但不会产生独立选项。</p> : (
+            {Object.keys(preview.directory.data.atoms).length === 0 ? <p className="c-opening-note">没有可单独选用的内容。</p> : (
               <div className="c-opening-preview__atoms">
                 {OPENING_DIRECT_FIELDS.flatMap((field) => (preview.directory.data.atoms[field] ?? []).map((ref) => (
                   <details key={`${field}-${ref}`} className="c-opening-preview__atom" aria-label={fieldLabel(field)}><summary>{fieldLabel(field)}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>

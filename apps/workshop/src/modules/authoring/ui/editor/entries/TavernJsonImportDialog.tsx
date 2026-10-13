@@ -126,7 +126,7 @@ function TavernJsonImportSession({
       <WorkshopOverlayHeader>
         <WorkshopModalTitle>导入 Tavern JSON</WorkshopModalTitle>
         <WorkshopModalDescription>
-          支持 SillyTavern 完整世界书、单个 Regex 与当前批量 Regex 导出。原始 JSON 只在本次浏览器会话中解析。
+          导入 SillyTavern 导出的世界书或 Regex 文件。
         </WorkshopModalDescription>
       </WorkshopOverlayHeader>
 
@@ -147,7 +147,7 @@ function TavernJsonImportSession({
                   <NativeSelectOption value="replace">覆盖现有条目</NativeSelectOption>
                 </NativeSelect>
                 <FieldDescription>
-                  覆盖只替换世界书、角色、Regex 及其顺序，不会改动草稿的其他区域。
+                  覆盖会删除现有的世界书、角色和 Regex 条目，其他内容不变。
                 </FieldDescription>
               </Field>
             ) : null}
@@ -183,7 +183,7 @@ function TavernJsonImportSession({
                   setSourceError(null);
                 }}
               />
-              <FieldDescription>最多 16 MiB；预览前不会修改当前草稿。</FieldDescription>
+              <FieldDescription>最多 16 MiB；确认导入后才会修改草稿。</FieldDescription>
             </Field>
           </div>
         ) : (
@@ -194,11 +194,11 @@ function TavernJsonImportSession({
                 <dd>{preview.format ? FORMAT_COPY[preview.format] : '无法识别'}</dd>
               </div>
               <div>
-                <dt>目标模式</dt>
+                <dt>导入方式</dt>
                 <dd>{mode === 'append' ? '追加' : '覆盖'}</dd>
               </div>
               <div>
-                <dt>预计生成</dt>
+                <dt>待导入条目</dt>
                 <dd>{preview.counts.total} 个条目</dd>
               </div>
               <div>
@@ -235,7 +235,7 @@ function TavernJsonImportSession({
               </section>
             ) : null}
             {preview.canImport && warnings.length === 0 ? (
-              <p className="c-entries-import__ready" role="status">没有发现需要人工处理的字段。</p>
+              <p className="c-entries-import__ready" role="status">可以导入。</p>
             ) : null}
           </div>
         )}

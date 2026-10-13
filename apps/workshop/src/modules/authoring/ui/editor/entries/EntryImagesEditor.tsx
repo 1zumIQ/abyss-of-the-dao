@@ -95,7 +95,7 @@ export function EntryImagesEditor({
         <div className="c-entries-field-label-row">
           <h4 id={`${idPrefix}-images-title`}>条目图片</h4>
           <WorkshopHelpHint label="条目图片" size="compact">
-            图片会按此顺序随作品发布并对外提供。
+            这些图片会随条目一起发布，可在这里调整顺序。
           </WorkshopHelpHint>
         </div>
         {count > 0 ? (
@@ -235,7 +235,7 @@ export function EntryImagesEditor({
               </div>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-theme`}>
-                  Theme
+                  主题
                 </FieldLabel>
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
@@ -251,7 +251,7 @@ export function EntryImagesEditor({
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-tags`}>
-                  Tags
+                  标签
                 </FieldLabel>
                 <StringChips
                   id={`${idPrefix}-image-${currentPage}-tags`}
@@ -266,7 +266,7 @@ export function EntryImagesEditor({
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-comment`}>
-                  Comment（可选）
+                  备注（可选）
                 </FieldLabel>
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}

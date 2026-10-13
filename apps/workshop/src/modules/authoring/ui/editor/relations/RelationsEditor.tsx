@@ -611,11 +611,12 @@ export function RelationsEditor({
         <div className="c-relations__title-row">
           <h2 id="relations-title">依赖与冲突</h2>
           <WorkshopHelpHint label="依赖与冲突">
-            声明本作品依赖或冲突的其他作品与版本范围。
+            依赖是本作品需要同时启用的作品或组件；冲突是不能同时启用的内容。
+            常用依赖默认允许兼容的新版；“自带 MVU 状态栏”冲突适用于全部版本。
+            保存后会自动检查依赖和版本是否兼容。
           </WorkshopHelpHint>
         </div>
-        <p className="c-relations__description">选择作品运行所需的依赖，并标明不能同时启用的内容。</p>
-        {!editable ? <p className="c-relations__description">当前草稿为只读，无法修改关系声明。</p> : null}
+        {!editable ? <p className="c-relations__description">当前草稿为只读，无法编辑。</p> : null}
       </header>
 
       <div className="c-relations__layout">
@@ -652,18 +653,13 @@ export function RelationsEditor({
                     </Button>
                   </div>
                 </div>
-                <p className="c-relations-list__description">
-                  {relationKind === 'dependencies'
-                    ? '安装本作品时，需要一并启用这些作品或组件。常用依赖按最新版本添加，之后仍可修改范围。'
-                    : '不能与本作品同时启用的内容。自带 MVU 状态栏冲突涵盖全部版本，适合提供替代状态栏的作品。'}
-                </p>
                 <CommonRelationShortcuts editable={editable} kind={relationKind} onAdd={addRelation} value={value} />
                 {addingKind === relationKind ? addForm : null}
                 {entries.length === 0 ? (
                   <p className="c-relations-list__empty">
                     {relationKind === 'dependencies'
-                      ? '尚未添加依赖。可使用上方常用项，或搜索添加其他已发布内容。'
-                      : '尚未声明冲突。仅在作品不能同时启用时添加。'}
+                      ? '尚未添加依赖。'
+                      : '未添加冲突。'}
                   </p>
                 ) : (
                   <ul className="c-relations-list__rows">
@@ -740,8 +736,6 @@ export function RelationsEditor({
         </div>
 
         <RelationsPreview
-          conflictCount={Object.keys(value.conflicts).length}
-          dependencyCount={Object.keys(value.dependencies).length}
           draftId={initial.draftId}
           revision={projectionRevision}
         />

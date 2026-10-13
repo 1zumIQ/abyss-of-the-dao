@@ -132,16 +132,11 @@
 }
 
 /* ---- 常用项与手动添加 ---- */
-.c-relations__description,
-.c-relations-list__description {
+.c-relations__description {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.7;
-}
-
-.c-relations-list__description {
-  padding: var(--space-3) var(--space-4) 0;
 }
 
 .c-relations-shortcuts {

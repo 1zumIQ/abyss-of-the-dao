@@ -29,8 +29,7 @@ export function PackageTagSelector({
     <fieldset className="c-basic-tags" disabled={disabled}>
       <legend><span className="c-basic-tags__heading">主题标签{feedback}</span></legend>
       <p className="c-basic-tags__description">
-        最多选择 {WORKSHOP_PACKAGE_TAG_MAX_COUNT} 个主题，用于公开目录分类与筛选。已选择{' '}
-        {value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}。
+        已选择 {value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
       </p>
       <div className="c-basic-tags__options">
         {WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id, label }) => {
