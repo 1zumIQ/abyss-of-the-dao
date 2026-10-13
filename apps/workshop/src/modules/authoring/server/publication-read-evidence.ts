@@ -4,7 +4,7 @@ import { publicationRetryAvailableAt } from '@/modules/publication/server/retry-
 import { workshopPublicationAttempts, workshopReleasePublications } from '@/platform/database/schema/publication';
 import { workshopValidationRunLineage } from '@/platform/database/schema/projections';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { projectAuthorPublication } from './publication-projection';
@@ -30,6 +30,7 @@ export type AuthoringPublicationEvidenceRow = Readonly<{
 
 export function latestAuthoringValidationSubquery(
   transaction: WorkshopDatabaseTransaction,
+  condition?: SQL,
 ) {
   return transaction.select({
     validationRunId: workshopValidationRunLineage.validationRunId,
@@ -53,11 +54,12 @@ export function latestAuthoringValidationSubquery(
       order by ${workshopValidationRunLineage.createdAt} desc,
         ${workshopValidationRunLineage.validationRunId} desc
     )`.as('validation_selection_rank'),
-  }).from(workshopValidationRunLineage).as('authoring_latest_validation_runs');
+  }).from(workshopValidationRunLineage).where(condition).as('authoring_latest_validation_runs');
 }
 
 export function latestAuthoringPublicationAttemptSubquery(
   transaction: WorkshopDatabaseTransaction,
+  condition?: SQL,
 ) {
   return transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
@@ -73,7 +75,7 @@ export function latestAuthoringPublicationAttemptSubquery(
       order by ${workshopPublicationAttempts.createdAt} desc,
         ${workshopPublicationAttempts.attemptId} desc
     )`.as('attempt_selection_rank'),
-  }).from(workshopPublicationAttempts).as('authoring_latest_publication_attempts');
+  }).from(workshopPublicationAttempts).where(condition).as('authoring_latest_publication_attempts');
 }
 
 export function authoringPublicationEvidenceSelection(

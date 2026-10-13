@@ -13,6 +13,7 @@ import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
+import { eq } from 'drizzle-orm';
 
 import {
   authoringDraftCodec,
@@ -1618,6 +1619,122 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(inTransaction(transaction => (
       createDrizzleWorkshopPublicationPersistence().readPlanning(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('resolves mixed frozen asset sources by their exact release and asset pair', async () => {
+    const facts = await seedPublicationAsset();
+    const inherited: {
+      releaseId: string; assetId: string; objectId: string;
+      publicationId: string; version: string; etag: string;
+    }[] = [];
+    for (const [index, seed] of [0x330, 0x350].entries()) {
+      inherited.push({
+        releaseId: await seedRelationTargetRelease(`0.${index + 1}.0`, seed),
+        assetId: publicationFixtureUuid(seed + 9),
+        objectId: publicationFixtureUuid(seed + 10),
+        publicationId: publicationFixtureUuid(seed + 1),
+        version: `0.${index + 1}.0`,
+        etag: `inherited-source-${index}`,
+      });
+    }
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await inTransaction(async transaction => {
+        for (const source of inherited) {
+          await transaction.update(databaseSchema.workshopPackageReleases)
+            .set({ packageRecordId: ids.packageRecord })
+            .where(eq(databaseSchema.workshopPackageReleases.releaseId, source.releaseId));
+          const pathname = buildReleaseImageBlobPathname({
+            packageRecordId: ids.packageRecord, version: source.version,
+            sha256: facts.metadata.sha256,
+          });
+          const timestamp = new Date('2026-07-19T00:00:00Z');
+          await transaction.insert(databaseSchema.workshopReleasePublicationObjects).values({
+            objectId: source.objectId, releasePublicationId: source.publicationId,
+            ordinal: 0, buildPlanHash: 'a'.repeat(64), objectInventoryHash: 'b'.repeat(64),
+            packageRecordId: ids.packageRecord, version: source.version,
+            kind: 'asset', assetId: source.assetId, environment: 'preview',
+            store: 'public', storeIdentity: buildPlan.publicStoreIdentity, publicOrigin,
+            pathname, blobId: facts.metadata.blobId, sha256: facts.metadata.sha256,
+            byteLength: facts.metadata.byteLength, normalizerVersion: facts.metadata.normalizerVersion,
+            mimeType: facts.metadata.mimeType, width: facts.metadata.width,
+            height: facts.metadata.height, blurDataUrl: facts.metadata.blurDataURL,
+            status: 'verified', url: `${publicOrigin}/${pathname}`,
+            downloadUrl: getDownloadUrl(`${publicOrigin}/${pathname}`), etag: source.etag,
+            contentType: 'image/webp', updatedByAttemptId: ids.initialAttempt,
+            updatedByGeneration: 1, updatedByWorkflowRunId: 'historical-publication',
+            createdAt: timestamp, writtenAt: timestamp, verifiedAt: timestamp, updatedAt: timestamp,
+          });
+          await transaction.insert(databaseSchema.workshopPackageReleaseAssets).values({
+            releaseId: source.releaseId, packageRecordId: ids.packageRecord,
+            assetId: source.assetId, objectId: source.objectId,
+            label: 'Inherited image', virtualPath: `assets/${source.assetId}.webp`,
+          });
+        }
+      });
+    });
+    const mixedContent = submissionContentCodec.encode({
+      ...facts.submissionEnvelope.data,
+      assets: {
+        ...facts.submissionEnvelope.data.assets,
+        ...Object.fromEntries(inherited.map(source => [`asset_${source.assetId}`, {
+          label: 'Inherited image', path: `assets/${source.assetId}.webp`,
+          blobId: facts.metadata.blobId,
+          source: {
+            kind: 'inherited_release', environment: 'preview', releaseId: source.releaseId,
+            assetId: `asset_${source.assetId}`, ...facts.metadata,
+          },
+        }])),
+      },
+    });
+    async function replaceSubmission(envelope: typeof mixedContent) {
+      const hash = canonicalHash(envelope);
+      const plan = { ...facts.buildPlanEnvelope, data: {
+        ...facts.buildPlanEnvelope.data,
+        sourceLineage: { ...facts.buildPlanEnvelope.data.sourceLineage, contentHash: hash },
+      } };
+      await withReplicaFixtureWrites(testDatabase.database, async () => {
+        await inTransaction(async transaction => {
+          await transaction.update(databaseSchema.workshopValidationRuns).set({
+            submissionCandidateEnvelope: envelope, submissionContentHash: hash,
+            submissionPayloadBytes: canonicalBytes(envelope),
+          }).where(eq(databaseSchema.workshopValidationRuns.validationRunId, ids.validationRun));
+          await transaction.update(databaseSchema.workshopSubmissions).set({ contentHash: hash })
+            .where(eq(databaseSchema.workshopSubmissions.submissionId, ids.submission));
+          await transaction.update(databaseSchema.workshopReleasePublications).set({
+            inputEnvelope: plan, inputHash: canonicalHash(plan),
+          }).where(eq(databaseSchema.workshopReleasePublications.releasePublicationId, ids.publication));
+        });
+      });
+    }
+    await replaceSubmission(mixedContent);
+    const services = createStepService();
+    const fence = { ...initialPublicationAddress('publication-integration-mixed-sources'), generation: 1 };
+    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const planning = () => inTransaction(transaction => persistence.readPlanning(transaction, fence));
+    await expect(planning()).resolves.toMatchObject({
+      ok: true, value: { assets: expect.arrayContaining([
+        expect.objectContaining({ assetId: facts.assetId, access: 'private', etag: 'publication-asset-source-etag' }),
+        ...inherited.map(source => expect.objectContaining({
+          assetId: `asset_${source.assetId}`, access: 'public', etag: source.etag,
+        })),
+      ]) },
+    });
+
+    // The same metadata in another release cannot satisfy the frozen pair.
+    const displaced = structuredClone(mixedContent);
+    const displacedSource = displaced.data.assets[`asset_${inherited[0]!.assetId}`]!.source;
+    if (displacedSource.kind !== 'inherited_release') throw new Error('Expected inherited source');
+    displacedSource.releaseId = inherited[1]!.releaseId;
+    await replaceSubmission(displaced);
+    await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await replaceSubmission(mixedContent);
+
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await inTransaction(transaction => transaction.delete(databaseSchema.workshopPackageReleaseAssets)
+        .where(eq(databaseSchema.workshopPackageReleaseAssets.objectId, inherited[1]!.objectId)));
+    });
+    await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
   it('claims an expired Registry head recovery once without crossing the Publication fence', async () => {

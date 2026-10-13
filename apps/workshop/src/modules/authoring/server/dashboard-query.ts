@@ -27,14 +27,14 @@ import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
 } from '@/modules/content/server/draft-read-projection';
-import { workshopAuthoringDrafts } from '@/platform/database/schema/authoring';
+import { workshopAuthoringDrafts, workshopPackageVersionWorkflows } from '@/platform/database/schema/authoring';
 import { workshopPackages } from '@/platform/database/schema/packages';
 import { workshopProfileUsage } from '@/platform/database/schema/profiles';
-import { workshopReleasePublications } from '@/platform/database/schema/publication';
-import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
+import { workshopPackageReleases, workshopPublicationAttempts, workshopReleasePublications } from '@/platform/database/schema/publication';
+import { workshopSubmissionLineage, workshopValidationRunLineage } from '@/platform/database/schema/projections';
 import { workshopReviewDecisions } from '@/platform/database/schema/review';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -440,11 +440,32 @@ export async function readAuthoringDashboard(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
 ) {
-  const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction);
-  const latestValidation = latestAuthoringValidationSubquery(transaction);
-  const latestRelease = latestAuthoringReleaseSubquery(transaction);
+  // Scope each complete package partition before ranking historical rows.
+  const accessiblePackages = transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+  }).from(workshopPackages).where(authoringPackageAccessCondition(actor));
+  const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction, inArray(
+    workshopPackageVersionWorkflows.packageRecordId,
+    accessiblePackages,
+  ));
+  const latestValidation = latestAuthoringValidationSubquery(transaction, inArray(
+    workshopValidationRunLineage.packageRecordId,
+    accessiblePackages,
+  ));
+  const latestRelease = latestAuthoringReleaseSubquery(transaction, inArray(
+    workshopPackageReleases.packageRecordId,
+    accessiblePackages,
+  ));
   const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
-  const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction);
+  const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction, inArray(
+    workshopPublicationAttempts.releasePublicationId,
+    transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+    }).from(workshopReleasePublications).where(inArray(
+      workshopReleasePublications.packageRecordId,
+      accessiblePackages,
+    )),
+  ));
 
   const [[usage], rows] = await Promise.all([
     transaction.select({

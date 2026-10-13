@@ -79,7 +79,7 @@ type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
   editor: WorkshopAuthoringEditorReadModelV1 | null;
   replaceEditor: (editor: WorkshopAuthoringEditorReadModelV1) => boolean;
-  refreshEditor: () => Promise<boolean>;
+  refreshEditor: (fresh?: boolean) => Promise<WorkshopAuthoringEditorReadModelV1>;
   applySubmittedDraft: (
     outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
   ) => void;
@@ -95,6 +95,10 @@ class DraftEditorLifecycleStore {
   readonly #draftId: string;
   #editor: WorkshopAuthoringEditorReadModelV1 | null;
   #refreshGeneration = 0;
+  #refresh: Readonly<{
+    generation: number;
+    request: Promise<WorkshopAuthoringEditorReadModelV1>;
+  }> | null = null;
   readonly #listeners = new Set<() => void>();
 
   constructor(
@@ -112,9 +116,23 @@ class DraftEditorLifecycleStore {
     return () => this.#listeners.delete(listener);
   };
 
-  beginRefresh(): number {
-    this.#refreshGeneration += 1;
-    return this.#refreshGeneration;
+  refresh(expectedRevision: () => number, fresh = false): Promise<WorkshopAuthoringEditorReadModelV1> {
+    let refresh = this.#refresh;
+    if (fresh || !refresh || refresh.generation !== this.#refreshGeneration) {
+      const generation = ++this.#refreshGeneration;
+      const request = getEditorShell(this.#draftId).finally(() => {
+        if (this.#refresh?.generation === generation) this.#refresh = null;
+      });
+      refresh = { generation, request };
+      this.#refresh = refresh;
+    }
+    const { generation, request } = refresh;
+    return request.then((next) => {
+      if (generation === this.#refreshGeneration) {
+        this.#replaceCurrent(next, expectedRevision());
+      }
+      return next;
+    });
   }
 
   replace(
@@ -122,15 +140,6 @@ class DraftEditorLifecycleStore {
     expectedRevision: number,
   ): boolean {
     this.#refreshGeneration += 1;
-    return this.#replaceCurrent(next, expectedRevision);
-  }
-
-  replaceRefresh(
-    next: WorkshopAuthoringEditorReadModelV1,
-    expectedRevision: number,
-    generation: number,
-  ): boolean {
-    if (generation !== this.#refreshGeneration) return false;
     return this.#replaceCurrent(next, expectedRevision);
   }
 
@@ -195,15 +204,10 @@ export function DraftEditorProvider({
   const replaceEditor = useCallback((next: WorkshopAuthoringEditorReadModelV1) => {
     return editorLifecycle.replace(next, coordinator.getSnapshot().revision);
   }, [coordinator, editorLifecycle]);
-  const refreshEditor = useCallback(async () => {
-    const generation = editorLifecycle.beginRefresh();
-    const next = await getEditorShell(draftId);
-    return editorLifecycle.replaceRefresh(
-      next,
-      coordinator.getSnapshot().revision,
-      generation,
-    );
-  }, [coordinator, draftId, editorLifecycle]);
+  const refreshEditor = useCallback((fresh = false) => editorLifecycle.refresh(
+    () => coordinator.getSnapshot().revision,
+    fresh,
+  ), [coordinator, editorLifecycle]);
   const applySubmittedDraft = useCallback((
     outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
   ) => {

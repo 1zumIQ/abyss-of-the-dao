@@ -149,6 +149,13 @@ describe('Workshop review diff projection', () => {
     const orderOnly = createReviewDiff({ baseline: current, current: reordered });
     expect(orderOnly.packageChanges.length).toBeGreaterThan(0);
     expect(orderOnly.packageChanges.every((change) => change.pointer.startsWith('/ordering/openingPresetOrder'))).toBe(true);
+    for (const input of [
+      { baseline: current, current: changed },
+      { baseline: current, current: baseline },
+      { baseline: current, current: reordered },
+    ]) {
+      expect(createReviewDiffMetadata(input).summary).toEqual(createReviewDiff(input).summary);
+    }
   });
   it('supports a pure-preset first release with no runtime entries or runtime dependencies', () => {
     const current = withReviewContent();
