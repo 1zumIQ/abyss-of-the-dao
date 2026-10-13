@@ -1,11 +1,8 @@
 import canonicalizePackage from 'canonicalize';
-import { z } from 'zod';
-
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 
 type Canonicalize = (input: unknown) => string | undefined;
 
-const jsonValueSchema = z.json();
 const NON_JSON_INPUT_MESSAGE = 'Value cannot be represented as canonical JSON';
 const functionToString = Function.prototype.toString;
 const intrinsicConstructorSources = Object.freeze({
@@ -172,20 +169,14 @@ function assertStrictJsonValue(
 
 const canonicalize = resolveCanonicalize(canonicalizePackage);
 
-/** RFC 8785 with the I-JSON Unicode precondition enforced on input and output. */
+/** RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary. */
 export function canonicalizeJson(input: unknown): string {
   assertStrictJsonValue(input);
-  const parsed = jsonValueSchema.safeParse(input);
-  if (!parsed.success) {
-    rejectNonJsonInput('input is outside the JSON data model');
-  }
-  // Zod validates the boundary but its object clone intentionally treats some
-  // property names (notably `__proto__`) specially. Serialize the already
-  // preflighted original tree so valid JSON member names are never dropped.
+  // The input check already covers the JSON data model and rejects hooks or
+  // accessors. Serialize that tree directly; reparsing the emitted JSON only
+  // repeats validation and allocates complete copies of large documents.
   const serialized = canonicalize(input);
   if (serialized === undefined) rejectNonJsonInput('input is outside the JSON data model');
-  const emittedJson = jsonValueSchema.parse(JSON.parse(serialized) as unknown);
-  assertStrictJsonValue(emittedJson);
   return serialized;
 }
 

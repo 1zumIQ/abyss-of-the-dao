@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import {
   authoringDraftEnvelopeSchemaV1,
-  applyAuthoringDraftSlice,
+  applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   parseAuthoringDraftSlice,
@@ -120,8 +120,9 @@ export function decodeAuthoringDraftSliceFromStorage(
   if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
     throw new TypeError('Opening preset slices require schema version 2');
   }
-  const decoded = authoringDraftSliceCodec.decode(wire);
-  return parseAuthoringDraftSlice(address, decoded.data);
+  // Both shipped slice versions have an identity migration. The owning value
+  // schema below validates the body; parsing the same envelope again adds no gate.
+  return parseAuthoringDraftSlice(address, wire.data);
 }
 
 export function materializeAuthoringDraftFromStorage(
@@ -132,7 +133,7 @@ export function materializeAuthoringDraftFromStorage(
     contentHash: row.baseContentHash,
     payloadBytes: row.basePayloadBytes,
   });
-  let data = base.data;
+  const decodedSlices: ParsedAuthoringDraftSliceV1[] = [];
   const seen = new Set<string>();
   for (const slice of slices) {
     if (
@@ -152,8 +153,9 @@ export function materializeAuthoringDraftFromStorage(
       throw new AuthoringDraftSliceIntegrityError('DUPLICATE_SLICE');
     }
     seen.add(identity);
-    data = applyAuthoringDraftSlice(data, decoded);
+    decodedSlices.push(decoded);
   }
+  let data = applyAuthoringDraftSlices(base.data, decodedSlices);
   let envelope = base.envelope;
 
   if (slices.length === 0) {
@@ -171,9 +173,8 @@ export function materializeAuthoringDraftFromStorage(
     // application receives normalized V2 data. Any V2 slice switches the
     // aggregate writer to V2; legacy reconstruction is then forbidden.
     let materializedIdentity = encoded;
-    const legacyBase = authoringDraftEnvelopeSchemaV1.safeParse(row.contentEnvelope);
     const legacySlices = slices.every((slice) => typeof slice.valueEnvelope === 'object' && slice.valueEnvelope !== null && 'schemaVersion' in slice.valueEnvelope && slice.valueEnvelope.schemaVersion === 1);
-    if (legacyBase.success && legacySlices) {
+    if (base.persistedSchemaVersion === 1 && legacySlices) {
       const { openingPresets: ignoredPresets, ordering, ...legacyData } = data;
       const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
       void ignoredPresets;

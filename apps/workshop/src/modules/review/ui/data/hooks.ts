@@ -1,6 +1,7 @@
 'use client';
 
-import useSWR from 'swr';
+import { useRef } from 'react';
+import useSWR, { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
 import {
@@ -10,6 +11,7 @@ import {
 import {
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV2,
+  reviewSubmissionSectionQuerySchemaV2,
 } from '@/modules/review/domain';
 import type {
   WorkshopPublicationOperationsQuery,
@@ -70,12 +72,34 @@ export function useReviewQueue(query: ListReviewQueueQueryV1) {
 }
 
 export function useReviewSubmission(submissionId: string) {
+  const { mutate } = useSWRConfig();
+  const bootstrapped = useRef<Readonly<{
+    submissionId: string; mutate: typeof mutate;
+  }> | null>(null);
   return useSWR<
     Awaited<ReturnType<typeof getReviewSubmission>>,
     WorkshopDataError
   >(
     workshopDataKeys.reviewSubmission(submissionId),
-    () => getReviewSubmission(submissionId),
+    async () => {
+      const includeInitialSections = bootstrapped.current?.submissionId !== submissionId
+        || bootstrapped.current.mutate !== mutate;
+      const detail = await getReviewSubmission(submissionId, { includeInitialSections });
+      // Seed the existing actor-scoped immutable section keys before exposing
+      // detail: mounted sections then reuse those pages without another GET.
+      for (const section of detail.initialSections ?? []) {
+        const query = reviewSubmissionSectionQuerySchemaV2.parse(
+          section.kind === 'readme' ? { kind: section.kind } : { kind: section.kind, offset: 0 },
+        );
+        await mutate(workshopDataKeys.reviewSubmissionSection(submissionId, query), section, false);
+      }
+      bootstrapped.current = { submissionId, mutate };
+      // The sections live in their existing cache entries. Metadata refreshes
+      // must not retain or request the bundled previews again.
+      const metadata = { ...detail };
+      delete metadata.initialSections;
+      return metadata;
+    },
   );
 }
 

@@ -38,7 +38,7 @@ export function createWorkshopValidationExecutionService(
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
     }),
-    catalog: createDrizzleWorkshopValidationCatalogPort(),
+    catalog: createDrizzleWorkshopValidationCatalogPort(environment),
     registry: activeWorkshopValidationRuleset,
     runTransaction: (operation) => runDatabaseOperation(
       (database) => database.transaction(operation),

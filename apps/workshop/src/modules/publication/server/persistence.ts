@@ -153,18 +153,10 @@ export type PublicationAssetWorkInventory = Readonly<{
   objectIds: readonly string[];
 }>;
 
-export type PublicationObjectWriteRecord = Readonly<{
+export type PublicationObjectPublicationRecord = Readonly<{
   fence: PublicationFence;
   objectId: string;
   destination: PublicationObjectDestination;
-  writtenAt: string;
-}>;
-
-export type PublicationObjectVerificationRecord = Readonly<{
-  fence: PublicationFence;
-  objectId: string;
-  destination: PublicationObjectDestination;
-  verifiedAt: string;
 }>;
 
 export type SealPublicationBuildRecord = Readonly<{
@@ -280,22 +272,21 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: SealPublicationBuildRecord,
   ): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>>;
+  /** Renews the execution fence while locking its sealed inventory once. */
   listUnverifiedAssetObjectIds(
     transaction: Transaction,
     fence: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>>;
+  /** Renews the fence and reads only the immutable source binding of each task. */
   listAssetTasks(
     transaction: Transaction,
     fence: PublicationFence,
     objectIds?: readonly string[],
   ): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>>;
-  recordObjectWritten(
+  /** Records the verified Blob write through both ledger states atomically. */
+  recordPublishedObject(
     transaction: Transaction,
-    record: PublicationObjectWriteRecord,
-  ): Promise<PublicationPersistenceResult<PublicationObjectLedger>>;
-  recordObjectVerified(
-    transaction: Transaction,
-    record: PublicationObjectVerificationRecord,
+    record: PublicationObjectPublicationRecord,
   ): Promise<PublicationPersistenceResult<PublicationObjectLedger>>;
   readFinalization(
     transaction: Transaction,

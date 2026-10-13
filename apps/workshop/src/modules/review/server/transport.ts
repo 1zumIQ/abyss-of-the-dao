@@ -18,7 +18,6 @@ import {
   reviewQueueItemTransportSchemaV1,
   reviewQueueReadModelSchemaV1,
   reviewQueueTransportSchemaV1,
-  reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportSchemaV2,
   reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
@@ -186,7 +185,7 @@ export function projectReviewDecisionTransport(
 }
 
 export function projectReviewDiffMetadataTransport(
-  diff: ReviewDiffDataV1,
+  diff: Pick<ReviewDiffDataV1, 'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>,
 ): ReviewDiffMetadataTransportV1 {
   return reviewDiffMetadataTransportSchemaV1.parse({
     isInitialRelease: diff.isInitialRelease,
@@ -228,7 +227,7 @@ export function projectReviewResolutionSummaryTransport(
   });
 }
 
-function locatorOptions(detail: ReviewSubmissionDetailReadModelV2) {
+function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content'>) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
   const orderedEntryIds = [
@@ -273,12 +272,15 @@ function locatorOptions(detail: ReviewSubmissionDetailReadModelV2) {
 }
 
 export function projectReviewSubmissionDetailTransport(
-  rawDetail: ReviewSubmissionDetailReadModelV2,
+  detail: Omit<ReviewSubmissionDetailReadModelV2, 'diff'> & Readonly<{
+    diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
+    initialSections?: ReviewSubmissionSectionTransportV2[];
+  }>,
 ): ReviewSubmissionDetailTransportV2 {
-  const detail = reviewSubmissionDetailReadModelSchemaV2.parse(rawDetail);
   const content = detail.content.data;
   const projected = reviewSubmissionDetailTransportSchemaV2.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
+    ...(detail.initialSections ? { initialSections: detail.initialSections } : {}),
     mutationToken: projectReviewMutationToken(detail.submission),
     contentSummary: {
       dependencyCount: Object.keys(content.dependencies).length,

@@ -15,6 +15,7 @@ import {
   encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
+  createWorkshopValidationCatalogPort,
 } from '@/modules/validation/server';
 import {
   createReviewTestSnapshot as createValidValidationSnapshot,
@@ -50,6 +51,18 @@ function createTestReviewPersistence() {
   });
 }
 
+async function readSubmissionAsset(
+  persistence: ReturnType<typeof createTestReviewPersistence>,
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+  assetId: string,
+) {
+  const submission = await persistence.readSubmission(transaction, submissionId);
+  return submission.ok
+    ? persistence.readSubmissionAsset(transaction, submission.value, assetId)
+    : submission;
+}
+
 function createTestReviewDecisionOperation(generatedIds: readonly string[] = []) {
   const persistence = createTestReviewPersistence();
   const idsToGenerate = [...generatedIds];
@@ -58,12 +71,7 @@ function createTestReviewDecisionOperation(generatedIds: readonly string[] = [])
     decide: createWorkshopReviewDecisionOperation({
       readPersistence: persistence,
       decisionPersistence: persistence,
-      catalog: {
-        readCurrent: async () => ({
-          envelope: snapshot.trustedCatalog,
-          catalogHash: report.catalogHash,
-        }),
-      },
+      catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
       approvalPublicationPlan,
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
       now: () => '2026-07-19T00:00:30.000Z',
@@ -1336,7 +1344,7 @@ describe('Drizzle Workshop review persistence', () => {
     const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
     const persistence = createTestReviewPersistence();
 
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
       transaction,
       ids.submission,
       fixture.assetId,
@@ -1372,7 +1380,7 @@ describe('Drizzle Workshop review persistence', () => {
   ])('reads a private asset from $history using its original upload pathname', async ({ snapshotDraftId }) => {
     const fixture = await seedDraftPrivateAsset({ uploadDraftId: ids.draft, snapshotDraftId });
     const persistence = createTestReviewPersistence();
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
       transaction, ids.submission, fixture.assetId,
     ))).resolves.toMatchObject({
       ok: true,
@@ -1404,7 +1412,7 @@ describe('Drizzle Workshop review persistence', () => {
     });
     const persistence = createTestReviewPersistence();
 
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
       transaction,
       ids.submission,
       fixture.assetId,

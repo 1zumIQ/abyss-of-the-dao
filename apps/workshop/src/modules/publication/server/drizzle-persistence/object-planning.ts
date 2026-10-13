@@ -20,6 +20,7 @@ import {
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
+  validationAssetSourceSchemaV1,
   type SubmissionContentDataV2,
   type ValidationAssetSourceV1,
 } from '@/modules/validation/domain';
@@ -39,8 +40,7 @@ import type {
   PublicationAssetTask,
   PublicationAssetWorkInventory,
   PublicationFence,
-  PublicationObjectVerificationRecord,
-  PublicationObjectWriteRecord,
+  PublicationObjectPublicationRecord,
   PublicationPersistenceResult,
   PublicationPlanningRead,
   PublicationResolvedAssetSource,
@@ -57,6 +57,7 @@ import {
   type ObjectRow,
   type PublicationStateRow,
 } from './shared';
+import { renewLockedPublicationLease } from './attempt-lifecycle';
 
 function metadataFromSource(source: ValidationAssetSourceV1) {
   const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
@@ -270,6 +271,37 @@ async function resolveFrozenAssetSource(
   });
 }
 
+async function readFrozenAssetSource(
+  transaction: WorkshopDatabaseTransaction,
+  publication: PublicationStateRow,
+  assetId: string,
+): Promise<ValidationAssetSourceV1 | null> {
+  if (publication.reportHash === null) return null;
+  // Planning validates the complete immutable submission before sealing the
+  // inventory. Asset steps only need that source binding; fetching and hashing
+  // unrelated README, styles and entries once per image repeats the whole build.
+  const [row] = await transaction.select({
+    schemaVersion: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion'`,
+    source: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} #> array['data', 'assets', ${assetId}, 'source']`,
+  }).from(workshopSubmissionLineage).where(and(
+    eq(workshopSubmissionLineage.submissionId, publication.submissionId),
+    eq(workshopSubmissionLineage.packageRecordId, publication.packageRecordId),
+    eq(workshopSubmissionLineage.workItemId, publication.workItemId),
+    eq(workshopSubmissionLineage.snapshotId, publication.snapshotId),
+    eq(workshopSubmissionLineage.snapshotHash, publication.snapshotHash),
+    eq(workshopSubmissionLineage.validationRunId, publication.validationRunId),
+    eq(workshopSubmissionLineage.rulesetVersion, publication.rulesetVersion),
+    eq(workshopSubmissionLineage.reportHash, publication.reportHash),
+    eq(workshopSubmissionLineage.contentHash, publication.contentHash),
+    eq(workshopSubmissionLineage.packageId, publication.packageId),
+    eq(workshopSubmissionLineage.version, publication.version),
+  ));
+  // Both shipped submission versions freeze the same V1 asset source shape.
+  if (!row || (row.schemaVersion !== 1 && row.schemaVersion !== 2)) return null;
+  const source = validationAssetSourceSchemaV1.safeParse(row.source);
+  return source.success ? source.data : null;
+}
+
 export async function readPlanning(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
@@ -324,14 +356,9 @@ export async function listAssetTasks(
   fence: PublicationFence,
   objectIds?: readonly string[],
 ): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>> {
-  const publication = await requireSealedLivePublication(transaction, fence);
+  const publication = await renewSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   if (objectIds?.length === 0) return success(Object.freeze([]));
-  const submissionContent = await readFrozenSubmissionContent(
-    transaction,
-    publication.value,
-  );
-  if (!submissionContent) return failure('data_integrity');
   const rows = await transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(and(
@@ -351,7 +378,7 @@ export async function listAssetTasks(
   const tasks: PublicationAssetTask[] = [];
   for (const ledger of ledgers) {
     if (ledger.object.kind !== 'asset') return failure('data_integrity');
-    const frozen = submissionContent.data.assets[ledger.object.assetId]?.source;
+    const frozen = await readFrozenAssetSource(transaction, publication.value, ledger.object.assetId);
     if (!frozen) return failure('data_integrity');
     const source = await resolveFrozenAssetSource(
       transaction,
@@ -371,7 +398,7 @@ export async function listUnverifiedAssetObjectIds(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>> {
-  const publication = await requireSealedLivePublication(transaction, fence);
+  const publication = await renewSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   const assetObjectCount = (publication.value.objectPlanCount ?? 0) - 1;
   if (
@@ -413,7 +440,7 @@ export async function lockObject(
   return row ?? null;
 }
 
-export async function requireSealedLivePublication(
+async function renewSealedPublication(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationStateRow>> {
@@ -423,14 +450,15 @@ export async function requireSealedLivePublication(
     !exactFence(publication, fence)
     || publication.objectPlanSealedAt === null
     || publication.objectPlanHash === null
-    || !await hasLiveFence(transaction, fence)
   ) return failure('fence_lost');
+  const renewed = await renewLockedPublicationLease(transaction, fence, publication);
+  if (!renewed.ok) return renewed;
   return success(publication);
 }
 
 function sameDestination(
   row: ObjectRow,
-  destination: PublicationObjectWriteRecord['destination'],
+  destination: PublicationObjectPublicationRecord['destination'],
 ): boolean {
   return row.url === destination.url
     && row.downloadUrl === (
@@ -442,7 +470,7 @@ function sameDestination(
 
 function expectedDestinationMatches(
   row: ObjectRow,
-  destination: PublicationObjectWriteRecord['destination'],
+  destination: PublicationObjectPublicationRecord['destination'],
 ): boolean {
   try {
     const ledger = mapObject({
@@ -467,69 +495,46 @@ function expectedDestinationMatches(
   }
 }
 
-export async function recordObjectWritten(
+export async function recordPublishedObject(
   transaction: WorkshopDatabaseTransaction,
-  record: PublicationObjectWriteRecord,
+  record: PublicationObjectPublicationRecord,
 ): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
-  const publication = await requireSealedLivePublication(transaction, record.fence);
+  const publication = await renewSealedPublication(transaction, record.fence);
   if (!publication.ok) return publication;
-  const row = await lockObject(transaction, record.fence, record.objectId);
+  let row = await lockObject(transaction, record.fence, record.objectId);
   if (!row) return failure('not_found');
   if (
     row.objectInventoryHash !== publication.value.objectPlanHash
     || row.buildPlanHash !== publication.value.inputHash
     || !expectedDestinationMatches(row, record.destination)
   ) return failure('object_conflict');
-  if (row.status !== 'planned') {
-    if (!sameDestination(row, record.destination)) return failure('object_conflict');
-    try {
-      return success(mapObject(row));
-    } catch {
-      return failure('data_integrity');
-    }
+  if (row.status !== 'planned' && !sameDestination(row, record.destination)) {
+    return failure('object_conflict');
   }
-  const [updated] = await transaction.update(workshopReleasePublicationObjects).set({
-    status: 'written',
-    url: record.destination.url,
-    downloadUrl: record.destination.store === 'public'
-      ? record.destination.downloadUrl
-      : null,
-    etag: record.destination.etag,
-    contentType: record.destination.contentType,
-    writtenAt: sql`statement_timestamp()`,
-    updatedByAttemptId: record.fence.attemptId,
-    updatedByGeneration: record.fence.generation,
-    updatedByWorkflowRunId: record.fence.workflowRunId,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopReleasePublicationObjects.objectId, record.objectId),
-    eq(workshopReleasePublicationObjects.status, 'planned'),
-    eq(
-      workshopReleasePublicationObjects.objectInventoryHash,
-      publication.value.objectPlanHash!,
-    ),
-  )).returning();
-  if (!updated) return failure('fence_lost');
-  try {
-    return success(mapObject({ ...updated, packageId: row.packageId }));
-  } catch {
-    return failure('data_integrity');
+  // Keep the shipped planned -> written -> verified transitions and triggers,
+  // but share the fence and object locks after Blob readback has succeeded.
+  if (row.status === 'planned') {
+    const [written] = await transaction.update(workshopReleasePublicationObjects).set({
+      status: 'written',
+      url: record.destination.url,
+      downloadUrl: record.destination.store === 'public'
+        ? record.destination.downloadUrl
+        : null,
+      etag: record.destination.etag,
+      contentType: record.destination.contentType,
+      writtenAt: sql`statement_timestamp()`,
+      updatedByAttemptId: record.fence.attemptId,
+      updatedByGeneration: record.fence.generation,
+      updatedByWorkflowRunId: record.fence.workflowRunId,
+      updatedAt: sql`statement_timestamp()`,
+    }).where(and(
+      eq(workshopReleasePublicationObjects.objectId, record.objectId),
+      eq(workshopReleasePublicationObjects.status, 'planned'),
+      eq(workshopReleasePublicationObjects.objectInventoryHash, publication.value.objectPlanHash!),
+    )).returning();
+    if (!written) return failure('fence_lost');
+    row = { ...written, packageId: row.packageId };
   }
-}
-
-export async function recordObjectVerified(
-  transaction: WorkshopDatabaseTransaction,
-  record: PublicationObjectVerificationRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
-  const publication = await requireSealedLivePublication(transaction, record.fence);
-  if (!publication.ok) return publication;
-  const row = await lockObject(transaction, record.fence, record.objectId);
-  if (!row) return failure('not_found');
-  if (
-    row.objectInventoryHash !== publication.value.objectPlanHash
-    || row.buildPlanHash !== publication.value.inputHash
-    || !sameDestination(row, record.destination)
-  ) return failure('object_conflict');
   if (row.status === 'verified') {
     try {
       return success(mapObject(row));

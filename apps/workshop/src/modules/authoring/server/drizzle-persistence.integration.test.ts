@@ -1667,7 +1667,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
   });
 
-  it('invokes a trusted reducer only after the locked revision matches', async () => {
+  it('does not evaluate a trusted mutation for a stale revision', async () => {
     await createInitialDraft();
     const loaded = await readDraft();
     await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, {

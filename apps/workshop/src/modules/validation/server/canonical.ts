@@ -14,6 +14,8 @@ import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
   validationExecutionReportCodec,
+  completedValidationExecutionReportSchemaV1,
+  failedValidationExecutionReportSchemaV1,
   validationSnapshotEnvelopeSchemaV2,
   type SubmissionContentDataV2,
   type ValidationExecutionReportDataV1,
@@ -21,7 +23,7 @@ import {
 } from '@/modules/validation/domain';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 
-import { cloneAndDeepFreeze } from './deep-freeze';
+import { cloneAndDeepFreeze, deepFreeze } from './deep-freeze';
 
 export class ValidationCanonicalError extends Error {
   constructor(readonly code:
@@ -254,16 +256,68 @@ export function assertValidationSnapshotIdentityMatchesRow(
   }
 }
 
-export function encodeValidationExecutionReport(
-  report: ValidationExecutionReportDataV1,
+const completedValidationReportMetadataSchemaV1 = z.object(
+  completedValidationExecutionReportSchemaV1.shape,
+).omit({ findings: true }).superRefine(({ summary }, context) => {
+  if (summary.gate !== (summary.errorCount === 0 ? 'passed' : 'blocked')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['summary', 'gate'],
+      message: 'Validation gate must match its error count',
+    });
+  }
+});
+
+const validationReportMetadataEnvelopeSchemaV1 = z.object({
+  schemaVersion: z.literal(1),
+  data: z.discriminatedUnion('status', [
+    completedValidationReportMetadataSchemaV1,
+    failedValidationExecutionReportSchemaV1,
+  ]),
+});
+
+export type ValidationExecutionReportMetadata = z.infer<
+  typeof validationReportMetadataEnvelopeSchemaV1
+>['data'];
+
+const validationReportMetadataFields = [...new Set([
+  ...Object.keys(completedValidationReportMetadataSchemaV1.shape),
+  ...Object.keys(failedValidationExecutionReportSchemaV1.shape),
+])];
+
+/** UI status reads trust immutable terminal writers, without transferring findings. */
+export function validationExecutionReportMetadataProjection(envelope: SQL): SQL<unknown> {
+  const fields = sql.join(validationReportMetadataFields.map((key) => (
+    sql`${sql.identifier(key)} jsonb`
+  )), sql`, `);
+  return sql<unknown>`case when ${envelope} is null then null else jsonb_build_object(
+    'schemaVersion', ${envelope} -> 'schemaVersion',
+    'data', (select to_jsonb(report_metadata) from jsonb_to_record(${envelope} -> 'data')
+      as report_metadata(${fields}))
+  ) end`;
+}
+
+/** This projection does not claim a complete report hash or finding validation. */
+export function decodeValidationExecutionReportMetadata(persisted: unknown): ValidationExecutionReportMetadata {
+  return validationReportMetadataEnvelopeSchemaV1.parse(persisted).data;
+}
+
+function finishOwnedReportEnvelope(
+  parsed: Readonly<{ schemaVersion: 1; data: ValidationExecutionReportDataV1 }>,
 ) {
-  const envelope = cloneAndDeepFreeze(validationExecutionReportCodec.encode(report));
+  const envelope = deepFreeze(parsed);
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
     envelope,
     canonicalJson: encoded.canonicalJson,
     reportHash: encoded.sha256,
   });
+}
+
+export function encodeValidationExecutionReport(
+  report: ValidationExecutionReportDataV1,
+) {
+  return finishOwnedReportEnvelope(validationExecutionReportCodec.encode(report));
 }
 
 export function decodeValidationExecutionReport(
@@ -274,9 +328,10 @@ export function decodeValidationExecutionReport(
   if (!equalHash(persistedIdentity.sha256, expectedReportHash)) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
-  return encodeValidationExecutionReport(
-    validationExecutionReportCodec.decode(persisted).data,
-  );
+  // The shipped report lineage is V1 with an identity migration. Its persisted
+  // schema already owns and validates the complete tree. A future report
+  // version or migration must update this current-envelope path explicitly.
+  return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
 }
 
 export function encodeSubmissionContent(content: SubmissionContentDataV2) {

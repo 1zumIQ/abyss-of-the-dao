@@ -171,6 +171,7 @@ describe('LocalPreviewWorkspace', () => {
 
   afterAll(() => vi.unstubAllGlobals());
 
+
   beforeEach(() => vi.clearAllMocks());
 
   it('starts as an anonymous in-memory file shell without saved configuration UI', async () => {
@@ -333,16 +334,19 @@ describe('LocalPreviewWorkspace', () => {
     await flushPendingUpdates();
   });
 
-  it('undoes through the shared session without duplicating Registry notices', () => {
+  it('undoes through the shared session without duplicating Registry notices', async () => {
     const preview = createPreview(cardState, 'last-known-good');
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+    await flushPendingUpdates();
   });
 
-  it('disables file replacement and undo when the session becomes read-only', () => {
+  it('disables file replacement and undo when the session becomes read-only', async () => {
     const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       analysis: {
@@ -354,8 +358,11 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
     expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
+    await flushPendingUpdates();
   });
 
   it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
@@ -434,6 +441,8 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     // 平时 setupBar 显示 picker 的 detail 行。
     expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
 
@@ -445,6 +454,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
     expect(screen.queryByText('更换文件后，当前调整会重置。'))
       .not.toBeInTheDocument();
+    await flushPendingUpdates();
   });
 
   it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
@@ -477,7 +487,9 @@ describe('LocalPreviewWorkspace', () => {
       });
       expect(screen.getByText('已自动调整。')).toHaveAttribute('role', 'status');
 
-      act(() => vi.advanceTimersByTime(5_000));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
       expect(screen.queryByText('已自动调整。')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -517,7 +529,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(inputClickSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('updates the mobile action button label and disabled state with session transitions', () => {
+  it('updates the mobile action button label and disabled state with session transitions', async () => {
     const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       readOnly: true,
@@ -530,7 +542,10 @@ describe('LocalPreviewWorkspace', () => {
       </WorkshopBrowserAuthProvider>,
     );
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     const mobileButton = screen.getByRole('button', { name: '刷新后重新选择' });
     expect(mobileButton).toBeDisabled();
+    await flushPendingUpdates();
   });
 });

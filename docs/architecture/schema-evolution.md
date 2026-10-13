@@ -10,6 +10,12 @@
 
 本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
 
+2026-10-12 的 Workshop review detail V2 首屏扩展仅在新客户端显式 query 时输出
+optional `initialSections`，沿用既有分页 section contracts，不写入持久存储。旧默认 GET
+保持原响应；新 reader 接受历史 V1/V2 中缺省的字段，旧 server 不识别 query 时只针对
+`400 INVALID_REQUEST` 回退原 GET。完整 producer/HTTP/旧页面/cache 生命周期证明见
+[`Review HTTP lifecycle`](../compose/spec/workshop-hot-path-performance.md#review-http-lifecycle-and-compatibility)。
+
 版本化与历史兼容是两个不同决策。`schemaVersion` 始终用于严格识别当前形状、诊断陈旧或
 错配 bytes；只有旧 bytes 能通过独立生命周期合法到达新 reader 时，才保留历史 schema 与
 migration。不得因为某个 JSON 有版本号，就默认增加历史 reader。
@@ -425,8 +431,10 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | 新批准计划的编译／签名只写 strict signed root v2；历史冻结执行遵循下述重放规则。payload 内联 `openingPresets` 与精确 `openingPresetOrder`；运行条目与预设合计至少一项，纯预设可无依赖／运行文件 | Workshop 与共享安装 verifier 读 v1/v2；先按原 strict schema、canonical bytes、protected message 验签及验文件闭包。已验证 Manifest 保留原 v1/v2 wire，不改写历史签名；未知未来版本失败关闭 | `workshop-dymod-format.md` / `dymod/domain/codec.ts` / `@daoyuan/catalog/embed/protocol/workshop-dymod/contracts` |
-| Workshop Authoring Draft persistence | Draft Envelope v2，新增独立预设集合与顺序；新写入及物化输出只发 v2 | 读 v1/v2；先验证原始 base canonical hash／长度，再把 v1 归一化为空集合／顺序。旧 Neon rows 与旧 immutable base 仍可达，未知未来版本失败关闭 | `content/domain/draft.ts` / `content/server/draft-storage.ts` |
+| Workshop Authoring Draft persistence | Draft Envelope v2，新增独立预设集合与顺序；新写入及物化输出只发 v2 | 完整物化读 v1/v2，先验证原始 base canonical hash／长度，再把 v1 归一化为空集合／顺序。旧 Neon rows 与旧 immutable base 仍可达，未知未来版本失败关闭；只读 UI 投影遵循下列独立读取边界 | `content/domain/draft.ts` / `content/server/draft-storage.ts` |
 | Workshop Authoring Draft owning slices | 新 slice 写 Envelope v2；`opening_presets` owning slice 同时保存集合与顺序，原 `ordering` slice 仍只拥有运行顺序 | 读 v1/v2，先验各 slice hash／长度；v1 不允许 `opening_presets` 地址。全 v1 base/slices 按历史 v1 aggregate bytes 核对物化 identity，任何 v2 slice 切换 aggregate identity 到 v2；完整 Draft 最后再校验 | `content/domain/draft-slices.ts` / `content/server/draft-slice-storage.ts` |
+| Workshop authoring 只读 UI 投影 | 不写新的持久格式或 HTTP shape；在只读事务中直接投影 Dashboard、shell 和目标分区 | 显式识别 base/slice v1/v2，历史 v1 预设归一化为空，未知版本拒绝；目标字段经 Zod、相关完整 slice 验 hash/bytes/revision、tombstone 不回落 base。列表只读身份/名称/顺序/长度，不验证未读取正文的 hash；不重算完整 base/aggregate hash。依赖已验证 writer 与 base/frozen 不可变约束；完整物化、验证、提交、diff、审核正文和 artifact 执行保留全量校验 | `content/server/draft-read-projection.ts` / [性能边界与测量](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
+| Workshop ValidationExecutionReport UI metadata | producer/storage 仍是已验证 writer 写入的终态不可变 ValidationRun V1；SQL 只生成请求内 identity/summary/failure 投影，不存储另一份 Report、不改变 HTTP shape | 从 unknown 复用 V1 owning field schemas，识别原 source schemaVersion，未知版本拒绝；核对 run/snapshot/Submission lineage、relational counts、gate 与 failure。普通 shell/release 不读 findings、不重算完整 reportHash，也不声称验证 findings↔summary 全文；hash 仅作为 lineage。canSubmit 是界面状态，findings、提交/重放、审核、发布、execution 继续 full raw hash 与全文 Schema | `validation/server/canonical.ts` / `authoring/server/editor-query.ts` / [读取边界](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
 | Workshop ValidationSnapshot | 写 Envelope v2，冻结 Draft Envelope v2；trusted catalog 等未变化内层仍为各自 v1 | 读 v1/v2，验证原始 snapshot identity 后由 Draft codec 将内嵌 v1 归一化为 v2；数据库中的验证快照和恢复任务继续保留历史 hash／lineage | `validation/domain/contracts.ts` / `validation/server/canonical.ts` |
 | Workshop SubmissionContent | 写 Envelope v2，冻结独立预设集合／顺序，支持纯预设 submission | 读 v1/v2；v1 经原 schema 验证后补空预设。Submission、Validation candidate、审核和已发布快照可独立保留 v1，读取不覆盖 immutable content/hash | `validation/domain/submission-content.ts` / `validation/server/canonical.ts` |
 | Workshop PackageReleaseAuthoringSnapshot | 写 Envelope v2，内嵌 SubmissionContent Envelope v2 | 读 v1/v2；v1 content 通过 SubmissionContent codec 归一化到 v2。Publication、后续验证和 release diff 读取历史冻结快照，原存储 identity 保留 | `validation/domain/published-authoring-snapshot.ts` / `publication/domain/release-authoring-snapshot.ts` |

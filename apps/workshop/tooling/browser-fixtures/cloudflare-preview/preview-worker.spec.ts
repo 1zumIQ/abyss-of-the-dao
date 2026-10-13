@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 
 import { expect, test, type Page } from '@playwright/test';
+import type { ElkNode } from 'elkjs';
 
 import {
   decodePublicRouteRegistryFixture,
@@ -58,6 +59,48 @@ async function routeMissingPrimarySession(page: Page): Promise<void> {
     }),
   );
 }
+
+test('fresh Cloudflare dist lays out dependency geometry in the emitted ELK Worker', async ({ page }) => {
+  const assets = await readdir(new URL('../../../dist/client/', import.meta.url), { recursive: true });
+  const workerAsset = assets.find((name) => /(?:^|\/)elk-worker\.min[.-][A-Za-z0-9_-]+\.js$/u.test(name));
+  expect(workerAsset).toBeDefined();
+  await routeMissingPrimarySession(page);
+  await page.goto('/workshop/configurations');
+
+  const positions = await page.evaluate(async (url) => {
+    const worker = new window.Worker(url);
+    let requestId = 0;
+    const send = <Result,>(request: Record<string, unknown>) => new Promise<Result>((resolve, reject) => {
+      const id = ++requestId;
+      worker.onerror = (event) => reject(new Error(event.message));
+      worker.onmessage = (event: MessageEvent<{ id: number; error?: { message: string }; data: Result }>) => {
+        if (event.data.id !== id) return;
+        if (event.data.error) reject(new Error(event.data.error.message));
+        else resolve(event.data.data);
+      };
+      // Exercise ELK's own Worker API, without a second application protocol.
+      worker.postMessage({ ...request, id });
+    });
+    try {
+      await send<void>({ cmd: 'register', algorithms: ['layered'] });
+      const result = await send<ElkNode>({
+        cmd: 'layout', graph: {
+          id: 'root', layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT' },
+          children: [{ id: 'first', width: 100, height: 40 }, { id: 'second', width: 100, height: 40 }],
+          edges: [{ id: 'dependency', sources: ['first'], targets: ['second'] }],
+        },
+      });
+      return (result.children ?? []).map(({ id, x, y }) => ({ id, x: x ?? Number.NaN, y: y ?? Number.NaN }));
+    } finally {
+      worker.terminate();
+    }
+  }, `${CLOUDFLARE_PREVIEW_ORIGIN}/${workerAsset!}`);
+
+  expect(positions).toHaveLength(2);
+  expect(positions.find(({ id }: { id: string }) => id === 'first')!.x)
+    .toBeLessThan(positions.find(({ id }: { id: string }) => id === 'second')!.x);
+  expect(positions.every(({ x, y }: { x: number; y: number }) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+});
 
 test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => {
   const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];

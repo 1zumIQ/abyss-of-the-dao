@@ -3,7 +3,7 @@ import type {
   ValidationRuleFindingV1,
   ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
@@ -38,12 +38,15 @@ const actor: WorkshopActor = {
 };
 
 const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
+afterEach(() => vi.restoreAllMocks());
 const snapshot = createValidValidationSnapshot();
 const encodedSnapshot = encodeValidationSnapshot(snapshot);
 const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
+const catalogIdentity = sha256CanonicalJson(trustedCatalog);
 const frozenCatalog: FrozenWorkshopValidationCatalog = {
   envelope: trustedCatalog,
-  catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
+  catalogHash: catalogIdentity.sha256,
+  canonicalBytes: Buffer.byteLength(catalogIdentity.canonicalJson, 'utf8'),
 };
 
 function persistenceMock<Transaction = null>(
@@ -465,6 +468,7 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('releases a retryable failed attempt for the next durable step retry', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(15_000);
     const workflowRunId = 'validation:retryable-attempt';
     const releaseRunClaim = vi.fn<
       WorkshopValidationPersistence<null>['releaseRunClaim']
@@ -498,6 +502,7 @@ describe('Workshop validation service execution fences', () => {
     });
     expect(releaseRunClaim).toHaveBeenCalledOnce();
     expect(finalizeRun).not.toHaveBeenCalled();
+    clock.mockRestore();
   });
 
   it('settles the final retry with a non-retryable aggregate-budget report', async () => {
@@ -610,9 +615,43 @@ describe('Workshop validation service execution fences', () => {
     await expect(service.executeValidationRun(validationTestIds.validationRunId))
       .rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
     expect(finalizeRun).toHaveBeenCalledTimes(1);
-    expect(renewRunClaim).toHaveBeenCalledTimes(
-      activeWorkshopValidationRuleset.rules.length,
-    );
+    expect(renewRunClaim).not.toHaveBeenCalled();
+  });
+
+  it('renews slow rules by lease budget and includes renewal transaction latency', async () => {
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const renewalTimes: number[] = [];
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+      rulesetVersion: 'slow-rules-v1',
+      rules: Array.from({ length: 9 }, (_, index) => ({
+        severity: 'error' as const,
+        definition: defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+          ruleId: `test.slow.${index}`,
+          ruleVersion: '1',
+          target: 'snapshot',
+          evaluate: () => { elapsed += 4_000; return []; },
+        }),
+      })),
+    });
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        claimRun: async () => claimedFixture({ workflowRunId: 'validation:slow-rules', rulesetVersion: registry.rulesetVersion }),
+        renewRunClaim: async (_transaction, claim) => {
+          renewalTimes.push(elapsed);
+          elapsed += 4_000;
+          return { ok: true, value: claim };
+        },
+        finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+      }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry,
+      runTransaction: operation => operation(null),
+      generateId: () => claimToken,
+    });
+    await expect(service.executeValidationAttempt(validationTestIds.validationRunId, 'validation:slow-rules'))
+      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed' } });
+    expect(renewalTimes).toEqual([16_000, 32_000]);
   });
 
   it('never executes a new registry against a claimed legacy ruleset tuple', async () => {

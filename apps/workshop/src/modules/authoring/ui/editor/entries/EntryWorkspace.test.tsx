@@ -536,6 +536,40 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(within(editor).getByRole('status')).toHaveTextContent('版本与提交');
   });
 
+  it('updates the selected row issue indicator when the current entry changes', async () => {
+    const user = userEvent.setup();
+    const model = entryReadModel(entryA, 'A', 1);
+    if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    model.entry.content.worldbook.extensions.prevent_recursion = false;
+    renderWorkspace({ initialEntry: model });
+
+    const row = within(screen.getByRole('region', { name: '世界书与角色顺序' }))
+      .getByRole('button', { name: /^世界书/u, pressed: true });
+    expect(within(row).getByRole('img', { name: /待处理问题/u })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '关闭递归' }));
+
+    expect(within(row).queryByRole('img', { name: /待处理问题/u })).not.toBeInTheDocument();
+    expect(row).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows current entry JSON only while the read-only data view is open', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    const summary = screen.getByText(/查看条目数据/u);
+    expect(screen.queryByText(/"displayName":/u)).not.toBeInTheDocument();
+
+    await user.click(summary);
+    expect(await screen.findByText(/"displayName": "A"/u)).toBeInTheDocument();
+    await user.click(summary);
+    await waitFor(() => expect(screen.queryByText(/"displayName":/u)).not.toBeInTheDocument());
+
+    await user.type(screen.getByRole('textbox', { name: '世界书名称' }), ' edited');
+    await user.click(summary);
+
+    expect(await screen.findByText(/"displayName": "A edited"/u)).toBeInTheDocument();
+  });
+
   it('renders a non-blocking warning when an entry has recursive activation enabled and focuses the setting on click', async () => {
     const user = userEvent.setup();
     const model = entryReadModel(entryA, 'A', 1);

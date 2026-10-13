@@ -84,6 +84,10 @@
       "cloudflare": "./src/platform/providers/client/cloudflare/preview-worker.ts",
       "default": "./src/platform/providers/client/vercel/preview-worker.ts"
     },
+    "#workshop/provider/graph-layout-worker": {
+      "cloudflare": "./src/platform/providers/client/cloudflare/graph-layout-worker.ts",
+      "default": "./src/platform/providers/client/vercel/graph-layout-worker.ts"
+    },
     "#workshop/provider/runtime-environment": {
       "cloudflare": "./src/platform/providers/cloudflare/runtime-environment.ts",
       "default": "./src/platform/providers/vercel/runtime-environment.ts"
@@ -153,6 +157,9 @@
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "verify:next-build-budgets": "tsx tooling/performance/verify-next-build-budgets.ts",
     "profile:authoring-autosave": "node --conditions=react-server --import tsx tooling/performance/profile-authoring-autosave.ts",
+    "profile:draft-materialization": "node --conditions=react-server --import tsx tooling/performance/profile-draft-materialization.ts",
+    "profile:authoring-reads": "node --conditions=react-server --import tsx tooling/performance/profile-authoring-reads.ts",
+    "profile:validation-report": "node --conditions=react-server --import tsx tooling/performance/profile-validation-report.ts",
     "profile:registry-download-cpu": "node --conditions=react-server --conditions=cloudflare --import tsx tooling/performance/profile-registry-download-cpu.ts",
     "verify:http-semantics": "tsx tooling/http/verify-public-route-semantics.ts",
     "build:resolver-wasm": "cd solver && cargo run --locked -p workshop-resolver-bindgen",

@@ -1144,6 +1144,13 @@ Drizzle snapshot 只记录其格式能够表达的 table、column nullability、
 共同拥有；最终 lineage 必须保持 0 个未 validated constraint、0 个 disabled
 trigger 和 0 个 invalid/unready index。
 
+Trusted catalog 的性能身份由 `workshop_trusted_catalog_identity` 拥有，使用非回滚
+sequence 的事务性 revision 与目录依赖表的 statement triggers。完整目录只在身份变化时
+重建，权限和审核状态不缓存，现有 catalog hash/stale 判定不变。其 expand/backfill/contract
+全部完成后新应用才能通过末端 compatibility gate；不能在空 singleton 上提前启用 trigger。
+完整依赖闭包、rollback/不同数据库隔离与验证见
+[`workshop-hot-path-performance`](../compose/spec/workshop-hot-path-performance.md#trusted-catalog-identity)。
+
 本次首次公开发布前已经授权的 drop/rebuild 仍可在同一 writer freeze 窗口连续
 执行全部 phase，但不能把它们重新合并为一个伪 `expand`。runner 在每个 phase
 后独立提交；后续 phase 失败时必须保持入口冻结，修正后从已验证 journal prefix
@@ -1239,6 +1246,11 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - DLC 创建，以及官方 CardComponent/binding 的查看、校验和变更评审入口。
 
 审核详情首屏是有界 overview，不携带完整 frozen content、全部 findings、diff bodies、Blob ID 或内部 hash。relations、entries、README、styles、assets、validation findings 和 rejection feedback 按独立 section/页读取；finding page 最多 100 条。单个 README/entry/style 的 React 页面只显示有界预览，完整原文使用绑定 exact submission 且重新执行 reviewer 权限检查的 no-store raw 响应。审核图片必须在任何字节发送前完成冻结 SHA-256 和长度验证，再从同一已验证 buffer 流式输出。
+
+新页面可显式请求 `include=initial-sections`，首屏复用一次已验证 submission 附带上述既有
+分区的有界第一页，并预填原 actor-scoped 客户端缓存；普通 GET 和后续 metadata refresh
+仍是原小响应。V2 的 optional 字段与旧服务器回退只解决混合部署，不新增分区语义或跨用户缓存。
+完整 diff 按需生成，同请求图片存储读取复用已经验证和检查权限的 submission。
 
 批准操作必须再次验证当前管理员权限和提交快照哈希，避免审核期间内容被替换。
 

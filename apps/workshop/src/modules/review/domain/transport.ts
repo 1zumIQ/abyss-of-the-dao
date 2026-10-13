@@ -342,30 +342,6 @@ export const reviewRelationsSummaryTransportSchemaV1 = z.object({
   conflicts: z.array(reviewRelationTransportSchemaV1).default([]),
 });
 
-export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
-  contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
-  summary: packageSummaryInputSchema.optional().default(''),
-  tags: workshopPackageTagsSchema.optional().default([]),
-  relations: reviewRelationsSummaryTransportSchemaV1.optional().default({
-    dependencies: [],
-    conflicts: [],
-  }),
-});
-export const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
-export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: reviewSubmissionDetailTransportSchemaV2,
-  persistedSchema: z.union([reviewSubmissionDetailTransportResponseSchemaV1, reviewSubmissionDetailTransportResponseSchemaV2]),
-  migrate: (response) => response.schemaVersion === 2 ? response.data : {
-    ...response.data,
-    contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 },
-    summary: '',
-    tags: [],
-    relations: { dependencies: [], conflicts: [] },
-  },
-});
-export type ReviewSubmissionDetailTransportV2 = z.infer<typeof reviewSubmissionDetailTransportSchemaV2>;
-
 export const reviewDecisionTransportCommandSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   z.intersection(
@@ -535,6 +511,36 @@ export const reviewSubmissionSectionTransportCodec = createVersionedEnvelopeCode
 });
 export type ReviewSubmissionSectionQueryV2 = z.infer<typeof reviewSubmissionSectionQuerySchemaV2>;
 export type ReviewSubmissionSectionTransportV2 = z.infer<typeof reviewSubmissionSectionTransportSchemaV2>;
+
+export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
+  contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
+  // Opt-in first pages reuse each shipped section contract and its existing limits.
+  initialSections: z.array(reviewSubmissionSectionTransportSchemaV2).max(7)
+    .refine((sections) => sections.every((section) => [
+      'entries', 'assets', 'readme', 'styles', 'opening-presets', 'validation', 'feedback',
+    ].includes(section.kind)), 'Only bounded first-page sections may be bundled')
+    .optional(),
+  summary: packageSummaryInputSchema.optional().default(''),
+  tags: workshopPackageTagsSchema.optional().default([]),
+  relations: reviewRelationsSummaryTransportSchemaV1.optional().default({
+    dependencies: [],
+    conflicts: [],
+  }),
+});
+export const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
+export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: reviewSubmissionDetailTransportSchemaV2,
+  persistedSchema: z.union([reviewSubmissionDetailTransportResponseSchemaV1, reviewSubmissionDetailTransportResponseSchemaV2]),
+  migrate: (response) => response.schemaVersion === 2 ? response.data : {
+    ...response.data,
+    contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 },
+    summary: '',
+    tags: [],
+    relations: { dependencies: [], conflicts: [] },
+  },
+});
+export type ReviewSubmissionDetailTransportV2 = z.infer<typeof reviewSubmissionDetailTransportSchemaV2>;
 
 export const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
   entryId: entryIdSchema,

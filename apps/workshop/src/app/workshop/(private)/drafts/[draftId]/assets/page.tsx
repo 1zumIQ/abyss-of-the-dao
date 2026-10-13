@@ -4,9 +4,6 @@ import { notFound, redirect } from 'next/navigation';
 import {
   decodeEditorNavigationSearchParams,
 } from '@/modules/authoring/domain/editor-navigation';
-import type {
-  WorkshopAuthoringStyleListV1,
-} from '@/modules/authoring/domain/editor-read-model';
 import {
   AssetStylesWorkspace,
 } from '@/modules/authoring/ui/editor/assets/AssetStylesWorkspace';
@@ -26,32 +23,24 @@ export default async function DraftAssetsPage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'assets', navigation.stylePath ?? undefined);
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
   }
   const { assets } = bundle;
-  const styles = bundle.getStyleList();
-  const requestedStyle = navigation.stylePath;
-  const selectedPath = requestedStyle
-    ? styles.styles.some((style: WorkshopAuthoringStyleListV1['styles'][number]) => style.path === requestedStyle)
-      ? requestedStyle
-      : null
-    : styles.styles[0]?.path ?? null;
-  const selectedStyle = selectedPath ? bundle.getStyle(selectedPath) : null;
   const selectedAssetId = navigation.assetId
     && assets.assets.some((asset) => asset.assetId === navigation.assetId)
     ? navigation.assetId
     : null;
   const props = assertWorkshopBrowserJsonSize({
     assets,
-    styles,
+    styles: bundle.styleList,
     selectedAssetId,
     assetFocusPointer: navigation.focusPointer,
-    selectedStyle,
+    selectedStyle: bundle.selectedStyle,
     styleTextPosition: navigation.textPosition,
-    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    editable: bundle.editable,
   });
   return <AssetStylesWorkspace {...props} />;
 }

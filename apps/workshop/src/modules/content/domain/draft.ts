@@ -191,6 +191,22 @@ function addUniqueIdentityIssue<Value extends string | number>(
   seen.add(value);
 }
 
+export const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1).superRefine((assets, context) => {
+  const assetPaths = new Set<string>();
+  for (const [assetId, asset] of Object.entries(assets)) {
+    if (assetPaths.has(asset.path)) {
+      context.addIssue({ code: 'custom', path: [assetId, 'path'], message: 'Asset virtual paths must be unique within a Draft' });
+    }
+    assetPaths.add(asset.path);
+    if (asset.source.blobId !== asset.blobId) {
+      context.addIssue({ code: 'custom', path: [assetId, 'source', 'blobId'], message: 'Asset source blobId must match the current asset blobId' });
+    }
+    if (asset.source.kind === 'inherited_release' && asset.source.assetId !== assetId) {
+      context.addIssue({ code: 'custom', path: [assetId, 'source', 'assetId'], message: 'Inherited source assetId must match its draft asset key' });
+    }
+  }
+});
+
 export const authoringDraftDataSchemaV1 = z.object({
   version: normalizedTextSchema,
   displayName: packageTitleInputSchema,
@@ -206,7 +222,7 @@ export const authoringDraftDataSchemaV1 = z.object({
   }),
   readme: normalizedTextSchema.nullable(),
   styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
-  assets: z.record(assetIdSchema, draftAssetSchemaV1),
+  assets: authoringDraftAssetsSchemaV1,
 }).superRefine(({ assets, entries, ordering, styles }, context) => {
   addExactOrderingIssues(
     ordering.worldbookOrder,
@@ -230,32 +246,6 @@ export const authoringDraftDataSchemaV1 = z.object({
     ['ordering', 'styleOrder'],
     context,
   );
-
-  const assetPaths = new Set<string>();
-  for (const [assetId, asset] of Object.entries(assets)) {
-    if (assetPaths.has(asset.path)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assets', assetId, 'path'],
-        message: 'Asset virtual paths must be unique within a Draft',
-      });
-    }
-    assetPaths.add(asset.path);
-    if (asset.source.blobId !== asset.blobId) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assets', assetId, 'source', 'blobId'],
-        message: 'Asset source blobId must match the current asset blobId',
-      });
-    }
-    if (asset.source.kind === 'inherited_release' && asset.source.assetId !== assetId) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assets', assetId, 'source', 'assetId'],
-        message: 'Inherited source assetId must match its draft asset key',
-      });
-    }
-  }
 
   const worldbookLocalIds = new Set<number>();
   const regexLocalIds = new Set<string>();
@@ -314,6 +304,12 @@ export const authoringDraftDataSchemaV2 = authoringDraftDataSchemaV1.safeExtend(
 });
 
 export const authoringDraftEnvelopeSchemaV2 = createEnvelopeSchema(2, authoringDraftDataSchemaV2);
+export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
+  openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
+  openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
+}).superRefine((value, context) => {
+  addExactOrderingIssues(value.openingPresetOrder, Object.keys(value.openingPresets), ['openingPresetOrder'], context);
+});
 export function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
   return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
 }
