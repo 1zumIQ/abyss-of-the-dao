@@ -15,8 +15,8 @@ serializer 的重复整树克隆、审核首屏的重复完整提交读取、状
 Publication 每对象反复取得相同锁，以及 ELK 在主线程重复计算相同拓扑。
 
 本次保留公共 URL、原默认 API、身份与权限、全局 revision/CAS、配额、历史 JSON
-reader、签名及 immutable object identity。所有改动仅在本地实现和验证，未执行
-远端迁移、push、发布或部署。数据库迁移必须在对应应用发布前按既有流程完成。
+reader、签名及 immutable object identity。实现阶段仅在本地验证；随后授权的 Preview
+迁移与远端验收记录见文末。数据库迁移必须在对应应用发布前按既有流程完成。
 
 ## Implementation
 
@@ -114,7 +114,7 @@ Publication fence/replay/ledger 原子回滚及并发文档预算。最终验证
   navigation 浏览器套件 5/5，包括 dirty draft、Back/Forward、双 Back、409 保留输入。
 - `db:check` exit 0，15 条迁移契约通过；`db:verify-current-lineage:pg17` 在真实本地
   PostgreSQL 17 上 exit 0，首次逐事务应用全部 15 条、第二次应用 0 条，catalog 与
-  manifest 无 drift。未运行远端 migration 或 release。
+  manifest 无 drift。当时未运行远端 migration 或 release。
 - 独立复审最终 APPROVE，明确审查正确性、并发/rollback、历史兼容及新增复杂度。
   加速后的图 Promise 暴露测试未等待 ReactFlow 的问题，修复仅在 owning tests 等待
   可访问 application 并收束既有更新；未删行为断言、屏蔽 warning 或添加生产 fallback。
@@ -226,7 +226,7 @@ metadata decoder，不在每次请求参数中再次传入大报告。1.6/5.3/23
 exit 0：Workshop 611 文件／5478 项、Workflow Local World 9 项、Cloudflare 52 项全部
 通过；typecheck、零警告 lint、4087 production sources 模块边界通过。导航浏览器回归
 5/5 通过。最终 `pnpm build:cloudflare` 与 `pnpm build:vercel` 均完整 exit 0；未执行
-远端迁移、push、deploy 或 release。本阶段不增加 migration；仍保留本报告前一阶段
+远端迁移、push、deploy 或 release（当时状态）。本阶段不增加 migration；仍保留本报告前一阶段
 追加的三条目录 migration。构建引起的同一批 25 个 Orama 排序生成物已验证并精确恢复。
 
 PostgreSQL 的 JSONB 路径投影仍可能解压 TOAST 中的 base，不能从少传 JSON 推断数据库
@@ -260,3 +260,39 @@ slice、坏目标/无关内容、目录容量、release/baseline、full/metadata
 双平台完整 build、15 条 migration contract 与导航浏览器 5/5 均通过。已精确恢复构建
 产生的 25 个既有搜索排序漂移文件。提交时正常执行 `pnpm check:affected` hook，必须
 等待实际最终退出状态，不跳过 hook 或把仍运行的任务记作成功。
+
+## Preview migration acceptance
+
+2026-10-13 UTC（2026-10-12 America/Los_Angeles），在明确授权后完成 Preview 的
+append-only forward migration。Neon 项目 `polished-frog-76125629`（preview）、
+branch `br-lucky-sea-az2qy70h` 与 endpoint `ep-long-resonance-azzgl69w` 经 Neon
+只读控制面确认；当前 `daoyuan-workshop-preview` 的 `WORKSHOP_DATABASE` 绑定及
+Hyperdrive `6b1b4100c5ed44729f85372639074d42` 的 origin 指向同一 endpoint／neondb。
+原 Vercel env wrapper 的旧 project 无法读取，改用现有 ignored 环境文件中的已确认
+Preview unpooled 连接运行同一个仓库迁移器，未 relink、创建资源或更换业务目标。
+
+发布顺序必须是以下三条 SQL，全部完成并通过 compatibility gate 后才发布新应用：
+
+1. `20261012190843_expand_trusted_catalog_identity.sql`：创建 sequence、identity table
+   与 trigger function；尚不安装失效 trigger。
+2. `20261012190844_backfill_trusted_catalog_identity.sql`：初始化唯一 singleton。
+3. `20261012190845_contract_trusted_catalog_identity.sql`：在六张目录来源表安装
+   statement triggers。安装表锁等待既有 writer，旧应用可以跨迁移窗口继续使用。
+
+实际执行 `db:preflight:preview` → `db:migrate:preview` → `db:verify-remote:preview`
+→ `db:preflight:preview` → `db:migrate:preview`。每条迁移沿用现有 advisory lock、
+独立事务和 journal 前缀验证；没有 reset、rebaseline 或手工改 migration journal。
+
+- 远端 PostgreSQL 17.11，journal 水位由 12 到 15，第一次应用三条，重复运行应用零条。
+- 远端 catalog 对完整 15 条参考 lineage 的 `differenceCount` 为 0；ownership、
+  grants、constraints、indexes 和 triggers policy 全部通过，disabled trigger 为 0。
+  远端 ownership-normalized manifest 为
+  `fbb971663192d5dd1d1eaca54778bfab894582e6a0295170d4bc98f85aef64ad`。
+- 原有 43 张业务表的 row counts 与 Workflow status counts 前后相同；新增 identity
+  table 仅一行。草稿 9 行、slice 215 行、submission 8 行、validation run 11 行保留。
+  既有业务表未观察到行数净变化；不替代主键集合或逐字节数据审计。
+
+推送前完整 `pnpm verify:local` 首次在 resolver generated-artifact drift 门禁停下。
+solver 源码、Cargo.lock、Rust 1.92.0 和 wasm-bindgen 0.2.126 均未变化；在不同绝对
+路径、全新 target cache 的临时 workspace 重建并重复生成，六个产物逐字节一致。
+因此仅刷新 WASM 与其 integrity manifest，保留原 drift 门禁，没有添加构建兼容层。
