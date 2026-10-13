@@ -115,8 +115,8 @@ describe('directory order reveal', () => {
   it('ships the skeleton and a hidden grid in the SSR markup', () => {
     const markup = renderToStaticMarkup(reveal(true));
 
-    expect(markup).toContain('hidden');
-    expect(markup).toContain('c-directory-order__skeleton');
-    expect(markup).toContain('正在整理目录内容');
+    render(<div dangerouslySetInnerHTML={{ __html: markup }} />);
+    expect(screen.getByRole('status')).toBeVisible();
+    expect(screen.getByText('grid content')).not.toBeVisible();
   });
 });

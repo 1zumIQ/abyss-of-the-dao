@@ -114,9 +114,10 @@ describe('EmbedModalBridge', () => {
       </EmbedModalBridge>,
     );
     const dialog = getByRole('dialog');
-    const focusSpy = vi.spyOn(dialog, 'focus');
     postMessage.mockClear();
 
+    dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()));
+    dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()));
     dispatchEmbedMessage(
       encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()),
       nonParentMessageSource,
@@ -125,8 +126,25 @@ describe('EmbedModalBridge', () => {
       encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
       nonParentMessageSource,
     );
+    for (const data of [
+      { source: 'daoyuan-embed', type: 'close-request', version: 2 },
+      { schemaVersion: 3, data: createEmbedCloseRequestMessage() },
+      { source: 'evil', type: 'close-request', version: 1 },
+    ]) dispatchEmbedMessage(data, window.parent);
+    expect(dialog).not.toHaveFocus();
+    expect(postMessage).not.toHaveBeenCalled();
+
     dispatchEmbedMessage(
-      encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
+      { source: 'daoyuan-embed', type: 'focus-request', version: 1, payload: { extra: true } },
+      window.parent,
+    );
+    expect(dialog).toHaveFocus();
+    dialog.blur();
+    dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()), window.parent);
+    expect(dialog).toHaveFocus();
+
+    dispatchEmbedMessage(
+      { source: 'daoyuan-embed', type: 'close-request', version: 1, payload: { html: '<b />' } },
       window.parent,
     );
     dispatchEmbedMessage(
@@ -134,9 +152,7 @@ describe('EmbedModalBridge', () => {
       window.parent,
     );
 
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
-    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(2);
     expect(postMessage).toHaveBeenCalledWith(
       encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
       '*',

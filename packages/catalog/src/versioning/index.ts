@@ -4,7 +4,6 @@ export {
   REGISTERED_VERSION_KEYS,
   VERSION_LABELS,
   getCatalogVersionRegistration,
-  getRegisteredVersionKeyByCoreVersion,
   isRegisteredVersionKey,
   normalizeRegisteredVersionKey,
   type CatalogVersionRegistration,
@@ -20,7 +19,6 @@ export {
   TERM_INDEX_LATEST_VERSION_KEY,
   VERSION_KEYS,
   VERSION_SELECTOR_ORDER,
-  getPublishedVersionKeyByCoreVersion,
   type CatalogVersionPolicy,
   type PublishedCoreVersion,
   type PublishedVersionKey,
@@ -30,6 +28,5 @@ export {
   isConcreteVersionKey,
   normalizeVersionKey,
   resolveConcreteVersionKey,
-  versionKeyOrDefault,
   versionPath,
 } from './normalization';

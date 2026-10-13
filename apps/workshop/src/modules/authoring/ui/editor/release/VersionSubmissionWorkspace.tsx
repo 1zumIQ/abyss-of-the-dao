@@ -31,9 +31,6 @@ import {
   deleteUnpublishedPackage,
 } from '../../api/packages';
 import {
-  getEditorShell,
-} from '../../api/editor-shell';
-import {
   startValidation,
   submitDraft,
 } from '../../api/release';
@@ -343,6 +340,7 @@ export function VersionSubmissionWorkspace({
   const {
     applySubmittedDraft,
     editor: lifecycleEditor,
+    refreshEditor,
     replaceEditor,
   } = useDraftEditorLifecycle();
   useLayoutEffect(() => {
@@ -355,25 +353,19 @@ export function VersionSubmissionWorkspace({
   const validationState = useAuthoringValidation();
   const adapter = useMemo(() => ({
     load: async () => {
-      const loaded = await getEditorShell(lifecycleEditor.draft.draftId);
-      replaceEditor(loaded);
+      // Validation may change at the same Draft revision. Mutation recovery
+      // must start a fresh read after the operation.
+      const loaded = await refreshEditor(true);
       return { revision: loaded.draft.revision, value: releaseWorkflowValue(loaded) };
     },
     save: async (_value: ReleaseWorkflowValue, expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
-  }), [lifecycleEditor.draft.draftId, replaceEditor]);
+  }), [refreshEditor]);
   const releaseController = useDraftSection<ReleaseWorkflowValue>('release', {
     revision: routeEditor.draft.revision,
     value: releaseWorkflowValue(routeEditor),
   }, adapter);
   useDraftWebMcpStructuralAnchor('release');
-  const editor = {
-    ...lifecycleEditor,
-    ...releaseController.snapshot.value,
-    draft: {
-      ...lifecycleEditor.draft,
-      frozen: releaseController.snapshot.value.frozen,
-    },
-  };
+  const editor = lifecycleEditor;
   const [pending, setPending] = useState<'validation' | 'submit' | 'delete' | 'next' | null>(null);
   const [notice, setNotice] = useState<ReleaseNotice | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);

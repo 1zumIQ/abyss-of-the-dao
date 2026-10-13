@@ -12,7 +12,6 @@ import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
 } from '@/modules/assets/domain/contracts';
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import type { BlobId } from '@/modules/content/domain/primitives';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import {
@@ -20,17 +19,23 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain/contracts';
 import { compareBinaryText } from '@/modules/resolution/domain/graph';
-import { submissionContentCodec } from '@/modules/validation/domain/submission-content';
-import { sha256CanonicalJson } from '@/modules/validation/server/canonical';
-import { readMaterializedAuthoringDrafts } from '@/modules/content/server/drizzle-draft-slices';
-import { workshopAuthoringDrafts } from '@/platform/database/schema/authoring';
+import {
+  submissionContentDataSchemaV1,
+  submissionContentDataSchemaV2,
+} from '@/modules/validation/domain/submission-content';
+import {
+  readAuthoringDraftProjections,
+  type AuthoringDraftReadProjection,
+} from '@/modules/content/server/draft-read-projection';
+import { workshopAuthoringDrafts, workshopPackageVersionWorkflows } from '@/platform/database/schema/authoring';
 import { workshopPackages } from '@/platform/database/schema/packages';
 import { workshopProfileUsage } from '@/platform/database/schema/profiles';
-import { workshopReleasePublications } from '@/platform/database/schema/publication';
-import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
+import { workshopPackageReleases, workshopPublicationAttempts, workshopReleasePublications } from '@/platform/database/schema/publication';
+import { workshopSubmissionLineage, workshopValidationRunLineage } from '@/platform/database/schema/projections';
 import { workshopReviewDecisions } from '@/platform/database/schema/review';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 
 import {
   assertAuthoringDraftFreezeByWorkflow,
@@ -74,7 +79,6 @@ type DashboardRow = Readonly<{
   workflowCompletedAt: Date | null;
   draftId: string | null;
   revision: number | null;
-  contentEnvelope: unknown;
   contentHash: string | null;
   payloadBytes: number | null;
   baseContentHash: string | null;
@@ -91,7 +95,7 @@ type DashboardRow = Readonly<{
   submissionId: string | null;
   submissionDraftId: string | null;
   submissionRevision: number | null;
-  submissionContentEnvelope: unknown;
+  submissionContentProjection: unknown;
   submissionContentHash: string | null;
   submissionPayloadBytes: number | null;
   submissionVersion: string | null;
@@ -263,6 +267,25 @@ type DashboardThumbnailAssets = Readonly<Record<string, Readonly<{
   blobId: BlobId;
 }>>>;
 
+// Only the immutable identity and asset fields consumed by the card are read.
+// The version branches retain the existing shipped package/asset schemas.
+const dashboardSubmissionProjectionSchema = z.discriminatedUnion('schemaVersion', [
+  z.object({
+    schemaVersion: z.literal(1),
+    data: z.object({
+      package: submissionContentDataSchemaV1.shape.package,
+      assets: submissionContentDataSchemaV1.shape.assets,
+    }),
+  }),
+  z.object({
+    schemaVersion: z.literal(2),
+    data: z.object({
+      package: submissionContentDataSchemaV2.shape.package,
+      assets: submissionContentDataSchemaV2.shape.assets,
+    }),
+  }),
+]);
+
 function selectDashboardThumbnailAsset(
   assets: DashboardThumbnailAssets,
 ): readonly [string, DashboardThumbnailAssets[string]] | null {
@@ -276,11 +299,13 @@ function selectDashboardThumbnailAsset(
 function decodeDashboardSubmissionAssets(
   row: DashboardRow,
 ): DashboardThumbnailAssets | null {
+  // Hash/bytes identify the sealed row; this card projection does not rehash
+  // unselected submission content. The image read still owns its asset binding.
   if (
     !row.submissionId
     || !row.submissionDraftId
     || row.submissionRevision === null
-    || row.submissionContentEnvelope === null
+    || row.submissionContentProjection === null
     || !row.submissionContentHash
     || row.submissionPayloadBytes === null
     || !row.submissionVersion
@@ -288,15 +313,7 @@ function decodeDashboardSubmissionAssets(
     return null;
   }
   try {
-    const persistedIdentity = sha256CanonicalJson(row.submissionContentEnvelope);
-    if (
-      persistedIdentity.sha256 !== row.submissionContentHash
-      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
-        !== row.submissionPayloadBytes
-    ) {
-      return null;
-    }
-    const content = submissionContentCodec.decode(row.submissionContentEnvelope).data;
+    const content = dashboardSubmissionProjectionSchema.parse(row.submissionContentProjection).data;
     if (
       content.package.id !== row.packageId
       || content.package.type !== row.packageType
@@ -314,11 +331,11 @@ function decodeDashboardSubmissionAssets(
 
 function dashboardThumbnailPreview(
   row: DashboardRow,
-  draft: AuthoringDraftDataV2,
+  draftAssets: DashboardThumbnailAssets,
 ) {
   if (!row.draftId) return null;
   const assets = row.frozenAt === null
-    ? draft.assets
+    ? draftAssets
     : decodeDashboardSubmissionAssets(row);
   if (!assets) return null;
   const selected = selectDashboardThumbnailAsset(assets);
@@ -335,7 +352,7 @@ function dashboardThumbnailPreview(
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
-  draft: AuthoringDraftDataV2 | undefined,
+  draft: AuthoringDraftReadProjection | undefined,
 ): WorkshopAuthoringDashboardPackageV1 {
   if (
     !row.packageId
@@ -348,7 +365,9 @@ function projectDashboardPackage(
     || !row.baseContentHash
     || row.basePayloadBytes === null
     || !row.draftUpdatedAt
-    || !draft
+    || !draft?.basic
+    || !draft.assets
+    || draft.revision !== row.revision
   ) {
     return authoringReadIntegrityFailure('Workshop package card lineage is incomplete');
   }
@@ -389,13 +408,13 @@ function projectDashboardPackage(
     packageType: row.packageType,
     createdByProfileId: row.packageType === 'dlc' ? row.createdByProfileId : null,
     slug: row.slug,
-    displayName: draft.displayName,
+    displayName: draft.basic.displayName,
     stage,
-    version: draft.version || row.submissionVersion || latestRelease?.version || null,
+    version: draft.basic.version || row.submissionVersion || latestRelease?.version || null,
     isReadOnly: !canMutate || (stage !== 'draft' && stage !== 'validating'),
     removedAt: row.deletedAt?.toISOString() ?? null,
     latestRelease,
-    thumbnailPreview: dashboardThumbnailPreview(row, draft),
+    thumbnailPreview: dashboardThumbnailPreview(row, draft.assets),
     latestRejection: dashboardRejection(row, stage),
     actions: [...dashboardActions(row, stage, canMutate)],
     lastChangedAt: maximumTimestamp(
@@ -421,11 +440,32 @@ export async function readAuthoringDashboard(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
 ) {
-  const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction);
-  const latestValidation = latestAuthoringValidationSubquery(transaction);
-  const latestRelease = latestAuthoringReleaseSubquery(transaction);
+  // Scope each complete package partition before ranking historical rows.
+  const accessiblePackages = transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+  }).from(workshopPackages).where(authoringPackageAccessCondition(actor));
+  const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction, inArray(
+    workshopPackageVersionWorkflows.packageRecordId,
+    accessiblePackages,
+  ));
+  const latestValidation = latestAuthoringValidationSubquery(transaction, inArray(
+    workshopValidationRunLineage.packageRecordId,
+    accessiblePackages,
+  ));
+  const latestRelease = latestAuthoringReleaseSubquery(transaction, inArray(
+    workshopPackageReleases.packageRecordId,
+    accessiblePackages,
+  ));
   const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
-  const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction);
+  const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction, inArray(
+    workshopPublicationAttempts.releasePublicationId,
+    transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+    }).from(workshopReleasePublications).where(inArray(
+      workshopReleasePublications.packageRecordId,
+      accessiblePackages,
+    )),
+  ));
 
   const [[usage], rows] = await Promise.all([
     transaction.select({
@@ -453,7 +493,6 @@ export async function readAuthoringDashboard(
       workflowCompletedAt: selectedWorkflow.completedAt,
       draftId: workshopAuthoringDrafts.draftId,
       revision: workshopAuthoringDrafts.revision,
-      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
       contentHash: workshopAuthoringDrafts.contentHash,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
       baseContentHash: workshopAuthoringDrafts.baseContentHash,
@@ -470,7 +509,14 @@ export async function readAuthoringDashboard(
       submissionId: workshopSubmissionLineage.submissionId,
       submissionDraftId: workshopSubmissionLineage.draftId,
       submissionRevision: workshopSubmissionLineage.revision,
-      submissionContentEnvelope: workshopSubmissionLineage.contentEnvelope,
+      submissionContentProjection: sql<unknown>`case when ${workshopAuthoringDrafts.frozenAt} is not null
+        then jsonb_build_object(
+          'schemaVersion', ${workshopSubmissionLineage.contentEnvelope} #> '{schemaVersion}',
+          'data', jsonb_build_object(
+            'package', ${workshopSubmissionLineage.contentEnvelope} #> '{data,package}',
+            'assets', ${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}'
+          )
+        ) else null end`,
       submissionContentHash: workshopSubmissionLineage.contentHash,
       submissionPayloadBytes: workshopSubmissionLineage.payloadBytes,
       submissionVersion: workshopSubmissionLineage.version,
@@ -540,31 +586,19 @@ export async function readAuthoringDashboard(
     return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
   }
   const typedRows = rows as readonly DashboardRow[];
-  const materialized = await readMaterializedAuthoringDrafts(
+  const projected = await readAuthoringDraftProjections(
     transaction,
     typedRows.flatMap((row) => (
-      row.draftId
-      && row.revision !== null
-      && row.contentHash
-      && row.payloadBytes !== null
-      && row.baseContentHash
-      && row.basePayloadBytes !== null
-        ? [{
-            draftId: row.draftId,
-            revision: row.revision,
-            contentEnvelope: row.contentEnvelope,
-            contentHash: row.contentHash,
-            payloadBytes: row.payloadBytes,
-            baseContentHash: row.baseContentHash,
-            basePayloadBytes: row.basePayloadBytes,
-          }]
-        : []
+      row.draftId ? [row.draftId] : []
     )),
-  );
+    { fixed: ['basic', 'assets'] },
+  ).catch(() => authoringReadIntegrityFailure(
+    'Workshop package card content projection is invalid',
+  ));
   const packages = typedRows.map((row) => projectDashboardPackage(
     row,
     actor,
-    row.draftId ? materialized.get(row.draftId)?.data : undefined,
+    row.draftId ? projected.get(row.draftId) : undefined,
   )).sort((left, right) => (
     right.lastChangedAt.localeCompare(left.lastChangedAt)
       || left.packageId.localeCompare(right.packageId)

@@ -90,6 +90,14 @@ async function writeLocalWranglerConfig(): Promise<void> {
     no_bundle: true,
     rules: generated.rules,
     assets: generated.assets,
+    cache: generated.cache,
+    exports: generated.exports,
+    durable_objects: generated.durable_objects,
+    version_metadata: generated.version_metadata,
+    r2_buckets: [{
+      binding: 'CACHE_BODIES',
+      bucket_name: 'daoyuan-workshop-e2e-response-cache',
+    }],
     vars: {
       DAOYUAN_AUTH_ORIGIN: CLOUDFLARE_PREVIEW_ORIGIN,
       DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 0x41).toString('base64'),

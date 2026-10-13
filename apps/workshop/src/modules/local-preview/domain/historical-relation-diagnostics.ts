@@ -1,10 +1,7 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 import semver from 'semver';
 
-import {
-  requireVerifiedPinnedRegistryIndexV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from './pinned-registry';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
@@ -365,7 +362,7 @@ export function analyzeLocalPreviewHistoricalRelationsV1(input: Readonly<{
   state: LocalPreviewProposalStateV1;
   registryIndex: VerifiedPinnedRegistryIndexV1;
 }>): LocalPreviewHistoricalRelationAnalysisV1 {
-  const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex);
+  const registryIndex = input.registryIndex;
   const coreRelationsUnverified = input.state.actual?.cardContext !== 'exact';
   return deepFreezeLocalPreviewValue({
     actual: analyzeSide(

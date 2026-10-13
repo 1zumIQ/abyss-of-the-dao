@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +25,7 @@ const { config } = await vi.importActual<{ config: { matcher: readonly string[] 
 const pathname = '/workshop-static/registry/v1/current.json';
 const bytes = new TextEncoder().encode('{"generation":"1"}');
 const etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
-const adapter = new CloudflareCdnCacheAdapter();
+const adapter = createResponseStoreCdnCacheAdapter({});
 let previousAdapter: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => { previousAdapter = getCdnCacheAdapter(); setCdnCacheAdapter(adapter); });
 afterEach(() => setCdnCacheAdapter(previousAdapter));

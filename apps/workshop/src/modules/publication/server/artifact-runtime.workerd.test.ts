@@ -65,12 +65,18 @@ beforeAll(async () => {
     throw new TypeError('Workerd publication artifact test bundle is empty');
   }
   miniflare = new Miniflare({
-    compatibilityDate,
-    compatibilityFlags: ['nodejs_compat'],
-    modules: [{
-      type: 'ESModule',
-      path: 'publication-artifact-workerd-entry.mjs',
-      contents: output.text,
+    workers: [{
+      config: {
+        name: 'publication-artifact-test',
+        compatibilityDate,
+        compatibilityFlags: ['nodejs_compat'],
+        manifest: {
+          mainModule: 'publication-artifact-workerd-entry.mjs',
+          modules: {
+            'publication-artifact-workerd-entry.mjs': { type: 'esm', contents: output.text },
+          },
+        },
+      },
     }],
   });
 });

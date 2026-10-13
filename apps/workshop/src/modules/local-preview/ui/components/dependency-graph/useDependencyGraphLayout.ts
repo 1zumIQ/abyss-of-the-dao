@@ -7,28 +7,23 @@ import {
   type DependencyGraphLayout,
 } from './dependency-graph-layout';
 
-type LayoutEntry = Readonly<{
-  graph: LocalPreviewGraphViewModelV1;
-  layout: DependencyGraphLayout;
-}>;
-
 /**
- * ELK 布局为异步;图规模受 profile 上限约束,主线程计算足够快。
+ * ELK 在独立 Worker 中计算，状态刷新复用相同拓扑的几何结果。
  * 新布局未完成时继续返回上一帧(sticky),保证画布不因投影刷新而卸载,
  * 选择与视口得以保留;首次布局完成前返回 null 由调用方显示加载态。
  */
 export function useDependencyGraphLayout(
   graph: LocalPreviewGraphViewModelV1,
 ): DependencyGraphLayout | null {
-  const [entry, setEntry] = useState<LayoutEntry | null>(null);
+  const [layout, setLayout] = useState<DependencyGraphLayout | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void layoutDependencyGraph(graph).then((layout) => {
-      if (!cancelled) setEntry({ graph, layout });
+    void layoutDependencyGraph(graph).then((nextLayout) => {
+      if (!cancelled) setLayout(nextLayout);
     });
     return () => {
       cancelled = true;
     };
   }, [graph]);
-  return entry?.layout ?? null;
+  return layout;
 }

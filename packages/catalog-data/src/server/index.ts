@@ -30,10 +30,7 @@ import {
   type DatasetLoreFile,
   type DatasetLoreIndex,
 } from '@daoyuan/catalog-data/artifacts';
-import {
-  normalizeRegisteredVersionKey,
-  type ConcreteVersionKey,
-} from '@daoyuan/catalog/versioning';
+import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
@@ -74,17 +71,6 @@ export function loadCatalogChangelog(): readonly CatalogChangelogArtifactEntry[]
   const decoded = catalogChangelogCodec.safeDecode(rawCatalogChangelog);
   if (!decoded.success) throw new Error('Invalid generated Catalog changelog');
   return decoded.data.data.entries;
-}
-
-export function isDatasetIndex(value: unknown, version: ConcreteVersionKey): boolean {
-  const decoded = datasetIndexCodec.safeDecode(value);
-  return decoded.success && decoded.data.data.sourceVersion === version;
-}
-
-export function requireConcreteVersion(value: unknown): ConcreteVersionKey {
-  const version = normalizeRegisteredVersionKey(value);
-  if (!version) throw new Error('Invalid version');
-  return version;
 }
 
 export async function loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex> {

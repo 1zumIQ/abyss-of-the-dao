@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/catalog-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern-read-limits';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
@@ -26,20 +25,6 @@ function persistedChatMetadata(value: unknown): z.infer<typeof jsonObjectSchema>
   // TauriTavern excludes this display-only cursor from native chat saves.
   delete metadata.lastInContextMessageId;
   return metadata;
-}
-
-/** Prompt Template marks the active swipe after rendering. Only that flag may
- * advance before an explicit native save; every other captured field must match. */
-export function canSaveOpeningRenderState(server: OpeningCapture, memory: OpeningCapture): boolean {
-  const parsed = z.array(z.boolean().nullable()).optional().safeParse(server.message.is_ejs_processed);
-  if (!parsed.success) return false;
-  const flags = [...(parsed.data ?? [])];
-  const swipeId = memory.target.swipeId;
-  if (flags[swipeId] === true) return false;
-  while (flags.length <= swipeId) flags.push(null);
-  flags[swipeId] = true;
-  return canonicalizeJson({ ...server, message: { ...server.message, is_ejs_processed: flags } })
-    === canonicalizeJson(memory);
 }
 
 export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjectSchema> {
@@ -97,14 +82,14 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
   const capture = (): OpeningCapture => {
     const target = identity();
     const context = getContext();
-    const message = z.array(openingMessageSchema).length(1).parse(openingMemoryJsonSchema.parse(context.chat))[0]!;
-    if (functionSchema.parse(frame.getCurrentMessageId).call(frameWindow) !== 0
-      || message.is_user || message.is_system || message.extra?.type === 'narrator') {
-      throw new Error('此聊天已有剧情或不是初始楼层，请保留存档并新建聊天。');
+    const chat = z.array(openingMessageSchema).min(1).parse(openingMemoryJsonSchema.parse(context.chat));
+    const message = chat[0]!;
+    if (functionSchema.parse(frame.getCurrentMessageId).call(frameWindow) !== 0) {
+      throw new Error('当前楼层不是初始楼层，请保留存档并新建聊天。差异字段：/target/messageId。');
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
-    return { target, message, messageCount: 1, metadata, worldbookName };
+    return { target, message, messageCount: chat.length, metadata, worldbookName };
   };
   const readChat = async (target: OpeningTarget, signal: AbortSignal): Promise<OpeningCapture> => {
     const raw = await postTavernJson(sourceWindow, getContext(), '/api/chats/get', {
@@ -114,7 +99,6 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const header = chatHeaderSchema.parse(list[0]);
     const metadata = persistedChatMetadata(header.chat_metadata);
     const message = openingMessageSchema.parse(list[1]);
-    if (message.is_user || message.is_system || (message.swipe_id ?? 0) !== target.swipeId) throw new Error('服务端聊天目标已改变。');
     return { target, message, messageCount: list.length - 1, metadata,
       worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
@@ -133,9 +117,9 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
       return completion.success ? completion.data.data : null;
     },
-    unbindOpeningWorldbook: async (name: string): Promise<void> => {
+    unbindOpeningWorldbook: async (name: string, includeChat = true): Promise<void> => {
       const context = getContext();
-      if (recordSchema.parse(context.chatMetadata).world_info === name) {
+      if (includeChat && recordSchema.parse(context.chatMetadata).world_info === name) {
         await helper('setChatLorebook', null);
         await functionSchema.parse(context.saveChat).call(context);
       }
@@ -177,15 +161,22 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       await functionSchema.parse(context.saveWorldInfo).call(context, name, worldbook, true);
     },
     setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
-      if (canonicalizeJson(capture().target) !== canonicalizeJson(target)) throw new Error('当前聊天目标已改变。');
       const chat = z.custom<unknown[]>(Array.isArray).parse(getContext().chat);
       // Keep native swipe_info wrappers intact. The helper's message overload
       // resets that array, and its swiped overload unwraps extra incorrectly.
       // This synchronous slot update is persisted by the host's saveChat lock.
-      chat[target.messageId] = openingMessageSchema.parse(message);
+      chat[target.messageId] = message;
     },
-    saveChat: async (): Promise<void> => {
-      const context = getContext(); await functionSchema.parse(context.saveChat).call(context);
+    saveChat: async (metadata?: OpeningCapture['metadata']): Promise<void> => {
+      const context = getContext();
+      if (metadata) {
+        // Keep later native saves from restoring stale metadata. Preserve live
+        // display-only fields; the opening writer may remove its own binding.
+        const live = context.chatMetadata as Record<string, unknown>;
+        if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
+        Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
+      }
+      await functionSchema.parse(context.saveChat).call(context, { withMetadata: metadata });
     },
     subscribe: (listener: () => void): (() => void) => {
       const emitter = getContext().eventSource;

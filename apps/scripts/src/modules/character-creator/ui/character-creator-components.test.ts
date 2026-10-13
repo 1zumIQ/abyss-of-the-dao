@@ -162,27 +162,6 @@ describe('character creator secondary preset pages', () => {
     expect(document.activeElement).toBe(view.getByRole('heading', { name: '种族预设' }));
   });
 
-  it('mounts the directory bridge once so preset pages can load the directory', () => {
-    const mountAccess = vi.fn((_container: HTMLElement) => () => undefined);
-    const container = document.createElement('div'); document.body.append(container);
-    const app = createApp(CharacterCreatorApp, { options: {
-      workshopOrigin: 'https://workshop.example',
-      host: {
-        target: null, initialDraft: null, initialError: null,
-        pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
-      },
-      directoryClient: {
-        getSnapshot: () => ({ status: 'idle' as const, directory: null, error: null }),
-        subscribe: () => () => undefined, mountAccess,
-        load: async () => directory,
-      },
-    } });
-    app.mount(container);
-    cleanup.push(() => { app.unmount(); container.remove(); });
-    expect(mountAccess).toHaveBeenCalledTimes(1);
-    expect(mountAccess.mock.calls[0]![0]).toBeInstanceOf(HTMLElement);
-  });
-
   it('starts at the form, opens a field directory and returns without losing input or focus', async () => {
     const view = renderCreator();
     expect(view.getByRole('heading', { name: '人物与模式' })).toBeTruthy();

@@ -15,6 +15,7 @@ const CLEANUP_STATUS_BY_WORKFLOW_STATUS = Object.freeze({
   running: 'running',
   paused: 'running',
   waitingForPause: 'running',
+  rollingBack: 'running',
   complete: 'completed',
   errored: 'failed',
   terminated: 'cancelled',

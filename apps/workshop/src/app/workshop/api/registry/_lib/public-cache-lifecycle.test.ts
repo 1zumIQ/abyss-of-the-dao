@@ -3,10 +3,12 @@
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
+import { installResponseStorePurge } from '#test/response-store';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 import {
   decodeRegistryIndexWire, identifyRegistryIndex, identifyReleaseDocument,
@@ -79,7 +81,7 @@ async function publishedRelease(slug: string, version: string) {
 }
 
 it('updates real published projections through content events and retains them for renewal-only events', async () => {
-  setCdnCacheAdapter(new CloudflareCdnCacheAdapter());
+  setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
   vi.stubEnv('VERCEL_ENV', 'preview'); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
   const [alpha1, alpha2, beta] = await Promise.all([
     publishedRelease('alpha', '1.0.0'), publishedRelease('alpha', '2.0.0'), publishedRelease('beta', '1.0.0'),
@@ -118,10 +120,11 @@ it('updates real published projections through content events and retains them f
   const service = createWorkshopRegistryRequestService(reader);
   const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => service });
   const edge = new Map<string, Response>();
-  const context = { waitUntil() {}, cache: { purge: async ({ tags }: { tags: string[] }) => {
+  const context = { waitUntil() {} };
+  installResponseStorePurge(async ({ tags = [] }) => {
     for (const [key, response] of edge) if (tags.includes(response.headers.get('cache-tag') ?? '')) edge.delete(key);
-    return { success: true, errors: [] };
-  } } };
+    return { backingStoreUpdated: true, edgePurgeAccepted: true };
+  });
   const middleware = { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) };
   async function get(path: string, handler: (request: Request) => Promise<Response>): Promise<Response> {
     const request = new Request(`https://workshop.example${path}`, { headers: { Accept: 'application/json' } });
@@ -129,9 +132,9 @@ it('updates real published projections through content events and retains them f
     if (!identity) throw new Error('request is not cacheable');
     const key = `${new URL(request.url).origin}${identity.requestKey}`;
     const hit = edge.get(key); if (hit) return hit.clone();
-    const response = await runCdnRoute(request, { middleware, handler, dynamic: 'force-dynamic', context });
+    const response = await runCdnRoute(request, { middleware, handler, dynamic: 'auto', context });
     if (response.status === 200) {
-      expect(response.headers.get('cache-tag')).toBe('workshop-registry-public:v1:preview');
+      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
       edge.set(key, response.clone());
     }
     return response;

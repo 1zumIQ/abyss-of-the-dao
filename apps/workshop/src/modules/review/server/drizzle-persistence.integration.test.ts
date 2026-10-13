@@ -15,11 +15,13 @@ import {
   encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
+  createWorkshopValidationCatalogPort,
 } from '@/modules/validation/server';
 import {
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -49,6 +51,18 @@ function createTestReviewPersistence() {
   });
 }
 
+async function readSubmissionAsset(
+  persistence: ReturnType<typeof createTestReviewPersistence>,
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+  assetId: string,
+) {
+  const submission = await persistence.readSubmission(transaction, submissionId);
+  return submission.ok
+    ? persistence.readSubmissionAsset(transaction, submission.value, assetId)
+    : submission;
+}
+
 function createTestReviewDecisionOperation(generatedIds: readonly string[] = []) {
   const persistence = createTestReviewPersistence();
   const idsToGenerate = [...generatedIds];
@@ -57,12 +71,7 @@ function createTestReviewDecisionOperation(generatedIds: readonly string[] = [])
     decide: createWorkshopReviewDecisionOperation({
       readPersistence: persistence,
       decisionPersistence: persistence,
-      catalog: {
-        readCurrent: async () => ({
-          envelope: snapshot.trustedCatalog,
-          catalogHash: report.catalogHash,
-        }),
-      },
+      catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
       approvalPublicationPlan,
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
       now: () => '2026-07-19T00:00:30.000Z',
@@ -167,8 +176,7 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
 async function seedAwaitingSubmission(): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -290,9 +298,7 @@ async function seedAwaitingSubmission(): Promise<void> {
         package_record_id, work_item_id, content_owner_profile_id, content_bytes
       ) values ($1, $2, $3, $4)
     `, [ids.packageRecord, ids.workItem, ids.owner, encodedContent.payloadBytes]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 beforeEach(async () => {
@@ -488,8 +494,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
   ].join('/');
   const assetUrl = `${previewPublicOrigin}/${assetPathname}`;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_validation_snapshots
       set source_draft_hash = $1, snapshot_hash = $2,
@@ -627,9 +632,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
         object_plan_hash = $1, object_plan_sealed_at = statement_timestamp()
       where release_publication_id = $2
     `, ['1'.repeat(64), ids.publication]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 
   return { assetId, assetUrl, inheritedSource };
 }
@@ -707,8 +710,7 @@ async function seedDraftPrivateAsset(options: {
     `packages/${ids.packageRecord}/drafts/${uploadDraftId}/assets/${privateObjectId}/${assetSha256}.webp`
   );
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       update workshop_authoring_drafts
       set draft_id = $1
@@ -782,9 +784,7 @@ async function seedDraftPrivateAsset(options: {
       privateObjectId,
       assetBlobId,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 
   return {
     assetId,
@@ -798,8 +798,7 @@ async function setApprovedPublicationState(
   workflowStatus: 'approved' | 'published',
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded',
 ): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     if (publicationStatus === 'pending') {
       await database.query(`
         update workshop_publication_attempts
@@ -886,9 +885,7 @@ async function setApprovedPublicationState(
         updated_at = statement_timestamp()
       where release_publication_id = $2
     `, [publicationStatus, ids.publication, ids.initialAttempt, 'e'.repeat(64)]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 describe('Drizzle Workshop review persistence', () => {
@@ -1064,8 +1061,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('enforces the immutable queue summary byte and schema boundary in PostgreSQL', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await expect(database.query(`
         update workshop_submissions
         set review_queue_summary_envelope = jsonb_build_object(
@@ -1081,9 +1077,7 @@ describe('Drizzle Workshop review persistence', () => {
       `, [ids.submission])).rejects.toThrow(
         'workshop_submissions_review_queue_summary',
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(database.query(`
       update workshop_submissions
@@ -1094,16 +1088,13 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
     const persistence = createTestReviewPersistence();
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_submissions
         set submitted_at = '2026-07-19T00:00:00.001200Z'
         where submission_id = $1
       `, [ids.submission]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const firstPage = await inTransaction((transaction) => persistence.listQueue(
       transaction,
@@ -1322,8 +1313,7 @@ describe('Drizzle Workshop review persistence', () => {
         additiveData: { capability: 'future-plan-reader' },
       },
     };
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_release_publications
         set input_envelope = $1::jsonb, input_hash = $2
@@ -1333,9 +1323,7 @@ describe('Drizzle Workshop review persistence', () => {
         hashPersistedReviewEnvelope(extendedInputEnvelope),
         ids.publication,
       ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const persistence = createTestReviewPersistence();
     await expect(inTransaction((transaction) => persistence.readSubmission(
@@ -1356,7 +1344,7 @@ describe('Drizzle Workshop review persistence', () => {
     const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
     const persistence = createTestReviewPersistence();
 
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
       transaction,
       ids.submission,
       fixture.assetId,
@@ -1386,14 +1374,14 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
-  it('reads a draft private asset with matching upload draft identity', async () => {
-    const fixture = await seedDraftPrivateAsset();
+  it.each([
+    { history: 'the upload Draft', snapshotDraftId: ids.draft },
+    { history: 'a revised Draft', snapshotDraftId: ids.draftRevision },
+  ])('reads a private asset from $history using its original upload pathname', async ({ snapshotDraftId }) => {
+    const fixture = await seedDraftPrivateAsset({ uploadDraftId: ids.draft, snapshotDraftId });
     const persistence = createTestReviewPersistence();
-
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
-      transaction,
-      ids.submission,
-      fixture.assetId,
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
     ))).resolves.toMatchObject({
       ok: true,
       value: {
@@ -1417,34 +1405,6 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
-  it('reads a draft private asset when draft was revised and retains original upload draft pathname', async () => {
-    const fixture = await seedDraftPrivateAsset({
-      uploadDraftId: ids.draft,
-      snapshotDraftId: ids.draftRevision,
-    });
-    const persistence = createTestReviewPersistence();
-
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
-      transaction,
-      ids.submission,
-      fixture.assetId,
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: {
-        submissionId: ids.submission,
-        assetId: fixture.assetId,
-        source: {
-          kind: 'draft_private',
-          environment: 'preview',
-          privateObjectId: fixture.privateObjectId,
-          access: 'private',
-          pathname: fixture.pathname,
-          etag: 'portrait-etag',
-        },
-      },
-    });
-  });
-
   it('fails closed with REVIEW_DATA_INTEGRITY_FAILED when storage pathname is tampered', async () => {
     await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_pathname');
     const fixture = await seedDraftPrivateAsset({
@@ -1452,7 +1412,7 @@ describe('Drizzle Workshop review persistence', () => {
     });
     const persistence = createTestReviewPersistence();
 
-    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
       transaction,
       ids.submission,
       fixture.assetId,

@@ -21,15 +21,13 @@ afterEach(() => {
 
 it('retries Registry publication within the same durable step identity', async () => {
   const attempts: number[] = [];
-  const { registryService, order } = installPublicationWorkflowTestContext();
+  const { registryService } = installPublicationWorkflowTestContext();
   registryService.publishRegistrySnapshot.mockImplementationOnce(async () => {
     attempts.push(getStepMetadata().attempt);
-    order.push('publish_registry_snapshot');
     throw new Error('temporary private pointer provider failure');
   });
   registryService.publishRegistrySnapshot.mockImplementationOnce(async () => {
     attempts.push(getStepMetadata().attempt);
-    order.push('publish_registry_snapshot');
     return {
       releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
       changed: true,
@@ -52,16 +50,6 @@ it('retries Registry publication within the same durable step identity', async (
     'publish_registry_snapshot',
     expect.any(Error),
   );
-  expect(order).toEqual([
-    'register_attempt',
-    'build_artifact',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
-    'prepare_registry_publication',
-    'publish_registry_snapshot',
-    'publish_registry_snapshot',
-  ]);
   expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
 });
 

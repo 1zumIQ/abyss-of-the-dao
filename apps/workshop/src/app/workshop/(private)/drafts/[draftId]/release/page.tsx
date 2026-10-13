@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: '版本与提交 · Workshop 编辑�
 
 export default async function DraftReleasePage({ params }: { params: Promise<{ draftId: string }> }) {
   const { draftId } = await params;
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'shell');
   if (!bundle) notFound();
   const { editor } = bundle;
   const props = assertWorkshopBrowserJsonSize({ editor });

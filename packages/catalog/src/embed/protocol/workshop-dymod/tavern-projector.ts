@@ -517,15 +517,6 @@ function resolveRegexFieldsV2(
   return checkedProjection(facts, facts.target);
 }
 
-/** Returns the exact failure produced by the current normalized target. */
-export function inspectWorkshopDymodTavernInstallability(
-  input: WorkshopDymodTavernInstallabilityInput,
-): readonly WorkshopDymodTavernIncompatibilityFinding[] {
-  const facts = prepareWorkshopDymodTavernProjection(input);
-  const result = runRulesetSync(tavernInstallabilityCheckRuleset, facts);
-  return Object.freeze(result.results.flatMap((rule) => rule.findings));
-}
-
 function assertWorkshopDymodTavernInstallable(
   input: WorkshopDymodTavernInstallabilityInput,
 ): void {

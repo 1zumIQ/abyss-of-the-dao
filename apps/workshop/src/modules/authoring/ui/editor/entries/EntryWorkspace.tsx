@@ -44,12 +44,10 @@ import {
   useAutosave,
   useDraftCoordinator,
   useDraftSection,
-  useDraftSectionSnapshot,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
-import { localEntryIssues } from '../local-validation';
 import {
   entryRegionIdForPointer,
   focusEditorElement,
@@ -153,9 +151,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   useDraftWebMcpStructuralAnchor('entries');
   useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
-  const selectedDraftSnapshot = useDraftSectionSnapshot<DraftEntryV1>(
-    selected ? `entry:${selected.entryId}` : null,
-  );
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<'all' | EntryType>('all');
   const [query, setQuery] = useState('');
@@ -224,12 +219,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
     return counts;
   }, [entryAreaIssues]);
-  const selectedDraft = selectedDraftSnapshot?.value;
-  const selectedLocalIssueCount = selectedDraft ? localEntryIssues(selectedDraft).length : 0;
   const issueCountFor = useCallback((entryId: string) => (
-    (authoritativeIssueCounts.get(entryId) ?? 0)
-    + (entryId === selected?.entryId ? selectedLocalIssueCount : 0)
-  ), [authoritativeIssueCounts, selected?.entryId, selectedLocalIssueCount]);
+    authoritativeIssueCounts.get(entryId) ?? 0
+  ), [authoritativeIssueCounts]);
 
   useEffect(() => {
     if (navigation?.entryId) return undefined;

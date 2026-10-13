@@ -1,0 +1,347 @@
+diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtime.d.ts
+--- a/dist/client/navigation-runtime.d.ts
++++ b/dist/client/navigation-runtime.d.ts
+@@ -1,4 +1,4 @@
+-import { RouteManifest } from "../routing/app-route-graph.js";
++import { RouteManifest, RouteManifestLayout, RouteManifestRoute } from "../routing/app-route-graph.js";
+ import { AppRouterScrollIntent } from "../shims/app-router-scroll-state.js";
+ //#region src/client/navigation-runtime.d.ts
+ type NavigationRuntimeSnapshot = {
+@@ -44,6 +44,7 @@
+   commitHashNavigation?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode, scroll: boolean) => void;
+   navigateExternal?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode) => Promise<void>;
+   navigate?: NavigationRuntimeNavigate;
++  getPrefetchInterceptionContext?: (targetHref: string) => string | null | undefined;
+   getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
+   /**
+    * Called at the start of every App Router navigation so the <Link> shim can
+@@ -69,8 +70,18 @@
+    */
+   flushCommittingNavigationUrl?: () => void;
+ };
++type NavigationRuntimeRoute = Pick<RouteManifestRoute,
++  "id" | "patternParts" | "paramNames" | "isDynamic" | "rootBoundaryId" | "pageId" | "layoutIds" | "slotIds">;
++type NavigationRuntimeLayout = Pick<RouteManifestLayout, "id" | "patternParts" | "rootBoundaryId">;
++type NavigationRuntimeRouteManifest = Readonly<{
++  graphVersion: RouteManifest["graphVersion"];
++  segmentGraph: Pick<RouteManifest["segmentGraph"], "slotBindings" | "interceptions" | "interceptionsBySlotId" | "rootBoundaries"> & Readonly<{
++    routes: ReadonlyMap<string, NavigationRuntimeRoute>;
++    layouts: ReadonlyMap<string, NavigationRuntimeLayout>;
++  }>;
++}>;
+ export type NavigationRuntimeBootstrap = {
+-  routeManifest: RouteManifest | null;
++  routeManifest: NavigationRuntimeRouteManifest | null;
+   rsc: NavigationRuntimeRscBootstrap | undefined;
+ };
+ export type NavigationRuntime = {
+diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.js
+--- a/dist/client/navigation-runtime.js
++++ b/dist/client/navigation-runtime.js
+@@ -2,19 +2,13 @@
+ import { NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION } from "./browser-globals.js";
+ //#region src/client/navigation-runtime.ts
+ const NAVIGATION_RUNTIME_KEY = Symbol.for(NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION);
+-const ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS = [
+-	"boundaries",
+-	"defaults",
++const BROWSER_ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS = [
+ 	"interceptions",
+ 	"interceptionsBySlotId",
+ 	"layouts",
+-	"pages",
+ 	"rootBoundaries",
+-	"routeHandlers",
+ 	"routes",
+ 	"slotBindings",
+-	"slots",
+-	"templates"
+ ];
+ function createNavigationRuntime() {
+ 	return {
+@@ -31,7 +25,7 @@
+ }
+ function isNavigationRuntimeFunctions(value) {
+ 	if (!isUnknownRecord(value)) return false;
+-	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse")) && isOptionalRuntimeFunction(Reflect.get(value, "claimCurrentHistoryTreeSnapshot")) && isOptionalRuntimeFunction(Reflect.get(value, "commitAppOwnedHistoryStateWrite")) && isOptionalRuntimeFunction(Reflect.get(value, "discardPendingNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "flushCommittingNavigationUrl"));
++	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchInterceptionContext")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse")) && isOptionalRuntimeFunction(Reflect.get(value, "claimCurrentHistoryTreeSnapshot")) && isOptionalRuntimeFunction(Reflect.get(value, "commitAppOwnedHistoryStateWrite")) && isOptionalRuntimeFunction(Reflect.get(value, "discardPendingNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "flushCommittingNavigationUrl"));
+ }
+ function isNavigationRuntimeRscChunk(value) {
+ 	if (typeof value === "string") return true;
+@@ -83,7 +77,7 @@
+ 	if (typeof graphVersion !== "string" || !isUnknownRecord(segmentGraph)) return false;
+ 	const interceptions = Reflect.get(segmentGraph, "interceptions");
+ 	const interceptionsBySlotId = Reflect.get(segmentGraph, "interceptionsBySlotId");
+-	if (!ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS.every((key) => Reflect.get(segmentGraph, key) instanceof Map) || !(interceptions instanceof Map) || !(interceptionsBySlotId instanceof Map)) return false;
++	if (!BROWSER_ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS.every((key) => Reflect.get(segmentGraph, key) instanceof Map) || !(interceptions instanceof Map) || !(interceptionsBySlotId instanceof Map)) return false;
+ 	for (const interception of interceptions.values()) if (!isNavigationRuntimeInterception(interception)) return false;
+ 	for (const slotInterceptions of interceptionsBySlotId.values()) if (!isNavigationRuntimeInterceptionArray(slotInterceptions)) return false;
+ 	return true;
+diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
+new file mode 100644
+--- /dev/null
++++ b/dist/daoyuan-patches.json
+@@ -0,0 +1,16 @@
++{
++  "schemaVersion": 8,
++  "data": {
++    "package": "vinext",
++    "packageVersion": "1.1.0",
++    "capabilities": [
++      "mounted-slot-prefetch-compatibility",
++      "prefetch-interception-context",
++      "route-group-interception-ownership",
++      "browser-route-manifest-projection",
++      "cache-control-no-transform",
++      "active-request-scope-exit",
++      "explicit-route-provider-cache-policy"
++    ]
++  }
++}
+diff --git a/dist/entries/app-browser-entry.js b/dist/entries/app-browser-entry.js
+--- a/dist/entries/app-browser-entry.js
++++ b/dist/entries/app-browser-entry.js
+@@ -87,23 +87,36 @@
+ 	return `{
+   graphVersion: ${JSON.stringify(routeManifest.graphVersion)},
+   segmentGraph: {
+-    routes: ${buildMapExpression(graph.routes)},
+-    pages: ${buildMapExpression(graph.pages)},
+-    routeHandlers: ${buildMapExpression(graph.routeHandlers)},
+-    layouts: ${buildMapExpression(graph.layouts)},
+-    templates: ${buildMapExpression(graph.templates)},
+-    slots: ${buildMapExpression(graph.slots)},
+-    defaults: ${buildMapExpression(graph.defaults)},
++    routes: ${buildMapExpression(graph.routes, toBrowserRoute)},
++    layouts: ${buildMapExpression(graph.layouts, toBrowserLayout)},
+     slotBindings: ${buildMapExpression(graph.slotBindings)},
+     interceptions: ${buildMapExpression(graph.interceptions)},
+     interceptionsBySlotId: ${buildMapExpression(graph.interceptionsBySlotId)},
+-    boundaries: ${buildMapExpression(graph.boundaries)},
+     rootBoundaries: ${buildMapExpression(graph.rootBoundaries)}
+   }
+ }`;
+ }
+-function buildMapExpression(map) {
+-	return `new Map(${JSON.stringify(Array.from(map.entries()))})`;
++function toBrowserRoute(route) {
++	return {
++		id: route.id,
++		patternParts: route.patternParts,
++		paramNames: route.paramNames,
++		isDynamic: route.isDynamic,
++		rootBoundaryId: route.rootBoundaryId,
++		pageId: route.pageId,
++		layoutIds: route.layoutIds,
++		slotIds: route.slotIds
++	};
+ }
++function toBrowserLayout(layout) {
++	return {
++		id: layout.id,
++		patternParts: layout.patternParts,
++		rootBoundaryId: layout.rootBoundaryId
++	};
++}
++function buildMapExpression(map, project = (value) => value) {
++	return `new Map(${JSON.stringify(Array.from(map, ([key, value]) => [key, project(value)]))})`;
++}
+ //#endregion
+ export { generateBrowserEntry, toLinkPrefetchRoute, toLinkPrefetchRoutes };
+diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
+--- a/dist/server/app-browser-entry.js
++++ b/dist/server/app-browser-entry.js
+@@ -551,6 +551,7 @@
+ 			const manifestInterceptionContext = resolveManifestNavigationInterceptionContext({
+ 				basePath: __basePath,
+ 				currentPathname: window.location.pathname,
++				currentLayoutIds: AppElementsWire.readMetadata(getBrowserRouterState().elements).layoutIds,
+ 				routeManifest: getBrowserRouteManifest(),
+ 				targetPathname
+ 			});
+@@ -562,6 +563,7 @@
+ 				basePath: __basePath,
+ 				currentMatchedPathname: getCurrentMatchedRoutePathname(),
+ 				currentPathname: window.location.pathname,
++				currentLayoutIds: AppElementsWire.readMetadata(getBrowserRouterState().elements).layoutIds,
+ 				routeManifest: getBrowserRouteManifest(),
+ 				targetPathname
+ 			});
+@@ -1028,6 +1030,13 @@
+ 	registerNavigationRuntimeFunctions({
+ 		clearNavigationCaches: clearClientNavigationCaches,
+ 		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
++		getPrefetchInterceptionContext: (targetHref) => {
++			try {
++				return getRequestState("navigate", new URL(targetHref, window.location.origin).pathname).interceptionContext;
++			} catch {
++				return void 0;
++			}
++		},
+ 		getPrefetchRouterState: () => {
+ 			if (!browserNavigationController.hasBrowserRouterState()) {
+ 				if (initialPrefetchRouterState) return initialPrefetchRouterState;
+diff --git a/dist/server/app-browser-interception-context.d.ts b/dist/server/app-browser-interception-context.d.ts
+--- a/dist/server/app-browser-interception-context.d.ts
++++ b/dist/server/app-browser-interception-context.d.ts
+@@ -4,6 +4,7 @@
+   basePath: string;
+   currentMatchedPathname?: string | null;
+   currentPathname: string;
++  currentLayoutIds: readonly string[];
+   routeManifest: RouteManifest | null;
+   targetPathname: string;
+ };
+diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-browser-interception-context.js
+--- a/dist/server/app-browser-interception-context.js
++++ b/dist/server/app-browser-interception-context.js
+@@ -14,6 +14,10 @@
+ * When multiple manifest interceptions match, the first one wins. That order
+ * is owned by the deterministic route graph builder.
+ */
++function isInterceptionOwnedByCurrentRoute(currentLayoutIds, interception) {
++	if (interception.ownerLayoutId === null) return true;
++	return currentLayoutIds.includes(interception.ownerLayoutId);
++}
+ function resolveManifestNavigationInterceptionContext(options) {
+ 	if (options.routeManifest === null) return null;
+ 	const currentPathname = stripBasePath(options.currentPathname, options.basePath);
+@@ -23,6 +27,7 @@
+ 	for (const interception of options.routeManifest.segmentGraph.interceptions.values()) {
+ 		if (!matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) continue;
+ 		if (matchRoutePattern(targetParts, interception.targetPatternParts) === null) continue;
++		if (!isInterceptionOwnedByCurrentRoute(options.currentLayoutIds, interception)) continue;
+ 		return currentPathname;
+ 	}
+ 	return null;
+@@ -37,6 +42,7 @@
+ 	const targetParts = splitPathnameForRouteMatch(targetPathname);
+ 	for (const interception of options.routeManifest.segmentGraph.interceptions.values()) {
+ 		if (!matchRoutePatternWithOptionalDynamicSegments(targetParts, interception.targetPatternParts)) continue;
++		if (!isInterceptionOwnedByCurrentRoute(options.currentLayoutIds, interception)) continue;
+ 		if (matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) return currentPathname;
+ 		if (currentMatchedPathname !== null && matchedSourceParts !== null && matchRoutePatternPrefix(matchedSourceParts, interception.sourcePatternParts)) return encodeMatchedPathname(currentMatchedPathname);
+ 	}
+diff --git a/dist/server/cache-control.js b/dist/server/cache-control.js
+--- a/dist/server/cache-control.js
++++ b/dist/server/cache-control.js
+@@ -76,6 +76,9 @@
+ * owns before applying that map.
+ */
+ function applyCdnResponseHeaders(headers, input) {
++	// Storage policy must not remove the application's representation constraint.
++	const noTransform = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
++	const preserveNoTransform = noTransform.test(headers.get("Cache-Control") ?? "") || noTransform.test(input.cacheControl);
+ 	recordRouteCacheabilityCdnTags(input.tags);
+ 	headers.delete("Cache-Control");
+ 	const useNextDeployPolicy = shouldUseNextDeployCacheControl() && isSharedCacheControl(input.cacheControl);
+@@ -92,6 +95,8 @@
+ 		headers.set(name, value);
+ 	}
+ 	if (useNextDeployPolicy) headers.set("Cache-Control", input.browserCacheControl ?? "public, max-age=0, must-revalidate");
++	const cacheControl = headers.get("Cache-Control");
++	if (preserveNoTransform && !noTransform.test(cacheControl ?? "")) headers.set("Cache-Control", cacheControl ? `${cacheControl}, no-transform` : "no-transform");
+ }
+ /**
+ * Reconcile request-stage policy composed above a reusable response artifact.
+diff --git a/dist/server/cacheability-request.js b/dist/server/cacheability-request.js
+--- a/dist/server/cacheability-request.js
++++ b/dist/server/cacheability-request.js
+@@ -403,8 +403,11 @@
+ 		cacheable: false,
+ 		reason: "response sets a cookie"
+ 	};
+-	if (rendererOutcome?.dynamicUsage) return rendererOutcome;
+-	const outcome = explicitProviderOutcome(response, state) ?? rendererOutcome;
++	const providerOutcome = explicitProviderOutcome(response, state);
++	// Route handlers may explicitly share URL/query-dependent public responses.
++	// Pages still require static proof; credentials, Vary and final vetoes remain enforced.
++	if (rendererOutcome?.dynamicUsage && !(state.route?.kind === "app-route" && providerOutcome?.cacheable === true)) return rendererOutcome;
++	const outcome = providerOutcome ?? rendererOutcome;
+ 	const tags = outcome?.tags ?? rendererOutcome?.tags ?? state.cdnCacheTags;
+ 	return outcome && tags && outcome.tags !== tags ? {
+ 		...outcome,
+@@ -450,9 +453,10 @@
+ 		const canUseBoundedRuntimeAdmission = hasExplicitRuntimePolicy && (admission.policy === "runtime" || admission.policy === "manifest" && !isManifestAuthorized);
+ 		if (!isManifestAuthorized && !canUseBoundedRuntimeAdmission || response.status >= 500 || state.credentialedRequest || state.forcedDynamicReason || hasStrictFinalResponseVeto(response, state) || cacheabilityVaryRejectionReason(response.headers, state) !== null) return responseWithCachePolicy(response, response.body, null, browserCacheControl);
+ 		const outcome = responseOutcome;
++		const preserveProviderPolicy = state.explicitResponseCachePolicy && explicitProviderOutcome(response, state)?.cacheable === true;
+ 		if (state.completedResponseBody) {
+ 			if (!outcome?.cacheable || !outcome.cacheControl) return responseWithCachePolicy(response, response.body, null, browserCacheControl);
+-			if (!state.applyCompletedResponsePolicy) return response;
++			if (!state.applyCompletedResponsePolicy || preserveProviderPolicy) return response;
+ 			return responseWithCachePolicy(response, response.body, outcome, browserCacheControl);
+ 		}
+ 		let captured;
+@@ -462,6 +466,7 @@
+ 			return cacheabilityEvaluationFailureResponse(state.route.pattern);
+ 		}
+ 		if (captured.kind === "fallback") return responseWithCachePolicy(response, captured.body, null, browserCacheControl);
++		if (preserveProviderPolicy) return new Response(captured.body, response);
+ 		return responseWithCachePolicy(response, captured.body, outcome, browserCacheControl);
+ 	}
+ 	if (!admission || admission.policy === "deny" || !admission.representation || !admission.requestKey || !state.route || response.status >= 500) return responseWithCachePolicy(response, response.body, null, browserCacheControl);
+diff --git a/dist/shims/internal/als-registry.js b/dist/shims/internal/als-registry.js
+--- a/dist/shims/internal/als-registry.js
++++ b/dist/shims/internal/als-registry.js
+@@ -119,6 +119,9 @@
+ function runOutsideRequestScopes(fn) {
+ 	let run = fn;
+ 	for (const als of _registry) {
++		// HMR leaves inactive module-local stores in the shared registry.
++		// Only entered scopes need an exit; nesting all historical stores overflows.
++		if (als.getStore() === void 0) continue;
+ 		const inner = run;
+ 		run = () => als.exit(inner);
+ 	}
+diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
+--- a/dist/shims/navigation.js
++++ b/dist/shims/navigation.js
+@@ -11,7 +11,7 @@
+ import { isHashOnlyBrowserUrlChange, toCanonicalBrowserNavigationHref, toSameOriginAppPath, withBasePath } from "./url-utils.js";
+ import { retryScrollTo, scrollToHashTarget, scrollToHashTargetOnNextFrame } from "./hash-scroll.js";
+ import { AppElementsWire } from "../server/app-elements-wire.js";
+-import "../server/app-elements.js";
++import { getMountedSlotIdsHeader } from "../server/app-elements.js";
+ import { GLOBAL_ACCESSORS_KEY, ServerInsertedHTMLContext, _registerStateAccessors, clearClientHydrationContext, clearServerInsertedHTML, flushServerInsertedHTML, getBfcacheIdMapContext, getBfcacheSegmentIdContext, getLayoutSegmentContext, getNavigationContext, registerServerInsertedHTMLCallback, renderServerInsertedHTML, setNavigationContext } from "./navigation-context-state.js";
+ import { BailoutToCSRError, DynamicServerError, HTTP_ERROR_FALLBACK_ERROR_CODE, RedirectType, decodeRedirectError, forbidden, getAccessFallbackHTTPStatus, isBailoutToCSRError, isDynamicServerError, isHTTPAccessFallbackError, isNextRouterError, isRedirectError, notFound, permanentRedirect, redirect, unauthorized, unstable_rethrow } from "./navigation-errors.js";
+ import { clearAppNavigationFailureTarget, stageAppNavigationFailureTarget } from "../client/app-nav-failure-handler.js";
+@@ -21,7 +21,6 @@
+ import { getNavigationRuntime, hasAppNavigationRuntime } from "../client/navigation-runtime.js";
+ import { UnrecognizedActionError, unstable_isUnrecognizedActionError } from "./unrecognized-action-error.js";
+ import { PUBLIC_INITIAL_BFCACHE_ID } from "../server/app-bfcache-id.js";
+-import { resolveManifestNavigationInterceptionContext } from "../server/app-browser-interception-context.js";
+ import { createExternalHistoryStatePreservingMetadata, createHashOnlyHistoryStatePreservingNavigationMetadata, isAppOwnedHistoryState } from "../server/app-history-state.js";
+ import { hasPendingAppRouterPageRedirect } from "../server/app-browser-mpa-navigation.js";
+ import { extractRscCompletionMetadata } from "../server/rsc-completion-metadata.js";
+@@ -118,18 +117,7 @@
+ }
+ function getPrefetchInterceptionContext(targetHref) {
+ 	if (isServer) return null;
+-	let targetUrl;
+-	try {
+-		targetUrl = new URL(targetHref, window.location.href);
+-	} catch {
+-		return null;
+-	}
+-	return resolveManifestNavigationInterceptionContext({
+-		basePath: __basePath,
+-		currentPathname: window.location.pathname,
+-		routeManifest: getNavigationRuntime()?.bootstrap.routeManifest ?? null,
+-		targetPathname: targetUrl.pathname
+-	});
++	return getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref) ?? null;
+ }
+ function getCurrentNextUrl() {
+ 	if (isServer) return "/";
+@@ -263,7 +251,9 @@
+ }
+ function isPrefetchCacheEntryCompatibleWithMountedSlots(entry, mountedSlotsHeader) {
+ 	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
+-	return (entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader;
++	if ((entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader) return true;
++	if (!entry.preparedElements) return false;
++	return getMountedSlotIdsHeader(entry.preparedElements) === mountedSlotsHeader;
+ }
+ function findPrefetchCacheEntryForNavigation(rscUrl, interceptionContext, mountedSlotsHeader, additionalRscUrls = []) {
+ 	const cache = getPrefetchCache();

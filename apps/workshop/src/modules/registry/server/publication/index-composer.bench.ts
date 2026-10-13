@@ -231,7 +231,7 @@ async function main(): Promise<void> {
   if (readback.identity.sha256 !== composed.verifiedIndex.identity.sha256) {
     throw new Error('Composed Index identity changed on readback');
   }
-  process.stdout.write(`composed: packages=${composed.verifiedIndex.current.packages.length} releases=${releaseCount + 1} canonicalBytes=${composedBytes.byteLength} brotliBytes=${composed.brotliBytes.byteLength} sha256=${readback.identity.sha256}\n`);
+  process.stdout.write(`composed: packages=${composed.verifiedIndex.current.packages.length} releases=${releaseCount + 1} canonicalBytes=${composedBytes.byteLength} sha256=${readback.identity.sha256}\n`);
 }
 
 await main();

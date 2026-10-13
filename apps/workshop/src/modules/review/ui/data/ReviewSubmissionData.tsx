@@ -75,7 +75,7 @@ const SECTION_ANCHOR_IDS: Readonly<
 /**
  * 审核提交详情:对齐 package release 页的展示结构 —— hero + 内容索引 +
  * 主栏平铺(校验/差异/提交内容/审核决定) + 侧栏(关系/解析/发布)。
- * 内容分区挂载即并行读取;条目、预设与样式原文经模态按需读取。
+ * 首屏分区复用详情预读;后续分页与条目、预设、样式原文按需读取。
  */
 export function ReviewSubmissionData({
   initialSectionQuery,

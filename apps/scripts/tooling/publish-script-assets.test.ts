@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,8 +77,17 @@ function legacyTermIndexV1() {
   };
 }
 
+const packageRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of packageRoots.splice(0)) {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-publish-'));
+  packageRoots.push(root);
   const packageRoot = path.join(root, 'public', 'scripts', channel, 'latest');
   fs.mkdirSync(path.join(packageRoot, 'term-index'), { recursive: true });
   const loaderMarker = channel === 'preview' ? ` ${PREVIEW_DIAGNOSTICS_MARKER}` : '';
@@ -192,45 +201,41 @@ describe('publishScriptAssets', () => {
     const name = 'daoyuan-workshop-sentry.js';
     const sdkPath = path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', name);
     const sdkBytes = fs.readFileSync(sdkPath);
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => '',
-        uploadObject: async ({ key, bytes }) => { uploads.set(key, bytes); },
-        objectExists: async (key) => uploads.has(key),
-        purgeLatestPrefix: async () => undefined,
-        verifyLatestPackage: verify,
-      });
-      for (const prefix of ['scripts/prod/releases/20260707153022-a1b2c3d', 'scripts/prod/latest']) {
-        expect(uploads.get(`${prefix}/${name}`)).toEqual(sdkBytes);
-        const manifest = decodeScriptReleaseManifestJson(uploads.get(`${prefix}/manifest.json`)!.toString('utf8')).data;
-        expect(manifest.files.workshopSentry).toBe(name);
-      }
-      expect(verify).toHaveBeenCalledWith(expect.objectContaining({
-        files: expect.arrayContaining([expect.objectContaining({ relativePath: name, bytes: sdkBytes })]),
-      }));
-
-      fs.rmSync(sdkPath);
-      const uploadMissing = vi.fn(async () => undefined);
-      await expect(publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => '',
-        uploadObject: uploadMissing,
-      })).rejects.toThrow(name);
-      expect(uploadMissing).not.toHaveBeenCalled();
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
+    await publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject: async ({ key, bytes }) => { uploads.set(key, bytes); },
+      objectExists: async (key) => uploads.has(key),
+      purgeLatestPrefix: async () => undefined,
+      verifyLatestPackage: verify,
+    });
+    for (const prefix of ['scripts/prod/releases/20260707153022-a1b2c3d', 'scripts/prod/latest']) {
+      expect(uploads.get(`${prefix}/${name}`)).toEqual(sdkBytes);
+      const manifest = decodeScriptReleaseManifestJson(uploads.get(`${prefix}/manifest.json`)!.toString('utf8')).data;
+      expect(manifest.files.workshopSentry).toBe(name);
     }
+    expect(verify).toHaveBeenCalledWith(expect.objectContaining({
+      files: expect.arrayContaining([expect.objectContaining({ relativePath: name, bytes: sdkBytes })]),
+    }));
+
+    fs.rmSync(sdkPath);
+    const uploadMissing = vi.fn(async () => undefined);
+    await expect(publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject: uploadMissing,
+    })).rejects.toThrow(name);
+    expect(uploadMissing).not.toHaveBeenCalled();
   });
 
-  it('uploads a complete release package before updating channel latest and purging latest', async () => {
-    const outputRoot = makePackageRoot();
+  it.each(['prod', 'preview'] as const)('publishes the complete %s release before its latest aliases and verifies delivery', async (channel) => {
+    const outputRoot = makePackageRoot(channel);
     const uploads: Array<{ key: string; cacheControl: string; contentType: string; bytes: string }> = [];
     const deliveryEvents: string[] = [];
     const purge = vi.fn(async () => {
@@ -240,73 +245,73 @@ describe('publishScriptAssets', () => {
       deliveryEvents.push('verify');
     });
 
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => '',
-        uploadObject: async (upload) => {
-          uploads.push({
-            key: upload.key,
-            cacheControl: upload.cacheControl,
-            contentType: upload.contentType,
-            bytes: upload.bytes.toString('utf8'),
-          });
-        },
-        objectExists: async (key) => uploads.some((upload) => upload.key === key),
-        purgeLatestPrefix: purge,
-        verifyLatestPackage,
-      });
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await publishScriptAssets({
+      outputRoot,
+      channel,
+      ...(channel === 'preview' ? { appOrigin: 'https://preview.example.com' } : {}),
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject: async (upload) => {
+        uploads.push({
+          key: upload.key,
+          cacheControl: upload.cacheControl,
+          contentType: upload.contentType,
+          bytes: upload.bytes.toString('utf8'),
+        });
+      },
+      objectExists: async (key) => uploads.some((upload) => upload.key === key),
+      purgeLatestPrefix: purge,
+      verifyLatestPackage,
+    });
 
     const releaseKeys = uploads
-      .filter((upload) => upload.key.startsWith('scripts/prod/releases/20260707153022-a1b2c3d/'))
+      .filter((upload) => upload.key.startsWith(`scripts/${channel}/releases/20260707153022-a1b2c3d/`))
       .map((upload) => upload.key);
     const latestKeys = uploads
-      .filter((upload) => upload.key.startsWith('scripts/prod/latest/'))
+      .filter((upload) => upload.key.startsWith(`scripts/${channel}/latest/`))
       .map((upload) => upload.key);
 
+    expect(uploads.every(({ key }) => key.startsWith(`scripts/${channel}/`))).toBe(true);
+    const firstLatest = uploads.findIndex(({ key }) => key.startsWith(`scripts/${channel}/latest/`));
+    expect(uploads.slice(0, firstLatest).map(({ key }) => key)).toEqual(releaseKeys);
     expect(releaseKeys).toEqual(expect.arrayContaining([
-      'scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.js',
-      'scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js',
-      'scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.js',
-      'scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.min.js',
-      'scripts/prod/releases/20260707153022-a1b2c3d/term-index/latest.json',
-      'scripts/prod/releases/20260707153022-a1b2c3d/term-index/v52.json',
-      'scripts/prod/releases/20260707153022-a1b2c3d/manifest.json',
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.js`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.js`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.min.js`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/term-index/latest.json`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/term-index/v52.json`,
+      `scripts/${channel}/releases/20260707153022-a1b2c3d/manifest.json`,
     ]));
     expect(latestKeys).toEqual(expect.arrayContaining([
-      'scripts/prod/latest/daoyuan-term-widget.js',
-      'scripts/prod/latest/daoyuan-term-widget.min.js',
-      'scripts/prod/latest/daoyuan-term-widget.runtime.js',
-      'scripts/prod/latest/daoyuan-term-widget.runtime.min.js',
-      'scripts/prod/latest/term-index/latest.json',
-      'scripts/prod/latest/term-index/v52.json',
-      'scripts/prod/latest/manifest.json',
+      `scripts/${channel}/latest/daoyuan-term-widget.js`,
+      `scripts/${channel}/latest/daoyuan-term-widget.min.js`,
+      `scripts/${channel}/latest/daoyuan-term-widget.runtime.js`,
+      `scripts/${channel}/latest/daoyuan-term-widget.runtime.min.js`,
+      `scripts/${channel}/latest/term-index/latest.json`,
+      `scripts/${channel}/latest/term-index/v52.json`,
+      `scripts/${channel}/latest/manifest.json`,
     ]));
     expect(uploads.find((upload) => upload.key.includes('/releases/'))?.cacheControl).toBe(RELEASE_CACHE_CONTROL);
     expect(uploads.find((upload) => upload.key.includes('/latest/'))?.cacheControl).toBe(LATEST_CACHE_CONTROL);
     expect(uploads.find((upload) => upload.key.endsWith('.js'))?.contentType).toBe('application/javascript; charset=utf-8');
     expect(uploads.find((upload) => upload.key.endsWith('.json'))?.contentType).toBe('application/json; charset=utf-8');
     const uploadedManifestSource = uploads.find((upload) => (
-      upload.key === 'scripts/prod/latest/manifest.json'
+      upload.key === `scripts/${channel}/latest/manifest.json`
     ))?.bytes ?? 'null';
     expect(JSON.parse(uploadedManifestSource)).toMatchObject({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
       data: {
-        channel: 'prod',
+        channel,
         releaseId: '20260707153022-a1b2c3d',
       },
     });
     expect(decodeScriptReleaseManifestJson(uploadedManifestSource).data.gitSha).toBe('a1b2c3d4');
-    expect(purge).toHaveBeenCalledWith('prod');
+    expect(purge).toHaveBeenCalledWith(channel);
     expect(verifyLatestPackage).toHaveBeenCalledWith(expect.objectContaining({
       assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-      channel: 'prod',
+      channel,
       files: expect.arrayContaining([
         expect.objectContaining({ relativePath: 'daoyuan-term-widget.min.js' }),
         expect.objectContaining({ relativePath: 'manifest.json' }),
@@ -323,52 +328,16 @@ describe('publishScriptAssets', () => {
       JSON.stringify({ schemaVersion: 99, data: {} }),
     );
 
-    try {
-      await expect(publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => '',
-        uploadObject,
-      })).rejects.toThrow();
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await expect(publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject,
+    })).rejects.toThrow();
 
     expect(uploadObject).not.toHaveBeenCalled();
-  });
-
-  it('updates only the preview channel, then purges and verifies it', async () => {
-    const outputRoot = makePackageRoot('preview');
-    const uploads: Array<{ key: string; cacheControl: string }> = [];
-    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'preview',
-        appOrigin: 'https://daoyuan-git-dev.example.vercel.app',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        uploadObject: async (upload) => {
-          uploads.push({
-            key: upload.key,
-            cacheControl: upload.cacheControl,
-          });
-        },
-        objectExists: async (key) => uploads.some((upload) => upload.key === key),
-        purgeLatestPrefix: purge,
-        verifyLatestPackage: async () => undefined,
-      });
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
-
-    expect(uploads).toHaveLength(14);
-    expect(uploads.every((upload) => upload.key.startsWith('scripts/preview/'))).toBe(true);
-    expect(uploads.some((upload) => upload.key.startsWith('scripts/prod/'))).toBe(false);
-    expect(purge).toHaveBeenCalledWith('preview');
   });
 
   it('rejects a preview package that does not contain the diagnostic loader variant', async () => {
@@ -377,42 +346,34 @@ describe('publishScriptAssets', () => {
     fs.writeFileSync(path.join(packageRoot, 'daoyuan-term-widget.min.js'), 'plain loader');
     const uploadObject = vi.fn(async () => undefined);
 
-    try {
-      await expect(publishScriptAssets({
-        outputRoot,
-        channel: 'preview',
-        appOrigin: 'https://preview.daoyuan.mayuworld.com',
-        uploadObject,
-      })).rejects.toThrow('Preview Term Widget loader is missing diagnostics');
-      expect(uploadObject).not.toHaveBeenCalled();
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await expect(publishScriptAssets({
+      outputRoot,
+      channel: 'preview',
+      appOrigin: 'https://preview.daoyuan.mayuworld.com',
+      uploadObject,
+    })).rejects.toThrow('Preview Term Widget loader is missing diagnostics');
+    expect(uploadObject).not.toHaveBeenCalled();
   });
 
   it('rewrites uploaded term index origins and same-site record URLs to the publish-time origins', async () => {
     const outputRoot = makePackageRootWithLocalhostTermIndex();
     const uploads = new Map<string, string>();
 
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        appOrigin: 'https://daoyuan.mayuworld.com',
-        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => '',
-        uploadObject: async (upload) => {
-          uploads.set(upload.key, upload.bytes.toString('utf8'));
-        },
-        objectExists: async (key) => uploads.has(key),
-        purgeLatestPrefix: async () => undefined,
-        verifyLatestPackage: async () => undefined,
-      });
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      appOrigin: 'https://daoyuan.mayuworld.com',
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject: async (upload) => {
+        uploads.set(upload.key, upload.bytes.toString('utf8'));
+      },
+      objectExists: async (key) => uploads.has(key),
+      purgeLatestPrefix: async () => undefined,
+      verifyLatestPackage: async () => undefined,
+    });
 
     const latestIndexSource = uploads.get('scripts/prod/latest/term-index/latest.json') ?? 'null';
     const latestIndex = decodeTermIndexJson(latestIndexSource).data;
@@ -444,21 +405,17 @@ describe('publishScriptAssets', () => {
     const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
     const logs: string[] = [];
 
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        dryRun: true,
-        getGitStatus: async () => '',
-        uploadObject: upload,
-        purgeLatestPrefix: purge,
-        log: (message) => logs.push(message),
-      });
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      dryRun: true,
+      getGitStatus: async () => '',
+      uploadObject: upload,
+      purgeLatestPrefix: purge,
+      log: (message) => logs.push(message),
+    });
 
     expect(upload).not.toHaveBeenCalled();
     expect(purge).not.toHaveBeenCalled();
@@ -473,21 +430,17 @@ describe('publishScriptAssets', () => {
     const outputRoot = makePackageRoot();
     const logs: string[] = [];
 
-    try {
-      await publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        dryRun: true,
-        getGitStatus: async () => '',
-        getGitSha: async () => 'a1b2c3d4e5f6',
-        now: () => new Date('2026-07-07T15:30:22.000Z'),
-        uploadObject: async () => undefined,
-        purgeLatestPrefix: async () => undefined,
-        log: (message) => logs.push(message),
-      });
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      dryRun: true,
+      getGitStatus: async () => '',
+      getGitSha: async () => 'a1b2c3d4e5f6',
+      now: () => new Date('2026-07-07T15:30:22.000Z'),
+      uploadObject: async () => undefined,
+      purgeLatestPrefix: async () => undefined,
+      log: (message) => logs.push(message),
+    });
 
     expect(logs).toEqual(expect.arrayContaining([
       expect.stringContaining('scripts/prod/releases/20260707153022-a1b2c3d/manifest.json'),
@@ -498,19 +451,15 @@ describe('publishScriptAssets', () => {
   it('rejects dirty production publishes unless explicitly allowed', async () => {
     const outputRoot = makePackageRoot();
 
-    try {
-      await expect(publishScriptAssets({
-        outputRoot,
-        channel: 'prod',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
-        getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
-        uploadObject: async () => undefined,
-        purgeLatestPrefix: async () => undefined,
-      })).rejects.toThrow('Production script publishing requires a clean Git worktree');
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
+    await expect(publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
+      uploadObject: async () => undefined,
+      purgeLatestPrefix: async () => undefined,
+    })).rejects.toThrow('Production script publishing requires a clean Git worktree');
   });
 
   it('promotes an immutable release to latest without reading the local package', async () => {

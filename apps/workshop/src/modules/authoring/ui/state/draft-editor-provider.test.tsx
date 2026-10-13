@@ -357,16 +357,13 @@ describe('DraftEditorProvider section subscriptions', () => {
     expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
   });
 
-  it('ignores an older publication response that completes after the latest refresh', async () => {
+  it('shares simultaneous publication refreshes and displays their server result', async () => {
     const initial = editor({
       stage: 'publishing',
       draft: { ...editor().draft, frozen: true },
     });
-    const older = deferred<WorkshopAuthoringEditorReadModelV1>();
     const latest = deferred<WorkshopAuthoringEditorReadModelV1>();
-    api.getEditorShell
-      .mockImplementationOnce(() => older.promise)
-      .mockImplementationOnce(() => latest.promise);
+    api.getEditorShell.mockImplementationOnce(() => latest.promise);
     render(
       <DraftEditorProvider
         draftId={initial.draft.draftId}
@@ -379,7 +376,7 @@ describe('DraftEditorProvider section subscriptions', () => {
 
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('online'));
-    expect(api.getEditorShell).toHaveBeenCalledTimes(2);
+    expect(api.getEditorShell).toHaveBeenCalledOnce();
 
     await act(async () => {
       latest.resolve(editor({
@@ -387,15 +384,6 @@ describe('DraftEditorProvider section subscriptions', () => {
         draft: { ...initial.draft, frozen: true },
       }));
       await latest.promise;
-    });
-    expect(screen.getByText('published:true:当前标题')).toBeVisible();
-
-    await act(async () => {
-      older.resolve(editor({
-        stage: 'approved',
-        draft: { ...initial.draft, frozen: true },
-      }));
-      await older.promise;
     });
     expect(screen.getByText('published:true:当前标题')).toBeVisible();
   });

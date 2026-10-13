@@ -11,60 +11,13 @@ import {
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
 import {
-  readWorkshopTavernRuntimeEntities,
+  readWorkshopTavernRuntimeContent,
   WorkshopTavernController,
 } from '../controller/controller';
 import { createWorkshopTavernControlEntry } from '../domain/durable-state';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-
-function persistedWorldbookEntry(
-  overrides: Readonly<Record<string, unknown>> = {},
-): Readonly<Record<string, unknown>> {
-  return {
-    uid: 1,
-    displayIndex: 0,
-    comment: 'Persisted entry',
-    disable: false,
-    constant: false,
-    selective: true,
-    key: ['/persisted/gu'],
-    selectiveLogic: 0,
-    keysecondary: [],
-    scanDepth: null,
-    vectorized: false,
-    position: 4,
-    role: 0,
-    depth: 4,
-    order: 100,
-    content: 'Persisted content',
-    useProbability: true,
-    probability: 100,
-    excludeRecursion: false,
-    preventRecursion: false,
-    delayUntilRecursion: false,
-    sticky: null,
-    cooldown: null,
-    delay: null,
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: null,
-    outletName: '',
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-    ...overrides,
-  };
-}
+import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
@@ -813,10 +766,10 @@ describe('Workshop Tavern capture read scope', () => {
       entries: null as never, hostOnly: { revision: 1 },
     });
     for (const round of [1, 2]) {
-      expect(await readWorkshopTavernRuntimeEntities(tavern.adapter)).toEqual([]);
+      expect(await readWorkshopTavernRuntimeContent(tavern.adapter)).toMatchObject({ entities: [], worldbookNames: ['First'] });
       expect(tavern.count('settings')).toBe(round);
       expect(tavern.count('characters')).toBe(round);
-      expect(tavern.count('worldinfo', 'First')).toBe(0);
+      expect(tavern.count('worldinfo', 'First')).toBe(round);
       expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
   });

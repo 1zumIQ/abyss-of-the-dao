@@ -761,9 +761,15 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
   }
 }
 
-export async function readWorkshopTavernRuntimeEntities(
+export type WorkshopTavernRuntimeContent = Readonly<{
+  entities: readonly WorkshopTavernRuntimeEntity[];
+  enabledBuiltinEntryUids: readonly number[];
+  worldbookNames: readonly string[];
+}>;
+
+export async function readWorkshopTavernRuntimeContent(
   adapter: WorkshopTavernAdapter,
-): Promise<readonly WorkshopTavernRuntimeEntity[]> {
+): Promise<WorkshopTavernRuntimeContent> {
   const reader = adapter.createReadScope();
   const scan = await reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
@@ -771,7 +777,16 @@ export async function readWorkshopTavernRuntimeEntities(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const managed = ownership.managed;
-  if (!managed) return Object.freeze([]);
+  const primary = scan.bindings.primary === null
+    ? null
+    : await reader.readWorldbook(scan.bindings.primary);
+  const enabledBuiltinEntryUids = primary?.entries
+    .filter((entry) => entry.enabled).map((entry) => entry.uid) ?? [];
+  const worldbookNames = [
+    ...(primary === null ? [] : [primary.name]),
+    ...(managed === null ? [] : [managed.name]),
+  ];
+  if (!managed) return { entities: [], enabledBuiltinEntryUids, worldbookNames };
   if (!managed.bound) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
@@ -810,7 +825,7 @@ export async function readWorkshopTavernRuntimeEntities(
       images: Object.freeze([...inventory.images]),
     }));
   }
-  return Object.freeze(entities.sort((left, right) => (
+  entities.sort((left, right) => (
     left.packageId < right.packageId ? -1
       : left.packageId > right.packageId ? 1
         : left.version < right.version ? -1
@@ -818,7 +833,10 @@ export async function readWorkshopTavernRuntimeEntities(
             : left.entryId < right.entryId ? -1
               : left.entryId > right.entryId ? 1
                 : 0
-  )));
+  ));
+  return {
+    entities: Object.freeze(entities), enabledBuiltinEntryUids, worldbookNames,
+  };
 }
 
 function appendSource(

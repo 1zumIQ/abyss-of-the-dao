@@ -1,8 +1,10 @@
 import { Client } from 'pg';
+import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   createCloudflareWorkshopDatabaseSessionFactory,
+  resolveWorkshopDatabaseCacheNamespace,
 } from './database';
 
 function createClientDouble() {
@@ -13,6 +15,29 @@ function createClientDouble() {
 }
 
 describe('Cloudflare Workshop database sessions', () => {
+  it('keeps catalog reuse independent of generated Hyperdrive connection credentials', () => {
+    const previous = Object.getOwnPropertyDescriptor(env, 'WORKSHOP_DATABASE');
+    try {
+      const binding = {
+        get connectionString(): string {
+          throw new Error('Generated connection credentials must not identify catalog content');
+        },
+      };
+      Object.defineProperty(env, 'WORKSHOP_DATABASE', { configurable: true, value: binding });
+      const first = resolveWorkshopDatabaseCacheNamespace({ DAOYUAN_ENVIRONMENT: 'preview' });
+
+      Object.defineProperty(env, 'WORKSHOP_DATABASE', {
+        configurable: true, value: { connectionString: 'postgresql://rotated:credentials@different.hyperdrive.local/database' },
+      });
+
+      expect(resolveWorkshopDatabaseCacheNamespace({ DAOYUAN_ENVIRONMENT: 'preview' })).toBe(first);
+      expect(resolveWorkshopDatabaseCacheNamespace({ DAOYUAN_ENVIRONMENT: 'production' })).not.toBe(first);
+    } finally {
+      if (previous) Object.defineProperty(env, 'WORKSHOP_DATABASE', previous);
+      else Reflect.deleteProperty(env, 'WORKSHOP_DATABASE');
+    }
+  });
+
   it('creates and connects one Client per invocation without ending it', async () => {
     const clients = [createClientDouble(), createClientDouble()];
     let nextClient = 0;

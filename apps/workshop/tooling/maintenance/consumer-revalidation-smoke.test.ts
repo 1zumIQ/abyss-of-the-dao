@@ -14,6 +14,7 @@ function cacheResponse(
     contentType?: string;
     status?: number;
     zone?: string;
+    responseStoreStatus?: string;
   }> = {},
 ): Response {
   return new Response('<!doctype html><title>Workshop</title>', {
@@ -23,6 +24,7 @@ function cacheResponse(
       'CF-Ray': ray,
       'Content-Type': overrides.contentType ?? 'text/html; charset=utf-8',
       'X-Daoyuan-Zone': overrides.zone ?? 'workshop',
+      ...(overrides.responseStoreStatus ? { 'X-Vinext-Cache': overrides.responseStoreStatus } : {}),
     },
   });
 }
@@ -38,6 +40,19 @@ function sequenceFetch(responses: readonly Response[]) {
 }
 
 describe('Workshop consumer revalidation smoke', () => {
+  it('observes Response Store while the outer Worker remains uncached', async () => {
+    const result = await runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      publish: async () => undefined,
+      fetchImplementation: sequenceFetch(['HIT', 'MISS', 'HIT'].map((responseStoreStatus, index) => (
+        cacheResponse('DYNAMIC', `f${index}-NRT`, { responseStoreStatus })
+      ))),
+      wait: async () => undefined,
+    });
+    expect([result.baseline.cacheStatus, result.invalidation.cacheStatus, result.refill.cacheStatus])
+      .toEqual(['HIT', 'MISS', 'HIT']);
+  });
+
   it.each(['MISS', 'EXPIRED'] as const)(
     'proves one same-colo HIT -> %s -> HIT cache generation transition',
     async (invalidationStatus) => {

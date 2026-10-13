@@ -20,10 +20,7 @@ import {
   LocalPreviewResolutionReasonSchemaVersion,
   type LocalPreviewResolutionReasonV1,
 } from '../resolution-reason';
-import {
-  requireVerifiedPinnedRegistryIndexV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '../pinned-registry';
+import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
 import {
   analyzeSelectedDependencyGraph,
   compareBinaryText,
@@ -1009,7 +1006,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   maxDurationMs?: number;
   isCancelled?: () => boolean;
 }>): LocalPreviewResolverV1 {
-  const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex).current;
+  const registryIndex = input.registryIndex.current;
   const catalog = compileCatalog(registryIndex);
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,

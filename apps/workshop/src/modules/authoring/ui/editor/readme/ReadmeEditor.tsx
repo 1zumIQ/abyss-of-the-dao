@@ -86,7 +86,8 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   const insertMenuRef = useRef<HTMLDetailsElement>(null);
   const [view, setView] = useState<MarkdownView>('source');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
-  const bytes = new TextEncoder().encode(controller.snapshot.value).byteLength;
+  const readme = controller.snapshot.value;
+  const bytes = useMemo(() => new TextEncoder().encode(readme).byteLength, [readme]);
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;

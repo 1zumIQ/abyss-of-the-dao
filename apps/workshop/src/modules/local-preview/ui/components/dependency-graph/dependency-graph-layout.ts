@@ -6,7 +6,9 @@ import {
   type NodeHandle,
 } from '@xyflow/react';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs';
-import ELK from 'elkjs/lib/elk.bundled.js';
+import ELK from 'elkjs/lib/elk-api.js';
+
+import { createDependencyGraphLayoutWorker } from '#workshop/provider/graph-layout-worker';
 
 import type {
   LocalPreviewGraphEdgeViewModelV1,
@@ -100,10 +102,15 @@ const elkLayoutOptions = Object.freeze({
 
 type ElkInstance = InstanceType<typeof ELK>;
 
-let sharedElk: ElkInstance | null = null;
+let sharedElk: Promise<ElkInstance> | null = null;
+let currentGeometry: Readonly<{ key: string; result: Promise<ElkNode> }> | null = null;
 
-function elkInstance(): ElkInstance {
-  sharedElk ??= new ELK();
+function elkInstance(): Promise<ElkInstance> {
+  // Node/SSR geometry checks have no browser Worker. The browser only loads
+  // the small ELK API here; the layout engine runs in its emitted Worker.
+  sharedElk ??= typeof Worker === 'undefined'
+    ? import('elkjs/lib/elk.bundled.js').then(({ default: BundledElk }) => new BundledElk())
+    : Promise.resolve(new ELK({ workerFactory: createDependencyGraphLayoutWorker }));
   return sharedElk;
 }
 
@@ -179,7 +186,7 @@ export async function layoutDependencyGraph(
     return Object.freeze({ nodes: Object.freeze([]), edges: Object.freeze([]) });
   }
 
-  const result = await elkInstance().layout({
+  const geometryInput = {
     id: 'dependency-graph',
     layoutOptions: { ...elkLayoutOptions },
     children: sortedNodes.map((node) => ({
@@ -192,7 +199,22 @@ export async function layoutDependencyGraph(
       sources: [edge.sourceNodeId],
       targets: [edge.targetNodeId],
     })),
-  } satisfies ElkNode);
+  } satisfies ElkNode;
+  // Status, titles, verdicts and progress do not affect geometry. Reuse only
+  // the current topology, including its in-flight work, then project the
+  // caller's latest metadata below. No session data or history is cached.
+  const geometryKey = JSON.stringify([
+    sortedNodes.map(({ nodeId }) => nodeId),
+    sortedEdges.map(({ edgeId, sourceNodeId, targetNodeId }) => [edgeId, sourceNodeId, targetNodeId]),
+  ]);
+  if (currentGeometry?.key !== geometryKey) {
+    const pending = elkInstance().then((elk) => elk.layout(geometryInput));
+    currentGeometry = { key: geometryKey, result: pending };
+    void pending.catch(() => {
+      if (currentGeometry?.result === pending) currentGeometry = null;
+    });
+  }
+  const result = await currentGeometry.result;
 
   const positions = new Map<string, DependencyGraphPoint>();
   for (const child of result.children ?? []) {

@@ -4,10 +4,8 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
 } from '@/modules/publication/domain';
-import { buildReleaseImageBlobPathname } from '@/platform/blob';
 import {
   reviewDecisionReadModelSchemaV1,
-  type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
 } from '@/modules/review/domain';
 import {
@@ -31,21 +29,13 @@ import {
 } from './test-fixtures';
 
 import type {
-  ReviewAssetPreviewPort,
-  ReviewSubmissionAssetRead,
   ReviewSubmissionRead,
-  WorkshopReviewAssetPersistence,
   WorkshopReviewDecisionPersistence,
   WorkshopReviewReadPersistence,
 } from './persistence';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import { createWorkshopReviewDecisionOperation } from './decision-operation';
 import { createWorkshopReviewReadOperations } from './read-operations';
-import {
-  readReviewSubmission,
-  requireVisibleReviewAccess,
-  unwrapReviewPersistence,
-} from './review-access';
 import { projectReviewMutationToken } from './transport';
 
 const ids = {
@@ -99,6 +89,10 @@ const report = {
   },
 };
 const encodedReport = encodeValidationExecutionReport(report);
+const mutationToken = projectReviewMutationToken({
+  submissionId: ids.submission,
+  snapshotHash: report.snapshotHash,
+});
 
 function submissionRead(options: Readonly<{
   packageType?: 'dlc' | 'mod';
@@ -217,8 +211,7 @@ function rejectedDecision(submission = submissionRead()): ReviewDecisionReadMode
 }
 
 type TestReviewPersistence = WorkshopReviewReadPersistence<null>
-  & WorkshopReviewDecisionPersistence<null>
-  & WorkshopReviewAssetPersistence<null>;
+  & WorkshopReviewDecisionPersistence<null>;
 
 function persistenceMock(
   overrides: Partial<TestReviewPersistence> = {},
@@ -229,67 +222,38 @@ function persistenceMock(
   return {
     listQueue: unused,
     readSubmission: unused,
-    readSubmissionAsset: unused,
     lockDecisionTarget: unused,
     persistDecision: unused,
     ...overrides,
-  } as TestReviewPersistence;
-}
-
-function createAssetPreviewOperationsForTest(
-  persistence: TestReviewPersistence,
-  preview: ReviewAssetPreviewPort,
-) {
-  return {
-    async prepare(
-      reviewActor: WorkshopActor,
-      transaction: null,
-      input: Readonly<{ submissionId: string; assetId: string }>,
-    ) {
-      const submission = await readReviewSubmission(
-        persistence,
-        transaction,
-        input.submissionId,
-      );
-      requireVisibleReviewAccess(reviewActor, submission);
-      return unwrapReviewPersistence(await persistence.readSubmissionAsset(
-        transaction,
-        input.submissionId,
-        input.assetId,
-      ));
-    },
-    open: (asset: ReviewSubmissionAssetRead) => preview.open(asset.source),
   };
 }
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
   const envelope = trustedCatalogSnapshotCodec.encode(value);
-  return { envelope, catalogHash: sha256CanonicalJson(envelope).sha256 };
+  const encoded = sha256CanonicalJson(envelope);
+  return {
+    envelope,
+    catalogHash: encoded.sha256,
+    canonicalBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
+  };
 }
 
 function service(
   persistence: TestReviewPersistence,
   options: Readonly<{
     catalog?: ReturnType<typeof frozenCatalog>;
-    generatedIds?: readonly string[];
     currentRulesetVersion?: string;
   }> = {},
 ) {
-  const generated = [...(options.generatedIds ?? [
+  const generated = [
     ids.decision,
     ids.audit,
     ids.publication,
     ids.plannedRelease,
     ids.attempt,
-  ])];
+  ];
   const baseline = { readBaseline: async () => null };
   const catalog = { readCurrent: async () => options.catalog ?? frozenCatalog() };
-  const preview: ReviewAssetPreviewPort = {
-    open: async (source) => ({
-      stream: new Blob(['test']).stream(),
-      metadata: { size: 4, contentType: source.mimeType },
-    }),
-  };
   const read = createWorkshopReviewReadOperations({
     persistence,
     baseline,
@@ -311,34 +275,7 @@ function service(
     generateId: () => generated.shift() ?? ids.audit,
     now: () => '2026-07-19T00:00:30.000Z',
   });
-  const assetPreview = createAssetPreviewOperationsForTest(persistence, preview);
-  return Object.freeze({
-    ...read,
-    async decide(
-      reviewActor: WorkshopActor,
-      transaction: null,
-      command: ReviewDecisionCommandV1,
-    ) {
-      const persisted = await persistence.readSubmission(
-        transaction,
-        command.submissionId,
-      );
-      if (!persisted.ok) throw new Error('Expected decision submission fixture');
-      return decide(reviewActor, transaction, {
-        submissionId: command.submissionId,
-        mutationToken: projectReviewMutationToken(persisted.value.queueItem),
-        ...(command.action === 'approve'
-          ? { action: command.action, note: command.note }
-          : {
-              action: command.action,
-              reason: command.reason,
-              feedback: command.feedback,
-            }),
-      });
-    },
-    prepareAssetPreview: assetPreview.prepare,
-    openAssetPreview: assetPreview.open,
-  });
+  return { ...read, decide };
 }
 
 const queueQuery = {
@@ -347,6 +284,40 @@ const queueQuery = {
 };
 
 describe('Workshop review operations authorization', () => {
+  it('bundles bounded initial sections from one verified submission only when requested', async () => {
+    const base = submissionRead();
+    const bundledContent = {
+      ...base.content, readme: '# Submission', styles: { 'assets/theme.css': '' },
+      ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
+    };
+    const submission = { ...base, content: bundledContent, contentEnvelope: submissionContentCodec.encode(bundledContent) };
+    let submissionReads = 0;
+    const review = service(persistenceMock({
+      readSubmission: async () => {
+        submissionReads += 1;
+        return { ok: true, value: submission };
+      },
+    }));
+    const moderator = actor(['moderator']);
+    const initial = await review.getSubmission(moderator, null, ids.submission, {
+      includeInitialSections: true,
+    });
+    expect(submissionReads).toBe(1);
+    expect(initial.initialSections?.map(({ kind }) => kind)).toEqual(
+      expect.arrayContaining(['entries', 'readme', 'styles']),
+    );
+    for (const section of initial.initialSections ?? []) {
+      const query = section.kind === 'readme'
+        ? { kind: 'readme' as const }
+        : { kind: section.kind, offset: 0 };
+      expect(section).toEqual(await review.getSubmissionSection(
+        moderator, null, ids.submission, query as Parameters<typeof review.getSubmissionSection>[3],
+      ));
+    }
+    expect((await review.getSubmission(moderator, null, ids.submission)).initialSections)
+      .toBeUndefined();
+  });
+
   it('enforces publisher, moderator, admin, and banned queue permissions', async () => {
     const seen: Array<readonly ('dlc' | 'mod')[]> = [];
     const review = service(persistenceMock({
@@ -365,7 +336,7 @@ describe('Workshop review operations authorization', () => {
     expect(seen).toEqual([['mod'], ['dlc', 'mod']]);
   });
 
-  it('allows a current moderator to self-review an owned MOD but not a DLC', async () => {
+  it('allows a current moderator to self-review an owned MOD', async () => {
     const moderator = actor(['moderator']);
     const owned = submissionRead({ ownerProfileId: moderator.profileId });
     const persistDecision = vi.fn<
@@ -389,40 +360,24 @@ describe('Workshop review operations authorization', () => {
     }));
     await expect(review.decide(moderator, null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: 'Looks good.',
     })).resolves.toMatchObject({ changed: true });
     expect(persistDecision).toHaveBeenCalledTimes(1);
-
-    const dlc = submissionRead({ packageType: 'dlc' });
-    const dlcReview = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: dlc }),
-    }));
-    await expect(dlcReview.getSubmission(moderator, null, ids.submission))
-      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
   });
 
   it('conceals a DLC submission from a MOD-only reviewer across resource reads', async () => {
     const moderator = actor(['moderator']);
     const dlc = submissionRead({ packageType: 'dlc' });
-    const readSubmissionAsset = vi.fn<
-      TestReviewPersistence['readSubmissionAsset']
-    >(async () => ({ ok: false, code: 'SUBMISSION_NOT_FOUND' }));
     const review = service(persistenceMock({
       readSubmission: async () => ({ ok: true, value: dlc }),
-      readSubmissionAsset,
     }));
 
     await expect(review.getSubmission(moderator, null, ids.submission))
       .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
     await expect(review.getDiff(moderator, null, ids.submission))
       .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
-    await expect(review.prepareAssetPreview(moderator, null, {
-      submissionId: ids.submission,
-      assetId: 'asset_019b1022-8a8e-7a86-96e8-3d458ac3700e',
-    })).rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
-    expect(readSubmissionAsset).not.toHaveBeenCalled();
   });
 
   it('lets an active MOD owner read the frozen rejection reason without review access', async () => {
@@ -464,6 +419,25 @@ describe('Workshop review operations authorization', () => {
 });
 
 describe('Workshop review decision operation', () => {
+  it('rejects a stale review token before locking or writing a decision', async () => {
+    const lockDecisionTarget = vi.fn<TestReviewPersistence['lockDecisionTarget']>();
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submissionRead() }),
+      lockDecisionTarget,
+    }));
+
+    await expect(review.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      mutationToken: projectReviewMutationToken({
+        submissionId: ids.submission,
+        snapshotHash: 'b'.repeat(64),
+      }),
+      action: 'approve',
+      note: null,
+    })).rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
+    expect(lockDecisionTarget).not.toHaveBeenCalled();
+  });
+
   it('blocks only a fresh approval when the locked MOD owner is banned', async () => {
     const fresh = submissionRead();
     const freshPersist = vi.fn<TestReviewPersistence['persistDecision']>();
@@ -483,7 +457,7 @@ describe('Workshop review decision operation', () => {
 
     await expect(freshReview.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: null,
     })).rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
@@ -505,7 +479,7 @@ describe('Workshop review decision operation', () => {
     }));
     await expect(replayReview.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: null,
     })).resolves.toMatchObject({ changed: false, decision: approved });
@@ -528,7 +502,7 @@ describe('Workshop review decision operation', () => {
     }));
     await expect(rejectReview.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'reject',
       reason: 'The owner cannot publish this submission.',
       feedback: [],
@@ -605,18 +579,11 @@ describe('Workshop review decision operation', () => {
       persistDecision,
     }), {
       catalog,
-      generatedIds: [
-        ids.decision,
-        ids.audit,
-        ids.publication,
-        ids.plannedRelease,
-        ids.attempt,
-      ],
     });
 
     await review.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: null,
     });
@@ -671,7 +638,7 @@ describe('Workshop review decision operation', () => {
     }));
     const command = {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'reject' as const,
       reason: 'Please clarify the entry.',
       feedback: [{
@@ -688,7 +655,7 @@ describe('Workshop review decision operation', () => {
     })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
     await expect(review.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: null,
     })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
@@ -740,7 +707,7 @@ describe('Workshop review decision operation', () => {
 
     await expect(review.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'reject',
       reason: 'Please revise this submission.',
       feedback: [{
@@ -794,7 +761,7 @@ describe('Workshop review decision operation', () => {
 
     await expect(review.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
-      expectedSnapshotHash: report.snapshotHash,
+      mutationToken,
       action: 'approve',
       note: null,
     })).rejects.toMatchObject({ code: 'REVIEW_DEPENDENCY_INVALID' });
@@ -802,7 +769,7 @@ describe('Workshop review decision operation', () => {
   });
 });
 
-describe('Workshop review read and preview operations', () => {
+describe('Workshop review reads', () => {
   it('fails closed when queue or detail persistence detects poisoned data', async () => {
     const review = service(persistenceMock({
       listQueue: async () => ({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' }),
@@ -812,75 +779,5 @@ describe('Workshop review read and preview operations', () => {
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
     await expect(review.getSubmission(actor(['admin']), null, ids.submission))
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
-  });
-
-  it('preserves an 8 MiB verified stream after reviewer authorization without copying it', async () => {
-    const byteLength = 8 * 1024 * 1024;
-    const sha256 = 'a'.repeat(64);
-    const pathname = buildReleaseImageBlobPathname({
-      packageRecordId: validationTestIds.packageRecordId,
-      version: content.package.version,
-      sha256,
-    });
-    const url = `https://workshop-preview.public.blob.example.test/${pathname}`;
-    const submission = submissionRead();
-    let pullCount = 0;
-    const chunk = new Uint8Array(64 * 1024);
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pullCount += 1;
-        controller.enqueue(chunk);
-      },
-    }, { highWaterMark: 0 });
-    const persistence = persistenceMock({
-      readSubmission: async () => ({ ok: true, value: submission }),
-      readSubmissionAsset: async () => ({
-        ok: true,
-        value: {
-          submissionId: ids.submission,
-          assetId: validationTestIds.assetId,
-          source: {
-            kind: 'release_asset',
-            environment: 'preview',
-            releaseId: ids.publication,
-            assetId: validationTestIds.assetId,
-            access: 'public',
-            storeIdentity: 'workshop-preview-blob-public',
-            pathname,
-            url,
-            downloadUrl: `${url}?download=1`,
-            etag: 'verified-etag',
-            blobId: `sha256:${sha256}`,
-            sha256,
-            mimeType: 'image/webp',
-            byteLength,
-            width: 1,
-            height: 1,
-          },
-        },
-      }),
-    });
-    const preview = createAssetPreviewOperationsForTest(
-      persistence,
-      {
-        open: async () => ({
-          stream,
-          metadata: { size: byteLength, contentType: 'image/webp' },
-        }),
-      },
-    );
-    const descriptor = await preview.prepare(
-      actor(['moderator']),
-      null,
-      { submissionId: ids.submission, assetId: validationTestIds.assetId },
-    );
-    const opened = await preview.open(descriptor);
-    expect(opened).toEqual({
-      stream,
-      metadata: { size: byteLength, contentType: 'image/webp' },
-    });
-    expect(opened.stream).toBe(stream);
-    expect(pullCount).toBe(0);
-    await opened.stream.cancel();
   });
 });

@@ -492,17 +492,6 @@ export function decodeApplauseEmbedMessage(value: unknown): ApplauseEmbedMessage
   return decoded.success ? decoded.data.data : null;
 }
 
-export function isApplauseHostMessage(
-  value: unknown,
-  isAllowedVersion: ApplauseVersionPolicy,
-): boolean {
-  return decodeApplauseHostMessage(value, isAllowedVersion) !== null;
-}
-
-export function isApplauseEmbedMessage(value: unknown): boolean {
-  return decodeApplauseEmbedMessage(value) !== null;
-}
-
 export function hasApplauseEmbedMessageSource(value: unknown): boolean {
   return z.union([
     z.object({ source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE) }),

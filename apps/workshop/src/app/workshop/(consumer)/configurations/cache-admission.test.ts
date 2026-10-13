@@ -2,7 +2,8 @@
 
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { consumeDynamicUsage } from 'vinext/shims/headers';
 import { runWithExecutionContext } from 'vinext/shims/request-context';
@@ -11,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { dynamic, revalidate } from '@/app/workshop/(consumer)/configurations/page';
 import { applyAppMiddleware } from '../../../../../node_modules/vinext/dist/server/app-middleware.js';
-import { createAppRscHandler } from '../../../../../node_modules/vinext/dist/server/app-rsc-handler.js';
+import { createAppRscRequestHandler } from '../../../../../node_modules/vinext/dist/server/app-rsc-handler.js';
 import { createRscRequestUrl } from '../../../../../node_modules/vinext/dist/server/app-rsc-cache-busting.js';
 import { finalizeAppPageCacheabilityEvaluationResponse } from '../../../../../node_modules/vinext/dist/server/app-page-cache-finalizer.js';
 import {
@@ -30,7 +31,7 @@ const { config } = await vi.importActual<{ config: { matcher: readonly string[] 
   pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href,
 );
 const pathname = '/workshop/configurations';
-const adapter = new CloudflareCdnCacheAdapter();
+const adapter = createResponseStoreCdnCacheAdapter({});
 let previous: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => { previous = getCdnCacheAdapter(); setCdnCacheAdapter(adapter); });
 afterEach(() => setCdnCacheAdapter(previous));
@@ -41,15 +42,38 @@ async function renderConfiguration(representation: 'html' | 'rsc', responseHeade
   const headers = new Headers(representation === 'rsc' ? { RSC: '1', Accept: 'text/x-component' } : { Accept: 'text/html' });
   const url = new URL(`https://workshop.example${pathname}`);
   const request = new Request(representation === 'rsc' ? new URL(await createRscRequestUrl(pathname, headers), url) : url, { headers });
-  const context = createWorkerCacheabilityAdmissionContext(
-    { waitUntil() {} }, request, undefined, undefined,
-    adapter.requiresCompletedResponseAdmission, adapter.responseVary,
-  );
   const route = { isDynamic: false, pattern: pathname, routeSegments: ['workshop', '(consumer)', 'configurations'], page: {} };
-  const handler = createAppRscHandler({
+  async function renderPage(middlewareContext: { headers: Headers | null; status: number | null }) {
+      beginRouteCacheability('app-page', pathname);
+      const revalidateSeconds = revalidate;
+      const policy = {
+        isDraftMode: false, isDynamicError: false, isForceDynamic: false,
+        isStaticEligible: true, isForceStatic: dynamic === 'force-static', isProduction: true, revalidateSeconds,
+      };
+      const body = new Response('configuration shell').body!;
+      const response = representation === 'rsc'
+        ? buildAppPageRscResponse(body, {
+            middlewareContext,
+            policy: resolveAppPageRscResponsePolicy({ ...policy, dynamicUsedDuringBuild: false }),
+          })
+        : buildAppPageHtmlResponse(body, {
+            middlewareContext,
+            policy: resolveAppPageHtmlResponsePolicy({ ...policy, dynamicUsedDuringRender: false, hasScriptNonce: false }),
+          });
+      new Headers(responseHeaders).forEach((value, name) => response.headers.set(name, value));
+      const evaluated = finalizeAppPageCacheabilityEvaluationResponse(response, {
+        consumeDynamicUsage,
+        isStaticEligible: true,
+        consumeRenderObservationState: () => ({ dynamicFetches: [], requestApis: [] }),
+        getPageTags: () => buildAppPageTags(pathname, [], ['workshop', '(consumer)', 'configurations']),
+        revalidateSeconds,
+      });
+      return evaluated;
+  }
+  const handler = createAppRscRequestHandler({
     basePath: '', buildId: 'configuration-cache-test',
     configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
-    clearRequestContext() {}, draftModeSecret: '', registerCacheAdapters() {},
+    clearRequestContext() {}, draftModeSecret: 'configuration-cache-test', registerCacheAdapters() {},
     i18nConfig: null, isDev: false, hasInterceptionId: () => false,
     matchRoute: (path) => path === pathname ? { route, params: {} } : null,
     publicFiles: new Set(), staticParamsMap: {}, trailingSlash: false,
@@ -63,41 +87,25 @@ async function renderConfiguration(representation: 'html' | 'rsc', responseHeade
         readAccess: async () => ({ kind: 'unauthenticated' }),
       }) },
     }),
-    dispatchMatchedPage: async ({ middlewareContext }) => {
-      beginRouteCacheability('app-page', pathname);
-      const revalidateSeconds = revalidate;
-      const policy = {
-        isDraftMode: false, isDynamicError: false, isForceDynamic: false,
-        isForceStatic: dynamic === 'force-static', isProduction: true, revalidateSeconds,
-      };
-      const body = new Response('configuration shell').body!;
-      const response = representation === 'rsc'
-        ? buildAppPageRscResponse(body, {
-            middlewareContext,
-            policy: resolveAppPageRscResponsePolicy({ ...policy, dynamicUsedDuringBuild: false }),
-          })
-        : buildAppPageHtmlResponse(body, {
-            middlewareContext,
-            policy: resolveAppPageHtmlResponsePolicy({ ...policy, dynamicUsedDuringRender: false, hasScriptNonce: false }),
-          });
-      const evaluated = finalizeAppPageCacheabilityEvaluationResponse(response, {
-        consumeDynamicUsage,
-        getPageTags: () => buildAppPageTags(pathname, [], ['workshop', '(consumer)', 'configurations']),
-        revalidateSeconds,
-      });
-      new Headers(responseHeaders).forEach((value, name) => evaluated.headers.set(name, value));
-      return evaluated;
-    },
+    dispatchMatchedPage: ({ middlewareContext }) => renderPage(middlewareContext),
   });
-  return runWithExecutionContext(context, async () => finalizeWorkerCacheabilityResponse(await handler(request, context), context));
+  return handler(request, { waitUntil() {} }, false, async (stageRequest, _props, options) => {
+    expect(options.cache).toBe('shared');
+    const responseContext = createWorkerCacheabilityAdmissionContext(
+      { waitUntil() {} }, stageRequest, undefined, undefined, true,
+    );
+    return runWithExecutionContext(responseContext, async () => finalizeWorkerCacheabilityResponse(
+      await renderPage({ headers: null, status: null }), responseContext,
+    ));
+  });
 }
 
 it.each(['html', 'rsc'] as const)('admits anonymous configuration %s to the one-year consumer cache', async (representation) => {
   const response = await renderConfiguration(representation);
   expect(response.status).toBe(200);
-  expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-  expect(response.headers.get('cdn-cache-control')).toMatch(/(?:^|, )max-age=31536000(?:,|$)/u);
-  expect(response.headers.get('cache-tag')?.split(',')).toContain('_N_T_/workshop/(consumer)/layout');
+  expect(response.headers.get('cache-control')).toContain('max-age=0, must-revalidate');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toMatch(/(?:^|, )max-age=31536000(?:,|$)/u);
+  expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('_N_T_/workshop/(consumer)/layout'));
   expect(response.headers.get('set-cookie')).toBeNull();
   expect(await response.text()).toBe('configuration shell');
 });
@@ -108,6 +116,6 @@ it.each([
 ])('preserves the final %s veto for the public configuration shell', async (header, value) => {
   const response = await renderConfiguration('rsc', { [header]: value });
   expect(response.headers.get('cache-control')).toContain('no-store');
-  expect(response.headers.get('cdn-cache-control')).toBeNull();
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
   expect(response.headers.get('cache-tag')).toBeNull();
 });

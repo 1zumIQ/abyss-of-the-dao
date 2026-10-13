@@ -125,7 +125,8 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
   const [lineWrapping, setLineWrapping] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const bytes = new TextEncoder().encode(controller.snapshot.value).byteLength;
+  const styleContent = controller.snapshot.value;
+  const bytes = useMemo(() => new TextEncoder().encode(styleContent).byteLength, [styleContent]);
   const styleIssues = useAuthoringFieldIssues({
     area: 'styles',
     stylePath: initial.path,

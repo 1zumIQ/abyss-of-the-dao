@@ -1,0 +1,390 @@
+---
+feature: workshop-hot-path-performance
+status: delivered
+updated: 2026-10-13
+branch: codex/workshop-hot-path-performance
+---
+
+# Workshop 编辑、读取与 Workflow 热路径收敛
+
+## Problem and scope
+
+优先消除合法大内容上可达到百毫秒或秒级的重复全量工作，而不是为微小耗时增加
+缓存、状态机或服务层。实际热点包括 Draft slices 的平方级 map 复制、共享 canonical
+serializer 的重复整树克隆、审核首屏的重复完整提交读取、状态轮询的全站目录重建、
+Publication 每对象反复取得相同锁，以及 ELK 在主线程重复计算相同拓扑。
+
+本次保留公共 URL、原默认 API、身份与权限、全局 revision/CAS、配额、历史 JSON
+reader、签名及 immutable object identity。实现阶段仅在本地验证；随后授权的 Preview
+迁移与远端验收记录见文末。数据库迁移必须在对应应用发布前按既有流程完成。
+
+## Implementation
+
+- `applyAuthoringDraftSlices` 是单条与批量 slice 的唯一实现 owner；每批只复制被
+  改动的 entries/styles 集合一次，顺序应用 tombstone、ordering 与 opening presets。
+  materializer 仍验证 base、所有 slice 和完整 aggregate hash/bytes。
+- canonical JSON 保留 strict JSON/I-JSON 输入检查和既有 RFC 8785 serializer，删除
+  两次 `z.json()` clone、输出 `JSON.parse()` 和重复输出检查。Unicode 检查优先
+  使用原生 `isWellFormed()`，缺少该能力时沿用现有实现。合法输入的字节与历史 hash 不变。
+- 纯 Draft mutation 显式经过读取/计算、锁定/身份复核和共用原子提交阶段。数据库
+  context proposal 继续锁内运行。入口 actor profile 锁仍然存在；新的 authoring
+  `lock-held` 指标不能冒充整个事务或同 actor 请求串行时间。
+- 新审核页面首次 opt-in 请求 `include=initial-sections`，用一次已验证 submission
+  投影原有各分区第一页，并预填既有 actor-scoped SWR keys。普通 detail GET 与后续
+  metadata refresh 保持小响应。完整文本 diff 仅在展开时生成；metadata 与 full diff
+  共用身份、移动和内容变化语义，但 metadata 不复制正文、映射字段详情或生成行差异。
+- 审核图片直接复用同请求已验证、已验权的 submission，再读取存储绑定；字节发送前
+  的完整图片 SHA-256/length 验证仍保留。
+- 输入侧将完整条目订阅下移至选中行的问题提示，排序位置用一次 Map 构造，隐藏的
+  JSON 只在展开时生成。既有 Markdown 组件使用 React deferred/memo 边界，保留安全资源策略。
+- Validation 沿用完成 hook，根据保守的已耗时间续租，不再为每条快规则启动事务。
+  Publication 单事务推进既有 written/verified ledger，复用同一锁和 fence；单图片
+  步骤只投影封存的不可变 submission 中本资产 source，保留所有 lineage 和实际字节检查。
+  已 planned 单资产路径从 4 个事务/38 条显式 SQL 收敛到 3 个事务/22 条显式 SQL，
+  计数不含 BEGIN/COMMIT 和 trigger 内部 SQL。九条快 validation rule 的正常运行不再
+  固定产生九个续租事务；长任务仍按实际耗时续租并由最终 fence 保护。
+- OpeningDirectory 每批最多四个文档并发，且根据 pinned Index 的 byteLength 将同批
+  输入限制在既有单文档预算内；每批续租一次，失败先 drain，再传播原错误，不发布 partial。
+- 浏览器 ELK 使用现有双 Provider 的 Worker 资产管线及库自身协议，没有新增应用消息协议。
+  仅复用当前拓扑的几何 Promise；节点 ID、边 ID/端点、固定尺寸决定几何，展示状态、标题、
+  无障碍文本始终重新投影。代码与库 Worker 由同一构建生成，不依赖 mutable 外部 Worker URL。
+
+## Trusted catalog identity
+
+`workshop_trusted_catalog_identity` 的小型身份读取替代每次重复构造相同 trusted catalog。
+完整 frozen catalog 只在 identity 变化时重建；缓存不包含权限、事务、可变审核决定或明文凭据，
+最多两个数据库 binding、累计 8 MiB canonical 内容，没有 TTL 或泛化缓存框架。
+
+当前投影依赖 packages、releases、relations、entries、assets，以及资产视图/发布包哈希 JOIN
+的 publication objects。六个 statement trigger 只覆盖目录相关 UPDATE 列及 INSERT/DELETE/
+TRUNCATE，publication fence/status/lease 更新不造成无关失效。revision 使用非回滚 sequence，
+事务性写入 identity；rollback 后已经读到的临时代次不会被未来提交重用。Vercel 在同一进程
+支持多个实际连接配置，使用配置 digest 隔离复制了 database UUID 的不同数据库。Cloudflare
+每个 Worker deployment 只有一个固定 `WORKSHOP_DATABASE` binding，缓存按该 Worker 的模块
+生命周期和 environment 隔离；不用 Hyperdrive 动态连接串、随机 host 或 credentials 作为身份。
+常规同库 credentials rotation 不影响目录 identity。Hyperdrive retarget 或切换数据库 clone
+必须部署新的 Worker，让新的模块缓存从当前数据库身份重建；不支持保留旧模块缓存原地切库。
+代码模块固定自身 CardManifest inputs。[Hyperdrive 官方文档](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
+明确连接串是动态生成的；[workerd Hyperdrive 源码](https://github.com/cloudflare/workerd/blob/main/src/workerd/api/hyperdrive.c%2B%2B)
+也包含生成的本地 host，该开发集成实现不构成生产凭据跨调用稳定的承诺。
+
+Repeatable Read 保留自身快照；Read Committed 冷读前后检查 identity，发现变更只重读有界次数，
+不缓存混代目录。既有 `catalogHash`、queued/running/completed 的 `catalog_changed` 与
+`staleReasons` 语义不变，不能用“正在运行”跳过有效性检查。
+
+三条迁移均追加到 shipped lineage：expand 创建 sequence/table/function，backfill 初始化
+singleton，contract 安装六个 trigger。末端完整 catalog compatibility gate 要求全部三条完成
+后才允许新应用发布；中间阶段旧 reader 可用，新应用无法通过门禁。CREATE TRIGGER 的表锁
+等待旧 writer 事务结束，因此不会发生 trigger 先激活、singleton 尚为空的漏失效窗口。
+
+## Review HTTP lifecycle and compatibility
+
+producer 是 Workshop review detail handler；storage 仅 HTTP、旧页面/在途响应和既有
+actor-scoped 浏览器缓存，不写数据库。V2 新增 optional `initialSections`，V1 历史 schema
+不变。新字段只在显式新 query 时输出，旧客户端的默认 URL 不收到它；新客户端读取无该字段
+的 V1/V2 响应仍走旧分区读取。旧服务器拒绝新 query 时，仅 `400 INVALID_REQUEST` 回退默认 URL，
+认证、403 和数据解码失败不重试。各分区沿用既有有界 projector/decoder，没有第二套内容语义。
+
+## Measurement and verification
+
+同一 7,866,098-byte PGlite 草稿、2 次预热、README/entry 各 8 个计量样本，本轮初始
+request P50 为 131.93/138.26 ms，修改后为 46.41/46.05 ms。无远端 I/O，不作为线上 SLO。
+复现：`pnpm --filter @daoyuan/workshop profile:authoring-autosave`。
+
+4096 个合法条目的逐条应用模式 P50 为 1088.271 ms，批量 overlay 为 0.234 ms；两者都
+只量化应用阶段，输出完全一致。包含全部 decoder/Schema/aggregate identity 的完整存储
+物化 P50 为 151.989 ms，不能用 0.234 ms 代替完整读取耗时。
+复现：`pnpm --filter @daoyuan/workshop profile:draft-materialization`。
+
+100 节点/188 边的合成 ELK 图原来重复布局 P50 为 536.38 ms，同拓扑展示刷新改后
+P50 为 0.358 ms。首次布局仍需算法计算（Node 对照约 716 ms），浏览器将该计算交给 Worker。
+这不是实际生产图规模或浏览器 INP；没有使用未完成的 300 节点测试推算耗时。
+
+真实数据库、行为与历史字节回归已覆盖 slice parity/base 不变、CAS/quota、submission
+lineage/tamper、首屏/分区 parity、旧服务器和 actor scope、目录失效/rollback/升级、
+Publication fence/replay/ledger 原子回滚及并发文档预算。最终验证结果如下：
+
+- `pnpm check` 完整 exit 0：类型检查、零警告 lint、模块边界及全仓测试通过；Workshop
+  610 个单元/集成测试文件、5459 项测试，Workflow Local World 8 文件/9 项与 Cloudflare
+  8 文件/52 项全部通过。模块边界检查覆盖 4086 个 production sources。
+- `pnpm build:cloudflare`、`pnpm build:vercel` 均完整 exit 0。最终两种 Worker factory
+  的产物均直接发射 pinned ELK 官方脚本；Vercel 原始 Worker asset 与依赖逐字节相同，
+  factory 指向同源 hashed asset，没有 unresolved package URL 或 vendor 重编译。
+- Cloudflare fresh dist 浏览器套件 10/10，包括原生 ELK Worker `register/layout`；编辑器
+  navigation 浏览器套件 5/5，包括 dirty draft、Back/Forward、双 Back、409 保留输入。
+- `db:check` exit 0，15 条迁移契约通过；`db:verify-current-lineage:pg17` 在真实本地
+  PostgreSQL 17 上 exit 0，首次逐事务应用全部 15 条、第二次应用 0 条，catalog 与
+  manifest 无 drift。当时未运行远端 migration 或 release。
+- 独立复审最终 APPROVE，明确审查正确性、并发/rollback、历史兼容及新增复杂度。
+  加速后的图 Promise 暴露测试未等待 ReactFlow 的问题，修复仅在 owning tests 等待
+  可访问 application 并收束既有更新；未删行为断言、屏蔽 warning 或添加生产 fallback。
+
+构建引起的 25 个既有 Orama search 排序 sidecar/manifest 漂移，已经独立确认正文、ID、
+index、language 与 pinning 没有改变后精确备份并恢复，不混入本次性能变更。
+
+## Complexity review and remaining boundaries
+
+独立审查明确要求删除临时 before-lock callback，改为显式阶段；目录迁移遵循已有 phase
+规范而不创建例外；大正文 metadata 避免生成后丢弃完整 delta；ELK 只复用当前几何，不增加
+取消/重启调度框架。未引入新依赖、通用 heartbeat/cache 系统、服务 facade 或第二套业务实现。
+
+完整内容消费者仍需一次 O(total bytes) 的读取/Schema/hash；普通界面读取按下述字段投影
+边界执行。没有将纯计算前移宣称为释放入口 actor profile 锁，也没有把本地测量转成线上
+延迟或费用承诺。
+
+## Dashboard and section selective reads
+
+继续排查确认 Dashboard 为取得一张卡片的名称、版本和缩略图，读取并物化所有 accessible
+Draft 的完整 base/slices；冻结卡片还为缩略图读取完整 Submission。每个 basic、relations、
+单 entry/CSS、摘要列表和 shell 请求也重新物化同一整份 Draft。这不是 N+1，成本来自
+每次传输和处理不参与响应的全文。可变内容配额也不限制累积的已冻结卡片。
+
+共享 `content/server/draft-read-projection.ts` 直接从 immutable base 与 owning slices
+选择请求字段。Dashboard 仍一次 batch、总计三条 SELECT；单分区仍是原两条 SELECT。
+条目列表在 SQL 投影身份／名称，CSS 列表投影 UTF-8 长度，不向应用发送正文。完整目标
+slice 保留 hash/bytes/revision 与 Schema 验证；任意 slice 行存在即为权威来源，坏 slice
+或 tombstone 不回落 base。SQL CASE 不再同时传输已被覆盖的 base 目标值，真实回归证明
+1 MiB base README 被短 slice 覆盖后，SELECT 返回行小于 4 KiB。
+
+资产路径唯一、source blob 与 key 对齐，以及预设集合／顺序 exact permutation，提升为
+原领域 Schema 的共享规则，完整 Draft 和局部读取使用同一 owner。删除无消费者的完整
+Draft batch reader 和预设别名，不保留两套 Dashboard 实现。
+
+这是明确的只读边界调整：UI 从 unknown 校验实际消费的字段，识别已发布 base/slice
+V1/V2，V1 预设归一化为空，未知版本拒绝；不重算未读取正文的完整 base/aggregate hash。
+列表摘要也不为验 slice 全文 hash 而读取正文。依赖已有完整 writer 与不可变 base、
+parent CAS、slice revision、freeze 约束；SQL 不应被描述为自行证明了完整密码学 hash。
+保存、校验快照、提交、diff、审核正文和 artifact 执行保持完整物化与校验。无关坏正文
+不会阻断健康分区；请求坏目标或随后执行完整物化仍失败。
+
+冻结卡片继续投影 immutable Submission 的 V1/V2 package/assets，核对 package
+ID/type/version 与 Draft/revision lineage，坏目标返回空缩略图，不回退可变 Draft。
+该卡片投影也不验证完整 Submission hash；受保护图片、提交与执行边界保留原检查。
+
+RSC layout 请求窄 shell；普通 leaf 在自己的只读快照中组合权限、当前分区及所需 assets，
+不重复读取 validation report/catalog/decision/publication evidence。首屏有两个可重叠的
+只读事务，导航继续复用持久 layout。旧 section 不得绑定较新的 shell revision 写入，
+coordinator 复用 conflict/blocked 路径阻止这一真实覆盖风险，没有自动重试或请求同步框架。
+
+合法固定 PGlite 数据目录：8,323,072 B、4096 条目、7 CSS、1 MiB README、完整初始
+base、revision 0；当前 migrations 与全部真实数据库 guards 启用。两次预热、八次串行
+样本，测量 read owner 与 repeatable-read 事务，排除认证、HTTP、网络和输出 hash 计算。
+所有原 13 个输出 SHA-256 与字节数相同。SQL 字节为返回 row arrays 的 UTF-8 JSON 大小，
+不是 PostgreSQL 网络协议 bytes。
+
+| 操作 | 修改前 P50 ms | 修改后 P50 ms | 修改后 SQL 结果 JSON B |
+| --- | ---: | ---: | ---: |
+| Dashboard | 128.373 | 14.455 | 1,156 |
+| basic | 136.817 | 10.832 | 784 |
+| relations | 125.878 | 6.860 | 704 |
+| entry list | 124.307 | 48.362 | 912,157 |
+| single entry | 119.825 | 5.555 | 1,676 |
+| style list | 120.204 | 12.302 | 186,281 |
+| single style | 118.244 | 5.953 | 710 |
+| README | 120.351 | 7.749 | 1,049,245 |
+| assets | 121.848 | 4.929 | 669 |
+| opening presets | 122.211 | 8.000 | 721 |
+| shell | 124.824 | 31.767 | 1,012 |
+
+原分区每次返回 8,323,679 B SQL JSON，Dashboard 为 8,323,878 B。样本中的 README
+确实有 1 MiB，因此只读 README 仍需传其全文；style list 还验证 owning ordering，包含
+运行条目 ID，未将它误称为只传七个长度。完整条目列表仍需按列表规模工作。
+
+真实 basic/entries leaf P50 为 11.554/47.691 ms、各两条 SELECT。layout shell + leaf
+两个 RR 事务串行测量为 42.102/78.133 ms，P95 为 50.792/84.213 ms、总计五条 SELECT；
+这是本地保守串行范围，RSC 可重叠执行。两个旧 PageBundle 对比为了保持原输出字段，
+在同一 RR 内组合 shell + leaf，P50 为 46.042/77.339 ms，不能当作 leaf-only 成本。
+复现：`pnpm --filter @daoyuan/workshop profile:authoring-reads`；设置
+`WORKSHOP_AUTHORING_READ_PROFILE_FIXTURE` 可保存／重读同一 synthetic PGlite 数据目录。
+
+ValidationExecutionReport V1 的完整解码删除 decode→encode 两次重复 Schema parse 和
+structuredClone，只解析一次并冻结已拥有的 Zod 树；raw hash 先验、normalized hash、
+同版本 extension 剥离、未来版本拒绝保持。encode 同样只冻结其 Schema-owned 输出，不
+冻结调用者。合法 4096 findings、每条 1000 字符/32 related locators 的 23,532,110 B
+压力样本，统一 nearest-rank P50 为 792.521 → 584.028 ms。较小 1.6/5.3 MB 样本分别
+48.942 → 35.759、60.951 → 41.313 ms；它们原本不是常规百毫秒 CPU 热点。
+这是完整报告消费者的有限简化，不新增缓存或报告格式。复现：
+`pnpm --filter @daoyuan/workshop profile:validation-report`。
+
+Shell/release 的报告读取进一步改为固定 SQL metadata 投影：只生成原 V1 source version、
+status、run/snapshot/Draft/source hashes/ruleset identity、summary 或 failure。producer
+和 storage 仍是完整报告的已验证 writer 与终态不可变 ValidationRun；投影只存在于请求
+内，不产生另一份持久 Report，也不改变 HTTP shape。目标字段使用原 owning field schemas，
+继续核对关系 lineage、计数、gate 和 failed start/code；reportHash 在该路径仅作为 lineage，
+不重新验证完整报告或 findings↔summary 全文。UI canSubmit 不作为提交授权证据。
+Findings API、提交／重放、审核、发布与执行继续完整 raw hash/Schema 检查。
+大于 1 MiB 的真实 report 集成回归证明 shell 所有 SQL 返回行合计小于 4 KiB，DTO 等价；
+无关坏 finding 不阻断状态，但完整 findings reader 拒绝；坏目标 identity/count/gate 仍拒绝。
+可复现 profiler 将相同报告一次存入临时 JSONB 表，计时执行实际 production SQL 投影与
+metadata decoder，不在每次请求参数中再次传入大报告。1.6/5.3/23.5 MB 三个来源均只返回
+605 B SQL JSON，P50 为 0.408/1.287/5.077 ms。该范围含本地数据库 JSONB 读取，不含
+完整 shell、认证、HTTP 或远程网络；旧 792.521 ms 是完整报告 decoder 的 CPU 范围，
+不能把两者的差值称为线上端到端收益。普通状态不再承担完整 findings 工作，完整报告
+消费者仍需处理实际全文。
+
+本阶段独立 code/复杂度/文档复审最终 APPROVE，无未处理 finding。最终 `pnpm check`
+exit 0：Workshop 611 文件／5478 项、Workflow Local World 9 项、Cloudflare 52 项全部
+通过；typecheck、零警告 lint、4087 production sources 模块边界通过。导航浏览器回归
+5/5 通过。最终 `pnpm build:cloudflare` 与 `pnpm build:vercel` 均完整 exit 0；未执行
+远端迁移、push、deploy 或 release（当时状态）。本阶段不增加 migration；仍保留本报告前一阶段
+追加的三条目录 migration。构建引起的同一批 25 个 Orama 排序生成物已验证并精确恢复。
+
+PostgreSQL 的 JSONB 路径投影仍可能解压 TOAST 中的 base，不能从少传 JSON 推断数据库
+内部完全不访问大对象。上述数据是本地固定样本；生产慢查询计划、交互 trace 与真实网络
+延迟尚未取得。
+
+## Pre-commit simplification
+
+提交前再次从实际消费者审查所有未提交代码，删除重复工作与无用状态：
+
+- 版本页直接使用 layout 的 `shell` 请求键，删除内部 `release` bundle 别名；既有
+  React request cache 共享同一结果，公开 `/release` URL 和界面不变。
+- Draft summary 只由 shell 读取，findings 分页不再遍历无关 entry/style 集合。Findings
+  仍选择完整报告并核对原始 hash；不把完整报告校验误改为 metadata 读取。
+- 两个已发布 slice 版本均为 identity migration；首次 persistedSchema/hash/bytes/address
+  校验后直接进入 owning value schema，删除第二次同一 Envelope/data parse。
+- 当前目录的校验、hash、freeze 由 catalog port 唯一拥有，审核读取和决定不再次整树
+  rehash；基线 port 仍核对持久化 hash/版本/release 血缘，消费者不再次克隆已解码正文。
+- 私有 diff 计算只消费已验证投影；公开 projection 入口的严格输入校验与完整 diff
+  输出校验保留。Metadata 不再为丢弃的全文执行相同输入 parse。
+- 目录容量复用首次 canonical 编码的 UTF-8 字节数，随 server-internal frozen frame
+  传给容量检查，不新增存储或 HTTP 字段，不重复 stringify。最多两个缓存条目的容量
+  在 miss 时局部求和，移除重复 byte 字段及跨请求 running total。
+- 图布局 hook 只保存使用中的布局，移除未读取的 graph 包装状态；sticky/cancel 语义保留。
+- 当次旧 PageBundle 对照数据仍保留为历史验证证据；两个临时 compatibility composed
+  benchmark 已删除，profilers 只保留公开 reads、真实 leaf 和实际 shell + leaf 场景。
+
+清理增量独立复审 APPROVE。聚焦回归 10 文件/104 项与追加 4 文件/48 项通过，覆盖历史
+slice、坏目标/无关内容、目录容量、release/baseline、full/metadata diff 和布局生命周期。
+最终 `pnpm check` exit 0（611 文件/5478 项 Workshop tests，Workflow 9/52 项），
+双平台完整 build、15 条 migration contract 与导航浏览器 5/5 均通过。已精确恢复构建
+产生的 25 个既有搜索排序漂移文件。提交时正常执行 `pnpm check:affected` hook，必须
+等待实际最终退出状态，不跳过 hook 或把仍运行的任务记作成功。
+
+## Preview migration acceptance
+
+2026-10-13 UTC（2026-10-12 America/Los_Angeles），在明确授权后完成 Preview 的
+append-only forward migration。Neon 项目 `polished-frog-76125629`（preview）、
+branch `br-lucky-sea-az2qy70h` 与 endpoint `ep-long-resonance-azzgl69w` 经 Neon
+只读控制面确认；当前 `daoyuan-workshop-preview` 的 `WORKSHOP_DATABASE` 绑定及
+Hyperdrive `6b1b4100c5ed44729f85372639074d42` 的 origin 指向同一 endpoint／neondb。
+原 Vercel env wrapper 的旧 project 无法读取，改用现有 ignored 环境文件中的已确认
+Preview unpooled 连接运行同一个仓库迁移器，未 relink、创建资源或更换业务目标。
+
+发布顺序必须是以下三条 SQL，全部完成并通过 compatibility gate 后才发布新应用：
+
+1. `20261012190843_expand_trusted_catalog_identity.sql`：创建 sequence、identity table
+   与 trigger function；尚不安装失效 trigger。
+2. `20261012190844_backfill_trusted_catalog_identity.sql`：初始化唯一 singleton。
+3. `20261012190845_contract_trusted_catalog_identity.sql`：在六张目录来源表安装
+   statement triggers。安装表锁等待既有 writer，旧应用可以跨迁移窗口继续使用。
+
+实际执行 `db:preflight:preview` → `db:migrate:preview` → `db:verify-remote:preview`
+→ `db:preflight:preview` → `db:migrate:preview`。每条迁移沿用现有 advisory lock、
+独立事务和 journal 前缀验证；没有 reset、rebaseline 或手工改 migration journal。
+
+- 远端 PostgreSQL 17.11，journal 水位由 12 到 15，第一次应用三条，重复运行应用零条。
+- 远端 catalog 对完整 15 条参考 lineage 的 `differenceCount` 为 0；ownership、
+  grants、constraints、indexes 和 triggers policy 全部通过，disabled trigger 为 0。
+  远端 ownership-normalized manifest 为
+  `fbb971663192d5dd1d1eaca54778bfab894582e6a0295170d4bc98f85aef64ad`。
+- 原有 43 张业务表的 row counts 与 Workflow status counts 前后相同；新增 identity
+  table 仅一行。草稿 9 行、slice 215 行、submission 8 行、validation run 11 行保留。
+  既有业务表未观察到行数净变化；不替代主键集合或逐字节数据审计。
+
+推送前完整 `pnpm verify:local` 首次在 resolver generated-artifact drift 门禁停下。
+solver 源码、Cargo.lock、Rust 1.92.0 和 wasm-bindgen 0.2.126 均未变化；在不同绝对
+路径、全新 target cache 的临时 workspace 重建并重复生成，六个产物逐字节一致。
+因此仅刷新 WASM 与其 integrity manifest，保留原 drift 门禁，没有添加构建兼容层。
+
+## 2026-10-13 follow-up
+
+本轮基于已合并的 `819d7c21e`，本地分支为
+`codex/workshop-performance-followup`。重点消除仍由真实调用者触发的重复工作，
+不新增数据库迁移、依赖、通用缓存或服务框架。本节是本地实现与验证记录；前文
+Preview 发布证据只对应上一轮代码。
+
+### Changes
+
+- Dashboard 的 workflow、validation、publication attempt 与 release 窗口子查询，
+  在排序前限制为现有权限条件允许访问的完整 package partitions。保留原来的
+  active-first、最新记录和 semver 选择规则；其他查询默认行为不变。
+- 纯 Draft mutation 的 changed slices 在既有 `PreparedDraftUpdate` 阶段完成编码，
+  正式提交只写入已编码的值。内容 hash/bytes 不变时跳过 slice 编码；依赖数据库
+  锁状态的 proposal 仍在锁内准备，原 CAS、配额和原子提交规则保持。
+- Publication planning 按私有对象与继承 release 来源批读，用同一个 owning resolver
+  替代逐资产串行 SQL；来源查询从 N 次降到至多两次。继承来源始终按精确
+  `(releaseId, assetId)` 配对，每个来源继续核对 environment、package、可用性和
+  frozen metadata。单资产 Workflow step 复用同一 owner。
+- Review projector 直接复用 decoder 给出的当前 content/report envelope，删除后续
+  重复 encode/parse/clone；approved decision 的 build plan 只由严格 decoder 校验
+  raw hash。原始字节 hash/length、历史 reader 与全部 submission/snapshot/run 血缘
+  检查保持。
+- Metadata diff 只对既有 delta 计算改动数量，不再复制 package/opening 正文并构造
+  随后丢弃的字段详情。完整 diff 保留原映射，metadata/full summary 继续一致。
+- Completed validation findings 的分页追加不再重新读取第一页；run 改变仍从第一页
+  加载，每页沿用原 run identity 和权限检查。
+- 发布页直接显示 lifecycle store 的最新状态，移除旧 release section 快照对轮询结果
+  的覆盖。Release section 仍承担 structural mutation 与不确定网络结果的恢复。
+- Shell 的 focus/online/poll 共享既有 lifecycle store 中同一代的在途请求；结构操作
+  和 reconcile 明确开启新请求，不能复用 mutation 前的响应，即使 Draft revision
+  没有改变。WebMCP 提交在其他分区也使用主动刷新，因此保留该路径，不承诺每次
+  submit 只发一个 GET。没有新增跨请求缓存、额外请求协调器或独立状态层。
+
+### Measurements
+
+以下均为本地范围的对照，不能换算为线上整页或 Workflow 总延迟：
+
+| 范围与固定数据 | 修改前 | 修改后 | 口径 |
+| --- | --- | --- | --- |
+| Dashboard：1 个可见 Draft、1000 个其他作者的合法 package/workflow/draft | workflow rank 输入 1001 行 | 输入 1 行 | 同库 `EXPLAIN (ANALYZE, BUFFERS)` |
+| 上述 Dashboard SELECT | 1.691 ms | 0.154 ms | 单次本地 query execution；没有网络 |
+| 上述 Dashboard read + Repeatable Read | P50 4.515 ms | P50 3.940 ms | 2 次预热、8 次样本；输出 912 B，SHA-256 相同 |
+| Review：4096 条目、4096 warning findings | P50 102.270 ms | P50 82.626 ms | content/report codec 阶段；正文 8,322,503 B、报告 5,325,389 B，2 次预热、8 次交替计量，输出 deepEqual |
+| 原 autosave fixture 的 README 更新 | lock-held P50 2.47 ms | 2.24 ms | package lock 取得后；7,866,098 B 草稿，2 次预热、8 次样本 |
+| 同一 autosave fixture 的 300 KB 条目更新 | lock-held P50 4.82 ms | 4.13 ms | 同上 |
+
+Dashboard 对照启用当前 migrations 与真实 guards，执行 `ANALYZE` 后比较原始查询和
+修改后的查询。这里只扩展无关 workflow 库存，没有据此推算大量 publication/release
+库存的收益。临时测量脚本已删除，未加入测试或构建流水线。
+
+Autosave request-total P50 分别为 README 45.31→43.16 ms、entry 44.52→43.62 ms；
+materialization 本身也存在波动，不能把整段差值全部归因于 slice 前移。入口 actor
+profile 锁仍然覆盖草稿准备，`lock-held` 不能表示整个请求已解除同作者串行。
+复现现有 autosave fixture：`pnpm --filter @daoyuan/workshop profile:authoring-autosave`。
+
+本轮还读取 Preview Neon 的 `outliers`、`locks` 和 `table-sizes`，目标是
+`polished-frog-76125629`／`br-lucky-sea-az2qy70h`／`neondb`。观测时没有持锁；
+Dashboard 4 次调用累计执行 55.879 ms，占该次统计结果 45%。样本过少，且不包含
+应用 CPU、HTTP 和网络等待，不支持据此宣称线上根因或扩容需求。没有执行任何远端写入。
+
+### Verification scope
+
+复用既有数据库与组件回归验证 CAS/no-op/配额、作者及管理员权限、历史内容、精确来源
+绑定、metadata/full parity 与发布阶段可见更新。只扩展实际新行为或缺失的数据完整性
+场景，不新增测试文件、source-text 断言、私有实现断言或永久性能测试。
+
+- Authoring persistence：既有 47 项通过，含 CAS/no-op/quota；Dashboard read model
+  与 publication timestamp 投影：既有 16 项通过。
+- Publication persistence：40 项通过，只新增混合来源与精确 release/asset 绑定的
+  一项数据库行为回归。
+- Review persistence 与历史 baseline：17 项通过；完整/metadata diff：16 项通过；
+  移除重复 plan hash 后的 review persistence 与 Publication canonical 回归通过。
+- Editor 四个既有测试文件：44 项通过。新增一项发布进度可见更新回归；迁移已有
+  竞态场景，覆盖慢 focus refresh、同 revision 的 validation 成功、操作后 fresh
+  reload 与随后到达的旧响应。新增发布进度测试在旧实现失败；竞态场景在取消 fresh
+  读取时失败。
+- Workshop typecheck 的四组配置、全 Workshop 零警告 lint、4087 个 production
+  source 的模块边界检查均通过；最终编辑后补充类型检查与聚焦 lint。
+- 独立审查对正确性、历史兼容、数据完整性及净复杂度给出 APPROVE。审查发现并修复
+  同 revision mutation 复用操作前响应的竞态，最终无剩余 finding。
+
+未重复上一轮全仓测试、双平台完整构建或浏览器/远端 Preview 验收。本轮没有改变
+workspace、provider、部署和 route public entry 边界，不需要数据库迁移，也未执行
+push、deploy 或 release。
+
+普通分区 targeted reads 已走 owning SQL projection，没有完整 materialization fallback，
+本轮未再建立一套读取实现。publication shell 的摘要仍有 JSONB entry/style 计数，
+后台计时器仍可能在页面隐藏或离线时刷新；reviewer status 端点的权限不适用于作者，
+本轮没有通过误用该端点来绕开这些成本。跨组件本地规则缓存的潜在收益不足以支持
+额外共享机制，未实施。

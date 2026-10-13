@@ -13,7 +13,6 @@ import { WorkshopDataError } from './http';
 import {
   createWorkshopDataConfiguration,
   isWorkshopDataPaused,
-  WORKSHOP_DATA_MAX_RETRIES,
   workshopDataRetryDelay,
 } from './provider';
 
@@ -49,10 +48,6 @@ function retry(
 }
 
 describe('Workshop SWR provider policy', () => {
-  it('caps automatic retries at two attempts', () => {
-    expect(WORKSHOP_DATA_MAX_RETRIES).toBe(2);
-  });
-
   it('never schedules before Retry-After', () => {
     const error = new WorkshopDataError(
       'http',

@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-15
+> 最近更新：2026-10-12
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -79,6 +79,17 @@ provider fallback。核验证据、适用范围与完整边界见
 [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 
 ## 1. 架构原则
+
+2026-10-12 缓存运行时更新：Cloudflare 三个应用统一使用 vinext 1.1.0；Wiki 与
+Workshop 使用官方 `responseStoreAdapter({ mode: 'self-contained' })`，各自 Worker
+拥有独立的 `CACHE_BODIES` R2 bucket 和 `CACHE_METADATA` SQLite Durable Object。
+默认入口关闭 Workers Cache，以逐请求执行现有访问控制与路由；只有官方生成的
+`ResponseStoreBinding` 入口启用 Workers Cache。Preview/Production 的缓存资源隔离，
+开发使用本地模拟存储；Check IP 保持按访客生成的 no-store 语义，不接入共享响应缓存。
+保留 Wrangler JSONC、现有发布命令和独立交付拓扑，不新增缓存服务 Worker、分片或
+自研缓存层。远端 bucket 创建与部署仍需显式授权。
+2026-10-12 已经授权创建四个缓存 bucket，并启用 Wiki/Workshop Preview；Production
+bucket 仅预建，Production Workers 和 Scripts channel 未在本次变更中发布。
 
 1. 仓库是单 lockfile 的 pnpm monorepo，workspace 来自 `apps/*`、`packages/*` 与 `tooling/*`。
 2. `apps` 是独立部署或交付单元；`packages` 是至少有两个真实消费者的共享代码或数据；`tooling` 是不参与部署的验证与开发工作区。
@@ -889,6 +900,8 @@ packages/catalog-data/generated/public/applause-character-registry.json
 ```
 
 Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文件与交付副本都不是新的身份事实源。
+Workshop 角色池也复用该永久基线，将主世界书启用 UID 映射为规范角色名后过滤各版本静态名单；
+读取包含 retired 的永久身份，不借用当前点赞资格，也不另外生成角色身份表。
 
 数据一致性验证使用临时 output root 重建并比较忽略 `generatedAt` 的语义哈希。缺少图片尺寸或其它必要输入时离线构建必须失败；网络同步通过独立 operation 执行。
 

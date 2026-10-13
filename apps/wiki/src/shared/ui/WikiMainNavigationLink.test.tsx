@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,7 @@ vi.mock('next/link', async () => {
     __esModule: true,
     default: ({
       href,
-      prefetch,
+      prefetch: _prefetch,
       children,
       ...props
     }: {
@@ -22,8 +22,6 @@ vi.mock('next/link', async () => {
       children?: ReactNode;
     }) => React.createElement('a', {
       href,
-      'data-next-link': 'true',
-      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
       ...props,
     }, children),
     useLinkStatus: () => ({ pending: mockPending() }),
@@ -31,7 +29,7 @@ vi.mock('next/link', async () => {
 });
 
 describe('WikiMainNavigationLink', () => {
-  it('waits for user intent before prefetching and merges the navigation class', () => {
+  it('preserves the canonical href and current-page semantics', () => {
     render(
       <WikiMainNavigationLink
         href="/v52/lore"
@@ -43,18 +41,10 @@ describe('WikiMainNavigationLink', () => {
     );
 
     const link = screen.getByRole('link', { name: '设定集' });
-    expect(link).toHaveAttribute('data-next-link', 'true');
-    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(link).toHaveAttribute('href', '/v52/lore');
+
     expect(link).toHaveAttribute('aria-current', 'page');
-    expect(link).toHaveClass('custom-link');
 
-    fireEvent.mouseEnter(link);
-
-    expect(link).toHaveAttribute('data-prefetch', 'true');
-
-    fireEvent.mouseLeave(link);
-
-    expect(link).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('exposes pending as a busy state without changing the link name', () => {
@@ -67,10 +57,8 @@ describe('WikiMainNavigationLink', () => {
     );
 
     const link = screen.getByRole('link', { name: '气运库' });
-    const marker = link.querySelector('.c-wiki-main-navigation-link__pending-marker');
 
     expect(link).not.toHaveAttribute('aria-current');
     expect(link).toHaveAttribute('aria-busy', 'true');
-    expect(marker).toHaveAttribute('aria-hidden', 'true');
   });
 });

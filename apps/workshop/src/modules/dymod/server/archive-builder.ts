@@ -88,37 +88,15 @@ function snapshotFiles(
   }
   let payloadBytes = 0;
   const seenPaths = new Set<string>();
-  for (const file of files) {
-    const ownKeys = typeof file === 'object' && file !== null
-      ? Reflect.ownKeys(file)
-      : [];
-    const pathDescriptor = typeof file === 'object' && file !== null
-      ? Object.getOwnPropertyDescriptor(file, 'path')
-      : undefined;
-    const bytesDescriptor = typeof file === 'object' && file !== null
-      ? Object.getOwnPropertyDescriptor(file, 'bytes')
-      : undefined;
-    if (
-      typeof file !== 'object'
-      || file === null
-      || ownKeys.length !== 2
-      || !ownKeys.includes('path')
-      || !ownKeys.includes('bytes')
-      || !pathDescriptor?.enumerable
-      || !('value' in pathDescriptor)
-      || typeof pathDescriptor.value !== 'string'
-      || !bytesDescriptor?.enumerable
-      || !('value' in bytesDescriptor)
-      || !(bytesDescriptor.value instanceof Uint8Array)
-      || seenPaths.has(pathDescriptor.value)
-    ) {
+  // The content compiler owns these typed records. Snapshot the bytes across
+  // async signing, while keeping archive identity and size checks here.
+  for (const { path, bytes } of files) {
+    if (seenPaths.has(path)) {
       throw new DymodArchiveError(
         'FILE_INVENTORY_INVALID',
-        'Build files must have unique string paths and Uint8Array bytes',
+        'Build files must have unique paths',
       );
     }
-    const path = pathDescriptor.value;
-    const bytes = bytesDescriptor.value;
     const pathByteLength = utf8Encoder.encode(path).byteLength;
     if (pathByteLength === 0 || pathByteLength > limits.maxEntryPathBytes) {
       throw new DymodArchiveError(

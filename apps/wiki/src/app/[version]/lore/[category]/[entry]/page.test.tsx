@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import LoreEntryRoutePage, { generateMetadata, generateStaticParams } from './page';
+import LoreEntryRoutePage, { generateMetadata } from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -19,13 +19,6 @@ describe('lore entry route', () => {
     vi.unstubAllEnvs();
   });
 
-  it('generates static params for canonical lore entries', async () => {
-    await expect(generateStaticParams()).resolves.toContainEqual({
-      version: 'v51',
-      category: '境界体系',
-      entry: '10-境界',
-    });
-  });
 
   it('renders a canonical lore entry page with neighboring entry navigation', async () => {
     render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));

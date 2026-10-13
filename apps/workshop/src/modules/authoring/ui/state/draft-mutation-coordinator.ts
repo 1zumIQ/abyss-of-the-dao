@@ -198,6 +198,7 @@ export class DraftMutationCoordinator {
       return;
     }
 
+    const stale = read.revision < this.#revision;
     this.#revision = Math.max(this.#revision, read.revision);
     this.#sections.set(sectionId, {
       adapter: adapter as DraftSectionAdapter<unknown>,
@@ -207,7 +208,13 @@ export class DraftMutationCoordinator {
       state: 'clean',
       message: null,
     });
-    this.#publish();
+    if (stale) {
+      // A prefetched page or an independent shell read can be newer than
+      // this section. Never pair old content with the newer write revision.
+      this.#block(sectionId, '这项内容来自较旧的草稿版本，请重新载入最新草稿。');
+    } else {
+      this.#publish();
+    }
   }
 
   unregister(sectionId: string): void {

@@ -222,13 +222,7 @@ describe('module boundary verification', () => {
     const appConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
       srcTopLevelRoots: [...emptyConfig.srcTopLevelRoots, 'src/services'],
-      publicEntries: [{
-        id: 'catalog.public',
-        sourceRoot: 'src/modules/catalog/public',
-        entryFile: 'src/modules/catalog/public/index.ts',
-        importPath: '@/modules/catalog/public',
-        runtimeKind: 'browser-safe',
-      }],
+      publicEntries: [publicEntry('catalog.public', 'public')],
     };
     usingProject({
       'src/app/composition.ts': "import { local } from './local';\nimport { value } from '@/modules/catalog/public';\nexport const composed = local + value;\n",
@@ -326,23 +320,13 @@ describe('module boundary verification', () => {
     const strictConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
       publicEntries: [
+        publicEntry('catalog.a', 'a'),
         {
-          id: 'catalog.a',
-          sourceRoot: 'src/modules/catalog/a',
-          entryFile: 'src/modules/catalog/a/index.ts',
-          importPath: '@/modules/catalog/a',
-          runtimeKind: 'browser-safe',
-        },
-        {
-          id: 'catalog.b',
-          sourceRoot: 'src/modules/catalog/b',
-          entryFile: 'src/modules/catalog/b/index.ts',
-          importPath: '@/modules/catalog/b',
+          ...publicEntry('catalog.b', 'b'),
           additionalEntries: [{
             entryFile: 'src/modules/catalog/b/read.ts',
             importPath: '@/modules/catalog/b/read',
           }],
-          runtimeKind: 'browser-safe',
         },
       ],
       allowedEntryEdges: [{ from: 'catalog.a', to: 'catalog.b' }],
@@ -521,45 +505,17 @@ describe('module boundary verification', () => {
     const runtimeConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
       publicEntries: [
+        publicEntry('catalog.server', 'server', 'server'),
         {
-          id: 'catalog.server',
-          sourceRoot: 'src/modules/catalog/server',
-          entryFile: 'src/modules/catalog/server/index.ts',
-          importPath: '@/modules/catalog/server',
-          runtimeKind: 'server',
-        },
-        {
-          id: 'catalog.ui',
-          sourceRoot: 'src/modules/catalog/ui',
-          entryFile: 'src/modules/catalog/ui/index.ts',
-          importPath: '@/modules/catalog/ui',
+          ...publicEntry('catalog.ui', 'ui', 'client'),
           additionalEntries: [{
             entryFile: 'src/modules/catalog/ui/styles.css',
             importPath: '@/modules/catalog/ui/styles.css',
           }],
-          runtimeKind: 'client',
         },
-        {
-          id: 'catalog.build',
-          sourceRoot: 'src/modules/catalog/build',
-          entryFile: 'src/modules/catalog/build/index.ts',
-          importPath: '@/modules/catalog/build',
-          runtimeKind: 'build',
-        },
-        {
-          id: 'catalog.browser',
-          sourceRoot: 'src/modules/catalog/browser',
-          entryFile: 'src/modules/catalog/browser/index.ts',
-          importPath: '@/modules/catalog/browser',
-          runtimeKind: 'browser-safe',
-        },
-        {
-          id: 'catalog.widget',
-          sourceRoot: 'src/modules/catalog/widget',
-          entryFile: 'src/modules/catalog/widget/index.ts',
-          importPath: '@/modules/catalog/widget',
-          runtimeKind: 'widget',
-        },
+        publicEntry('catalog.build', 'build', 'build'),
+        publicEntry('catalog.browser', 'browser'),
+        publicEntry('catalog.widget', 'widget', 'widget'),
       ],
       allowedEntryEdges: [
         { from: 'catalog.ui', to: 'catalog.server' },
@@ -622,13 +578,14 @@ function buildGraph(projectRoot: string, sourceRoots: readonly string[] = ['src'
 function publicEntry(
   id: string,
   directory: string,
+  runtimeKind: ModuleBoundaryConfig['publicEntries'][number]['runtimeKind'] = 'browser-safe',
 ): ModuleBoundaryConfig['publicEntries'][number] {
   return {
     id,
     sourceRoot: `src/modules/catalog/${directory}`,
     entryFile: `src/modules/catalog/${directory}/index.ts`,
     importPath: `@/modules/catalog/${directory}`,
-    runtimeKind: 'browser-safe',
+    runtimeKind,
   };
 }
 

@@ -1340,8 +1340,8 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     return composeRegistryOpeningDirectory({
       index,
       incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, bytes: incoming.verifiedDocument.identity.bytes},
+      beforeBatch: () => renewRegistryClaim(claimed.fence, claimed.request.claimedBy),
       readReleaseDocument: async pathname => {
-        await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
         const object = await blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
         if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
         return readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES);

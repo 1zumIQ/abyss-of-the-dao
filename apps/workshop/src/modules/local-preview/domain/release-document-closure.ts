@@ -11,10 +11,7 @@ import {
   type ReleaseDocument,
 } from '@/modules/registry/domain';
 
-import {
-  requireVerifiedPinnedRegistryIndexV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from './pinned-registry';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 export type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
@@ -158,14 +155,6 @@ function createReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
-function requireVerifiedPinnedIndex(input: unknown): RegistryIndex {
-  try {
-    return requireVerifiedPinnedRegistryIndexV1(input).current;
-  } catch {
-    fail('index-verification-required');
-  }
-}
-
 function resolveSelections(
   index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
@@ -273,7 +262,7 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   selections: readonly ExactPackageReleaseSelectionV1[];
   documents: readonly ExactReleaseDocumentBytesV1[];
 }>): Promise<HydratedReleaseDocumentClosureV1> {
-  const index = requireVerifiedPinnedIndex(input.index);
+  const index = input.index.current;
   const resolved = resolveSelections(index, input.selections);
   const expectedKeys = new Set(resolved.hydratable.map(({ packageId, version }) => (
     createReleaseKey(packageId, version)

@@ -1078,72 +1078,32 @@ describe('SillyTavern Workshop adapter', () => {
       .not.toMatch(/secret|正文|Private Worldbook/u);
   });
 
-  it('captures global/preset Regex while retiring helper metadata observations', async () => {
-    const readGlobalRegexes = vi.fn(() => [rawRegex()]);
-    const readPresetRegexes = vi.fn(() => [rawRegex()]);
-    const getExtensionStatus = vi.fn(() => {
-      throw new TypeError('Automatic capture must not fetch extension updates');
-    });
+  it.each(['global', 'preset'] as const)('reads and normalizes the %s owner Regex source', async (scope) => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopGlobalRegexes: readGlobalRegexes,
-      getWorkshopPresetRegexes: readPresetRegexes,
-      captureWorkshopRegexExecution: () => ({
-        extensionEnabled: true,
-        characterAllowed: false,
-        activePreset: {
-          apiId: 'textgenerationwebui',
-          name: 'Current preset',
-          allowed: true,
-        },
-      }),
-      getCharacter: () => ({
-        data: { extensions: { tavern_helper: { scripts: [] } } },
-      }),
-      getTavernVersion: () => '1.18.0',
-      getTavernHelperVersion: () => '4.8.19',
-      isInstalledExtension: () => true,
-      getExtensionType: () => 'local',
-      getExtensionStatus,
+      getWorkshopGlobalRegexes: () => [{ ...rawRegex(), scriptName: 'global' }],
+      getWorkshopPresetRegexes: () => [{ ...rawRegex(), scriptName: 'preset' }],
     });
+    const regexes = scope === 'global'
+      ? await adapter.readGlobalRegexes()
+      : await adapter.readPresetRegexes();
 
-    const globalRegexes = await adapter.readGlobalRegexes();
-    const presetRegexes = await adapter.readPresetRegexes();
-    const environment = await adapter.readEnvironment();
-
-    expect(readGlobalRegexes).toHaveBeenCalledOnce();
-    expect(readPresetRegexes).toHaveBeenCalledOnce();
-    expect(globalRegexes[0]).toMatchObject({
-      scriptName: 'Environment Regex',
+    expect(regexes).toMatchObject([{
+      scriptName: scope,
       destination: { display: true, prompt: true },
       substituteRegex: 2,
-    });
-    expect(presetRegexes).toHaveLength(1);
-    expect(environment).toEqual({
-      coverage: {
-        runtime: false,
-        extensions: false,
-        regexExecution: true,
-      },
-      environment: {
-        runtime: null,
-        extensions: [],
-        regexExecution: {
-          extensionEnabled: true,
-          characterAllowed: false,
-          activePreset: {
-            apiId: 'textgenerationwebui',
-            name: 'Current preset',
-            allowed: true,
-          },
-        },
-      },
-    });
-    expect(getExtensionStatus).not.toHaveBeenCalled();
+    }]);
   });
 
   it('captures Regex execution when optional metadata APIs are absent', async () => {
-    const adapter = createSillyTavernWorkshopAdapter(createHost({ Current: [] }));
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopRegexExecution: () => ({
+        extensionEnabled: true,
+        characterAllowed: false,
+        activePreset: { apiId: 'textgenerationwebui', name: 'Current preset', allowed: true },
+      }),
+    });
 
     await expect(adapter.readEnvironment()).resolves.toEqual({
       coverage: {
@@ -1156,8 +1116,8 @@ describe('SillyTavern Workshop adapter', () => {
         extensions: [],
         regexExecution: {
           extensionEnabled: true,
-          characterAllowed: true,
-          activePreset: null,
+          characterAllowed: false,
+          activePreset: { apiId: 'textgenerationwebui', name: 'Current preset', allowed: true },
         },
       },
     });
@@ -1166,9 +1126,6 @@ describe('SillyTavern Workshop adapter', () => {
   it('keeps a failed Regex execution probe unknown', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getTavernVersion: () => '1.18.0',
-      getTavernHelperVersion: () => '4.8.19',
-      getCharacter: () => ({ data: { extensions: {} } }),
       captureWorkshopRegexExecution: () => Promise.reject(
         new Error('fixture Regex execution failure'),
       ),
@@ -1188,27 +1145,4 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it.each([
-    ['missing installation', () => false, () => 'local'],
-    ['renamed installation', () => false, () => { throw new Error('Unknown extension directory'); }],
-    ['unavailable metadata', () => { throw new Error('Installation metadata unavailable'); }, () => null],
-  ])('captures a working host with %s', async (_label, isInstalledExtension, getExtensionType) => {
-    const adapter = createSillyTavernWorkshopAdapter({
-      ...createHost({ Current: [] }),
-      getCharacter: () => ({ data: { extensions: { tavern_helper: {} } } }),
-      getTavernVersion: () => '1.0.0',
-      getTavernHelperVersion: () => '1.0.0',
-      isInstalledExtension,
-      getExtensionType,
-    });
-
-    await expect(adapter.readEnvironment()).resolves.toEqual({
-      coverage: { runtime: false, extensions: false, regexExecution: true },
-      environment: {
-        runtime: null,
-        extensions: [],
-        regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null },
-      },
-    });
-  });
 });

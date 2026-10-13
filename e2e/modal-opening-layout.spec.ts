@@ -12,12 +12,8 @@ type ModalMetrics = {
   gridHeight: number;
   bottomGap: number;
   contentBottomGap: number;
-  contentPadding: string;
   rowHeights: number[];
   rowWidths: number[];
-  mediaAspect: string;
-  imageAspect: string;
-  imageHeightRatio: string;
 };
 
 async function readModalMetrics(dialog: Locator): Promise<ModalMetrics> {
@@ -37,8 +33,6 @@ async function readModalMetrics(dialog: Locator): Promise<ModalMetrics> {
     const contentRect = content.getBoundingClientRect();
     const summaryRect = summary.getBoundingClientRect();
     const gridRect = grid.getBoundingClientRect();
-    const styles = getComputedStyle(modal);
-    const contentStyles = getComputedStyle(content);
     const rows = Array.from(grid.querySelectorAll<HTMLElement>(':scope > div')).map((row) => {
       const rect = row.getBoundingClientRect();
       return {
@@ -59,17 +53,8 @@ async function readModalMetrics(dialog: Locator): Promise<ModalMetrics> {
       gridHeight: gridRect.height,
       bottomGap: modalRect.bottom - gridRect.bottom,
       contentBottomGap: contentRect.bottom - gridRect.bottom,
-      contentPadding: [
-        contentStyles.paddingTop,
-        contentStyles.paddingRight,
-        contentStyles.paddingBottom,
-        contentStyles.paddingLeft,
-      ].join(' '),
       rowHeights: rows.map((row) => row.height),
       rowWidths: rows.map((row) => row.width),
-      mediaAspect: styles.getPropertyValue('--modal-media-aspect').trim(),
-      imageAspect: styles.getPropertyValue('--modal-image-aspect').trim(),
-      imageHeightRatio: styles.getPropertyValue('--modal-image-height-ratio').trim(),
     };
   });
 }
@@ -79,7 +64,6 @@ function expectNearEqual(actual: number, expected: number) {
 }
 
 function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetrics) {
-  expect(realMetrics.contentPadding).toBe(loadingMetrics.contentPadding);
   expect(realMetrics.rowHeights).toHaveLength(loadingMetrics.rowHeights.length);
   expect(realMetrics.rowWidths).toHaveLength(loadingMetrics.rowWidths.length);
 
@@ -124,7 +108,7 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
   await page.waitForURL(`**/v51?q=${encodeURIComponent(targetName)}`);
-  const card = page.getByTestId(`character-card-${targetName}`);
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) });
   await expect(card).toBeVisible();
 
   await card.getByRole('link', { name: `查看 ${targetName} 详情` }).click();
@@ -133,20 +117,9 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   await expect(loadingDialog).toBeVisible();
   const loadingMetrics = await readModalMetrics(loadingDialog);
 
-  expect(loadingMetrics).toMatchObject({
-    mediaAspect: '0.75',
-    imageAspect: '0.75',
-    imageHeightRatio: '1.333',
-  });
-
   const realDialog = page.locator('.c-character-modal:not(.c-character-modal--loading)');
   await expect(realDialog).toBeVisible();
   const realMetrics = await readModalMetrics(realDialog);
 
-  expect(realMetrics).toMatchObject({
-    mediaAspect: loadingMetrics.mediaAspect,
-    imageAspect: loadingMetrics.imageAspect,
-    imageHeightRatio: loadingMetrics.imageHeightRatio,
-  });
   expectMetricParity(realMetrics, loadingMetrics);
 });

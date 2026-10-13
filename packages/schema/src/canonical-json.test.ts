@@ -4,6 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { canonicalizeJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
+  it.each([
+    [null, 'null'],
+    [true, 'true'],
+    [false, 'false'],
+    [-0, '0'],
+    ['', '""'],
+    ['\n\t\u0000"\\', '"\\n\\t\\u0000\\"\\\\"'],
+    ['雪😀', '"雪😀"'],
+  ])('preserves canonical bytes for the JSON root %j', (input, expected) => {
+    expect(requireCanonicalJson(input)).toBe(expected);
+  });
+
   it('uses RFC 8785 object ordering', () => {
     expect(requireCanonicalJson({ z: 1, a: { d: 2, c: 1 } }))
       .toBe('{"a":{"c":1,"d":2},"z":1}');

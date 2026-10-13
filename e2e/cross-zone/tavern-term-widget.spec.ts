@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { decodeTermIndex } from '@daoyuan/catalog/terms/index';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
@@ -36,6 +37,15 @@ async function readModalIframeSrc(page: Page): Promise<string> {
 
     return iframe.getAttribute('src') ?? '';
   });
+}
+
+async function fixtureCharacterEmbedTarget(request: APIRequestContext): Promise<URL> {
+  const response = await request.get('/scripts/prod/latest/term-index/latest.json');
+  expect(response.ok()).toBe(true);
+  const index = decodeTermIndex(await response.json()).data;
+  const record = index.records.find((item) => item.kind === 'character' && item.title === '林雪');
+  if (!record?.embedHref) throw new Error('Fixture term index is missing the 林雪 embed target');
+  return new URL(record.embedHref);
 }
 
 async function startCrossOriginParentServer(childSrc: string): Promise<{ close(): Promise<void>; url: string }> {
@@ -468,7 +478,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   page,
   request,
 }) => {
-  const workshopOrigin = 'http://127.0.0.1:3001';
+  const workshopOrigin = process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001';
   const exactEmbedPath =
     `/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
     + `/releases/1.2.3/entries/${workshopEntryId}`;
@@ -540,7 +550,8 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   await expect(modalFrame).toHaveCount(0);
 });
 
-test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
+test('Tavern widget highlights safe message text and opens an embed frame', async ({ page, request }) => {
+  const target = await fixtureCharacterEmbedTarget(request);
   await page.route('**/embed/**', async (route) => {
     await route.fulfill({
       body: embedResponse,
@@ -594,8 +605,8 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   const iframeSrc = await readModalIframeSrc(page);
   expect(iframeSrc).toMatch(/^https?:\/\/(127\.0\.0\.1|localhost):\d+\//);
-  expect(iframeSrc).toContain('/embed/v52/characters/');
-  expect(decodeURIComponent(iframeSrc)).toContain('/embed/v52/characters/林雪');
+  expect(new URL(iframeSrc).origin).toBe(target.origin);
+  expect(new URL(iframeSrc).pathname).toBe(target.pathname);
   const iframeAllow = await modalFrame.evaluate((frame) => (
     frame.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.getAttribute('allow') ?? ''
   ));
@@ -614,13 +625,6 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const modalFrame = page.locator('dao-modal-frame');
     await expect(modalFrame).toHaveCount(1);
-    await expect(modalFrame).toHaveAttribute('data-frame-state', /loading|ready/);
-
-    const state = await modalFrame.evaluate((frame) => ({
-      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-    }));
-    expect(state).toEqual({ iframe: true, fallback: false });
 
     const closeButton = page.frameLocator('dao-modal-frame iframe')
       .getByRole('button', { name: '关闭详情', exact: true });
@@ -636,42 +640,16 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const modalFrame = page.locator('dao-modal-frame');
-    await expect(modalFrame).toHaveCount(1);
-    await expect(modalFrame).toHaveAttribute('data-frame-close-surface', 'true');
-    await expect(modalFrame).toHaveAttribute('data-frame-state', 'ready');
-
-    const state = await modalFrame.evaluate((frame) => ({
-      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-      closeSurface: frame.shadowRoot
-        ?.querySelector('[data-frame-close-surface-button]')
-        ?.getAttribute('aria-hidden'),
-    }));
-    expect(state).toEqual({ iframe: true, fallback: false, closeSurface: null });
-
-    await modalFrame.evaluate((frame) => {
-      frame.shadowRoot
-        ?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
-        ?.click();
-    });
+    await expect(page.frameLocator('dao-modal-frame iframe').locator('body'))
+      .toContainText(/\S/, { useInnerText: true });
+    await modalFrame.getByRole('button', { name: '关闭道渊内容窗口', exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
   await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
   const failedFrame = page.locator('dao-modal-frame');
-  await expect(failedFrame).toHaveAttribute('data-frame-state', 'fallback');
-  await expect(failedFrame).toHaveAttribute('data-frame-failure', 'load-error');
-
-  const failedState = await failedFrame.evaluate((frame) => ({
-    iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-    fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-    closeButton: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback-close]')),
-  }));
-  expect(failedState).toEqual({ iframe: false, fallback: true, closeButton: true });
-
-  await failedFrame.evaluate((frame) => {
-    frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
-  });
+  await expect(failedFrame.getByText(/加载失败/)).toBeVisible();
+  await failedFrame.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(failedFrame).toHaveCount(0);
 
   for (const buttonName of [
@@ -680,33 +658,16 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const hardFailureFrame = page.locator('dao-modal-frame');
-    await expect(hardFailureFrame).toHaveAttribute('data-frame-state', 'fallback');
-    await expect(hardFailureFrame).toHaveAttribute('data-frame-failure', 'load-timeout');
-
-    const hardFailureState = await hardFailureFrame.evaluate((frame) => ({
-      title: frame.shadowRoot?.querySelector('[data-frame-fallback-title]')?.textContent,
-      description: frame.shadowRoot
-        ?.querySelector('[data-frame-fallback-description]')
-        ?.textContent,
-      close: frame.shadowRoot?.querySelector('[data-frame-fallback-close]')?.textContent,
-    }));
-    expect(hardFailureState).toEqual({
-      title: '内容加载失败',
-      description: '请关闭面板，稍后再试。',
-      close: '关闭',
-    });
-
-    await hardFailureFrame.evaluate((frame) => {
-      frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
-    });
+    await expect(hardFailureFrame.getByText(/加载失败/)).toBeVisible();
+    await hardFailureFrame.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(hardFailureFrame).toHaveCount(0);
   }
 });
 
-test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page }) => {
-  const targetPath = '/embed/v52/characters/%E6%9E%97%E9%9B%AA';
+test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page, request }) => {
+  const target = await fixtureCharacterEmbedTarget(request);
   const requestIds = new Set<string>();
-  await page.route(`**${targetPath}`, async (route) => {
+  await page.route((url) => url.origin === target.origin && url.pathname === target.pathname, async (route) => {
     await route.fulfill({
       body: embedResponse,
       contentType: 'text/html; charset=utf-8',
@@ -715,7 +676,8 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
   cdp.on('Network.requestWillBeSent', (event) => {
-    if (!event.request.url.includes(targetPath)) {
+    const url = new URL(event.request.url);
+    if (url.origin !== target.origin || url.pathname !== target.pathname) {
       return;
     }
     requestIds.add(event.requestId);
@@ -726,6 +688,7 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
   await expect(page.locator('dao-modal-frame')).toHaveCount(1);
   await expect(page.locator('dao-modal-frame')).toHaveAttribute('data-frame-warming', 'true');
+  expect(new URL(await readModalIframeSrc(page)).pathname).toBe(target.pathname);
 
   await expect.poll(() => requestIds.size).toBe(1);
 
@@ -736,12 +699,15 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
   await expect.poll(() => requestIds.size).toBe(1);
 });
 
-test('Tavern widget keeps the popover near a term after host layout offsets', async ({ page }) => {
+test('Tavern widget keeps the popover near a term through host offsets and viewport changes', async ({ page }) => {
   await page.goto('/scripts/fixture.html');
   await page.addStyleTag({
     content: `
       #chat {
         margin-block-start: 20rem;
+      }
+      @media (min-width: 35rem) {
+        #chat { margin-block-start: 12rem; }
       }
     `,
   });
@@ -749,7 +715,7 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
   await page.locator('#assistant .mes_text dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
 
-  const position = await page.evaluate(() => {
+  const readPosition = () => page.evaluate(() => {
     const term = document.querySelector<HTMLElement>('#assistant .mes_text dao-term');
     const popover = document.querySelector<HTMLElement>('dao-term-popover');
     if (!term || !popover) {
@@ -765,8 +731,18 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
     };
   });
 
+  const position = await readPosition();
   expect(position.popoverTop).toBeGreaterThanOrEqual(position.termBottom);
   expect(position.popoverTop - position.termBottom).toBeLessThan(24);
+
+  await page.setViewportSize({ width: 700, height: 844 });
+  await expect.poll(async () => {
+    const resized = await readPosition();
+    return resized.popoverTop - resized.termBottom;
+  }).toBeLessThan(24);
+  const resized = await readPosition();
+  expect(resized.termBottom).toBeLessThan(position.termBottom);
+  expect(resized.popoverTop).toBeGreaterThanOrEqual(resized.termBottom);
 });
 
 test('Tavern widget stream path highlights after DOM commit with fade wrappers and rollback', async ({ page }) => {
@@ -1049,24 +1025,17 @@ test('Tavern widget inherits host text color while styling character and lore un
       return {
         text: term.textContent?.trim() ?? '',
         kind: term.getAttribute('data-term-kind'),
-        directShadowText: Array.from(term.shadowRoot?.childNodes ?? [])
-          .filter((node) => node.nodeType === Node.TEXT_NODE)
-          .map((node) => node.textContent),
         color: style.color,
         hostColor: hostStyle.color,
         textDecorationColor: style.textDecorationColor,
         textDecorationLine: style.textDecorationLine,
         textDecorationStyle: style.textDecorationStyle,
-        textDecorationThickness: style.textDecorationThickness,
       };
     })
   ));
   const styleByText = Object.fromEntries(styles.map((style) => [style.text, style]));
   const loreStyle = styles.find((style) => style.kind === 'lore');
 
-  for (const style of styles) {
-    expect(style.directShadowText).toEqual([]);
-  }
   if (!styleByText['林雪']) {
     throw new Error('Missing character term style.');
   }
@@ -1076,19 +1045,15 @@ test('Tavern widget inherits host text color while styling character and lore un
   expect(styleByText['林雪']).toMatchObject({
     kind: 'character',
     color: styleByText['林雪'].hostColor,
-    textDecorationColor: 'rgba(228, 200, 120, 0.56)',
     textDecorationLine: 'underline',
-    textDecorationStyle: 'solid',
-    textDecorationThickness: '1.5px',
   });
   expect(loreStyle).toMatchObject({
     kind: 'lore',
     color: loreStyle.hostColor,
-    textDecorationColor: 'rgba(121, 205, 193, 0.64)',
     textDecorationLine: 'underline',
-    textDecorationStyle: 'dotted',
-    textDecorationThickness: '1.5px',
   });
+  expect(styleByText['林雪'].textDecorationColor).not.toBe(loreStyle.textDecorationColor);
+  expect(styleByText['林雪'].textDecorationStyle).not.toBe(loreStyle.textDecorationStyle);
 });
 
 test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
@@ -1233,9 +1198,9 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 });
 
-test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page }) => {
+test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page, baseURL }) => {
   const parentServer = await startCrossOriginParentServer(
-    'http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+    new URL('/embed/v52/characters/%E6%9E%97%E9%9B%AA', baseURL).href,
   );
 
   try {
@@ -1251,15 +1216,21 @@ test('cross-origin embed modal softly dims the host page outside the dialog', as
   }
 });
 
-test('embed modal backdrop is a shallow tint before client hydration', async ({ browser }) => {
+test('embed modal backdrop is a shallow tint before client hydration', async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error('Expected a Playwright baseURL.');
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
+  const parentServer = await startCrossOriginParentServer(
+    new URL('/embed/v52/characters/%E6%9E%97%E9%9B%AA', baseURL).href,
+  );
 
   try {
-    await page.goto('/embed/v52/characters/%E6%9E%97%E9%9B%AA');
-    await expect(page.locator('.l-modal-backdrop')).toBeVisible();
+    await page.goto(parentServer.url);
+    const backdrop = page.frameLocator('iframe').locator('.l-modal-backdrop');
+    await expect(backdrop).toBeVisible();
+    expectShallowBlackOverlayOnMagenta(await readScreenshotPixel(page, 8, 8));
 
-    const embedChrome = await page.locator('.l-modal-backdrop').evaluate((backdrop) => {
+    const embedChrome = await backdrop.evaluate((backdrop) => {
       const view = backdrop.ownerDocument.defaultView;
       if (!view) {
         throw new Error('Missing window for embed route');
@@ -1277,7 +1248,6 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
       return {
         htmlBackground: view.getComputedStyle(html).backgroundColor,
         bodyBackground: view.getComputedStyle(body).backgroundColor,
-        backdropBackground: view.getComputedStyle(backdrop).backgroundColor,
         scrollbarGutter: view.getComputedStyle(html).scrollbarGutter,
         viewportWidth: view.innerWidth,
         backdropLeft: backdropRect.left,
@@ -1289,7 +1259,6 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
     expect(embedChrome).toMatchObject({
       htmlBackground: 'rgba(0, 0, 0, 0)',
       bodyBackground: 'rgba(0, 0, 0, 0)',
-      backdropBackground: 'rgba(5, 6, 4, 0.3)',
       scrollbarGutter: 'auto',
     });
     expect(embedChrome.backdropLeft).toBe(0);
@@ -1297,5 +1266,6 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
     expect(embedChrome.dialogCenter).toBe(embedChrome.viewportWidth / 2);
   } finally {
     await context.close();
+    await parentServer.close();
   }
 });

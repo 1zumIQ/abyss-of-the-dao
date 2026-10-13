@@ -18,10 +18,12 @@ import type {
 import {
   encodeAuthoringDraftSliceForStorage,
   type AuthoringDraftSliceWrite,
+  type MaterializedAuthoringDraftStorage,
 } from '@/modules/content/server/draft-slice-storage';
 import {
   encodeValidatedAuthoringDraftForStorage,
   parseAuthoringDraftForStorage,
+  type EncodedAuthoringDraft,
 } from '@/modules/content/server/draft-storage';
 import {
   persistAuthoringDraftSlices,
@@ -239,17 +241,34 @@ function encodeChangedSlices(
   })));
 }
 
-export async function lockEditableDraft(
+type VerifiedEditableDraft = Readonly<{
+  row: MaterializedAuthoringDraftStorage & Readonly<{
+    workItemId: string;
+    packageRecordId: string;
+  }>;
+  draft: ReadonlyAuthoringDraftDataV2;
+}>;
+
+async function readEditableDraft(
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
   profile?: DraftUpdateProfileRecorder,
-): Promise<PersistenceResult<LockedEditableDraft>> {
+): Promise<PersistenceResult<VerifiedEditableDraft>> {
   const [lookup] = await transaction
     .select({
       workItemId: workshopAuthoringDrafts.workItemId,
       packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
       packageType: workshopPackages.type,
       ownerProfileId: workshopPackages.ownerProfileId,
+      workflowStatus: workshopPackageVersionWorkflows.status,
+      draftId: workshopAuthoringDrafts.draftId,
+      revision: workshopAuthoringDrafts.revision,
+      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+      contentHash: workshopAuthoringDrafts.contentHash,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      baseContentHash: workshopAuthoringDrafts.baseContentHash,
+      basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+      frozenAt: workshopAuthoringDrafts.frozenAt,
     })
     .from(workshopAuthoringDrafts)
     .innerJoin(
@@ -276,7 +295,39 @@ export async function lockEditableDraft(
   ) {
     return failure('DRAFT_NOT_FOUND');
   }
+  if (lookup.workflowStatus !== 'draft' || lookup.frozenAt !== null) {
+    return failure('DRAFT_NOT_EDITABLE');
+  }
+  if (lookup.revision !== record.expectedRevision) {
+    return failure('DRAFT_REVISION_CONFLICT');
+  }
 
+  // Read and verify the content before taking package and shared account locks.
+  // The locked identity below must still match before this value can be written.
+  let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
+  const materializeStartedAt = profile ? performance.now() : 0;
+  try {
+    decodedDraft = await readMaterializedAuthoringDraft(transaction, lookup);
+  } catch {
+    // A concurrent writer may advance the parent between the two reads. Its
+    // newer slices are a revision conflict, rather than corrupt Draft content.
+    const [current] = await transaction.select({
+      revision: workshopAuthoringDrafts.revision,
+    }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
+    if (!current) return failure('DRAFT_NOT_FOUND');
+    if (current.revision !== lookup.revision) return failure('DRAFT_REVISION_CONFLICT');
+    return failure('DRAFT_DATA_INVALID');
+  }
+  profile?.('materialize', performance.now() - materializeStartedAt);
+  return { ok: true, value: { row: lookup, draft: decodedDraft.data } };
+}
+
+async function lockEditableDraft(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+  source: VerifiedEditableDraft,
+): Promise<PersistenceResult<LockedEditableDraft>> {
+  const lookup = source.row;
   const [lockedPackage] = await transaction
     .select({
       packageRecordId: workshopPackages.packageRecordId,
@@ -369,7 +420,6 @@ export async function lockEditableDraft(
     .select({
       draftId: workshopAuthoringDrafts.draftId,
       revision: workshopAuthoringDrafts.revision,
-      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
       contentHash: workshopAuthoringDrafts.contentHash,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
       baseContentHash: workshopAuthoringDrafts.baseContentHash,
@@ -391,14 +441,14 @@ export async function lockEditableDraft(
     return failure('DRAFT_REVISION_CONFLICT');
   }
 
-  let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
-  const materializeStartedAt = profile ? performance.now() : 0;
-  try {
-    decodedDraft = await readMaterializedAuthoringDraft(transaction, draft);
-  } catch {
+  if (
+    draft.contentHash !== lookup.contentHash
+    || draft.payloadBytes !== lookup.payloadBytes
+    || draft.baseContentHash !== lookup.baseContentHash
+    || draft.basePayloadBytes !== lookup.basePayloadBytes
+  ) {
     return failure('DRAFT_DATA_INVALID');
   }
-  profile?.('materialize', performance.now() - materializeStartedAt);
 
   return {
     ok: true,
@@ -411,7 +461,7 @@ export async function lockEditableDraft(
       authoringMode: lockedPackage.authoringMode,
       revision: draft.revision,
       updatedAt: draft.updatedAt,
-      draft: decodedDraft.data,
+      draft: source.draft,
       contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
       allocationContentBytes: allocation.contentBytes,
@@ -420,33 +470,25 @@ export async function lockEditableDraft(
   };
 }
 
-export async function applyDraftUpdate<Result>(
-  transaction: WorkshopDatabaseTransaction,
-  record: EditableDraftLockRequest,
-  createProposal: DraftProposalFactory<Result>,
+type PreparedDraftUpdate<Result> = Readonly<{
+  proposal: DraftUpdateProposal<Result>;
+  proposedDraft: AuthoringDraftDataV2;
+  encodedDraft: EncodedAuthoringDraft;
+  sliceWrites: readonly AuthoringDraftSliceWrite[];
+  identityDelta: ExactIdentityDelta;
+}>;
+
+function prepareDraftUpdate<Result>(
+  current: VerifiedEditableDraft,
+  proposal: DraftUpdateProposal<Result>,
+  proposalStartedAt: number,
   profile?: DraftUpdateProfileRecorder,
-): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  const lockStartedAt = profile ? performance.now() : 0;
-  const locked = await lockEditableDraft(transaction, record, profile);
-  if (!locked.ok) return locked;
-
-  const proposalStartedAt = profile ? performance.now() : 0;
-  const currentDraft = locked.value.draft;
-  const proposal = await createProposal({
-    transaction,
-    lockedDraft: locked.value,
-  });
-  if (isPersistenceFailure(proposal)) return proposal;
-
+): PreparedDraftUpdate<Result> {
   const proposedDraft = parseAuthoringDraftForStorage(proposal.draft);
-  if (locked.value.authoringMode === 'single_character'
-    && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
-    return failure('DRAFT_DATA_INVALID');
-  }
   const changedSlices = requireChangedSlices(proposal.changedSlices);
   requireWorkshopAuthoringChangedSliceSizes(proposedDraft, changedSlices);
   const identityDelta = requireExactIdentityDelta(
-    currentDraft,
+    current.draft,
     proposedDraft,
     proposal.identityDelta,
   );
@@ -454,6 +496,53 @@ export async function applyDraftUpdate<Result>(
   const canonicalStartedAt = profile ? performance.now() : 0;
   const encodedDraft = encodeValidatedAuthoringDraftForStorage(proposedDraft);
   profile?.('canonical-hash', performance.now() - canonicalStartedAt);
+  const slicePlanningStartedAt = profile ? performance.now() : 0;
+  const sliceWrites = current.row.contentHash === encodedDraft.contentHash
+    && current.row.payloadBytes === encodedDraft.payloadBytes
+    ? []
+    : encodeChangedSlices(proposedDraft, changedSlices);
+  profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
+  return { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta };
+}
+
+async function updateEditableDraft<Result>(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+  source: Readonly<{ createProposal: DraftProposalFactory<Result> }>
+    | Readonly<{ reduce: MutateAuthoringDraftRecord<Result>['reduce'] }>,
+  profile?: DraftUpdateProfileRecorder,
+): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
+  const current = await readEditableDraft(transaction, record, profile);
+  if (!current.ok) return current;
+  const proposalStartedAt = profile ? performance.now() : 0;
+  const pending = 'reduce' in source
+    ? { prepared: prepareDraftUpdate(
+        current.value,
+        source.reduce(current.value.draft),
+        proposalStartedAt,
+        profile,
+      ) }
+    : source;
+  const lockStartedAt = profile ? performance.now() : 0;
+  const locked = await lockEditableDraft(transaction, record, current.value);
+  if (!locked.ok) return locked;
+
+  const currentDraft = locked.value.draft;
+  let prepared: PreparedDraftUpdate<Result>;
+  if ('prepared' in pending) {
+    prepared = pending.prepared;
+  } else {
+    const proposalStartedAt = profile ? performance.now() : 0;
+    const proposal = await pending.createProposal({ transaction, lockedDraft: locked.value });
+    if (isPersistenceFailure(proposal)) return proposal;
+    prepared = prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile);
+  }
+  const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
+
+  if (locked.value.authoringMode === 'single_character'
+    && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
+    return failure('DRAFT_DATA_INVALID');
+  }
   if (
     locked.value.contentHash === encodedDraft.contentHash
     && locked.value.payloadBytes === encodedDraft.payloadBytes
@@ -506,9 +595,6 @@ export async function applyDraftUpdate<Result>(
   )).returning({ revision: workshopAuthoringDrafts.revision });
   if (!updated) return failure('DRAFT_REVISION_CONFLICT');
 
-  const slicePlanningStartedAt = profile ? performance.now() : 0;
-  const sliceWrites = encodeChangedSlices(proposedDraft, changedSlices);
-  profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
   await persistAuthoringDraftSlices(transaction, {
     draftId: record.draftId,
     draftRevision: nextRevision,
@@ -583,18 +669,19 @@ export async function applyDraftUpdate<Result>(
   };
 }
 
+export async function applyDraftUpdate<Result>(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+  createProposal: DraftProposalFactory<Result>,
+  profile?: DraftUpdateProfileRecorder,
+): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
+  return updateEditableDraft(transaction, record, { createProposal }, profile);
+}
+
 export async function persistWorkshopDraftMutation<Result>(
   transaction: WorkshopDatabaseTransaction,
   record: MutateAuthoringDraftRecord<Result>,
   profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-    const mutation = record.reduce(lockedDraft.draft);
-    return {
-      draft: mutation.draft,
-      changedSlices: mutation.changedSlices,
-      identityDelta: mutation.identityDelta,
-      result: mutation.result,
-    };
-  }, profile);
+  return updateEditableDraft(transaction, record, { reduce: record.reduce }, profile);
 }

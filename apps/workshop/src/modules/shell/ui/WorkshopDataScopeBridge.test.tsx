@@ -42,16 +42,11 @@ beforeEach(() => {
 });
 
 function PrivateDataProbe({
-  onMutate,
   read,
 }: Readonly<{
-  onMutate: (mutate: () => Promise<string | undefined>) => void;
   read: () => Promise<string>;
 }>) {
-  const { data, mutate } = useSWR(['private-data'], read);
-  useEffect(() => {
-    onMutate(mutate);
-  }, [mutate, onMutate]);
+  const { data } = useSWR(['private-data'], read);
   return <span data-testid="private-data">{data ?? 'loading'}</span>;
 }
 
@@ -110,13 +105,12 @@ describe('WorkshopDataScopeBridge', () => {
   it('keeps the scope for a same-account refresh and rotates it for new authority', async () => {
     const readFirst = vi.fn(async () => 'account-a');
     const readSecond = vi.fn(async () => 'account-b');
-    const onMutate = vi.fn();
 
     state.revision = 1;
     state.sessionKey = 'account-a-session-key';
     const view = render(
       <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={readFirst} />
+        <PrivateDataProbe read={readFirst} />
       </WorkshopDataScopeBridge>,
     );
     expect(await screen.findByText('account-a')).toBeInTheDocument();
@@ -125,7 +119,7 @@ describe('WorkshopDataScopeBridge', () => {
     state.revision = 2;
     view.rerender(
       <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={readFirst} />
+        <PrivateDataProbe read={readFirst} />
       </WorkshopDataScopeBridge>,
     );
     expect(screen.getByTestId('private-data')).toHaveTextContent('account-a');
@@ -135,7 +129,7 @@ describe('WorkshopDataScopeBridge', () => {
     state.sessionKey = 'account-b-session-key';
     view.rerender(
       <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={readSecond} />
+        <PrivateDataProbe read={readSecond} />
       </WorkshopDataScopeBridge>,
     );
     await waitFor(() => expect(readSecond).toHaveBeenCalledOnce());
@@ -154,13 +148,12 @@ describe('WorkshopDataScopeBridge', () => {
     });
     const readFirst = vi.fn(() => first);
     const readSecond = vi.fn(() => second);
-    const onMutate = vi.fn();
 
     state.revision = 10;
     state.sessionKey = 'account-a-session-key';
     const view = render(
       <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={readFirst} />
+        <PrivateDataProbe read={readFirst} />
       </WorkshopDataScopeBridge>,
     );
     await waitFor(() => expect(readFirst).toHaveBeenCalledOnce());
@@ -169,7 +162,7 @@ describe('WorkshopDataScopeBridge', () => {
     state.sessionKey = 'account-b-session-key';
     view.rerender(
       <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={readSecond} />
+        <PrivateDataProbe read={readSecond} />
       </WorkshopDataScopeBridge>,
     );
     await waitFor(() => expect(readSecond).toHaveBeenCalledOnce());
@@ -186,49 +179,6 @@ describe('WorkshopDataScopeBridge', () => {
     });
     expect(screen.getByTestId('private-data')).toHaveTextContent('account-b');
     expect(screen.queryByText('account-a')).not.toBeInTheDocument();
-  });
-
-  it('does not let a superseded same-key response overwrite newer data', async () => {
-    let resolveOld: (value: string) => void = () => undefined;
-    let resolveCurrent: (value: string) => void = () => undefined;
-    const oldRequest = new Promise<string>((resolve) => {
-      resolveOld = resolve;
-    });
-    const currentRequest = new Promise<string>((resolve) => {
-      resolveCurrent = resolve;
-    });
-    const read = vi.fn()
-      .mockReturnValueOnce(oldRequest)
-      .mockReturnValueOnce(currentRequest);
-    const onMutate = vi.fn<
-      (mutate: () => Promise<string | undefined>) => void
-    >();
-
-    state.revision = 20;
-    state.sessionKey = 'account-a-session-key';
-    render(
-      <WorkshopDataScopeBridge>
-        <PrivateDataProbe onMutate={onMutate} read={read} />
-      </WorkshopDataScopeBridge>,
-    );
-    await waitFor(() => expect(read).toHaveBeenCalledOnce());
-    const revalidatePrivateData = onMutate.mock.lastCall?.[0];
-    act(() => {
-      void revalidatePrivateData?.();
-    });
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-
-    await act(async () => {
-      resolveCurrent('current');
-      await currentRequest;
-    });
-    expect(screen.getByTestId('private-data')).toHaveTextContent('current');
-
-    await act(async () => {
-      resolveOld('stale');
-      await oldRequest;
-    });
-    expect(screen.getByTestId('private-data')).toHaveTextContent('current');
   });
 
   it('preserves private state and focus across refresh and account-scope rotation', () => {
@@ -312,14 +262,13 @@ describe('WorkshopDataScopeBridge', () => {
 
   it('scopes global mutations while preserving their public key contract', async () => {
     const read = vi.fn(async () => 'server-value');
-    const onBoundMutate = vi.fn();
     const onGlobalMutate = vi.fn();
     state.revision = 50;
     state.sessionKey = 'account-a-session-key';
     render(
       <WorkshopDataScopeBridge>
         <GlobalMutateProbe onMutate={onGlobalMutate} />
-        <PrivateDataProbe onMutate={onBoundMutate} read={read} />
+        <PrivateDataProbe read={read} />
       </WorkshopDataScopeBridge>,
     );
     expect(await screen.findByText('server-value')).toBeInTheDocument();

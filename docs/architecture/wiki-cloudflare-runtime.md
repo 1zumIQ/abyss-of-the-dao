@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-08-14
+> 最近更新：2026-10-12
 >
 > ADR：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
@@ -67,6 +67,10 @@ Cloudflare public entry 使用 Custom Domains：
 - 通用 Cloudflare framework package。
 
 #### vinext 版本基线
+
+当前基线（2026-10-12）为 npm `vinext@1.1.0`、`@vinext/cloudflare@1.1.0`，版本
+由根 catalog/lockfile 固定。下述 2026-07-31 的 pkg.pr.new 选择是历史迁移记录；当前
+补丁范围、退出条件与回归证据见 [patches/README.md](../../patches/README.md)。
 
 `vinext` 与 `@vinext/cloudflare` 在根 pnpm catalog 中 pin 到 pkg.pr.new 的
 `cloudflare/vinext@main` 构建（commit `dc054592`，2026-07-31），而不是最新 release
@@ -297,18 +301,52 @@ Cache 分三层且 authority 不混淆：
    只增加请求成本。因此 Vercel 继续使用 Runtime Cache 降低 Upstash 请求数，
    Cloudflare 不做应用层缓存，每次直读共用 Upstash repository。
 
-vinext beta9 与现有 `cdnAdapter()` 在生产构建中启用 canonical RSC：普通完整导航与
-完整预取使用不携带 client reuse、来源 router state 的请求；interception、mounted slot
-等上下文变体保留独立身份。浏览器仍可复用已完成的预取，响应的共享缓存策略单独判定。
-Cloudflare CDN 准入由上游在响应流完整结束后决定：无动态读取且具有有效缓存策略的
-HTML/RSC 保留 `CDN-Cache-Control` 与 `Cache-Tag`；动态读取、显式 private/no-store、
-`Set-Cookie`、上下文变体或流失败均不能获得共享缓存。
+vinext 1.1.0 与 `@vinext/cloudflare` 1.1.0 使用官方
+`responseStoreAdapter({ mode: 'self-contained' })`。同一 Worker 的默认入口逐次执行
+现有 Proxy、内容协商、鉴权与 route dispatch；`ResponseStoreBinding` 是唯一启用
+Workers Cache 的入口，缓存命中不重新渲染页面，也不访问 R2/metadata Durable Object。
+边缘 miss 从 `CACHE_BODIES` 读取持久响应，SQLite `CACHE_METADATA` 协调 revision、
+失效与重生成。官方 adapter 同时负责页面和 Next Data Cache，复用现有 tag/path
+失效操作；不新增业务 cache service、分片、双写或手工 cache-key 层。
 
-上游也对 Proxy/Middleware 可匹配的路径禁用共享缓存。Wiki 人物与设定详情因此返回
-no-store；未匹配 Proxy 的设定索引等页面仍可通过完整响应准入。保留现有 Proxy、
-q-aware Markdown 协商、`Vary: Accept` 与公共 URL，不绕过这项安全判断。
-现有 Wrangler 发布流程使用无分类 manifest 的运行时准入；未接入上游实验性的两阶段
-探测、预热或切流。本地响应断言不证明真实外部 CDN HIT。
+普通完整导航与完整预取继续使用 canonical RSC；HTML/RSC、interception 与上下文
+变体由官方 adapter 分别建立身份，静态页面可复用与内容无关的查询参数变体。
+响应流完整结束后才可写入共享存储；带凭据的冷读取、动态页面、私有策略、Set-Cookie
+与失败响应仍按阶段边界拒绝共享。已准入的静态公共内容可以在请求路由/门禁执行后命中，
+不把无关 Cookie 当作静态内容的新身份。显式声明 provider TTL/tag 的公共 Route Handler
+允许读取已键控的 URL/query，保留 Vary、凭据、Set-Cookie 与最终 no-store 否决。首次响应可流式传输，后续请求复用已准入的响应。
+公开浏览器策略与内部共享缓存策略由 adapter 分别处理；最终 gateway 隐藏内部存储头，
+使用 `X-Vinext-Cache` / `X-Nextjs-Cache` 观察 MISS/HIT/BYPASS。
+保留原 Proxy、q-aware Markdown 协商、`Vary: Accept` 与公共 URL。条件请求和 Range
+在 Response Store lookup 前绕过存储，交回 origin；206/304 不作为完整响应写入共享 key。
+
+Preview/Production 各有专用 R2 bucket 与 Worker-local metadata namespace；开发使用
+本地模拟，缓存 bucket 不设置 `remote: true`。缓存按官方 Worker version ID 隔离，
+新版本冷启动，旧版本数据保留供回滚；不复用业务 Registry bucket，也不清空已有数据。
+框架拥有内部缓存格式，本仓库不实现第二套 codec 或历史数据迁移。只有确认版本已永久
+退出流量与回滚窗口后，才可按对应 version prefix 显式清理；不使用盲目的按年龄删除规则。
+
+保持现有 Wrangler 发布流程；不引入 `cf` CLI、Vite plugin v2、独立缓存 Worker 或
+两阶段预热发布。2026-10-12 经授权创建 `daoyuan-wiki-response-cache` 与
+`daoyuan-wiki-preview-response-cache`；声明式 `CacheMetadata` export 不再额外配置 DO
+migration。部署前需验证环境资源隔离，部署后需验证真实 HIT、失效和访问控制。
+本地 Miniflare/HTTP 测试证明本地行为，不代表全球边缘缓存性能或真实线上 HIT。
+
+2026-10-12 本地迁移验收：`pnpm check`、Cloudflare/Vercel 全仓构建、Wiki Preview
+和 Check IP Wrangler dry run 均通过；Wiki 生产预取预算 4/4、Workshop 真实产物
+浏览器验收 9/9 通过。Wiki 模态导航 9/10 通过，唯一未通过项依赖真实排行榜数据，
+隔离本地环境显示榜单不可用；未以空数据假装通过。实际 Wiki Worker 的公共 HTML/RSC
+均观测到 MISS → HIT，查询变体复用与私有 API BYPASS 已验证。依赖补丁与缓存边界经过
+独立审查，未发现未解决的正确性或复杂度问题。
+
+同日经用户授权完成 Preview 上线。Wiki 活动版本为
+`44fe01a8-0a88-4cac-a29f-2cfd3d93cf61`，构建源码为合并提交 `e697504a1`。
+真实 NRT 请求验证公共 HTML/RSC 命中、静态页面查询变体复用，以及授权 Cron
+`204` 后 `/v54` 的 HIT → MISS → HIT；未授权 Cron 返回 403。
+Cron/重填证据 CF-Ray 分别为 `a494a9606af7d487-NRT`、
+`a494a9876d4d2644-NRT`、`a494a9a08b6bd794-NRT`。
+Production Wiki 保持 `ce447ee8-2aee-4de1-86da-aadb6e63e76f`；Production 缓存
+bucket 仅创建，本次未部署 Production，也未推送 Git。
 
 Vercel Provider 继续执行从 snapshot `asOf` 起算的 15 秒端到端传播预算：materialization
 与 CDN 最多使用剩余 11 秒，最后 4 秒留给 cache miss 与前台请求。Cloudflare 无
