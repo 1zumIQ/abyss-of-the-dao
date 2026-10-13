@@ -7,6 +7,7 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect } from 'react';
 
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { focusEditorElement } from '../navigation';
 
@@ -91,7 +92,15 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
     <article className="c-opening-form c-panel" aria-label="编辑开局预设">
       <header className="c-opening-form__head">
         <h3>{value.displayName || '未命名预设'}</h3>
-        <Badge variant="outline">{partial ? '局部组合' : '完整开局'}</Badge>
+        <div className="c-opening-form__kind">
+          <Badge variant="outline">{partial ? '局部组合' : '完整开局'}</Badge>
+          {partial ? (
+            <WorkshopHelpHint label="局部组合" size="compact">
+              未勾选的字段保留玩家原值，勾选后留空会清空该字段。
+              “当前道侣的局部资料”只修改玩家选中的道侣，未选择时不生效。
+            </WorkshopHelpHint>
+          ) : null}
+        </div>
       </header>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>预设名称</FieldLabel>
@@ -107,9 +116,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
             {Object.entries(OPENING_MODE_LABELS).map(([mode, label]) => <NativeSelectOption value={mode} key={mode}>{label}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-      ) : (
-        <p className="c-opening-note">勾选要分享的字段。取消勾选表示不修改玩家的值；保留勾选并留空表示清空该字段。</p>
-      )}
+      ) : null}
 
       <details className="c-opening-group" aria-label="人物资料" open>
         <summary>人物资料</summary>
@@ -151,7 +158,6 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
         <details className="c-opening-group" aria-label="当前道侣的局部资料">
           <summary>当前道侣的局部资料</summary>
           <div className="c-opening-group__body">
-            <p className="c-opening-note">仅填写玩家当前选中的道侣，例如只分享衣着。未选择道侣时会跳过这些字段。</p>
             <OpeningCompanionFields value={value.values.companion ?? {}} disabled={disabled} partial idPrefix={`${idPrefix}-companion`} onChange={(companion) => {
               const values = { ...value.values };
               if (Object.keys(companion).length === 0) delete values.companion;

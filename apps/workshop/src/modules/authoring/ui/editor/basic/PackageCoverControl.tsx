@@ -92,7 +92,7 @@ export function PackageCoverControl({
       });
       setRemoveOpen(false);
       setMessageTone('success');
-      setMessage('显式封面已移除，公开目录将使用回退规则。');
+      setMessage('封面已移除。');
     } catch (error) {
       setMessageTone('error');
       setMessage(presentWorkshopAuthoringFailure(error, '无法移除封面'));
@@ -107,7 +107,7 @@ export function PackageCoverControl({
         <div className="c-basic-cover__title">
           <h3 id="basic-cover-title">作品封面</h3>
           <WorkshopHelpHint label="作品封面" size="compact">
-            <p>用于公开目录卡片，固定为 16:9 居中裁切展示，文件路径为 <code>{WORKSHOP_COVER_ASSET_PATH}</code>。</p>
+            <p>展示在目录卡片上，按 16:9 居中裁切。</p>
             <p>没有设置封面时，公开目录会使用第一张作品图片；没有图片时显示作品名称。</p>
           </WorkshopHelpHint>
         </div>
@@ -173,7 +173,7 @@ export function PackageCoverControl({
         open={removeOpen}
         onOpenChange={setRemoveOpen}
         title="移除作品封面？"
-        description="作品封面会被删除；角色肖像、README 与 CSS 中对它的当前引用也会一并清空。公开目录随后使用首图或标题回退。"
+        description="删除封面也会清除角色肖像、README 和 CSS 中对它的引用。目录将使用第一张作品图片；没有图片时显示作品名称。"
         confirmLabel="移除封面"
         destructive
         busy={removing}

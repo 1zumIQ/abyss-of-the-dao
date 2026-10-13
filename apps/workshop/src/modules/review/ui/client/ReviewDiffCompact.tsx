@@ -437,13 +437,13 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
       <div className="c-review-diff-identity">
         {diff.baselinePackage ? (
           <p>
-            对比版本：<code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
+            对比版本：<code className="c-mono">{diff.baselinePackage.version}</code>
           </p>
         ) : (
-          <p>对比版本：无（首次发布）</p>
+          <p>首次发布</p>
         )}
         <p>
-          当前版本：<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+          当前版本：<code className="c-mono">{diff.currentPackage.version}</code>
         </p>
       </div>
 

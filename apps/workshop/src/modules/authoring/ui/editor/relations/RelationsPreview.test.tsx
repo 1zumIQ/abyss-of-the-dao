@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 function preview(revision: number | null) {
-  return <RelationsPreview draftId="fixture" revision={revision} dependencyCount={1} conflictCount={0} />;
+  return <RelationsPreview draftId="fixture" revision={revision} />;
 }
 
 describe('RelationsPreview refresh', () => {

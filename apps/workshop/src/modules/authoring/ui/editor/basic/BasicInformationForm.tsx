@@ -150,7 +150,7 @@ export function BasicInformationForm({
         <div className="c-basic-head__title">
           <h2 id="basic-title">基本信息</h2>
           <WorkshopHelpHint label="基本信息">
-            版本号、标题与简介会展示在公开目录。
+            填写作品名称、版本号和简介，供读者在目录中查看。
           </WorkshopHelpHint>
         </div>
         <FeedbackHint label="基本信息保存" message={controller.snapshot.message} />
@@ -178,7 +178,7 @@ export function BasicInformationForm({
             <div className="c-basic__label-group">
               <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
               <WorkshopHelpHint label="版本号" size="compact">
-                格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。
+                使用三段数字，例如 1.2.0。更新已有作品时，版本号须高于已发布的版本。
               </WorkshopHelpHint>
             </div>
             <InputFeedback label="版本号" message={versionError} descriptionId="draft-version-error">
@@ -203,7 +203,7 @@ export function BasicInformationForm({
                 <div className="c-basic__label-group">
                   <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
                   <WorkshopHelpHint label="作品名称" size="compact">
-                    可以随版本调整的公开标题。
+                    展示在目录和作品详情页，可在发布新版时修改。
                   </WorkshopHelpHint>
                 </div>
                 <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
@@ -227,7 +227,7 @@ export function BasicInformationForm({
               <div className="c-basic__label-group">
                 <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
                 <WorkshopHelpHint label="短简介" size="compact">
-                  {variant === 'full' ? '用于目录卡片；README 可以承载更完整的说明。' : '用一句话向读者介绍这个角色。'}
+                  {variant === 'full' ? '简要介绍作品，展示在目录卡片上。详细说明可填写在 README 中。' : '用一句话介绍这个角色。'}
                 </WorkshopHelpHint>
               </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>

@@ -75,10 +75,6 @@ const AuthoringMarkdownPreview = dynamic(
   },
 );
 
-function advancedFieldDescribedBy(controlId: string): string {
-  return `${controlId}-default`;
-}
-
 function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
   controlId: string;
   field: WorldbookAdvancedFieldKey;
@@ -93,6 +89,7 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
         <WorkshopHelpHint label={label} size="compact">
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
+          <span className="c-entries-field-meta__range">默认：{metadata.defaultValue}</span>
         </WorkshopHelpHint>
       </div>
     </div>
@@ -102,13 +99,9 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
 function AdvancedFieldControl({
   boolean = false,
   children,
-  controlId,
-  field,
 }: Readonly<{
   boolean?: boolean;
   children: ReactNode;
-  controlId: string;
-  field: WorldbookAdvancedFieldKey;
 }>) {
   return (
     <div
@@ -117,12 +110,6 @@ function AdvancedFieldControl({
         : ''}`}
     >
       {children}
-      <span
-        className="c-entries-advanced-field__default"
-        id={`${controlId}-default`}
-      >
-        默认：{WORLDBOOK_ADVANCED_FIELD_METADATA[field].defaultValue}
-      </span>
     </div>
   );
 }
@@ -139,10 +126,9 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
     return (
       <Field className="c-entries-advanced-field">
         <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-        <AdvancedFieldControl boolean controlId={name} field={advancedField}>
+        <AdvancedFieldControl boolean>
           <Checkbox
             id={name}
-            aria-describedby={advancedFieldDescribedBy(name)}
             checked={checked}
             disabled={disabled}
             onCheckedChange={(value) => onChange(value === true)}
@@ -196,19 +182,15 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
   onClear?: () => void;
   value: number | string | null;
 }>) {
-  const baseDescriptionId = advancedField ? advancedFieldDescribedBy(name) : undefined;
   const errorId = `${name}-error`;
   const [touched, setTouched] = useState(false);
   const error = touched ? draftNumberInputError(value, { min, max }) : null;
-  const describedBy = [baseDescriptionId, error ? errorId : null]
-    .filter((candidate): candidate is string => candidate !== null && candidate !== undefined)
-    .join(' ') || undefined;
 
   const input = (
     <InputFeedback label={label} message={error} descriptionId={errorId}>
       <InputGroupInput
         id={name}
-        aria-describedby={describedBy}
+        aria-describedby={error ? errorId : undefined}
         aria-invalid={error ? true : undefined}
         type="text"
         inputMode={min !== undefined && min < 0 ? 'text' : 'numeric'}
@@ -228,10 +210,7 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
     return (
       <Field className="c-entries-advanced-field" data-invalid={error ? true : undefined}>
         <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-        <AdvancedFieldControl
-          controlId={name}
-          field={advancedField}
-        >
+        <AdvancedFieldControl>
           {input}
         </AdvancedFieldControl>
       </Field>
@@ -257,10 +236,9 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-      <AdvancedFieldControl controlId={name} field={advancedField}>
+      <AdvancedFieldControl>
         <NativeSelect
           id={name}
-          aria-describedby={advancedFieldDescribedBy(name)}
           value={value === null ? 'default' : String(value)}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value === 'default' ? null : event.currentTarget.value === 'true')}
@@ -288,10 +266,9 @@ function AdvancedSelectField({ children, disabled, field, idPrefix, label, onCha
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={controlId} field={field} label={label} />
-      <AdvancedFieldControl controlId={controlId} field={field}>
+      <AdvancedFieldControl>
         <NativeSelect
           id={controlId}
-          aria-describedby={advancedFieldDescribedBy(controlId)}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
@@ -316,10 +293,9 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={controlId} field={field} label={label} />
-      <AdvancedFieldControl controlId={controlId} field={field}>
+      <AdvancedFieldControl>
         <Input
           id={controlId}
-          aria-describedby={advancedFieldDescribedBy(controlId)}
           value={value}
           maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
           disabled={disabled}
@@ -502,7 +478,7 @@ const ALL_ADVANCED_FIELDS = [
 
 function AdvancedSettingsGroup({ children, description, extension, fields, title }: Readonly<{
   children: ReactNode;
-  description: string;
+  description?: string;
   extension: WorldbookExtensionsDraft;
   fields: readonly WorldbookAdvancedFieldKey[];
   title: string;
@@ -514,13 +490,15 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
       <summary>
         <span className="c-entries-advanced-group__copy">
           <span className="c-entries-advanced-group__title">{title}</span>
-          <span className="c-entries-advanced-group__description">{description}</span>
         </span>
         <span className={`c-entries-advanced__status${modified > 0 ? ' is-modified' : ''}`}>
           {modified > 0 ? `${modified} 项已调整` : '默认'}
         </span>
       </summary>
-      <div className="c-entries-advanced-group__body">{children}</div>
+      <div className="c-entries-advanced-group__body">
+        {description ? <p>{description}</p> : null}
+        {children}
+      </div>
     </details>
   );
 }
@@ -695,7 +673,6 @@ export const WorldbookFields = forwardRef<
         <summary>
           <span className="c-entries-advanced__summary-copy">
             <span className="c-entries-advanced__title">高级设置</span>
-            <span className="c-entries-advanced__description">大多数条目保持默认即可，需要精细控制时再调整。</span>
           </span>
           {advancedModified > 0 ? (
             <span className="c-entries-advanced__status is-modified">{advancedModified} 项已调整</span>
@@ -704,7 +681,6 @@ export const WorldbookFields = forwardRef<
         <div className="c-entries-advanced__body">
           <AdvancedSettingsGroup
             title="激活与递归"
-            description="控制条目被发现、激活以及继续扫描的方式。"
             extension={extension}
             fields={ACTIVATION_ADVANCED_FIELDS}
           >
@@ -796,7 +772,6 @@ export const WorldbookFields = forwardRef<
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
             title="关键词匹配"
-            description="调整关键词组合、文字匹配方式和条目分组。"
             extension={extension}
             fields={MATCHING_ADVANCED_FIELDS}
           >
@@ -880,7 +855,6 @@ export const WorldbookFields = forwardRef<
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
             title="生效时机与注入方式"
-            description="控制条目何时生效，以及以什么角色注入到哪里。"
             extension={extension}
             fields={TIMING_ADVANCED_FIELDS}
           >
@@ -958,7 +932,6 @@ export const WorldbookFields = forwardRef<
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
             title="额外匹配内容"
-            description="除对话消息外，还可以从角色卡的这些内容中查找关键词。"
             extension={extension}
             fields={SOURCE_ADVANCED_FIELDS}
           >
@@ -973,7 +946,7 @@ export const WorldbookFields = forwardRef<
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
             title="触发限制"
-            description="不勾选表示所有生成操作都能触发；勾选任意类型后，条目仅在勾选的生成操作中触发。"
+            description="不勾选时不限触发方式；勾选后只在所选操作中触发。"
             extension={extension}
             fields={TRIGGER_ADVANCED_FIELD_KEYS}
           >

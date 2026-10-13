@@ -253,7 +253,7 @@ export function EntryImagePicker({
               <span className="c-entries-picker__frame-text">
                 {value
                   ? <>找不到这张图片 <code className="c-mono">{value}</code></>
-                  : '点击选择,或拖入图片'}
+                  : onQuickUpload ? '选择或拖入图片' : '选择图片'}
               </span>
             </span>
           )
@@ -265,7 +265,7 @@ export function EntryImagePicker({
               <ImagePlus />
             </span>
             <span className="c-entries-picker__frame-text">
-              拖拽图片到这里,或点击添加
+              {onQuickUpload ? '点击添加或拖入图片' : '点击添加图片'}
             </span>
           </>
         )}
@@ -306,7 +306,7 @@ export function EntryImagePicker({
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>{dialogTitle}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              上传新图片，或从草稿图片库中选择。
+              {onQuickUpload ? '上传图片或选择已有图片。' : '选择已上传的图片。'}
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>

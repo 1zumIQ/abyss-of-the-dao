@@ -73,7 +73,7 @@ const WORKFLOW_STATUS_COPY: Readonly<Record<
   rejected: '已驳回',
   approved: '已批准',
   publishing: '正在发布',
-  publish_failed: '发布故障',
+  publish_failed: '发布失败',
   published: '已发布',
 };
 
@@ -100,7 +100,7 @@ function validationStatus(
   if (!validation) return '尚未校验';
   if (validation.status === 'queued') return '已排队';
   if (validation.status === 'running') return '正在执行';
-  if (validation.status === 'failed') return '校验服务故障';
+  if (validation.status === 'failed') return '校验中断';
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
       ? '提交时校验通过'
@@ -124,36 +124,36 @@ function submissionReadinessDescription(
   validation: AuthoringValidationView | null,
   currentRevision: number,
 ): string {
-  if (!validation) return '先运行完整校验；通过后才能提交审核。';
+  if (!validation) return '请先校验，通过后即可提交审核。';
   if (validation.status === 'queued' || validation.status === 'running') {
-    return '校验正在进行；完成且通过后才能提交审核。';
+    return '校验中，请稍候。';
   }
   if (validation.status === 'failed') {
-    return '校验服务未完成本次检查；请重新校验。';
+    return '校验未完成，请重新校验。';
   }
   if (validation.purpose === 'submission_evidence') {
-    return '当前版本已经提交审核。';
+    return '已提交审核。';
   }
   if (isAuthoringValidationStale(validation, currentRevision)) {
-    return '内容已发生变化；请针对当前内容重新校验。';
+    return '内容已修改，请重新校验。';
   }
   if (validation.summary.gate !== 'passed') {
-    return '请修复校验问题，然后重新校验。';
+    return '请修复下方问题后重新校验。';
   }
   return validation.canSubmit
-    ? '当前内容已通过完整校验，可以提交审核。'
-    : '当前报告不能用于提交；请重新校验。';
+    ? '校验通过，可以提交审核。'
+    : '请重新校验后再提交。';
 }
 
-function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string {
-  if (editor.publication?.status === 'succeeded') return '正式版本已经发布。';
+function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string | null {
+  if (editor.publication?.status === 'succeeded') return null;
   if (editor.publication?.status === 'failed') {
-    return '发布时遇到问题；审核结果仍然有效，有权限的审核者可在“发布任务”中重试。';
+    return '发布失败，审核结果已保留。请联系审核员重试发布。';
   }
-  if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return '审核已通过，正式发布正在后台执行。';
-  if (editor.rejection) return '审核员已驳回此版本；请根据反馈创建修订草稿。';
-  if (editor.submission) return '已提交审核；审核期间当前草稿只读。';
-  return '完整检查通过后即可提交审核；提交后当前内容将暂时锁定。';
+  if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return null;
+  if (editor.rejection) return '此版本未通过审核，请按反馈创建新草稿。';
+  if (editor.submission) return '已提交审核，审核期间无法编辑。';
+  return null;
 }
 
 /* ---- 发布流水线(校验 → 审核 → 发布) ---- */
@@ -418,7 +418,7 @@ export function VersionSubmissionWorkspace({
         }
         if (outcome.outcome === 'submitted') {
           applySubmittedDraft(outcome);
-          setNotice({ tone: 'success', text: '已提交审核；当前草稿已冻结为只读。' });
+          setNotice({ tone: 'success', text: '已提交审核，审核期间无法编辑。' });
         }
         return { revision: outcome.validation.revision };
       });
@@ -480,15 +480,13 @@ export function VersionSubmissionWorkspace({
     || isAuthoringValidationRunActive(validationState.validation);
   const validationRunning = validationState.validation?.purpose === 'draft_gate'
     && validationState.validation.status === 'running';
-  const isValidationStale = isAuthoringValidationStale(validationState.validation, currentRevision);
   const hasFindings = validationState.findings.length > 0;
   const findingsError = validationState.loadError;
   const hasMoreFindings = validationState.nextOffset !== null;
   const showFindingsSection = hasFindings
     || findingsError !== null
     || hasMoreFindings;
-  const showValidationDetails = isValidationStale
-    || Boolean(pollFailure)
+  const showValidationDetails = Boolean(pollFailure)
     || showFindingsSection;
   const showPackageActions = editor.permissions.canCreateNextVersion
     || editor.permissions.canDeletePackage;
@@ -500,6 +498,7 @@ export function VersionSubmissionWorkspace({
     publication: editor.publication,
   });
   const lastStep = steps[steps.length - 1];
+  const releaseNote = releaseDescription(editor);
   const pipelineDetail = steps.find(
     (step) => (
       step.detail !== null
@@ -513,12 +512,14 @@ export function VersionSubmissionWorkspace({
         <div className="c-release__head-title">
           <h2 id="release-title">版本与提交</h2>
           <WorkshopHelpHint label="版本与提交">
-            校验、提交审核，并跟踪发布进度。
+            校验通过后可提交审核，审核期间无法编辑。版本差异只显示改动摘要，完整内容请在对应编辑区查看。
           </WorkshopHelpHint>
         </div>
-        <div className="c-release__head-meta">
-          <p className="c-release__head-note" role="note">{releaseDescription(editor)}</p>
-        </div>
+        {releaseNote ? (
+          <div className="c-release__head-meta">
+            <p className="c-release__head-note" role="note">{releaseNote}</p>
+          </div>
+        ) : null}
       </header>
 
       <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
@@ -557,40 +558,34 @@ export function VersionSubmissionWorkspace({
             </div>
             <dl className="c-release-facts">
               <div className="c-release-facts__row">
-                <dt>当前草稿版本</dt>
+                <dt>草稿内容</dt>
                 <dd>
-                  <strong>第 {currentRevision} 版</strong>
                   <span className="c-release-facts__meta">
                     {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
                   </span>
                 </dd>
               </div>
               <div className="c-release-facts__row">
-                <dt>比较基线</dt>
+                <dt>对比版本</dt>
                 <dd>
                   <strong>{editor.baseRelease?.version ?? '首次发布'}</strong>
-                  <span className="c-release-facts__meta">
-                    {editor.baseRelease ? '改动将与此版本比较' : '这是第一个正式版本'}
-                  </span>
                 </dd>
               </div>
               <div className="c-release-facts__row">
                 <dt>最新正式版本</dt>
                 <dd>
                   <strong>{editor.latestRelease?.version ?? '尚未发布'}</strong>
-                  <span className="c-release-facts__meta">
-                    {editor.latestRelease
-                      ? <>
-                          发布于{' '}
-                          <time
-                            dateTime={editor.latestRelease.publishedAt}
-                            title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
-                          >
-                            {formatRelativeTime(editor.latestRelease.publishedAt)}
-                          </time>
-                        </>
-                      : '公开目录中还没有此作品'}
-                  </span>
+                  {editor.latestRelease ? (
+                    <span className="c-release-facts__meta">
+                      发布于{' '}
+                      <time
+                        dateTime={editor.latestRelease.publishedAt}
+                        title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
+                      >
+                        {formatRelativeTime(editor.latestRelease.publishedAt)}
+                      </time>
+                    </span>
+                  ) : null}
                 </dd>
               </div>
             </dl>
@@ -674,11 +669,6 @@ export function VersionSubmissionWorkspace({
             />
             {showValidationDetails ? (
               <div className="c-panel__body c-release-validation__body">
-                {isValidationStale ? (
-                  <p className="c-ed-note c-ed-note--warning">
-                    这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
-                  </p>
-                ) : null}
                 {pollFailure ? (
                   <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
                     <span>连续多次无法刷新校验状态：{pollFailure}</span>
@@ -754,7 +744,7 @@ export function VersionSubmissionWorkspace({
                         {pending === 'next' ? '正在打开…' : '编辑'}
                       </Button>
                     )}
-                    description="正式版本保持只读；编辑会基于最新正式版本准备一份新草稿。"
+                    description="基于最新发布版本创建草稿。"
                     title="编辑作品"
                   />
                 </div>
@@ -777,7 +767,7 @@ export function VersionSubmissionWorkspace({
                         删除作品
                       </Button>
                     )}
-                    description="仅可删除从未发布的内容；删除后无法恢复。"
+                    description="删除后无法恢复。"
                     title="删除作品"
                   />
                 </div>
@@ -787,19 +777,15 @@ export function VersionSubmissionWorkspace({
         ) : null}
 
         <ReleaseCard
-          badge={<Badge variant="outline">与审核页一致</Badge>}
           className="c-release-diff"
           title="版本差异"
           titleId="release-diff-title"
         >
           <div className="c-panel__body c-release-diff__body">
-            <p className="c-release-diff__note">
-              这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
-            </p>
             <div className="c-release-diff__content">
               {!projectionSafe ? (
                 <p className="c-ed-note">
-                  保存并确认当前编辑内容后会刷新版本差异。
+                  保存后即可查看最新差异。
                 </p>
               ) : diffState.data ? (
                 <ReviewDiffCompact diff={diffState.data.diff} />
@@ -809,7 +795,7 @@ export function VersionSubmissionWorkspace({
                 <p className="c-ed-note c-ed-note--warning">
                   {diffState.error instanceof WorkshopDataError
                     && (diffState.error.status === 404 || diffState.error.status === 422)
-                    ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
+                    ? '暂时无法生成差异，请检查草稿内容。'
                     : presentWorkshopAuthoringFailure(
                         diffState.error,
                         '暂时无法生成版本差异。',

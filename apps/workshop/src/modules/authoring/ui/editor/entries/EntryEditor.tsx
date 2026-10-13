@@ -271,7 +271,7 @@ export function EntryEditor({
           title={
             hasErrors
               ? (authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段')
-              : '条目提示与检查'
+              : '条目提醒'
           }
           tone={hasErrors ? 'error' : 'warning'}
           action={!hasErrors && onCloseAllRecursion ? (
@@ -311,13 +311,9 @@ export function EntryEditor({
           </ul>
           {hasErrors ? (
             <p className="c-entries-issues__help">
-              点击问题可跳到对应字段。修正后，请在「版本与提交」运行完整校验。
+              修正后，请在「版本与提交」重新校验。
             </p>
-          ) : (
-            <p className="c-entries-issues__help">
-              点击问题可跳到对应字段进行确认。
-            </p>
-          )}
+          ) : null}
         </WorkshopNotice>
       ) : null}
 
