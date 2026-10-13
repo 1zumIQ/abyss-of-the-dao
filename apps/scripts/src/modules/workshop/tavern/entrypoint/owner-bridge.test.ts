@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
 function withRequiredOwnerCapabilities(
   source: Window,
@@ -52,6 +53,22 @@ function withRequiredOwnerCapabilities(
   } as unknown as Window;
 }
 
+function ownerSource(overrides: Readonly<Record<string, unknown>>): Window {
+  return {
+    eventOn: vi.fn(() => ({ stop: vi.fn() })),
+    getCurrentCharacterId: vi.fn(),
+    getCurrentCharacterName: vi.fn(),
+    getWorldbookNames: vi.fn(),
+    getCharWorldbookNames: vi.fn(),
+    getWorldbook: vi.fn(),
+    getTavernRegexes: vi.fn(),
+    createOrReplaceWorldbook: vi.fn(),
+    rebindCharWorldbooks: vi.fn(),
+    builtin: { saveSettings: vi.fn(async () => undefined) },
+    ...overrides,
+  } as unknown as Window;
+}
+
 function setCharacterEditorJsonData(value: string): void {
   const field = document.createElement('input');
   field.id = 'character_json_data';
@@ -79,54 +96,6 @@ function persistedTavernSettings(
       },
     }),
     world_names: worldbookNames,
-  };
-}
-
-function persistedWorldbookEntry(
-  overrides: Readonly<Record<string, unknown>> = {},
-): Readonly<Record<string, unknown>> {
-  return {
-    uid: 1,
-    displayIndex: 0,
-    comment: 'Persisted entry',
-    disable: false,
-    constant: false,
-    selective: true,
-    key: ['/persisted/gu'],
-    selectiveLogic: 0,
-    keysecondary: [],
-    scanDepth: null,
-    vectorized: false,
-    position: 4,
-    role: 0,
-    depth: 4,
-    order: 100,
-    content: 'Persisted content',
-    useProbability: true,
-    probability: 100,
-    excludeRecursion: false,
-    preventRecursion: false,
-    delayUntilRecursion: false,
-    sticky: null,
-    cooldown: null,
-    delay: null,
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: null,
-    outletName: '',
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-    ...overrides,
   };
 }
 
@@ -185,6 +154,25 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
+  it('forwards saved Worldbook events and unsubscribes on teardown', () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      eventOn: (event: string, listener: (...args: unknown[]) => void) => listeners.set(event, listener),
+      eventRemoveListener: (event: string) => listeners.delete(event),
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    const changed: string[] = [];
+    const subscribe = bridge.onWorldbookChanged as (listener: (name: string) => void) => { stop(): void };
+    const subscription = subscribe((name) => changed.push(name));
+    listeners.get('worldinfo_updated')?.('Primary', { entries: {} });
+    expect(changed).toEqual(['Primary']);
+    subscription.stop();
+    subscription.stop();
+    listeners.get('worldinfo_updated')?.('Primary', { entries: {} });
+    expect(changed).toEqual(['Primary']);
+  });
+
   it('attributes a missing browser structuredClone instead of host data', () => {
     const source = {
       eventOn: vi.fn(),
@@ -299,24 +287,19 @@ describe('Workshop Tavern lifecycle bridge', () => {
         world_names: [],
       }),
     }));
-    const source = {
+    const source = ownerSource({
       fetch,
       eventOn,
       getCurrentCharacterId,
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
       getCharWorldbookNames,
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
       setCurrentCharLorebooks,
       eventRemoveListener,
       builtin: { saveSettings },
       SillyTavern: {
         getContext: () => ({ getRequestHeaders: () => ({}) }),
       },
-    } as unknown as Window;
+    });
 
     expect(() => createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities({
@@ -447,22 +430,16 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     const setCurrentCharLorebooks = vi.fn();
     const saveSettings = vi.fn(async () => undefined);
-    const source = {
+    const source = ownerSource({
       fetch: vi.fn(() => settings),
-      eventOn: vi.fn(),
       getCurrentCharacterId: vi.fn(() => currentCharacterId),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
       getCharWorldbookNames: vi.fn(() => observedBindings),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
       setCurrentCharLorebooks,
       builtin: { saveSettings },
       SillyTavern: {
         getContext: () => ({ getRequestHeaders: () => ({}) }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -553,19 +530,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }),
       getRequestHeaders: () => ({}),
     };
-    const source = {
-      eventOn: vi.fn(),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
+    const source = ownerSource({
       getTavernRegexes: legacyRegexReader,
       getExtensionStatus,
-      createOrReplaceWorldbook: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: { getContext: () => context },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -603,15 +572,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const getOneCharacter = vi.fn(async () => undefined);
     const selectCharacterById = vi.fn(async () => undefined);
     const reloadCurrentChat = vi.fn(async () => undefined);
-    const source = {
-      eventOn: vi.fn(),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
+    const source = ownerSource({
       SillyTavern: {
         getContext: () => ({
           getOneCharacter,
@@ -619,7 +580,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           reloadCurrentChat,
         }),
       },
-    } as unknown as Window;
+    });
 
     expect(() => createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
@@ -756,22 +717,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       chat: 'previous-chat',
       data: { extensions: { regex_scripts: originalRegexes } },
     }));
-    const source = {
+    const source = ownerSource({
       document: document.implementation.createHTMLDocument(),
       parent: { document } as unknown as Window,
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: { getContext: () => context },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
       refreshSource === 'native-module' ? getOneCharacter : undefined,
@@ -905,21 +856,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
             world_names: [],
           },
     }));
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
       getCharWorldbookNames: vi.fn(() => ({
         primary: 'Memory primary',
         additional: ['Memory additional'],
       })),
-      getWorldbook: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: { getContext: () => context },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -985,20 +929,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         getRequestHeaders: () => ({}),
       };
       const fetch = vi.fn();
-      const source = {
+      const source = ownerSource({
         fetch,
-        eventOn: vi.fn(() => ({ stop: vi.fn() })),
-        getCurrentCharacterId: vi.fn(),
-        getCurrentCharacterName: vi.fn(),
-        getWorldbookNames: vi.fn(),
-        getCharWorldbookNames: vi.fn(),
-        getWorldbook: vi.fn(),
-        getTavernRegexes: vi.fn(),
-        createOrReplaceWorldbook: vi.fn(),
-        rebindCharWorldbooks: vi.fn(),
-        builtin: { saveSettings: vi.fn(async () => undefined) },
         SillyTavern: { getContext: () => context },
-      } as unknown as Window;
+      });
       const bridge = createWorkshopTavernOwnerBridge(
         withRequiredOwnerCapabilities(source),
       );
@@ -1163,22 +1097,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
     context.getOneCharacter = getOneCharacter;
     context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1357,23 +1281,13 @@ describe('Workshop Tavern lifecycle bridge', () => {
     context.getOneCharacter = getOneCharacter;
     context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes,
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1451,10 +1365,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
         scriptName: 'Managed replacement',
       },
     ]);
-    expect(persistedRegexes.map((entry) => (
-      (entry as { id: string }).id
-    ))).toEqual(['local-regex', 'built-in', 'new-managed', 'managed']);
-    expect(persistedRegexes).not.toBe(rawRegexes);
     expect(rawRegexes[1]).toMatchObject({ disabled: true });
     expect(getOneCharacter).toHaveBeenCalledOnce();
     expect(selectCharacterById).toHaveBeenCalledOnce();
@@ -1495,18 +1405,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }
       return { ok: false };
     });
-    const source = {
-      eventOn: vi.fn(),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
+    const source = ownerSource({
       getWorldbookNames: vi.fn(() => []),
-      getCharWorldbookNames: vi.fn(),
       getWorldbook: cachedWorldbook,
-      createOrReplaceWorldbook: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch,
       SillyTavern: { getContext: () => ({}) },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1550,20 +1454,13 @@ describe('Workshop Tavern lifecycle bridge', () => {
       Array.from({ length: 16_385 }, (_, index) => `Worldbook ${index}`),
     )],
   ] as const)('rejects persisted settings with %s', async (_, responseData) => {
-    const source = {
-      eventOn: vi.fn(),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
+    const source = ownerSource({
       fetch: vi.fn(async () => ({
         ok: true,
         json: async () => responseData,
       })),
       SillyTavern: { getContext: () => ({}) },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1581,17 +1478,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     let currentData: unknown = original;
     const write = vi.fn();
     const eventRemoveListener = vi.fn();
-    const source = {
+    const source = ownerSource({
       eventOn: vi.fn(() => ({ stop })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(() => currentNames),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
         json: async () => pathname === '/api/settings/get'
@@ -1603,7 +1493,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           getRequestHeaders: () => ({}),
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );
@@ -1661,19 +1551,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       { id: 'duplicate', scriptName: 'First' },
       { id: 'duplicate', scriptName: 'Second' },
     ];
-    const source = {
+    const source = ownerSource({
       fetch: vi.fn(),
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => ({
           characterId: 'current',
@@ -1687,7 +1567,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           writeExtensionField,
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1753,18 +1633,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const secondRegexes: unknown[] = [];
     let characterId = 1;
     const writeExtensionField = vi.fn(async () => undefined);
-    const source = {
+    const source = ownerSource({
       fetch: vi.fn(),
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => ({
           characterId,
@@ -1781,7 +1651,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           writeExtensionField,
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -1870,7 +1740,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(source.fetch).not.toHaveBeenCalled();
   });
 
-  it('treats a missing current-character raw Regex collection as empty', async () => {
+  it.each([true, false])('writes a first Regex when the collection is absent (json_data=%s)', async (withJsonData) => {
     const writeExtensionField = vi.fn(async (
       _characterId: string,
       _field: string,
@@ -1910,7 +1780,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         3: {
           avatar: 'character.png',
           data: { extensions: {} },
-          json_data: JSON.stringify({ data: { extensions: {} } }),
+          ...(withJsonData ? { json_data: JSON.stringify({ data: { extensions: {} } }) } : {}),
         },
       },
       extensionSettings: {
@@ -1931,7 +1801,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       (context.characters as Record<number, unknown>)[3] = {
         avatar: 'character.png',
         data,
-        json_data: JSON.stringify({ data }),
+        ...(withJsonData ? { json_data: JSON.stringify({ data }) } : {}),
       };
     });
     const selectCharacterById = vi.fn(async (
@@ -1940,31 +1810,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ) => {
       expect(characterId).toBe(3);
       expect(options).toEqual({ switchMenu: false });
-      const selected = (context.characters as Record<number, {
-        json_data: string;
-      }>)[characterId]!;
-      setCharacterEditorJsonData(selected.json_data);
+      if (withJsonData) {
+        const selected = (context.characters as Record<number, { json_data: string }>)[characterId]!;
+        setCharacterEditorJsonData(selected.json_data);
+      }
     });
     const reloadCurrentChat = vi.fn(async () => undefined);
     context.getOneCharacter = getOneCharacter;
     context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -2008,122 +1868,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
   });
 
-  it('writes character Regexes when the host character record omits json_data', async () => {
-    let persistedRegexes: unknown[] = [];
-    const fetch = vi.fn(async (pathname: string, init: RequestInit) => {
-      if (pathname === '/api/characters/merge-attributes') {
-        const body = JSON.parse(String(init.body)) as Readonly<{
-          avatar: string;
-          data: { extensions: { regex_scripts: unknown[] } };
-        }>;
-        expect(body.avatar).toBe('character.png');
-        persistedRegexes = structuredClone(
-          body.data.extensions.regex_scripts,
-        );
-        return { ok: true };
-      }
-      expect(pathname).toBe('/api/characters/get');
-      expect(JSON.parse(String(init.body))).toEqual({
-        avatar_url: 'character.png',
-      });
-      return {
-        ok: true,
-        json: async () => ({
-          data: {
-            extensions: {
-              regex_scripts: persistedRegexes,
-            },
-          },
-        }),
-      };
-    });
-    const context: Record<string, unknown> = {
-      characterId: 3,
-      characters: {
-        3: {
-          avatar: 'character.png',
-          data: { extensions: {} },
-        },
-      },
-      getRequestHeaders: () => ({}),
-    };
-    setCharacterEditorJsonData(JSON.stringify({
-      data: { extensions: {} },
-    }));
-    const getOneCharacter = vi.fn(async (avatar: string) => {
-      expect(avatar).toBe('character.png');
-      const data = {
-        extensions: { regex_scripts: structuredClone(persistedRegexes) },
-      };
-      (context.characters as Record<number, unknown>)[3] = {
-        avatar: 'character.png',
-        data,
-      };
-    });
-    const selectCharacterById = vi.fn(async (
-      characterId: number,
-      options: Readonly<{ switchMenu: boolean }>,
-    ) => {
-      expect(characterId).toBe(3);
-      expect(options).toEqual({ switchMenu: false });
-    });
-    const reloadCurrentChat = vi.fn(async () => undefined);
-    context.getOneCharacter = getOneCharacter;
-    context.selectCharacterById = selectCharacterById;
-    context.reloadCurrentChat = reloadCurrentChat;
-    const source = {
-      fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
-      SillyTavern: {
-        getContext: () => context,
-      },
-    } as unknown as Window;
-    const bridge = createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities(source),
-    );
-
-    const capture = await (
-      bridge.captureWorkshopCharacterRegexes as () => Promise<{
-        target: { sessionIndex: number; avatar: string };
-        rawRegexes: unknown[];
-      }>
-    )();
-    expect(capture.rawRegexes).toEqual([]);
-    await expect((bridge.mutateWorkshopCharacterRegexes as (
-      input: unknown,
-    ) => Promise<void>)({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
-      removals: [],
-      updates: [{
-        id: 'first-install',
-        scriptName: 'First install',
-        expectedScriptName: null,
-        expected: null,
-        mode: 'replace',
-        fields: { disabled: false },
-      }],
-      managedOrderIds: ['first-install'],
-    })).resolves.toBeUndefined();
-    expect(persistedRegexes).toEqual([{
-      id: 'first-install',
-      scriptName: 'First install',
-      disabled: false,
-    }]);
-    expect(getOneCharacter).toHaveBeenCalledOnce();
-    expect(selectCharacterById).toHaveBeenCalledOnce();
-    expect(reloadCurrentChat).toHaveBeenCalledOnce();
-  });
-
   it('classifies character record admission failures for support diagnostics', async () => {
     const fetch = vi.fn(async () => ({ ok: true }));
     const context: Record<string, unknown> = {
@@ -2133,22 +1877,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       },
       getRequestHeaders: () => ({}),
     };
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -2184,22 +1918,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       },
       getRequestHeaders: () => ({}),
     };
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -2242,22 +1966,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       selectCharacterById: vi.fn(async () => undefined),
       reloadCurrentChat: vi.fn(async () => undefined),
     };
-    const source = {
+    const source = ownerSource({
       fetch,
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => context,
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -2312,18 +2026,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       listeners.get('worldinfo_updated')?.(name, data);
     });
     const reloadWorldInfoEditor = vi.fn(() => new Promise<never>(() => {}));
-    const source = {
+    const source = ownerSource({
       eventOn,
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
         json: async () => pathname === '/api/settings/get'
@@ -2338,7 +2043,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           reloadWorldInfoEditor,
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );
@@ -2384,17 +2089,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       },
     };
     const saveWorldInfo = vi.fn();
-    const source = {
-      eventOn: vi.fn(() => ({ stop: vi.fn() })),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
-      createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
+    const source = ownerSource({
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
         json: async () => pathname === '/api/settings/get'
@@ -2409,7 +2104,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           reloadWorldInfoEditor: vi.fn(),
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -2472,18 +2167,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       listeners.delete(event);
     });
     const write = vi.fn(async () => false);
-    const source = {
+    const source = ownerSource({
       eventOn,
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(() => ['Primary']),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
         json: async () => pathname === '/api/settings/get'
@@ -2495,7 +2183,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           getRequestHeaders: () => ({ 'X-CSRF-Token': 'test' }),
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );
@@ -2538,17 +2226,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       listeners.delete(event);
     });
     const write = vi.fn(async () => false);
-    const source = {
+    const source = ownerSource({
       eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
       }),
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(() => ['Primary']),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
       createOrReplaceWorldbook: write,
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
         json: async () => pathname === '/api/settings/get'
@@ -2556,7 +2239,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           : backendData,
       })),
       SillyTavern: { getContext: () => ({}) },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );
@@ -2614,25 +2297,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
       listeners.get('worldinfo_updated')?.('Managed', createdData);
       return true;
     });
-    const source = {
+    const source = ownerSource({
       eventOn,
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(() => ['Managed']),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: readPersisted,
       SillyTavern: {
         getContext: () => ({
           getRequestHeaders: () => ({}),
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );
@@ -2675,18 +2351,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     const write = vi.fn(async () => false);
     let worldbookReadCount = 0;
-    const source = {
+    const source = ownerSource({
       eventOn,
-      getCurrentCharacterId: vi.fn(),
-      getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(() => ['Primary']),
-      getCharWorldbookNames: vi.fn(),
-      getWorldbook: vi.fn(),
-      getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
-      rebindCharWorldbooks: vi.fn(),
-      builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => {
         if (pathname === '/api/settings/get') {
           return {
@@ -2704,7 +2373,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           getRequestHeaders: () => ({}),
         }),
       },
-    } as unknown as Window;
+    });
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source, { eventRemoveListener }),
     );

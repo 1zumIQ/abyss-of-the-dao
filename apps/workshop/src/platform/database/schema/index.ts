@@ -1,6 +1,7 @@
 export * from './audit';
 export * from './authoring';
 export * from './blobs';
+export * from './catalog';
 export * from './cleanup';
 export * from './enums';
 export * from './packages';

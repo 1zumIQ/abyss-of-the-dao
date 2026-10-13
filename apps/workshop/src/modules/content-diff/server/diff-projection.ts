@@ -90,19 +90,20 @@ function projectRelations(
 
 /**
  * Builds a read-only, identity-stable projection shared by author and reviewer
- * diff views. Zod parsing clones the immutable source before any sorting.
+ * diff views. The owner has already decoded submission content; this pure
+ * projection sorts newly created collections and never changes source data.
  */
 export function projectSubmissionForReviewDiff(
   input: SubmissionContentDataV2,
 ): ReviewDiffProjectionV1 {
-  const submission = submissionContentDataSchemaV2.parse(input);
+  const submission = input;
   const orderedEntryIds = [
     ...submission.ordering.worldbookOrder,
     ...submission.ordering.regexOrder,
   ];
   const regexIds = new Set(submission.ordering.regexOrder);
 
-  return reviewDiffProjectionSchemaV1.parse({
+  return {
     package: {
       ...submission.package,
       summary: submission.summary,
@@ -143,7 +144,7 @@ export function projectSubmissionForReviewDiff(
     }),
     openingPresets: submission.openingPresets,
     openingPresetOrder: submission.ordering.openingPresetOrder,
-  });
+  };
 }
 
 export type ReviewDiffProjectionV1 = z.infer<typeof reviewDiffProjectionSchemaV1>;

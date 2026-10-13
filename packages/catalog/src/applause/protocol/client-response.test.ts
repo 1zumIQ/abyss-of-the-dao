@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
-  getPreviousBeijingWeekId,
   type ApplauseCharacterIdentity,
 } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_SCHEMA_VERSION,
-  APPLAUSE_FEATURED_TOP_LIMIT,
-  type ApplauseFeaturedTop,
 } from './contracts';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
-  parseFeaturedTop,
   isApplauseResponseIdentityAllowed,
 } from './client-response';
 
@@ -195,49 +191,6 @@ describe('applause client response validation', () => {
       data: { ...response.data, characters: [...characters].reverse() },
     })).toBeNull();
     expect(parsePublishedWeeklyResponse({ ...response, schemaVersion: 4 })).toBeNull();
-  });
-
-  it('parses featured Top N values only from the previous week', () => {
-    const asOf = '2026-07-10T12:00:00.000Z';
-    const previousWeekId = getPreviousBeijingWeekId(new Date(asOf));
-    const ready: ApplauseFeaturedTop = {
-      state: 'ready',
-      source: 'previous',
-      weekId: previousWeekId,
-      characters: [{ characterId: first.characterId, week: 2 }],
-    };
-    const current: ApplauseFeaturedTop = {
-      state: 'ready',
-      source: 'current',
-      weekId: '2026-W28',
-      characters: [{ characterId: first.characterId, week: 2 }],
-    };
-
-    expect(parseFeaturedTop(ready, previousWeekId)).toEqual(ready);
-    // Historical `current` source is migrated to unavailable on read.
-    expect(parseFeaturedTop(current, previousWeekId)).toEqual({ state: 'unavailable' });
-    expect(parseFeaturedTop({ ...ready, weekId: '2026-W28' }, previousWeekId)).toBeNull();
-    expect(parseFeaturedTop({ ...ready, characters: [] }, previousWeekId)).toBeNull();
-    expect(parseFeaturedTop({
-      ...ready,
-      characters: [
-        { characterId: first.characterId, week: 2 },
-        { characterId: first.characterId, week: 1 },
-      ],
-    }, previousWeekId)).toBeNull();
-    expect(parseFeaturedTop({ ...ready, characters: [{ characterId: 999_999, week: 3 }] }, previousWeekId)).toEqual({
-      ...ready,
-      characters: [{ characterId: 999_999, week: 3 }],
-    });
-    // The cap is a hard read boundary: one entry past it is rejected rather
-    // than silently trimmed.
-    expect(parseFeaturedTop({
-      ...ready,
-      characters: Array.from({ length: APPLAUSE_FEATURED_TOP_LIMIT + 1 }, (_, index) => ({
-        characterId: ACTIVE_APPLAUSE_CHARACTERS[index]!.characterId,
-        week: 2,
-      })),
-    }, previousWeekId)).toBeNull();
   });
 
   it('requires POST applied entries to match request order and deltas exactly', () => {

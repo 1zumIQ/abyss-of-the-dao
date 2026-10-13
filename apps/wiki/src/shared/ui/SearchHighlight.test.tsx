@@ -14,7 +14,7 @@ describe('SearchHighlightedText', () => {
       </SearchHighlightProvider>,
     );
 
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['灵石', '丹药', '灵石']);
   });
 

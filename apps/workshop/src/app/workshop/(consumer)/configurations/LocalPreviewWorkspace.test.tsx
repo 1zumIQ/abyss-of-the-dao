@@ -17,6 +17,7 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
+import { createPreviewContextFixture } from '#test/local-preview-context';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -151,50 +152,10 @@ function createPreview(
   state = INITIAL_STATE,
   source: 'current' | 'last-known-good' = 'current',
 ) {
-  const actions = {
-    activateTavernBridge: vi.fn(async () => undefined),
-    start: vi.fn(async () => true),
-    importCardFile: vi.fn(async () => true),
-    captureTavernSnapshot: vi.fn(async () => true),
-    setPackageIntent: vi.fn(async () => true),
-    repair: vi.fn(async () => 'applied' as const),
-    undo: vi.fn(async () => true),
-    resetChanges: vi.fn(async () => true),
-    hydrateReleaseDocuments: vi.fn(async () => true),
-    applyDirectSwitch: vi.fn(async () => true),
-    selectComponent: vi.fn(async () => true),
-    applyPackageContent: vi.fn(async () => true),
-    prepareTavernApply: vi.fn(async () => null),
-    applyTavernPrepared: vi.fn(async () => true),
-    cancelTavernPrepared: vi.fn(async () => undefined),
-  };
-  return {
-    actions,
-    value: {
-      actions,
-      localDetails: {
-        loadNode: vi.fn(async () => {
-          throw new Error('No preview node is selected by this fixture');
-        }),
-        loadEntryContent: vi.fn(async () => {
-          throw new Error('No preview entry is selected by this fixture');
-        }),
-      },
-      actionError: null,
-      revision: 1,
-      tavern: {
-        bridge: { status: 'unavailable' },
-        operation: { status: 'idle' },
-        snapshotAvailable: false,
-      },
-      registry: {
-        status: 'available',
-        source,
-        error: null,
-      },
-      state,
-    } satisfies WorkshopPreviewContextValue,
-  };
+  const value = createPreviewContextFixture(state, {
+    registry: { status: 'available', source, error: null },
+  });
+  return { actions: value.actions, value };
 }
 
 describe('LocalPreviewWorkspace', () => {
@@ -209,6 +170,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   afterAll(() => vi.unstubAllGlobals());
+
 
   beforeEach(() => vi.clearAllMocks());
 
@@ -372,16 +334,19 @@ describe('LocalPreviewWorkspace', () => {
     await flushPendingUpdates();
   });
 
-  it('undoes through the shared session without duplicating Registry notices', () => {
+  it('undoes through the shared session without duplicating Registry notices', async () => {
     const preview = createPreview(cardState, 'last-known-good');
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+    await flushPendingUpdates();
   });
 
-  it('disables file replacement and undo when the session becomes read-only', () => {
+  it('disables file replacement and undo when the session becomes read-only', async () => {
     const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       analysis: {
@@ -393,8 +358,11 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
     expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
+    await flushPendingUpdates();
   });
 
   it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
@@ -473,6 +441,8 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     // 平时 setupBar 显示 picker 的 detail 行。
     expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
 
@@ -484,6 +454,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
     expect(screen.queryByText('更换文件后，当前调整会重置。'))
       .not.toBeInTheDocument();
+    await flushPendingUpdates();
   });
 
   it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
@@ -516,7 +487,9 @@ describe('LocalPreviewWorkspace', () => {
       });
       expect(screen.getByText('已自动调整。')).toHaveAttribute('role', 'status');
 
-      act(() => vi.advanceTimersByTime(5_000));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
       expect(screen.queryByText('已自动调整。')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -556,7 +529,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(inputClickSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('updates the mobile action button label and disabled state with session transitions', () => {
+  it('updates the mobile action button label and disabled state with session transitions', async () => {
     const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       readOnly: true,
@@ -569,7 +542,10 @@ describe('LocalPreviewWorkspace', () => {
       </WorkshopBrowserAuthProvider>,
     );
 
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+
     const mobileButton = screen.getByRole('button', { name: '刷新后重新选择' });
     expect(mobileButton).toBeDisabled();
+    await flushPendingUpdates();
   });
 });

@@ -48,14 +48,17 @@ function objectIdentity(value: object): string | undefined {
   return undefined;
 }
 
-const structuredDiffer = createJsonDiffPatch({
+const structuredDiffOptions = {
   objectHash: objectIdentity,
   arrays: {
     detectMove: true,
     includeValueOnMove: false,
   },
-  cloneDiffValues: true,
-});
+} as const;
+const structuredDiffer = createJsonDiffPatch({ ...structuredDiffOptions, cloneDiffValues: true });
+// Overview comparisons only need presence of changes; immutable bodies do not
+// need to be copied into a delta that will never leave this calculation.
+const overviewDiffer = createJsonDiffPatch({ ...structuredDiffOptions, cloneDiffValues: false });
 
 function encodePointerSegment(segment: string): string {
   return segment.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -186,7 +189,8 @@ function movedIdentityIds<Item extends object>(
   after: readonly Item[],
   getIdentity: (item: Item) => string,
 ): ReadonlySet<string> {
-  const delta = structuredDiffer.diff(before, after);
+  // Move detection only needs identity order, not every entry/file body.
+  const delta = structuredDiffer.diff(before.map(getIdentity), after.map(getIdentity));
   if (typeof delta !== 'object' || delta === null || Array.isArray(delta)) {
     return new Set();
   }
@@ -203,10 +207,19 @@ function movedIdentityIds<Item extends object>(
   return moved;
 }
 
-function entryChanges(
+type EntryComparison = Readonly<{
+  entryId: string;
+  before: ReviewDiffEntryProjectionV1 | undefined;
+  after: ReviewDiffEntryProjectionV1 | undefined;
+  moved: boolean;
+  delta: ReturnType<typeof structuredDiffer.diff>;
+}>;
+
+function compareEntries(
   baseline: ReviewDiffProjectionV1 | null,
   current: ReviewDiffProjectionV1,
-): ReviewEntryDiffV1[] {
+  differ: typeof structuredDiffer,
+): EntryComparison[] {
   const movedIds = movedIdentityIds(
     baseline?.entries ?? [],
     current.entries,
@@ -215,41 +228,34 @@ function entryChanges(
   const beforeById = new Map((baseline?.entries ?? []).map((entry) => [entry.entryId, entry]));
   const afterById = new Map(current.entries.map((entry) => [entry.entryId, entry]));
   const entryIds = new Set([...beforeById.keys(), ...afterById.keys()]);
-  return [...entryIds].sort(compareBinaryText).flatMap((entryId): ReviewEntryDiffV1[] => {
+  return [...entryIds].sort(compareBinaryText).flatMap((entryId): EntryComparison[] => {
     const before = beforeById.get(entryId);
     const after = afterById.get(entryId);
+    if (!before || !after) return [{ entryId, before, after, moved: false, delta: undefined }];
+    const delta = differ.diff(
+      { type: before.type, content: before.content },
+      { type: after.type, content: after.content },
+    );
+    const moved = movedIds.has(entryId) || before.orderGroup !== after.orderGroup;
+    return delta === undefined && !moved ? [] : [{ entryId, before, after, moved, delta }];
+  });
+}
+
+function entryChanges(comparisons: readonly EntryComparison[]): ReviewEntryDiffV1[] {
+  return comparisons.flatMap(({ entryId, before, after, moved, delta }): ReviewEntryDiffV1[] => {
     if (!before && after) {
-      return [{
-        kind: 'added' as const,
-        entryId,
-        afterIndex: after.order,
-        after: publicEntry(after),
-      }];
+      return [{ kind: 'added', entryId, afterIndex: after.order, after: publicEntry(after) }];
     }
     if (before && !after) {
-      return [{
-        kind: 'removed' as const,
-        entryId,
-        beforeIndex: before.order,
-        before: publicEntry(before),
-      }];
+      return [{ kind: 'removed', entryId, beforeIndex: before.order, before: publicEntry(before) }];
     }
     if (!before || !after) return [];
-
-    const beforeValue = { type: before.type, content: before.content };
-    const afterValue = { type: after.type, content: after.content };
-    const delta = structuredDiffer.diff(beforeValue, afterValue);
-    const moved = movedIds.has(entryId) || before.orderGroup !== after.orderGroup;
-    if (delta === undefined && !moved) return [];
     return [{
-      kind: 'changed' as const,
-      entryId,
-      beforeType: before.type,
-      afterType: after.type,
-      beforeIndex: before.order,
-      afterIndex: after.order,
-      moved,
-      fields: delta === undefined ? [] : mapStructuredDelta(delta, beforeValue, afterValue),
+      kind: 'changed', entryId, beforeType: before.type, afterType: after.type,
+      beforeIndex: before.order, afterIndex: after.order, moved,
+      fields: delta === undefined ? [] : mapStructuredDelta(
+        delta, { type: before.type, content: before.content }, { type: after.type, content: after.content },
+      ),
     }];
   });
 }
@@ -355,7 +361,7 @@ function textFileChange(input: Readonly<{
   beforeIndex: number | null;
   afterIndex: number | null;
   moved?: boolean;
-}>): ReviewTextFileDiffV1 | null {
+}>, includeTextParts: boolean): ReviewTextFileDiffV1 | null {
   const { before, after } = input;
   const moved = input.moved ?? false;
   if (before === after && !moved) return null;
@@ -365,13 +371,14 @@ function textFileChange(input: Readonly<{
     beforeIndex: input.beforeIndex,
     afterIndex: input.afterIndex,
     moved,
-    parts: textParts(before ?? '', after ?? ''),
+    parts: includeTextParts ? textParts(before ?? '', after ?? '') : [],
   };
 }
 
 function styleChanges(
   baseline: ReviewDiffProjectionV1 | null,
   current: ReviewDiffProjectionV1,
+  includeTextParts: boolean,
 ): ReviewTextFileDiffV1[] {
   const movedPaths = movedIdentityIds(
     baseline?.styles ?? [],
@@ -392,7 +399,7 @@ function styleChanges(
         beforeIndex: before?.order ?? null,
         afterIndex: after?.order ?? null,
         moved: movedPaths.has(path),
-      });
+      }, includeTextParts);
       return change === null ? [] : [change];
     });
 }
@@ -405,12 +412,12 @@ export function createReviewDiff(input: Readonly<{
   baseline: SubmissionContentDataV2 | null;
   current: SubmissionContentDataV2;
 }>): ReviewDiffDataV1 {
-  return createReviewDiffFromProjections({
+  return reviewDiffDataSchemaV1.parse(calculateReviewDiff({
     baseline: input.baseline === null
       ? null
       : projectSubmissionForReviewDiff(input.baseline),
     current: projectSubmissionForReviewDiff(input.current),
-  });
+  }, true));
 }
 
 /**
@@ -421,35 +428,16 @@ export function createReviewDiffFromProjections(input: Readonly<{
   baseline: ReviewDiffProjectionV1 | null;
   current: ReviewDiffProjectionV1;
 }>): ReviewDiffDataV1 {
-  const baseline = input.baseline === null
-    ? null
-    : reviewDiffProjectionSchemaV1.parse(input.baseline);
-  const current = reviewDiffProjectionSchemaV1.parse(input.current);
+  return reviewDiffDataSchemaV1.parse(calculateReviewDiff({
+    baseline: input.baseline === null ? null : reviewDiffProjectionSchemaV1.parse(input.baseline),
+    current: reviewDiffProjectionSchemaV1.parse(input.current),
+  }, true));
+}
 
-  // Run the complete stable projection through jsondiffpatch so a future
-  // projection field cannot silently bypass structured change detection.
-  const completeDelta = structuredDiffer.diff(baseline ?? {}, current);
-  if (completeDelta === undefined) {
-    return reviewDiffDataSchemaV1.parse({
-      isInitialRelease: false,
-      baselinePackage: baseline === null ? null : publicPackage(baseline.package),
-      currentPackage: publicPackage(current.package),
-      packageChanges: [],
-      relationChanges: [],
-      entryChanges: [],
-      assetChanges: [],
-      readmeChange: null,
-      styleChanges: [],
-      summary: {
-        packageFieldChanges: 0,
-        relationChanges: 0,
-        entryChanges: 0,
-        assetChanges: 0,
-        textFileChanges: 0,
-      },
-    });
-  }
-
+function calculateReviewDiff({ baseline, current }: Readonly<{
+  baseline: ReviewDiffProjectionV1 | null;
+  current: ReviewDiffProjectionV1;
+}>, includeDetails: boolean) {
   const packageDelta = structuredDiffer.diff(baseline?.package ?? {}, current.package);
   const packageChanges = packageDelta === undefined
     ? []
@@ -465,7 +453,8 @@ export function createReviewDiffFromProjections(input: Readonly<{
     packageChanges.sort((left, right) => compareBinaryText(left.pointer, right.pointer));
   }
   const relations = relationChanges(baseline, current);
-  const entries = entryChanges(baseline, current);
+  const entryComparisons = compareEntries(baseline, current, includeDetails ? structuredDiffer : overviewDiffer);
+  const entries = includeDetails ? entryChanges(entryComparisons) : undefined;
   const assets = assetChanges(baseline, current);
   const readme = textFileChange({
     path: 'README.md',
@@ -473,10 +462,10 @@ export function createReviewDiffFromProjections(input: Readonly<{
     after: current.readme,
     beforeIndex: baseline?.readme === null || baseline === null ? null : 0,
     afterIndex: current.readme === null ? null : 0,
-  });
-  const styles = styleChanges(baseline, current);
+  }, includeDetails);
+  const styles = styleChanges(baseline, current, includeDetails);
 
-  return reviewDiffDataSchemaV1.parse({
+  return {
     isInitialRelease: baseline === null,
     baselinePackage: baseline === null ? null : publicPackage(baseline.package),
     currentPackage: publicPackage(current.package),
@@ -489,9 +478,30 @@ export function createReviewDiffFromProjections(input: Readonly<{
     summary: {
       packageFieldChanges: packageChanges.length,
       relationChanges: relations.length,
-      entryChanges: entries.length,
+      entryChanges: entryComparisons.length,
       assetChanges: assets.length,
       textFileChanges: styles.length + (readme === null ? 0 : 1),
     },
-  });
+  };
 }
+
+/** The same change calculation as the full diff, without line-diff generation
+ * or validating/cloning change bodies that the overview does not expose. */
+export function createReviewDiffMetadata(input: Readonly<{
+  baseline: SubmissionContentDataV2 | null;
+  current: SubmissionContentDataV2;
+}>): ReviewDiffMetadata {
+  const diff = calculateReviewDiff({
+    baseline: input.baseline === null ? null : projectSubmissionForReviewDiff(input.baseline),
+    current: projectSubmissionForReviewDiff(input.current),
+  }, false);
+  return {
+    isInitialRelease: diff.isInitialRelease,
+    baselinePackage: diff.baselinePackage,
+    currentPackage: diff.currentPackage,
+    summary: diff.summary,
+  };
+}
+
+export type ReviewDiffMetadata = Pick<ReviewDiffDataV1,
+  'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>;

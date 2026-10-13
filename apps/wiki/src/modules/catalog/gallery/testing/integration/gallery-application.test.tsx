@@ -32,105 +32,15 @@ import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
+const searchMocks = vi.hoisted(() => ({ get: vi.fn(), preload: vi.fn(), search: vi.fn(), reset: vi.fn() }));
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
-vi.mock('@/modules/catalog/gallery/client/use-gallery-search-index', async () => {
-  const React = await vi.importActual<typeof import('react')>('react');
-  return {
-    useGallerySearchIndex: ({
-      expectedCharacterIds,
-      query,
-      enabled,
-    }: {
-      expectedCharacterIds: readonly number[];
-      query: string;
-      enabled: boolean;
-    }) => {
-      const promise = React.useRef<Promise<unknown> | null>(null);
-      const [attempt, setAttempt] = React.useState(0);
-      const [state, setState] = React.useState<
-        | { status: 'idle' | 'loading' }
-        | { status: 'error'; recoverable: boolean }
-        | {
-            status: 'ready';
-            provider: 'substring';
-            isUpdating: boolean;
-            hits: Array<{
-              key: string;
-              matchTier: 0 | 1 | 2 | 3 | 4;
-              score: number;
-              provider: 'substring';
-            }>;
-          }
-      >({ status: 'idle' });
-      const load = React.useCallback(() => {
-        promise.current ??= fetch('test:gallery-search').then(async (response) => {
-          if (!response.ok) throw new Error('search unavailable');
-          const value = await response.json() as {
-            entries: Array<{ id: number; searchText: string }>;
-          };
-          if (
-            value.entries.length !== expectedCharacterIds.length
-            || value.entries.some(({ id }) => !expectedCharacterIds.includes(id))
-          ) throw new TypeError('invalid search closure');
-          return value.entries;
-        });
-        return promise.current;
-      }, [expectedCharacterIds]);
-      React.useEffect(() => {
-        if (!enabled) {
-          setState({ status: 'idle' });
-          return;
-        }
-        let current = true;
-        setState((current) => current.status === 'ready'
-          ? { ...current, isUpdating: true }
-          : { status: 'loading' });
-        void load().then((value) => {
-          if (!current) return;
-          const normalized = query.trim().toLocaleLowerCase('zh-CN');
-          const entries = value as Array<{ id: number; searchText: string }>;
-          setState({
-            status: 'ready',
-            provider: 'substring',
-            isUpdating: false,
-            hits: entries
-              .filter(({ searchText }) => (
-                searchText.toLocaleLowerCase('zh-CN').includes(normalized)
-              ))
-              .map(({ id }) => ({
-                key: `character:${id}`,
-                matchTier: 1,
-                score: 0,
-                provider: 'substring',
-              })),
-          });
-        }).catch((error) => {
-          if (current) {
-            setState({
-              status: 'error',
-              recoverable: !(error instanceof TypeError),
-            });
-          }
-        });
-        return () => {
-          current = false;
-        };
-      }, [attempt, enabled, load, query]);
-      return {
-        state,
-        preload: () => {
-          void load().catch(() => undefined);
-        },
-        retry: () => {
-          promise.current = null;
-          setAttempt((value) => value + 1);
-        },
-      };
-    },
-  };
-});
+// Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
+vi.mock('@/modules/catalog/search/client/provider', () => ({
+  getWikiCatalogSearchProvider: searchMocks.get,
+  resetWikiCatalogSearchProvider: searchMocks.reset,
+}));
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
@@ -173,44 +83,11 @@ const mockData: GalleryData = {
   ],
 };
 
-function gallerySearchText(character: GalleryCharacter): string {
-  return [
-    character.name,
-    ...character.aliases,
-    character.affiliation,
-    ...(character.affiliations ?? []),
-    character.world,
-    character.realm,
-    character.realmTier,
-    character.cardSummary,
-    character.id === 1 ? '只存在于全文索引的灵根设定' : '',
-    character.id === 47 ? '唯一检索关键词' : '',
-  ].filter(Boolean).join(' ');
-}
-
-function gallerySearchIndexResponse(
-  initialData: GalleryData,
-  entries = initialData.characters.map((character) => ({
-    id: character.id,
-    searchText: gallerySearchText(character),
-  })),
-): Response {
-  return new Response(JSON.stringify({
-    sourceVersion: initialData.sourceVersion,
-    generatedAt: initialData.generatedAt,
-    entries,
-  }), {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-}
-
-function stubGallerySearchIndex(initialData: GalleryData = mockData) {
-  const fetchMock = vi.fn(async () => gallerySearchIndexResponse(initialData));
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+function searchResult(ids: number[]) {
+  return {
+    status: 'success' as const, provider: 'substring' as const,
+    hits: ids.map((id) => ({ key: `character:${id}`, matchTier: 1 as const, score: 0, provider: 'substring' as const })),
+  };
 }
 
 function getVersionCombobox(): HTMLElement {
@@ -311,10 +188,17 @@ describe('Gallery application integration', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    stubGallerySearchIndex();
+    searchMocks.preload.mockReset();
+    searchMocks.reset.mockReset();
+    searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
+    searchMocks.search.mockReset().mockImplementation(async (query: string) => searchResult(
+      (new Map([['玉', [1, 2]], ['阵天宗', [2]], ['灵根设定', [1]], ['唯一检索关键词', [47]]]).get(query.trim()) ?? []),
+    ));
+    vi.stubGlobal('fetch', vi.fn());
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flushPendingUpdates();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -476,118 +360,52 @@ describe('Gallery application integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('preloads on search intent without activating an empty query', async () => {
+  it('searches through the real hook and restores the unfiltered gallery when cleared', async () => {
     const user = userEvent.setup();
-    const fetchMock = stubGallerySearchIndex();
     renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
     const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
     await user.type(searchbox, '   ');
-
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('正在加载人物搜索数据')).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
     await user.type(searchbox, '灵根设定');
-    await waitFor(() => {
-      expect(screen.getByText('林若悠')).toBeInTheDocument();
-      expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
+    await waitFor(() => expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument());
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
     await user.clear(searchbox);
+    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
     await waitFor(() => expect(window.location.search).toBe(''));
   });
 
-  it('waits for the complete full-text index before showing final search results', async () => {
+  it('keeps the gallery visible while the first provider result is pending', async () => {
     const user = userEvent.setup();
-    let resolveFetch: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
-      resolveFetch = resolve;
-    }));
-    vi.stubGlobal('fetch', fetchMock);
+    let resolveSearch!: (result: ReturnType<typeof searchResult>) => void;
+    searchMocks.search.mockImplementation(() => new Promise((resolve) => { resolveSearch = resolve; }));
     renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await user.type(
-      screen.getByRole('searchbox', { name: '搜索人物' }),
-      '灵根设定',
-    );
-
-    const loadingState = await screen.findByRole('status');
-    expect(loadingState).toHaveTextContent('正在加载人物搜索数据');
-    expect(loadingState).toHaveClass('sr-only');
-    expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.getByRole('region', { name: '人物列表' })).toBeInTheDocument();
-    expect(screen.getByTestId('character-card-林若悠')).toBeInTheDocument();
-    expect(screen.getByTestId('character-card-乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('test:gallery-search');
-
-    await act(async () => {
-      resolveFetch?.(gallerySearchIndexResponse(mockData));
-    });
-
-    expect(await screen.findByTestId('character-card-林若悠')).toBeInTheDocument();
-    expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
-    await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
-    await waitFor(() => expect(window.location.search).toBe(''));
-
-    await flushPendingUpdates();
-  });
-
-  it('shows a recoverable search error and retries the same projection', async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
-      .mockResolvedValueOnce(gallerySearchIndexResponse(mockData));
-    vi.stubGlobal('fetch', fetchMock);
-    renderGallery();
-
-    await user.type(
-      screen.getByRole('searchbox', { name: '搜索人物' }),
-      '灵根设定',
-    );
-
-    const errorState = await screen.findByRole('alert');
-    expect(errorState).toHaveTextContent('人物全文搜索暂不可用');
-    expect(errorState).toHaveTextContent('请重新加载搜索数据');
-    expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
-
-    await user.click(within(errorState).getByRole('button', { name: '重新加载' }));
-
-    expect(await screen.findByTestId('character-card-林若悠')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(window.location.search).toBe(''));
-  });
-
-  it('reuses the cached full-text index after clearing and re-entering a query', async () => {
-    const user = userEvent.setup();
-    const fetchMock = stubGallerySearchIndex();
-    renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-
     const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
-    await user.type(searchbox, '阵天宗');
-
-    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
-
+    await user.type(searchbox, '灵根设定');
+    expect(await screen.findByRole('status')).toHaveTextContent('正在加载人物搜索数据');
+    expect(screen.getByRole('region', { name: '人物列表' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看 乔梦玉 详情' })).toBeInTheDocument();
+    expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
+    await act(async () => resolveSearch(searchResult([1])));
+    await waitFor(() => expect(screen.queryByRole('link', { name: '查看 乔梦玉 详情' })).not.toBeInTheDocument());
     await user.clear(searchbox);
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await user.type(searchbox, '阵天宗');
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
 
-    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+  it('connects explicit retry to the real hook', async () => {
+    const user = userEvent.setup();
+    searchMocks.search.mockImplementation(async () => ({ status: 'unavailable', reason: 'provider-failed' }));
+    renderGallery();
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    await user.type(searchbox, '灵根设定');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('人物全文搜索暂不可用');
+    searchMocks.search.mockResolvedValue(searchResult([1]));
+    await user.click(within(alert).getByRole('button', { name: '重新加载' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '查看 乔梦玉 详情' })).not.toBeInTheDocument();
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
   });
@@ -636,7 +454,6 @@ describe('Gallery application integration', () => {
   it('keeps searching functional when the full dataset is virtualized', async () => {
     const user = userEvent.setup();
     const largeData = makeLargeMockData(48);
-    stubGallerySearchIndex(largeData);
     renderGallery({ initialData: largeData });
 
     await waitFor(() => {

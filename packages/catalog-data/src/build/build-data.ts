@@ -155,57 +155,6 @@ export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   return path.join(packageRoot, sourceFile);
 }
 
-export function getDatasetManifestOutputPath(): string {
-  return defaultPaths.datasetManifest();
-}
-
-export function getDatasetIndexManifestOutputPath(): string {
-  return defaultPaths.datasetIndexManifest();
-}
-
-export function getDatasetIndexOutputPathForVersion(version: ConcreteVersionKey): string {
-  return defaultPaths.datasetIndex(version);
-}
-
-export function getDatasetCharacterOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
-  return defaultPaths.datasetCharacter(version, id);
-}
-
-export function getDatasetLoreIndexOutputPathForVersion(version: ConcreteVersionKey): string {
-  return defaultPaths.loreIndex(version);
-}
-
-export function getDatasetLoreOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
-  return defaultPaths.loreFile(version, id);
-}
-
-export function getDatasetFortuneOutputPathForVersion(version: ConcreteVersionKey): string {
-  return defaultPaths.fortuneIndex(version);
-}
-
-export function getTermSummaryOutputPathForVersion(version: ConcreteVersionKey): string {
-  return defaultPaths.termSummary(version);
-}
-
-export function getCatalogSearchOutputPath(
-  version: ConcreteVersionKey,
-  filename: string,
-): string {
-  return defaultPaths.searchArtifact(version, filename);
-}
-
-export function getCatalogSearchRevisionOutputPath(): string {
-  return defaultPaths.searchRevisions();
-}
-
-export function getCatalogSearchManifestOutputPath(): string {
-  return defaultPaths.searchManifestModule();
-}
-
-export function getApplauseCharacterRegistryOutputPath(): string {
-  return defaultPaths.applauseRegistry();
-}
-
 function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }

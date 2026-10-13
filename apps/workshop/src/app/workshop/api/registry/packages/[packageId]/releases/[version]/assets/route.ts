@@ -2,7 +2,7 @@ import { createWorkshopRegistryHeadHandler } from '../../../../../_lib/head';
 import { workshopRegistryHttpHandlers } from '../../../../../_lib/runtime-handlers';
 
 export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const dynamic = 'auto';
 
 type WorkshopRegistryAssetsRouteContext = Readonly<{
   params: Promise<Readonly<{ packageId: string; version: string }>>;

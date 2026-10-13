@@ -226,10 +226,6 @@ export function decodeAuthResultMessage(value: unknown): AuthResultMessage | nul
   return decoded.success ? decoded.data.data : null;
 }
 
-export function isAuthResultMessage(value: unknown): value is AuthResultMessage {
-  return currentAuthResultMessageSchema.safeParse(value).success;
-}
-
 export function encodeAuthResultChannelMessage(
   requestId: string,
   message: AuthResultMessage,

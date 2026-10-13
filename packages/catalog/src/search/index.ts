@@ -28,7 +28,6 @@ export {
 } from './search-contract';
 export {
   buildSearchText,
-  filterBySearchText,
   matchCatalogSearchDocumentsSubstring,
   matchesSearchText,
   normalizeSearchQuery,

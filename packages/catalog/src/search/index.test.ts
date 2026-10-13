@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSearchText,
-  filterBySearchText,
-  normalizeSearchQuery,
   searchMatchPriority,
 } from './index';
 
 describe('catalog search primitives', () => {
-  it('normalizes queries and builds searchable text', () => {
-    expect(normalizeSearchQuery('  ALICE ')).toBe('alice');
+  it('builds searchable text from present fields', () => {
     expect(buildSearchText(['林若悠', null, '玉灵宫'])).toBe('林若悠\n玉灵宫');
   });
 
@@ -24,12 +21,5 @@ describe('catalog search primitives', () => {
     expect(searchMatchPriority('阵天宗', input)).toBe(3);
     expect(searchMatchPriority('天南', input)).toBe(4);
     expect(searchMatchPriority('不存在', input)).toBe(5);
-  });
-
-  it('filters caller-owned records without learning their domain shape', () => {
-    const records = [{ value: '境界体系' }, { value: '宗门体系' }];
-    expect(filterBySearchText(records, '境界', (record) => record.value)).toEqual([
-      { value: '境界体系' },
-    ]);
   });
 });

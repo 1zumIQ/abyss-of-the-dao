@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
+
+import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
 
 import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
 import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
@@ -58,9 +61,11 @@ export default async function PublisherPage({ params }: PublisherPageProps) {
   const { publisherId } = await params;
   const projection = await publisherPageData(publisherId);
   return (
-    <WorkshopPreviewConsumerPublisherPage
-      initialProjection={projection}
-      publisherId={publisherId}
-    />
+    <Suspense fallback={<ConsumerMissingContent checking />}>
+      <WorkshopPreviewConsumerPublisherPage
+        initialProjection={projection}
+        publisherId={publisherId}
+      />
+    </Suspense>
   );
 }

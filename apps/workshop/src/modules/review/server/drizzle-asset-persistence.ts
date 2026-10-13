@@ -21,8 +21,6 @@ import {
 import { and, eq } from 'drizzle-orm';
 
 import {
-  projectPersistedReviewSubmission,
-  readReviewSubmissionContextRows,
   reviewPersistenceFailure,
   reviewPersistenceSuccess,
 } from './drizzle-read-persistence';
@@ -30,6 +28,7 @@ import type {
   ReviewAssetStorageSource,
   ReviewPersistenceResult,
   ReviewSubmissionAssetRead,
+  ReviewSubmissionRead,
   WorkshopReviewAssetPersistence,
 } from './persistence';
 import { projectReviewReleaseAssetStorageSource } from './release-asset-source';
@@ -62,24 +61,21 @@ async function readReleaseAssetSource(
 
 async function readSubmissionAsset(
   transaction: WorkshopDatabaseTransaction,
-  submissionId: string,
+  submission: ReviewSubmissionRead,
   assetId: string,
 ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>> {
-  const context = await readReviewSubmissionContextRows(transaction, submissionId);
-  if (!context || context.packageDeletedAt !== null) {
-    return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
-  }
-  const submission = await projectPersistedReviewSubmission(transaction, context);
-  if (!submission) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  // Authorization and immutable content verification belong to the caller's
+  // read in this transaction. Only storage binding remains to be resolved here.
+  const { submissionId, packageRecordId } = submission.queueItem;
   const asset = submission.content.assets[assetId];
   if (!asset) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   const source = asset.source;
   if (source.kind === 'inherited_release') {
-    if (source.assetId !== assetId || context.baseReleaseId !== source.releaseId) {
+    if (source.assetId !== assetId || submission.baseReleaseId !== source.releaseId) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const storageSource = await readReleaseAssetSource(transaction, {
-      packageRecordId: context.submission.packageRecordId,
+      packageRecordId,
       releaseId: source.releaseId,
       assetId,
       frozen: source,
@@ -113,7 +109,7 @@ async function readSubmissionAsset(
         !== submission.decision.releasePublication.releasePublicationId
     ) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     const storageSource = await readReleaseAssetSource(transaction, {
-      packageRecordId: context.submission.packageRecordId,
+      packageRecordId,
       releaseId: publication.plannedReleaseId,
       assetId,
       frozen: source,
@@ -170,11 +166,11 @@ async function readSubmissionAsset(
   });
   if (
     storage.privateObjectId !== source.privateObjectId
-    || storage.packageRecordId !== context.submission.packageRecordId
+    || storage.packageRecordId !== packageRecordId
     || storage.environment !== source.environment
     || storage.state !== 'active'
     || !isAuthenticPrivateImageBlobPathname(storage.pathname, {
-      packageRecordId: context.submission.packageRecordId,
+      packageRecordId,
       privateObjectId: source.privateObjectId,
       sha256: source.sha256,
     })

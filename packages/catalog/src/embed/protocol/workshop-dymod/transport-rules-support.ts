@@ -127,6 +127,12 @@ const registryIndexAvailableReleaseSchema = z.looseObject({
   releaseDocument: registryIndexReleaseDocumentIdentitySchema,
 });
 
+const registryIndexCompactReleaseSchema = registryIndexAvailableReleaseSchema.extend({
+  availability: z.enum(['available', 'yanked']).optional(),
+  artifact: registryIndexArtifactIdentitySchema.omit({ mediaType: true }),
+  releaseDocument: registryIndexReleaseDocumentIdentitySchema.omit({ mediaType: true }),
+});
+
 const registryIndexHistoricalReleaseSchema = z.looseObject({
   version: z.string().min(1).max(256),
 });
@@ -156,6 +162,13 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
 const registryIndexSelectedMembershipWireSchema = z.union([
   registryIndexSelectedMembershipProjectionSchema,
   registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.union([z.literal(2), z.literal(3)]), openingDirectory: z.unknown() }),
+  registryIndexSelectedMembershipProjectionSchema.extend({
+    schemaVersion: z.literal(4),
+    openingDirectory: z.unknown(),
+    packages: z.array(registryIndexPackageSchema.extend({
+      availability: z.enum(['available', 'withdrawn']).optional(),
+    })).max(REGISTRY_INDEX_MAX_PACKAGES),
+  }),
 ]);
 
 export type RegistryReleaseMembership = Readonly<{
@@ -295,26 +308,28 @@ export function decodeRegistryPackages(
     releases: Object.freeze(pkg.releases.map((input) => {
       const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
       if (!historical.success) return failRegistry(historical.error);
-      if (pkg.availability !== 'available') {
+      if (pkg.availability === 'withdrawn') {
         return Object.freeze({ version: historical.data.version, membership: null });
       }
-      const parsed = registryIndexAvailableReleaseSchema.safeParse(input);
+      const parsed = (index.schemaVersion === 4
+        ? registryIndexCompactReleaseSchema
+        : registryIndexAvailableReleaseSchema).safeParse(input);
       if (!parsed.success) return failRegistry(parsed.error);
       const release = parsed.data;
       return Object.freeze({
         version: release.version,
-        membership: release.availability !== 'available' ? null : Object.freeze({
+        membership: release.availability === 'yanked' ? null : Object.freeze({
           release: Object.freeze({
             packageId: pkg.packageId,
             version: release.version,
             artifact: Object.freeze({
               sha256: release.artifact.sha256,
               byteLength: release.artifact.byteLength,
-              mediaType: release.artifact.mediaType,
+              mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
             }),
             releaseDocumentSha256: release.releaseDocument.sha256,
           }),
-          releaseDocument: Object.freeze(release.releaseDocument),
+          releaseDocument: Object.freeze({ ...release.releaseDocument, mediaType: 'application/json' as const }),
         }),
       });
     })),

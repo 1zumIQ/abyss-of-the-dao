@@ -277,11 +277,26 @@ describe('frozen review transport envelopes', () => {
 
     expect(decoded.schemaVersion).toBe(2);
     expect(decoded.data.contentSummary.openingPresetCount).toBe(0);
+    expect(decoded.data.initialSections).toBeUndefined();
     expect(decoded.data.summary).toBe('一个用于夹具的最小 MOD');
     expect(decoded.data.tags).toEqual(['story']);
     expect(decoded.data.relations.dependencies).toEqual([
       { relation: 'dependency', targetId: 'daoyuan.core', range: '^1.0.0' },
     ]);
+  });
+
+  it('accepts bounded bundled sections and rejects raw detail sections in the overview', () => {
+    const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
+    const readme = { kind: 'readme', preview: '# Snow', sourceByteLength: 6, truncated: false };
+    expect(reviewSubmissionDetailTransportCodec.decode({
+      ...decoded, data: { ...decoded.data, initialSections: [readme] },
+    }).data.initialSections).toEqual([readme]);
+    expect(reviewSubmissionDetailTransportCodec.safeDecode({
+      ...decoded, data: { ...decoded.data, initialSections: [{
+        kind: 'entry', entryId: sectionEntryId, type: 'worldbook',
+        preview: '{}', sourceByteLength: 2, truncated: false,
+      }] },
+    }).success).toBe(false);
   });
 
   it('keeps frozen v1 review section bytes on their historical branch', () => {
@@ -316,12 +331,12 @@ describe('frozen review transport envelopes', () => {
 
   it('fails closed on future transport envelope versions', () => {
     expect(reviewSubmissionDetailTransportCodec.safeDecode({
+      ...decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
     expect(reviewSubmissionSectionTransportCodec.safeDecode({
+      ...decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });

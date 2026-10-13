@@ -1646,6 +1646,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/content/server/draft-read-projection.ts',
+        importPath: '@/modules/content/server/draft-read-projection',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/content/server/draft-storage.ts',
         importPath: '@/modules/content/server/draft-storage',
       },
@@ -3861,6 +3866,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
         importPath: '#workshop/provider/preview-worker',
       },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/graph-layout-worker.ts',
+        importPath: '#workshop/provider/graph-layout-worker',
+      },
     ],
     runtimeKind: 'client',
   },
@@ -3877,6 +3887,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/database/schema/index.ts',
     importPath: '@/platform/database/schema',
     additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/platform/database/schema/catalog.ts',
+        importPath: '@/platform/database/schema/catalog',
+      },
       {
         entryFile:
           'apps/workshop/src/platform/database/schema/blobs.ts',
@@ -4070,6 +4084,11 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
     id: 'workshop.test.pglite-database',
     entryFile: 'apps/workshop/tooling/testing/pglite-database.ts',
     importPath: '#test/pglite-database',
+  },
+  {
+    id: 'workshop.test.local-preview-context',
+    entryFile: 'apps/workshop/tooling/testing/local-preview-context.ts',
+    importPath: '#test/local-preview-context',
   },
   {
     id: 'workshop.test.publication-artifact-fixtures',
@@ -4967,6 +4986,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.database.contract' },
   { from: 'workshop.validation.server', to: 'workshop.database.schema' },
   { from: 'workshop.validation.server', to: 'workshop.database.server' },
+  { from: 'workshop.validation.server', to: 'workshop.providers.server' },
   { from: 'workshop.validation.server', to: 'workshop.identity.domain' },
   { from: 'workshop.validation.server', to: 'workshop.identity.server' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.domain' },
@@ -5417,6 +5437,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.popover' },
+  { from: 'workshop.local-preview.components', to: 'workshop.providers.client' },
   { from: 'workshop.registry.session', to: 'ui.feedback' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
@@ -5690,6 +5711,7 @@ const sharedAuthAllowedEdges = [
     to: 'catalog.modal.embed.protocol',
   },
   { from: 'scripts.workshop.tavern', to: 'catalog.images' },
+  { from: 'scripts.workshop.tavern', to: 'catalog.applause.domain' },
   {
     from: 'scripts.workshop.tavern',
     to: 'catalog-data.workshop-character-pools',

@@ -44,7 +44,9 @@ describe('formatRelativeTime', () => {
 
 describe('formatAbsoluteTime', () => {
   it('formats a zh-CN medium date with a short time', () => {
-    const markup = formatAbsoluteTime('2026-07-19T01:00:00.000Z');
+    // The tooltip uses the reader's time zone, so choose a local calendar date
+    // instead of assuming a UTC timestamp is July 19 on every test host.
+    const markup = formatAbsoluteTime(new Date(2026, 6, 19, 1).toISOString());
     expect(markup).toContain('2026');
     expect(markup).toContain('7');
     expect(markup).toContain('19');

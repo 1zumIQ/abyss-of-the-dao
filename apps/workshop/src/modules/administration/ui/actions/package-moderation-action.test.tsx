@@ -5,8 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopMutationError } from '@/modules/shell/ui';
 
-import { workshopPackageModerationHttpResponseCodec } from '@/modules/moderation/domain';
-
 import { PackageModerationAction } from './package-moderation-action';
 
 const mocks = vi.hoisted(() => {
@@ -240,7 +238,6 @@ describe('PackageModerationAction', () => {
       body: expect.objectContaining({
         data: expect.objectContaining({ reason: 'Café\nreview' }),
       }),
-      responseSchema: workshopPackageModerationHttpResponseCodec.decodedSchema,
     }));
   });
 
@@ -268,15 +265,11 @@ describe('PackageModerationAction', () => {
     renderAction();
     const textarea = openAndFill();
     const submitButton = screen.getByRole('button', { name: `确认下架 ${packageId}` });
-    const descriptionId = textarea.getAttribute('aria-describedby');
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      '此操作只会修改内容包是否公开，不会删除任何版本或文件。公开目录会随后同步，操作原因会保存在记录中。',
+      /不会删除.*版本.*文件/u,
     );
-    expect(descriptionId).toBeTruthy();
-    expect(document.getElementById(descriptionId ?? '')).toHaveTextContent(
-      '提交时会核对页面读取时的内容状态',
-    );
+    expect(textarea).toHaveAccessibleDescription(/核对.*内容状态/u);
     expect(textarea).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(submitButton);

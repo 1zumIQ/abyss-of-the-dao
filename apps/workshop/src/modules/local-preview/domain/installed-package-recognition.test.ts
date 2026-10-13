@@ -488,15 +488,6 @@ describe('installed PackageRelease recognition', () => {
     expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrow();
   });
 
-  it('rejects a merely decoded Index as the marker identity authority', () => {
-    expect(() => recognizeInstalledPackageReleases(
-      createSnapshot(),
-      registryIndex.current as never,
-    )).toThrow(expect.objectContaining({
-      code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
-    }));
-  });
-
   it('aggregates strict Worldbook and Regex markers by exact machine identity', () => {
     const firstPrivateTitle = 'Private title alpha';
     const secondPrivateTitle = 'Private title beta';

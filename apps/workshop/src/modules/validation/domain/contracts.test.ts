@@ -64,8 +64,8 @@ describe('validation snapshot persistence codec', () => {
 
   it('fails closed on a future snapshot envelope version', () => {
     expect(validationSnapshotCodec.safeDecode({
+      ...decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });
@@ -101,8 +101,8 @@ describe('validation execution report persistence codec', () => {
 
   it('fails closed on a future report envelope version', () => {
     expect(validationExecutionReportCodec.safeDecode({
+      ...decodeFrozenBytes(validationExecutionReportCodec, frozenValidationReportFailedV1),
       schemaVersion: 2,
-      data: {},
     }).success).toBe(false);
   });
 });

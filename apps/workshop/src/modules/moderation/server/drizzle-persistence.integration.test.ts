@@ -17,6 +17,7 @@ import {
   type RegistryAvailabilityGovernanceProducer,
 } from '@/modules/registry/server';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -591,8 +592,7 @@ beforeEach(async () => {
   registryPrepareCalls = [];
   registryPrepareFailure = null;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -686,9 +686,7 @@ beforeEach(async () => {
       hash,
       ids.dlcArtifactObject,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 });
 
 afterEach(async () => {
@@ -1260,8 +1258,7 @@ describe('Drizzle Workshop moderation persistence', () => {
   });
 
   it('matches current CAS timestamps at transport millisecond precision', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set availability_updated_at = '2026-07-19T00:00:00.000456Z',
@@ -1274,9 +1271,7 @@ describe('Drizzle Workshop moderation persistence', () => {
           updated_at = '2026-07-19T01:00:00.000789Z'
         where package_record_id = $1
       `, [ids.dlcPackage]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const v2 = await inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
@@ -1303,8 +1298,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       availabilityRevision: 1,
     });
 
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set deleted_at = '2026-07-19T02:00:00.000456Z',
@@ -1312,9 +1306,7 @@ describe('Drizzle Workshop moderation persistence', () => {
           updated_at = '2026-07-19T02:00:00.000789Z'
         where package_record_id = $1
       `, [ids.dlcPackage]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     const restored = await inTransaction((transaction) => (
       moderation().restorePackage(moderator, transaction, {
         schemaVersion: 1,
@@ -1385,8 +1377,7 @@ describe('Drizzle Workshop moderation persistence', () => {
   });
 
   it('fails closed when an availability revision has no safe successor', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
         set deleted_at = '2026-07-19T01:00:00Z',
@@ -1396,9 +1387,7 @@ describe('Drizzle Workshop moderation persistence', () => {
           updated_at = '2026-07-19T01:00:00Z'
         where package_record_id = $1
       `, [ids.publishedPackage, ids.moderator, Number.MAX_SAFE_INTEGER]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction((transaction) => moderation().restorePackage(
       moderator,

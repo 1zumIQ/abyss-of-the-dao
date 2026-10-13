@@ -1135,10 +1135,6 @@ const broadPositionSuffixes = /(?:最高领袖|现任宫主|首席大弟子|执�
  * Clean up a raw affiliation string to extract just the faction name.
  * Priority: match known faction → strip position suffix → take first segment → truncate.
  */
-export function cleanupAffiliation(raw: string, knownFactions: string[]): string {
-  return cleanupAffiliations(raw, knownFactions)[0] ?? '';
-}
-
 export function cleanupAffiliations(raw: string, knownFactions: string[]): string[] {
   if (!raw) return [];
   const found: string[] = [];

@@ -1,4 +1,5 @@
 import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { getApplauseCharacterById } from '@daoyuan/catalog/applause/domain/registry';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,
@@ -61,9 +62,10 @@ export type WorkshopContentSnapshot = Readonly<{
 
 export type WorkshopContentRuntime = Readonly<{
   characters: WorkshopCharacters;
-  replaceInstalledEntities(
+  replaceContent(
     entities: readonly WorkshopRuntimeEntity[],
     workshopOrigin: string,
+    enabledBuiltinEntryUids: readonly number[],
   ): WorkshopContentSnapshot;
   clear(): void;
 }>;
@@ -170,9 +172,15 @@ function createImageIndex(
 function candidateSlots(
   pools: WorkshopLegacyCharacterPools,
   installed: readonly string[],
+  enabledBuiltins: ReadonlySet<string>,
 ): readonly (readonly string[])[] {
   return Object.freeze(pools.map((pool) => normalizedDisplayNames([
-    ...pool,
+    ...pool.filter((name) => (
+      // 5.2 shipped this pair as one literal choice; both entries must be enabled.
+      name === '柳青螭,顾清清'
+        ? enabledBuiltins.has('柳青螭') && enabledBuiltins.has('顾清清')
+        : enabledBuiltins.has(name)
+    )),
     ...installed,
   ])));
 }
@@ -320,6 +328,8 @@ function imageSnapshot(
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
+  let enabledBuiltins: ReadonlySet<string> = new Set();
+  const slotsByCore = new Map<string, readonly (readonly string[])[]>();
   let entryRevision = 0;
   let entryCache: Readonly<{
     signature: string;
@@ -327,7 +337,6 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   }> | null = null;
   let projectionCache: Readonly<{
     signature: string;
-    installed: readonly string[];
     value: WorkshopContentSnapshot;
   }> | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
@@ -339,9 +348,13 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     slots: readonly (readonly string[])[];
     signature: string;
   }> | null => {
-    const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
-    if (!pools) return null;
-    const slots = candidateSlots(pools, installed);
+    let slots = slotsByCore.get(seed.coreVersion);
+    if (!slots) {
+      const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
+      if (!pools) return null;
+      slots = candidateSlots(pools, installed, enabledBuiltins);
+      slotsByCore.set(seed.coreVersion, slots);
+    }
     const canonicalSeed = {
       coreVersion: seed.coreVersion,
       chatId: seed.chatId,
@@ -359,12 +372,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
         if (!validSeed(seed)) return null;
         const current = snapshot(seed);
         if (!current) return null;
-        const candidates = normalizedDisplayNames(current.slots.flat());
-        if (candidates.length === 0) return null;
         return await cacheResult(
           randomCache,
           `rand\u0000${current.signature}`,
           async () => {
+            const candidates = normalizedDisplayNames(current.slots.flat());
+            if (candidates.length === 0) return null;
             const seedBytes = await digest(
               `daoyuan.workshop.characters.rand.v1\u0000${current.signature}`,
             );
@@ -401,33 +414,39 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     },
   });
 
-  const replaceInstalled = (nextInstalled: readonly string[]): void => {
-    if (canonicalizeJson(nextInstalled) === canonicalizeJson(installed)) return;
+  const replaceCandidates = (
+    nextInstalled: readonly string[],
+    nextBuiltinUids: readonly number[],
+  ): void => {
     installed = nextInstalled;
+    enabledBuiltins = new Set(nextBuiltinUids.flatMap((uid) => {
+      const character = getApplauseCharacterById(uid);
+      return character ? [character.name] : [];
+    }));
+    slotsByCore.clear();
     randomCache.clear();
     legacyCache.clear();
   };
 
   return Object.freeze({
     characters,
-    replaceInstalledEntities(
+    replaceContent(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
       workshopOrigin: string,
+      nextBuiltinUids: readonly number[],
     ): WorkshopContentSnapshot {
+      replaceCandidates(normalizedDisplayNames(
+        runtimeEntities
+          .filter(({ kind }) => kind === 'character')
+          .map(({ displayName }) => displayName),
+      ), nextBuiltinUids);
       const projectionSignature = canonicalizeJson({
         workshopOrigin,
         entities: runtimeEntities,
       });
       if (projectionCache?.signature === projectionSignature) {
-        replaceInstalled(projectionCache.installed);
         return projectionCache.value;
       }
-
-      const nextInstalled = normalizedDisplayNames(
-        runtimeEntities
-          .filter(({ kind }) => kind === 'character')
-          .map(({ displayName }) => displayName),
-      );
 
       const indexEntries = projectEntryIndexEntries(runtimeEntities);
       const entrySignature = canonicalizeJson({ workshopOrigin, entries: indexEntries });
@@ -454,14 +473,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       });
       projectionCache = Object.freeze({
         signature: projectionSignature,
-        installed: nextInstalled,
         value,
       });
-      replaceInstalled(nextInstalled);
       return value;
     },
     clear(): void {
-      replaceInstalled(Object.freeze([]));
+      replaceCandidates([], []);
     },
   });
 }

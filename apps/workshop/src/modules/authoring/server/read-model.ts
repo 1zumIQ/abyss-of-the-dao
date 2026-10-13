@@ -55,22 +55,67 @@ export function projectWorkshopAuthoringReadModelError(
   return { kind: 'WorkshopAuthoringReadModelError', code: error.code };
 }
 
-/**
- * Request-local source shared by the editor layout and its active leaf page.
- * Asset metadata is resolved while the database transaction is open; section
- * projections stay lazy so an oversized sibling section cannot break the
- * section the author is currently opening.
- */
-export type WorkshopAuthoringEditorPageBundle = Readonly<{
-  authoringMode?: 'full' | 'single_character';
-  editor: WorkshopAuthoringEditorReadModelV1;
-  assets: WorkshopAuthoringAssetsReadModelV1;
-  getBasic: () => WorkshopAuthoringEditorBasicV1;
-  getRelations: () => WorkshopAuthoringEditorRelationsV1;
-  getEntryList: () => WorkshopAuthoringEntryListV1;
-  getEntry: (entryId: string) => WorkshopAuthoringEntryReadModelV1 | null;
-  getReadme: () => WorkshopAuthoringReadmeReadModelV1;
-  getOpeningPresets: () => WorkshopAuthoringOpeningPresetsReadModelV1;
-  getStyleList: () => WorkshopAuthoringStyleListV1;
-  getStyle: (path: string) => WorkshopAuthoringStyleReadModelV1 | null;
-}>;
+export type WorkshopAuthoringEditorPageSection =
+  | 'shell'
+  | 'basic'
+  | 'relations'
+  | 'entries'
+  | 'readme'
+  | 'assets'
+  | 'opening-presets';
+
+type EditorPageSelection = {
+  shell: object;
+  basic: object;
+  relations: object;
+  entries: Readonly<{ entryId?: string }>;
+  readme: object;
+  assets: Readonly<{ path?: string }>;
+  'opening-presets': object;
+};
+
+export type WorkshopAuthoringEditorPageRequest<
+  Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+> = {
+  [Key in Section]: Readonly<{ section: Key }> & EditorPageSelection[Key];
+}[Section];
+
+type EditorLeafContext = Readonly<{ packageId: string; editable: boolean }>;
+
+type EditorPageContent = {
+  shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1 }>;
+  basic: Readonly<{
+    basic: WorkshopAuthoringEditorBasicV1;
+    assets: WorkshopAuthoringAssetsReadModelV1;
+    entry: WorkshopAuthoringEntryReadModelV1 | null;
+  }> & EditorLeafContext;
+  relations: Readonly<{ relations: WorkshopAuthoringEditorRelationsV1 }> & EditorLeafContext;
+  entries: Readonly<{
+    entryList: WorkshopAuthoringEntryListV1;
+    selectedEntry: WorkshopAuthoringEntryReadModelV1 | null;
+    assets: WorkshopAuthoringAssetsReadModelV1;
+  }> & EditorLeafContext;
+  readme: Readonly<{
+    readme: WorkshopAuthoringReadmeReadModelV1;
+    assets: WorkshopAuthoringAssetsReadModelV1;
+  }> & EditorLeafContext;
+  assets: Readonly<{
+    styleList: WorkshopAuthoringStyleListV1;
+    selectedStyle: WorkshopAuthoringStyleReadModelV1 | null;
+    assets: WorkshopAuthoringAssetsReadModelV1;
+  }> & EditorLeafContext;
+  'opening-presets': Readonly<{
+    basic: WorkshopAuthoringEditorBasicV1;
+    openingPresets: WorkshopAuthoringOpeningPresetsReadModelV1;
+  }> & EditorLeafContext;
+};
+
+/** Only the active leaf's content is loaded, within one database snapshot. */
+export type WorkshopAuthoringEditorPageBundle<
+  Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+> = {
+  [Key in Section]: Readonly<{
+    section: Key;
+    authoringMode?: 'full' | 'single_character';
+  }> & EditorPageContent[Key];
+}[Section];

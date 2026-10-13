@@ -34,9 +34,6 @@ export const CONCRETE_VERSION_KEYS = REGISTERED_VERSION_KEYS;
 const REGISTRY_BY_KEY = new Map(
   CATALOG_VERSION_REGISTRY.map((registration) => [registration.key, registration]),
 );
-const REGISTRY_KEY_BY_CORE_VERSION = new Map<RegisteredCoreVersion, RegisteredVersionKey>(
-  CATALOG_VERSION_REGISTRY.map(({ key, coreVersion }) => [coreVersion, key]),
-);
 
 export function isRegisteredVersionKey(value: unknown): value is RegisteredVersionKey {
   return typeof value === 'string' && REGISTRY_BY_KEY.has(value as RegisteredVersionKey);
@@ -52,15 +49,6 @@ export function getCatalogVersionRegistration(version: RegisteredVersionKey) {
   const registration = REGISTRY_BY_KEY.get(version);
   if (!registration) throw new Error(`Unknown Catalog version: ${version}`);
   return registration;
-}
-
-/** Looks up only an exact registered core version without normalization or a default. */
-export function getRegisteredVersionKeyByCoreVersion(
-  coreVersion: unknown,
-): RegisteredVersionKey | undefined {
-  return typeof coreVersion === 'string'
-    ? REGISTRY_KEY_BY_CORE_VERSION.get(coreVersion as RegisteredCoreVersion)
-    : undefined;
 }
 
 export const VERSION_LABELS = Object.freeze(Object.fromEntries(

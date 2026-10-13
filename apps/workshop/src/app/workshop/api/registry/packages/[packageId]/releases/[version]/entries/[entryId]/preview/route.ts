@@ -1,7 +1,7 @@
 import { readWorkshopEntryPreviewHttp } from '@/modules/registry/server/entry-preview-http';
 
 export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const dynamic = 'auto';
 
 type Context = Readonly<{ params: Promise<{ packageId: string; version: string; entryId: string }> }>;
 export async function GET(request: Request, context: Context): Promise<Response> {

@@ -10,6 +10,7 @@ import {
 } from '@/modules/dymod/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -151,17 +152,8 @@ async function inTransaction<Value>(
   return testDatabase.execute((database) => database.transaction(operation));
 }
 
-async function withReplicaRole(operation: () => Promise<void>): Promise<void> {
-  await testDatabase.database.exec('set session_replication_role = replica');
-  try {
-    await operation();
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
-}
-
 async function seedSuccessfulReleaseLedger(): Promise<void> {
-  await withReplicaRole(async () => {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await testDatabase.database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -415,7 +407,7 @@ describe('Drizzle Registry availability authority', () => {
 
   it('fails closed when the successful request has no published snapshot', async () => {
     await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         delete from workshop_registry_snapshots where snapshot_id = $1
       `, [ids.snapshot]);
@@ -431,7 +423,7 @@ describe('Drizzle Registry availability authority', () => {
 
   it('fails closed when succeeded request history is ambiguous', async () => {
     await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         insert into workshop_registry_publication_requests (
           request_id, environment, trust_domain, kind, idempotency_key,
@@ -463,82 +455,45 @@ describe('Drizzle Registry availability authority', () => {
     ))).rejects.toMatchObject({ code: 'data_integrity' });
   });
 
-  it('fails closed when the ReleaseDocument object is not verified', async () => {
+  it.each([
+    {
+      corruption: 'unverified ReleaseDocument',
+      query: `update workshop_registry_objects set status = 'written', verified_at = null
+        where object_id = $1`,
+      params: [ids.releaseDocument],
+    },
+    {
+      corruption: 'divergent ReleaseDocument representation hash',
+      query: `update workshop_registry_objects set representation_sha256 = $2
+        where object_id = $1`,
+      params: [ids.releaseDocument, 'f'.repeat(64)],
+    },
+    {
+      corruption: 'release tags outside the frozen source',
+      query: `update workshop_package_releases set tags = array['visual']::text[]
+        where release_id = $1`,
+      params: [ids.release],
+    },
+    {
+      corruption: 'noncanonical private artifact content type',
+      query: `update workshop_release_publication_objects set content_type = $2
+        where object_id = $1`,
+      params: [ids.artifactObject, DYMOD_ARTIFACT_MEDIA_TYPE],
+    },
+  ])('fails authority closed for $corruption', async ({ query, params }) => {
     await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
-      await testDatabase.database.query(`
-        update workshop_registry_objects
-        set status = 'written', verified_at = null
-        where object_id = $1
-      `, [ids.releaseDocument]);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(query, params);
     });
-
     await expect(inTransaction((transaction) => (
-      authority.readCurrentReleasePackageAuthorityBase(
-        transaction,
-        ids.packageRecord,
-      )
-    ))).rejects.toMatchObject({ code: 'data_integrity' });
-  });
-
-  it('fails closed when the verified ReleaseDocument ledger diverges', async () => {
-    await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
-      await testDatabase.database.query(`
-        update workshop_registry_objects
-        set representation_sha256 = $2
-        where object_id = $1
-      `, [ids.releaseDocument, 'f'.repeat(64)]);
-    });
-
-    await expect(inTransaction((transaction) => (
-      authority.readCurrentReleasePackageAuthorityBase(
-        transaction,
-        ids.packageRecord,
-      )
-    ))).rejects.toMatchObject({ code: 'data_integrity' });
-  });
-
-  it('fails closed when persisted release tags diverge from the frozen source', async () => {
-    await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
-      await testDatabase.database.query(`
-        update workshop_package_releases
-        set tags = array['visual']::text[]
-        where release_id = $1
-      `, [ids.release]);
-    });
-
-    await expect(inTransaction((transaction) => (
-      authority.readCurrentReleasePackageAuthorityBase(
-        transaction,
-        ids.packageRecord,
-      )
-    ))).rejects.toMatchObject({ code: 'data_integrity' });
-  });
-
-  it('fails closed when private artifact storage metadata is not canonical', async () => {
-    await seedSuccessfulReleaseLedger();
-    await withReplicaRole(async () => {
-      await testDatabase.database.query(`
-        update workshop_release_publication_objects
-        set content_type = $2
-        where object_id = $1
-      `, [ids.artifactObject, DYMOD_ARTIFACT_MEDIA_TYPE]);
-    });
-
-    await expect(inTransaction((transaction) => (
-      authority.readCurrentReleasePackageAuthorityBase(
-        transaction,
-        ids.packageRecord,
-      )
+      authority.readCurrentReleasePackageAuthorityBase(transaction, ids.packageRecord)
     ))).rejects.toMatchObject({ code: 'data_integrity' });
   });
 
   it('accepts the ownerless authority shape of a published DLC', async () => {
     await seedSuccessfulReleaseLedger();
     const dlcPackageId = 'dlc:daoyuan.authority_fixture';
-    await withReplicaRole(async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_packages
         set type = 'dlc', owner_profile_id = null, publisher_id = null

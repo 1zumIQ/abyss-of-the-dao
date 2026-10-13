@@ -103,11 +103,12 @@ describe('Wiki Catalog browser search provider', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('.legacy.'))).toBe(false);
   });
 
-  it('loads and validates the native snapshot before searching', async () => {
+  it('reuses downloaded and validated resources across preload and subsequent queries', async () => {
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);
     const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
 
+    await provider.preload();
     const result = await provider.search('林若悠', new AbortController().signal);
 
     expect(result).toMatchObject({
@@ -117,6 +118,10 @@ describe('Wiki Catalog browser search provider', () => {
         expect.objectContaining({ key: 'character:2', matchTier: 0 }),
       ]),
     });
+    const downloads = fetchMock.mock.calls.length;
+    await provider.search('韩立', new AbortController().signal);
+    expect(downloads).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(downloads);
     expect(fetchMock.mock.calls.some(([url]) => (
       String(url).includes('characters.legacy.')
     ))).toBe(false);
@@ -195,4 +200,12 @@ describe('Wiki Catalog browser search provider', () => {
       String(url).includes('characters.legacy.')
     ))).toBe(false);
   });
+
+  it('rejects a same-size document set whose keys do not match the page', async () => {
+    vi.stubGlobal('fetch', vi.fn(routeResponse));
+    const wrongKeys = ['character:999999', ...expectedKeys.slice(1)];
+    const provider = getWikiCatalogSearchProvider(identity, wrongKeys);
+    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-failed' });
+  });
+
 });

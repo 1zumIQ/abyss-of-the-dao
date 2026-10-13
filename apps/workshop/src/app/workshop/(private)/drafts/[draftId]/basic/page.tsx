@@ -25,24 +25,23 @@ export default async function DraftBasicPage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const bundle = await loadEditorPageBundle(draftId);
+  const bundle = await loadEditorPageBundle(draftId, 'basic');
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
-    const item = bundle.getEntryList().entries[0];
-    const entry = item ? bundle.getEntry(item.entryId) : null;
+    const entry = bundle.entry;
     if (!entry || entry.entry.type !== 'character') notFound();
     return <QuickCharacterWorkspace {...assertWorkshopBrowserJsonSize({
-      initial: bundle.getBasic(),
+      initial: bundle.basic,
       entry,
       assets: bundle.assets,
-      editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+      editable: bundle.editable,
       navigation,
     })} />;
   }
   const props = assertWorkshopBrowserJsonSize({
-    initial: bundle.getBasic(),
+    initial: bundle.basic,
     initialAssets: bundle.assets,
-    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    editable: bundle.editable,
     focusPointer: navigation.focusPointer,
   });
   return <BasicInformationForm {...props} />;

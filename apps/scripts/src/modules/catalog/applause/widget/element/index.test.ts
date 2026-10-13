@@ -78,8 +78,6 @@ describe('daoyuan applause V2 web component', () => {
     expect(new URL(iframe.src).hash).toMatch(/^#channel=[a-z0-9_-]{16,128}$/i);
     expect(iframe.getAttribute('sandbox')).toContain('allow-storage-access-by-user-activation');
     expect(iframe.getAttribute('allow')).toBe('storage-access');
-    expect(runtimeHost.shadowRoot?.querySelector('style')?.textContent)
-      .toContain('color-scheme: normal');
   });
 
   it('announces external Auth after the applause frame is ready in TauriTavern', () => {

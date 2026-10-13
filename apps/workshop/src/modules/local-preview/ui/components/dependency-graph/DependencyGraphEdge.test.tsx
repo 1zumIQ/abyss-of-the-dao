@@ -1,17 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
 
 import type { DependencyGraphEdgeData } from './dependency-graph-layout';
-
-vi.mock('@xyflow/react', () => ({
-  BaseEdge: ({ className }: Readonly<{ className?: string }>) => (
-    <path className={className} />
-  ),
-}));
 
 import { DependencyGraphEdge } from './DependencyGraphEdge';
 import { dependencyGraphEdgeTooltip } from './DependencyGraphTooltip';

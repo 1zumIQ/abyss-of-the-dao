@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import LoreCategoryRoutePage, { generateMetadata, generateStaticParams } from './page';
+import LoreCategoryRoutePage, { generateMetadata } from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -15,12 +15,6 @@ describe('lore category route', () => {
     notFoundMock.mockClear();
   });
 
-  it('generates static params for canonical categories', async () => {
-    await expect(generateStaticParams()).resolves.toContainEqual({
-      version: 'v51',
-      category: '境界体系',
-    });
-  });
 
   it('renders a category page with entry summaries', async () => {
     render(await LoreCategoryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系' }) }));

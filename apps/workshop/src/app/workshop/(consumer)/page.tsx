@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
+
+import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
 
 import {
   WorkshopPreviewConsumerDirectoryPage,
@@ -49,8 +52,8 @@ export default async function WorkshopDirectoryPage() {
     throw error;
   }
   return (
-    <WorkshopPreviewConsumerDirectoryPage
-      initialProjection={result}
-    />
+    <Suspense fallback={<ConsumerMissingContent checking />}>
+      <WorkshopPreviewConsumerDirectoryPage initialProjection={result} />
+    </Suspense>
   );
 }

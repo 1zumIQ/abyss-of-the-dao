@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -182,8 +183,7 @@ afterEach(async () => {
 });
 
 async function seedReleasePublication(): Promise<void> {
-  await testDatabase.database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await testDatabase.database.exec(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -215,9 +215,7 @@ async function seedReleasePublication(): Promise<void> {
         '${'6'.repeat(64)}'
       );
     `);
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function seedRelationPackages(): Promise<void> {
@@ -644,8 +642,7 @@ describe('Drizzle Registry publication persistence', () => {
     await setCorePublicationStatus('failed');
     await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_snapshots
         set status = 'building', failed_at = null, failure_envelope = null,
@@ -654,9 +651,7 @@ describe('Drizzle Registry publication persistence', () => {
             statement_timestamp())
         where snapshot_id = '${ids.snapshot1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(readWithdrawalReservation()).resolves.toMatchObject({
       status: 'integrity',
       requestId: ids.request1,
@@ -717,8 +712,7 @@ describe('Drizzle Registry publication persistence', () => {
     await setCorePublicationStatus('succeeded');
     await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_snapshots
         set status = 'ready', published_pointer_etag = null,
@@ -727,9 +721,7 @@ describe('Drizzle Registry publication persistence', () => {
             statement_timestamp())
         where snapshot_id = '${ids.snapshot1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(readWithdrawalReservation()).resolves.toMatchObject({
       status: 'integrity',
       requestId: ids.request1,
@@ -752,8 +744,7 @@ describe('Drizzle Registry publication persistence', () => {
     // PostgreSQL transaction timestamps can be inverse to writer-lock order:
     // an older transaction may wait longer and insert second. Preserve that
     // historical shape and prove claim order follows the post-lock ordinal.
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
         set created_at = case request_id
@@ -763,9 +754,7 @@ describe('Drizzle Registry publication persistence', () => {
             updated_at = '2026-07-20T00:00:03.000Z'::timestamptz
         where request_id in ('${ids.request1}', '${ids.request2}')
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
     const queue = await testDatabase.database.query<{
       request_id: string;
       queue_ordinal: string;
@@ -803,16 +792,13 @@ describe('Drizzle Registry publication persistence', () => {
     const busy = await claim(ids.claim2);
     expect(busy).toMatchObject({ status: 'busy', requestId: ids.request1 });
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
         set lease_expires_at = statement_timestamp() - interval '1 second'
         where request_id = '${ids.request1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     const takeover = await claim(ids.claim2);
     expect(takeover).toMatchObject({
@@ -999,16 +985,13 @@ describe('Drizzle Registry publication persistence', () => {
       requestId: ids.request1,
       requestStatus: 'running',
     });
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
         set lease_expires_at = statement_timestamp() - interval '1 second'
         where request_id = '${ids.request1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(claim(ids.claim2)).resolves.toMatchObject({
       status: 'busy',
@@ -1150,8 +1133,7 @@ describe('Drizzle Registry publication persistence', () => {
       }),
     )).rejects.toMatchObject({ code: 'fence_lost' });
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_objects
         set canonical_sha256 = '${'d'.repeat(64)}'
@@ -1165,9 +1147,7 @@ describe('Drizzle Registry publication persistence', () => {
         set canonical_sha256 = '${releaseDocumentSha256}'
         where object_id = '${ids.document1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     await publishObject(fence, ids.document1);
     const plan = await inTransaction(
@@ -1403,8 +1383,7 @@ describe('Drizzle Registry publication persistence', () => {
       (transaction) => persistence.recordPreCasFailure(transaction, input),
     )).resolves.toEqual({ changed: false });
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       const corruptedSource =
         '{"data":{"kind":"card_manifests_changed"},"schemaVersion":1}';
       const corruptedHash = createHash('sha256').update(corruptedSource).digest('hex');
@@ -1413,9 +1392,7 @@ describe('Drizzle Registry publication persistence', () => {
         set source_envelope = '${corruptedSource}', source_hash = '${corruptedHash}'
         where request_id = '${ids.request1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction(
       (transaction) => persistence.readRequest(transaction, ids.request1),
     )).rejects.toMatchObject({ code: 'data_integrity' });
@@ -1433,16 +1410,13 @@ describe('Drizzle Registry publication persistence', () => {
       releaseDocumentObjectId: ids.document1,
     }));
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
         set source_changed_at = '2026-07-20T00:00:01.000Z'
         where request_id = '${ids.request1}'
       `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction(
       (transaction) => persistence.readRequest(transaction, ids.request1),

@@ -1,5 +1,7 @@
+/** @vitest-environment jsdom */
+
+import { render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
@@ -12,7 +14,7 @@ vi.mock('next/link', () => ({
     prefetch: _prefetch,
     ...props
   }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
-    <a data-next-link="" {...props}>{children}</a>
+    <a {...props}>{children}</a>
   ),
 }));
 
@@ -40,27 +42,24 @@ function queue(
 }
 
 describe('ReviewQueue capability filters', () => {
-  it('does not offer the DLC filter to a MOD-only moderator', () => {
-    const markup = renderToStaticMarkup(
+  it.each([
+    [['mod'], false],
+    [['mod', 'dlc'], true],
+  ] as const)('projects allowed package filters for %j', (allowedTypes, hasDlc) => {
+    render(
       <ReviewQueue
         packageType="all"
-        queue={queue(['mod'])}
+        queue={queue([...allowedTypes])}
       />,
     );
 
-    expect(markup).toContain('/workshop/review?packageType=mod');
-    expect(markup).not.toContain('/workshop/review?packageType=dlc');
-    expect(markup).toContain('data-next-link');
-  });
-
-  it('offers the DLC filter when the server projects that capability', () => {
-    const markup = renderToStaticMarkup(
-      <ReviewQueue
-        packageType="all"
-        queue={queue(['mod', 'dlc'])}
-      />,
-    );
-
-    expect(markup).toContain('/workshop/review?packageType=dlc');
+    const filters = within(screen.getByRole('navigation', { name: '审核类型筛选' }));
+    expect(filters.getByRole('link', { name: '社区 MOD' }))
+      .toHaveAttribute('href', '/workshop/review?packageType=mod');
+    expect(filters.queryByRole('link', { name: '官方 DLC' }) !== null).toBe(hasDlc);
+    if (hasDlc) expect(filters.getByRole('link', { name: '官方 DLC' }))
+      .toHaveAttribute('href', '/workshop/review?packageType=dlc');
+    expect(screen.getByRole('link', { name: '打开审核' }))
+      .toHaveAttribute('href', `/workshop/review/submissions/${ids.submissionId}`);
   });
 });

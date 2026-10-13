@@ -6,6 +6,7 @@ import {
 } from './client';
 import {
   createReusableWorkshopDatabaseSessionFactory,
+  resolveWorkshopDatabaseCacheNamespace,
   WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS,
 } from '#workshop/provider/database';
 import {
@@ -72,6 +73,25 @@ describe('Workshop database executor', () => {
 });
 
 describe('Reusable Workshop database sessions', () => {
+  it('scopes catalog reuse to the actual environment and connection binding', () => {
+    const preview = resolveWorkshopDatabaseCacheNamespace({
+      STORAGE_PREVIEW_DATABASE_URL: previewUrl,
+    });
+    const rotated = resolveWorkshopDatabaseCacheNamespace({
+      STORAGE_PREVIEW_DATABASE_URL: rotatedPreviewUrl,
+    });
+    const production = resolveWorkshopDatabaseCacheNamespace({
+      STORAGE_PROD_DATABASE_URL: productionUrl, VERCEL_ENV: 'production',
+    });
+
+    expect(preview).toMatch(/^[a-f0-9]{64}$/u);
+    expect(rotated).not.toBe(preview);
+    expect(production).not.toBe(preview);
+    expect(resolveWorkshopDatabaseCacheNamespace({
+      STORAGE_PREVIEW_DATABASE_URL: previewUrl,
+    })).toBe(preview);
+  });
+
   it('reuses only an exact database configuration and isolates environments', async () => {
     const previewDatabase = { environment: 'preview' } as unknown as WorkshopDatabase;
     const productionDatabase = { environment: 'production' } as unknown as WorkshopDatabase;

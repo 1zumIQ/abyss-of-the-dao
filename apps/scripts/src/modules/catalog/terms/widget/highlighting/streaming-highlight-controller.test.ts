@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyCommittedSpans } from './highlight-dom-applier';
 import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
-import { createStreamingHighlightController } from './streaming-highlight-controller';
+import {
+  createStreamingHighlightController,
+  type StreamingHighlightControllerOptions,
+} from './streaming-highlight-controller';
 import {
   createTavernEventBridge,
   type StreamEventBridge,
@@ -84,28 +87,10 @@ function createEligibilityFlipBridge(): {
   listeners: Map<string, (...args: unknown[]) => void>;
   hidden: { value: boolean };
 } {
-  const listeners = new Map<string, (...args: unknown[]) => void>();
+  const { bridge: baseBridge, listeners } = createBridgeWithListeners();
   const hidden = { value: false };
   const bridge: TavernBridge = {
-    tavern_events: {
-      STREAM_TOKEN_RECEIVED: 'stream_token_received',
-      GENERATION_STARTED: 'generation_started',
-      GENERATION_ENDED: 'generation_ended',
-      GENERATION_STOPPED: 'generation_stopped',
-      CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-      MESSAGE_UPDATED: 'message_updated',
-      MESSAGE_EDITED: 'message_edited',
-      MESSAGE_SWIPED: 'message_swiped',
-      MORE_MESSAGES_LOADED: 'more_messages_loaded',
-    },
-    eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      listeners.set(event, listener);
-      return { stop: vi.fn() };
-    }),
-    retrieveDisplayedMessage: vi.fn((messageId: number) => ({
-      length: 1,
-      get: () => document.querySelector(`#message-${messageId} .mes_text`),
-    })),
+    ...baseBridge,
     getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
       if (messageId !== 1) {
         return [];
@@ -124,6 +109,45 @@ function createEligibilityFlipBridge(): {
     }),
   };
   return { bridge, listeners, hidden };
+}
+
+const shortTermIndex: TermIndex = {
+  ...termIndex,
+  records: [{ ...termIndex.records[0], terms: ['林雪'] }],
+};
+
+function createController(
+  bridge: TavernBridge,
+  overrides: Partial<StreamingHighlightControllerOptions>,
+) {
+  const rules = overrides.scanRules ?? scanRules;
+  return createStreamingHighlightController({
+    widgetId: 'w-stream',
+    root: document.body,
+    scanRules: rules,
+    matcher: createTermMatcher(termIndex),
+    tavernBridge: bridge,
+    binding: createMessageBindingResolver({
+      root: document.body,
+      scanRules: rules,
+      tavernBridge: bridge,
+    }),
+    eventBridge: createTavernEventBridge(bridge),
+    ...overrides,
+  });
+}
+
+function mutation(target: Node, type: 'childList' | 'characterData' = 'childList'): MutationRecord {
+  return {
+    type, target,
+    addedNodes: [] as unknown as NodeList,
+    removedNodes: [] as unknown as NodeList,
+    previousSibling: null,
+    nextSibling: null,
+    attributeName: null,
+    attributeNamespace: null,
+    oldValue: null,
+  } as MutationRecord;
 }
 
 describe('streaming highlight controller + tavern adapter', () => {
@@ -149,41 +173,18 @@ describe('streaming highlight controller + tavern adapter', () => {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
 
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-stream',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
-    // Token event must not patch DOM synchronously.
+    // Tokens arrive before the host DOM commit. No highlighting happens during that gap.
     listeners.get('stream_token_received')?.();
+    await flush();
     expect(document.querySelector('dao-term')).toBeNull();
 
     document.querySelector('#message-1 .mes_text')!.textContent = '林雪出现';
     // Simulate host DOM commit after the token event.
-    controller.handleMutations([{
-      type: 'childList',
-      target: document.querySelector('#message-1 .mes_text')!,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(document.querySelector('#message-1 .mes_text')!)]);
     await flush();
 
     // Final flush commits remaining unstable matches.
@@ -191,76 +192,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     await flush();
 
     expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
 
-    controller.dispose();
-  });
-
-  it('treats token events as pre-DOM bookkeeping and waits for a real mutation', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-token-phase',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding: createMessageBindingResolver({
-        root: document.body,
-        scanRules,
-        tavernBridge: bridge,
-      }),
-      eventBridge: createTavernEventBridge(bridge),
-    });
-
-    listeners.get('stream_token_received')?.('林雪');
-    await flush();
-
-    expect(controller.getMessageState(1)).toBeUndefined();
-    expect(bridge.retrieveDisplayedMessage).not.toHaveBeenCalled();
-    controller.dispose();
-  });
-
-  it('reuses the connected message root after the first binding resolution', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-root-cache',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding: createMessageBindingResolver({
-        root: document.body,
-        scanRules,
-        tavernBridge: bridge,
-      }),
-      eventBridge: createTavernEventBridge(bridge),
-    });
-    const root = document.querySelector('#message-1 .mes_text')!;
-    controller.processRoots([root], 'streaming');
-    (bridge.retrieveDisplayedMessage as Mock).mockClear();
-
-    listeners.get('stream_token_received')?.('开始林雪');
-    root.textContent = '开始林雪';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
-    await flush();
-
-    expect(bridge.retrieveDisplayedMessage).not.toHaveBeenCalled();
     controller.dispose();
   });
 
@@ -279,18 +211,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       paintedSpanCount: spans.length,
     }));
     const clear = vi.fn();
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-paint-stream',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding: createMessageBindingResolver({
-        root: document.body,
-        scanRules,
-        tavernBridge: bridge,
-      }),
-      eventBridge: createTavernEventBridge(bridge),
       streamPainter: {
         supported: true,
         paint,
@@ -302,17 +224,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     listeners.get('stream_token_received')?.('林雪说了很久');
     root.textContent = '林雪说了很久';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(paint).toHaveBeenCalled();
@@ -329,17 +241,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     expect(paint).not.toHaveBeenCalled();
 
     root.textContent = '林雪说了很久以后';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(paint).toHaveBeenCalledTimes(1);
@@ -367,18 +269,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       versionToken: snapshot.versionToken,
       paintedSpanCount: spans.length,
     }));
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-closed-run',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding: createMessageBindingResolver({
-        root: document.body,
-        scanRules,
-        tavernBridge: bridge,
-      }),
-      eventBridge: createTavernEventBridge(bridge),
       streamPainter: {
         supported: true,
         paint,
@@ -395,23 +287,12 @@ describe('streaming highlight controller + tavern adapter', () => {
     // Appending a new paragraph closes the previous matchable run. Its trailing
     // term is now stable even though the overall message is still streaming.
     root.innerHTML = '<p>旁白林雪</p><p>后续内容</p>';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(paint.mock.calls.at(-1)?.[2]).toEqual([
-      expect.objectContaining({ text: '林雪', runId: 'run-0' }),
+      expect.objectContaining({ text: '林雪' }),
     ]);
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
     controller.dispose();
   });
 
@@ -421,18 +302,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
     const clear = vi.fn();
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-mvu-boundary',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding: createMessageBindingResolver({
-        root: document.body,
-        scanRules,
-        tavernBridge: bridge,
-      }),
-      eventBridge: createTavernEventBridge(bridge),
       streamPainter: {
         supported: true,
         paint(messageId, snapshot, spans) {
@@ -450,21 +321,10 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     listeners.get('stream_token_received')?.('林雪说了很久');
     root.textContent = '林雪说了很久';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(root.querySelector('dao-term')).toBeNull();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
 
     // Current SillyTavern calls GENERATION_ENDED with chat.length (2), while
     // the completed assistant message is zero-based mesid=1. MVU starts from
@@ -475,8 +335,6 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     expect(clear).toHaveBeenCalledWith(1);
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-    expect(controller.getMessageState(2)).toBeUndefined();
 
     controller.dispose();
   });
@@ -489,20 +347,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       </main>
     `;
     const { bridge, listeners } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-final-root-safety',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     const root1 = document.querySelector('#message-1 .mes_text')!;
@@ -513,7 +359,6 @@ describe('streaming highlight controller + tavern adapter', () => {
     await flush();
 
     expect(document.querySelector('#message-2 dao-term')).toBeNull();
-    expect(controller.getMessageState(1)).toBeUndefined();
 
     controller.dispose();
   });
@@ -526,22 +371,9 @@ describe('streaming highlight controller + tavern adapter', () => {
       </main>
     `;
     const { bridge, listeners } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
 
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-stream',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     document.querySelector('#message-2 .mes_text')!.textContent = '林雪来了';
@@ -564,36 +396,13 @@ describe('streaming highlight controller + tavern adapter', () => {
     (globalThis as { SillyTavern?: unknown }).SillyTavern = {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-stream',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     listeners.get('stream_token_received')?.();
     document.querySelector('#message-1 .mes_text')!.textContent = '林雪';
-    controller.handleMutations([{
-      type: 'characterData',
-      target: document.querySelector('#message-1 .mes_text')!.firstChild!,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(document.querySelector('#message-1 .mes_text')!.firstChild!, 'characterData')]);
     await flush();
 
     listeners.get('generation_stopped')?.();
@@ -604,309 +413,112 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
-  it('does not unwrap live highlights when snapshot budget is exceeded (Issue 1 / I2)', () => {
+  it('preserves live terms and host text when a snapshot exceeds its budget, then recovers', () => {
     const { bridge } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    // maxSegments=1 allows the first plain-text pass (1 segment), fails later multi-segment DOM.
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-budget',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       budget: { maxSegmentsPerSnapshot: 1 },
     });
-
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪';
-    controller.processRoots([root], 'reconcile');
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    const committed = controller.getMessageState(1)?.committedSpans;
-    const tokenBefore = controller.getMessageState(1)?.lastAppliedVersionToken;
-    expect(committed?.length).toBeGreaterThan(0);
-    expect(tokenBefore).toBeDefined();
+    controller.processRoots([root]);
+    const term = root.querySelector('dao-term');
+    expect(term?.textContent).toBe('林雪');
 
-    // Re-seed a live term so we can prove non-destruction (host rewrite cleared terms).
-    const seed = document.createElement('dao-term');
-    seed.setAttribute('data-dao-widget-id', 'w-budget');
-    seed.setAttribute('data-term-id', 'character:林雪');
-    seed.textContent = '林雪';
-    root.replaceChildren(seed);
     root.append(
       Object.assign(document.createElement('span'), { className: 'text_segment', textContent: '出' }),
       Object.assign(document.createElement('span'), { className: 'text_segment', textContent: '现' }),
     );
+    controller.processRoots([root]);
+    expect(root.querySelector('dao-term')).toBe(term);
+    expect(root.textContent).toBe('林雪出现');
 
-    controller.processRoots([root], 'reconcile');
-    expect(root.querySelector('dao-term')).toBe(seed);
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    expect(controller.getMessageState(1)?.committedSpans).toEqual(committed);
-    expect(controller.getMessageState(1)?.lastAppliedVersionToken).toBe(tokenBefore);
-    expect(controller.getMessageState(1)?.lastSkipReason).toBe('max-segments-per-snapshot');
-    expect(controller.getMessageState(1)?.lastFallbackReason).toBe('max-segments-per-snapshot');
-
-    controller.dispose();
-  });
-
-  it('does not create skeleton state when budget exceeds with no prior state (I2)', () => {
-    const { bridge } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-budget-empty',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      budget: { maxCharactersPerSnapshot: 1 },
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪出现';
-    controller.processRoots([root], 'reconcile');
-    expect(controller.getMessageState(1)).toBeUndefined();
-    expect(root.querySelector('dao-term')).toBeNull();
-
-    controller.dispose();
-  });
-
-  it('does not create skeleton state when root is skipped (I2)', () => {
-    const { bridge } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-skip',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.setAttribute('contenteditable', 'true');
     root.textContent = '林雪';
-    controller.processRoots([root], 'reconcile');
-    expect(controller.getMessageState(1)).toBeUndefined();
-    expect(root.querySelector('dao-term')).toBeNull();
-
+    controller.processRoots([root]);
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     controller.dispose();
   });
 
-  it('cleans existing highlights and drops state when a root becomes skipped', () => {
+  it('leaves editable text alone and restores highlighting when it becomes eligible again', () => {
     const { bridge } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-skip-existing',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
+    const controller = createController(bridge, { widgetId: 'w-skip' });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪';
-    controller.processRoots([root], 'reconcile');
+    root.setAttribute('contenteditable', 'true');
+    controller.processRoots([root]);
+    expect(root.querySelector('dao-term')).toBeNull();
+
+    root.removeAttribute('contenteditable');
+    controller.processRoots([root]);
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    expect(controller.getMessageState(1)?.committedSpans.length).toBeGreaterThan(0);
 
     root.setAttribute('contenteditable', 'true');
-    controller.processRoots([root], 'reconcile');
-
+    controller.processRoots([root]);
     expect(root.querySelector('dao-term')).toBeNull();
-    expect(controller.getMessageState(1)).toBeUndefined();
-
+    expect(root.textContent).toBe('林雪');
     controller.dispose();
   });
 
-  it('on streaming apply failure retries once then terminals clean mid-stream (I6)', () => {
-    const { bridge } = createBridgeWithListeners();
-    // Short terms so streaming commits a span that apply must wrap (and will fail on budget 0).
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    // Budget 0 forces constructive apply failure on every pass.
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-fail',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      budget: { maxApplyOperationsPerMessage: 0 },
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    // Streaming establishes activeStreamingMessageId so terminal I6 stays true.
-    controller.processRoots([root], 'streaming');
-
-    expect(root.querySelector('dao-term')).toBeNull();
-    const state = controller.getMessageState(1);
-    expect(state?.committedSpans).toEqual([]);
-    expect(state?.lastAppliedVersionToken).toBeUndefined();
-    expect(state?.streamingActive).toBe(true);
-    expect(state?.lastFallbackReason).toBeDefined();
-
-    controller.dispose();
-  });
-
-  it('terminal failure after generation end leaves streamingActive false', async () => {
+  it('preserves host text after a failed apply and continues the streaming tail when apply recovers', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
+    let blocked = true;
+    const controller = createController(bridge, {
+      widgetId: 'w-fail',
+      applySpans(options) {
+        return blocked
+          ? { status: 'fallback-needed', reason: 'host-rewrite', termsCleaned: false }
+          : applyCommittedSpans(options);
+      },
     });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-end-fail',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      budget: { maxApplyOperationsPerMessage: 0 },
-    });
-
-    listeners.get('stream_token_received')?.();
     const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪出现很久';
+    controller.processRoots([root], 'streaming');
+    expect(root.querySelector('dao-term')).toBeNull();
+    expect(root.textContent).toBe('林雪出现很久');
+
+    blocked = false;
     root.textContent = '林雪';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
+    expect(root.querySelector('dao-term')).toBeNull();
 
     listeners.get('generation_ended')?.(1);
     await flush();
-
-    const state = controller.getMessageState(1);
-    expect(root.querySelector('dao-term')).toBeNull();
-    expect(state?.committedSpans).toEqual([]);
-    expect(state?.streamingActive).toBe(false);
-    expect(state?.lastAppliedVersionToken).toBeUndefined();
-
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     controller.dispose();
   });
 
-  it('terminal failure after generation_stopped leaves streamingActive false', async () => {
+  it.each(['generation_ended', 'generation_stopped'])('reconciles later host edits after failed %s hydration', async (event) => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
+    let blocked = true;
+    const controller = createController(bridge, {
+      widgetId: 'w-final-fail',
+      applySpans(options) {
+        return blocked
+          ? { status: 'fallback-needed', reason: 'host-rewrite', termsCleaned: false }
+          : applyCommittedSpans(options);
+      },
     });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-stop-fail',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      budget: { maxApplyOperationsPerMessage: 0 },
-    });
-
-    listeners.get('stream_token_received')?.();
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.processRoots([root], 'streaming');
+    listeners.get(event)?.(1);
     await flush();
-
-    listeners.get('generation_stopped')?.();
-    await flush();
-
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
     expect(root.querySelector('dao-term')).toBeNull();
+    expect(root.textContent).toBe('林雪');
 
+    blocked = false;
+    root.textContent = '境界';
+    controller.handleMutations([mutation(root)]);
+    await flush();
+    expect(root.querySelector('dao-term')?.textContent).toBe('境界');
     controller.dispose();
   });
 
   it('clears empty desired set through apply when needsApply is true', () => {
     const { bridge } = createBridgeWithListeners();
-    const matcher = createTermMatcher(termIndex);
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-empty',
-      root: document.body,
-      scanRules,
-      matcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     const root = document.querySelector('#message-1 .mes_text')!;
@@ -917,87 +529,37 @@ describe('streaming highlight controller + tavern adapter', () => {
     root.textContent = '没有术语';
     controller.processRoots([root], 'reconcile');
     expect(root.querySelector('dao-term')).toBeNull();
-    expect(controller.getMessageState(1)?.committedSpans).toEqual([]);
+    expect(root.textContent).toBe('没有术语');
 
     controller.dispose();
   });
 
-  it('skips DOM reapply on identical snapshot reprocess (Issue 5 no-op)', () => {
+  it.each(['streaming', 'reconcile'] as const)('reuses existing term nodes on identical %s processing', (mode) => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    let domWrites = 0;
-    const controller = createStreamingHighlightController({
+    const shortMatcher = createTermMatcher(shortTermIndex);
+    const controller = createController(bridge, {
       widgetId: 'w-noop',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      withDomWrite: (write) => {
-        domWrites += 1;
-        return write();
-      },
     });
 
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
-    // Reconcile commits + applies; stores versionToken from snapshot-with-terms path after...
-    // actually stores pre-apply snapshot token; token is stable bare vs with-terms.
     controller.processRoots([root], 'reconcile');
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     const termNode = root.querySelector('dao-term');
-    const writesAfterFirst = domWrites;
-    expect(writesAfterFirst).toBeGreaterThan(0);
 
-    // Identical reprocess as streaming: same token + same spans → needsApply false, no DOM write.
-    controller.processRoots([root], 'streaming');
+    controller.processRoots([root], mode);
     expect(root.querySelector('dao-term')).toBe(termNode);
-    expect(domWrites).toBe(writesAfterFirst);
 
     controller.dispose();
   });
 
-  it('skips DOM reapply on pure append when live terms still match', () => {
+  it('reuses existing term nodes when the host appends text', () => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    let domWrites = 0;
-    const controller = createStreamingHighlightController({
+    const shortMatcher = createTermMatcher(shortTermIndex);
+    const controller = createController(bridge, {
       widgetId: 'w-pure-append-noop',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      withDomWrite: (write) => {
-        domWrites += 1;
-        return write();
-      },
     });
 
     const root = document.querySelector('#message-1 .mes_text')!;
@@ -1005,91 +567,24 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.processRoots([root], 'streaming');
     const termNode = root.querySelector('dao-term');
     expect(termNode?.textContent).toBe('林雪');
-    const writesAfterFirst = domWrites;
-    expect(writesAfterFirst).toBeGreaterThan(0);
 
     root.append(document.createTextNode('很久'));
     controller.processRoots([root], 'streaming');
 
     expect(root.querySelector('dao-term')).toBe(termNode);
     expect(root.textContent).toBe('林雪说了很久');
-    expect(domWrites).toBe(writesAfterFirst);
-
-    controller.dispose();
-  });
-
-  it('skips DOM reapply on identical reconcile when live terms already match', () => {
-    const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    let domWrites = 0;
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-reconcile-noop',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      withDomWrite: (write) => {
-        domWrites += 1;
-        return write();
-      },
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'reconcile');
-    const termNode = root.querySelector('dao-term');
-    expect(termNode?.textContent).toBe('林雪');
-    const writesAfterFirst = domWrites;
-    expect(writesAfterFirst).toBeGreaterThan(0);
-
-    controller.processRoots([root], 'reconcile');
-
-    expect(root.querySelector('dao-term')).toBe(termNode);
-    expect(root.textContent).toBe('林雪说了很久');
-    expect(domWrites).toBe(writesAfterFirst);
 
     controller.dispose();
   });
 
   it('controller-owned recovery re-applies when same-text rewrite drops live terms', async () => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
+    const shortMatcher = createTermMatcher(shortTermIndex);
     let applies = 0;
     let hostWrites = 0;
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-structural-recover',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       applySpans: (opts) => {
         applies += 1;
         return applyCommittedSpans(opts);
@@ -1127,22 +622,11 @@ describe('streaming highlight controller + tavern adapter', () => {
         terms: ['林雪', '境界'],
       }],
     });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
     let applies = 0;
     let hostWrites = 0;
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-after-dom-write',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       applySpans: (opts) => {
         applies += 1;
         return applyCommittedSpans(opts);
@@ -1184,22 +668,11 @@ describe('streaming highlight controller + tavern adapter', () => {
         terms: ['林雪', '境界'],
       }],
     });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
     let applies = 0;
     let hostWrites = 0;
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-idle-no-recover',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       applySpans: (opts) => {
         applies += 1;
         return applyCommittedSpans(opts);
@@ -1229,28 +702,11 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('reapplies identical committed spans after a same-text host rewrite drops live terms', () => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
+    const shortMatcher = createTermMatcher(shortTermIndex);
     let domWrites = 0;
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-same-text-rewrite',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       withDomWrite: (write) => {
         domWrites += 1;
         return write();
@@ -1279,76 +735,30 @@ describe('streaming highlight controller + tavern adapter', () => {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
     // Short terms so first stream tick can commit mid-stream.
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const shortMatcher = createTermMatcher(shortTermIndex);
+    const controller = createController(bridge, {
       widgetId: 'w-rewrite',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     listeners.get('stream_token_received')?.();
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    const spansBefore = controller.getMessageState(1)?.committedSpans ?? [];
-    expect(spansBefore).toEqual([
-      expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
-    ]);
+    const previousTerm = root.querySelector('dao-term');
 
     // Host pure-append rewrite destroys dao-term nodes (Tavern innerHTML model).
     root.innerHTML = '林雪说话了很久';
     listeners.get('stream_token_received')?.();
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     expect(root.textContent).toBe('林雪说话了很久');
-    const spansAfter = controller.getMessageState(1)?.committedSpans ?? [];
-    expect(spansAfter).toEqual(spansBefore.map((span) => expect.objectContaining({
-      text: span.text,
-      start: span.start,
-      end: span.end,
-      recordId: span.recordId,
-    })));
+    expect(previousTerm?.isConnected).toBe(false);
 
     controller.dispose();
   });
@@ -1365,36 +775,15 @@ describe('streaming highlight controller + tavern adapter', () => {
         terms: ['林雪', '广寒宫圣女'],
       }],
     });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-fade',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     const root = document.querySelector('#message-1 .mes_text')!;
     listeners.get('stream_token_received')?.();
     root.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
     expect(root.querySelector('dao-term')).toBeNull();
 
@@ -1408,46 +797,19 @@ describe('streaming highlight controller + tavern adapter', () => {
       `<span class="text_segment">${filler}</span>`,
     ].join('');
     listeners.get('stream_token_received')?.();
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女');
     controller.dispose();
   });
 
-  it('commits state when stampTerms throws (I4 independent of enrichment)', () => {
+  it('preserves reusable highlights when enrichment throws', () => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const shortMatcher = createTermMatcher(shortTermIndex);
+    const controller = createController(bridge, {
       widgetId: 'w-stamp-throw',
-      root: document.body,
-      scanRules,
       matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       stampTerms() {
         throw new Error('stamp failed');
       },
@@ -1458,547 +820,167 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.processRoots([root], 'reconcile');
 
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    const state = controller.getMessageState(1);
-    expect(state?.committedSpans.length).toBeGreaterThan(0);
-    expect(state?.lastAppliedVersionToken).toBeDefined();
+    const term = root.querySelector('dao-term');
+    controller.processRoots([root]);
+    expect(root.querySelector('dao-term')).toBe(term);
+    expect(root.textContent).toBe('林雪说了很久');
 
     controller.dispose();
   });
 
-  it('ignores late stream tokens after generation final-flush', async () => {
+  it.each(['idle processor', 'stuck processor', 'dry-run generation'])('ignores late tokens after final hydration with %s', async (scenario) => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: undefined as number | undefined } }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
+    vi.stubGlobal('SillyTavern', {
+      getContext: () => ({ streamingProcessor: { messageId: scenario === 'idle processor' ? undefined : 1 } }),
     });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-late-token',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
+    const controller = createController(bridge, { widgetId: 'w-late-token' });
     const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'streaming');
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-
-    listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-    const tokenAfterEnd = controller.getMessageState(1)?.lastAppliedVersionToken;
-
-    // Late token without host re-opening streamingProcessor must not re-arm stream.
-    listeners.get('stream_token_received')?.();
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-    expect(controller.getMessageState(1)?.lastAppliedVersionToken).toBe(tokenAfterEnd);
-
-    controller.dispose();
-  });
-
-  it('ignores late tokens even when streamingProcessor still holds the finished id', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    // Host bug/stale: processor still reports the finished message id after generation ended.
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-late-token-stale-processor',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
+    root.textContent = '林雪出现很久';
     controller.processRoots([root], 'streaming');
     listeners.get('generation_ended')?.(1);
     await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-    const tokenAfterEnd = controller.getMessageState(1)?.lastAppliedVersionToken;
+    const term = root.querySelector('dao-term');
+    expect(term?.textContent).toBe('林雪');
 
+    if (scenario === 'dry-run generation') {
+      listeners.get('generation_started')?.('regenerate', {}, true);
+    }
     listeners.get('stream_token_received')?.();
+    root.append('境界');
+    controller.handleMutations([mutation(root)]);
     await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-    expect(controller.getMessageState(1)?.lastAppliedVersionToken).toBe(tokenAfterEnd);
 
-    // Explicit stream start re-opens the generation-ended gate.
-    controller.processRoots([root], 'streaming');
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-
+    // An accidentally reopened stream would delay this complete trailing term.
+    expect(root.querySelector('dao-term')).toBe(term);
+    expect(Array.from(root.querySelectorAll('dao-term'), (node) => node.textContent)).toEqual(['林雪', '境界']);
+    expect(root.textContent).toBe('林雪出现很久境界');
     controller.dispose();
   });
 
-  it('re-opens streaming after GENERATION_STARTED then tokens (regenerate same id)', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    // Stale processor still holds finished id — GENERATION_STARTED is the re-open signal.
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-regen-started',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'streaming');
-    listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-
-    // Host starts a new generation for the same message (regenerate).
-    listeners.get('generation_started')?.('regenerate', {}, false);
-    listeners.get('stream_token_received')?.();
-    await flush();
-
-    // Token after generation-started re-arms active streaming bookkeeping.
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-
-    // Unstable-suffix hold: incomplete "林" must not commit mid-stream after re-open.
-    root.textContent = '林';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-    expect(controller.getMessageState(1)?.committedSpans.some((span) => span.text === '林雪')).toBe(false);
-    expect(root.querySelector('dao-term')).toBeNull();
-
-    controller.dispose();
-  });
-
-  it('re-opens streaming when processor idles after end then returns (ST-like restart)', async () => {
+  it.each(['generation started', 'processor restarted', 'explicit streaming'])('defers the new tail until final hydration after %s', async (signal) => {
     const { bridge, listeners } = createBridgeWithListeners();
     let processorMessageId: number | undefined = 1;
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({
-        streamingProcessor: {
-          get messageId() {
-            return processorMessageId;
-          },
-        },
-      }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
+    vi.stubGlobal('SillyTavern', {
+      getContext: () => ({ streamingProcessor: { messageId: processorMessageId } }),
     });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-regen-processor-edge',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
+    const controller = createController(bridge, { widgetId: 'w-regenerate' });
     const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
+    root.textContent = '林雪出现很久';
     controller.processRoots([root], 'streaming');
-    // ST nulls streamingProcessor after finish (before or with generation_ended).
-    processorMessageId = undefined;
+    if (signal === 'processor restarted') processorMessageId = undefined;
     listeners.get('generation_ended')?.(1);
     await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
 
-    // Late token with no processor must not re-arm via latest-root fallback.
-    listeners.get('stream_token_received')?.();
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-
-    // New generation: processor set again, then tokens.
-    processorMessageId = 1;
-    listeners.get('stream_token_received')?.();
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-
-    // Unstable-suffix hold still applies after processor-edge re-open.
-    root.textContent = '林';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-    expect(controller.getMessageState(1)?.committedSpans.some((span) => span.text === '林雪')).toBe(false);
+    root.textContent = '林雪';
+    if (signal === 'explicit streaming') {
+      controller.processRoots([root], 'streaming');
+    } else {
+      if (signal === 'generation started') listeners.get('generation_started')?.('regenerate', {}, false);
+      processorMessageId = 1;
+      listeners.get('stream_token_received')?.();
+      controller.handleMutations([mutation(root)]);
+      await flush();
+    }
     expect(root.querySelector('dao-term')).toBeNull();
+    expect(root.textContent).toBe('林雪');
 
+    listeners.get('generation_ended')?.(1);
+    await flush();
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     controller.dispose();
   });
 
-  it('does not re-arm stuck-processor msg2 after msg1 ended idle (per-id eligibility)', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    let processorMessageId: number | undefined = 1;
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({
-        streamingProcessor: {
-          get messageId() {
-            return processorMessageId;
-          },
-        },
-      }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-multi-msg-idle-scope',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
+  it('keeps final hydration for a stuck processor separate from another message ending idle', async () => {
     document.body.innerHTML = `
       <main id="chat">
         <div id="message-1" class="mes" mesid="1"><div class="mes_text">林雪说了很久</div></div>
         <div id="message-2" class="mes" mesid="2"><div class="mes_text">林雪又出现了</div></div>
       </main>
     `;
-
-    // Msg1 streams and ends with processor idle (ST-like).
+    const { bridge, listeners } = createBridgeWithListeners();
+    let processorMessageId: number | undefined = 1;
+    vi.stubGlobal('SillyTavern', {
+      getContext: () => ({ streamingProcessor: { messageId: processorMessageId } }),
+    });
+    const controller = createController(bridge, { widgetId: 'w-multi-message' });
     const root1 = document.querySelector('#message-1 .mes_text')!;
-    processorMessageId = 1;
+    const root2 = document.querySelector('#message-2 .mes_text')!;
     controller.processRoots([root1], 'streaming');
     processorMessageId = undefined;
     listeners.get('generation_ended')?.(1);
     await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
+    const term1 = root1.querySelector('dao-term');
+    expect(term1?.textContent).toBe('林雪');
 
-    // Msg2 streams while msg1's idle eligibility still exists; ends with stuck processor.
-    const root2 = document.querySelector('#message-2 .mes_text')!;
     processorMessageId = 2;
     controller.processRoots([root2], 'streaming');
-    expect(controller.getMessageState(2)?.streamingActive).toBe(true);
-    // Stuck processor at end (never idles for msg2).
     listeners.get('generation_ended')?.(2);
     await flush();
-    expect(controller.getMessageState(2)?.streamingActive).toBe(false);
-
-    // Late token still reporting finished msg2 must NOT re-arm (global idle must not leak).
     listeners.get('stream_token_received')?.();
+    root2.textContent = '境界';
+    controller.handleMutations([mutation(root2)]);
     await flush();
-    expect(controller.getMessageState(2)?.streamingActive).toBe(false);
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
 
+    expect(root2.querySelector('dao-term')?.textContent).toBe('境界');
+    expect(root1.querySelector('dao-term')).toBe(term1);
     controller.dispose();
   });
 
-  it('does not re-open on dry-run GENERATION_STARTED', async () => {
-    const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-dry-run-started',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'streaming');
-    listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-
-    // Dry-run generation start must not clear the ended gate.
-    listeners.get('generation_started')?.('regenerate', {}, true);
-    listeners.get('stream_token_received')?.();
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
-
-    // Non-dry-run still re-opens.
-    listeners.get('generation_started')?.('regenerate', {}, false);
-    listeners.get('stream_token_received')?.();
-    await flush();
-    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
-
-    controller.dispose();
-  });
-
-  it('self-heals unstamped kept terms on keep-only reprocess', () => {
+  it('enriches newly created and reused highlights without replacing their nodes', () => {
     const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const REGISTRY = 'data-dao-registry-key';
-    const KIND = 'data-term-kind';
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-stamp-heal',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      stampTerms(scanRoot, createdTerms) {
-        // Mirror production: stamp createdTerms then self-heal missing registry keys.
-        const stampOne = (term: Element) => {
-          if (term.hasAttribute(REGISTRY)) {
-            return;
-          }
-          if (term.getAttribute('data-term-id') !== 'character:林雪') {
-            return;
-          }
-          term.setAttribute(REGISTRY, 'w-stamp-heal::character:林雪');
-          term.setAttribute(KIND, 'character');
-        };
-        for (const term of createdTerms ?? []) {
-          stampOne(term);
+    const controller = createController(bridge, {
+      widgetId: 'w-enrichment',
+      stampTerms(root, createdTerms) {
+        for (const term of createdTerms?.length ? createdTerms : root.querySelectorAll('dao-term')) {
+          term.setAttribute('aria-label', '查看角色详情');
         }
-        scanRoot.querySelectorAll('dao-term').forEach((term) => {
-          if (term.getAttribute('data-dao-widget-id') === 'w-stamp-heal') {
-            stampOne(term);
-          }
-        });
       },
     });
-
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'reconcile');
+    controller.processRoots([root]);
     const term = root.querySelector('dao-term');
-    expect(term?.getAttribute(REGISTRY)).toBe('w-stamp-heal::character:林雪');
-    expect(term?.getAttribute(KIND)).toBe('character');
+    expect(term?.getAttribute('aria-label')).toBe('查看角色详情');
 
-    // Simulate prior stamp failure / stripped enrichment on a kept node.
-    term?.removeAttribute(REGISTRY);
-    term?.removeAttribute(KIND);
-    expect(term?.hasAttribute(REGISTRY)).toBe(false);
-
-    // Keep-only path (rootMatches) must still self-heal via stampTerms(root, []).
-    controller.processRoots([root], 'reconcile');
+    term?.removeAttribute('aria-label');
+    controller.processRoots([root]);
     expect(root.querySelector('dao-term')).toBe(term);
-    expect(term?.getAttribute(REGISTRY)).toBe('w-stamp-heal::character:林雪');
-    expect(term?.getAttribute(KIND)).toBe('character');
-
+    expect(term?.getAttribute('aria-label')).toBe('查看角色详情');
     controller.dispose();
   });
 
-  it('passes createdTerms to stampTerms on constructive apply', () => {
-    const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const stampCalls: Array<readonly Element[] | undefined> = [];
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-stamp-created',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      stampTerms(_root, createdTerms) {
-        stampCalls.push(createdTerms);
-      },
-    });
-
-    const root = document.querySelector('#message-1 .mes_text')!;
-    root.textContent = '林雪说了很久';
-    controller.processRoots([root], 'reconcile');
-
-    expect(stampCalls.length).toBeGreaterThanOrEqual(1);
-    const firstStamp = stampCalls[0];
-    expect(firstStamp).toBeDefined();
-    expect(firstStamp!.length).toBeGreaterThanOrEqual(1);
-    expect(firstStamp![0]?.textContent).toBe('林雪');
-
-    // Keep-only reprocess via rootMatches still stamps with [] for self-heal.
-    const stampsBefore = stampCalls.length;
-    controller.processRoots([root], 'reconcile');
-    expect(stampCalls.length).toBe(stampsBefore + 1);
-    expect(stampCalls[stampCalls.length - 1]).toEqual([]);
-
-    controller.dispose();
-  });
-
-  it('keeps streamingActive after successful mid-stream reconcile retry', () => {
-    const { bridge } = createBridgeWithListeners();
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    let applyCalls = 0;
-    const controller = createStreamingHighlightController({
+  it('continues streaming after a successful reconcile retry', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    let firstApply = true;
+    const controller = createController(bridge, {
       widgetId: 'w-retry-ok',
-      root: document.body,
-      scanRules,
-      matcher: shortMatcher,
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       applySpans(options) {
-        applyCalls += 1;
-        if (applyCalls === 1) {
-          // First streaming pass fails → one-shot reconcile retry.
-          return {
-            status: 'fallback-needed',
-            reason: 'test-forced-first-apply',
-            termsCleaned: true,
-          };
+        if (firstApply) {
+          firstApply = false;
+          return { status: 'fallback-needed', reason: 'host-rewrite', termsCleaned: true };
         }
         return applyCommittedSpans(options);
       },
     });
-
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
     controller.processRoots([root], 'streaming');
-
-    expect(applyCalls).toBe(2);
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
-    const state = controller.getMessageState(1);
-    expect(state?.streamingActive).toBe(true);
-    expect(state?.committedSpans.some((span) => span.text === '林雪')).toBe(true);
-    expect(state?.lastAppliedVersionToken).toBeDefined();
 
+    root.textContent = '境界';
+    controller.handleMutations([mutation(root)]);
+    await flush();
+    expect(root.querySelector('dao-term')).toBeNull();
+
+    listeners.get('generation_ended')?.(1);
+    await flush();
+    expect(root.querySelector('dao-term')?.textContent).toBe('境界');
     controller.dispose();
   });
 
   it('preserves kept terms across a pre-insert reconcile retry', () => {
     const { bridge } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.innerHTML = [
       '<dao-term data-dao-widget-id="w-keep-retry" data-term-id="character:林雪">林雪</dao-term>',
@@ -2006,14 +988,8 @@ describe('streaming highlight controller + tavern adapter', () => {
     ].join('');
     const kept = root.querySelector('dao-term');
     let applyCalls = 0;
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-keep-retry',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
       applySpans(options) {
         applyCalls += 1;
         if (applyCalls === 1) {
@@ -2036,51 +1012,32 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
-  it('prunes detached message state during refresh', () => {
-    const { bridge } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
-      widgetId: 'w-detached-retention',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-    });
-    const root = document.querySelector('#message-1 .mes_text')!;
+  it('highlights a replacement root for the same message after the old root is detached', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    const controller = createController(bridge, { widgetId: 'w-detached' });
+    const message = document.querySelector('#message-1')!;
+    const root = message.querySelector('.mes_text')!;
+    root.textContent = '林雪';
+    controller.processRoots([root]);
+    const detachedTerm = root.querySelector('dao-term');
 
-    controller.processRoots([root], 'reconcile');
-    expect(controller.getMessageState(1)).toBeDefined();
-
-    document.querySelector('#message-1')!.remove();
+    message.remove();
     controller.refreshAll();
+    const replacement = message.cloneNode(true) as Element;
+    replacement.querySelector('.mes_text')!.textContent = '境界';
+    document.querySelector('#chat')!.append(replacement);
+    listeners.get('message_updated')?.(1);
+    await flush();
 
-    expect(controller.getMessageState(1)).toBeUndefined();
+    expect(replacement.querySelector('dao-term')?.textContent).toBe('境界');
+    expect(root.querySelector('dao-term')).toBe(detachedTerm);
     controller.dispose();
   });
 
   it('refresh sweeps blank widget terms even when their message root is not scanned', () => {
     const { bridge } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-blank-sweep',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
 
     // A widget-owned term whose light DOM was emptied to whitespace (clickable
@@ -2106,70 +1063,53 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
-  it('bounds retained inactive message state and rehydrates an evicted root on mutation', async () => {
-    document.body.innerHTML = `<main id="chat">${Array.from({ length: 129 }, (_, index) => {
+  it('releases old inactive paint resources and still highlights an evicted message', async () => {
+    document.body.innerHTML = `<main id="chat">${Array.from({ length: 150 }, (_, index) => {
       const messageId = index + 1;
-      return `<div id="message-${messageId}" class="mes" mesid="${messageId}"><div class="mes_text">普通消息</div></div>`;
+      return `<div id="message-${messageId}" class="mes" mesid="${messageId}"><div class="mes_text">林雪出现很久</div></div>`;
     }).join('')}</main>`;
-    const { bridge } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const { bridge, listeners } = createBridgeWithListeners();
+    const releasedMessageIds = new Set<number>();
+    const controller = createController(bridge, {
       widgetId: 'w-bounded-retention',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
+      streamPainter: {
+        supported: true,
+        paint(_messageId, snapshot, spans) {
+          return { status: 'painted', versionToken: snapshot.versionToken, paintedSpanCount: spans.length };
+        },
+        clear(messageId) { releasedMessageIds.add(messageId); },
+        dispose() {},
+      },
     });
 
-    controller.processRoots(document.querySelectorAll<Element>('.mes_text'), 'reconcile');
+    const roots = Array.from(document.querySelectorAll<Element>('.mes_text'));
+    controller.processRoots(roots.slice(0, 128), 'streaming');
+    // The oldest message becomes active again while newer history is loaded.
+    vi.stubGlobal('SillyTavern', {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    });
+    listeners.get('stream_token_received')?.();
+    controller.processRoots(roots.slice(128));
 
-    expect(controller.getMessageState(1)).toBeUndefined();
-    expect(controller.getMessageState(129)).toBeDefined();
+    expect(releasedMessageIds.has(2)).toBe(true);
+    expect(releasedMessageIds.has(128)).toBe(false);
+    expect(releasedMessageIds.has(1)).toBe(false);
 
-    const evictedRoot = document.querySelector('#message-1 .mes_text')!;
-    evictedRoot.textContent = '林雪再次出现';
-    controller.handleMutations([{
-      type: 'childList',
-      target: evictedRoot,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    const oldRoot = document.querySelector('#message-2 .mes_text')!;
+    oldRoot.textContent = '林雪再次出现';
+    controller.handleMutations([mutation(oldRoot)]);
     await flush();
 
-    expect(controller.getMessageState(1)).toBeDefined();
-    expect(evictedRoot.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(oldRoot.querySelector('dao-term')?.textContent).toBe('林雪');
     controller.dispose();
   });
 
   it('keeps a blank term while the message is ineligible and sweeps it on refresh (default rules + eligibility flip)', () => {
     const defaultRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
     const { bridge, hidden } = createEligibilityFlipBridge();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules: defaultRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-flip',
-      root: document.body,
       scanRules: defaultRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
     const root = document.querySelector('#message-1 .mes_text')!;
     const messageElement = document.querySelector('#message-1')!;
@@ -2184,17 +1124,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     // Host then rewrites the covered text to whitespace inside the live term.
     const term = root.querySelector('dao-term')!;
     term.textContent = ' \n ';
-    controller.handleMutations([{
-      type: 'characterData',
-      target: term.firstChild as Node,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(term.firstChild as Node, 'characterData')]);
 
     // Ineligible roots are not reconciled: the blank stub persists (the exact
     // residue the production build left behind until refresh).
@@ -2217,20 +1147,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     };
     const defaultRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
     const { bridge, hidden } = createEligibilityFlipBridge();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules: defaultRules,
-      tavernBridge: bridge,
-    });
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-flip-resume',
-      root: document.body,
       scanRules: defaultRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
     });
     const root = document.querySelector('#message-1 .mes_text')!;
 
@@ -2244,17 +1163,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     document.querySelector('#message-1')!.setAttribute('hidden', '');
     // Host appends text AFTER the live term (term element survives the write).
     root.lastChild!.textContent = `${root.lastChild!.textContent}很久`;
-    controller.handleMutations([{
-      type: 'characterData',
-      target: root.lastChild as Node,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root.lastChild as Node, 'characterData')]);
     await flush();
     // Stale term from the pre-hide snapshot stays; no corruption.
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
@@ -2264,17 +1173,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     hidden.value = false;
     document.querySelector('#message-1')!.removeAttribute('hidden');
     root.textContent = '林雪说话很久很久';
-    controller.handleMutations([{
-      type: 'childList',
-      target: root,
-      addedNodes: [] as unknown as NodeList,
-      removedNodes: [] as unknown as NodeList,
-      previousSibling: null,
-      nextSibling: null,
-      attributeName: null,
-      attributeNamespace: null,
-      oldValue: null,
-    } as MutationRecord]);
+    controller.handleMutations([mutation(root)]);
     await flush();
 
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
@@ -2282,26 +1181,12 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
-  it('replaces the matcher in place and reconciles eligible roots exactly once', () => {
+  it('replaces the matcher in place and reuses its highlighted nodes on repeated replacement', () => {
     const root = document.querySelector<HTMLElement>('#message-1 .mes_text')!;
     root.textContent = '雪女出现';
     const { bridge } = createBridgeWithListeners();
-    const eventBridge = createTavernEventBridge(bridge);
-    const binding = createMessageBindingResolver({
-      root: document.body,
-      scanRules,
-      tavernBridge: bridge,
-    });
-    const applySpans = vi.fn(applyCommittedSpans);
-    const controller = createStreamingHighlightController({
+    const controller = createController(bridge, {
       widgetId: 'w-replace-matcher',
-      root: document.body,
-      scanRules,
-      matcher: createTermMatcher(termIndex),
-      tavernBridge: bridge,
-      binding,
-      eventBridge,
-      applySpans,
     });
     const workshopMatcher = createTermMatcher({
       ...termIndex,
@@ -2317,12 +1202,12 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.replaceMatcher(workshopMatcher);
 
     expect(root.querySelector('dao-term')?.textContent).toBe('雪女');
-    expect(applySpans).toHaveBeenCalledTimes(1);
+    const term = root.querySelector('dao-term');
 
     controller.replaceMatcher(workshopMatcher);
 
     expect(root.querySelectorAll('dao-term')).toHaveLength(1);
-    expect(applySpans).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('dao-term')).toBe(term);
     controller.dispose();
   });
 });

@@ -1319,13 +1319,12 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   });
 
   const withDomWrite = <T>(write: () => T): T => {
+    // disconnect() clears the queue, so capture host mutations before pausing.
+    const pending = observer.takeRecords();
     observer.disconnect();
     try {
       return write();
     } finally {
-      // Drain undelivered mutations queued before disconnect (host + widget).
-      // Widget-owned nodes are filtered inside handleMutations / collectAffected…
-      const pending = observer.takeRecords();
       const currentInstance = instanceRef.current;
       if (currentInstance && !currentInstance.disposed && instances.has(id)) {
         if (pending.length > 0) {

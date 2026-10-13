@@ -31,6 +31,8 @@ import {
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
+  encodeRegistryIndexWire,
+  decodeRegistryIndexWire,
   registryIndexWireSchemaV2,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
@@ -845,20 +847,27 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('verifies selected Release membership in signed Registry Index v1 bytes', async () => {
+  it.each([2, 4])('verifies selected Release membership in signed Registry Index v%s bytes', async (version) => {
     const authority = await createRegistrySnapshot(
       fixture.releaseDocument,
       fixture.transfer.releaseDocumentBytes,
     );
     const plan = structuredClone(fixture.plan);
     plan.registry = authority.identity;
+    let registrySnapshot = authority.transfer;
+    if (version === 4) {
+      const historicalWire: unknown = JSON.parse(new TextDecoder().decode(registrySnapshot.indexBytes));
+      const compactBytes = canonicalBytes(encodeRegistryIndexWire(decodeRegistryIndexWire(historicalWire)));
+      registrySnapshot = await bindRegistryIndexBytes(registrySnapshot, compactBytes);
+      plan.registry = { ...plan.registry, indexSha256: sha256(compactBytes) };
+    }
 
     await expect(transportVerifier().verify({
       plan,
-      registrySnapshot: authority.transfer,
+      registrySnapshot,
       artifacts: [fixture.transfer],
     })).resolves.toMatchObject({
-      registry: { identity: authority.identity },
+      registry: { identity: plan.registry },
       materials: [{}],
     });
   });

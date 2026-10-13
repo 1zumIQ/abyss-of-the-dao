@@ -204,7 +204,11 @@ const environment: WorkshopEnvironment = process.env;
     if (unavailable) return unavailable;
     const parameters = await readParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    const search = new URL(request.url).searchParams;
+    const includeInitialSections = search.get('include') === 'initial-sections';
+    if (search.size > 0 && (search.size !== 1 || !includeInitialSections)) {
+      return workshopReviewHttpError('INVALID_REQUEST');
+    }
     try {
       const detail = await readAsActor(
         request,
@@ -212,6 +216,7 @@ const environment: WorkshopEnvironment = process.env;
           actor,
           transaction,
           parameters.submissionId,
+          { includeInitialSections },
         ),
         environment,
       );

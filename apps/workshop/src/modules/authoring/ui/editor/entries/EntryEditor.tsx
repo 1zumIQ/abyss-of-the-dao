@@ -99,6 +99,8 @@ export function EntryEditor({
   const entryLabel = entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const entryJson = useMemo(() => jsonOpen ? JSON.stringify(entry, null, 2) : null, [entry, jsonOpen]);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
@@ -390,9 +392,9 @@ export function EntryEditor({
       )}
 
       {variant === 'full' ? (
-        <details className="c-entries-json">
+        <details className="c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
           <summary>查看条目数据（只读）</summary>
-          <pre className="c-mono">{JSON.stringify(entry, null, 2)}</pre>
+          {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
         </details>
       ) : null}
 

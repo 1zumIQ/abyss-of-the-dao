@@ -13,6 +13,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
+import { createPreviewContextFixture } from '#test/local-preview-context';
+
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
 
 import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
@@ -41,58 +43,48 @@ function createPreview(input: Readonly<{
   removalOnly?: boolean;
 }> = {}): WorkshopPreviewContextValue {
   const hasCard = input.hasCard ?? input.snapshotAvailable ?? false;
-  return {
-    revision: 1,
+  return createPreviewContextFixture({
+    card: hasCard ? { status: 'exact', coreVersion: '5.2.0' } : null,
+    readOnly: input.readOnly ?? false,
+    analysis: input.analysis ?? (input.applicable
+      ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
+      : {
+          status: 'no-verdict',
+          verdict: null,
+          reason: 'pending-card-context',
+        }),
+    projection: {
+      ...createEmptyLocalPreviewProjectionV1(),
+      capabilities: {
+        repair: false,
+        tavernApply: input.removalOnly
+          ? {
+              mode: 'package-removal',
+              removePackageIds: ['mod:publisher.example'],
+            }
+          : input.applicable
+            ? { mode: 'source-target' }
+            : null,
+      },
+      diff: {
+        groups: [],
+        summary: {
+          hasChanges: true,
+          changedNodes: 2,
+          changedEntries: 2,
+          unchangedNodes: 1,
+          accessibleText: '共 2 项调整，其中 2 个条目发生变化',
+        },
+      },
+    },
+  }, {
     registry: { status: 'idle', source: null, error: null },
-    actionError: null,
     tavern: {
       bridge: input.bridge ?? READY_BRIDGE,
       operation: input.operation ?? IDLE_OPERATION,
       snapshotAvailable: input.snapshotAvailable ?? false,
     },
-    state: {
-      card: hasCard ? {} : null,
-      readOnly: input.readOnly ?? false,
-      analysis: input.analysis ?? (input.applicable
-        ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
-        : {
-            status: 'no-verdict',
-            verdict: null,
-            reason: 'pending-card-context',
-          }),
-      projection: {
-        ...createEmptyLocalPreviewProjectionV1(),
-        capabilities: {
-          repair: false,
-          tavernApply: input.removalOnly
-            ? {
-                mode: 'package-removal',
-                removePackageIds: ['mod:publisher.example'],
-              }
-            : input.applicable
-              ? { mode: 'source-target' }
-              : null,
-        },
-        diff: {
-          groups: [],
-          summary: {
-            hasChanges: true,
-            changedNodes: 2,
-            changedEntries: 2,
-            unchangedNodes: 1,
-            accessibleText: '共 2 项调整，其中 2 个条目发生变化',
-          },
-        },
-      },
-    },
-    actions: {
-      activateTavernBridge: vi.fn(async () => undefined),
-      captureTavernSnapshot: vi.fn(async () => true),
-      prepareTavernApply: vi.fn(async () => null),
-      applyTavernPrepared: vi.fn(async () => true),
-      cancelTavernPrepared: vi.fn(async () => undefined),
-    },
-  } as unknown as WorkshopPreviewContextValue;
+  });
 }
 
 function renderPicker(preview: WorkshopPreviewContextValue) {

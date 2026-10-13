@@ -109,23 +109,72 @@ function tool(
   return found;
 }
 
+function toolsForCoordinator(
+  coordinator: DraftMutationCoordinator,
+  api: Partial<WorkshopDraftToolApi>,
+  structuralAnchor: string | null = null,
+) {
+  return createWorkshopDraftTools({
+    coordinator,
+    editor: editor(),
+    currentBinding: null,
+    getCurrentBinding: () => null,
+    getStructuralAnchor: () => structuralAnchor,
+    invalidateCurrentBinding: vi.fn(),
+    mutationToolsEnabled: true,
+    onSubmitted: vi.fn(),
+    api,
+  });
+}
+
 const invocation = () => ({ signal: new AbortController().signal });
+
+type MountedSection = readonly [sectionId: string, initial: unknown, refreshed: unknown];
+
+function coordinatorWithMountedSections(sections: readonly MountedSection[]) {
+  const coordinator = new DraftMutationCoordinator({
+    draftId: editor().draft.draftId,
+    revision: 3,
+  });
+  const loads = new Map<string, ReturnType<typeof vi.fn>>();
+  for (const [sectionId, initial, refreshed] of sections) {
+    const load = vi.fn(async () => ({ revision: 4, value: refreshed }));
+    loads.set(sectionId, load);
+    coordinator.register(sectionId, { revision: 3, value: initial }, {
+      load,
+      save: async (_next, revision) => ({ revision, changed: false }),
+    });
+  }
+  return { coordinator, loads };
+}
 
 function coordinatorWithMountedSection(
   sectionId: string,
   value: unknown,
   reloadedValue: unknown = value,
 ) {
-  const coordinator = new DraftMutationCoordinator({
-    draftId: editor().draft.draftId,
-    revision: 3,
-  });
-  const load = vi.fn(async () => ({ revision: 4, value: reloadedValue }));
-  coordinator.register(sectionId, { revision: 3, value }, {
-    load,
-    save: async (_next, revision) => ({ revision, changed: false }),
-  });
-  return { coordinator, load };
+  const { coordinator, loads } = coordinatorWithMountedSections([[sectionId, value, reloadedValue]]);
+  return { coordinator, load: loads.get(sectionId)! };
+}
+
+function assetFixture() {
+  const assetId = 'asset_01890f00-0000-7000-8000-000000000005';
+  return {
+    assetId,
+    label: '配图',
+    path: 'assets/illustration.webp',
+    source: 'draft_private' as const,
+    mimeType: 'image/webp' as const,
+    width: 100,
+    height: 100,
+    byteLength: 1_024,
+    previewTarget: {
+      kind: 'draft_asset' as const,
+      draftId: editor().draft.draftId,
+      assetId,
+      contentVersion: '0'.repeat(64),
+    },
+  };
 }
 
 describe('createWorkshopDraftTools', () => {
@@ -756,17 +805,7 @@ describe('createWorkshopDraftTools', () => {
         revision: 3,
       });
       const read = vi.fn(async () => apiResult);
-      const tools = createWorkshopDraftTools({
-        coordinator,
-        editor: editor(),
-        currentBinding: null,
-        getCurrentBinding: () => null,
-        getStructuralAnchor: () => null,
-        invalidateCurrentBinding: vi.fn(),
-        mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
-        api: { [apiName]: read } as Partial<WorkshopDraftToolApi>,
-      });
+      const tools = toolsForCoordinator(coordinator, { [apiName]: read } as Partial<WorkshopDraftToolApi>);
 
       await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
         input,
@@ -785,16 +824,7 @@ describe('createWorkshopDraftTools', () => {
       draftId: editor().draft.draftId,
       revision: 3,
     });
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => null,
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: {
+    const tools = toolsForCoordinator(coordinator, {
         getBasicSection: async () => ({
           draftId: editor().draft.draftId,
           revision: 3,
@@ -804,8 +834,7 @@ describe('createWorkshopDraftTools', () => {
           tags: ['story'],
           updatedAt: '2026-08-29T00:00:00+08:00',
         }),
-      },
-    });
+      });
 
     await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
       { view: 'basic' },
@@ -836,17 +865,7 @@ describe('createWorkshopDraftTools', () => {
         tags: [],
         updatedAt: '2026-08-29T00:02:00+08:00',
       }));
-      const tools = createWorkshopDraftTools({
-        coordinator,
-        editor: editor(),
-        currentBinding: null,
-        getCurrentBinding: () => null,
-        getStructuralAnchor: () => null,
-        invalidateCurrentBinding: vi.fn(),
-        mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
-        api: { getBasicSection },
-      });
+      const tools = toolsForCoordinator(coordinator, { getBasicSection });
 
       await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
         { view: 'basic' },
@@ -890,22 +909,12 @@ describe('createWorkshopDraftTools', () => {
       canonicalPath: '/v53/characters/lin-ruoyou',
       markdown: '# 林若悠',
     }));
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => null,
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: {
+    const tools = toolsForCoordinator(coordinator, {
         searchRegistryTargets,
         getDraftResolutionPreview,
         searchWikiKnowledge,
         readWikiKnowledge,
-      },
-    });
+      });
     const signal = new AbortController().signal;
 
     await tool(tools, 'daoyuan.workshop.search_registry_targets').execute(
@@ -969,17 +978,7 @@ describe('createWorkshopDraftTools', () => {
         canSubmit: false,
       }),
     );
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => 'release',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: { startValidation },
-    });
+    const tools = toolsForCoordinator(coordinator, { startValidation }, 'release');
 
     await expect(tool(tools, 'daoyuan.workshop.validate_draft').execute({
       expectedRevision: 3,
@@ -1061,17 +1060,7 @@ describe('createWorkshopDraftTools', () => {
         entries,
       );
       const mutate = vi.fn(async () => apiResult);
-      const tools = createWorkshopDraftTools({
-        coordinator,
-        editor: editor(),
-        currentBinding: null,
-        getCurrentBinding: () => null,
-        getStructuralAnchor: () => 'entries',
-        invalidateCurrentBinding: vi.fn(),
-        mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
-        api: { [apiName]: mutate } as Partial<WorkshopDraftToolApi>,
-      });
+      const tools = toolsForCoordinator(coordinator, { [apiName]: mutate } as Partial<WorkshopDraftToolApi>, 'entries');
 
       await expect(tool(tools, 'daoyuan.workshop.manage_entries').execute(
         input,
@@ -1179,56 +1168,16 @@ describe('createWorkshopDraftTools', () => {
   );
 
   it('reloads every mounted asset-reference section after deleting an existing asset', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
-    });
-    const assetId = 'asset_01890f00-0000-7000-8000-000000000005';
-    const asset = {
-      assetId,
-      label: '配图',
-      path: 'assets/illustration.webp',
-      source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
-      width: 100,
-      height: 100,
-      byteLength: 1_024,
-      previewTarget: {
-        kind: 'draft_asset' as const,
-        draftId: editor().draft.draftId,
-        assetId,
-        contentVersion: '0'.repeat(64),
-      },
-    };
-    const loadAssets = vi.fn(async () => ({ revision: 4, value: [] }));
-    const loadReadme = vi.fn(async () => ({ revision: 4, value: '' }));
-    const loadEntry = vi.fn(async () => ({ revision: 4, value: { type: 'entry' } }));
-    const loadStyle = vi.fn(async () => ({ revision: 4, value: '' }));
-    const loadStyleList = vi.fn(async () => ({ revision: 4, value: [] }));
-    const noSave = async (_value: unknown, revision: number) => ({
-      revision,
-      changed: false,
-    });
-    coordinator.register('assets', { revision: 3, value: [asset] }, {
-      load: loadAssets,
-      save: noSave,
-    });
-    coordinator.register('readme', { revision: 3, value: '![配图](assets/illustration.webp)' }, {
-      load: loadReadme,
-      save: noSave,
-    });
-    coordinator.register('entry:entry_01890f00-0000-7000-8000-000000000003', {
-      revision: 3,
-      value: { type: 'entry' },
-    }, { load: loadEntry, save: noSave });
-    coordinator.register('style:assets/theme.css', {
-      revision: 3,
-      value: 'url("./illustration.webp")',
-    }, { load: loadStyle, save: noSave });
-    coordinator.register('style-list', { revision: 3, value: [] }, {
-      load: loadStyleList,
-      save: noSave,
-    });
+    const asset = assetFixture();
+    const { assetId } = asset;
+    const sections: readonly MountedSection[] = [
+      ['assets', [asset], []],
+      ['readme', '![配图](assets/illustration.webp)', ''],
+      ['entry:entry_01890f00-0000-7000-8000-000000000003', { assetId }, { assetId: null }],
+      ['style:assets/theme.css', 'url("./illustration.webp")', ''],
+      ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], []],
+    ];
+    const { coordinator } = coordinatorWithMountedSections(sections);
     const deleteAsset = vi.fn<WorkshopDraftToolApi['deleteAsset']>(
       async ({ expectedRevision }) => ({
         draftId: editor().draft.draftId,
@@ -1238,17 +1187,7 @@ describe('createWorkshopDraftTools', () => {
         assetId,
       }),
     );
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => 'assets',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: { deleteAsset },
-    });
+    const tools = toolsForCoordinator(coordinator, { deleteAsset }, 'assets');
 
     await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
       action: 'delete',
@@ -1264,55 +1203,27 @@ describe('createWorkshopDraftTools', () => {
       expectedRevision: 3,
       assetId,
     });
-    expect(loadAssets).toHaveBeenCalledOnce();
-    expect(loadReadme).toHaveBeenCalledOnce();
-    expect(loadEntry).toHaveBeenCalledOnce();
-    expect(loadStyle).toHaveBeenCalledOnce();
-    expect(loadStyleList).toHaveBeenCalledOnce();
+    for (const [sectionId, , refreshed] of sections) {
+      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
+    }
+    expect(coordinator.getSnapshot().revision).toBe(4);
   });
 
   it('maps asset rename and reloads every mounted reference projection', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
-    });
-    const assetId = 'asset_01890f00-0000-7000-8000-000000000005';
-    const asset = {
-      assetId,
-      label: '配图',
-      path: 'assets/illustration.webp',
-      source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
-      width: 100,
-      height: 100,
-      byteLength: 1_024,
-      previewTarget: {
-        kind: 'draft_asset' as const,
-        draftId: editor().draft.draftId,
-        assetId,
-        contentVersion: '0'.repeat(64),
-      },
-    };
-    const reloads = new Map<string, ReturnType<typeof vi.fn>>();
-    const mount = (sectionId: string, value: unknown, reloaded: unknown) => {
-      const load = vi.fn(async () => ({ revision: 4, value: reloaded }));
-      reloads.set(sectionId, load);
-      coordinator.register(sectionId, { revision: 3, value }, {
-        load,
-        save: async (_next, revision) => ({ revision, changed: false }),
-      });
-    };
-    mount('assets', [asset], [{ ...asset, path: 'assets/renamed.webp' }]);
-    mount('readme', '![配图](assets/illustration.webp)', '![配图](assets/renamed.webp)');
-    mount('entry:entry_01890f00-0000-7000-8000-000000000003', {
-      type: 'entry',
-    }, { type: 'entry' });
-    mount('style:assets/theme.css', 'url("./illustration.webp")', 'url("./renamed.webp")');
-    mount('style-list', [{ path: 'assets/theme.css', byteLength: 26, order: 0 }], [{
-      path: 'assets/theme.css',
-      byteLength: 21,
-      order: 0,
-    }]);
+    const asset = assetFixture();
+    const { assetId } = asset;
+    const sections: readonly MountedSection[] = [
+      ['assets', [asset], [{ ...asset, path: 'assets/renamed.webp' }]],
+      ['readme', '![配图](assets/illustration.webp)', '![配图](assets/renamed.webp)'],
+      ['entry:entry_01890f00-0000-7000-8000-000000000003', { path: asset.path }, { path: 'assets/renamed.webp' }],
+      ['style:assets/theme.css', 'url("./illustration.webp")', 'url("./renamed.webp")'],
+      ['style-list', [{ path: 'assets/theme.css', byteLength: 26, order: 0 }], [{
+        path: 'assets/theme.css',
+        byteLength: 21,
+        order: 0,
+      }]],
+    ];
+    const { coordinator } = coordinatorWithMountedSections(sections);
     const renameAsset = vi.fn<WorkshopDraftToolApi['renameAsset']>(async () => ({
       draftId: editor().draft.draftId,
       revision: 4,
@@ -1321,17 +1232,7 @@ describe('createWorkshopDraftTools', () => {
       assetId,
       path: 'assets/renamed.webp',
     }));
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => 'assets',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: { renameAsset },
-    });
+    const tools = toolsForCoordinator(coordinator, { renameAsset }, 'assets');
 
     await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
       action: 'rename',
@@ -1354,51 +1255,27 @@ describe('createWorkshopDraftTools', () => {
       assetId,
       path: 'assets/renamed.webp',
     });
-    for (const load of reloads.values()) expect(load).toHaveBeenCalledOnce();
+    for (const [sectionId, , refreshed] of sections) {
+      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
+    }
+    expect(coordinator.getSnapshot().revision).toBe(4);
   });
 
   it('reloads mounted cross-references when explicitly deleting the cover', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
-    });
-    const assetId = 'asset_01890f00-0000-7000-8000-000000000005';
-    const cover = {
-      assetId,
-      label: '封面',
-      path: WORKSHOP_COVER_ASSET_PATH,
-      source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
-      width: 160,
-      height: 90,
-      byteLength: 1_024,
-      previewTarget: {
-        kind: 'draft_asset' as const,
-        draftId: editor().draft.draftId,
-        assetId,
-        contentVersion: '0'.repeat(64),
-      },
-    };
-    const reloads = new Map<string, ReturnType<typeof vi.fn>>();
-    const mount = (sectionId: string, value: unknown, reloaded: unknown) => {
-      const load = vi.fn(async () => ({ revision: 4, value: reloaded }));
-      reloads.set(sectionId, load);
-      coordinator.register(sectionId, { revision: 3, value }, {
-        load,
-        save: async (_next, revision) => ({ revision, changed: false }),
-      });
-    };
-    mount('assets', [cover], []);
-    mount('readme', `![封面](${WORKSHOP_COVER_ASSET_PATH})`, '');
-    mount('entry:entry_01890f00-0000-7000-8000-000000000003', { type: 'entry' }, {
-      type: 'entry',
-    });
-    mount('style:assets/theme.css', `url("./${WORKSHOP_COVER_ASSET_PATH}")`, '');
-    mount('style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], [{
-      path: 'assets/theme.css',
-      byteLength: 0,
-      order: 0,
-    }]);
+    const cover = { ...assetFixture(), path: WORKSHOP_COVER_ASSET_PATH };
+    const { assetId } = cover;
+    const sections: readonly MountedSection[] = [
+      ['assets', [cover], []],
+      ['readme', `![封面](${WORKSHOP_COVER_ASSET_PATH})`, ''],
+      ['entry:entry_01890f00-0000-7000-8000-000000000003', { assetId }, { assetId: null }],
+      ['style:assets/theme.css', `url("./${WORKSHOP_COVER_ASSET_PATH}")`, ''],
+      ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], [{
+        path: 'assets/theme.css',
+        byteLength: 0,
+        order: 0,
+      }]],
+    ];
+    const { coordinator } = coordinatorWithMountedSections(sections);
     const deleteCover = vi.fn<WorkshopDraftToolApi['deleteCover']>(
       async ({ expectedRevision }) => ({
         draftId: editor().draft.draftId,
@@ -1408,17 +1285,7 @@ describe('createWorkshopDraftTools', () => {
         assetId,
       }),
     );
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
-      getStructuralAnchor: () => 'assets',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: { deleteCover },
-    });
+    const tools = toolsForCoordinator(coordinator, { deleteCover }, 'assets');
 
     await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
       action: 'delete_cover',
@@ -1439,7 +1306,10 @@ describe('createWorkshopDraftTools', () => {
       expectedRevision: 3,
       assetId,
     });
-    for (const load of reloads.values()) expect(load).toHaveBeenCalledOnce();
+    for (const [sectionId, , refreshed] of sections) {
+      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
+    }
+    expect(coordinator.getSnapshot().revision).toBe(4);
   });
 
   it('invalidates a deleted mounted entry without reloading the removed slice', async () => {

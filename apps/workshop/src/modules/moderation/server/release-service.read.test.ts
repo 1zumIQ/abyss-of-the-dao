@@ -115,15 +115,18 @@ describe('Workshop package release governance service', () => {
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid identity and pagination input before persistence', async () => {
+  it.each([
+    ['identity', 'not-a-package-record-id', { cursor: null, limit: 50 }],
+    ['pagination', ids.packageRecord, { cursor: null, limit: 51 }],
+  ] as const)('rejects invalid %s before persistence', async (_label, packageRecordId, query) => {
     const adapter = persistence();
     const service = createWorkshopPackageReleaseReadService(adapter);
 
     await expect(service.readPackageReleases(
       moderator,
       transaction,
-      'not-a-package-record-id',
-      { cursor: null, limit: 51 },
+      packageRecordId,
+      query,
     )).rejects.toMatchObject({ name: 'ZodError' });
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
