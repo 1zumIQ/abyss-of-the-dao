@@ -20,7 +20,7 @@ The iframe embed reuses the real Daoyuan modal surface, but it is intentionally 
 - Warm-up is skipped when the host reports `navigator.connection.saveData` or a slow effective type (`2g` / `slow-2g`).
 - It does not expose previous/next character sequence controls in the iframe.
 - It does not auto-prefetch adjacent character thumbnails or adjacent full modal routes after the iframe first opens.
-- Host chrome uses one complete Chinese copy set by default. Low-level `dao-modal-frame` consumers can opt into the complete English set with `lang="en"`; loading and fallback controls never mix languages.
+- Host chrome uses English by default. Low-level `dao-modal-frame` consumers can select the Chinese translation with `lang="zh"`; loading and fallback controls use the same locale.
 - A real embed gets a 12-second ready-handshake window. `loadTrusted(src, { readyTimeoutMs })` supports bounded per-load overrides for deterministic diagnostics without shortening the production default.
 
 ### Discord Session and Applause
@@ -30,15 +30,15 @@ Character embeds reuse the same Discord-account applause contract as the main si
 - The widget iframe sandbox includes `allow-storage-access-by-user-activation` alongside scripts, same-origin, forms, popups, and popup escape, and its `allow` policy includes `storage-access`. Together these let a user gesture request access to an existing `daoyuan.mayuworld.com` session where the browser permits it.
 - Authentication is lazy. Opening or warming an iframe never requests Storage Access and never opens Discord. The first applause click checks the current embed session and may request Storage Access within that user activation.
 - If Storage Access reveals an existing DaoYuan session, the original applause click continues exactly once.
-- If no session is available, the original click is discarded and a lightweight login dialog appears. A second explicit click on “使用 Discord 登录” opens a separate authorization window or external browser.
+- If no session is available, the original click is discarded and a lightweight login dialog appears. A second explicit click on “Sign in with Discord” opens a separate authorization window or external browser.
 - The embed never navigates the SillyTavern top-level page. If a popup cannot be opened, it keeps a user-activated login link instead.
 - OAuth success returns an opaque, single-use grant to the iframe with exact `event.origin` and `event.source` checks. The iframe redeems it to create a `Partitioned` HttpOnly session for the current top-level site. Messages never use `*`.
-- OAuth success closes the lightweight dialog and shows “Discord 已连接”; it does not replay the discarded applause click. Cancel and failure remain inline and require an explicit retry.
+- OAuth success closes the lightweight dialog and shows “Discord connected”; it does not replay the discarded applause click. Cancel and failure remain inline and require an explicit retry.
 - Modern Storage Access API and CHIPS implementations are supported. Older WebViews, `file:` hosts, opaque origins, and external browsers that discard `window.opener` are best-effort only; compatibility never weakens origin checks.
 - When the official runtime detects the stable TauriTavern host ABI, both warmed and visible character frames receive the same capability-only Auth bridge. Warm-up never creates an attempt or opens a browser. The second explicit login click creates a five-minute relay and asks the top-level runtime to open the server-generated URL with `window.open(url, '_blank')`, without popup features; returning to TauriTavern completes the original partitioned embed session by bounded polling.
 - Relay creation or bridge rejection stays inline and never falls back to a sized WebView popup. The bridge carries no polling secret, grant, session, or account data and accepts only the exact Daoyuan external Auth URL policy.
 
-The Tauri relay is implemented in the current source but requires a Wiki deployment and an explicit term-widget Scripts release before users receive it. Installed macOS TauriTavern and a real iOS device still require release validation.
+The Tauri relay was released with Wiki V5.2-0726. Future changes require both a Wiki deployment and an explicit term-widget Scripts release. Installed macOS TauriTavern and a real iOS device still require release validation.
 
 The complete authentication, cookie, privacy, and fallback contract lives in [`docs/architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md).
 
@@ -52,11 +52,11 @@ The fixed `/api/fixture/status/403` and `/api/fixture/status/503` endpoints exis
 
 Every Term Widget loader built for the `preview` channel includes the Preview diagnostic surface. Production loaders never include it; both channels reuse the same runtime implementation.
 
-- The round `诊` button is mounted in the accessible Tavern parent document, including when the loader starts in a JS-Slash-Runner / Tavern Helper hidden iframe.
+- The diagnostic launcher button is mounted in the accessible Tavern parent document, including when the loader starts in a JS-Slash-Runner / Tavern Helper hidden iframe.
 - Tap the button to open the panel. Drag the button itself or the panel header to reposition them; the button position is restored on the same origin.
 - The panel reports target realm, captured Tavern bridge APIs, runtime loading mode, `autoInstall` result, public term-index status, eligible message roots, highlight count, relevant WebView capabilities, and configuration-helper coexistence.
-- `重测` reruns the official loader flow. `刷新高亮` reuses the installed runtime instance. `复制诊断结果` first supports older WebView copy behavior and then falls back to the Clipboard API.
-- The diagnostic button starts on the right. Its button and panel stay below the known “道渊配置小助手” layers, and diagnostic events do not bubble into that helper's document-level close handler.
+- `Rerun` reruns the official loader flow. `Refresh highlights` reuses the installed runtime instance. `Copy diagnostics` first supports older WebView copy behavior and then falls back to the Clipboard API.
+- The diagnostic button starts on the right. Its button and panel stay below the known configuration-assistant layers, and diagnostic events do not bubble into that helper's document-level close handler.
 - Diagnostics read the visible page locally and fetch only the public term-index. Chat text is not uploaded; copying the report is an explicit local user action.
 
 Use the stable Preview deployment for Tavern testing:
