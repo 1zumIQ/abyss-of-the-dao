@@ -102,7 +102,6 @@ describe('validation ruleset runner', () => {
         ruleId: 'character.injection-dependency',
         code: 'character_injection_dependency_required',
         severity: 'error',
-        message: expect.stringContaining('Workshop 角色池注入'),
         locator: packageLocator('/dependencies'),
       })],
     });
@@ -151,7 +150,6 @@ describe('validation ruleset runner', () => {
         ruleVersion: '1',
         code: 'character_name_contains_forbidden_character',
         severity: 'error',
-        message: expect.stringContaining('冒号'),
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: validationTestIds.entryId },

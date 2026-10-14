@@ -32,7 +32,9 @@ describe('PublicationStatus', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'PUBLICATION_EXECUTION_LEASE_EXPIRED',
     );
-    expect(screen.getAllByText('等待重试')).toHaveLength(2);
+    const status = screen.getByRole('region', { name: '发布状态' });
+    expect(status).toHaveTextContent('等待重试');
+    expect(status).toHaveTextContent('允许重试');
   });
 
   it('keeps an expired execution waiting until its Registry lease ends', () => {
