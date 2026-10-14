@@ -1,4 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +66,7 @@ function getTabBar(): HTMLElement {
 
 describe('WikiMobileShell', () => {
   beforeEach(() => {
+    setClientLocale('en');
     mockUsePathname.mockReturnValue('/v52');
     mockDefaultVersion.mockReturnValue('v52');
     mockPendingHref.current = undefined;
@@ -75,8 +78,8 @@ describe('WikiMobileShell', () => {
     });
   });
 
-  it('renders four section tabs and a separate Workshop destination', () => {
-    render(<WikiMobileShell />);
+  it('localizes the brand and section tabs while retaining navigation destinations', () => {
+    render(<LocaleProvider><WikiMobileShell /></LocaleProvider>);
 
     const tabBar = getTabBar();
     expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
@@ -90,6 +93,12 @@ describe('WikiMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: "Lore" })).not.toHaveAttribute('aria-current');
 
+    expect(screen.getByRole('heading', { name: 'Daoyuan WIKICharacters' })).toBeInTheDocument();
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByRole('heading', { name: '道渊 WIKI人物' })).toBeInTheDocument();
+    const chineseTabBar = screen.getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
+    expect(within(chineseTabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
+    expect(screen.getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
   });
 
   it('marks the pending target while aria-current remains on the committed route', () => {

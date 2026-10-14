@@ -119,7 +119,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   return (
     <MobileShell
       tabs={tabs}
-      brand="Daoyuan WIKI"
+      brand={t('brand')}
       brandMarkSrc="/daoyuan-logo.png"
       title={section ? t(section === 'character' ? 'characters' : section === 'fortune' ? 'fortunes' : section) : t('catalog')}
       scrollToTop={section !== undefined}

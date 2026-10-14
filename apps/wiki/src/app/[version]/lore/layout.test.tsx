@@ -1,6 +1,8 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import LoreRoutesLayout from './layout';
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
@@ -11,15 +13,19 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 describe('lore route layout', () => {
+  afterEach(() => { act(() => setClientLocale('en')); });
+
   it('renders the persistent header and main shell around child routes', async () => {
-    render(await LoreRoutesLayout({
+    render(<LocaleProvider>{await LoreRoutesLayout({
       children: <div>Lore content</div>,
       params: Promise.resolve({ version: 'v52' }),
-    }));
+    })}</LocaleProvider>);
 
     expect(screen.getByRole('link', { name: "Daoyuan WIKI" })).toBeInTheDocument();
     expect(screen.getByRole('main', { name: "Lore" })).toBeInTheDocument();
     expect(screen.getByText('Lore content')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    act(() => setClientLocale('zh'));
+    expect(screen.getByRole('main', { name: '设定集' })).toBeInTheDocument();
   });
 });

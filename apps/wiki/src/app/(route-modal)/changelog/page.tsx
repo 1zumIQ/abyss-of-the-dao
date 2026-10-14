@@ -33,7 +33,7 @@ export default function ChangelogPage() {
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
                 <div className="c-character-detail__meta-badges">
-                  <Badge variant="secondary">WIKI TOOL</Badge>
+                  <Badge variant="secondary"><LocalizedMessage messages={messages} messageKey="wikiTool" /></Badge>
                   <Badge variant="outline"><LocalizedMessage messages={messages} messageKey="changelog" /></Badge>
                 </div>
                 <div className="c-character-detail__title-row">

@@ -2,6 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const chromeMessages = defineMessages({
   en: {
+    brand: 'Daoyuan WIKI', daoyuan: 'Daoyuan',
     characters: 'Characters', lore: 'Lore', fortunes: 'Fortunes', changelog: 'Changelog',
     workshop: 'Workshop', settings: 'Settings', catalog: 'Catalog', images: 'Images',
     expandDirectory: 'Expand directory sidebar', collapseDirectory: 'Collapse directory sidebar',
@@ -16,6 +17,7 @@ export const chromeMessages = defineMessages({
     signInToViewNotifications: 'Sign in to view notifications',
   },
   zh: {
+    brand: '道渊 WIKI', daoyuan: '道渊',
     characters: '人物', lore: "设定集", fortunes: "气运库", changelog: "更新日志",
     workshop: "工坊", settings: "设置", catalog: '目录', images: '图片',
     expandDirectory: '展开目录侧栏', collapseDirectory: '收起目录侧栏',

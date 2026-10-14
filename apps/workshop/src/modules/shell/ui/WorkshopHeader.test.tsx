@@ -22,6 +22,8 @@ import {
   encodeExternalAuthHostCapability,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import {
@@ -291,6 +293,34 @@ describe('WorkshopHeader', () => {
       name: "Close navigation menu",
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('updates desktop and mobile branding when the language changes', async () => {
+    render(
+      <LocaleProvider>
+        <NuqsTestingAdapter><WorkshopBrowserAuthProvider>
+          <WorkshopHeader />
+          <WorkshopMobileShell />
+        </WorkshopBrowserAuthProvider></NuqsTestingAdapter>
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole('link', { name: /DaoYuan\s*Workshop/ }))
+      .toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('heading', { name: 'DaoYuan WorkshopConfiguration' }))
+      .toBeInTheDocument();
+
+    try {
+      await act(async () => { setClientLocale('zh'); });
+      expect(screen.getByRole('link', { name: /道渊\s*工坊/ }))
+        .toHaveAttribute('href', '/workshop');
+      expect(screen.getByRole('heading', { name: '道渊工坊配置' })).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: '道渊工坊标签导航' }))
+        .toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
+    } finally {
+      await act(async () => { setClientLocale('en'); });
+    }
   });
 
   it('hides the Wiki exit from desktop and mobile navigation inside Tavern', async () => {

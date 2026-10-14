@@ -13,11 +13,11 @@ export const legalPageMessages = defineMessages({
   },
   zh: {
     brand: '道渊 WIKI',
-    eyebrow: '道渊 WIKI · Workshop',
+    eyebrow: '道渊 WIKI · 工坊',
     version: '版本',
     effectiveDate: '生效日期',
     legalNavigation: '法律文件',
-    workshop: '进入 Workshop',
+    workshop: '进入工坊',
     operatorContact: '运营主体：{operator}。投诉、侵权通知或个人信息请求，请发送邮件至 ',
     contactSafety: '。请勿在公开留言或普通邮件正文中提交密码、验证码、证件原件或无关的未公开内容。',
   },
