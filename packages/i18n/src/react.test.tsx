@@ -29,17 +29,24 @@ beforeEach(() => {
   setClientLocale('en');
   window.localStorage.clear();
   document.documentElement.lang = 'en';
+  vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['en-US']);
+  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('en-US');
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   setClientLocale('en');
   window.localStorage.clear();
 });
 
 describe('React locale delivery', () => {
-  it('renders English on the server, then restores a saved locale without hydration errors', async () => {
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, '{"schemaVersion":1,"data":{"locale":"zh"}}');
+  it.each([
+    { source: 'saved choice', languages: ['en-US'], preference: '{"schemaVersion":1,"data":{"locale":"zh"}}' },
+    { source: 'browser preference', languages: ['zh-TW'], preference: null },
+  ])('renders English on the server, then applies the $source without hydration errors', async ({ languages, preference }) => {
+    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(languages);
+    if (preference) window.localStorage.setItem(LOCALE_STORAGE_KEY, preference);
     const container = document.createElement('div');
     container.innerHTML = renderToString(<LocaleProvider><Example /></LocaleProvider>);
     expect(container.querySelector('h1')?.textContent).toBe('Account');
@@ -51,6 +58,7 @@ describe('React locale delivery', () => {
     expect(container.querySelector('h1')?.textContent).toBe('账户');
     expect(document.documentElement.lang).toBe('zh');
     expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe(preference);
     await act(() => root?.unmount());
   });
 

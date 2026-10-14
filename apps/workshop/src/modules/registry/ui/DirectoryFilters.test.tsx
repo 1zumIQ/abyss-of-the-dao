@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 
 import { DirectoryFilters } from './DirectoryFilters';
 
@@ -26,13 +25,10 @@ describe('DirectoryFilters', () => {
     const setQuery = vi.fn();
     const setType = vi.fn();
     const setTag = vi.fn();
+    act(() => setClientLocale('zh'));
     render(<LocaleProvider>
-      <LanguageSelect />
       <DirectoryFilters query={defaultQuery()} setQuery={setQuery} setTag={setTag} setType={setType} />
     </LocaleProvider>);
-    expect(screen.getByRole('radio', { name: 'Community MOD' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Story' })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
     fireEvent.click(screen.getByRole('radio', { name: '社区 MOD' }));
     fireEvent.click(screen.getByRole('radio', { name: '剧情' }));
     expect(setType).toHaveBeenCalledWith('mod');

@@ -18,7 +18,6 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { ShieldAlert } from 'lucide-react';
 import {
@@ -236,7 +235,7 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
-      sections={[{ id: 'language', label: translateCopy('language'), icon: null, content: <LanguageSelect /> }, {
+      sections={[{
         id: 'error-reporting',
         label: translateCopy("workshoperrorreportingsettings.diagnostics"),
         icon: <ShieldAlert aria-hidden="true" />,

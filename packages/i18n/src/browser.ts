@@ -1,7 +1,7 @@
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { DEFAULT_LOCALE, localeSchema, type Locale } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, localeSchema, parseLocale, type Locale } from '@daoyuan/i18n/core';
 
 export const LOCALE_STORAGE_KEY = 'daoyuan.locale';
 const LOCALE_CHANGE_EVENT = 'daoyuan:locale-change';
@@ -18,18 +18,28 @@ const localePreferenceCodec = createVersionedEnvelopeCodec({
 
 let volatileLocale: Locale | null = null;
 
-/** Returns only an explicit preference. Server rendering always starts in English. */
+function getBrowserLocale(): Locale {
+  for (const language of [...window.navigator.languages, window.navigator.language]) {
+    const locale = parseLocale(language.split('-')[0]?.toLowerCase());
+    if (locale) return locale;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** Restores an explicit preference before using the browser's supported language. */
 export function getClientLocale(): Locale {
   if (typeof window === 'undefined') return DEFAULT_LOCALE;
   if (volatileLocale) return volatileLocale;
   try {
     const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (raw === null) return DEFAULT_LOCALE;
-    const parsed = localePreferenceCodec.safeDecodeJson(raw);
-    return parsed.success ? parsed.data.data.locale : DEFAULT_LOCALE;
+    if (raw !== null) {
+      const parsed = localePreferenceCodec.safeDecodeJson(raw);
+      if (parsed.success) return parsed.data.data.locale;
+    }
   } catch {
-    return DEFAULT_LOCALE;
+    // Browser language remains available when persistence is unavailable.
   }
+  return getBrowserLocale();
 }
 
 export function setClientLocale(locale: Locale): void {

@@ -1,6 +1,5 @@
 'use client';
 import { messages } from './messages';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -432,7 +431,6 @@ function GalleryClientContent({
           </div>
           <div className="c-topbar__actions">
             <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
-            <LanguageSelect />
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
             <a href="/workshop" className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>

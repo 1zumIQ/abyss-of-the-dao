@@ -5,7 +5,6 @@ import { messages } from '@/modules/shell/ui/messages';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { ArrowUpRight, BookOpen, Menu, Moon, Settings, Sun } from 'lucide-react';
 import type { Route } from 'next';
@@ -145,7 +144,6 @@ export function WorkshopHeader({
           </TopbarMenu>
           <WorkshopHeaderSearch action={pathname as import('next').Route} directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
           <div className="c-topbar__actions">
-            <LanguageSelect />
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.settings")} aria-haspopup="dialog"
               onClick={(event) => openAccountSettings(event.currentTarget)}>
@@ -228,7 +226,6 @@ export function WorkshopHeader({
                     ))}
                   </div>
                   <div className="c-workshop-sheet__exit">
-                    <LanguageSelect />
                     <button
                       type="button"
                       className="c-workshop-sheet__link"

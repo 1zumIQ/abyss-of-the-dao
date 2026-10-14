@@ -27,7 +27,6 @@
     "./input-group": "./src/components/input-group.tsx",
     "./intent-prefetch-link": "./src/components/intent-prefetch-link.tsx",
     "./label": "./src/components/label.tsx",
-    "./language-select": "./src/components/language-select.tsx",
     "./legal-consent": "./src/components/legal-consent.tsx",
     "./legal-consent.css": "./src/styles/legal-consent.css",
     "./live-grid-reflow": "./src/components/live-grid-reflow.ts",
