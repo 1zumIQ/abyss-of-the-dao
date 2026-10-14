@@ -6,7 +6,7 @@
   pointer-events: none;
 }
 
-/* 首屏揭示:就绪后卡片错落上浮(关键帧与时长来自 @daoyuan/ui/reveal)。 */
+/* Ready cards reveal with a staggered lift using shared reveal timings and keyframes. */
 .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
   animation: c-reveal-rise var(--reveal-rise-ms) var(--ease-standard) backwards;
   animation-delay: var(--reveal-delay, 0ms);

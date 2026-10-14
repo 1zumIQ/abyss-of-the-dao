@@ -47,11 +47,11 @@ async function renderChangelogPage() {
 describe('Changelog route chrome', () => {
   it('exposes the section routes and marks the current section', async () => {
     await renderChangelogPage();
-    fireEvent.click(screen.getByRole('button', { name: '切换栏目：Changelog' }));
+    fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
 
     for (const [name, href] of [
-      ['人物列表', '/v54'], ['设定集', '/v54/lore'],
-      ['气运库', '/v54/fortunes'], ['Changelog', '/changelog'],
+      ['Characters', '/v54'], ['Lore', '/v54/lore'],
+      ['Fortunes', '/v54/fortunes'], ['Changelog', '/changelog'],
     ]) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
@@ -59,15 +59,15 @@ describe('Changelog route chrome', () => {
 
     expect(screen.getByRole('link', { name: 'Changelog' }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: '人物列表' }))
+    expect(screen.getByRole('link', { name: "Characters" }))
       .not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('link', { name: '道渊工坊' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Workshop" })).toHaveAttribute(
       'href',
       '/workshop',
     );
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('button', { name: '切换栏目：Changelog' }));
+    fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
     await flushPendingUpdates();
   });
 
@@ -75,9 +75,9 @@ describe('Changelog route chrome', () => {
     await renderChangelogPage();
 
     expect(screen.getByRole('banner')).toBeInTheDocument();
-    expect(screen.getByRole('main', { name: '更新日志' })).toBeInTheDocument();
-    expect(screen.getByText('版本目录')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '版本更新日志' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    expect(screen.getByText("Version directory")).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Version changelog" })).toBeInTheDocument();
   });
 
 });

@@ -38,18 +38,18 @@ describe('Opening preset editor page', () => {
   it('opens the validated preset selection with a working authoritative-source preview', async () => {
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
-    expect(screen.getByRole('textbox', { name: '预设名称' })).toHaveValue('第二份预设');
-    expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('林白');
-    expect(within(screen.getByRole('region', { name: '载入效果' })).getByText('林白')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('第二份预设');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
+    expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林白')).toBeTruthy();
   });
 
   it('keeps frozen drafts read-only and rejects an invalid preset selector', async () => {
     loadBundle.mockResolvedValue(bundle(true));
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: ['unexpected', firstId] }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
-    expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('林青');
-    expect(screen.getByRole('textbox', { name: '姓名' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '新建完整开局' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林青');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Create complete opening" })).toBeDisabled();
   });
 
   it('returns the existing not-found behavior when the identity-scoped bundle is unavailable', async () => {

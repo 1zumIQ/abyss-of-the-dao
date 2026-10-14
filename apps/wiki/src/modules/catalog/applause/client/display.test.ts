@@ -18,7 +18,7 @@ describe('getApplauseDisplayValue', () => {
       numericValue: 11,
       text: '11',
     });
-    expect(formatApplauseAnnouncement(display)).toBe('本周共 11 次点赞');
+    expect(formatApplauseAnnouncement(display)).toBe("11 applause this week");
   });
 
   it('uses relative optimistic copy only when no absolute week baseline exists', () => {
@@ -34,7 +34,7 @@ describe('getApplauseDisplayValue', () => {
       text: '+3',
     });
     expect(formatApplauseAnnouncement(display)).toBe(
-      '本次已点赞 3 次，本周总数正在确认',
+      "3 applause in this session; confirming the weekly total",
     );
   });
 
@@ -80,7 +80,7 @@ describe('getApplauseDisplayValue', () => {
       },
       effectiveRemaining: 0,
       limitingDimension: 'character',
-    })).toBe('本周共 20 次点赞，账户今日剩余 120 次，当前角色今日额度已用尽');
+    })).toBe('20 applause this week, 120 applause remaining for your account today, The daily quota for this character is exhausted');
   });
 
   it('surfaces failed and loading placeholders without a week total', () => {

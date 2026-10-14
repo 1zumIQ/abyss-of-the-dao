@@ -119,7 +119,7 @@ vi.mock('../ui/FilterPanel', () => ({
     isCollapsed: boolean;
     onCollapsedChange: (value: boolean) => void;
   }) => (
-    <div role="group" aria-label="人物筛选">
+    <div role="group" aria-label="Character filters">
       <input
         aria-label="gallery search"
         value={query}
@@ -127,7 +127,7 @@ vi.mock('../ui/FilterPanel', () => ({
       />
       <button
         type="button"
-        aria-label="女版立绘"
+        aria-label="Female portraits"
         aria-pressed={portraitPreferences.female}
         disabled={!hasFemalePortraits}
         onClick={() => onPortraitPreferenceChange('female', !portraitPreferences.female)}
@@ -136,44 +136,44 @@ vi.mock('../ui/FilterPanel', () => ({
       </button>
       <button
         type="button"
-        aria-label="特殊立绘"
+        aria-label="Special portraits"
         aria-pressed={portraitPreferences.special}
         disabled={!hasSpecialPortraits}
         onClick={() => onPortraitPreferenceChange('special', !portraitPreferences.special)}
       >
         特
       </button>
-      <div role="group" aria-label="人物排序方式">
+      <div role="group" aria-label="Character sort order">
         <button
           type="button"
-          aria-label="传统"
+          aria-label="Traditional"
           aria-pressed={orderMode === 'legacy'}
           onClick={() => onOrderModeChange('legacy')}
         >
-          传统
+          Traditional
         </button>
         <button
           type="button"
-          aria-label="随机"
+          aria-label="Random"
           aria-pressed={orderMode === 'discovery'}
           onClick={() => onOrderModeChange('discovery')}
         >
-          随机
+          Random
         </button>
         <button
           type="button"
-          aria-label="周榜"
+          aria-label="Weekly rankings"
           aria-pressed={orderMode === 'ranked'}
           onClick={() => onOrderModeChange('ranked')}
         >
-          周榜
+          Weekly rankings
         </button>
       </div>
-      <button id="toolbar-favorites-only" type="button">收藏</button>
+      <button id="toolbar-favorites-only" type="button">Favorites</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>
       <button
         type="button"
-        aria-label={isCollapsed ? '展开筛选栏' : '收起筛选栏'}
+        aria-label={isCollapsed ? 'Expand filter panel' : 'Collapse filter panel'}
         aria-expanded={!isCollapsed}
         onClick={() => onCollapsedChange(!isCollapsed)}
       >
@@ -195,7 +195,7 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     onColumnCountChange?: (columns: number) => void;
     onOpen: (character: GalleryCharacter) => void;
   }) => (
-    <section aria-label="人物结果">
+    <section aria-label="Character results">
         <button type="button" onClick={() => onColumnCountChange?.(2)}>
           measure two columns
         </button>
@@ -216,10 +216,10 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
 }));
 
 function characterNames() {
-  return within(screen.getByRole('region', { name: '人物结果' })).getAllByRole('listitem').map((item) => item.textContent);
+  return within(screen.getByRole('region', { name: 'Character results' })).getAllByRole('listitem').map((item) => item.textContent);
 }
 function sortButton(name: string) {
-  return within(screen.getByRole('group', { name: '人物筛选' })).getByRole('button', { name });
+  return within(screen.getByRole('group', { name: "Character filters" })).getByRole('button', { name });
 }
 
 const lin = {
@@ -328,7 +328,7 @@ function GalleryApplauseProvider({
     <ApplauseProvider
       store={store}
       enableLifecycle={false}
-      onNotice={(message) => showToast(message)}
+      onNotice={(message) => showToast({ message })}
     >
       {children}
     </ApplauseProvider>
@@ -468,16 +468,16 @@ describe('GalleryClient', () => {
       expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
 
-    const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
+    const collapseButton = screen.getByRole('button', { name: "Collapse filter panel" });
     expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
     await user.click(collapseButton);
 
-    const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
+    const expandButton = screen.getByRole('button', { name: "Expand filter panel" });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
 
     await user.click(expandButton);
-    expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: "Collapse filter panel" })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -516,7 +516,7 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByText('人物搜索结果更新中')).toBeInTheDocument();
+      expect(screen.getByText("Updating character search results")).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '林若悠' })).not.toBeInTheDocument();
@@ -530,14 +530,14 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
-      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
-      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
     expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
@@ -557,17 +557,17 @@ describe('GalleryClient', () => {
     renderGallery(undefined, store);
 
     await waitFor(() => expect(characterNames()).toEqual(['林若悠', '韩立', '乔梦玉']));
-    expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(sortButton('随机'));
+    await user.click(sortButton('Random'));
     await waitFor(() => {
       expect(window.location.search).toBe('');
-      expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
     });
-    await user.click(sortButton('周榜'));
+    await user.click(sortButton('Weekly rankings'));
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=ranked');
-      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
     });
 
     await user.click(screen.getByRole('button', { name: '林若悠' }));
@@ -585,7 +585,7 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=legacy');
-      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -603,9 +603,9 @@ describe('GalleryClient', () => {
     await user.click(screen.getByRole('button', { name: 'measure two columns' }));
 
     await waitFor(() => {
-      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
-    expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
@@ -618,15 +618,15 @@ describe('GalleryClient', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.click(sortButton('传统'));
+    await user.click(sortButton('Traditional'));
     await waitFor(() => {
-      expect(sortButton('传统')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=legacy');
     });
 
-    await user.click(sortButton('随机'));
+    await user.click(sortButton('Random'));
     await waitFor(() => {
-      expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('');
     });
   });
@@ -645,7 +645,7 @@ describe('GalleryClient', () => {
     const names = characterNames();
     expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(new Set(names).size).toBe(3);
-    expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.search).not.toContain('sort');
   });
 
@@ -732,9 +732,9 @@ describe('GalleryClient', () => {
     renderGallery(undefined, store);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await user.click(sortButton('周榜'));
+    await user.click(sortButton('Weekly rankings'));
     await waitFor(() => {
-      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
@@ -747,13 +747,13 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
     });
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
-      expect(sortButton('周榜')).toHaveAttribute('aria-pressed', 'true');
+      expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
     });
   });
@@ -764,7 +764,7 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    expect(sortButton('随机')).toHaveAttribute('aria-pressed', 'true');
+    expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
     await user.click(await screen.findByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -846,7 +846,7 @@ describe('GalleryClient', () => {
     expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '乔梦玉|林若悠|韩立');
 
-    await user.click(screen.getByRole('button', { name: '取消打开详情' }));
+    await user.click(screen.getByRole('button', { name: "Cancel opening details" }));
     await waitFor(() => {
       expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
       expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '林若悠|韩立|乔梦玉');
@@ -859,23 +859,23 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Female portraits' })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    await user.click(screen.getByRole('button', { name: '女版立绘' }));
+    await user.click(screen.getByRole('button', { name: 'Female portraits' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Female portraits' })).toHaveAttribute('aria-pressed', 'true');
     });
-    await user.click(screen.getByRole('button', { name: '特殊立绘' }));
+    await user.click(screen.getByRole('button', { name: 'Special portraits' }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '特殊立绘' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Special portraits' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
-    expect(screen.getByRole('button', { name: '女版立绘' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '特殊立绘' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Female portraits' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Special portraits' })).toHaveAttribute('aria-pressed', 'true');
     expect(portraitStorageCodec.decodeJson(
       window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? '',
     ).data).toEqual({ female: true, special: true });
@@ -885,12 +885,12 @@ describe('GalleryClient', () => {
   it('keeps the topbar and sidebar expansion controls synchronized', async () => {
     const user = userEvent.setup();
     renderGallery();
-    const topbar = screen.getByRole('button', { name: '收起人物筛选栏' });
+    const topbar = screen.getByRole('button', { name: "Collapse character filters" });
     await user.click(topbar);
-    expect(screen.getByRole('button', { name: '展开人物筛选栏' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: '展开筛选栏' })).toHaveAttribute('aria-expanded', 'false');
-    await user.click(screen.getByRole('button', { name: '展开筛选栏' }));
-    expect(screen.getByRole('button', { name: '收起人物筛选栏' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: "Expand character filters" })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: "Expand filter panel" })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: "Expand filter panel" }));
+    expect(screen.getByRole('button', { name: "Collapse character filters" })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('opens topbar navigation while retaining direct settings and ranking actions', async () => {
@@ -898,27 +898,27 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    const trigger = screen.getByRole('button', { name: '切换栏目：人物列表' });
+    const trigger = screen.getByRole('button', { name: "Switch section: Character list" });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    const rankingsLink = screen.getByRole('link', { name: '排行榜' });
+    const rankingsLink = screen.getByRole('link', { name: "Rankings" });
     expect(rankingsLink).toHaveAttribute('href', LATEST_RANKINGS_HREF);
 
-    expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
-    const workshopLink = screen.getByRole('link', { name: '道渊工坊' });
+    expect(screen.queryByRole('link', { name: "Lore" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Fortune library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Changelog" })).not.toBeInTheDocument();
+    const workshopLink = screen.getByRole('link', { name: "Daoyuan Workshop" });
     expect(workshopLink).toHaveAttribute('href', '/workshop');
 
-    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
 
     await user.click(trigger);
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const mainNavigationLinks = [
-      ['设定集', '/v51/lore'],
-      ['气运库', '/v51/fortunes'],
-      ['更新日志', '/changelog'],
+      ['Lore', '/v51/lore'],
+      ['Fortune library', '/v51/fortunes'],
+      ['Changelog', '/changelog'],
     ] as const;
     for (const [name, href] of mainNavigationLinks) {
       const link = screen.getByRole('link', { name });
@@ -926,9 +926,9 @@ describe('GalleryClient', () => {
 
     }
 
-    expect(within(screen.getByRole('navigation', { name: '道渊 WIKI 主导航' }))
-      .queryByRole('link', { name: '道渊工坊' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: "Daoyuan WIKI main navigation" }))
+      .queryByRole('link', { name: "Daoyuan Workshop" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
   });
 
   it('opens topbar navigation while a main destination is pending', async () => {
@@ -936,9 +936,9 @@ describe('GalleryClient', () => {
     pendingMainNavigationHref.current = '/v51/fortunes';
 
     renderGallery();
-    await user.click(screen.getByRole('button', { name: '切换栏目：人物列表' }));
+    await user.click(screen.getByRole('button', { name: "Switch section: Character list" }));
 
-    const trigger = screen.getByRole('button', { name: '切换栏目：人物列表' });
+    const trigger = screen.getByRole('button', { name: "Switch section: Character list" });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });

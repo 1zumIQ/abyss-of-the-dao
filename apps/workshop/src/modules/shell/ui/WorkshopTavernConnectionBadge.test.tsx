@@ -15,13 +15,13 @@ describe('workshopTavernConnectionLabel', () => {
 
   it('labels each Tavern-bridge lifecycle so users see the connection state', () => {
     expect(workshopTavernConnectionLabel('connecting'))
-      .toEqual({ label: '连接 Tavern 中', variant: 'outline' });
+      .toEqual({ label: "Connecting to Tavern", variant: 'outline' });
     expect(workshopTavernConnectionLabel('ready'))
-      .toEqual({ label: 'Tavern 已连接', variant: 'secondary' });
+      .toEqual({ label: "Tavern connected", variant: 'secondary' });
     expect(workshopTavernConnectionLabel('failed'))
-      .toEqual({ label: 'Tavern 连接失败', variant: 'destructive' });
+      .toEqual({ label: "Tavern connection failed", variant: 'destructive' });
     expect(workshopTavernConnectionLabel('invalidated'))
-      .toEqual({ label: 'Tavern 已失效', variant: 'destructive' });
+      .toEqual({ label: "Tavern connection expired", variant: 'destructive' });
   });
 });
 
@@ -33,15 +33,15 @@ describe('WorkshopTavernConnectionBadge', () => {
     expect(view.container).toBeEmptyDOMElement();
 
     view.rerender(<WorkshopTavernConnectionBadge status="connecting" />);
-    expect(screen.getByText('连接 Tavern 中')).toBeInTheDocument();
+    expect(screen.getByText("Connecting to Tavern")).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="ready" />);
-    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="failed" />);
-    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connection failed")).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="invalidated" />);
-    expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connection expired")).toBeInTheDocument();
   });
 });

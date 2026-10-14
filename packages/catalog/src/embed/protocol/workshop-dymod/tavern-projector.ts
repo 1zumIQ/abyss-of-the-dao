@@ -334,18 +334,18 @@ function worldbookProjectionFindings(
   if (primary) findings.push(finding(
     'worldbook_primary_keywords_out_of_range',
     sourceListPath('keys', primary, 2),
-    '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
+    'Worldbook primary keywords are limited to 256 items and 4096 characters per item.',
   ));
   const secondary = issueAt(issues, 'strategy', 'keysSecondary', 'keys');
   if (secondary) findings.push(finding(
     'worldbook_secondary_keywords_out_of_range',
     sourceListPath('secondary_keys', secondary, 3),
-    '世界书次关键词最多 256 项，且每项最多 4096 个字符。',
+    'Worldbook secondary keywords are limited to 256 items and 4096 characters per item.',
   ));
   if (findings.length === 0) findings.push(finding(
     'worldbook_projection_incompatible',
     [],
-    '世界书内容不能由当前 Tavern 安装契约表示。',
+    'Worldbook content cannot be represented by the current Tavern installation contract.',
   ));
   return Object.freeze(findings);
 }
@@ -357,12 +357,12 @@ function regexProjectionFindings(
   if (trimStrings) return Object.freeze([finding(
     'regex_trim_strings_out_of_range',
     sourceListPath('trimStrings', trimStrings, 1),
-    'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
+    'Regex trimStrings are limited to 256 items and 4096 characters per item.',
   )]);
   return Object.freeze([finding(
     'regex_projection_incompatible',
     [],
-    'Regex 内容不能由当前 Tavern 安装契约表示。',
+    'Regex content cannot be represented by the current Tavern installation contract.',
   )]);
 }
 
@@ -466,7 +466,7 @@ export const tavernInstallabilityRule = defineRule<
       return Object.freeze([finding(
         'worldbook_vectorized_secondary_filter_incompatible',
         ['extensions', 'vectorized'],
-        '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+        'Semantic matching and nonempty secondary-keyword filtering cannot both be represented by the current Tavern installation contract.',
       )]);
     }
     return facts.target.success ? [] : worldbookProjectionFindings(facts.target.error.issues);

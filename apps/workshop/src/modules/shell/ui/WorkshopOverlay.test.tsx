@@ -22,37 +22,37 @@ describe('WorkshopOverlay', () => {
       <WorkshopModal open>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>确认操作</WorkshopModalTitle>
-            <WorkshopModalDescription>请检查后继续。</WorkshopModalDescription>
+            <WorkshopModalTitle>Confirm action</WorkshopModalTitle>
+            <WorkshopModalDescription>Check the action before continuing.</WorkshopModalDescription>
           </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>内容</WorkshopOverlayBody>
+          <WorkshopOverlayBody>{"Content"}</WorkshopOverlayBody>
         </WorkshopModalContent>
       </WorkshopModal>,
     );
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAccessibleName('确认操作');
-    expect(dialog).toHaveAccessibleDescription('请检查后继续。');
-    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('Confirm action');
+    expect(dialog).toHaveAccessibleDescription('Check the action before continuing.');
+    expect(screen.getByRole('button', { name: "Close" })).toBeInTheDocument();
   });
 
   it('keeps drawer geometry distinct while reusing the shared chrome', () => {
     render(
       <WorkshopDrawer open>
-        <WorkshopDrawerContent closeLabel="关闭问题清单">
+        <WorkshopDrawerContent closeLabel="Close issue list">
           <WorkshopOverlayHeader>
-            <WorkshopDrawerTitle>问题清单</WorkshopDrawerTitle>
-            <WorkshopDrawerDescription>当前内容还有问题</WorkshopDrawerDescription>
+            <WorkshopDrawerTitle>{"Issue list"}</WorkshopDrawerTitle>
+            <WorkshopDrawerDescription>{"Current content has issues"}</WorkshopDrawerDescription>
           </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>问题</WorkshopOverlayBody>
+          <WorkshopOverlayBody>Issue</WorkshopOverlayBody>
         </WorkshopDrawerContent>
       </WorkshopDrawer>,
     );
 
     const drawer = screen.getByRole('dialog');
-    expect(drawer).toHaveAccessibleName('问题清单');
-    expect(drawer).toHaveAccessibleDescription('当前内容还有问题');
-    expect(screen.getByRole('button', { name: '关闭问题清单' }))
+    expect(drawer).toHaveAccessibleName("Issue list");
+    expect(drawer).toHaveAccessibleDescription("Current content has issues");
+    expect(screen.getByRole('button', { name: "Close issue list" }))
       .toBeInTheDocument();
   });
 });

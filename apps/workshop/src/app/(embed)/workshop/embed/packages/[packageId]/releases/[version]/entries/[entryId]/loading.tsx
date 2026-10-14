@@ -1,13 +1,17 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 import {
   WorkshopEmbedStatus,
 } from '@/modules/registry/ui/client/WorkshopEmbedStatus';
 
 export default function WorkshopModalEntryEmbedLoading() {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopEmbedStatus
       canonicalPath="/workshop/embed/loading"
-      title="正在载入 Workshop 词条"
-      description="正在校验发布版本与词条内容。"
+      title={translateCopy("loadingWorkshopEntry")}
+      description={translateCopy("verifyingTheReleaseAndEntryContent")}
       busy
     />
   );

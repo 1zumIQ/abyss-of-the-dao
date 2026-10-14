@@ -1,3 +1,4 @@
+import type { AuthMessageKey } from './messages';
 import type {
   AuthSessionResponse,
   ConsumerPolicyId as ContractConsumerPolicyId,
@@ -113,7 +114,7 @@ export type AuthRecoveryAction =
 
 export type AuthTerminalPresentation = Readonly<{
   severity: 'info' | 'error';
-  message: string;
+  messageKey: AuthMessageKey;
   actions: readonly AuthRecoveryAction[];
 }>;
 
@@ -190,7 +191,7 @@ export type BrowserAuthSnapshot = Readonly<{
   flow: Readonly<{
     generation: number;
     phase: AuthFlowPhase;
-    notice?: string;
+    noticeKey?: AuthMessageKey;
     continuation?: 'authorize' | 'confirm-session';
   }>;
 }>;

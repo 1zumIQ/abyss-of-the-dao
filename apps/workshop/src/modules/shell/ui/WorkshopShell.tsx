@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
@@ -21,6 +24,7 @@ export function WorkshopShell({
   children,
   headerAccessory,
 }: WorkshopShellProps) {
+  const translateCopy = useTranslations(messages);
   const safeAreaOwner = useWorkshopSafeAreaOwner();
   const pathname = usePathname() ?? '';
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
@@ -37,8 +41,7 @@ export function WorkshopShell({
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
       <WorkshopNoticeRegion>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
-        跳到主要内容
-      </a>
+        {translateCopy("workshopshell.skipToMainContent")}</a>
       <WorkshopNavigationProgress><WorkshopMobileShell>
         <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}

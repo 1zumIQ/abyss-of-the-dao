@@ -246,6 +246,6 @@ describe('ApplauseProvider weekly ranking ownership', () => {
     // Gallery shell stays mounted: virtual card remount must not re-trigger ensureWeeklyRanking.
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
-    expect(view.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(view.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
   });
 });

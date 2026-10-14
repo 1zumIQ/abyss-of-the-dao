@@ -15,7 +15,7 @@ export default async function LoreRoutesLayout({
 
   return (
     <WikiRouteHeader version={version} section="lore">
-      <main className="l-app-shell c-character-detail c-lore-page" aria-label="设定集">
+      <main className="l-app-shell c-character-detail c-lore-page" aria-label="Lore">
         <div className="c-character-detail__stage">
           {children}
         </div>

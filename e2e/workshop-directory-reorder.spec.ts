@@ -20,7 +20,7 @@ test.afterAll(async () => { await fixture?.close(); });
 async function openDirectory(page: Page, query = '') {
   await stubDirectoryCardImages(page, 'https://directory.example');
   await page.goto(`${fixture.origin}${query}`);
-  const region = page.getByRole('region', { name: '公开内容', exact: true });
+  const region = page.getByRole('region', { name: "Public content", exact: true });
   await expect(region).toBeAttached();
   await expect(region.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -51,9 +51,9 @@ function slowestFrameGap(frames: readonly SampleFrame[]): number {
 }
 
 /**
- * 移动端视口 + 4× CPU 降速下的目录排序/筛选切换:重排必须由瀑布流动画接管(而不是
- * 瞬间跳到新位置),结束后静止、无重叠、不改写滚动位置,单次交互的阻塞留有余量;
- * 与重排共用同一套帧捕获的滚动路径也不得退化。
+ * At a mobile viewport and 4x CPU slowdown, sort/filter changes animate into
+ * stable nonoverlapping masonry positions without moving the scroll position
+ * or causing long blocking tasks. Shared frame capture must not impair scrolling.
  */
 test('directory reorder animates the cards and stays within the interaction budget', async ({ page }) => {
   await openDirectory(page);
@@ -61,7 +61,7 @@ test('directory reorder animates the cards and stays within the interaction budg
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
   const report: Record<string, unknown> = {};
-  // 这三步都保持同一张网格在挂载中:排序来回切换,以及在随机排序下切换筛选。
+  // Keep the grid mounted while switching sort order and filtering the random order.
   for (const control of ['sort-latest', 'sort-random', 'filter-toggle']) {
     const sample = await sampleClick(page, control);
     const frames = sample.frames;
@@ -77,16 +77,16 @@ test('directory reorder animates the cards and stays within the interaction budg
       commitTotal: sample.commitTotal,
       commitMax: sample.commitMax,
     };
-    // 采样在揭示结束、卡片回到静止布局之后点击,因此这里的动画只可能来自本次重排。
+    // Click after reveal settles so sampled animation comes only from this reorder.
     expect(animatedFrames, `${control} did not animate the reorder`).toBeGreaterThan(0);
     expect(restAnimations, `${control} left animations running`).toBe(0);
     expectNoOverlap(frames.at(-1)!.cards);
     expect(frames.every((frame) => Math.abs(frame.scrollY - frames[0].scrollY) < 1)).toBe(true);
-    // 4× 降速下的实测峰值为 ~80ms;200ms 是"不得演变成卡顿级长任务"的守护线。
+    // The measured peak at 4x slowdown is about 80 ms; 200 ms guards against long blocking tasks.
     expect(maxLongTask, `${control} blocked the main thread`).toBeLessThan(200);
   }
 
-  // 滚动的帧间隔与重排共用同一套帧捕获,不得因此退化。
+  // Shared frame capture must not worsen scroll frame intervals.
   await page.evaluate(() => {
     window.__directorySample = null;
     const frames: SampleFrame[] = [];
@@ -116,9 +116,9 @@ test('directory reorder animates the cards and stays within the interaction budg
 });
 
 /**
- * 下载量排序需要完整目录的计数,因此它下面切换筛选会先阻断展示。阻断不再是换成
- * 一整行等待文字,而是复用目录自己的加载动画:骨架在、网格隐藏,计数到达后同一次
- * 揭示让网格浮现(见 workshop-directory-downloads-wait-reveal)。
+ * Download sorting needs counts for the entire directory before filtered results
+ * display. Keep the directory skeleton and hide the grid while counts load,
+ * then reveal the grid through the existing animation.
  */
 test('a filter change under the downloads ranking keeps the skeleton until the counts arrive', async ({ page }) => {
   const region = await openDirectory(page);
@@ -127,14 +127,14 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
   await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
   await expect(page.getByRole('status')).toBeVisible();
   await expect(region).not.toBeVisible();
-  await expect(page.getByText('正在读取下载量…')).toBeAttached();
+  await expect(page.getByText("Loading download counts…")).toBeAttached();
 
   await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
   await expect(region).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 
-  // 解除阻断走的是同一次揭示动画(卡片根上的 CSS 上浮),而不是瞬间出现;
-  // 隐藏期间不得有重排 FLIP —— 那只会是看不见又白做的补间。
+  // Unblocking uses the existing card reveal animation. Do not run invisible
+  // reorder FLIP transitions while the grid is hidden.
   await expect.poll(() => page.evaluate(() => window.__directorySample !== null)).toBe(true);
   const sample = await page.evaluate(() => window.__directorySample);
   if (!sample) throw new Error('Directory sample is unavailable');

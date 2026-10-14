@@ -62,9 +62,9 @@ export function localPreviewViewModelAccessibleNodeTitle(
   if (title !== ownerId) return title;
   if (kind === 'package') {
     const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
-    return pkg?.availability === 'withdrawn' ? '已撤回的扩展' : '未识别的扩展';
+    return pkg?.availability === 'withdrawn' ? "Withdrawn extension" : "Unrecognized extension";
   }
-  return '未识别的角色卡组件';
+  return "Unrecognized character card component";
 }
 
 export function uniqueSortedViewModelText(
@@ -74,7 +74,7 @@ export function uniqueSortedViewModelText(
 }
 
 export function localPreviewEnabledLabel(value: boolean | null): string {
-  return value === true ? '启用' : value === false ? '停用' : '状态待确认';
+  return value === true ? "Enable" : value === false ? "Deactivate" : "Status unconfirmed";
 }
 
 export function freezeLocalPreviewViewModel<Value>(value: Value): Readonly<Value> {

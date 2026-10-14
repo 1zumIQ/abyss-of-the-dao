@@ -1,10 +1,13 @@
+'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
 import type { ChangeEvent } from 'react';
-import { COMPANION_FIELDS, PROTAGONIST_FIELDS } from '@/modules/content/domain/opening-preset-fields';
+import { getCompanionFields, getProtagonistFields } from '@/modules/content/domain/opening-preset-fields';
 
 export function OpeningTextField({
   disabled, id, label, maxLength, onChange, optional = false, paragraph = false, value,
@@ -18,6 +21,7 @@ export function OpeningTextField({
   paragraph?: boolean;
   value: string | undefined;
 }>) {
+  const translateCopy = useTranslations(messages);
   const provided = value !== undefined;
   const inputProps = {
     id,
@@ -36,10 +40,10 @@ export function OpeningTextField({
             <Checkbox
               checked={provided}
               disabled={disabled}
-              aria-label={`包含${label}`}
+              aria-label={translateCopy("openinglistpresence.includes", { value1: String(label) })}
               onCheckedChange={(checked) => onChange(checked === true ? '' : undefined)}
             />
-            <span>包含</span>
+            <span>{translateCopy("includes")}</span>
           </label>
         ) : null}
       </div>
@@ -55,9 +59,10 @@ export function OpeningProtagonistFields({ value, onChange, disabled, partial, i
   partial: boolean;
   idPrefix: string;
 }>) {
+  const { locale } = useLocale();
   return (
     <div className="c-opening-fields">
-      {PROTAGONIST_FIELDS.map((field) => (
+      {getProtagonistFields(locale).map((field) => (
         <OpeningTextField
           {...field}
           key={field.key}
@@ -84,9 +89,10 @@ export function OpeningCompanionFields({ value, onChange, disabled, partial, idP
   partial: boolean;
   idPrefix: string;
 }>) {
+  const { locale } = useLocale();
   return (
     <div className="c-opening-fields">
-      {COMPANION_FIELDS.map((field) => (
+      {getCompanionFields(locale).map((field) => (
         <OpeningTextField
           {...field}
           key={field.key}

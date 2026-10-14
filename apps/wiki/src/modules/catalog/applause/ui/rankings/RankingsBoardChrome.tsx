@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import { useSelectedLayoutSegments } from 'next/navigation';
@@ -12,10 +14,10 @@ import { RankingsBoardMasthead } from './RankingsBoardMasthead';
 import { RankingsMobileChrome } from './RankingsMobileChrome';
 import type { RankingsPeriodLatest } from './RankingsPeriodNav';
 
-const KIND_LABELS: Record<ApplauseBoardPeriodKind, string> = {
-  weekly: '周榜',
-  monthly: '月榜',
-  yearly: '年榜',
+const KIND_LABELS: Record<ApplauseBoardPeriodKind, keyof typeof messages.en> = {
+  weekly: 'weeklyRankings',
+  monthly: 'monthlyRankings',
+  yearly: 'yearlyRankings',
 };
 
 function isBoardPeriodKind(segment: string | undefined): segment is ApplauseBoardPeriodKind {
@@ -35,6 +37,7 @@ export function RankingsBoardChrome({
   latest: RankingsPeriodLatest;
   periods: ApplauseBoardPeriodArchive;
 }) {
+  const t = useTranslations(messages);
   const segments = useSelectedLayoutSegments();
   const kind = isBoardPeriodKind(segments[0]) ? segments[0] : undefined;
   const periodId = kind && typeof segments[1] === 'string' ? segments[1] : undefined;
@@ -49,8 +52,8 @@ export function RankingsBoardChrome({
       <RankingsMobileChrome latest={latest} />
       <RankingsBoardMasthead
         subtitle={kind && periodId
-          ? `${KIND_LABELS[kind]} · ${periodId}`
-          : '群像热度 · 历届榜单'}
+          ? `${t(KIND_LABELS[kind])} · ${periodId}`
+          : t('historicalPopularity')}
         active={kind ?? 'weekly'}
         latest={latest}
         periods={periods}

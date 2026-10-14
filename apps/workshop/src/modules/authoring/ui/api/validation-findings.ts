@@ -1,5 +1,4 @@
 'use client';
-
 import {
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringValidationFindingsPageV1,

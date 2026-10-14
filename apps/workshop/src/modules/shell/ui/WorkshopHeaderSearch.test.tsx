@@ -25,9 +25,9 @@ describe('WorkshopHeaderSearch', () => {
         </NuqsTestingAdapter>
       </AppRouterContext.Provider>,
     );
-    if (mode === 'detailed') fireEvent.click(screen.getByRole('button', { name: '搜索模式：简要' }));
+    if (mode === 'detailed') fireEvent.click(screen.getByRole('button', { name: 'Search mode: Basic' }));
     const query = '山海 & foo+bar #1';
-    fireEvent.change(screen.getByRole('searchbox', { name: '搜索公开内容' }), { target: { value: query } });
+    fireEvent.change(screen.getByRole('searchbox', { name: "Search public content" }), { target: { value: query } });
 
     expect(fireEvent.submit(screen.getByRole('search'))).toBe(false);
     expect(push).toHaveBeenCalledOnce();
@@ -43,7 +43,7 @@ describe('WorkshopHeaderSearch', () => {
         <WorkshopHeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    fireEvent.change(screen.getByRole('searchbox', { name: '搜索公开内容' }), { target: { value: '  山海  ' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: "Search public content" }), { target: { value: '  山海  ' } });
     fireEvent.submit(screen.getByRole('search'));
     await waitFor(() => expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get('query')).toBe('山海'));
     const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
@@ -59,7 +59,7 @@ describe('WorkshopHeaderSearch', () => {
         <WorkshopHeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    const clear = screen.getByRole('button', { name: '清空筛选' });
+    const clear = screen.getByRole('button', { name: "Clear filters" });
     fireEvent.click(clear);
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
@@ -73,14 +73,14 @@ describe('WorkshopHeaderSearch', () => {
         <WorkshopHeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    expect(screen.queryByRole('button', { name: '清空筛选' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Clear filters" })).not.toBeInTheDocument();
 
     render(
       <NuqsTestingAdapter searchParams="?query=shan+hai" hasMemory>
         <WorkshopHeaderSearch directory={false} />
       </NuqsTestingAdapter>,
     );
-    expect(screen.queryByRole('button', { name: '清空筛选' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Clear filters" })).not.toBeInTheDocument();
   });
 
   it('keeps publisher search on the publisher route even before hydration', () => {
@@ -92,9 +92,9 @@ describe('WorkshopHeaderSearch', () => {
   it('offers a directory search from other Workshop routes with brief default', () => {
     render(<NuqsTestingAdapter><WorkshopHeaderSearch directory={false} /></NuqsTestingAdapter>);
     expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveAttribute('name', 'query');
-    expect(screen.getByRole('button', { name: '搜索模式：简要' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveAttribute('placeholder', '搜索标题、简介或作者');
+    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveAttribute('name', 'query');
+    expect(screen.getByRole('button', { name: 'Search mode: Basic' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveAttribute('placeholder', "Search titles, descriptions, or authors");
   });
 
   it('defaults to brief search mode and toggles to detailed mode in directory', async () => {
@@ -104,15 +104,15 @@ describe('WorkshopHeaderSearch', () => {
         <WorkshopHeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    const modeSwitch = screen.getByRole('button', { name: '搜索模式：简要' });
+    const modeSwitch = screen.getByRole('button', { name: 'Search mode: Basic' });
     expect(modeSwitch).toBeInTheDocument();
-    const searchbox = screen.getByRole('searchbox', { name: '搜索公开内容' });
-    expect(searchbox).toHaveAttribute('placeholder', '搜索标题、简介或作者');
+    const searchbox = screen.getByRole('searchbox', { name: "Search public content" });
+    expect(searchbox).toHaveAttribute('placeholder', "Search titles, descriptions, or authors");
 
     fireEvent.click(modeSwitch);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '搜索模式：＋条目' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Search mode: + entries' })).toBeInTheDocument();
     });
-    expect(searchbox).toHaveAttribute('placeholder', '搜索标题、简介、作者及条目');
+    expect(searchbox).toHaveAttribute('placeholder', "Search titles, descriptions, authors, and entries");
   });
 });

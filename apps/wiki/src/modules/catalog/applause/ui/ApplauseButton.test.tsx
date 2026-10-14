@@ -20,7 +20,7 @@ import { ToastProvider, useToast } from '@/shared/ui';
 import type { ApplauseGestureController } from './useApplauseLongPress';
 
 function feedback(): HTMLElement | null {
-  const trigger = screen.queryAllByRole('button', { name: /^为 .* 点赞$/, expanded: true })[0];
+  const trigger = screen.queryAllByRole('button', { name: /^Applaud .*$/, expanded: true })[0];
   const id = trigger?.getAttribute('aria-controls');
   return id ? document.getElementById(id) : null;
 }
@@ -136,7 +136,7 @@ function ToastBoundApplauseProvider({
     <ApplauseProvider
       store={store}
       enableLifecycle={false}
-      onNotice={(message) => showToast(message)}
+      onNotice={(message) => showToast({ message })}
     >
       {children}
     </ApplauseProvider>
@@ -203,7 +203,7 @@ describe('ApplauseButton', () => {
         </div>
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
     expect(button.textContent).toBe('');
 
     fireEvent.click(button);
@@ -239,7 +239,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
       expect(button).not.toBeDisabled();
       expect(button).not.toHaveAttribute('aria-disabled');
 
@@ -289,7 +289,7 @@ describe('ApplauseButton', () => {
         />
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
     expect(button).toBeEmptyDOMElement();
 
     fireEvent.click(button);
@@ -351,7 +351,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -386,7 +386,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -423,7 +423,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -456,7 +456,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.keyDown(button, { key: ' ', repeat: false });
       fireEvent.keyDown(button, { key: ' ', repeat: true });
@@ -493,7 +493,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -534,7 +534,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -575,11 +575,11 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
 
-    const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
+    const button = screen.getByRole('button', { name: `Applaud ${character.name}` });
     expect(button.querySelector('img')).not.toBeInTheDocument();
     expect(button).toHaveAttribute(
       'aria-description',
-      '短按点赞，长按可连续点赞；键盘可按住空格或回车。',
+      "Press for applause; hold for continuous applause. You can also hold Space or Enter.",
     );
   });
 
@@ -613,7 +613,7 @@ describe('ApplauseButton', () => {
         </ToastBoundApplauseProvider>
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
+    fireEvent.click(screen.getByRole('button', { name: "Applaud 林若悠" }));
     const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 1000);
     if (!idleTimer) throw new Error('Expected the client batch idle timer');
 
@@ -627,7 +627,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText('点赞失败')).toBeInTheDocument();
+    expect(screen.getByText("Applause failed")).toBeInTheDocument();
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {
@@ -638,16 +638,16 @@ describe('ApplauseButton', () => {
         <ApplauseButton character={{ id: 2, name: '林若悠' }} />
       </ApplauseProvider>,
     );
-    const buttons = screen.getAllByRole('button', { name: '为 林若悠 点赞' });
+    const buttons = screen.getAllByRole('button', { name: "Applaud 林若悠" });
 
     fireEvent.click(buttons[0]);
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: '为 林若悠 点赞', expanded: true })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: "Applaud 林若悠", expanded: true })).toHaveLength(1);
     });
     fireEvent.click(buttons[1]);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: '为 林若悠 点赞', expanded: true })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: "Applaud 林若悠", expanded: true })).toHaveLength(1);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(2);
     });
     expect(buttons[0]).toHaveAttribute('aria-expanded', 'false');
@@ -663,7 +663,7 @@ describe('ApplauseButton', () => {
         <ApplauseButton character={{ id: first.characterId, name: first.name }} />
       </ApplauseProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: `为 ${first.name} 点赞` }));
+    fireEvent.click(screen.getByRole('button', { name: `Applaud ${first.name}` }));
     await waitFor(() => {
       expect(feedback()).toBeInTheDocument();
     });
@@ -675,7 +675,7 @@ describe('ApplauseButton', () => {
     );
 
     expect(feedback()).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `为 ${second.name} 点赞` })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: `Applaud ${second.name}` })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('closes 1.5 seconds after the last click', () => {
@@ -687,12 +687,12 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
       fireEvent.click(button);
       expect(feedback()).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(350));
-      expect(screen.getByText('本次已点赞 1 次，本周总数正在确认')).toBeInTheDocument();
+      expect(screen.getByText("1 applause in this session; confirming the weekly total")).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(1_150));
       expect(feedback()).not.toBeInTheDocument();
@@ -709,7 +709,7 @@ describe('ApplauseButton', () => {
         <button type="button" onClick={outsideAction}>继续浏览</button>
       </ApplauseProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
+    fireEvent.click(screen.getByRole('button', { name: "Applaud 林若悠" }));
     await waitFor(() => {
       expect(feedback()).toBeInTheDocument();
     });
@@ -738,7 +738,7 @@ describe('ApplauseButton', () => {
         </ToggleMount>
       </ApplauseProvider>,
     );
-    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
     expect(weeklyFetchCount(fetchMock)).toBe(1);
 
     advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
@@ -751,7 +751,7 @@ describe('ApplauseButton', () => {
 
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
-    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
   });
 
   it('consumes Escape without moving focus away from the button', async () => {
@@ -763,7 +763,7 @@ describe('ApplauseButton', () => {
         </div>
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
     button.focus();
     fireEvent.click(button);
     await waitFor(() => {

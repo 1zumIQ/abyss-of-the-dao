@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Button } from '@daoyuan/ui/button';
 import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
@@ -11,11 +14,11 @@ import type { EphemeralWorkshopPreviewFileSelection } from './useEphemeralWorksh
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewFilePickerRenderProps {
-  /** 页头操作槽:文件选择触发按钮(含隐藏 file input)。 */
+  /** Header file-picker action slot, including the hidden file input. */
   action: ReactNode;
-  /** setup 槽:文件状态行与提示。 */
+  /** Setup slot for file status and guidance. */
   details: ReactNode;
-  /** 移动端顶栏操作槽:黄色反色高亮按钮。 */
+  /** Mobile topbar action slot with inverted yellow emphasis. */
   mobileAction: ReactNode;
 }
 
@@ -36,6 +39,7 @@ export function WorkshopPreviewFilePicker({
   preview,
   selection,
 }: WorkshopPreviewFilePickerProps) {
+  const t = useTranslations(localPreviewMessages);
   const inputId = useId();
   const statusId = useId();
   const { state } = preview;
@@ -51,10 +55,10 @@ export function WorkshopPreviewFilePicker({
   }
 
   const fileActionLabel = importing
-    ? '正在本地读取'
+    ? t("reading_locally")
     : state.readOnly
-      ? '刷新后重新选择'
-      : hasCard ? '更换 JSON 文件' : '选择 JSON 文件';
+      ? t("select_again_after_refreshing")
+      : hasCard ? t("replace_json_file") : t("select_json_file");
 
   const action = (
     <>
@@ -69,9 +73,8 @@ export function WorkshopPreviewFilePicker({
             {fileActionLabel}
           </label>
         </Button>
-        <WorkshopHelpHint label="JSON 文件">
-          SillyTavern 角色卡 JSON，最大 16 MiB
-        </WorkshopHelpHint>
+        <WorkshopHelpHint label={t("json_file")}>
+          {t("sillytavern_character_card_json_up_to_16_mib")}</WorkshopHelpHint>
       </div>
       <input
         accept=".json,application/json"
@@ -107,13 +110,12 @@ export function WorkshopPreviewFilePicker({
     <p className={styles.fileStrip}>
       <span aria-live="polite" className={styles.fileName} id={statusId}>
         {selectedFileName
-          ? `已读取：${selectedFileName}`
-          : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
+          ? t("loaded_value", { value1: selectedFileName })
+          : hasCard ? t("character_card_loaded_in_this_session") : t("no_file_selected")}
       </span>
       {hasCard ? (
         <span className={styles.fileHint} data-tone="warning">
-          更换文件后，当前调整会重置。
-        </span>
+          {t("replacing_the_file_resets_the_current_adjustments")}</span>
       ) : null}
     </p>
   );

@@ -1,3 +1,6 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getChangelogNavigationItems, getPublishedChangelog } from '@/modules/catalog/changelog/server';
@@ -8,8 +11,8 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 const changelogNavigationItems = getChangelogNavigationItems();
 
 export const metadata = {
-  title: formatWikiTitle('版本更新日志'),
-  description: '道渊 WIKI 的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
+  title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'versionChangelog')),
+  description: translate(messages, DEFAULT_LOCALE, 'versionChangelogDescription'),
 };
 
 export const dynamic = 'force-static';
@@ -24,21 +27,20 @@ export default function ChangelogPage() {
   return (
     <>
       <WikiRouteHeader version={DEFAULT_VERSION_KEY} section="changelog" />
-      <main className="l-app-shell c-character-detail c-changelog-page" aria-label="更新日志">
+      <main className="l-app-shell c-character-detail c-changelog-page" aria-labelledby="changelog-title">
         <div className="c-character-detail__stage">
           <div className="c-character-detail__reader-panel" style={{ minHeight: 'auto' }}>
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
-                <div className="c-character-detail__meta-badges" aria-label="页面属性">
+                <div className="c-character-detail__meta-badges">
                   <Badge variant="secondary">WIKI TOOL</Badge>
-                  <Badge variant="outline">Changelog</Badge>
+                  <Badge variant="outline"><LocalizedMessage messages={messages} messageKey="changelog" /></Badge>
                 </div>
                 <div className="c-character-detail__title-row">
-                  <h1 id="changelog-title">版本更新日志</h1>
+                  <h1 id="changelog-title"><LocalizedMessage messages={messages} messageKey="versionChangelog" /></h1>
                 </div>
                 <p>
-                  自动记录《道渊》不同版本中的人物新增、下线、设定变更和原画或头像更新。
-                </p>
+                  <LocalizedMessage messages={messages} messageKey="characterChangeTracking" /></p>
               </div>
             </div>
 
@@ -55,7 +57,7 @@ export default function ChangelogPage() {
             <div className="c-changelog__layout">
               <aside className="c-changelog__sidebar c-scroll-region">
                 <div className="c-changelog__sidebar-inner">
-                  <span className="c-changelog__sidebar-title">版本目录</span>
+                  <span className="c-changelog__sidebar-title"><LocalizedMessage messages={messages} messageKey="versionDirectory" /></span>
                   <nav className="c-changelog__nav-list">
                     {changelogNavigationItems.map((item) => (
                       <a
@@ -64,7 +66,7 @@ export default function ChangelogPage() {
                         className="c-changelog__nav-link"
                       >
                         <span className="c-changelog__nav-dot" />
-                        <span className="c-changelog__nav-text">{item.label} 版本</span>
+                        <span className="c-changelog__nav-text">{item.label} <LocalizedMessage messages={messages} messageKey="version" /></span>
                       </a>
                     ))}
                   </nav>

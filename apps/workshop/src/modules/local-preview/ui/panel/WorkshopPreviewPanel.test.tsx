@@ -76,7 +76,7 @@ vi.mock('./WorkshopPreviewGraphSurface', () => ({
     testState.graphHeaderStats.push(headerStats);
     testState.graphCompactValues.push(compact);
     return (
-      <section aria-label="共享依赖图">
+      <section aria-label="Shared dependency graph">
         <button
           onClick={() => onSelectedNodeIdChange('node-1')}
           type="button"
@@ -100,7 +100,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
-/** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
+/** Build a settled blocked graph verdict from an empty projection to verify action visibility. */
 function invalidVerdictProjection(): LocalPreviewProjectionV1 {
   const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
   const verdict = {
@@ -181,76 +181,76 @@ describe('WorkshopPreviewPanel', () => {
     };
 
     expect(workshopPreviewHeaderStats(state).slice(2)).toEqual([
-      { label: '已安装', value: '1' },
-      { label: '调整', value: '1' },
-      { label: '锁定', value: '0' },
-      { label: '移除', value: '1' },
+      { label: "Installed", value: '1' },
+      { label: "Adjustments", value: '1' },
+      { label: "Locked", value: '0' },
+      { label: "Remove", value: '1' },
     ]);
   });
 
   it('loads details on first expansion and shares the Worker projection', async () => {
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
 
-    expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '查看完整预览' }))
+    expect(screen.getByRole('region', { name: "Preview" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "View full preview" }))
       .toHaveAttribute('href', '/workshop/configurations');
-    const toggle = screen.getByRole('button', { name: '展开预览' });
+    const toggle = screen.getByRole('button', { name: "Expand preview" });
     const controlledContent = document.getElementById(
       toggle.getAttribute('aria-controls') ?? '',
     );
     expect(controlledContent).toBeInTheDocument();
     expect(controlledContent).toHaveAttribute('hidden');
-    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '收起预览' }))
+    expect(screen.getByRole('button', { name: "Collapse preview" }))
       .toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByRole('region', { name: '共享依赖图' }))
+    expect(await screen.findByRole('region', { name: "Shared dependency graph" }))
       .toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: '查看完整预览' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: "View full preview" })).toHaveLength(1);
     expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
     expect(testState.graphCompactValues).toEqual([true]);
     expect(testState.graphHeaderStats).toEqual([[
-      { label: '角色卡', value: '已读取' },
-      { label: '核心', value: 'v5.2.0' },
-      { label: '已安装', value: '0' },
-      { label: '调整', value: '0' },
-      { label: '锁定', value: '0' },
-      { label: '移除', value: '0' },
+      { label: "Character card", value: "Loaded" },
+      { label: "Core", value: 'v5.2.0' },
+      { label: "Installed", value: '0' },
+      { label: "Adjustments", value: '0' },
+      { label: "Locked", value: '0' },
+      { label: "Remove", value: '0' },
     ]]);
-    expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '选择角色卡' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '选择图中的内容查看详情' }))
+    expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Select character card" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Select content in the graph to view details" }))
       .not.toBeInTheDocument();
-    expect(screen.getAllByText('请选择角色卡').length).toBeGreaterThan(0);
-    expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
+    expect(screen.getAllByText("Select a character card").length).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/Checks passed|No conflicts/iu);
   });
 
   it('keeps inside interactions open and dismisses an outside pointer interaction', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
-    const graph = await screen.findByRole('region', { name: '共享依赖图' });
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    const graph = await screen.findByRole('region', { name: "Shared dependency graph" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     fireEvent.pointerDown(graph, { pointerType: 'mouse' });
-    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), { pointerType: 'mouse' });
-    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false'));
-    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
   });
 
   it('dismisses with Escape and returns focus to the preview toggle', async () => {
     renderWithNotices(<WorkshopPreviewPanel />);
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
-    await screen.findByRole('region', { name: '共享依赖图' });
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" })).toHaveFocus());
   });
 
   it('keeps portaled controls inside the preview and dismisses the topmost layer first', async () => {
@@ -267,24 +267,24 @@ describe('WorkshopPreviewPanel', () => {
       />;
     }
     renderWithNotices(<PreviewWithMenu />);
-    await screen.findByRole('region', { name: '共享依赖图' });
+    await screen.findByRole('region', { name: "Shared dependency graph" });
     fireEvent.click(screen.getByRole('button', { name: '面板内菜单' }));
     const menuAction = await screen.findByRole('button', { name: '菜单操作' });
     fireEvent.pointerDown(menuAction, { pointerType: 'mouse' });
     fireEvent.click(menuAction);
-    expect(screen.getByRole('button', { name: '收起预览' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toBeInTheDocument();
 
     fireEvent.keyDown(menuAction, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('button', { name: '菜单操作' })).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: '收起预览' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" })).toHaveFocus());
   });
 
   it('expands only when a package intent broadcast installs something', async () => {
     const rendered = renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
-    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+    await screen.findByRole('region', { name: "Preview" });
+    expect(screen.getByRole('button', { name: "Expand preview" })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -292,18 +292,18 @@ describe('WorkshopPreviewPanel', () => {
     // Idempotent intent broadcasts carry no direction and change nothing.
     testState.preview = createPreview();
     rendered.rerender(<WorkshopPreviewPanel />);
-    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: "Expand preview" })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
 
-    // Uninstall-direction broadcasts (卸载/取消安装) never force the panel open.
+    // Uninstall-direction broadcasts never force the panel open.
     testState.preview = createPreview(
       'pending-card-context',
       'uninstall',
     );
     rendered.rerender(<WorkshopPreviewPanel />);
-    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: "Expand preview" })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -315,7 +315,7 @@ describe('WorkshopPreviewPanel', () => {
     rendered.rerender(<WorkshopPreviewPanel />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute(
         'aria-expanded',
         'true',
       );
@@ -327,7 +327,7 @@ describe('WorkshopPreviewPanel', () => {
       'uninstall',
     );
     rendered.rerender(<WorkshopPreviewPanel />);
-    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -336,16 +336,16 @@ describe('WorkshopPreviewPanel', () => {
   it('runs dependency repair from the dock header without duplicating the action', async () => {
     testState.preview = createPreview('resolution-incomplete');
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
 
-    fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
+    fireEvent.click(screen.getByRole('button', { name: "Resolve automatically" }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
+    expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
-    await screen.findByRole('region', { name: '共享依赖图' });
-    expect(screen.getAllByRole('button', { name: '自动处理' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    expect(screen.getAllByRole('button', { name: "Resolve automatically" })).toHaveLength(1);
   });
 
   it('hides the repair action when the verdict is already determined', async () => {
@@ -358,9 +358,9 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
 
-    expect(screen.queryByRole('button', { name: '自动处理' }))
+    expect(screen.queryByRole('button', { name: "Resolve automatically" }))
       .not.toBeInTheDocument();
   });
 
@@ -374,29 +374,29 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
-    const expand = screen.queryByRole('button', { name: '展开预览' });
+    await screen.findByRole('region', { name: "Preview" });
+    const expand = screen.queryByRole('button', { name: "Expand preview" });
     if (expand) fireEvent.click(expand);
 
     fireEvent.click(await screen.findByRole('button', {
-      name: '自动处理',
+      name: "Resolve automatically",
     }));
 
-    expect(await screen.findByText('已尝试自动处理，未发现可调整的内容。'))
+    expect(await screen.findByText("Automatic resolution attempted; no adjustable content found."))
       .toBeInTheDocument();
   });
 
   it('preserves expanded state across consumer client navigations', async () => {
     const rendered = renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    await screen.findByRole('region', { name: "Preview" });
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
 
     testState.pathname = '/workshop/packages/dlc%3Adaoyuan.winter';
     rendered.rerender(<WorkshopPreviewPanel />);
     testState.pathname = '/workshop/publishers/pub_v1_example';
     rendered.rerender(<WorkshopPreviewPanel />);
 
-    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -406,8 +406,8 @@ describe('WorkshopPreviewPanel', () => {
     testState.pathname = '/workshop/configurations';
     renderWithNotices(<WorkshopPreviewPanel />);
 
-    expect(screen.queryByRole('region', { name: '预览' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Preview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
     expect(testState.graphProjections).toEqual([]);
   });
 
@@ -422,9 +422,9 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
     expect(preview.actions.start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
     expect(preview.actions.start).toHaveBeenCalledOnce();
   });
 
@@ -451,12 +451,12 @@ describe('WorkshopPreviewPanel', () => {
         },
       };
       renderWithNotices(<WorkshopPreviewPanel />);
-      await screen.findByRole('region', { name: '预览' });
-      fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
-      fireEvent.click(screen.getByRole('button', { name: '收起预览' }));
+      await screen.findByRole('region', { name: "Preview" });
+      fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+      fireEvent.click(screen.getByRole('button', { name: "Collapse preview" }));
 
       expect(screen.getByRole('button', {
-        name: status === 'prepared' ? '确认应用到 SillyTavern' : '验证中',
+        name: status === 'prepared' ? "Confirm apply to SillyTavern" : "Verifying",
       })).toBeInTheDocument();
       expect(preview.actions.start).not.toHaveBeenCalled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
@@ -477,7 +477,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     const view = renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
     expect(preview.actions.start).toHaveBeenCalledOnce();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
 
@@ -493,10 +493,10 @@ describe('WorkshopPreviewPanel', () => {
   it('keeps standalone previews available without activating Tavern capture', async () => {
     testState.embedMode = 'independent';
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
 
-    expect(screen.getByRole('button', { name: '展开预览' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: '应用到 SillyTavern' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Expand preview" })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: "Apply to SillyTavern" })).not.toBeInTheDocument();
     expect(testState.preview?.actions.activateTavernBridge).not.toHaveBeenCalled();
     expect(testState.preview?.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
@@ -507,20 +507,20 @@ describe('WorkshopPreviewPanel', () => {
       ...preview,
       tavern: {
         ...preview.tavern,
-        operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
+        operation: { status: 'failed', action: 'prepare', message: 'Installation content is temporarily unavailable. Retry.' },
       },
     };
     renderWithNotices(<WorkshopPreviewPanel />);
-    await screen.findByRole('region', { name: '预览' });
+    await screen.findByRole('region', { name: "Preview" });
 
-    expect(screen.getByRole('button', { name: '展开预览' }))
+    expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('alert', { name: 'SillyTavern 应用状态' }))
-      .toHaveTextContent('安装内容暂时无法读取');
-    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
-    await screen.findByRole('region', { name: '共享依赖图' });
+    expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
+      .toHaveTextContent("Installation content is temporarily unavailable");
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -542,19 +542,19 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     const renderPanel = () => (
-      <MobileShell tabs={[]} title="公开目录" scrollToTop linkComponent={TestLink}>
+      <MobileShell tabs={[]} title="Public directory" scrollToTop linkComponent={TestLink}>
         <WorkshopPreviewPanel />
       </MobileShell>
     );
     const view = renderWithNotices(renderPanel());
     const mobile = within(screen.getByRole('banner'));
-    fireEvent.click(await mobile.findByRole('button', { name: '应用到 SillyTavern' }));
+    fireEvent.click(await mobile.findByRole('button', { name: "Apply to SillyTavern" }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('button', { name: '打开依赖预览' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Open dependency preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: '预览' }))
-      .getByRole('button', { name: '应用到 SillyTavern' })).toBeEnabled();
+    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: "Preview" }))
+      .getByRole('button', { name: "Apply to SillyTavern" })).toBeEnabled();
 
     testState.preview = {
       ...testState.preview,
@@ -567,9 +567,9 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     view.rerender(renderPanel());
-    fireEvent.click(mobile.getByRole('button', { name: '确认应用到 SillyTavern' }));
+    fireEvent.click(mobile.getByRole('button', { name: "Confirm apply to SillyTavern" }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
     expect(preview.actions.start).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('status', { name: 'SillyTavern 应用状态' })).toHaveLength(1);
+    expect(screen.getAllByRole('status', { name: "SillyTavern apply status" })).toHaveLength(1);
   });
 });

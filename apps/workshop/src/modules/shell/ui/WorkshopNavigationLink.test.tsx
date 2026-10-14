@@ -19,10 +19,9 @@ describe('WorkshopNavigationLink prefetch policy', () => {
   it('requests full public-route prefetch only while the link has intent', () => {
     render(
       <WorkshopNavigationLink href="/workshop/configurations">
-        本地配置
-      </WorkshopNavigationLink>,
+        {"Local configuration"}</WorkshopNavigationLink>,
     );
-    const link = screen.getByRole('link', { name: '本地配置' });
+    const link = screen.getByRole('link', { name: "Local configuration" });
     expect(prefetchPolicy.get('/workshop/configurations')).toBe(false);
 
     fireEvent.mouseEnter(link);

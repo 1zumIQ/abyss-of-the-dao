@@ -167,7 +167,7 @@ describe('Workshop client data HTTP policy', () => {
       kind: 'http',
       status: 409,
       code: null,
-      message: 'Workshop 服务暂时不可用',
+      message: "The Workshop service is temporarily unavailable",
     });
   });
 });

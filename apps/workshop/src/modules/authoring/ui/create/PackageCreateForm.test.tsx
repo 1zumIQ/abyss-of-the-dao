@@ -15,10 +15,10 @@ import { WorkshopAuthoringApiError } from '../api/request';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 function fillCreateForm(displayName = '雪景增强', slug = 'snowpack') {
-  fireEvent.change(screen.getByRole('textbox', { name: '作品名称' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: "Work name" }), {
     target: { value: displayName },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: '作品ID' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: "Package ID" }), {
     target: { value: slug },
   });
 }
@@ -46,8 +46,8 @@ describe('PackageCreateForm', () => {
     render(<PackageCreateForm type="mod" />);
 
     fillCreateForm();
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
-    expect(screen.getByRole('button', { name: '正在创建…' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
+    expect(screen.getByRole('button', { name: "Creating…" })).toBeDisabled();
     expect(packageApi.createWorkshopPackage).toHaveBeenCalledWith({
       type: 'mod',
       clientRequestId: expect.stringMatching(uuidV7Pattern),
@@ -60,7 +60,7 @@ describe('PackageCreateForm', () => {
     await waitFor(() => {
       expect(navigation.push).toHaveBeenCalledWith(`/workshop/drafts/${draftId}/basic`);
     });
-    expect(screen.getByRole('button', { name: '创建 MOD' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Create MOD" })).toBeEnabled();
   });
 
   it('reuses one request identity when an uncertain creation is retried', async () => {
@@ -70,9 +70,9 @@ describe('PackageCreateForm', () => {
     render(<PackageCreateForm type="mod" />);
     fillCreateForm();
 
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
     await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
     await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
     const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
@@ -87,12 +87,12 @@ describe('PackageCreateForm', () => {
     render(<PackageCreateForm type="mod" />);
     fillCreateForm();
 
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
     await screen.findByRole('alert');
-    fireEvent.change(screen.getByRole('textbox', { name: '作品ID' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Package ID" }), {
       target: { value: 'snowpack_next' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
     await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
     const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
@@ -115,26 +115,26 @@ describe('PackageCreateForm', () => {
     render(<PackageCreateForm type="mod" />);
     fillCreateForm();
 
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
-    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? '查看作品ID错误' : '查看作品创建错误' });
-    if (code === 'PACKAGE_SLUG_CONFLICT') expect(screen.getByRole('textbox', { name: '作品ID' })).toHaveFocus();
+    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" });
+    if (code === 'PACKAGE_SLUG_CONFLICT') expect(screen.getByRole('textbox', { name: "Package ID" })).toHaveFocus();
     fireEvent.click(feedbackButton);
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent(code);
     expect(diagnostic).not.toHaveTextContent('private conflict detail');
-    expect(screen.getByRole('textbox', { name: '作品名称' })).toHaveValue('雪景增强');
-    const slugInput = screen.getByRole('textbox', { name: '作品ID' });
+    expect(screen.getByRole('textbox', { name: "Work name" })).toHaveValue('雪景增强');
+    const slugInput = screen.getByRole('textbox', { name: "Package ID" });
     expect(slugInput).toHaveValue('snowpack');
     if (code === 'PACKAGE_SLUG_CONFLICT') {
-      expect(slugInput).toHaveAccessibleDescription(/已被占用/u);
+      expect(slugInput).toHaveAccessibleDescription(/already in use/i);
     }
     expect(navigation.push).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
-    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? '查看作品ID错误' : '查看作品创建错误' }));
+    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" }));
     await screen.findByText(new RegExp(failureId, 'u'));
 
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
@@ -152,16 +152,16 @@ describe('PackageCreateForm', () => {
     render(<PackageCreateForm type="mod" />);
     fillCreateForm();
 
-    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
-    const slugInput = screen.getByRole('textbox', { name: '作品ID' });
-    const conflict = await screen.findByText('这个作品 ID 已被占用，请换一个后重试。');
+    const slugInput = screen.getByRole('textbox', { name: "Package ID" });
+    const conflict = await screen.findByText("This package ID is already in use. Choose another and retry.");
     expect(slugInput).toHaveFocus();
     expect(slugInput).toHaveAttribute('aria-invalid', 'true');
     expect(slugInput).toHaveAttribute('aria-describedby', conflict.id);
 
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
-    expect(screen.queryByText('这个作品 ID 已被占用，请换一个后重试。'))
+    expect(screen.queryByText("This package ID is already in use. Choose another and retry."))
       .not.toBeInTheDocument();
     expect(slugInput).not.toHaveAttribute('aria-describedby');
   });

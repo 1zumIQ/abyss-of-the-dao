@@ -48,7 +48,7 @@ export function createEmptyLocalPreviewProjectionV1(
       blockedNodes: 0,
       unresolvedRelations: 0,
       accessibleText:
-        '依赖图共 0 个节点、0 条关系；准备激活组件 0 项，准备切换角色池方案 0 项，准备安装扩展 0 项，将停用组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项',
+        "Dependency graph: 0 nodes and 0 relations; 0 components to activate, 0 character pool options to switch, 0 extensions to install, 0 components to deactivate, 0 extensions to uninstall, 0 adjustments, 0 items requiring action",
     }),
   });
   const diff = Object.freeze({
@@ -58,7 +58,7 @@ export function createEmptyLocalPreviewProjectionV1(
       changedNodes: 0,
       changedEntries: 0,
       unchangedNodes: 0,
-      accessibleText: '当前没有准备中的调整',
+      accessibleText: "No pending adjustments",
     }),
   });
   const { title, description } = localPreviewNoVerdictPresentationV1[reason];

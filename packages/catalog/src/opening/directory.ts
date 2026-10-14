@@ -117,38 +117,38 @@ const openingDirectoryDataSchema = directorySchema.shape.data.superRefine((data,
   const { sources, presets, atoms } = data;
   const issue = (message: string) => context.addIssue({ code: 'custom', message });
   const envelopeByteLength = new TextEncoder().encode(JSON.stringify(data)).byteLength + '{"schemaVersion":1,"data":}'.length;
-  if (envelopeByteLength > OPENING_DIRECTORY_MAX_BYTES) issue('开局目录超过 8 MiB');
-  if (new Set(sources.map((source) => source.packageId)).size !== sources.length) issue('目录来源重复');
+  if (envelopeByteLength > OPENING_DIRECTORY_MAX_BYTES) issue('Opening directory exceeds 8 MiB');
+  if (new Set(sources.map((source) => source.packageId)).size !== sources.length) issue('Duplicate directory source');
   const identities = new Set<string>();
   for (const preset of presets) {
-    if (!sources[preset.source]) issue('预设来源不存在');
+    if (!sources[preset.source]) issue('Preset source does not exist');
     const identity = `${preset.source}:${preset.entryId}`;
-    if (identities.has(identity)) issue('同来源预设 ID 重复');
+    if (identities.has(identity)) issue('Duplicate preset ID within a source');
     identities.add(identity);
   }
   for (const field of OPENING_DIRECT_FIELDS) {
     const refs = atoms[field] ?? [];
     const seen = new Set(refs);
-    if (seen.size !== refs.length) issue(`原子引用重复：${field}`);
+    if (seen.size !== refs.length) issue(`Duplicate atomic reference: ${field}`);
     for (const index of refs) {
       const preset = presets[index];
-      if (!preset || !hasOpeningAtomicValue(getOpeningDirectValue(preset, field))) issue(`原子引用无效：${field}`);
+      if (!preset || !hasOpeningAtomicValue(getOpeningDirectValue(preset, field))) issue(`Invalid atomic reference: ${field}`);
     }
     presets.forEach((preset, index) => {
-      if (hasOpeningAtomicValue(getOpeningDirectValue(preset, field)) && !seen.has(index)) issue(`缺少原子引用：${field}`);
+      if (hasOpeningAtomicValue(getOpeningDirectValue(preset, field)) && !seen.has(index)) issue(`Missing atomic reference: ${field}`);
     });
   }
   for (const field of OPENING_ITEM_FIELDS) {
     const refs = atoms[field] ?? [];
     const seen = new Set(refs.map((ref) => `${ref.presetIndex}:${ref.itemIndex}`));
-    if (seen.size !== refs.length) issue(`原子引用重复：${field}`);
+    if (seen.size !== refs.length) issue(`Duplicate atomic reference: ${field}`);
     for (const ref of refs) {
       const preset = presets[ref.presetIndex];
-      if (!preset || !hasOpeningAtomicValue(getOpeningItemValue(preset, field, ref.itemIndex))) issue(`原子引用无效：${field}`);
+      if (!preset || !hasOpeningAtomicValue(getOpeningItemValue(preset, field, ref.itemIndex))) issue(`Invalid atomic reference: ${field}`);
     }
     presets.forEach((preset, presetIndex) => {
       for (let itemIndex = 0; itemIndex < getOpeningItemCount(preset, field); itemIndex += 1) {
-        if (hasOpeningAtomicValue(getOpeningItemValue(preset, field, itemIndex)) && !seen.has(`${presetIndex}:${itemIndex}`)) issue(`缺少原子引用：${field}`);
+        if (hasOpeningAtomicValue(getOpeningItemValue(preset, field, itemIndex)) && !seen.has(`${presetIndex}:${itemIndex}`)) issue(`Missing atomic reference: ${field}`);
       }
     });
   }
@@ -161,7 +161,7 @@ export const openingDirectorySchemaV1 = openingDirectoryCodec.currentSchema;
 export function getOpeningDirectoryPreset(directory: OpeningDirectoryV1, presetIndex: number): OpeningPresetData {
   const index = coordinateSchema.parse(presetIndex);
   const preset = directory.data.presets[index];
-  if (!preset) throw new Error('预设引用不存在');
+  if (!preset) throw new Error('Preset reference does not exist');
   const body = { entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope, values: preset.values };
   return openingPresetDataSchema.parse(body);
 }
@@ -170,12 +170,12 @@ export function getOpeningAtomicValue(directory: OpeningDirectoryV1, field: Atom
   if (Object.hasOwn(directGetters, field)) {
     const index = coordinateSchema.parse(ref);
     const preset = directory.data.presets[index];
-    if (!preset || !directory.data.atoms[field as DirectField]?.includes(index)) throw new Error('原子引用不存在');
+    if (!preset || !directory.data.atoms[field as DirectField]?.includes(index)) throw new Error('Atomic reference does not exist');
     return getOpeningDirectValue(preset, field as DirectField);
   }
-  if (!Object.hasOwn(itemGetters, field)) throw new Error('未知原子字段');
+  if (!Object.hasOwn(itemGetters, field)) throw new Error('Unknown atomic field');
   const item = itemRefSchema.parse(ref);
   const preset = directory.data.presets[item.presetIndex];
-  if (!preset || !directory.data.atoms[field as ItemField]?.some((candidate) => candidate.presetIndex === item.presetIndex && candidate.itemIndex === item.itemIndex)) throw new Error('原子引用不存在');
+  if (!preset || !directory.data.atoms[field as ItemField]?.some((candidate) => candidate.presetIndex === item.presetIndex && candidate.itemIndex === item.itemIndex)) throw new Error('Atomic reference does not exist');
   return getOpeningItemValue(preset, field as ItemField, item.itemIndex);
 }

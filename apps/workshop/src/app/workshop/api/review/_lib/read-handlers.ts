@@ -11,7 +11,7 @@ import {
   getReviewSubmissionCommandSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV2,
+  reviewSubmissionDetailTransportResponseSchemaV3,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionEntryRawTransportResponseSchemaV1,
@@ -220,7 +220,7 @@ const environment: WorkshopEnvironment = process.env;
         ),
         environment,
       );
-      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV2, reviewSubmissionDetailTransportCodec.encode(detail), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV3, reviewSubmissionDetailTransportCodec.encode(detail), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

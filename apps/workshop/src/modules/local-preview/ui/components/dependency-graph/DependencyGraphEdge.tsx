@@ -14,7 +14,7 @@ export function dependencyGraphEdgePath(
     .join(' ');
 }
 
-/** 折线全长一半处的点,用于放置 attention 中点标记。 */
+/** Point halfway along the polyline for the attention marker. */
 export function dependencyGraphEdgeMidpoint(
   points: readonly DependencyGraphPoint[],
 ): DependencyGraphPoint {
@@ -47,9 +47,8 @@ export function dependencyGraphEdgeMidpoint(
 }
 
 /**
- * 正交折线边:没有任何常驻文字标签。语义由线型(实线依赖/虚线冲突)、
- * 颜色(warning/blocked/conflict 着色)与中点圆点标记表达;细节通过
- * 画布悬停浮层与选中后的检查器按需呈现。
+ * Orthogonal edges have no permanent text. Solid dependencies, dashed conflicts, colors, and midpoint markers
+ * convey state; hover and the selected inspector provide details on demand.
  */
 export function DependencyGraphEdge({
   id,

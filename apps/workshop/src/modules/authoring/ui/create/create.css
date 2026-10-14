@@ -1,4 +1,4 @@
-/* 创建 MOD / DLC 表单样式(从 authoring.css 迁入并收敛到设计令牌) */
+/* MOD/DLC creation form styles use shared design tokens. */
 
 .c-create-page {
   width: min(var(--workshop-reading), calc(100% - 2 * var(--workshop-gutter)));
@@ -24,8 +24,7 @@
   background: var(--panel-soft);
 }
 
-/* 类型徽章:独立元素持有完整几何,不再覆盖共享 Badge 的药丸尺寸
-   (Badge 自带 h-5/px-2 等工具类,外部只覆盖宽度时高度残留,圆变椭圆) */
+/* The type badge owns its complete geometry. Shared Badge utility dimensions can turn an externally resized circle into an ellipse. */
 .c-package-create-form__identity-mark {
   display: grid;
   inline-size: 2.75rem;

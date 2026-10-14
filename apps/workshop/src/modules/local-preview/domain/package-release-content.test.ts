@@ -690,7 +690,7 @@ describe('local PackageRelease controlled content', () => {
       LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
     );
     expect(replacement).toMatchObject({
-      label: '替换正文',
+      label: "Replacement content",
       actualChangedFromOriginal: true,
       proposedChangedFromOriginal: true,
       proposedChangedFromActual: false,

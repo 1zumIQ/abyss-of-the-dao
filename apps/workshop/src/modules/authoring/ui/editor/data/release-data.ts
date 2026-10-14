@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { useCallback, useRef, useState } from 'react';
 import useSWR from 'swr';
@@ -26,6 +31,7 @@ export function useDraftDiffProjection(
   draftId: string,
   revision: number | null,
 ) {
+
   const state = useSWR(
     revision === null ? null : workshopDataKeys.draftDiff(draftId, revision),
     async () => {
@@ -33,7 +39,7 @@ export function useDraftDiffProjection(
       if (diff.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
-          '版本差异对应的草稿版本已变化',
+          translate(messages, 'en', "usedraftdiffprojection.theDraftVersionForTheVersionDiffHasChanged"),
           200,
         );
       }

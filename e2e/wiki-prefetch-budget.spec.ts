@@ -48,19 +48,19 @@ test.describe('production Wiki prefetch budget', () => {
     const requests = captureRscRequests(page);
 
     await page.goto('/v53/lore');
-    await expect(page.getByRole('main', { name: '设定集' })).toBeVisible();
+    await expect(page.getByRole('main', { name: "Lore" })).toBeVisible();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
-    await tabBar.getByRole('link', { name: '变更' }).tap();
+    const tabBar = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    await tabBar.getByRole('link', { name: 'Changelog' }).tap();
     await expect(page).toHaveURL('/changelog');
-    await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+    await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
     await page.waitForTimeout(500);
     requests.splice(0);
 
-    const target = tabBar.getByRole('link', { name: '气运' });
+    const target = tabBar.getByRole('link', { name: 'Fortunes' });
     const targetPath = await target.getAttribute('href');
     expect(targetPath).toMatch(/^\/v\d+\/fortunes$/u);
     const targetResponse = page.waitForResponse((response) => {
@@ -80,7 +80,7 @@ test.describe('production Wiki prefetch budget', () => {
 
     await target.click();
     await expect(page).toHaveURL(targetPath!);
-    await expect(page.getByRole('main', { name: '气运库' })).toBeVisible();
+    await expect(page.getByRole('main', { name: 'Fortune library' })).toBeVisible();
     await page.waitForTimeout(500);
 
     expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(1);
@@ -97,14 +97,14 @@ test.describe('production Wiki prefetch budget', () => {
     const latestWeekId = getPreviousBeijingWeekId(new Date());
 
     await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
-    await expect(page.getByRole('heading', { name: '排行榜' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Rankings" })).toBeVisible();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
     await page.goto('/v53');
-    await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
-    await expect(page.getByRole('link', { name: '排行榜' })).toHaveAttribute(
+    await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
+    await expect(page.getByRole('link', { name: "Rankings" })).toHaveAttribute(
       'href',
       `/applause/rankings/weekly/${latestWeekId}`,
     );
@@ -123,7 +123,7 @@ test.describe('production Wiki prefetch budget', () => {
     expect(rscRequests).toEqual([]);
     documentRequests.splice(0);
 
-    const directory = page.getByRole('navigation', { name: '设定目录' });
+    const directory = page.getByRole('navigation', { name: "Lore directory" });
     const target = directory.getByRole('link', { name: '炼虚期' });
     await target.hover();
     await page.waitForTimeout(300);

@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 
 test('restores gallery sorting from a direct URL and keeps the switch in sync', async ({ page }) => {
   await page.goto('/v53?sort=ranked');
-  await page.getByRole('button', { name: '打开筛选与设置菜单' }).click();
+  await page.getByRole('button', { name: "Open filters and settings" }).click();
 
-  const randomSort = page.getByRole('radio', { name: '随机排序' });
-  const rankedSort = page.getByRole('radio', { name: '热度周榜排序' });
+  const randomSort = page.getByRole('radio', { name: 'Random sortinging' });
+  const rankedSort = page.getByRole('radio', { name: "Weekly popularity sorting" });
 
   await expect(rankedSort).toBeChecked();
   await expect(randomSort).not.toBeChecked();

@@ -27,9 +27,9 @@ export type LocalPreviewAnalysisPresentationV1 =
  */
 export const localPreviewAnalysisPresentationV1 = Object.freeze({
   ...localPreviewNoVerdictPresentationV1,
-  initializing: presentation('正在准备', '正在准备预览。'),
-  'check-incomplete': presentation('检查没有完成', '部分内容加载失败，请重试。'),
-  'ended-reload-required': presentation('预览已结束', '请刷新页面后重新选择角色卡。'),
+  initializing: presentation("Preparing", "Preparing preview."),
+  'check-incomplete': presentation("Checks incomplete", "Some content failed to load. Retry."),
+  'ended-reload-required': presentation("Preview ended", "Refresh the page and select the character card again."),
 }) satisfies Readonly<Record<
   LocalPreviewAnalysisReason,
   LocalPreviewAnalysisPresentationV1

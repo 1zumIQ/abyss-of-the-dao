@@ -14,14 +14,14 @@ type ChangelogCharacterLinkProps = Omit<
   href: import('next').Route;
   as: import('next').Route;
   portrait?: WikiPortraitSource;
-  label?: string;
+  targetName?: string;
 };
 
 export function ChangelogCharacterLink({
   href: modalHref,
   as: canonicalHref,
   portrait,
-  label,
+  targetName,
   scroll = false,
   onClick,
   ...props
@@ -62,7 +62,7 @@ export function ChangelogCharacterLink({
               event.currentTarget.querySelector<HTMLImageElement>('img'),
             ),
           } : undefined,
-          label,
+          targetName,
         });
       }}
     />

@@ -1,6 +1,10 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 export default function AuthoringDashboardLoading() {
+  const translateCopy = useTranslations(messages);
   return (
-    <div className="c-dashboard-skel" role="status" aria-label="正在载入创作中心">
+    <div className="c-dashboard-skel" role="status" aria-label={translateCopy("loadingCreationCenter")}>
       <div className="c-dashboard-skel__head">
         <div className="c-skeleton c-dashboard-skel__title" />
         <div className="c-skeleton c-dashboard-skel__desc" />

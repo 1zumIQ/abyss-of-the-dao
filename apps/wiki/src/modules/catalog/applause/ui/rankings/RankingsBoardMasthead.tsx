@@ -1,3 +1,8 @@
+'use client';
+
+import { messages } from '../messages';
+import { LanguageSelect } from '@daoyuan/ui/language-select';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import { ArrowLeft } from 'lucide-react';
 
@@ -22,20 +27,22 @@ export function RankingsBoardMasthead({
   subtitle,
   ...navProps
 }: { subtitle: string } & RankingsPeriodNavProps) {
+  const t = useTranslations(messages);
   return (
     <>
       <header className="c-page-header c-rankings-board__header">
         <div className="c-page-header__copy">
-          <h1>排行榜</h1>
+          <h1>{t('rankings')}</h1>
           <p className="c-rankings-board__subtitle">{subtitle}</p>
         </div>
         <div className="c-page-header__version-control">
+          <LanguageSelect />
           <ThemeToggle className="shrink-0" />
           <WikiMainNavigationLink
             href={versionPath(DEFAULT_VERSION_KEY) as Route}
             className="c-page-header__utility-link c-rankings-board__back-link"
-            title="人物小全"
-            aria-label="返回人物小全"
+            title={t('characterCatalog')}
+            aria-label={t('returnToCharacterCatalog')}
           >
             <ArrowLeft />
           </WikiMainNavigationLink>

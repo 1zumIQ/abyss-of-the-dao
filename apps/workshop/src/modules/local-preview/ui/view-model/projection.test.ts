@@ -163,7 +163,7 @@ function characterIndex(
           conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
         }, {
           id: WORKSHOP_INJECTION_ID,
-          displayName: 'Workshop 角色池注入',
+          displayName: "Workshop Character Pool Injection",
           dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
           conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
         }],
@@ -200,7 +200,7 @@ describe('local preview projection historical diagnostics', () => {
       });
       expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
       expect(projection.overlay.items.find((item) => item.code === code)?.description)
-        .toContain('完整备份');
+        .toContain("complete backup");
     },
   );
 
@@ -356,7 +356,7 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: WORKSHOP_INJECTION_ID,
-        title: 'Workshop 角色池注入',
+        title: "Workshop Character Pool Injection",
         action: 'switch-role-pool',
         actionable: true,
       }),
@@ -435,11 +435,11 @@ describe('local preview projection historical diagnostics', () => {
       code === 'DEPENDENCY_UNSATISFIABLE'
     ))).toMatchObject({
       explanations: [
-        '“角色扩展” v1.0.0 需要“Workshop 角色池注入”满足 ^5.3.0，但当前方案没有可同时满足的版本。',
+        "“角色扩展” v1.0.0 requires “Workshop Character Pool Injection” matching ^5.3.0, but no version can satisfy all current plan requirements.",
       ],
     });
     expect(projection.overlay.accessibleText).toContain(
-      '“角色扩展” v1.0.0 需要“Workshop 角色池注入”满足 ^5.3.0',
+      "“角色扩展” v1.0.0 requires “Workshop Character Pool Injection” matching ^5.3.0",
     );
     expect(projection.overlay.accessibleText).not.toContain(CHARACTER_MOD_ID);
     expect(missingDependency).toMatchObject({ attention: 'blocked' });
@@ -564,7 +564,7 @@ describe('local preview projection historical diagnostics', () => {
       code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
     ))).toMatchObject({
       severity: 'blocked',
-      title: '无法确认 Workshop 本地安装',
+      title: "Workshop local installation cannot be verified",
     });
   });
 
@@ -648,7 +648,7 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'no-verdict',
-      title: '暂时无法检查兼容性',
+      title: "Compatibility cannot be checked yet",
     });
     expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))

@@ -505,7 +505,7 @@ async function downscaleReference(
 
 async function characterLink(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible({
+  await expect(page.getByRole('link', { name: /^View .+ details$/u }).first()).toBeVisible({
     timeout: 60_000,
   });
   const card = page.getByTestId(`character-card-${CHARACTER_NAME}`);
@@ -513,7 +513,7 @@ async function characterLink(page: Page, url: string) {
     card,
     `${CHARACTER_NAME} is not mounted for Gallery seed ${GALLERY_SEED}; set ANDROID_MODAL_GALLERY_SEED`,
   ).toBeVisible({ timeout: 20_000 });
-  const link = card.getByRole('link', { name: `查看 ${CHARACTER_NAME} 详情` });
+  const link = card.getByRole('link', { name: `View ${CHARACTER_NAME} details` });
   await expect(link).toBeVisible();
   await page.locator('img:visible').evaluateAll(async (images) => {
     await Promise.all(images.map(async (image) => {
@@ -1552,16 +1552,16 @@ async function main() {
       dimmedGalleryPath,
       analysisSize,
     );
-    const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-    const portraits = portraitGroup.getByRole('button', { name: /^第 \d+ 张立绘$/u });
+    const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+    const portraits = portraitGroup.getByRole('button', { name: /^portrait \d+$/u });
     const portraitCount = await portraits.count();
     if (portraitCount <= 4) {
       throw new Error(`${CHARACTER_NAME} needs more than four portraits for the vertical-rail E2E`);
     }
     const targetIndex = Math.min(2, portraitCount - 1);
     const targetPortrait = portraitGroup
-      .getByRole('button', { name: `第 ${targetIndex + 1} 张立绘` });
-    const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
+      .getByRole('button', { name: `portrait ${targetIndex + 1}` });
+    const firstPortrait = portraitGroup.getByRole('button', { name: "portrait 1" });
     const initialReference = await referenceForCurrentState(
       serial,
       page,
@@ -1756,7 +1756,7 @@ async function main() {
       })}`);
     }
 
-    const variant = dialog.getByRole('switch', { name: /使用.+立绘/u });
+    const variant = dialog.getByRole('switch', { name: /Use (female|special) portrait/u });
     if (await variant.count()) {
       await runAction('variant-from-nonfirst', variant, async () => {
         const checked = await variant.getAttribute('aria-checked');

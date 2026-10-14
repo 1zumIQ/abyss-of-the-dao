@@ -106,7 +106,7 @@ describe('ModalEntryLayout', () => {
     expect(screen.getByRole('dialog', { name: '纯文本词条' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '纯文本词条' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '正文内容' })).toHaveAttribute('href', '/body-link');
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
@@ -126,7 +126,7 @@ describe('ModalEntryLayout', () => {
       children: <a href="/body-link">正文链接</a>,
     });
 
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
   });
 
@@ -142,29 +142,29 @@ describe('ModalEntryLayout', () => {
 
     fireEvent.wheel(dialog, { deltaY: 10 });
     expect(content.scrollTop).toBe(10);
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
 
     fireEvent.wheel(dialog, { deltaY: 15 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
     // The transition guard ignores immediate reversal while the cover animates.
     fireEvent.wheel(dialog, { deltaY: -120 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
     content.scrollTop = 0;
     fireEvent.scroll(content);
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
   });
 
   it('requires a new boundary input before returning from reading to the cover', () => {
@@ -178,7 +178,7 @@ describe('ModalEntryLayout', () => {
     setElementLength(summary, 'offsetTop', 12);
     setElementLength(summary, 'offsetHeight', 120);
 
-    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
@@ -190,7 +190,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.touchMove(dialog, {
       touches: [{ clientX: 220, clientY: 420 }],
     });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.touchEnd(dialog);
 
     fireEvent.wheel(dialog, { deltaY: -80 });
@@ -200,7 +200,7 @@ describe('ModalEntryLayout', () => {
     content.scrollTop = 0;
     fireEvent.scroll(content);
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(200);
@@ -213,13 +213,13 @@ describe('ModalEntryLayout', () => {
     content.scrollTop = 0;
     fireEvent.scroll(content);
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(200);
     });
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
   });
 
   it('collapses from wheel and touch intent when the expanded content cannot scroll', () => {
@@ -238,20 +238,20 @@ describe('ModalEntryLayout', () => {
     });
 
     fireEvent.wheel(dialog, { deltaY: 10 });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: 15 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
     fireEvent.scroll(content);
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
 
     fireEvent.touchStart(dialog, {
       touches: [{ clientX: 220, clientY: 260 }],
@@ -259,7 +259,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.touchMove(dialog, {
       touches: [{ clientX: 220, clientY: 230 }],
     });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
   });
 
   it('settles the compact anchor before the first paint without a transition-end jump', () => {
@@ -314,7 +314,7 @@ describe('ModalEntryLayout', () => {
     });
 
     const dialog = screen.getByRole('dialog', { name: '手势词条' });
-    const previewTrigger = screen.getByRole('button', { name: '预览 第一张 大图' });
+    const previewTrigger = screen.getByRole('button', { name: 'Preview 第一张 at full size' });
     const { content, summary } = getEntryGeometry('手势词条');
     setElementLength(summary, 'offsetTop', 12);
     setElementLength(summary, 'offsetHeight', 120);
@@ -326,7 +326,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.touchMove(previewTrigger, {
       touches: [{ clientX: 100, clientY: 224 }],
     });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
     fireEvent.touchEnd(previewTrigger, {
       changedTouches: [{ clientX: 100, clientY: 224 }],
     });
@@ -337,7 +337,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.touchMove(dialog, {
       touches: [{ clientX: 220, clientY: 230 }],
     });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.touchEnd(dialog);
 
     act(() => {
@@ -351,7 +351,7 @@ describe('ModalEntryLayout', () => {
       touches: [{ clientX: 220, clientY: 250 }],
     });
     expect(content.scrollTop).toBe(0);
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
   });
 
   it('keeps the cover static on desktop viewports', () => {
@@ -360,7 +360,7 @@ describe('ModalEntryLayout', () => {
 
     const dialog = screen.getByRole('dialog', { name: '桌面词条' });
     fireEvent.wheel(dialog, { deltaY: 120 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     expect(screen.getByText('正文内容')).toBeVisible();
   });
 
@@ -408,8 +408,8 @@ describe('ModalEntryLayout', () => {
       children: <a href="/body-link">正文链接</a>,
     });
 
-    const closeButton = screen.getByRole('button', { name: '关闭详情' });
-    const scrollCue = screen.getByRole('button', { name: '阅读正文' });
+    const closeButton = screen.getByRole('button', { name: 'Close details' });
+    const scrollCue = screen.getByRole('button', { name: 'Read content' });
     expect(screen.getByRole('dialog', { name: '键盘词条' }))
       .toHaveAttribute('aria-owns', scrollCue.id);
     expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
@@ -441,7 +441,7 @@ describe('ModalEntryLayout', () => {
 
     const dialog = screen.getByRole('dialog', { name: '摘要揭示词条' });
     const reveal = screen.getByRole('button', { name: '展开词条正文' });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '摘要正文链接' })).not.toBeInTheDocument();
 
     reveal.focus();
@@ -461,13 +461,13 @@ describe('ModalEntryLayout', () => {
     const dialog = screen.getByRole('dialog', { name: '减弱动效词条' });
     const { content, summary } = getEntryGeometry('减弱动效词条');
     setElementLength(summary, 'offsetHeight', 120);
-    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
 
     content.scrollTop = 0;
     fireEvent.scroll(content);
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
   });
 
   it('preserves expanded or compact intent and re-anchors after the active image changes', () => {
@@ -488,25 +488,25 @@ describe('ModalEntryLayout', () => {
 
     fireEvent.wheel(dialog, { deltaY: 10 });
     expect(content.scrollTop).toBe(10);
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
     act(() => {
       vi.runOnlyPendingTimers();
     });
     expect(content.scrollTop).toBe(0);
-    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
     summaryHeight = 80;
     content.scrollTop = 180;
-    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }));
     act(() => {
       vi.runOnlyPendingTimers();
     });
     expect(content.scrollTop).toBe(92);
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
   });
 
   it('exposes the detail action for the active viewport', () => {

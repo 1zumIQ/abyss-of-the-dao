@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   useEffect,
   useLayoutEffect,
@@ -40,7 +43,7 @@ function getRootFontSize(): number {
   return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
-/* 列数必须与 registry.css 的 .c-pub-grid 断点(40rem 起两列)保持一致。 */
+/* Column counts match registry.css, with two columns starting at 40rem. */
 function columnsForViewport(viewportWidthPx: number): number {
   const rootFontSize = getRootFontSize();
   if (viewportWidthPx >= 40 * rootFontSize) return 2;
@@ -59,7 +62,7 @@ function chunkItems<Item>(items: readonly Item[], columns: number): Item[][] {
 }
 
 function measureGrid(element: HTMLElement): GridMetrics {
-  // 虚拟化激活后 gap 在内层 row-grid 上;静态回退时就在栅格本身。
+  // Virtual rows own their inner grid gap; static lists keep the gap on the outer grid.
   const gapSource = element.querySelector<HTMLElement>(
     '.c-pub-virtual-grid__row-grid',
   ) ?? element;
@@ -97,6 +100,7 @@ function VirtualizedPackageRows<
   renderAction,
   renderStatus,
 }: PackageGridProps<Item>) {
+  const t = useTranslations(registryMessages);
   const gridRef = useRef<HTMLElement | null>(null);
   const [estimatedRowHeightPx] = useState(
     () => DEFAULT_ROW_HEIGHT_REM * getRootFontSize(),
@@ -162,7 +166,7 @@ function VirtualizedPackageRows<
 
   if (!isVirtualizing) {
     return (
-      <section ref={gridRef} className="c-pub-grid" aria-label="公开内容">
+      <section ref={gridRef} className="c-pub-grid" aria-label={t("public_content")}>
         {items.map(renderCard)}
       </section>
     );
@@ -177,7 +181,7 @@ function VirtualizedPackageRows<
     <section
       ref={gridRef}
       className="c-pub-virtual-grid"
-      aria-label="公开内容"
+      aria-label={t("public_content")}
       style={gridStyle}
     >
       <div

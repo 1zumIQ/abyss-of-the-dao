@@ -11,7 +11,7 @@ import {
 import {
   reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportCommandSchemaV1,
-  reviewDecisionTransportResponseSchemaV1,
+  reviewDecisionTransportResponseSchemaV2,
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
 import {
@@ -24,7 +24,6 @@ import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
-  WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
   WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
@@ -89,8 +88,8 @@ export async function workshopReviewDecisionHttpHandler(
           result.decision.releasePublication.releasePublicationId,
       });
     }
-    return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV1, {
-      schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
+    return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
+      schemaVersion: 2,
       data: result.value,
     }, {
       status: result.changed ? 201 : 200,

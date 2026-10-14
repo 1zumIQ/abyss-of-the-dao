@@ -23,7 +23,7 @@ describe('lore index route', () => {
     loreIndexRouteContentMock.mockReset();
     loreIndexRouteContentMock.mockImplementation(({ version }) => (
       <article>
-        <h1>设定集</h1>
+        <h1>Lore</h1>
         <a href={`/${version}/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB`}>
           境界体系
         </a>
@@ -35,7 +35,7 @@ describe('lore index route', () => {
   it('renders the lore index page with category links', async () => {
     render(await LorePage({ params: Promise.resolve({ version: 'v51' }) }));
 
-    expect(screen.getByRole('heading', { name: '设定集', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Lore", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '境界体系' })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
@@ -51,7 +51,7 @@ describe('lore index route', () => {
       params: Promise.resolve({ version: 'v51' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('正在加载设定内容');
+    expect(screen.getByRole('status')).toHaveTextContent("Loading lore content");
   });
 
   it('returns not found for invalid versions', async () => {
@@ -61,7 +61,7 @@ describe('lore index route', () => {
   it('generates metadata for the lore index', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51' }) });
 
-    expect(metadata.title).toBe('设定集 - 5.1 - 《道渊》WIKI');
+    expect(metadata.title).toBe('Lore - 5.1 - Daoyuan WIKI');
     expect(metadata.alternates?.canonical).toBe('/v51/lore');
     expect(metadata.openGraph?.url).toBe('/v51/lore');
   });

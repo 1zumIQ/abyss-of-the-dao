@@ -74,7 +74,7 @@ describe('ConsumerReleaseReadmeSection', () => {
     await act(() => vi.dynamicImportSettled());
 
     const continueButton = await screen.findByRole('button', {
-      name: '继续查看',
+      name: "Continue viewing",
     });
     fireEvent.click(continueButton);
     expect(onContinue).toHaveBeenCalledWith(readme.preview?.length);
@@ -91,7 +91,7 @@ describe('ConsumerReleaseReadmeSection', () => {
         onPrevious={vi.fn()}
       />,
     );
-    expect(screen.getByRole('button', { name: '读取中' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
   });
 
   it('keeps rendering Markdown for paged continuations instead of raw source', async () => {
@@ -101,7 +101,7 @@ describe('ConsumerReleaseReadmeSection', () => {
       await screen.findByRole('heading', { name: '续篇标题' }),
     ).toBeInTheDocument();
     expect(screen.getByText('后续要点')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '上一段' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '下一段' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Previous section" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Next section" })).toBeInTheDocument();
   });
 });

@@ -32,15 +32,15 @@ function renderAdminPage(section: 'card-manifests' | 'packages' | 'publishers') 
   return render(
     <MobileShell
       tabs={[]}
-      title="管理中心"
+      title="Administration"
       linkComponent={TestLink}
     >
       <AdministrationPage
-        lead="管理区说明"
+        lead="Administration description"
         section={section}
-        title="内容管理"
+        title="Content management"
       >
-        <p>管理区内容</p>
+        <p>Administration content</p>
       </AdministrationPage>
     </MobileShell>,
   );
@@ -64,29 +64,29 @@ describe('AdministrationPage', () => {
   it('keeps every governance destination visible on the content section', () => {
     renderAdminPage('packages');
 
-    const navigation = screen.getByRole('navigation', { name: '管理区导航' });
-    const contentLink = within(navigation).getByRole('link', { name: '内容管理' });
+    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
+    const contentLink = within(navigation).getByRole('link', { name: "Content management" });
 
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(contentLink).toHaveAttribute('aria-current', 'page');
-    const publisherLink = within(navigation).getByRole('link', { name: '发布者管理' });
-    const cleanupLink = within(navigation).getByRole('link', { name: '清理异常' });
-    const cardManifestLink = within(navigation).getByRole('link', { name: '卡片清单' });
+    const publisherLink = within(navigation).getByRole('link', { name: "Publisher management" });
+    const cleanupLink = within(navigation).getByRole('link', { name: "Cleanup issues" });
+    const cardManifestLink = within(navigation).getByRole('link', { name: "Card manifests" });
     expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
     expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
     expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
 
-    const reviewLink = within(navigation).getByRole('link', { name: '审核工作台' });
+    const reviewLink = within(navigation).getByRole('link', { name: "Review desk" });
     expect(reviewLink).toHaveAttribute('href', '/workshop/review');
     expect(reviewLink).not.toHaveAttribute('aria-current');
-    expect(screen.queryByRole('link', { name: '创作中心' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Creation center" })).not.toBeInTheDocument();
   });
 
   it('moves management navigation into the mobile menu and opens its destination', async () => {
     renderAdminPage('packages');
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
     await flushPendingUpdates();
@@ -95,15 +95,15 @@ describe('AdministrationPage', () => {
       (item) => item.textContent,
     );
     expect(menuLabels).toEqual([
-      '审核工作台',
-      '内容管理',
-      '发布者管理',
-      '清理异常',
-      '卡片清单',
+      "Review desk",
+      "Content management",
+      "Publisher management",
+      "Cleanup issues",
+      "Card manifests",
     ]);
 
     mockPush.mockClear();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '发布者管理' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Publisher management" }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
   });
@@ -115,11 +115,11 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages');
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
     await flushPendingUpdates();
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '内容管理' }));
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: "Content management" }));
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();

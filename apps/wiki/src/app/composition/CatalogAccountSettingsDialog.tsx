@@ -1,8 +1,11 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+
 import {
-  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDiscordLoginDisclosure,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -21,6 +24,7 @@ import { ImageSettingsSection } from '@/modules/catalog/preferences/ui/ImageSett
 
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
+  const t = useTranslations(chromeMessages);
   const store = useApplauseStore();
   const quota = useApplauseQuota();
 
@@ -31,10 +35,10 @@ function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   return (
     <div className="c-settings-account__quota">
       <div>
-        <span>赞数</span>
+        <span>{t('applause')}</span>
         <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
       </div>
-      <p>每日自动刷新</p>
+      <p>{t('refreshedDaily')}</p>
     </div>
   );
 }
@@ -44,6 +48,8 @@ export function CatalogAccountSettingsDialog({
 }: {
   settings: AuthSettingsDialogRenderProps;
 }) {
+  const t = useTranslations(chromeMessages);
+  const { locale } = useLocale();
   const hasApplauseAuthorization = settings.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   );
@@ -55,12 +61,12 @@ export function CatalogAccountSettingsDialog({
         onOpenChange={settings.onOpenChange}
         providerLabel="Discord"
         loading={settings.status === 'loading' || settings.status === 'unknown'}
-        legalDocument={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+        legalDocument={getDaoyuanWikiLegalDocument(locale)}
         legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
         account={settings.session ? {
           identityKey: settings.session.sessionKey,
           avatarUrl: settings.session.profile.avatarUrl,
-          avatarAlt: `${settings.session.profile.displayName} 的 Discord 头像`,
+          avatarAlt: t('avatar', { name: settings.session.profile.displayName }),
           displayName: settings.session.profile.displayName,
           secondaryLabel: `@${settings.session.profile.username}`,
         } : undefined}
@@ -68,30 +74,30 @@ export function CatalogAccountSettingsDialog({
         error={settings.error}
         errorAction={settings.logoutFailed && !connected ? (
           <Button type="button" variant="outline" disabled={settings.logoutPending} onClick={settings.onLogout}>
-            重试退出登录
+            {t('retryLogout')}
           </Button>
         ) : undefined}
         notice={settings.notice}
         loginPending={settings.loginPending}
         loginContinuation={settings.continuation ? {
-          label: settings.continuation === 'authorize' ? '继续 Discord 登录' : '已完成授权，继续',
+          label: settings.continuation === 'authorize' ? t('continueLogin') : t('continueAfterAuthorization'),
           onContinue: settings.onContinueLogin,
         } : undefined}
         onLogin={settings.onLogin}
         onLogout={settings.onLogout}
         logoutPending={settings.logoutPending}
-        logoutLabel={settings.logoutFailed ? '重试退出登录' : undefined}
+        logoutLabel={settings.logoutFailed ? t('retryLogout') : undefined}
         accountSupplement={(
           <>
-            {!settings.session ? <p>现在可以点赞。每日点赞额度会与账户绑定。</p> : null}
+            {!settings.session ? <p>{t('applauseAvailable')}</p> : null}
             <ApplauseSettingsQuota enabled={settings.open && connected} />
           </>
         )}
-        disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
-        privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
+        disconnectedDescription={t('applauseLogin')}
+        privacyDescription={getDiscordLoginDisclosure(locale)}
         sections={[{
           id: 'image',
-          label: '图片',
+          label: t('images'),
           icon: <ImageIcon aria-hidden="true" />,
           content: <ImageSettingsSection />,
         }]}

@@ -1,5 +1,10 @@
 'use client';
 
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { RotateCcw } from 'lucide-react';
@@ -41,6 +46,9 @@ import { entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
 
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+
 export interface LocalPreviewNodeInspectorProps {
   node: LocalPreviewInteractionNodeV1 | null;
   componentRole?: LocalPreviewGraphNodeViewModelV1['componentRole'];
@@ -65,20 +73,20 @@ export interface LocalPreviewNodeInspectorProps {
 }
 
 function runtimeStatusLabel(
-  status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'],
+  status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'], t: MessageTranslator = englishTranslation
 ): string {
-  if (status === 'enabled') return '全部启用';
-  if (status === 'mixed') return '部分启用';
-  if (status === 'disabled') return '全部停用';
-  return '待确认';
+  if (status === 'enabled') return t("all_enabled");
+  if (status === 'mixed') return t("partly_enabled");
+  if (status === 'disabled') return t("all_disabled");
+  return t("unconfirmed");
 }
 
 function missingCurrentVersionLabel(
   node: LocalPreviewInteractionNodeV1,
-  componentRole: LocalPreviewGraphNodeViewModelV1['componentRole'],
+  componentRole: LocalPreviewGraphNodeViewModelV1['componentRole'], t: MessageTranslator = englishTranslation
 ): string {
-  if (node.kind === 'package') return '尚未安装';
-  return componentRole === 'role-pool' ? '尚未切换' : '尚未激活';
+  if (node.kind === 'package') return t("not_installed_yet");
+  return componentRole === 'role-pool' ? t("not_switched_yet") : t("not_activated_yet");
 }
 
 type EntryPageState = Readonly<{
@@ -86,35 +94,30 @@ type EntryPageState = Readonly<{
   page: number;
 }>;
 
-/** 展开的内容差异面板选择:与节点绑定,切换节点后自动失效。 */
+/** Bind the expanded diff selection to its node; changing nodes invalidates it. */
 type DetailSelection = Readonly<{
   nodeId: string;
   entryId: string;
 }>;
 
-function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
-  if (node.kind === 'component') return '组件';
+function nodeKindLabel(node: LocalPreviewInteractionNodeV1, t: MessageTranslator = englishTranslation): string {
+  if (node.kind === 'component') return t("component");
   return node.packageType === 'dlc' ? 'DLC' : 'MOD';
 }
 
-/** SSR 下退化为 useEffect(服务端不执行),客户端保持绘制前测量。 */
+/** Use useEffect during SSR and retain measurement before client painting. */
 const useIsomorphicLayoutEffect =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-/** 列底保底留白:填充后至少保留的呼吸空间。 */
+/** Minimum breathing space below the filled column. */
 const NODE_INSPECTOR_RESERVE_PX = 16;
 
 /**
- * 右列分页自适应:按可用列高上调每页词条卡数(空白过大就增加卡数,
- * 卡片与行距保持自然高度),词条总数已尽时余量留作列底 padding;
- * 视口变矮导致内容超高时收回页大小(带迟滞,避免与上调分支振荡)。
- * 仅当父列是固定高度容器(slack > 0)时上调;文档流/滚动容器
- * (slack ≤ 0)保持基准页大小与自然高度。条目总数变化时回到基准页
- * 大小再重新上调;无 ResizeObserver 环境(jsdom)时静默跳过。
- * 只有完整页可作为上调容量的测量样本;末页余量只补留白,避免容量变化
- * 反过来改变末页余数并形成反馈振荡。
- * `frozen` 为真时跳过全部测量(内容差异面板展开期,高度反馈会把展开的
- * 条目挤出当前页);解冻后立即重测一次。
+ * Increase capacity only in fixed-height columns with spare space, keeping natural card heights. Shrink with
+ * hysteresis when a shorter viewport would clip content. Reset capacity when the entry count changes; skip
+ * measurement without ResizeObserver. Only full pages can increase capacity, so last-page remainders cannot
+ * create feedback oscillation. Freeze all measurement while an inline diff is open and measure immediately after
+ * it closes.
  */
 function useEntryPageSize(
   totalEntries: number,
@@ -157,8 +160,8 @@ function useEntryPageSize(
       if (frozenRef.current) return;
       const columnHeight = column.clientHeight;
       if (columnHeight <= 0) return;
-      // 仅固定高度、无滚动列(桌面右列 overflow:hidden)做分页自适应;
-      // 文档流/滚动容器(移动端、dock)回到基准页大小与自然高度。
+      // Adapt pagination only in fixed-height columns without scrolling.
+      // Use baseline capacity and natural heights in document-flow or scrolling containers.
       if (getComputedStyle(column).overflowY !== 'hidden') {
         reset();
         return;
@@ -172,7 +175,7 @@ function useEntryPageSize(
       if (avgSlot > 0 && slack > 0) {
         capacityDelta = Math.floor(slack / avgSlot);
       } else if (avgSlot > 0 && slack < -NODE_INSPECTOR_RESERVE_PX) {
-        // 视口变矮后内容超高会被列裁剪且无恢复途径,收回页大小。
+        // Shrink capacity when a shorter viewport would otherwise clip content permanently.
         capacityDelta = -Math.ceil(-slack / avgSlot);
       }
       const next = resolveLocalPreviewEntryPageSize({
@@ -202,8 +205,8 @@ function useEntryPageSize(
       });
     };
 
-    // 条目总数变化(切节点):回到基准页大小,再由测量上调;
-    // 冻结期(差异面板展开)保持当前页大小,解冻后由重测接管。
+    // Reset to baseline capacity when entry count or node changes, then measure expansion.
+    // Keep capacity frozen while the inline diff is open; remeasure after it closes.
     if (!frozenRef.current) reset();
     apply();
     const observer = new ResizeObserver(scheduleApply);
@@ -230,6 +233,7 @@ export function LocalPreviewNodeInspector({
   loadEntryContentDetail,
   setPackageIntent,
 }: LocalPreviewNodeInspectorProps) {
+  const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   const [pendingOperation, setPendingOperation] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -261,8 +265,8 @@ export function LocalPreviewNodeInspector({
       entryId: selectedDetailEntry.entryId,
     };
   }, [node, selectedDetailEntry]);
-  // 仅当条目仍存在且可构造详情请求时视为展开,避免刷新后残留
-  // 「展开中」的冻结/滚动状态却没有可见面板。
+  // Consider the diff open only when its entry exists and a detail request is possible,
+  // so refresh cannot leave frozen scrolling without a visible panel.
   const detailOpen = selectedDetailEntry !== null && detailRequest !== null;
 
   const { sectionRef, entriesRef, pageSize } = useEntryPageSize(
@@ -297,9 +301,9 @@ export function LocalPreviewNodeInspector({
       if (applied) setDetailSelection(null);
       // Superseded actions show no notice at all, so this line stays neutral:
       // it neither promises a retry nor points at a prompt that may be absent.
-      setMessage(applied ? successMessage : '调整没有生效。');
+      setMessage(applied ? successMessage : t("the_adjustment_was_not_applied"));
     } catch {
-      setMessage('调整没有生效。');
+      setMessage(t("the_adjustment_was_not_applied"));
     } finally {
       setPendingOperation(null);
     }
@@ -308,7 +312,7 @@ export function LocalPreviewNodeInspector({
   if (node === null) {
     return (
       <section className={`${styles.nodeInspector} ${styles.nodeInspector__empty}`}>
-        <h3>选择图中的内容查看详情</h3>
+        <h3>{t("select_content_in_the_graph_to_view_details")}</h3>
       </section>
     );
   }
@@ -327,9 +331,9 @@ export function LocalPreviewNodeInspector({
   const nextRuntimeActive = node.runtimeStatus.next === 'enabled'
     || node.runtimeStatus.next === 'mixed';
   const statusMessage = pendingOperation !== null
-    ? '正在应用调整…'
+    ? t("applying_adjustments")
     : checking
-      ? '正在更新预览…'
+      ? t("updating_preview")
       : message;
 
   return (
@@ -345,7 +349,7 @@ export function LocalPreviewNodeInspector({
           <>
             {componentMembershipActionAvailable ? (
               <Button
-                aria-label={`${node.membership.next ? '停用' : '激活'} ${node.title}`}
+                aria-label={`${node.membership.next ? t("deactivate") : t("activate")} ${node.title}`}
                 disabled={mutationDisabled}
                 onClick={() => {
                   const selected = !node.membership.next;
@@ -356,19 +360,19 @@ export function LocalPreviewNodeInspector({
                       target: { kind: 'component', id: node.ownerId },
                       enabled: selected,
                     }),
-                    selected ? '已激活组件。' : '已停用组件。',
+                    selected ? t("component_activated") : t("component_deactivated"),
                   );
                 }}
                 size="sm"
                 type="button"
                 variant="outline"
               >
-                {node.membership.next ? '停用组件' : '激活组件'}
+                {node.membership.next ? t("deactivate_component") : t("activate_component")}
               </Button>
             ) : nodeSwitchAvailable ? (
               <Button
                 aria-checked={nextRuntimeActive}
-                aria-label={`${node.title}开关`}
+                aria-label={t("value_toggle", { value1: node.title })}
                 disabled={mutationDisabled}
                 onClick={() => {
                   const checked = node.runtimeStatus.next === 'disabled';
@@ -379,7 +383,7 @@ export function LocalPreviewNodeInspector({
                       target: { kind: node.kind, id: node.ownerId },
                       enabled: checked,
                     }),
-                    checked ? '已启用。' : '已停用。',
+                    checked ? t("enabled") : t("disabled"),
                   );
                 }}
                 role="switch"
@@ -387,16 +391,16 @@ export function LocalPreviewNodeInspector({
                 type="button"
                 variant="outline"
               >
-                {runtimeStatusLabel(node.runtimeStatus.next)}
+                {runtimeStatusLabel(node.runtimeStatus.next, t)}
               </Button>
             ) : (
               <Badge variant="outline">
-                {runtimeStatusLabel(node.runtimeStatus.next)}
+                {runtimeStatusLabel(node.runtimeStatus.next, t)}
               </Badge>
             )}
             {node.canResetSwitchDefaults ? (
               <Button
-                aria-label={`恢复${node.title}默认开关`}
+                aria-label={t("restore_value_default_toggle", { value1: node.title })}
                 disabled={mutationDisabled}
                 onClick={() => {
                   void runMutation(
@@ -405,11 +409,11 @@ export function LocalPreviewNodeInspector({
                       kind: 'reset-node-switch-defaults',
                       target: { kind: node.kind, id: node.ownerId },
                     }),
-                    '已恢复默认开关。',
+                    t("default_toggle_restored"),
                   );
                 }}
                 size="icon-sm"
-                title="恢复默认开关"
+                title={t("restore_default_toggle")}
                 type="button"
                 variant="ghost"
               >
@@ -438,15 +442,14 @@ export function LocalPreviewNodeInspector({
                               installedPackageVersion,
                               { kind: 'restore-package-original' },
                             ),
-                        '已还原全部内容。',
+                        t("all_content_restored"),
                       );
                     }}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    全部还原
-                  </Button>
+                    {t("restore_all")}</Button>
                 ) : null}
               </>
             ) : null}
@@ -466,11 +469,11 @@ export function LocalPreviewNodeInspector({
         titleExtras={
           <>
             <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
-              {nodeKindLabel(node)}
+              {nodeKindLabel(node, t)}
             </Badge>
             {installedVersion === null ? (
               <span className={styles.nodeInspector__notCurrent}>
-                {missingCurrentVersionLabel(node, componentRole)}
+                {missingCurrentVersionLabel(node, componentRole, t)}
               </span>
             ) : (
               <Badge className="c-mono" variant="outline">
@@ -518,7 +521,7 @@ export function LocalPreviewNodeInspector({
                           entryId: entry.entryId,
                         },
                       ),
-                  '已还原内容。',
+                  t("content_restored"),
                 );
               }}
               onResetSwitchDefault={() => {
@@ -529,7 +532,7 @@ export function LocalPreviewNodeInspector({
                     owner: { kind: node.kind, id: node.ownerId },
                     entryId: entry.entryId,
                   }),
-                  '已恢复默认开关。',
+                  t("default_toggle_restored"),
                 );
               }}
               onSwitchToggle={(checked) => {
@@ -541,7 +544,7 @@ export function LocalPreviewNodeInspector({
                     entryId: entry.entryId,
                     enabled: checked,
                   }),
-                  checked ? '已启用条目。' : '已停用条目。',
+                  checked ? t("entry_enabled") : t("entry_disabled"),
                 );
               }}
               onToggleDetail={() => setDetailSelection(activeDetailEntryId === entry.entryId
@@ -554,7 +557,7 @@ export function LocalPreviewNodeInspector({
       </div>
 
       <LocalPreviewEntryPager
-        label={`${node.title}条目分页`}
+        label={t("value_entry_pages", { value1: node.title })}
         onPageChange={(nextPage) => {
           setEntryPageState({ nodeId: node.nodeId, page: nextPage });
           setDetailSelection(null);

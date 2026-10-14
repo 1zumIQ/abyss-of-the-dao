@@ -14,7 +14,7 @@ describe('ConfigurationError', () => {
 
     render(<ConfigurationError error={error} reset={reset} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
+    fireEvent.click(screen.getByRole('button', { name: "Try again" }));
 
     expect(reset).toHaveBeenCalledOnce();
     expect(screen.queryByText(/重新选择角色卡|当前调整也会重置/u))

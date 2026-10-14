@@ -27,12 +27,12 @@ const galleryImageUrl = 'https://workshop-content.example/entry-cover.webp';
 
 function worldbookEntity() {
   return workshopDymodWorldbookEntitySchemaV1.parse({
-    displayName: '完整世界书',
+    displayName: "Complete worldbook",
     worldbook: {
       id: 11,
       keys: ['道源', 'Tavern'],
       secondary_keys: ['次要范围'],
-      comment: '写入前的补充说明',
+      comment: "Help for 写入前的补充",
       content: [
         '## 设定正文',
         '',
@@ -160,11 +160,11 @@ function renderModal(
 
 describe('ConsumerReleaseEntryModal', () => {
   it('renders worldbook content as Markdown with only allowlisted images', async () => {
-    // 无条目图片时模态无媒体位,正文直接可见;Markdown 内联图片仍受白名单约束。
+    // Without entry images, omit modal media and show content directly; inline images retain the allowlist.
     const entity = { ...worldbookEntity(), images: [] };
     renderModal(modalDetail(entity));
 
-    expect(screen.getByRole('dialog', { name: '完整世界书' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Complete worldbook" })).toBeInTheDocument();
     expect(
       await screen.findByRole('heading', { name: '设定正文' }),
     ).toBeInTheDocument();
@@ -173,18 +173,18 @@ describe('ConsumerReleaseEntryModal', () => {
       .toHaveAttribute('src', bodyImageUrl);
     expect(screen.queryByRole('img', { name: '外部图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('图片：外部图')).toBeInTheDocument();
+    expect(screen.getByText("Image: 外部图")).toBeInTheDocument();
   });
 
   it('shows primary keywords directly and folds secondary settings', async () => {
     renderModal(modalDetail());
 
-    expect(await screen.findByRole('heading', { name: '完整世界书' }))
+    expect(await screen.findByRole('heading', { name: "Complete worldbook" }))
       .toBeInTheDocument();
-    expect(screen.getByText('启用')).toBeInTheDocument();
+    expect(screen.getByText("Enable")).toBeInTheDocument();
     expect(screen.getByText('道源')).toBeInTheDocument();
 
-    const settings = screen.getByText('详细设置').closest('details');
+    const settings = screen.getByText("Detailed settings").closest('details');
     expect(settings).not.toBeNull();
     expect(within(settings as HTMLElement).getByText('次要范围'))
       .toBeInTheDocument();
@@ -195,12 +195,12 @@ describe('ConsumerReleaseEntryModal', () => {
   it('presents entry images through the shared modal media', async () => {
     renderModal(modalDetail());
 
-    const dialog = screen.getByRole('dialog', { name: '完整世界书' });
+    const dialog = screen.getByRole('dialog', { name: "Complete worldbook" });
     expect(await within(dialog).findByRole('img', { name: '主设立绘' }))
       .toHaveAttribute('src', galleryImageUrl);
 
-    const indexSwitch = within(dialog).getByRole('group', { name: '切换图片' });
-    fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 2 张图片' }));
+    const indexSwitch = within(dialog).getByRole('group', { name: 'Switch image' });
+    fireEvent.click(within(indexSwitch).getByRole('button', { name: "image 2" }));
     expect(within(dialog).getByRole('img', { name: '夜景' }))
       .toHaveAttribute('src', 'https://workshop-content.example/entry-alt.webp');
   });
@@ -228,12 +228,12 @@ describe('ConsumerReleaseEntryModal', () => {
       .toBeInTheDocument();
     expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
 
-    expect(screen.getByText('启用')).toBeInTheDocument();
-    expect(screen.getByText('仅 Markdown')).toBeInTheDocument();
+    expect(screen.getByText("Enable")).toBeInTheDocument();
+    expect(screen.getByText("Markdown only")).toBeInTheDocument();
 
-    const settings = screen.getByText('详细设置').closest('details');
+    const settings = screen.getByText("Detailed settings").closest('details');
     expect(settings).not.toBeNull();
-    expect(within(settings as HTMLElement).getByText(/用户输入/))
+    expect(within(settings as HTMLElement).getByText(/User input/))
       .toBeInTheDocument();
     expect(within(settings as HTMLElement).getByText('0 ~ 9'))
       .toBeInTheDocument();
@@ -251,11 +251,11 @@ describe('ConsumerReleaseEntryModal', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: '超长条目' });
-    expect(within(dialog).getByText(/条目原文/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Entry source/)).toBeInTheDocument();
     expect(within(dialog).getByText(/"displayName"/)).toBeInTheDocument();
-    expect(within(dialog).queryByRole('heading', { name: '完整世界书' }))
+    expect(within(dialog).queryByRole('heading', { name: "Complete worldbook" }))
       .not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: '下一段' }))
+    expect(within(dialog).getByRole('button', { name: "Next section" }))
       .toBeInTheDocument();
   });
 
@@ -271,7 +271,7 @@ describe('ConsumerReleaseEntryModal', () => {
     const onClose = vi.fn();
     renderModal(modalDetail(), { onClose });
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(document, { key: 'Escape' });

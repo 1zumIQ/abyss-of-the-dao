@@ -43,7 +43,7 @@ describe('DomainMigrationBanner', () => {
     renderBanner({ currentOrigin: 'https://new.example' });
 
     await waitFor(() => {
-      expect(screen.queryByLabelText('旧域名迁移提示')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Old domain migration notice")).not.toBeInTheDocument();
     });
   });
 
@@ -51,10 +51,10 @@ describe('DomainMigrationBanner', () => {
     const user = userEvent.setup();
     renderBanner();
 
-    expect(await screen.findByLabelText('旧域名迁移提示')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '稍后' }));
+    expect(await screen.findByLabelText("Old domain migration notice")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Later" }));
 
-    expect(screen.queryByLabelText('旧域名迁移提示')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Old domain migration notice")).not.toBeInTheDocument();
     expect(JSON.parse(window.sessionStorage.getItem(MIGRATION_DISMISS_SESSION_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
       data: true,
@@ -69,11 +69,11 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ navigate, returnPath: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female' });
 
-    expect(await screen.findByText('旧域名')).toBeInTheDocument();
-    expect(screen.getByText('收藏与版本迁移')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '迁移操作' })).toBeInTheDocument();
+    expect(await screen.findByText("Old domain")).toBeInTheDocument();
+    expect(screen.getByText("Migrate favorites and version")).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: "Migration actions" })).toBeInTheDocument();
 
-    await user.click(await screen.findByRole('button', { name: /迁移收藏并前往新站/ }));
+    await user.click(await screen.findByRole('button', { name: /Migrate favorites and visit the new site/ }));
 
     expect(navigate).toHaveBeenCalledTimes(1);
     const destination = navigate.mock.calls[0][0] as string;
@@ -103,7 +103,7 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ writeClipboard });
 
-    await user.click(await screen.findByRole('button', { name: /复制迁移码/ }));
+    await user.click(await screen.findByRole('button', { name: /Copy migration code/ }));
 
     expect(writeClipboard).toHaveBeenCalledTimes(1);
     const code = copiedCodes[0];
@@ -130,14 +130,14 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ writeClipboard });
 
-    await user.click(await screen.findByRole('button', { name: /复制迁移码/ }));
+    await user.click(await screen.findByRole('button', { name: /Copy migration code/ }));
 
     await screen.findByRole('status');
 
     const manualImportLink = screen.getByRole('link', { name: 'https://new.example/migrate' });
     expect(manualImportLink).toHaveAttribute('href', 'https://new.example/migrate');
 
-    const manualCodeInput = screen.getByRole('textbox', { name: '迁移码' }) as HTMLTextAreaElement;
+    const manualCodeInput = screen.getByRole('textbox', { name: "Migration code" }) as HTMLTextAreaElement;
     expect(manualCodeInput.value).not.toBe('');
   });
 
@@ -148,10 +148,10 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ navigate });
 
-    await user.click(await screen.findByRole('button', { name: /迁移收藏并前往新站/ }));
+    await user.click(await screen.findByRole('button', { name: /Migrate favorites and visit the new site/ }));
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent('收藏数量超出迁移限制');
+    expect(await screen.findByRole('status')).toHaveTextContent('The number of favorites exceeds the migration limit');
   });
 
   it('uses downgraded reminder actions after migration was started', async () => {
@@ -162,14 +162,14 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ navigate, returnPath: '/v52/characters/%E9%9F%A9%E7%AB%8B' });
 
-    expect(await screen.findByRole('button', { name: /前往新站/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /重新迁移收藏/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Visit the new site/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Migrate favorites again/ })).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
       data: '2026-07-02T00:00:00.000Z',
     });
 
-    await user.click(screen.getByRole('button', { name: /前往新站/ }));
+    await user.click(screen.getByRole('button', { name: /Visit the new site/ }));
 
     expect(navigate).toHaveBeenCalledWith('https://new.example/v52/characters/%E9%9F%A9%E7%AB%8B');
   });
@@ -179,8 +179,8 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner();
 
-    expect(await screen.findByRole('button', { name: /前往新站/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /复制迁移码/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Visit the new site/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy migration code/ })).not.toBeInTheDocument();
   });
 
   it('navigates directly to the canonical site when no favorites exist', async () => {
@@ -190,9 +190,9 @@ describe('DomainMigrationBanner', () => {
 
     renderBanner({ navigate, returnPath: '/v49' });
 
-    await user.click(await screen.findByRole('button', { name: /前往新站/ }));
+    await user.click(await screen.findByRole('button', { name: /Visit the new site/ }));
 
-    expect(screen.queryByRole('button', { name: /复制迁移码/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy migration code/ })).not.toBeInTheDocument();
     expect(navigate).toHaveBeenCalledWith('https://new.example/v49');
     expect(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY)).toBeNull();
   });

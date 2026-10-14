@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import {
@@ -36,6 +39,7 @@ export function WorkshopTavernSnapshotPicker({
   children(props: WorkshopTavernSnapshotPickerRenderProps): ReactNode;
   preview: WorkshopPreviewContextValue;
 }>) {
+  const t = useTranslations(localPreviewMessages);
   const initialCaptureHandled = useRef(false);
 
   useEffect(() => {
@@ -85,8 +89,8 @@ export function WorkshopTavernSnapshotPicker({
 
   const hasCard = preview.state.card !== null;
   const tavernActionLabel = capturing
-    ? '读取中'
-    : hasCard ? '重新读取' : '读取当前角色';
+    ? t("reading")
+    : hasCard ? t("read_again") : t("read_current_character");
   const actionDisabled = capturing
     || preparing
     || applying
@@ -111,12 +115,10 @@ export function WorkshopTavernSnapshotPicker({
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
       <LoadingIcon data-icon="inline-start" />
-      连接中
-    </Button>
+      {t("connecting")}</Button>
   ) : state.status === 'invalidated' ? (
     <Button disabled type="button" variant="destructive">
-      会话已失效
-    </Button>
+      {t("session_expired")}</Button>
   ) : null;
 
   const canPrepare = state.status === 'ready'
@@ -126,20 +128,20 @@ export function WorkshopTavernSnapshotPicker({
 
   const previewAction = canPrepare ? (
     <Button
-      aria-label={preparing ? '验证中' : '应用到 SillyTavern'}
+      aria-label={preparing ? t("verifying") : t("apply_to_sillytavern")}
       disabled={capturing || preparing || applying}
       onClick={() => {
         void preview.actions.prepareTavernApply();
       }}
       type="button"
-      title={preparing ? '验证中' : '应用到 SillyTavern'}
+      title={preparing ? t("verifying") : t("apply_to_sillytavern")}
     >
       {preparing ? (
         <LoadingIcon data-icon="inline-start" />
       ) : (
         <Upload aria-hidden="true" data-icon="inline-start" />
       )}
-      {preparing ? '验证中' : '应用'}
+      {preparing ? t("verifying") : t("apply")}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -151,24 +153,23 @@ export function WorkshopTavernSnapshotPicker({
           type="button"
           variant="outline"
         >
-          取消
-        </Button>
+          {t("cancel")}</Button>
       ) : null}
       <Button
-        aria-label={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
+        aria-label={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
         disabled={applying}
         onClick={() => {
           void preview.actions.applyTavernPrepared(preparedPreview.previewId);
         }}
         type="button"
-        title={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
+        title={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
       >
         {applying ? (
           <LoadingIcon data-icon="inline-start" />
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
-        {applying ? '应用中' : '确认应用'}
+        {applying ? t("applying") : t("confirm_apply")}
       </Button>
     </>
   ) : null;
@@ -177,13 +178,13 @@ export function WorkshopTavernSnapshotPicker({
     <>
       {canPrepare ? (
         <button
-          aria-label={preparing ? '验证中' : '应用到 SillyTavern'}
+          aria-label={preparing ? t("verifying") : t("apply_to_sillytavern")}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={capturing || preparing || applying}
           onClick={() => {
             void preview.actions.prepareTavernApply();
           }}
-          title={preparing ? '验证中' : '应用到 SillyTavern'}
+          title={preparing ? t("verifying") : t("apply_to_sillytavern")}
           type="button"
         >
           {preparing ? (
@@ -195,12 +196,12 @@ export function WorkshopTavernSnapshotPicker({
       ) : null}
       {preparedPreview && applyDismissible ? (
         <button
-          aria-label="取消应用"
+          aria-label={t("cancel_apply")}
           className="c-mobile-topbar__action"
           onClick={() => {
             void preview.actions.cancelTavernPrepared();
           }}
-          title="取消应用"
+          title={t("cancel_apply")}
           type="button"
         >
           <X aria-hidden="true" data-icon="inline-start" />
@@ -208,13 +209,13 @@ export function WorkshopTavernSnapshotPicker({
       ) : null}
       {preparedPreview ? (
         <button
-          aria-label={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
+          aria-label={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={applying}
           onClick={() => {
             void preview.actions.applyTavernPrepared(preparedPreview.previewId);
           }}
-          title={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
+          title={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
           type="button"
         >
           {applying ? (

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import {
   useId,
@@ -14,6 +17,7 @@ export function ReviewIdentifier({
   className?: string;
   value: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const contentId = useId();
   const measureRef = useRef<HTMLSpanElement>(null);
   const [canExpand, setCanExpand] = useState(false);
@@ -53,7 +57,7 @@ export function ReviewIdentifier({
         <button
           aria-controls={contentId}
           aria-expanded={expanded}
-          aria-label={expanded ? '收起完整标识符' : '展开完整标识符'}
+          aria-label={expanded ? translateCopy("reviewidentifier.collapseFullIdentifier") : translateCopy("reviewidentifier.expandFullIdentifier")}
           className="c-review-identifier__toggle"
           onClick={() => setExpanded((current) => !current)}
           type="button"

@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { Button } from '@daoyuan/ui/button';
@@ -16,7 +20,7 @@ import { useSWRConfig } from 'swr';
 
 import {
   MAX_REVIEW_FEEDBACK_ITEMS,
-  reviewDecisionTransportResponseSchemaV1,
+  reviewDecisionTransportCodec,
 } from '@/modules/review/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
@@ -58,18 +62,18 @@ type PreparedReviewDecision = Readonly<{
   command: unknown;
 }>;
 
-function presentReviewDecisionFailure(error: unknown): string {
+function presentReviewDecisionFailure(error: unknown, locale: Locale = DEFAULT_LOCALE): string {
   if (error instanceof WorkshopMutationError && !error.outcomeUnknown) {
     switch (error.code) {
       case 'REVIEW_OWNER_INELIGIBLE':
-        return 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。';
+        return translate(messages, locale, "presentreviewdecisionfailure.theModAuthorIsNotEligibleToPublishSo");
       case 'REVIEW_DEPENDENCY_INVALID':
-        return '当前发布检查未通过，本次未能批准。页面中的依赖结果来自提交时；请复制诊断信息反馈问题。确认需要调整依赖后，可驳回并请作者修订。';
+        return translate(messages, locale, "presentreviewdecisionfailure.currentPublicationChecksFailedSoApprovalDidNotComplete");
       case 'REVIEW_FEEDBACK_LOCATOR_INVALID':
-        return '反馈指向的内容或位置无效，本次审核决定未保存。请重新选择反馈目标并检查定位；也可以移除该条定位反馈，将问题写入整版驳回原因。';
+        return translate(messages, locale, "presentreviewdecisionfailure.theFeedbackTargetOrLocationIsInvalidSoThe");
     }
   }
-  return presentWorkshopMutationFailure(error, '审核决定未完成，请重新读取后重试');
+  return presentWorkshopMutationFailure(error, translate(messages, locale, "presentreviewdecisionfailure.theReviewDecisionDidNotCompleteReloadAndRetry"));
 }
 
 export function ReviewDecisionForm({
@@ -79,6 +83,8 @@ export function ReviewDecisionForm({
   locatorOptions,
   targetLabel,
 }: ReviewDecisionFormProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const feedbackCounter = useRef(0);
   const submissionPending = useRef(false);
@@ -151,20 +157,20 @@ export function ReviewDecisionForm({
     const outcome = await executeReviewCommand(() => sendWorkshopMutation({
         pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
         body: command,
-        responseSchema: reviewDecisionTransportResponseSchemaV1,
+        responseSchema: reviewDecisionTransportCodec.decodedSchema,
       }));
     setPendingAction(null);
 
     if (outcome.status === 'failed') {
       submissionPending.current = false;
       setFailure(outcome.error instanceof WorkshopMutationError ? outcome.error : null);
-      setMessage(presentReviewDecisionFailure(outcome.error));
+      setMessage(presentReviewDecisionFailure(outcome.error, locale));
       return;
     }
 
     const committedMessage = action === 'approve'
-      ? '批准已保存,发布将自动开始。'
-      : '驳回决定与精确反馈已保存。';
+      ? translateCopy("reviewdecisionform.approvalSavedPublicationStartsAutomatically")
+      : translateCopy("reviewdecisionform.rejectionAndPreciseFeedbackSaved");
     setCommittedAction(action);
     setMessage(committedMessage);
     setRefreshing(true);
@@ -177,7 +183,7 @@ export function ReviewDecisionForm({
     if (refresh.status === 'failed') {
       setRefreshFailed(true);
       setMessage(
-        `${committedMessage}页面未能读取最新状态；请只重新读取，不要再次提交决定。`,
+        translateCopy("reviewdecisionform.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) }),
       );
     }
   }
@@ -195,7 +201,7 @@ export function ReviewDecisionForm({
       return;
     }
     setRefreshFailed(false);
-    setMessage('审核决定已保存，最新状态已重新读取。');
+    setMessage(translateCopy("reviewdecisionform.reviewDecisionSavedLatestStateReloaded"));
   }
 
   function prepareApprove(event: React.FormEvent<HTMLFormElement>): void {
@@ -213,7 +219,7 @@ export function ReviewDecisionForm({
         }),
       });
     } catch {
-      setMessage('批准备注不符合要求，请检查后重试');
+      setMessage(translateCopy("reviewdecisionform.approvalNotesDoNotMeetRequirementsCheckThemAnd"));
     }
   }
 
@@ -236,7 +242,7 @@ export function ReviewDecisionForm({
       setMessage(
         error instanceof TypeError
           ? error.message
-          : '请填写驳回原因，并检查每条反馈的目标与定位格式',
+          : translateCopy("reviewdecisionform.enterARejectionReasonAndCheckEachFeedbackTarget"),
       );
     }
   }
@@ -251,10 +257,9 @@ export function ReviewDecisionForm({
       id="review-section-decision"
     >
       <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-decision-title">审核决定</h2>
+        <h2 className="c-panel__title" id="review-decision-title">{translateCopy("reviewdecisionform.reviewDecision")}</h2>
         <p className="c-panel__meta">
-          提交时会重新校验角色、MOD 作者资格、提交版本与依赖状态。
-        </p>
+          {translateCopy("reviewdecisionform.submissionRechecksRolesModAuthorEligibilitySubmittedRevisionAnd")}</p>
       </div>
 
       <div className="c-panel__body c-review-section__body">
@@ -263,9 +268,9 @@ export function ReviewDecisionForm({
             className="c-review-decision-panel"
             onSubmit={prepareApprove}
           >
-            <h3 className="c-review-decision-panel__title">批准并发布</h3>
+            <h3 className="c-review-decision-panel__title">{translateCopy("reviewdecisionform.approveAndPublish")}</h3>
             <Field>
-              <FieldLabel htmlFor="review-approval-note">审核备注（可选）</FieldLabel>
+              <FieldLabel htmlFor="review-approval-note">{translateCopy("reviewdecisionform.reviewNotesOptional")}</FieldLabel>
               <Textarea
                 disabled={disabled || committedAction !== null}
                 id="review-approval-note"
@@ -274,8 +279,7 @@ export function ReviewDecisionForm({
                 value={note}
               />
               <FieldDescription>
-                批准后先保存决定，再自动开始发布。
-              </FieldDescription>
+                {translateCopy("reviewdecisionform.approvalSavesTheDecisionBeforeStartingPublicationAutomatically")}</FieldDescription>
             </Field>
             <div className="c-review-actions">
               <Button
@@ -289,10 +293,10 @@ export function ReviewDecisionForm({
                   <Check aria-hidden="true" data-icon="inline-start" />
                 )}
                 {pendingAction === 'approve'
-                  ? '正在批准…'
+                  ? translateCopy("reviewdecisionform.approving")
                   : committedAction === 'approve'
-                    ? '批准决定已保存'
-                    : '批准并发布'}
+                    ? translateCopy("reviewdecisionform.approvalDecisionSaved")
+                    : translateCopy("reviewdecisionform.approveAndPublish")}
               </Button>
             </div>
           </form>
@@ -301,9 +305,9 @@ export function ReviewDecisionForm({
             className="c-review-decision-panel"
             onSubmit={prepareReject}
           >
-            <h3 className="c-review-decision-panel__title">驳回并要求修订</h3>
+            <h3 className="c-review-decision-panel__title">{translateCopy("reviewdecisionform.rejectAndRequestRevisions")}</h3>
             <Field>
-              <FieldLabel htmlFor="review-rejection-reason">整版驳回原因</FieldLabel>
+              <FieldLabel htmlFor="review-rejection-reason">{translateCopy("reviewdecisionform.overallRejectionReason")}</FieldLabel>
               <Textarea
                 disabled={disabled || committedAction !== null}
                 id="review-rejection-reason"
@@ -319,13 +323,12 @@ export function ReviewDecisionForm({
             <div className="c-review-form">
               <div className="c-review-feedback-group__head">
                 <div>
-                  <h4 className="c-review-feedback-group__title">精确反馈（可选）</h4>
+                  <h4 className="c-review-feedback-group__title">{translateCopy("reviewdecisionform.preciseFeedbackOptional")}</h4>
                   <p className="c-review-message">
-                    定位反馈会随驳回决定一并交给作者。
-                  </p>
+                    {translateCopy("reviewdecisionform.locationFeedbackIsSentToTheAuthorWithThe")}</p>
                 </div>
                 <Button
-                  aria-label="添加定位问题"
+                  aria-label={translateCopy("reviewdecisionform.addLocationIssue")}
                   disabled={
                     commandDisabled
                     || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS
@@ -336,8 +339,7 @@ export function ReviewDecisionForm({
                   variant="outline"
                 >
                   <MessageSquarePlus aria-hidden="true" data-icon="inline-start" />
-                  添加问题
-                </Button>
+                  {translateCopy("reviewdecisionform.addIssue")}</Button>
               </div>
               {feedback.length > 0 ? (
                 <ul className="c-review-feedback-list">
@@ -348,7 +350,7 @@ export function ReviewDecisionForm({
                       onChange={updateFeedback}
                       onRemove={() => removeFeedback(item.key)}
                       options={locatorOptions}
-                      removeButtonLabel={`移除第 ${index + 1} 个定位问题`}
+                      removeButtonLabel={translateCopy("reviewdecisionform.removeLocationIssue", { value1: String(index + 1) })}
                       removeButtonRef={(node) => {
                         if (node) feedbackRemoveTriggers.current.set(item.key, node);
                         else feedbackRemoveTriggers.current.delete(item.key);
@@ -358,8 +360,7 @@ export function ReviewDecisionForm({
                 </ul>
               ) : (
                 <p className="c-review-message">
-                  未添加精确定位；仍可只填写整版驳回原因。
-                </p>
+                  {translateCopy("reviewdecisionform.noPreciseLocationAddedAnOverallRejectionReasonIs")}</p>
               )}
             </div>
 
@@ -376,10 +377,10 @@ export function ReviewDecisionForm({
                   <X aria-hidden="true" data-icon="inline-start" />
                 )}
                 {pendingAction === 'reject'
-                  ? '正在驳回…'
+                  ? translateCopy("reviewdecisionform.rejecting")
                   : committedAction === 'reject'
-                    ? '驳回决定已保存'
-                    : '确认驳回'}
+                    ? translateCopy("reviewdecisionform.rejectionDecisionSaved")
+                    : translateCopy("reviewdecisionform.confirmRejection")}
               </Button>
             </div>
           </form>
@@ -394,10 +395,10 @@ export function ReviewDecisionForm({
         {committedAction !== null && refreshFailed ? (
           <div className="c-review-actions">
             <RefreshActionButton
-              label="重新读取已保存决定"
+              label={translateCopy("reviewdecisionform.reloadSavedDecision")}
               onClick={refreshCommittedDecision}
               pending={refreshing}
-              pendingLabel="正在重新读取已保存决定"
+              pendingLabel={translateCopy("reviewdecisionform.reloadingSavedDecision")}
             />
           </div>
         ) : null}
@@ -427,7 +428,7 @@ export function ReviewDecisionForm({
         open={!disabled && prepared !== null}
         policy={reviewDecisionConfirmationPolicy(
           prepared?.action ?? 'approve',
-          targetLabel,
+          targetLabel, locale,
         )}
       />
     </section>

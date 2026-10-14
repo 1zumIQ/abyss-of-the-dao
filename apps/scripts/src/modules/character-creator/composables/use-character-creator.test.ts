@@ -50,9 +50,9 @@ describe('character creator draft actions', () => {
     vi.advanceTimersByTime(1);
     expect(host.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青', race: '狐族' }) }), 0);
     expect(state.saved.value).toBe(true);
-    vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new Error('存储空间不足'); });
+    vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new Error('Browser storage is full'); });
     state.edit((draft) => { draft.protagonist.name = '林玄'; });
-    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value).toContain('存储空间');
+    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value).toContain('storage is full');
   });
 
   it('keeps the entire proposal untouched until all name conflicts are resolved', () => {
@@ -85,7 +85,7 @@ describe('character creator draft actions', () => {
     const original = createOpeningDraft(); original.protagonist.name = '已保存的人物';
     const { state, host, notify } = setup({ values: original, step: 1, pending: null });
     state.edit((draft) => { draft.protagonist.name = '本页编辑'; });
-    notify({ type: 'storage-conflict', message: '另一窗口有更新' });
+    notify({ type: 'storage-conflict', message: 'Another window has changes' });
     vi.advanceTimersByTime(500); expect(host.saveDraft).not.toHaveBeenCalled();
     expect(state.draft.value.protagonist.name).toBe('本页编辑');
     state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');

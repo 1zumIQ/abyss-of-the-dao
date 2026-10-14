@@ -93,7 +93,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(compiled?.regex.enabled).toBe(true);
     expect(compiled?.regex.replaceString).toContain('daoyuan-character-creator');
     await expect.poll(async () => {
-      for (const frame of page.frames()) if (await frame.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).isVisible().catch(() => false)) return true;
+      for (const frame of page.frames()) if (await frame.getByRole('link', { name: 'Reshape Your Fate, return to character and mode' }).isVisible().catch(() => false)) return true;
       return false;
     }).toBe(true);
     await page.screenshot({ path: info.outputPath('native-installed-creator.png') });

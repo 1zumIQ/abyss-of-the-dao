@@ -9,7 +9,7 @@ describe('review display locators', () => {
     [
       { area: 'package', target: { kind: 'package' }, pointer: '/displayName' },
       'review-package',
-      '包信息 · /displayName',
+      'Package information · /displayName',
     ],
     [
       {
@@ -21,7 +21,7 @@ describe('review display locators', () => {
         },
       },
       'review-relation-dependency-dlc:daoyuan.core',
-      '依赖 · dlc:daoyuan.core',
+      'Dependency · dlc:daoyuan.core',
     ],
     [
       {
@@ -37,7 +37,7 @@ describe('review display locators', () => {
         },
       },
       'review-entry-entry_01890d57-02d8-7cc1-98a1-123456789a01',
-      '条目 · entry_01890d57-02d8-7cc1-98a1-123456789a01 · /content · 第 2:3–4:5 位',
+      'Entry · entry_01890d57-02d8-7cc1-98a1-123456789a01 · /content · Position 2:3–4:5',
     ],
     [
       {
@@ -49,7 +49,7 @@ describe('review display locators', () => {
         },
       },
       'review-file-assets/theme.css',
-      '样式文件 · assets/theme.css · 第 1:1–1:8 位',
+      'Style file · assets/theme.css · Position 1:1–1:8',
     ],
   ])('projects %j to its stable content anchor', (locator, targetId, label) => {
     expect(reviewLocatorTargetId(locator)).toBe(targetId);

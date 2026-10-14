@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { useState } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
@@ -11,19 +14,20 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
+  const t = useTranslations(localPreviewMessages);
   const { operation } = preview.tavern;
   const [dismissedOperation, setDismissedOperation] = useState<typeof operation | null>(null);
   const failed = operation.status === 'failed';
   const message = failed
     ? operation.message
     : operation.status === 'prepared'
-      ? `${preview.state.projection.diff.summary.accessibleText}；已锁定本次预览，确认后会应用以上调整`
+      ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", { value1: preview.state.projection.diff.summary.accessibleText })
       : operation.status === 'applying'
         ? operation.state?.state === 'mutating'
-          ? '正在写入 SillyTavern，请保持酒馆打开'
+          ? t("writing_to_sillytavern_keep_tavern_open")
           : operation.state?.state === 'verifying'
-            ? '正在核对 SillyTavern 写入结果'
-            : '正在重新检查本地状态'
+            ? t("verifying_sillytavern_write_results")
+            : t("rechecking_local_state")
         : null;
 
   if (!message || dismissedOperation === operation) {
@@ -33,11 +37,11 @@ export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   return (
     <WorkshopNotice
       floating
-      label="SillyTavern 应用状态"
+      label={t("sillytavern_apply_status")}
       role={failed ? 'alert' : 'status'}
       tone={failed ? 'warning' : 'info'}
       onDismiss={() => setDismissedOperation(operation)}
-      dismissLabel="关闭应用提示"
+      dismissLabel={t("dismiss_apply_notice")}
     >
       {message}
       {operation.status === 'failed' && operation.diagnostic ? <WorkshopFailureDetails {...operation.diagnostic} /> : null}

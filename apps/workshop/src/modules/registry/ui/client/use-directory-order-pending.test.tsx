@@ -6,8 +6,8 @@ import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 
 import { useDirectoryOrderPending } from './use-directory-sort';
 
-// seed 的 null → uint32 生命周期由 useSyncExternalStore 的 server/client 快照
-// 契约决定(纯客户端挂载会立即创建),这里固定该边界,只测本 hook 的判定。
+// useSyncExternalStore server/client snapshot semantics own the seed null-to-uint32 lifecycle.
+// Pure client mounts create it immediately; pin this boundary to test only the hook decision.
 vi.mock('@daoyuan/ui/use-document-shuffle-seed', () => ({
   useDocumentShuffleSeed: vi.fn<() => number | null>(),
 }));

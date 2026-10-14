@@ -1,3 +1,5 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
@@ -48,7 +50,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
     }
     : { canonical: url };
   const description = await findLoreSummary(version, data.entry)
-    ?? `《道渊》${VERSION_LABELS[version]} 版本「${data.entry.title}」设定词条，归属于${data.entry.category}。`;
+    ?? translate(messages, DEFAULT_LOCALE, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
 
   return {
     title: formatWikiTitle(data.entry.title, data.entry.category, VERSION_LABELS[version]),

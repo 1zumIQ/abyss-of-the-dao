@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
@@ -35,16 +38,21 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 
 
+function ReadmePreviewLoading() {
+  const translateCopy = useTranslations(messages);
+  return (
+      <div className="c-readme__preview" aria-label={translateCopy('loading.readmePreview')}>
+        <p className="c-readme__empty">{translateCopy('loading.readPreview')}</p>
+      </div>
+    );
+}
+
 const AuthoringMarkdownPreview = dynamic(
   () => import('../../components/markdown-view/AuthoringMarkdownPreview')
     .then((module) => module.AuthoringMarkdownPreview),
   {
     ssr: false,
-    loading: () => (
-      <div className="c-readme__preview" aria-label="README 预览">
-        <p className="c-readme__empty">正在加载预览…</p>
-      </div>
-    ),
+    loading: ReadmePreviewLoading,
   },
 );
 
@@ -62,6 +70,8 @@ export interface ReadmeEditorProps {
 }
 
 export function ReadmeEditor({ assets, editable, initial, textPosition = null }: ReadmeEditorProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getReadmeSection(initial.draftId);
@@ -127,7 +137,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
       className="c-readme__source"
       value={controller.snapshot.value}
       disabled={!editable}
-      aria-label="README Markdown 源文"
+      aria-label={translateCopy("readmeeditor.readmeMarkdownSource")}
       aria-describedby={readmeIssueDescription}
       aria-invalid={readmeIssues.some((issue) => issue.severity === 'error')}
       onChange={controller.update}
@@ -138,8 +148,8 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
       assets={assets}
       className="c-readme__preview"
       emptyClassName="c-readme__empty"
-      emptyMessage="README 尚为空。"
-      label="README 预览"
+      emptyMessage={translateCopy("readmeeditor.readmeIsEmpty")}
+      label={translateCopy("readmeeditor.readmePreview")}
       value={controller.snapshot.value}
     />
   );
@@ -150,21 +160,20 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         <div className="c-readme__title-row">
           <h2 className="c-readme__title" id="readme-title">README</h2>
           <WorkshopHelpHint label="README">
-            在这里填写作品介绍和使用说明，支持 Markdown。发布后会展示在作品详情页。
-          </WorkshopHelpHint>
+            {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label="README 保存" message={controller.snapshot.message} />
+        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={controller.snapshot.message} />
       </header>
       <div className="c-readme__toolbar">
         <MarkdownViewTabs
-          label="README 视图"
+          label={translateCopy("readmeeditor.readmeView")}
           value={activeView}
           views={README_VIEWS}
           onChange={setView}
         />
         {editable && assets.length > 0 ? (
           <details className="c-menu c-readme__insert" ref={insertMenuRef}>
-            <summary>插入图片</summary>
+            <summary>{translateCopy("readmeeditor.insertImage")}</summary>
             <div className="c-menu__panel">
               {assets.map((asset) => (
                 <button
@@ -193,12 +202,11 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
             </div>
           </details>
         ) : (
-          <Button type="button" size="sm" variant="outline" disabled title={assets.length === 0 ? '先在「图片与样式」分区上传图片' : undefined}>插入图片</Button>
+          <Button type="button" size="sm" variant="outline" disabled title={assets.length === 0 ? translateCopy("readmeeditor.uploadAnImageInImagesAndStylesFirst") : undefined}>{translateCopy("readmeeditor.insertImage")}</Button>
         )}
         <span className="c-readme__spacer" aria-hidden="true" />
         <span className="c-readme__bytes" data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}>
-          {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString('zh-CN')} 字节
-        </span>
+          {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}</span>
       </div>
       {activeView === 'split' ? (
         <div className="c-readme__split">

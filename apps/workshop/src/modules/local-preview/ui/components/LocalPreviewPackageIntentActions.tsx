@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Button } from '@daoyuan/ui/button';
 import { ArrowUpCircle, Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
 
@@ -34,6 +37,7 @@ export function LocalPreviewPackageIntentActions({
     intent: LocalPreviewPackageIntent,
   ): Promise<boolean>;
 }>) {
+  const t = useTranslations(localPreviewMessages);
   if (node.kind !== 'package') return null;
 
   const nextVersion = node.versions.next;
@@ -52,21 +56,21 @@ export function LocalPreviewPackageIntentActions({
               () => setPackageIntent(node.ownerId, {
                 operation: 'pin', version: availableUpdateVersion,
               }),
-              `已准备更新至 v${availableUpdateVersion}。`,
+              t("update_to_vvalue_prepared", { value1: availableUpdateVersion }),
             );
           }}
           size="sm"
           type="button"
         >
           <ArrowUpCircle aria-hidden="true" data-icon="inline-start" />
-          更新至 v{availableUpdateVersion}
+          {t("update_to_v")}{availableUpdateVersion}
         </Button>
       ) : null}
       {canChangePin ? (
         <Button
           aria-label={node.hardPinned
-            ? `解除固定 v${nextVersion}`
-            : `固定 v${nextVersion}`}
+            ? t("unpin_vvalue", { value1: nextVersion })
+            : t("pin_vvalue", { value1: nextVersion })}
           disabled={disabled}
           onClick={() => {
             void runMutation(
@@ -78,8 +82,8 @@ export function LocalPreviewPackageIntentActions({
                   : { operation: 'pin', version: nextVersion },
               ),
               node.hardPinned
-                ? '已解锁。'
-                : `已固定 v${nextVersion}。`,
+                ? t("unlocked")
+                : t("vvalue_pinned", { value1: nextVersion }),
             );
           }}
           size="sm"
@@ -91,7 +95,7 @@ export function LocalPreviewPackageIntentActions({
           ) : (
             <Pin aria-hidden="true" data-icon="inline-start" />
           )}
-          {node.hardPinned ? '解锁' : `v${nextVersion}`}
+          {node.hardPinned ? t("unlock") : `v${nextVersion}`}
         </Button>
       ) : null}
       {node.canChangeMembership ? (
@@ -102,7 +106,7 @@ export function LocalPreviewPackageIntentActions({
               void runMutation(
                 `membership-node:${node.nodeId}`,
                 () => setPackageIntent(node.ownerId, { operation: 'clear' }),
-                '已保留当前安装。',
+                t("current_installation_retained"),
               );
             }}
             size="sm"
@@ -110,21 +114,20 @@ export function LocalPreviewPackageIntentActions({
             variant="outline"
           >
             <Undo2 aria-hidden="true" data-icon="inline-start" />
-            保留
-          </Button>
+            {t("keep")}</Button>
         ) : node.membership.installed ? (
           <Button
-            aria-label={`移除 ${node.title}`}
+            aria-label={t("remove_value", { value1: node.title })}
             disabled={disabled}
             onClick={() => {
               void runMutation(
                 `membership-node:${node.nodeId}`,
                 () => setPackageIntent(node.ownerId, { operation: 'remove' }),
-                '已准备移除该扩展。',
+                t("removal_of_this_extension_prepared"),
               );
             }}
             size="icon-sm"
-            title={`移除 ${node.title}`}
+            title={t("remove_value", { value1: node.title })}
             type="button"
             variant="destructive"
           >
@@ -132,17 +135,17 @@ export function LocalPreviewPackageIntentActions({
           </Button>
         ) : (
           <Button
-            aria-label="取消准备安装"
+            aria-label={t("cancel_pending_installation")}
             disabled={disabled}
             onClick={() => {
               void runMutation(
                 `membership-node:${node.nodeId}`,
                 () => setPackageIntent(node.ownerId, { operation: 'clear' }),
-                '已取消安装。',
+                t("installation_cancelled"),
               );
             }}
             size="icon-sm"
-            title="取消准备安装"
+            title={t("cancel_pending_installation")}
             type="button"
             variant="ghost"
           >

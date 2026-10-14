@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
@@ -13,9 +16,7 @@ import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
-/**
- * 开局预设分区:清单直览,点击行打开预设模态。
- */
+/** Opening presets appear in a list; selecting a row opens the preset modal. */
 export function ReviewOpeningPresetsSectionData({
   onSelectSection,
   submissionId,
@@ -23,13 +24,14 @@ export function ReviewOpeningPresetsSectionData({
   onSelectSection(query: { kind: 'opening-preset'; entryId: string }): void;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const section = useReviewSectionPage(submissionId, 'opening-presets');
   const items = section.page?.items ?? [];
 
   return (
     <ReviewShowcaseSection
       anchorId="review-section-presets"
-      title="开局预设"
+      title={translateCopy("reviewopeningpresetssectiondata.openingPresets")}
     >
       {section.isLoading ? <ReviewShowcaseSkeleton /> : null}
       {section.error && !section.page ? (
@@ -37,7 +39,7 @@ export function ReviewOpeningPresetsSectionData({
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ReviewShowcaseEmptyNote note="本次提交没有开局预设。" />
+          <ReviewShowcaseEmptyNote note={translateCopy("reviewopeningpresetssectiondata.thisSubmissionHasNoOpeningPresets")} />
         ) : (
           <ol className="c-pub-entry-list">
             {items.map((preset) => (
@@ -51,7 +53,7 @@ export function ReviewOpeningPresetsSectionData({
                   pending={false}
                 >
                   <Badge variant="outline">
-                    {preset.scope === 'complete' ? '完整开局' : '局部组合'}
+                    {preset.scope === 'complete' ? translateCopy("reviewopeningpresetssectiondata.completeOpening") : translateCopy("reviewopeningpresetssectiondata.partialCombination")}
                   </Badge>
                 </ConsumerReleaseEntryButton>
               </li>

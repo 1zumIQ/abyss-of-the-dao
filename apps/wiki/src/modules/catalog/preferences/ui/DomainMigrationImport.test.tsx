@@ -76,9 +76,9 @@ describe('DomainMigrationImport', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    const successBanner = screen.getByLabelText('迁移成功提示');
-    expect(successBanner).toHaveTextContent('已迁移 2 个收藏');
-    expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('10 秒后进入');
+    const successBanner = screen.getByLabelText("Migration success notice");
+    expect(successBanner).toHaveTextContent('Migrated 2 favorites');
+    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent('10 seconds until entry');
     expect(window.location.hash).toBe('');
     expect(readStoredFavorites()).toEqual(['韩立', '乔梦玉']);
     expect(readStoredVersion()).toBe('v52');
@@ -92,7 +92,7 @@ describe('DomainMigrationImport', () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
 
-    expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('9 秒后进入');
+    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent('9 seconds until entry');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
@@ -110,14 +110,14 @@ describe('DomainMigrationImport', () => {
   it('shows the paste form when no hash import is present', async () => {
     renderImporter();
 
-    expect(await screen.findByText('迁移控制台')).toBeInTheDocument();
-    expect(screen.getByText('手动导入')).toBeInTheDocument();
-    expect(screen.getByText('自动导入会在打开迁移链接后立即执行。')).toBeInTheDocument();
+    expect(await screen.findByText("Migration console")).toBeInTheDocument();
+    expect(screen.getByText("Manual import")).toBeInTheDocument();
+    expect(screen.getByText("Automatic import starts as soon as you open a migration link.")).toBeInTheDocument();
     expect(screen.queryByLabelText('迁移说明')).not.toBeInTheDocument();
     expect(screen.queryByText('不经过服务器')).not.toBeInTheDocument();
     expect(screen.queryByText('合并收藏')).not.toBeInTheDocument();
     expect(screen.queryByText('重复导入安全')).not.toBeInTheDocument();
-    expect(await screen.findByRole('textbox', { name: '迁移码' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: "Migration code" })).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,7 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('迁移码格式无效');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid migration code format');
     expect(readStoredFavorites()).toEqual(['乔梦玉']);
     expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
@@ -144,11 +144,11 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    await user.type(await screen.findByRole('textbox', { name: '迁移码' }), code);
-    await user.click(screen.getByRole('button', { name: '导入迁移码' }));
+    await user.type(await screen.findByRole('textbox', { name: "Migration code" }), code);
+    await user.click(screen.getByRole('button', { name: "Import migration code" }));
 
-    const successBanner = await screen.findByLabelText('迁移成功提示');
-    expect(successBanner).toHaveTextContent('已迁移 1 个收藏');
+    const successBanner = await screen.findByLabelText("Migration success notice");
+    expect(successBanner).toHaveTextContent('Migrated 1 favorites');
     expect(readStoredFavorites()).toEqual(['韩立']);
   });
 
@@ -164,15 +164,15 @@ describe('DomainMigrationImport', () => {
     }));
 
     renderImporter();
-    await screen.findByRole('textbox', { name: '迁移码' });
+    await screen.findByRole('textbox', { name: "Migration code" });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
 
-    await user.type(screen.getByRole('textbox', { name: '迁移码' }), code);
-    await user.click(screen.getByRole('button', { name: '导入迁移码' }));
+    await user.type(screen.getByRole('textbox', { name: "Migration code" }), code);
+    await user.click(screen.getByRole('button', { name: "Import migration code" }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('浏览器没有保存迁移数据');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The browser did not save migration data');
     expect(readStoredFavorites()).toEqual(['乔梦玉']);
     expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
@@ -195,7 +195,7 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    expect(await screen.findByLabelText('迁移成功提示')).toHaveTextContent('已迁移 1 个收藏');
+    expect(await screen.findByLabelText("Migration success notice")).toHaveTextContent('Migrated 1 favorites');
     expect(readStoredFavorites()).toEqual(['韩立']);
   });
 });

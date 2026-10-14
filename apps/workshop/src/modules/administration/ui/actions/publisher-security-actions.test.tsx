@@ -56,13 +56,13 @@ beforeEach(() => {
 
 function prepare(operation = 'status:ban') {
   render(<PublisherSecurityActions publisher={publisher} />);
-  fireEvent.change(screen.getByRole('combobox', { name: '要执行的操作' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: "Action to perform" }), {
     target: { value: operation },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: '原因' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
     target: { value: 'Security review requires this change' },
   });
-  const trigger = screen.getByRole('button', { name: '继续确认' });
+  const trigger = screen.getByRole('button', { name: "Continue to confirmation" });
   trigger.focus();
   fireEvent.click(trigger);
   return trigger;
@@ -71,34 +71,34 @@ function prepare(operation = 'status:ban') {
 describe('PublisherSecurityActions high-risk policy', () => {
   it('does not mutate before confirmation and restores focus after abort', async () => {
     const trigger = prepare();
-    const dialog = screen.getByRole('dialog', { name: '封禁发布者？' });
+    const dialog = screen.getByRole('dialog', { name: "Ban publisher?" });
 
     expect(dialog).toHaveAccessibleDescription(
-      new RegExp(`目标：Snow（@snow，${publisherId}）`, 'u'),
+      new RegExp(`Target: Snow（@snow，${publisherId}）`, 'u'),
     );
     expect(dialog).toHaveAccessibleDescription(
-      /后果：该账号将不能继续执行 Workshop 写操作/u,
+      /Consequence: This account will no longer be able to perform Workshop writes/u,
     );
     expect(dialog).toHaveAccessibleDescription(
-      /不可撤销：本次安全操作记录会永久保留/u,
+      /Irreversible: This security action is recorded permanently/u,
     );
     expect(dialog).toHaveAccessibleDescription(
-      /自操作警告：这是你当前登录的账号/u,
+      /Self-action warning: This is your signed-in account/u,
     );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Cancel" }));
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
 
   it('submits the prepared action only from the explicit confirmation button', async () => {
     prepare();
-    fireEvent.click(screen.getByRole('button', { name: '确认封禁' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
 
     await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(1));
     expect(shell.sendWorkshopMutation).toHaveBeenCalledWith(expect.objectContaining({
-      operationLabel: '发布者状态或权限调整',
+      operationLabel: "Publisher state or permission change",
       pathname: `/workshop/api/admin/publishers/${publisherId}/status`,
       body: expect.objectContaining({
         schemaVersion: 1,
@@ -114,9 +114,9 @@ describe('PublisherSecurityActions high-risk policy', () => {
   it('adds a specific self-lockout warning before revoking the viewer admin role', () => {
     prepare('role:revoke:admin');
 
-    expect(screen.getByRole('dialog', { name: '撤销管理员角色？' }))
+    expect(screen.getByRole('dialog', { name: "Revoke administrator role?" }))
       .toHaveAccessibleDescription(
-        /自操作警告：这是你当前登录的账号；确认后当前账号可能立即失去管理区访问权/u,
+        /Self-action warning: This is your signed-in account\. Confirming may immediately remove administration access/u,
       );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
@@ -129,36 +129,36 @@ describe('PublisherSecurityActions high-risk policy', () => {
         publisher={publisher}
       />,
     );
-    fireEvent.change(screen.getByRole('textbox', { name: '原因' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
       target: { value: 'Security review requires this change' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '继续确认' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认封禁' }));
+    fireEvent.click(screen.getByRole('button', { name: "Continue to confirmation" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
 
     expect(await screen.findByText(
-      '操作已记录，但最新账号状态读取失败。请重新读取后确认。',
+      "Action recorded, but the latest account state could not be loaded. Reload to confirm.",
     )).toBeInTheDocument();
     expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();
   });
 
   it('discards a prepared action when the read model becomes stale', () => {
     const view = render(<PublisherSecurityActions publisher={publisher} />);
-    fireEvent.change(screen.getByRole('textbox', { name: '原因' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
       target: { value: 'Security review requires this change' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '继续确认' }));
-    expect(screen.getByRole('dialog', { name: '封禁发布者？' }))
+    fireEvent.click(screen.getByRole('button', { name: "Continue to confirmation" }));
+    expect(screen.getByRole('dialog', { name: "Ban publisher?" }))
       .toBeInTheDocument();
 
     view.rerender(
       <PublisherSecurityActions disabled publisher={publisher} />,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '继续确认' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Continue to confirmation" })).toBeDisabled();
 
     view.rerender(<PublisherSecurityActions publisher={publisher} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '原因' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: "Reason" })).toHaveValue('');
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
 });

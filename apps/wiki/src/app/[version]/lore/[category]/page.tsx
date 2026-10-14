@@ -1,3 +1,5 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
@@ -31,7 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreCategor
   if (!data) return {};
 
   const url = loreCategoryPath(version, data.category);
-  const description = `《道渊》${VERSION_LABELS[version]} 版本${data.category}目录，收录 ${data.categoryEntries.length} 个设定词条。`;
+  const description = translate(messages, DEFAULT_LOCALE, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.categoryEntries.length });
 
   return {
     title: formatWikiTitle(data.category, VERSION_LABELS[version]),

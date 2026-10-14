@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { ChevronUp } from 'lucide-react';
@@ -12,6 +15,7 @@ import {
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewGraphViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -30,21 +34,24 @@ export interface LocalPreviewInspectionDrawerProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
   nodes: readonly LocalPreviewGraphNodeViewModelV1[];
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
+  verdict: LocalPreviewGraphViewModelV1['verdict'];
 }
 
 /**
- * 「检查与调整」底部抽屉:常态只留贴浏览器下边缘的小箭头把手,
- * 打开后依次展示诊断卡(检查面板)与调整内容。
+ * The checks and adjustments drawer rests as a small handle at the viewport
+ * edge. Opening it reveals diagnostics followed by the pending adjustments.
  */
 export function LocalPreviewInspectionDrawer({
   diff,
   nodes,
   overlay,
+  verdict,
 }: LocalPreviewInspectionDrawerProps) {
+  const translateCopy = useTranslations(messages);
   const { summary } = diff;
   const handleLabel = summary.hasChanges
-    ? `打开检查与调整，${summary.changedNodes} 项调整`
-    : '打开检查与调整';
+    ? translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustmentsAdjustments", { value1: String(summary.changedNodes) })
+    : translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustments");
   return (
     <WorkshopDrawer>
       <WorkshopDrawerTrigger asChild>
@@ -66,20 +73,20 @@ export function LocalPreviewInspectionDrawer({
         </Button>
       </WorkshopDrawerTrigger>
       <WorkshopDrawerContent
-        aria-label="检查与调整"
-        closeLabel="关闭检查与调整"
+        aria-label={translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
+        closeLabel={translateCopy("localpreviewinspectiondrawer.closeChecksAndAdjustments")}
         side="bottom"
       >
         <WorkshopOverlayHeader>
-          <WorkshopDrawerTitle>检查与调整</WorkshopDrawerTitle>
+          <WorkshopDrawerTitle>{translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}</WorkshopDrawerTitle>
           <WorkshopDrawerDescription>
             {summary.hasChanges
-              ? `${summary.changedNodes} 项调整 · ${summary.changedEntries} 个条目`
-              : '检查结果与本次调整会显示在这里。'}
+              ? translateCopy("localpreviewinspectiondrawer.adjustmentsEntries", { value1: String(summary.changedNodes), value2: String(summary.changedEntries) })
+              : translateCopy("localpreviewinspectiondrawer.checkResultsAndYourAdjustmentsWillAppearHere")}
           </WorkshopDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody>
-          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} />
+          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} verdict={verdict} />
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
       </WorkshopDrawerContent>

@@ -87,7 +87,7 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
           href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           portrait={changelogPortrait}
-          label="正在打开 林若悠 详情"
+          targetName="林若悠"
         >
           {children}
         </ChangelogCharacterLink>
@@ -138,7 +138,7 @@ describe('ChangelogCharacterLink', () => {
       { scroll: false },
     );
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Opening 林若悠 details" })).toBeInTheDocument();
     expect(JSON.parse(screen.getByLabelText('modal interaction').textContent ?? '{}')).toEqual({
       closeStrategy: 'history-first',
       hasResolveRoute: true,
@@ -147,7 +147,7 @@ describe('ChangelogCharacterLink', () => {
       'src',
       changelogPortrait.url,
     );
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' }))
+    expect(screen.getByRole('dialog', { name: "Opening 林若悠 details" }))
       .toHaveAttribute('aria-busy', 'true');
   });
 

@@ -24,9 +24,9 @@ describe('lore entry route', () => {
     render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText('词条编号')).toBeInTheDocument();
+    expect(screen.getByText("Entry ID")).toBeInTheDocument();
     expect(screen.getByText('#10')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /下一条\s*神识/u })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Next entry\s*神识/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86',
     );
@@ -63,13 +63,13 @@ describe('lore entry route', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) });
 
-    expect(metadata.title).toBe('境界 - 境界体系 - 5.1 - 《道渊》WIKI');
+    expect(metadata.title).toBe('境界 - 境界体系 - 5.1 - Daoyuan WIKI');
     expect(metadata.description).toBe('修士修为阶位，分凡境与仙境，直接影响实力差距判断。');
     expect(metadata.alternates?.canonical).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
     expect(metadata.alternates?.types).toEqual({
       'text/markdown': 'https://test-daoyuan.vercel.app/md/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
     });
-    expect(metadata.openGraph?.title).toBe('境界 - 《道渊》WIKI');
+    expect(metadata.openGraph?.title).toBe('境界 - Daoyuan WIKI');
     expect(metadata.openGraph?.url).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
@@ -94,7 +94,7 @@ describe('lore entry route', () => {
     });
 
     expect(metadata.description).toBe(
-      '《道渊》5.2 版本「仙界飞升」设定词条，归属于境界体系。',
+      "Daoyuan 5.2 lore entry “仙界飞升”, in 境界体系.",
     );
   });
 });

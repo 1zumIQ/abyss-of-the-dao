@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
@@ -82,7 +85,10 @@ import {
   styleNameError,
   uniqueAssetPath,
 } from './asset-files';
-import { ASSET_PATH_CONFLICT_MESSAGE } from '../../failures';
+import { assetPathConflictMessage } from '../../failures';
+
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
 
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
@@ -99,6 +105,7 @@ interface StyleEditorProps {
 }
 
 function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, textPosition }: StyleEditorProps) {
+  const translateCopy = useTranslations(messages);
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getStyle(draftId, initial.path);
@@ -170,9 +177,8 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
       <div className="c-assets-style-editor__head">
         <div className="c-assets-style-editor__heading">
           <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
-          <WorkshopHelpHint label="CSS 引用规则" size="compact">
-            CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
-          </WorkshopHelpHint>
+          <WorkshopHelpHint label={translateCopy("styleeditor.cssReferenceRules")} size="compact">
+            {translateCopy("styleeditor.cssCanOnlyReferenceImagesInThisDraftImport")}</WorkshopHelpHint>
         </div>
         <span className="c-assets-bytes" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
           {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
@@ -186,14 +192,13 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
           aria-pressed={lineWrapping}
           onClick={() => setLineWrapping((current) => !current)}
         >
-          自动换行
-        </Button>
+          {translateCopy("styleeditor.wordWrap")}</Button>
         <div className="c-assets-style-editor__inserter">
-          <NativeSelect aria-label="插入 CSS 的图片资源" value={selectedAsset} disabled={!editable || assets.length === 0} onChange={(event) => setSelectedAsset(event.currentTarget.value)}>
-            <NativeSelectOption value="">选择图片资源…</NativeSelectOption>
+          <NativeSelect aria-label={translateCopy("styleeditor.imageAssetToInsertIntoCss")} value={selectedAsset} disabled={!editable || assets.length === 0} onChange={(event) => setSelectedAsset(event.currentTarget.value)}>
+            <NativeSelectOption value="">{translateCopy("styleeditor.selectAnImageAsset")}</NativeSelectOption>
             {assets.map((asset) => <NativeSelectOption key={asset.assetId} value={asset.assetId}>{asset.label} · {asset.path}</NativeSelectOption>)}
           </NativeSelect>
-          <Button type="button" size="sm" variant="outline" disabled={!editable || !selectedAsset} onClick={insertAssetUrl}>插入 url()</Button>
+          <Button type="button" size="sm" variant="outline" disabled={!editable || !selectedAsset} onClick={insertAssetUrl}>{translateCopy("styleeditor.insertUrl")}</Button>
         </div>
       </div>
       <CssCodeEditor
@@ -203,7 +208,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         value={controller.snapshot.value}
         disabled={!editable}
         lineWrapping={lineWrapping}
-        aria-label={`${initial.path} CSS 源文`}
+        aria-label={translateCopy("styleeditor.cssSource", { value1: String(initial.path) })}
         aria-describedby={styleIssues.length > 0 ? `style-issues-${initial.path.replaceAll('/', '-')}` : undefined}
         aria-invalid={styleIssues.some((issue) => issue.severity === 'error')}
         onChange={controller.update}
@@ -214,16 +219,16 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         </ul>
       ) : null}
       <div className="c-assets-style-editor__footer">
-        <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? '正在删除…' : '删除样式'}</Button>
+        <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? translateCopy("styleeditor.deleting") : translateCopy("styleeditor.deleteStyle")}</Button>
       </div>
       <ConfirmDialog
         open={deleteConfirmOpen}
         onOpenChange={(open) => {
           if (!deleting) setDeleteConfirmOpen(open);
         }}
-        title={`删除 ${initial.path}?`}
-        description="这个 CSS 文件将从草稿中删除，已发布的版本不受影响。"
-        confirmLabel="删除"
+        title={translateCopy("styleeditor.delete", { value1: String(initial.path) })}
+        description={translateCopy("styleeditor.thisCssFileWillBeDeletedFromTheDraft")}
+        confirmLabel={translateCopy("assetcardcontent.delete")}
         destructive
         busy={deleting}
         onConfirm={() => void removeStyle().catch(() => undefined)}
@@ -251,6 +256,8 @@ export function AssetStylesWorkspace({
   styleTextPosition = null,
   styles,
 }: AssetStylesWorkspaceProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
   const assetController = useDraftAssets(assets);
   const styleListAdapter = useMemo(() => ({
@@ -258,7 +265,7 @@ export function AssetStylesWorkspace({
       const loaded = await getStyleList(styles.draftId);
       return { revision: loaded.revision, value: loaded.styles };
     },
-    // 排序通过常规 save 通道持久化：本地即时更新，防抖后合并为一次 PUT。
+    // Persist order through ordinary saving: update locally, then debounce into one PUT.
     save: (value: WorkshopAuthoringStyleListV1['styles'], expectedRevision: number) => (
       reorderStyles({
         draftId: styles.draftId,
@@ -281,12 +288,22 @@ export function AssetStylesWorkspace({
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: string }> | null>(null);
+  const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: FailureMessage }> | null>(null);
+  const uploadMessage = uploadOutcome === null
+    ? null
+    : 'messageKey' in uploadOutcome.text
+      ? translateCopy(uploadOutcome.text.messageKey)
+      : presentWorkshopAuthoringFailure(uploadOutcome.text.error, translateCopy(uploadOutcome.text.fallbackKey), locale);
   const [newStyleName, setNewStyleName] = useState('theme');
   const [selectedStylePath, setSelectedStylePath] = useState(selectedStyle?.path ?? '');
   const [loadedStyle, setLoadedStyle] = useState(selectedStyle);
   const [loadingStyle, setLoadingStyle] = useState(false);
-  const [workspaceMessage, setWorkspaceMessage] = useState<string | null>(null);
+  const [workspaceMessage, setWorkspaceMessage] = useState<FailureMessage | null>(null);
+  const renderedWorkspaceMessage = workspaceMessage === null
+    ? null
+    : 'messageKey' in workspaceMessage
+      ? translateCopy(workspaceMessage.messageKey)
+      : presentWorkshopAuthoringFailure(workspaceMessage.error, translateCopy(workspaceMessage.fallbackKey), locale);
   const [pendingAction, setPendingAction] = useState<'upload' | 'asset' | 'style' | null>(null);
   const [renameTarget, setRenameTarget] = useState<WorkshopAuthoringAssetDescriptorV1 | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkshopAuthoringAssetDescriptorV1 | null>(null);
@@ -309,10 +326,10 @@ export function AssetStylesWorkspace({
   }, [assetIssues]);
   const pathError = useMemo(() => {
     if (uploadMode !== 'create') return null;
-    return assetPathError(path) ?? (
-      assetItems.some((asset) => asset.path === path) ? ASSET_PATH_CONFLICT_MESSAGE : null
+    return assetPathError(path, locale) ?? (
+      assetItems.some((asset) => asset.path === path) ? assetPathConflictMessage(locale) : null
     );
-  }, [uploadMode, path, assetItems]);
+  }, [uploadMode, path, assetItems, locale]);
   const requestAssetRename = useCallback(
     (asset: WorkshopAuthoringAssetDescriptorV1) => setRenameTarget(asset),
     [],
@@ -336,14 +353,14 @@ export function AssetStylesWorkspace({
     return () => window.cancelAnimationFrame(frame);
   }, [assetFocusPointer, selectedAssetId]);
 
-  // 干净的快照即服务端已持久化的顺序，作为排序失败时的回滚基线。
+  // A clean snapshot is the persisted server order and the rollback baseline for failed sorting.
   useEffect(() => {
     if (styleListController.snapshot.state === 'clean') {
       savedStyleOrderRef.current = styleItems.map((style) => style.path);
     }
   }, [styleListController.snapshot.state, styleItems]);
 
-  // 排序本地即时生效，统一自动保存防抖后合并为一次 PUT；失败回滚到上次保存的顺序。
+  // Apply order locally, debounce autosave into one PUT, and restore the last saved order on failure.
   useEffect(() => {
     if (styleListController.snapshot.state !== 'dirty') return undefined;
     const timer = window.setTimeout(() => {
@@ -362,12 +379,12 @@ export function AssetStylesWorkspace({
           if (differs && restored.length === byPath.size) {
             styleListController.update(restored);
           }
-          setWorkspaceMessage('无法保存 CSS 顺序，已还原为上次保存的顺序。');
+          setWorkspaceMessage({ messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved" });
         }
       })();
     }, WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [styleListController, styleListController.snapshot.state, styleListController.snapshot.generation, styleItems]);
+  }, [styleListController, styleListController.snapshot.state, styleListController.snapshot.generation, styleItems, translateCopy]);
 
   async function flushLoadedStyle() {
     if (!loadedStyle) return;
@@ -396,13 +413,13 @@ export function AssetStylesWorkspace({
         });
         return { revision: outcome.attached.revision };
       }, undefined, 'attach_image');
-      setUploadOutcome({ kind: 'ok', text: '图片已上传。' });
+      setUploadOutcome({ kind: 'ok', text: { messageKey: "assetstylesworkspace.imageUploaded" } });
       setFile(null);
-      // 重置 DOM 中的 file input，否则再次选择同一文件不会触发 change。
+      // Reset the file input so selecting the same file again emits change.
       if (fileInputRef.current) fileInputRef.current.value = '';
       setProgress(null);
       if (uploadMode === 'create') {
-        // 连续添加图片时给出下一个空闲路径，避免沿用刚被占用的路径。
+        // Suggest the next available path when adding consecutive images.
         setPath(uniqueAssetPath(
           assetController.snapshot.value.map((asset) => asset.path),
         ));
@@ -410,7 +427,7 @@ export function AssetStylesWorkspace({
     } catch (error) {
       setUploadOutcome({
         kind: 'error',
-        text: presentWorkshopAuthoringFailure(error, '图片处理失败'),
+        text: { error, fallbackKey: "assetstylesworkspace.imageProcessingFailed" },
       });
       setProgress(null);
     } finally {
@@ -437,7 +454,7 @@ export function AssetStylesWorkspace({
       );
       setRenameTarget(null);
     } catch (error) {
-      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法重命名图片'));
+      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
     } finally {
       setPendingAction(null);
     }
@@ -461,14 +478,14 @@ export function AssetStylesWorkspace({
       );
       setDeleteTarget(null);
     } catch (error) {
-      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法删除图片'));
+      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
     } finally {
       setPendingAction(null);
     }
   }
 
   async function createNewStyle() {
-    if (pendingAction || styleNameError(newStyleName)) return;
+    if (pendingAction || styleNameError(newStyleName, locale)) return;
     setPendingAction('style');
     setWorkspaceMessage(null);
     try {
@@ -479,7 +496,7 @@ export function AssetStylesWorkspace({
       );
       await selectStyle(canonicalPath, false);
     } catch (error) {
-      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法创建 CSS'));
+      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeCreated" });
     } finally {
       setPendingAction(null);
     }
@@ -503,7 +520,7 @@ export function AssetStylesWorkspace({
         setSelectedStylePath(stylePath);
       }
     } catch (error) {
-      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法载入 CSS'));
+      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeLoaded" });
     } finally {
       if (requestSequence === styleRequestSequence.current) setLoadingStyle(false);
     }
@@ -517,10 +534,7 @@ export function AssetStylesWorkspace({
       setLoadedStyle(null);
       setSelectedStylePath('');
     } catch (error) {
-      setWorkspaceMessage(presentWorkshopAuthoringFailure(
-        error,
-        '保存完成前无法返回列表',
-      ));
+      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes" });
     }
   }
 
@@ -606,40 +620,38 @@ export function AssetStylesWorkspace({
     <section className="c-assets" aria-labelledby="assets-title">
       <header className="c-assets__head">
         <div className="c-assets__title-row">
-          <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
-          <WorkshopHelpHint label="图片与样式">
-            上传作品图片，或编辑 CSS 样式。图片可用于条目、README 和 CSS。
-          </WorkshopHelpHint>
+          <h2 className="c-assets__title" id="assets-title">{translateCopy("assetstylesworkspace.imagesAndStyles")}</h2>
+          <WorkshopHelpHint label={translateCopy("assetstylesworkspace.imagesAndStyles")}>
+            {translateCopy("assetstylesworkspace.uploadImagesOrEditCssStylesImagesCanBe")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label="图片与样式" message={workspaceMessage} />
+        <FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage} />
       </header>
 
       <section className="c-panel" aria-labelledby="asset-upload-title">
         <div className="c-panel__head">
           <div className="c-assets__title-row">
-            <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
-            <WorkshopHelpHint label="上传图片" size="compact">
-              支持 JPEG、PNG 和静态 WebP，一次上传一张。上传后会自动调整尺寸并移除图片中的隐私信息。
-            </WorkshopHelpHint>
+            <h3 className="c-panel__title" id="asset-upload-title">{translateCopy("assetstylesworkspace.uploadImage")}</h3>
+            <WorkshopHelpHint label={translateCopy("assetstylesworkspace.uploadImage")} size="compact">
+              {translateCopy("assetstylesworkspace.supportsJpegPngAndStaticWebpOneImageAt")}</WorkshopHelpHint>
           </div>
         </div>
         <div className="c-panel__body c-assets-upload" onPaste={handlePaste}>
           <div className="c-assets-upload__row">
             <div className="c-assets-upload__field c-assets-upload__field--narrow">
-              <span className="c-assets-upload__label" id="asset-upload-mode-label">上传方式</span>
+              <span className="c-assets-upload__label" id="asset-upload-mode-label">{translateCopy("assetstylesworkspace.uploadMode")}</span>
               <NativeSelect aria-labelledby="asset-upload-mode-label" value={uploadMode} disabled={!editable || pendingAction !== null} onChange={(event) => setUploadMode(event.currentTarget.value as 'create' | 'replace')}>
-                <NativeSelectOption value="create">添加新图片</NativeSelectOption>
-                <NativeSelectOption value="replace">替换已有图片</NativeSelectOption>
+                <NativeSelectOption value="create">{translateCopy("assetstylesworkspace.addNewImage")}</NativeSelectOption>
+                <NativeSelectOption value="replace">{translateCopy("assetstylesworkspace.replaceExistingImage")}</NativeSelectOption>
               </NativeSelect>
             </div>
             {uploadMode === 'create' ? (
               <>
                 <div className="c-assets-upload__field">
-                  <span className="c-assets-upload__label" id="asset-upload-label-label">图片名称</span>
-                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="例如：角色主肖像" onChange={(event) => setLabel(event.currentTarget.value)} />
+                  <span className="c-assets-upload__label" id="asset-upload-label-label">{translateCopy("assetstylesworkspace.imageName")}</span>
+                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder={translateCopy("assetstylesworkspace.forExampleMainCharacterPortrait")} onChange={(event) => setLabel(event.currentTarget.value)} />
                 </div>
                 <div className="c-assets-upload__field">
-                  <span className="c-assets-upload__label" id="asset-upload-path-label">文件路径</span>
+                  <span className="c-assets-upload__label" id="asset-upload-path-label">{translateCopy("assetstylesworkspace.filePath")}</span>
                   <Input
                     aria-labelledby="asset-upload-path-label"
                     value={path}
@@ -658,9 +670,9 @@ export function AssetStylesWorkspace({
               </>
             ) : (
               <div className="c-assets-upload__field">
-                <span className="c-assets-upload__label" id="asset-upload-replace-label">要替换的图片</span>
+                <span className="c-assets-upload__label" id="asset-upload-replace-label">{translateCopy("assetstylesworkspace.imageToReplace")}</span>
                 <NativeSelect aria-labelledby="asset-upload-replace-label" value={replacementAssetId} disabled={!editable || pendingAction !== null} onChange={(event) => setReplacementAssetId(event.currentTarget.value)}>
-                  <NativeSelectOption value="">选择要替换的图片…</NativeSelectOption>
+                  <NativeSelectOption value="">{translateCopy("assetstylesworkspace.selectAnImageToReplace")}</NativeSelectOption>
                   {assetItems
                     .filter((asset) => asset.path !== WORKSHOP_COVER_ASSET_PATH)
                     .map((asset) => (
@@ -677,7 +689,7 @@ export function AssetStylesWorkspace({
             role="button"
             tabIndex={editable ? 0 : -1}
             aria-disabled={!editable}
-            aria-label="选择、拖拽或粘贴图片"
+            aria-label={translateCopy("assetstylesworkspace.selectDropOrPasteAnImage")}
             onClick={openFilePicker}
             onKeyDown={handleDropzoneKeyDown}
             onDragEnter={handleDragEnter}
@@ -698,31 +710,31 @@ export function AssetStylesWorkspace({
             {file ? (
               <p className="c-assets-drop__file">{file.name} · {formatBytes(file.size)}</p>
             ) : (
-              <p className="c-assets-drop__hint">拖拽图片到这里，点击选择，或直接粘贴。</p>
+              <p className="c-assets-drop__hint">{translateCopy("assetstylesworkspace.dropAnImageHereClickToSelectOneOr")}</p>
             )}
           </div>
           <Button
             type="button"
             className="c-assets-upload__submit c-action-button"
             aria-busy={pendingAction === 'upload'}
-            aria-label="上传图片"
+            aria-label={translateCopy("assetstylesworkspace.uploadImage")}
             title={pendingAction === 'upload'
               ? progress !== null && progress < 100
-                ? `正在上传 ${Math.round(progress)}%`
-                : '正在处理图片…'
+                ? translateCopy("assetstylesworkspace.uploading", { value1: String(Math.round(progress)) })
+                : translateCopy("assetstylesworkspace.processingImage")
               : undefined}
             disabled={!editable || pendingAction !== null || !uploadReady}
             onClick={() => void attachImage()}
           >
-            <span>上传图片</span>
+            <span>{translateCopy("assetstylesworkspace.uploadImage")}</span>
             {pendingAction === 'upload' ? (
               <span className="c-action-button__pending" role="status">
                 <LoadingIcon />
                 {progress !== null && progress < 100 ? (
-                  <span aria-label={`上传进度 ${Math.round(progress)}%`}>
+                  <span aria-label={translateCopy("assetstylesworkspace.uploadProgress", { value1: String(Math.round(progress)) })}>
                     {Math.round(progress)}%
                   </span>
-                ) : <span className="sr-only">正在处理图片…</span>}
+                ) : <span className="sr-only">{translateCopy("assetstylesworkspace.processingImage")}</span>}
               </span>
             ) : null}
           </Button>
@@ -731,7 +743,7 @@ export function AssetStylesWorkspace({
               className={`c-assets-message${uploadOutcome.kind === 'error' ? ' c-assets-message--error' : ' c-assets-message--ok'}`}
               role={uploadOutcome.kind === 'error' ? 'alert' : 'status'}
             >
-              {uploadOutcome.text}
+              {uploadMessage}
             </p>
           ) : null}
         </div>
@@ -739,13 +751,13 @@ export function AssetStylesWorkspace({
 
       <section className="c-panel" aria-labelledby="asset-library-title">
         <div className="c-panel__head">
-          <h3 className="c-panel__title" id="asset-library-title" tabIndex={-1}>图片库</h3>
-          <span className="c-panel__meta">{assetItems.length} 张图片</span>
+          <h3 className="c-panel__title" id="asset-library-title" tabIndex={-1}>{translateCopy("assetstylesworkspace.imageLibrary")}</h3>
+          <span className="c-panel__meta">{assetItems.length} {translateCopy("assetstylesworkspace.images")}</span>
         </div>
         <div className="c-panel__body">
           {assetItems.length === 0 ? (
             <div className="c-empty">
-              <p className="c-empty__description">尚未上传图片。</p>
+              <p className="c-empty__description">{translateCopy("assetstylesworkspace.noImagesUploadedYet")}</p>
             </div>
           ) : (
             <AssetGallery
@@ -770,23 +782,22 @@ export function AssetStylesWorkspace({
       <section className="c-panel" aria-labelledby="styles-title">
         <div className="c-panel__head">
           <div className="c-assets__title-row">
-            <h3 className="c-panel__title" id="styles-title">CSS 样式</h3>
-            <WorkshopHelpHint label="CSS 样式" size="compact">
-              样式按列表顺序加载，可拖动或使用箭头调整顺序。
-            </WorkshopHelpHint>
+            <h3 className="c-panel__title" id="styles-title">{translateCopy("assetstylesworkspace.cssStyles")}</h3>
+            <WorkshopHelpHint label={translateCopy("assetstylesworkspace.cssStyles")} size="compact">
+              {translateCopy("assetstylesworkspace.stylesLoadInListOrderDragThemOrUse")}</WorkshopHelpHint>
           </div>
-          <span className="c-panel__meta">{styleItems.length} 个文件</span>
+          <span className="c-panel__meta">{styleItems.length} {translateCopy("assetstylesworkspace.files")}</span>
         </div>
         <div className="c-panel__body">
           <div className="c-assets-styles" data-mobile-view={loadedStyle ? 'editor' : 'list'}>
             <aside id="style-order-list" className="c-assets-style-list" tabIndex={-1}>
               <div className="c-assets-style-create">
                 <div className="c-assets-style-create__field">
-                  <label className="c-assets-style-create__label" htmlFor="new-style-name">新样式名称</label>
+                  <label className="c-assets-style-create__label" htmlFor="new-style-name">{translateCopy("assetstylesworkspace.newStyleName")}</label>
                   <Input id="new-style-name" value={newStyleName} disabled={!editable || pendingAction !== null} onChange={(event) => setNewStyleName(event.currentTarget.value.toLowerCase())} />
-                  <p className="c-assets-style-create__preview">文件路径：assets/{newStyleName || 'theme'}.css</p>
+                  <p className="c-assets-style-create__preview">{translateCopy("assetstylesworkspace.filePathAssets")}{newStyleName || 'theme'}.css</p>
                 </div>
-                <Button type="button" size="sm" disabled={!editable || pendingAction !== null || styleNameError(newStyleName) !== null} onClick={() => void createNewStyle()}>{pendingAction === 'style' ? '正在处理…' : '新建 CSS'}</Button>
+                <Button type="button" size="sm" disabled={!editable || pendingAction !== null || styleNameError(newStyleName, locale) !== null} onClick={() => void createNewStyle()}>{pendingAction === 'style' ? translateCopy("assetstylesworkspace.processing") : translateCopy("assetstylesworkspace.createCss")}</Button>
               </div>
               <AccessibleSortableList
                 contextId="style-order-sortable"
@@ -817,11 +828,11 @@ export function AssetStylesWorkspace({
                               className="c-assets-drag"
                               {...attributes}
                               {...listeners}
-                              aria-label={`拖动排序 ${style.path}`}
+                              aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: String(style.path) })}
                               disabled={!editable || pendingAction !== null}
                             >↕</Button>
-                            <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${style.path}`} disabled={!editable || pendingAction !== null || index === 0} onClick={() => moveStyle(style.path, -1)}>↑</Button>
-                            <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${style.path}`} disabled={!editable || pendingAction !== null || index === styleItems.length - 1} onClick={() => moveStyle(style.path, 1)}>↓</Button>
+                            <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: String(style.path) })} disabled={!editable || pendingAction !== null || index === 0} onClick={() => moveStyle(style.path, -1)}>↑</Button>
+                            <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: String(style.path) })} disabled={!editable || pendingAction !== null || index === styleItems.length - 1} onClick={() => moveStyle(style.path, 1)}>↓</Button>
                           </div>
                         </>
                       )}
@@ -831,7 +842,7 @@ export function AssetStylesWorkspace({
               </AccessibleSortableList>
             </aside>
             <div className="c-assets-style-frame">
-              {loadingStyle ? <p className="c-assets-hint">正在载入样式…</p> : loadedStyle ? (
+              {loadingStyle ? <p className="c-assets-hint">{translateCopy("assetstylesworkspace.loadingStyle")}</p> : loadedStyle ? (
                 <StyleEditor
                   key={loadedStyle.path}
                   assets={assetItems}
@@ -849,7 +860,7 @@ export function AssetStylesWorkspace({
                 />
               ) : (
                 <div className="c-empty">
-                  <p className="c-empty__description">选择一个 CSS，或创建新样式。</p>
+                  <p className="c-empty__description">{translateCopy("assetstylesworkspace.selectCssOrCreateANewStyle")}</p>
                 </div>
               )}
             </div>
@@ -862,17 +873,17 @@ export function AssetStylesWorkspace({
         onOpenChange={(open) => {
           if (!open && pendingAction !== 'asset') setRenameTarget(null);
         }}
-        title={renameTarget ? `更改“${renameTarget.label}”的文件路径` : '更改图片文件路径'}
-        description="输入新的文件路径：以 assets/ 开头、以 .webp 结尾。README 与 CSS 中的引用会同步更新。"
-        label="新文件路径"
+        title={renameTarget ? translateCopy("assetstylesworkspace.changeTheFilePathFor", { value1: String(renameTarget.label) }) : translateCopy("assetstylesworkspace.changeImageFilePath")}
+        description={translateCopy("assetstylesworkspace.enterANewPathStartingWithAssetsAndEnding")}
+        label={translateCopy("assetstylesworkspace.newFilePath")}
         placeholder="assets/image.webp"
         initialValue={renameTarget?.path ?? ''}
-        confirmLabel="更改路径"
+        confirmLabel={translateCopy("assetcardcontent.changePath")}
         busy={pendingAction === 'asset'}
         validate={(value) => {
           const trimmed = value.trim();
-          if (trimmed === renameTarget?.path) return '路径没有变化。';
-          return assetPathError(trimmed);
+          if (trimmed === renameTarget?.path) return translateCopy("assetstylesworkspace.thePathHasNotChanged");
+          return assetPathError(trimmed, locale);
         }}
         onConfirm={(value) => void confirmRename(value.trim())}
       />
@@ -881,9 +892,9 @@ export function AssetStylesWorkspace({
         onOpenChange={(open) => {
           if (!open && pendingAction !== 'asset') setDeleteTarget(null);
         }}
-        title={deleteTarget ? `删除图片“${deleteTarget.label}”？` : '删除图片？'}
-        description="README 和 CSS 中对这张图片的引用也会清除。已发布的版本不受影响。"
-        confirmLabel="删除"
+        title={deleteTarget ? translateCopy("assetstylesworkspace.deleteImage", { value1: String(deleteTarget.label) }) : translateCopy("deleteImage2")}
+        description={translateCopy("assetstylesworkspace.referencesToThisImageInReadmeAndCssWill")}
+        confirmLabel={translateCopy("assetcardcontent.delete")}
         destructive
         busy={pendingAction === 'asset'}
         onConfirm={() => void confirmDelete()}

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
@@ -29,12 +32,14 @@ export function WorkshopTavernSessionControls({
   dismissible: boolean | undefined;
   onDismiss(): void;
 }>) {
-  const summary = workshopTavernConnectionLabel(status);
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const summary = workshopTavernConnectionLabel(status, locale);
   const closeLabel = dismissible === true
-    ? '关闭 Workshop'
+    ? translateCopy("workshoptavernsessioncontrols.closeWorkshop")
     : status === 'ready' || status === 'invalidated'
-      ? '正在应用本地更改，暂不能关闭 Workshop'
-      : '暂不能关闭 Workshop';
+      ? translateCopy("workshoptavernsessioncontrols.localChangesAreBeingAppliedWorkshopCannotBeClosed")
+      : translateCopy("workshoptavernsessioncontrols.workshopCannotBeClosedYet");
   const mobileCloseLabel = summary
     ? `${summary.label}，${closeLabel}`
     : closeLabel;

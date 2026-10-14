@@ -1,5 +1,8 @@
 'use client';
 
+import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -21,7 +24,7 @@ import styles from './workshop-preview-panel.module.css';
 
 const WorkshopPreviewGraphExplorer = dynamic(
   () => import('./WorkshopPreviewGraphExplorer').then((module) => module.WorkshopPreviewGraphExplorer),
-  { loading: () => <p role="status">正在加载预览…</p>, ssr: false },
+  { loading: () => <p role="status"><LocalizedMessage messages={localPreviewMessages} messageKey="loading_preview" /></p>, ssr: false },
 );
 
 export interface WorkshopPreviewPanelContentProps {
@@ -37,10 +40,11 @@ export function WorkshopPreviewPanelContent({
   onExpandedChange,
   preview,
 }: WorkshopPreviewPanelContentProps) {
+  const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   const contentId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const status = workshopPreviewSessionStatus(preview.state);
+  const status = workshopPreviewSessionStatus(preview.state, t);
   const repairFeedback = useRepairFeedback();
 
   const changeExpanded = (nextExpanded: boolean, restoreFocus = false) => {
@@ -70,8 +74,8 @@ export function WorkshopPreviewPanelContent({
             <WorkshopPreviewFullPreviewLink />
             <Button
               ref={toggleRef}
-              aria-label={expanded ? '收起预览' : '展开预览'}
-              title={expanded ? '收起预览' : '展开预览'}
+              aria-label={expanded ? t("collapse_preview") : t("expand_preview")}
+              title={expanded ? t("collapse_preview") : t("expand_preview")}
               size="icon"
               aria-controls={contentId}
               aria-expanded={expanded}
@@ -83,15 +87,15 @@ export function WorkshopPreviewPanelContent({
             </Button>
           </>
         }
-        actionsLabel="预览操作"
+        actionsLabel={t("preview_actions")}
         className={styles.dockHead}
         compact
-        // 描述行时分复用:自动处理反馈短暂替换检查结论,不叠加也不增高。
+        // Automatic resolution feedback temporarily replaces the status description instead of adding another row.
         description={repairFeedback.message ?? status.detail}
         descriptionAriaLive="polite"
         descriptionClassName="c-truncate"
         headingId={headingId}
-        title="预览"
+        title={t("preview")}
         titleExtras={<Badge variant="outline">{status.label}</Badge>}
       />
 

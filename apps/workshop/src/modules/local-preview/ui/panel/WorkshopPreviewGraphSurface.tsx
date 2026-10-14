@@ -1,5 +1,8 @@
 'use client';
 
+import { LocalizedMessage } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import dynamic from 'next/dynamic';
 import { useCallback } from 'react';
 
@@ -21,8 +24,7 @@ const LazyLocalPreviewGraph = dynamic<LocalPreviewGraphProps>(
   {
     loading: () => (
       <div className={styles.graphLoading} role="status">
-        正在加载关系图
-      </div>
+        <LocalizedMessage messages={localPreviewMessages} messageKey="loading_graph" /></div>
     ),
     ssr: false,
   },

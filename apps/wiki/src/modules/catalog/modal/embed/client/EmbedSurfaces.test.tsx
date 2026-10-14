@@ -28,7 +28,7 @@ describe('embed modal surfaces', () => {
     });
 
     render(<EmbedCloseSurface title="未找到嵌入内容" description="宿主页面仍可继续浏览。" />);
-    await user.click(screen.getByRole('button', { name: '关闭嵌入窗口' }));
+    await user.click(screen.getByRole('button', { name: "Close embedded window" }));
 
     expect(postMessage).toHaveBeenCalledWith(
       encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
@@ -39,11 +39,11 @@ describe('embed modal surfaces', () => {
   it('renders the external wiki link contract', () => {
     render(<EmbedWikiLink href="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0" />);
 
-    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Open in Daoyuan WIKI" })).toHaveAttribute(
       'href',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
-    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByRole('link', { name: "Open in Daoyuan WIKI" })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: "Open in Daoyuan WIKI" })).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });

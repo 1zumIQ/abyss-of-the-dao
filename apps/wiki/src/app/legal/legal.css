@@ -17,6 +17,8 @@
   display: flex;
   width: min(calc(100% - 2rem), 68rem);
   min-height: 3.75rem;
+  flex-wrap: wrap;
+  padding-block: 0.5rem;
   align-items: center;
   gap: 1.25rem;
   margin: 0 auto;

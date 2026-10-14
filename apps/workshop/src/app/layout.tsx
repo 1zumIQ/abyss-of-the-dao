@@ -1,3 +1,4 @@
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -36,15 +37,17 @@ export const metadata: Metadata = createWorkshopRootMetadata({
 
 export default function WorkshopRootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-CN" className={`${notoSans.variable} ${notoSerif.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="en" className={`${notoSans.variable} ${notoSerif.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <EmbedThemeBootstrap storageKey={THEME_STORAGE_KEY} />
-        <ThemeProvider>
-          <NuqsAdapter>
-            {children}
-            <ScrollToTopOnNavigation />
-          </NuqsAdapter>
-        </ThemeProvider>
+        <LocaleProvider>
+          <ThemeProvider>
+            <NuqsAdapter>
+              {children}
+              <ScrollToTopOnNavigation />
+            </NuqsAdapter>
+          </ThemeProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

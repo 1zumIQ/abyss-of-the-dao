@@ -18,11 +18,11 @@ describe('GalleryQuickToggles', () => {
         id="favorites"
         favoritesOnly={false}
         onFavoritesOnlyChange={onFavoritesOnlyChange}
-        label="只看收藏"
+        label="Favorites only"
       />,
     );
 
-    const button = screen.getByRole('button', { name: '只看收藏' });
+    const button = screen.getByRole('button', { name: "Favorites only" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).toHaveTextContent('');
 
@@ -43,7 +43,7 @@ describe('GalleryQuickToggles', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: '切换到女版立绘' });
+    const button = screen.getByRole('button', { name: "Switch to the female portrait" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveTextContent(/立绘|男版|女版/);
 
@@ -71,8 +71,8 @@ describe('GalleryQuickToggles', () => {
       </>,
     );
 
-    expect(screen.getByRole('button', { name: '立绘默认显示女版' })).toHaveAttribute('aria-pressed', 'true');
-    const button = screen.getByRole('button', { name: '切换到特殊版立绘' });
+    expect(screen.getByRole('button', { name: "Female portraits shown by default" })).toHaveAttribute('aria-pressed', 'true');
+    const button = screen.getByRole('button', { name: "Switch to special portraits" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveTextContent(/特殊|立绘/);
 
@@ -95,8 +95,8 @@ describe('GalleryQuickToggles', () => {
         />
       </>,
     );
-    expect(screen.getByRole('button', { name: '立绘默认显示女版' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: '立绘默认显示特殊版' }));
+    expect(screen.getByRole('button', { name: "Female portraits shown by default" })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: "Special portraits shown by default" }));
     expect(onSpecialChange).toHaveBeenLastCalledWith(false);
   });
 });

@@ -12,8 +12,9 @@ async function openDemo(page: Page): Promise<Observations> {
   });
   page.on('request', (request) => observations.requests.push({ method: request.method(), url: request.url(), type: request.resourceType() }));
   await page.goto('');
-  await expect(page).toHaveTitle(/重塑仙缘.*本地演示/u);
-  await expect(page.getByText(/本地演示 · 示例预设只用于界面检查/u)).toBeVisible();
+  await expect(page).toHaveTitle(/Reshape Your Fate.*Local demo/u);
+  await expect(page.getByText(/Local demo · Sample presets are for UI checks/u)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
   await expect(page.getByRole('heading', { name: '人物与模式', exact: true })).toBeVisible();
   const name = page.getByRole('textbox', { name: '姓名', exact: true });
   await expect(name).toBeEditable();
@@ -226,6 +227,7 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
     </script>` }));
   await page.goto(hostUrl);
   const creator = page.frameLocator('iframe[title="开局创建器"]');
+  await creator.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
   // Tavern's rendered background wins over an inconsistent UA color-scheme.
   await page.evaluate(() => { document.body.style.backgroundColor = '#f5f4f0'; document.documentElement.style.colorScheme = 'dark'; });
   await expect(creator.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -246,7 +248,7 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
   await expect(creator.getByRole('heading', { name: '修行与气运', level: 1 })).toBeInViewport({ ratio: 1 });
   await expect(nav).toBeInViewport({ ratio: 1 });
   await expect(next).toBeInViewport({ ratio: 1 });
-  await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: testInfo.outputPath('embedded-training.png') });
+  await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('embedded-training.png') });
   await creator.getByRole('button', { name: '工坊预设', exact: true }).click();
   await expect(creator.getByRole('button', { name: '返回编辑', exact: true })).toBeInViewport({ ratio: 1 });
   await creator.getByRole('button', { name: '返回编辑', exact: true }).click();

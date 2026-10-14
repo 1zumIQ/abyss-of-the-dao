@@ -1,5 +1,4 @@
 'use client';
-
 import type { WorkshopDraftAssetPreviewTargetV1 } from '@/modules/authoring/domain';
 import { draftPath, encoded } from './request';
 

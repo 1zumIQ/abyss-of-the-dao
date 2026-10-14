@@ -15,7 +15,7 @@ for (const theme of ['dark', 'light']) {
   test(`fortune category text remains readable through idle, hover and selection in ${theme}`, async ({ page }) => {
     await page.goto(fixture.origin);
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-    const buttons = page.getByRole('region', { name: '气运列表' }).getByRole('button');
+    const buttons = page.getByRole('region', { name: "Fortune list" }).getByRole('button');
     await expect(buttons.first()).toBeVisible();
     const names = await buttons.allTextContents();
     expect(names.length).toBeGreaterThan(0);

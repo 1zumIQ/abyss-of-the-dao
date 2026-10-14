@@ -1,3 +1,8 @@
+'use client';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import type { Root } from 'mdast';
 import type { ComponentProps } from 'react';
 import remarkParse from 'remark-parse';
@@ -93,14 +98,15 @@ export function prepareTemplateMarkdown(source: string): {
 export function TemplateCodeBlock({ children, node, ...props }: ComponentProps<'pre'> & {
   node?: { children: { type: string; properties?: { className?: unknown } }[] };
 }) {
+  const t = useTranslations(registryMessages);
   const classes = node?.children.find((child) => child.type === 'element')?.properties?.className;
-  const label = Array.isArray(classes) && classes.includes('language-ejs-template') ? 'EJS 模板代码'
-    : Array.isArray(classes) && classes.includes('language-tavern-template') ? '酒馆模板指令' : null;
+  const label = Array.isArray(classes) && classes.includes('language-ejs-template') ? t("ejs_template_code")
+    : Array.isArray(classes) && classes.includes('language-tavern-template') ? t("tavern_template_directives") : null;
   const code = <pre {...props}>{children}</pre>;
   return label ? (
     <details className="c-template-markdown">
       <summary className="c-template-markdown__summary">
-        <span>{label}</span><span className="c-template-markdown__hint">实际效果以酒馆为准</span>
+        <span>{label}</span><span className="c-template-markdown__hint">{t("actual_results_depend_on_tavern")}</span>
       </summary>
       {code}
     </details>

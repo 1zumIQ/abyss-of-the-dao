@@ -180,7 +180,7 @@ describe('ReviewSubmissionData', () => {
     expect(screen.getByText('presets')).toBeInTheDocument();
     expect(screen.getByText('modal:null')).toBeInTheDocument();
 
-    const reason = screen.getByRole('textbox', { name: '整版驳回原因' });
+    const reason = screen.getByRole('textbox', { name: "Overall rejection reason" });
     fireEvent.change(reason, { target: { value: '保留这份未提交原因' } });
 
     mocks.detailState.isLoading = true;
@@ -190,7 +190,7 @@ describe('ReviewSubmissionData', () => {
         submissionId={submissionId}
       />,
     );
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('保留这份未提交原因');
   });
 
@@ -223,7 +223,7 @@ describe('ReviewSubmissionData', () => {
         submissionId={nextSubmissionId}
       />,
     );
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('');
   });
 });

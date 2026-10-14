@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
@@ -66,69 +70,69 @@ function operationPolicy(
   publisher: Pick<
     WorkshopPublisherDetailReadModelV1,
     'displayName' | 'publisherId' | 'username' | 'viewerIsTarget'
-  >,
+  >, locale: Locale = DEFAULT_LOCALE,
 ) {
   const targetLabel =
     `${publisher.displayName}（@${publisher.username}，${publisher.publisherId}）`;
   const selfActionWarning = publisher.viewerIsTarget
     ? operation === 'status:ban'
-      ? '这是你当前登录的账号；确认后当前账号会立即失去 Workshop 写入资格，且可能无法自行恢复'
+      ? translate(messages, locale, "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves")
       : operation === 'role:revoke:admin'
-        ? '这是你当前登录的账号；确认后当前账号可能立即失去管理区访问权，不能自行恢复管理员角色'
+        ? translate(messages, locale, "operationpolicy.thisIsYourSignedInAccountConfirmingMayImmediately")
         : operation === 'role:revoke:moderator'
-          ? '这是你当前登录的账号；确认后当前账号会立即失去审核权限'
+          ? translate(messages, locale, "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves2")
           : undefined
     : undefined;
   switch (operation) {
     case 'status:ban':
       return {
-        title: '封禁发布者？',
-        confirmLabel: '确认封禁',
+        title: translate(messages, locale, "operationpolicy.banPublisher"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmBan"),
         targetLabel,
-        consequence: '该账号将不能继续执行 Workshop 写操作；既有角色和已发布内容不会自动撤销',
-        irreversibility: '本次安全操作记录会永久保留；恢复账号需要另一次独立管理操作',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountWillNoLongerBeAbleToPerform"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisSecurityActionIsRecordedPermanentlyRestoringTheAccount"),
         ...(selfActionWarning ? { selfActionWarning } : {}),
       };
     case 'status:unban':
       return {
-        title: '解除发布者封禁？',
-        confirmLabel: '确认解除封禁',
+        title: translate(messages, locale, "operationpolicy.unbanPublisher"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmUnban"),
         targetLabel,
-        consequence: '该账号将重新获得其现有角色允许的 Workshop 写权限',
-        irreversibility: '本次安全操作记录会永久保留；原封禁记录不会删除',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountRegainsWorkshopWritePermissionsAllowedByIts"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisSecurityActionIsRecordedPermanentlyTheOriginalBan"),
       };
     case 'role:grant:moderator':
       return {
-        title: '授予审核员角色？',
-        confirmLabel: '确认授予审核员',
+        title: translate(messages, locale, "operationpolicy.grantReviewerRole"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmReviewerGrant"),
         targetLabel,
-        consequence: '该账号将获得对应内容类型的审核与发布重试权限',
-        irreversibility: '本次权限操作记录会永久保留；撤销需要另一次独立管理操作',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountGainsReviewAndPublicationRetryPermissionsFor"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisPermissionActionIsRecordedPermanentlyRevocationRequiresA"),
       };
     case 'role:revoke:moderator':
       return {
-        title: '撤销审核员角色？',
-        confirmLabel: '确认撤销审核员',
+        title: translate(messages, locale, "operationpolicy.revokeReviewerRole"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmReviewerRevocation"),
         targetLabel,
-        consequence: '该账号将失去对应内容类型的审核与发布重试权限',
-        irreversibility: '本次权限操作记录会永久保留；重新授予需要另一次独立管理操作',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountLosesReviewAndPublicationRetryPermissionsFor"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisPermissionActionIsRecordedPermanentlyRegrantingRequiresA"),
         ...(selfActionWarning ? { selfActionWarning } : {}),
       };
     case 'role:grant:admin':
       return {
-        title: '授予管理员角色？',
-        confirmLabel: '确认授予管理员',
+        title: translate(messages, locale, "operationpolicy.grantAdministratorRole"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmAdministratorGrant"),
         targetLabel,
-        consequence: '该账号将获得 Workshop 管理与权限调整能力',
-        irreversibility: '本次权限操作记录会永久保留；撤销需要另一次独立管理操作',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountGainsWorkshopAdministrationAndPermissionManagementCapabilities"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisPermissionActionIsRecordedPermanentlyRevocationRequiresA"),
       };
     case 'role:revoke:admin':
       return {
-        title: '撤销管理员角色？',
-        confirmLabel: '确认撤销管理员',
+        title: translate(messages, locale, "operationpolicy.revokeAdministratorRole"),
+        confirmLabel: translate(messages, locale, "operationpolicy.confirmAdministratorRevocation"),
         targetLabel,
-        consequence: '该账号将失去 Workshop 管理与权限调整能力',
-        irreversibility: '本次权限操作记录会永久保留；重新授予需要另一名管理员执行独立操作',
+        consequence: translate(messages, locale, "operationpolicy.thisAccountLosesWorkshopAdministrationAndPermissionManagementCapabilities"),
+        irreversibility: translate(messages, locale, "operationpolicy.thisPermissionActionIsRecordedPermanentlyAnotherAdministratorMust"),
         ...(selfActionWarning ? { selfActionWarning } : {}),
       };
   }
@@ -139,6 +143,8 @@ function PublisherSecurityActionsForm({
   onReadModelChanged,
   publisher,
 }: PublisherSecurityActionsProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
@@ -159,7 +165,7 @@ function PublisherSecurityActionsForm({
     );
     const rawReason = formData.get('reason');
     if (!operation.success || typeof rawReason !== 'string') {
-      setMessage({ kind: 'error', text: '请选择有效操作并填写原因。' });
+      setMessage({ kind: 'error', text: translateCopy("publishersecurityactionsform.selectAValidActionAndEnterAReason") });
       return;
     }
 
@@ -169,7 +175,7 @@ function PublisherSecurityActionsForm({
     } catch (error) {
       setMessage({
         kind: 'error',
-        text: error instanceof Error ? error.message : '请检查操作原因。',
+        text: error instanceof Error ? error.message : translateCopy("publishersecurityactionsform.checkTheActionReason"),
       });
       return;
     }
@@ -203,7 +209,7 @@ function PublisherSecurityActionsForm({
       });
       await sendWorkshopMutation({
         ...mutation,
-        operationLabel: '发布者状态或权限调整',
+        operationLabel: translateCopy("publishersecurityactionsform.publisherStateOrPermissionChange"),
         responseSchema: workshopPublisherAdminMutationResponseSchemaV1,
       });
       reusableIdentity.current = null;
@@ -211,21 +217,21 @@ function PublisherSecurityActionsForm({
       formRef.current?.reset();
       const refreshed = await refreshWorkshopProjection(onReadModelChanged);
       setMessage(refreshed
-        ? { kind: 'success', text: '操作已记录，当前状态已刷新。' }
+        ? { kind: 'success', text: translateCopy("publishersecurityactionsform.actionRecordedCurrentStateRefreshed") }
         : {
             kind: 'error',
-            text: '操作已记录，但最新账号状态读取失败。请重新读取后确认。',
+            text: translateCopy("publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
           });
     } catch (error) {
       setPrepared(null);
-      const conflict = administrationConflictPresentation(error);
+      const conflict = administrationConflictPresentation(error, locale);
       setMessage({
         kind: 'error',
         text: conflict !== null
           ? conflict.message
           : presentWorkshopMutationFailure(
               error,
-              '操作未完成，请检查原因后重试。',
+              translateCopy("publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
             ),
       });
       if (conflict !== null) {
@@ -248,7 +254,7 @@ function PublisherSecurityActionsForm({
         ref={formRef}
       >
         <Field>
-          <FieldLabel htmlFor="publisher-administration-operation">要执行的操作</FieldLabel>
+          <FieldLabel htmlFor="publisher-administration-operation">{translateCopy("publishersecurityactionsform.actionToPerform")}</FieldLabel>
           <NativeSelect
             defaultValue={publisher.status === 'active' ? 'status:ban' : 'status:unban'}
             disabled={disabled || pending}
@@ -256,31 +262,30 @@ function PublisherSecurityActionsForm({
             name="operation"
           >
             <NativeSelectOption value={publisher.status === 'active' ? 'status:ban' : 'status:unban'}>
-              {publisher.status === 'active' ? '封禁发布者' : '解除发布者封禁'}
+              {publisher.status === 'active' ? translateCopy("publishersecurityactionsform.banPublisher") : translateCopy("publishersecurityactionsform.unbanPublisher")}
             </NativeSelectOption>
             <NativeSelectOption value={hasModerator ? 'role:revoke:moderator' : 'role:grant:moderator'}>
-              {hasModerator ? '撤销审核员角色' : '授予审核员角色'}
+              {hasModerator ? translateCopy("publishersecurityactionsform.revokeReviewerRole") : translateCopy("publishersecurityactionsform.grantReviewerRole")}
             </NativeSelectOption>
             <NativeSelectOption value={hasAdmin ? 'role:revoke:admin' : 'role:grant:admin'}>
-              {hasAdmin ? '撤销管理员角色' : '授予管理员角色'}
+              {hasAdmin ? translateCopy("publishersecurityactionsform.revokeAdministratorRole") : translateCopy("publishersecurityactionsform.grantAdministratorRole")}
             </NativeSelectOption>
           </NativeSelect>
           <FieldDescription>
-            封禁只阻止 Workshop 写操作，不撤销角色，也不会自动下架已发布内容。
-          </FieldDescription>
+            {translateCopy("publishersecurityactionsform.bansPreventWorkshopWritesTheyDoNotRevokeRoles")}</FieldDescription>
         </Field>
         <Field>
-          <FieldLabel htmlFor="publisher-administration-reason">原因</FieldLabel>
+          <FieldLabel htmlFor="publisher-administration-reason">{translateCopy("publishersecurityactionsform.reason")}</FieldLabel>
           <Textarea
             disabled={disabled || pending}
             id="publisher-administration-reason"
             maxLength={2000}
             name="reason"
-            placeholder="说明这次调整的原因"
+            placeholder={translateCopy("publishersecurityactionsform.explainTheReasonForThisChange")}
             required
             rows={4}
           />
-          <FieldDescription>原因会保存在安全操作记录中，不会显示在公开发布者页面。</FieldDescription>
+          <FieldDescription>{translateCopy("publishersecurityactionsform.theReasonIsStoredInSecurityActionRecordsAnd")}</FieldDescription>
         </Field>
         <div className="c-admin-form__footer">
           <Button
@@ -289,7 +294,7 @@ function PublisherSecurityActionsForm({
             type="submit"
             variant="destructive"
           >
-            {pending ? '正在提交…' : '继续确认'}
+            {pending ? translateCopy("packagemoderationaction.submitting") : translateCopy("publishersecurityactionsform.continueToConfirmation")}
           </Button>
           {message ? (
             <p
@@ -318,7 +323,7 @@ function PublisherSecurityActionsForm({
         open={!disabled && prepared !== null}
         policy={operationPolicy(
           prepared?.operation ?? 'status:ban',
-          publisher,
+          publisher, locale,
         )}
       />
     </>

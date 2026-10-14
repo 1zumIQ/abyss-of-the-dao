@@ -10,11 +10,11 @@ const context = {
 } as const;
 
 describe('Auth failure presenter', () => {
-  it('keeps a failed logout retryable without claiming the session is cleared', () => {
+  it.each(['network', 'deadline-exceeded'] as const)('keeps a %s logout failure retryable without claiming the session is cleared', (reason) => {
     const presentation = presentAuthFailure({
-      kind: 'retryable', stage: 'session-confirmation', reason: 'network',
+      kind: 'retryable', stage: 'session-confirmation', reason,
     }, { ...context, operation: 'logout' });
-    expect(presentation.message).toContain('未能确认退出');
+    expect(presentation.messageKey).toBe('logoutUnconfirmed');
     expect(presentation.actions).toEqual(['retry-current-stage']);
   });
 
@@ -22,7 +22,7 @@ describe('Auth failure presenter', () => {
     const presentation = presentAuthFailure({
       kind: 'terminal', stage: 'credential-storage', reason: 'storage-unavailable',
     }, { ...context, operation: 'logout' });
-    expect(presentation.message).toContain('无法安全保存登录凭据');
+    expect(presentation.messageKey).toBe('credentialStorageUnavailable');
     expect(presentation.actions).toEqual(['update-host', 'retry-current-stage']);
   });
 
@@ -33,9 +33,7 @@ describe('Auth failure presenter', () => {
         kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
       }, { ...context, surface: 'workshop-tavern-iframe', navigation });
       expect(presentation.severity).toBe('error');
-      expect(presentation.message).toContain('确认登录状态超时');
-      expect(presentation.message).toContain('若尚未打开 Discord 授权页');
-      expect(presentation.message).not.toContain('请确认已完成 Discord 授权');
+      expect(presentation.messageKey).toBe('sessionTimeout');
       expect(presentation.actions).toEqual(['restart-login']);
     },
   );
@@ -46,8 +44,7 @@ describe('Auth failure presenter', () => {
       const presentation = presentAuthFailure({
         kind: 'retryable', stage, reason: 'deadline-exceeded',
       }, context);
-      expect(presentation.message).toContain('等待授权结果超时');
-      expect(presentation.message).not.toContain('若尚未打开 Discord 授权页');
+      expect(presentation.messageKey).toBe('authorizationTimeout');
       expect(presentation.actions).toEqual(['restart-login']);
     },
   );
@@ -56,45 +53,37 @@ describe('Auth failure presenter', () => {
     const presentation = presentAuthFailure({
       kind: 'retryable', stage: 'capability-probe', reason: 'deadline-exceeded',
     }, context);
-    expect(presentation.message).toContain('登录能力检测超时');
-    expect(presentation.actions).toEqual(['retry-current-stage']);
-  });
-
-  it('keeps session confirmation timeout during logout from asking for another login', () => {
-    const presentation = presentAuthFailure({
-      kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
-    }, { ...context, operation: 'logout' });
-    expect(presentation.message).toContain('未能确认退出');
+    expect(presentation.messageKey).toBe('probeTimeout');
     expect(presentation.actions).toEqual(['retry-current-stage']);
   });
 
   it.each([
     [
       { kind: 'retryable', stage: 'capability-probe', reason: 'network' },
-      '登录能力检测',
+      'probeNetwork',
       ['retry-current-stage'],
     ],
     [
       { kind: 'retryable', stage: 'result-poll', reason: 'network' },
-      '连接登录服务',
+      'network',
       ['retry-current-stage'],
     ],
     [
       { kind: 'terminal', stage: 'session-confirmation', reason: 'cookie-missing' },
-      '没能保存登录状态',
+      'browserSessionStorageFailed',
       ['adjust-cookie-settings', 'restart-login'],
     ],
     [
       { kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' },
-      '登录未能完成',
+      'signInFailed',
       ['restart-login'],
     ],
   ] satisfies readonly [AuthAdapterFailure, string, string[]][])(
     'keeps %o distinct',
-    (failure, fragment, actions) => {
+    (failure, messageKey, actions) => {
       const presentation = presentAuthFailure(failure, context);
       expect(presentation).toMatchObject({ severity: 'error', actions });
-      expect(presentation.message).toContain(fragment);
+      expect(presentation.messageKey).toBe(messageKey);
     },
   );
 
@@ -107,7 +96,7 @@ describe('Auth failure presenter', () => {
       ...context,
       surface: 'tauri-wiki-iframe',
       navigation: 'external-browser',
-    }).message).toContain('TauriTavern');
+    }).messageKey).toBe('tauriSessionStorageFailed');
   });
 
   it('maps the two explicit capability-unavailable reasons without an unknown fallback', () => {
@@ -128,7 +117,7 @@ describe('Auth failure presenter', () => {
   it('keeps explicit user cancellation out of adapter failures', () => {
     expect(presentUserCancelled()).toEqual({
       severity: 'info',
-      message: expect.stringContaining('已取消'),
+      messageKey: 'cancelled',
       actions: ['none'],
     });
   });

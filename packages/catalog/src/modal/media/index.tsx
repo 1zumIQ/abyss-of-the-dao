@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/catalog/modal/messages';
+
 import {
   useCallback,
   useEffect,
@@ -125,9 +128,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
   imageClassName,
   renderControls,
   previewCloseSignal,
-  previewCloseLabel = '关闭预览',
+  previewCloseLabel,
   warmImages,
 }: ModalMediaProps<Image>) {
+  const t = useTranslations(modalMessages);
   const availableGroups = useMemo(
     () => groups.filter((group) => group.images.length > 0),
     [groups],
@@ -544,7 +548,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               transition.outgoing ? 'is-transition-pending' : undefined,
               transition.presentationReady ? 'is-transitioning' : undefined,
             )}
-            aria-label={`预览 ${selectedAlt} 大图`}
+            aria-label={t('previewLarge', { name: selectedAlt })}
             onClick={openPreview}
             onAnimationEnd={(event) => {
               if (
@@ -577,7 +581,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
 
       {customControls}
       {!renderControls && availableGroups.length > 1 ? (
-        <div className="c-modal-media__groups" role="group" aria-label="图片分组">
+        <div className="c-modal-media__groups" role="group" aria-label={t('imageGroups')}>
           {availableGroups.map((group) => (
             <button
               key={group.id}
@@ -595,18 +599,18 @@ export function ModalMedia<Image extends ModalMediaImage>({
         <div className="c-modal-media__navigation">
           <button
             type="button"
-            aria-label="上一张图片"
+            aria-label={t('previousImage')}
             disabled={!canSelectPrevious}
             onClick={selectPrevious}
           >
             <span aria-hidden="true">‹</span>
           </button>
-          <div className="c-modal-media__items" role="group" aria-label="选择图片">
+          <div className="c-modal-media__items" role="group" aria-label={t('chooseImage')}>
             {activeGroup.images.map((image, index) => (
               <button
                 key={image.url}
                 type="button"
-                aria-label={`第 ${index + 1} 张图片`}
+                aria-label={t('imageNumber', { index: index + 1 })}
                 aria-pressed={index === selectedIndex}
                 onClick={() => selectIndex(index)}
               />
@@ -617,7 +621,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
           </span>
           <button
             type="button"
-            aria-label="下一张图片"
+            aria-label={t('nextImage')}
             disabled={!canSelectNext}
             onClick={selectNext}
           >
@@ -637,7 +641,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
             )}
             role="dialog"
             aria-modal="true"
-            aria-label={`${selectedAlt} 图片预览`}
+            aria-label={t('imagePreview', { name: selectedAlt })}
             onKeyDown={handleNavigationKey}
             onMouseDown={(event) => {
               event.stopPropagation();
@@ -648,7 +652,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               ref={previewCloseRef}
               type="button"
               className="c-modal-media__preview-close"
-              aria-label={previewCloseLabel}
+              aria-label={previewCloseLabel ?? t('closePreview')}
               onClick={closePreview}
             >
               <CloseIcon />
@@ -687,7 +691,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               })}
             </div>
             <p className="c-modal-media__preview-tip">
-              {previewZoomed ? '拖拽移动图片，轻触缩小' : '轻触图片放大，轻触背景关闭'}
+              {previewZoomed ? t('zoomedHint') : t('previewHint')}
             </p>
           </div>,
           document.body,

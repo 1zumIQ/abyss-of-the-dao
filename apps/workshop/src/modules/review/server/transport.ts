@@ -11,14 +11,14 @@ import {
 } from '@/modules/identity/domain';
 import {
   reviewDecisionReadModelSchemaV1,
-  reviewDecisionTransportSchemaV1,
+  reviewDecisionTransportSchemaV2,
   projectReviewDiffDataTransport,
   reviewDiffMetadataTransportSchemaV1,
   reviewQueueItemSchemaV1,
   reviewQueueItemTransportSchemaV1,
   reviewQueueReadModelSchemaV1,
   reviewQueueTransportSchemaV1,
-  reviewSubmissionDetailTransportSchemaV2,
+  reviewSubmissionDetailTransportSchemaV3,
   reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
   reviewSubmissionSectionQuerySchemaV2,
@@ -32,7 +32,7 @@ import {
   authorSubmissionRejectionTransportSchemaV1,
   authorRejectionRevisionCasTokenSchemaV1,
   type ReviewDecisionReadModelV1,
-  type ReviewDecisionTransportV1,
+  type ReviewDecisionTransportV2,
   type ReviewDiffDataTransportV1,
   type ReviewDiffMetadataTransportV1,
   type ReviewQueueItemTransportV1,
@@ -40,7 +40,7 @@ import {
   type ReviewQueueReadModelV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailReadModelV2,
-  type ReviewSubmissionDetailTransportV2,
+  type ReviewSubmissionDetailTransportV3,
   type ReviewResolutionSummaryTransportV1,
   type ReviewSubmissionSectionQueryV2,
   type ReviewSubmissionSectionTransportV2,
@@ -160,16 +160,15 @@ export function projectReviewQueueTransport(
 
 export function projectReviewDecisionTransport(
   rawDecision: ReviewDecisionReadModelV1,
-): ReviewDecisionTransportV1 {
+): ReviewDecisionTransportV2 {
   const decision = reviewDecisionReadModelSchemaV1.parse(rawDecision);
   const identity = {
     reviewer: {
       role: decision.reviewerEffectiveRole,
-      label: decision.reviewerEffectiveRole === 'admin' ? '管理员' : '审核员',
     },
     decidedAt: decision.decidedAt,
   } as const;
-  return reviewDecisionTransportSchemaV1.parse(decision.outcome === 'approved'
+  return reviewDecisionTransportSchemaV2.parse(decision.outcome === 'approved'
     ? {
         ...identity,
         outcome: decision.outcome,
@@ -240,7 +239,7 @@ function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content
     .sort(([left], [right]) => left.localeCompare(right, 'en'));
   const conflicts = Object.entries(content.conflicts)
     .sort(([left], [right]) => left.localeCompare(right, 'en'));
-  const typeLabels = { worldbook: '世界书', character: '角色', regex: '正则脚本' } as const;
+  const typeLabels = { worldbook: 'Worldbook', character: 'Character', regex: 'Regex script' } as const;
   return {
     entries: orderedEntryIds.slice(0, limit).flatMap((entryId) => {
       const entry = content.entries[entryId];
@@ -276,9 +275,9 @@ export function projectReviewSubmissionDetailTransport(
     diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
     initialSections?: ReviewSubmissionSectionTransportV2[];
   }>,
-): ReviewSubmissionDetailTransportV2 {
+): ReviewSubmissionDetailTransportV3 {
   const content = detail.content.data;
-  const projected = reviewSubmissionDetailTransportSchemaV2.parse({
+  const projected = reviewSubmissionDetailTransportSchemaV3.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
     ...(detail.initialSections ? { initialSections: detail.initialSections } : {}),
     mutationToken: projectReviewMutationToken(detail.submission),

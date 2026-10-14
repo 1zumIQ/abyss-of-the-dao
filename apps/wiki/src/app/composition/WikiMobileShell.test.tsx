@@ -58,7 +58,7 @@ vi.mock('next/link', async () => {
 });
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
+  return screen.getByRole('navigation', { name: "Daoyuan Wiki mobile navigation" });
 }
 
 describe('WikiMobileShell', () => {
@@ -79,15 +79,15 @@ describe('WikiMobileShell', () => {
 
     const tabBar = getTabBar();
     expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
-    expect(within(tabBar).queryByRole('link', { name: '工坊' })).not.toBeInTheDocument();
-    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
-    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v52/lore');
-    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v52/fortunes');
-    expect(within(tabBar).getByRole('link', { name: '变更' })).toHaveAttribute('href', '/changelog');
-    expect(screen.getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
+    expect(within(tabBar).queryByRole('link', { name: "Workshop" })).not.toBeInTheDocument();
+    expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('href', '/v52');
+    expect(within(tabBar).getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v52/lore');
+    expect(within(tabBar).getByRole('link', { name: 'Fortunes' })).toHaveAttribute('href', '/v52/fortunes');
+    expect(within(tabBar).getByRole('link', { name: 'Changelog' })).toHaveAttribute('href', '/changelog');
+    expect(screen.getByRole('link', { name: "Workshop" })).toHaveAttribute('href', '/workshop');
 
-    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
-    expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
+    expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: "Lore" })).not.toHaveAttribute('aria-current');
 
   });
 
@@ -96,8 +96,8 @@ describe('WikiMobileShell', () => {
     render(<WikiMobileShell />);
 
     const tabBar = getTabBar();
-    const committedLink = within(tabBar).getByRole('link', { name: '人物' });
-    const pendingLink = within(tabBar).getByRole('link', { name: /设定/u });
+    const committedLink = within(tabBar).getByRole('link', { name: "Characters" });
+    const pendingLink = within(tabBar).getByRole('link', { name: /Lore/u });
 
     expect(committedLink).toHaveAttribute('aria-current', 'page');
     expect(pendingLink).not.toHaveAttribute('aria-current');
@@ -105,26 +105,26 @@ describe('WikiMobileShell', () => {
   });
 
   it.each([
-    ['/v52/lore', '设定', '设定集'],
-    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', '设定', '设定集'],
-    ['/v52/fortunes', '气运', '气运库'],
-    ['/changelog', '变更', '更新日志'],
-    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', '人物', '人物小全'],
+    ['/v52/lore', 'Lore', 'Lore'],
+    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', 'Lore', 'Lore'],
+    ['/v52/fortunes', 'Fortunes', 'Fortunes'],
+    ['/changelog', 'Changelog', 'Changelog'],
+    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Characters', 'Characters'],
   ])('marks %s as the %s section with title %s', (pathname, tabName, title) => {
     mockUsePathname.mockReturnValue(pathname);
     render(<WikiMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: `道渊 WIKI${title}` })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: `Daoyuan WIKI${title}` })).toBeInTheDocument();
   });
 
   it('keeps registered leading actions before search and menu controls', () => {
     render(
       <WikiMobileShell>
         <MobileShellChrome
-          leadingActions={<button type="button" aria-label="返回顶部" />}
+          leadingActions={<button type="button" aria-label="Back to top" />}
           search={{
-            label: '搜索人物',
+            label: 'Search characters',
             value: '',
             onValueChange: vi.fn(),
           }}
@@ -135,13 +135,13 @@ describe('WikiMobileShell', () => {
     const actions = document.querySelector('.c-mobile-topbar__actions');
     expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
       button.getAttribute('aria-label')
-    ))).toEqual(['返回顶部', '搜索人物', '打开筛选与设置菜单']);
+    ))).toEqual(["Back to top", "Search characters", "Open filters and settings"]);
 
-    const searchButton = screen.getByRole('button', { name: '搜索人物' });
+    const searchButton = screen.getByRole('button', { name: "Search characters" });
 
     fireEvent.click(searchButton);
 
-    screen.getByRole('searchbox', { name: '搜索人物' });
+    screen.getByRole('searchbox', { name: "Search characters" });
   });
 
   it('keeps IME composition local and commits the completed value once', () => {
@@ -154,7 +154,7 @@ describe('WikiMobileShell', () => {
         <WikiMobileShell>
           <MobileShellChrome
             search={{
-              label: '搜索设定',
+              label: 'Search lore',
               value,
               onValueChange: (nextValue) => {
                 onValueChange(nextValue);
@@ -167,9 +167,9 @@ describe('WikiMobileShell', () => {
     }
 
     render(<SearchHarness />);
-    fireEvent.click(screen.getByRole('button', { name: '搜索设定' }));
+    fireEvent.click(screen.getByRole('button', { name: "Search lore" }));
 
-    const searchInput = screen.getByRole('searchbox', { name: '搜索设定' });
+    const searchInput = screen.getByRole('searchbox', { name: "Search lore" });
     fireEvent.compositionStart(searchInput);
     fireEvent.change(searchInput, { target: { value: 'l' } });
     fireEvent.change(searchInput, { target: { value: 'lin' } });
@@ -191,19 +191,19 @@ describe('WikiMobileShell', () => {
     mockUsePathname.mockReturnValue('/v52/lore');
     render(<WikiMobileShell />);
 
-    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
 
     window.scrollY = 80;
     fireEvent.scroll(window);
 
-    const action = await screen.findByRole('button', { name: '返回顶部' });
+    const action = await screen.findByRole('button', { name: "Back to top" });
     fireEvent.click(action);
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
 
     window.scrollY = 0;
     fireEvent.scroll(window);
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
     });
     scrollTo.mockRestore();
   });
@@ -215,7 +215,7 @@ describe('WikiMobileShell', () => {
       <WikiMobileShell>
         <MobileShellChrome
           menu={{
-            label: '页面筛选',
+            label: '页面Filters',
             items: [{
               kind: 'custom',
               key: 'filter-actions',
@@ -236,23 +236,23 @@ describe('WikiMobileShell', () => {
     );
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = screen.getByRole('group', { name: '筛选操作' });
+    const filterActions = screen.getByRole('group', { name: "Filter actions" });
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
     await waitFor(() => {
       expect(menuWasOpenWhenFiltersOpened).toHaveBeenCalledWith(false);
     });
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const reopenedFilterActions = screen.getByRole('group', { name: '筛选操作' });
+    const reopenedFilterActions = screen.getByRole('group', { name: "Filter actions" });
     fireEvent.click(
-      within(reopenedFilterActions).getByRole('button', { name: '重置筛选' }),
+      within(reopenedFilterActions).getByRole('button', { name: "Reset filters" }),
     );
     expect(onReset).toHaveBeenCalledTimes(1);
   });
@@ -263,9 +263,9 @@ describe('WikiMobileShell', () => {
     render(<WikiMobileShell />);
 
     const tabBar = getTabBar();
-    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
-    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v51/lore');
-    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v51/fortunes');
+    expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('href', '/v51');
+    expect(within(tabBar).getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
+    expect(within(tabBar).getByRole('link', { name: 'Fortunes' })).toHaveAttribute('href', '/v51/fortunes');
   });
 
   it('keeps the chrome on intercepted modal routes', () => {
@@ -273,23 +273,23 @@ describe('WikiMobileShell', () => {
     render(<WikiMobileShell />);
 
     const tabBar = getTabBar();
-    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
-    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
+    expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('href', '/v51');
   });
 
   it('hides the mobile chrome outside the catalog sections', () => {
     mockUsePathname.mockReturnValue('/embed/characters');
     render(<WikiMobileShell />);
 
-    expect(screen.queryByRole('navigation', { name: '道渊 WIKI 移动端标签导航' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: "Daoyuan Wiki mobile navigation" })).not.toBeInTheDocument();
   });
 
   it('opens the account settings from the collapse menu footer', () => {
     render(<WikiMobileShell />);
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const menu = screen.getByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Settings" }));
 
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
   });

@@ -1,5 +1,4 @@
 'use client';
-
 import { createWebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
@@ -12,12 +11,12 @@ import {
 } from './draft-tool-runtime';
 
 const previewSchema = z.strictObject({ action: z.literal('preview') });
-const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe('要管理的已发布 MOD/DLC 或组件 ID，可用 search_registry_targets 查找。');
+const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of a published MOD/DLC or component to manage. Find it with search_registry_targets.");
 const managementSchema = z.discriminatedUnion('action', [
   previewSchema,
   z.strictObject({
     action: z.literal('set'), expectedRevision: expectedDraftRevisionSchema,
-    targetId: targetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe('依赖的 SemVer 范围，例如 ^5.3.0；已有依赖会更新为该范围。'),
+    targetId: targetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
   }),
   z.strictObject({ action: z.literal('remove'), expectedRevision: expectedDraftRevisionSchema, targetId: targetIdSchema }),
 ]);
@@ -26,13 +25,13 @@ export function createDependenciesTool(runtime: DraftToolRuntime) {
   const editable = runtime.mutationToolsEnabled && runtime.editor.permissions.canEdit;
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_dependencies',
-    title: '管理 MOD 依赖',
+    title: "Manage MOD dependencies",
     description: editable
-      ? '添加、修改或移除当前 MOD 的依赖，也可预览已保存依赖与冲突的兼容性。读取当前依赖用 inspect_draft（view=relations）。修改前会保存用户尚未保存的编辑，并保留其它依赖和全部冲突设置；preview 只检查已保存内容。'
-      : '预览已保存依赖与冲突的兼容性，返回兼容的道渊版本及问题。当前草稿不可编辑，仅提供 preview。',
+      ? "Add, update, or remove current MOD dependencies, or preview saved dependency and conflict compatibility. Read current relations with inspect_draft (view=relations). Saves unsaved edits before mutations and preserves other dependencies and all conflicts. Preview checks saved content only."
+      : "Preview saved dependency and conflict compatibility, returning compatible DaoYuan versions and issues. This draft is read-only, so only preview is available.",
     inputSchema: editable ? managementSchema : previewSchema,
     annotations: editable ? mutationToolAnnotations() : readToolAnnotations(),
-    execute: (input, invocation) => safely('无法完成 MOD 依赖操作。', async () => {
+    execute: (input, invocation) => safely("The MOD dependency action could not be completed.", async () => {
       const signal = executeSignal(invocation);
       throwIfAborted(signal);
       if (input.action === 'preview') {

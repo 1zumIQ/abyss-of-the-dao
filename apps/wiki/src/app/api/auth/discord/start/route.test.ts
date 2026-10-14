@@ -130,8 +130,8 @@ describe('/api/auth/discord/start', () => {
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('set-cookie')).toBeNull();
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    expect(page.querySelector('h1')?.textContent).toContain('登录');
-    expect(page.querySelector('p')?.textContent).toContain('重试');
+    expect(page.querySelector('h1')?.textContent).toContain('sign-in');
+    expect(page.querySelector('p')?.textContent).toContain('retry');
   });
 
   it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {

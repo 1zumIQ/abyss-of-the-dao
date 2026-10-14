@@ -1,5 +1,4 @@
 'use client';
-
 import {
   savedAuthoringDraftSchemaV1,
 } from '@/modules/authoring/domain/contracts';

@@ -5,6 +5,7 @@ import {
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
+  reviewDecisionTransportCodec,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV1,
@@ -144,7 +145,7 @@ describe('Workshop review browser transport', () => {
       .toMatchObject({ allowedPackageTypes: ['mod', 'dlc'] });
   });
 
-  it('projects a safe reviewer label while keeping the internal audit identity private', () => {
+  it('projects the reviewer role while keeping the internal audit identity private', () => {
     const internal: ReviewDecisionReadModelV1 = {
       decisionId: ids.decision,
       ...lineage,
@@ -161,7 +162,7 @@ describe('Workshop review browser transport', () => {
     };
     const projected = projectReviewDecisionTransport(internal);
 
-    expect(projected.reviewer).toEqual({ role: 'moderator', label: '审核员' });
+    expect(projected.reviewer).toEqual({ role: 'moderator' });
     expect(JSON.stringify(projected)).not.toContain('profileId');
     expect(JSON.stringify(projected)).not.toContain(ids.viewer);
   });
@@ -254,7 +255,7 @@ describe('frozen review transport envelopes', () => {
   it('migrates frozen v1 review detail bytes and normalizes the additive v2 fields', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV1);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
     // The v1 → v2 migration projects the additive opening-preset fields to empty.
     expect(decoded.data.contentSummary).toEqual({
       dependencyCount: 1,
@@ -275,7 +276,7 @@ describe('frozen review transport envelopes', () => {
   it('reads frozen v2 review detail bytes without reinterpretation', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.contentSummary.openingPresetCount).toBe(0);
     expect(decoded.data.initialSections).toBeUndefined();
     expect(decoded.data.summary).toBe('一个用于夹具的最小 MOD');
@@ -332,11 +333,24 @@ describe('frozen review transport envelopes', () => {
   it('fails closed on future transport envelope versions', () => {
     expect(reviewSubmissionDetailTransportCodec.safeDecode({
       ...decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2),
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
     expect(reviewSubmissionSectionTransportCodec.safeDecode({
       ...decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2),
       schemaVersion: 3,
     }).success).toBe(false);
+  });
+});
+
+
+describe('role-only review decision transport', () => {
+  it('reads shipped Chinese role labels and writes the role-only v2 response', () => {
+    const frozenV1 = '{"schemaVersion":1,"data":{"reviewer":{"role":"moderator","label":"审核员"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
+    const decoded = decodeFrozenBytes(reviewDecisionTransportCodec, frozenV1);
+    expect(decoded.data.reviewer).toEqual({ role: 'moderator' });
+    expect(reviewDecisionTransportCodec.encode(decoded.data)).toMatchObject({
+      schemaVersion: 2, data: { reviewer: { role: 'moderator' } },
+    });
+    expect(reviewDecisionTransportCodec.safeDecode({ ...decoded, schemaVersion: 3 }).success).toBe(false);
   });
 });

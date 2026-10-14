@@ -9,8 +9,8 @@ describe('share route error states', () => {
   it('renders a share not-found recovery link', () => {
     render(<ShareNotFound />);
 
-    expect(screen.getByText('分享链接无效')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回默认版本' }))
+    expect(screen.getByText("Invalid share link")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Return to the default version" }))
       .toHaveAttribute('href', `/${DEFAULT_VERSION_KEY}`);
   });
 
@@ -20,8 +20,8 @@ describe('share route error states', () => {
 
     render(<ShareError error={new Error('redis unavailable')} unstable_retry={retryMock} />);
 
-    expect(screen.getByText('分享链接暂时无法打开')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(screen.getByText("This share link cannot be opened right now")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Retry" }));
     expect(retryMock).toHaveBeenCalled();
   });
 });

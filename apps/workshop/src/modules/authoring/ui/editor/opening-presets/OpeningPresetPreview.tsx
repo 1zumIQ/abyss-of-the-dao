@@ -1,3 +1,7 @@
+'use client';
+import { translate } from '@daoyuan/i18n/core';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import { openingPresetContentSchema, type Mode, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
 import {
   getOpeningAtomicValue,
@@ -14,19 +18,19 @@ import { useMemo, useState } from 'react';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
-import { OPENING_MODE_LABELS, OPENING_VALUE_LABELS as VALUE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
-function fieldLabel(field: AtomicField): string {
-  if (field === 'protagonist') return '人物资料';
-  if (field === 'companion') return '当前道侣资料';
-  if (field === 'opening') return '情景与开场';
-  if (field === 'companions') return '同行道侣';
-  if (field === 'protagonist.fortunes') return '气运';
-  if (field === 'protagonist.techniques') return '功法';
+function fieldLabel(field: AtomicField, locale: import('@daoyuan/i18n/core').Locale): string {
+  if (field === 'protagonist') return translate(messages, locale, 'field.protagonist');
+  if (field === 'companion') return translate(messages, locale, 'field.companion');
+  if (field === 'opening') return translate(messages, locale, 'field.opening');
+  if (field === 'companions') return translate(messages, locale, 'field.companions');
+  if (field === 'protagonist.fortunes') return translate(messages, locale, 'field.fortunes');
+  if (field === 'protagonist.techniques') return translate(messages, locale, 'field.techniques');
   const [target, key = ''] = field.split('.');
-  return `${target === 'protagonist' ? '人物' : '道侣'} · ${VALUE_LABELS[key] ?? key}`;
+  return `${target === 'protagonist' ? translate(messages, locale, 'field.character') : translate(messages, locale, 'field.daoCompanion')} · ${openingValueLabel(key, locale)}`;
 }
 
 export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
@@ -34,6 +38,8 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
   value: OpeningPresetContent;
   source: DirectorySource;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const [previewMode, setPreviewMode] = useState<Mode>('simple');
   const preview = useMemo(() => {
     const parsed = openingPresetContentSchema.safeParse(value);
@@ -49,65 +55,64 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
   }, [entryId, previewMode, source, value]);
 
   return (
-    <aside className="c-opening-preview c-panel" aria-label="开局预设预览">
+    <aside className="c-opening-preview c-panel" aria-label={translateCopy("openingpresetpreview.openingPresetPreview")}>
       <header className="c-opening-preview__head">
-        <h3>预览</h3>
-        <WorkshopHelpHint label="开局预设预览" size="compact">
-          查看载入预设后的效果和各步骤的可选内容。空白内容不会显示为独立选项。
-        </WorkshopHelpHint>
+        <h3>{translateCopy("preview")}</h3>
+        <WorkshopHelpHint label={translateCopy("openingpresetpreview.openingPresetPreview")} size="compact">
+          {translateCopy("viewTheEffectOfLoadingThePresetAndThe")}</WorkshopHelpHint>
       </header>
       {value.scope === 'partial' ? (
         <Field>
-          <FieldLabel htmlFor="opening-preview-mode">预览玩家模式</FieldLabel>
+          <FieldLabel htmlFor="opening-preview-mode">{translateCopy("previewPlayerMode")}</FieldLabel>
           <NativeSelect id="opening-preview-mode" value={previewMode} onChange={(event) => {
             const mode = event.currentTarget.value;
             if (mode === 'simple' || mode === 'normal' || mode === 'hard') setPreviewMode(mode);
           }}>
-            {Object.entries(OPENING_MODE_LABELS).map(([mode, label]) => <NativeSelectOption key={mode} value={mode}>{label}</NativeSelectOption>)}
+            {Object.keys(OPENING_MODE_LABELS).map((mode) => <NativeSelectOption key={mode} value={mode}>{openingModeLabel(mode as keyof typeof OPENING_MODE_LABELS, locale)}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-      ) : <p className="c-opening-note">开局模式：{OPENING_MODE_LABELS[value.values.mode]}</p>}
+      ) : <p className="c-opening-note">{translateCopy("openingMode2")}{openingModeLabel(value.values.mode, locale)}</p>}
 
       {preview.kind === 'invalid' ? (
         <div role="status" className="c-opening-preview__issues">
-            <h4>请修正以下内容</h4>
+            <h4>{translateCopy("fixTheFollowingContent")}</h4>
           <ul>{preview.issues.map((issue, index) => {
             const field = issue.path.at(-1);
-            const label = typeof field === 'string' ? VALUE_LABELS[field] : undefined;
+            const label = typeof field === 'string' ? openingValueLabel(field, locale) : undefined;
             const message = issue.code === 'custom' ? issue.message
-              : issue.code === 'too_big' ? '内容超过长度或数量上限。'
-                : issue.code === 'too_small' ? '请填写非空名称或至少一项内容。'
-                  : '请检查内容格式。';
+              : issue.code === 'too_big' ? translateCopy("openingpresetpreview.contentExceedsALengthOrQuantityLimit")
+                : issue.code === 'too_small' ? translateCopy("openingpresetpreview.enterANonEmptyNameOrAtLeastOne")
+                  : translateCopy("openingpresetpreview.checkTheContentFormat");
             return <li key={index}>{label ? `${label}：` : ''}{message}</li>;
           })}</ul>
         </div>
-      ) : preview.kind === 'unavailable' ? <p role="status">请先完善作品名称和版本，再查看目录预览。</p> : (
+      ) : preview.kind === 'unavailable' ? <p role="status">{translateCopy("completeTheWorkNameAndVersionBeforeViewingThe")}</p> : (
         <>
-          <section className="c-opening-preview__section" aria-label="载入效果">
-            <h4>{value.scope === 'complete' ? '完整载入效果' : '应用到空白草稿'}</h4>
+          <section className="c-opening-preview__section" aria-label={translateCopy("openingpresetpreview.loadedResult")}>
+            <h4>{value.scope === 'complete' ? translateCopy("openingpresetpreview.completeLoadedResult") : translateCopy("openingpresetpreview.applyToBlankDraft")}</h4>
             <OpeningValuePreview value={preview.result.draft.protagonist} />
-            <p className="c-opening-note">{preview.result.draft.protagonist.techniques.length} 部功法 · {preview.result.draft.protagonist.fortunes.length} 项气运 · {preview.result.draft.companions.length} 位道侣</p>
+            <p className="c-opening-note">{preview.result.draft.protagonist.techniques.length} {translateCopy("techniques")}{preview.result.draft.protagonist.fortunes.length} {translateCopy("fortunes")}{preview.result.draft.companions.length} {translateCopy("companions")}</p>
             {preview.result.draft.companions.length > 0 ? <OpeningValuePreview value={preview.result.draft.companions.map((companion) => companion.name).join('、')} /> : null}
             <OpeningValuePreview value={preview.result.draft.opening} />
           </section>
           {preview.result.skipped.length > 0 || (value.scope === 'complete' && value.values.mode !== 'simple') ? (
-            <section className="c-opening-preview__section" aria-label="模式跳过项">
-              <h4>应用提示</h4>
+            <section className="c-opening-preview__section" aria-label={translateCopy("openingpresetpreview.itemsSkippedByMode")}>
+              <h4>{translateCopy("applicationNotices")}</h4>
               {preview.result.skipped.length > 0 ? (
-                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{fieldLabel(issue.field as AtomicField)}：{issue.reason}</li>)}</ul>
+                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{fieldLabel(issue.field as AtomicField, locale)}：{issue.reason}</li>)}</ul>
               ) : null}
-              {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">玩家仍须完成本次灵根与气运抽取。</p> : null}
+              {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">{translateCopy("thePlayerMustStillDrawSpiritualRootsAndFortunes")}</p> : null}
             </section>
           ) : null}
-          <section className="c-opening-preview__section" aria-label="各步骤可选内容">
-            <h4>各步骤可选内容</h4>
-            {Object.keys(preview.directory.data.atoms).length === 0 ? <p className="c-opening-note">没有可单独选用的内容。</p> : (
+          <section className="c-opening-preview__section" aria-label={translateCopy("optionsAtEachStep")}>
+            <h4>{translateCopy("optionsAtEachStep")}</h4>
+            {Object.keys(preview.directory.data.atoms).length === 0 ? <p className="c-opening-note">{translateCopy("noContentAvailableToSelectSeparately")}</p> : (
               <div className="c-opening-preview__atoms">
                 {OPENING_DIRECT_FIELDS.flatMap((field) => (preview.directory.data.atoms[field] ?? []).map((ref) => (
-                  <details key={`${field}-${ref}`} className="c-opening-preview__atom" aria-label={fieldLabel(field)}><summary>{fieldLabel(field)}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
+                  <details key={`${field}-${ref}`} className="c-opening-preview__atom" aria-label={fieldLabel(field, locale)}><summary>{fieldLabel(field, locale)}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
                 )))}
                 {OPENING_ITEM_FIELDS.flatMap((field) => (preview.directory.data.atoms[field] ?? []).map((ref) => (
-                  <details key={`${field}-${ref.presetIndex}-${ref.itemIndex}`} className="c-opening-preview__atom" aria-label={`${fieldLabel(field)} ${ref.itemIndex + 1}`}><summary>{fieldLabel(field)} {ref.itemIndex + 1}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
+                  <details key={`${field}-${ref.presetIndex}-${ref.itemIndex}`} className="c-opening-preview__atom" aria-label={`${fieldLabel(field, locale)} ${ref.itemIndex + 1}`}><summary>{fieldLabel(field, locale)} {ref.itemIndex + 1}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
                 )))}
               </div>
             )}

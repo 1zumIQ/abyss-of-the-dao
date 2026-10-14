@@ -119,14 +119,14 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   presetOnlyPackage: Object.freeze({
     code: 'preset-only-package',
     category: 'action',
-    message: '这个作品只包含开局预设，无需安装，请在开局创建器中选用。',
+    message: "This package only contains opening presets. Select them in the opening creator; installation is unnecessary.",
     retryable: false,
     stage: null,
   }),
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
-    message: '未能导入该角色卡，请确认文件完整，或从酒馆重新导出 JSON 文件后选择。',
+    message: "The character card could not be imported. Check that the file is complete, or export a fresh JSON file from Tavern and select it.",
     retryable: true,
     stage: null,
   }),
@@ -140,14 +140,14 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   snapshotExpired: Object.freeze({
     code: 'snapshot-expired',
     category: 'lifecycle',
-    message: '当前预览已过期，请刷新页面后重试。',
+    message: "This preview expired. Refresh the page and retry.",
     retryable: false,
     stage: null,
   }),
   sessionEnded: Object.freeze({
     code: 'session-ended',
     category: 'lifecycle',
-    message: '预览已结束，请刷新页面后重试。',
+    message: "This preview ended. Refresh the page and retry.",
     retryable: false,
     stage: null,
   }),
@@ -161,49 +161,49 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   checkEngineUnavailable: Object.freeze({
     code: 'check-engine-unavailable',
     category: 'resolver',
-    message: '自动检查引擎未能加载，请重试；如果仍然失败，请刷新页面。',
+    message: "The automatic check engine could not load. Retry, then refresh the page if it still fails.",
     retryable: true,
     stage: null,
   }),
   checkEngineFailed: Object.freeze({
     code: 'check-engine-failed',
     category: 'resolver',
-    message: '自动检查引擎运行异常，本次调整尚未应用；请重试。',
+    message: "The automatic check engine failed. This adjustment was not applied; retry.",
     retryable: true,
     stage: null,
   }),
   artifactAuthorizationRequired: Object.freeze({
     code: 'artifact-authorization-required',
     category: 'action',
-    message: '登录状态已失效，本次尚未应用；请重新登录后重试。',
+    message: "Your login session expired. Nothing was applied; sign in again and retry.",
     retryable: true,
     stage: null,
   }),
   artifactUnavailable: Object.freeze({
     code: 'artifact-unavailable',
     category: 'registry',
-    message: '安装内容暂时无法读取，本次尚未应用；请稍后重试。',
+    message: "Installation content is temporarily unavailable. Nothing was applied; retry later.",
     retryable: true,
     stage: null,
   }),
   artifactInvalid: Object.freeze({
     code: 'artifact-invalid',
     category: 'registry',
-    message: '安装内容校验未通过，本次尚未应用；请重新读取后重试。',
+    message: "Installation content failed validation. Nothing was applied; read it again and retry.",
     retryable: true,
     stage: null,
   }),
   tavernPlanInvalid: Object.freeze({
     code: 'tavern-plan-invalid',
     category: 'action',
-    message: '无法确认要修改的角色卡条目。请重新读取当前角色，并检查是否有重复或已变化的条目。',
+    message: "The character card entries to change cannot be identified. Read the current character again and check for duplicate or changed entries.",
     retryable: true,
     stage: null,
   }),
   tavernBaselineRefreshRequired: Object.freeze({
     code: 'tavern-baseline-refresh-required',
     category: 'action',
-    message: '已应用到 Tavern，但写入后的状态未能载入；请重新读取当前角色。',
+    message: "Applied to Tavern, but the resulting state could not be loaded. Read the current character again.",
     retryable: true,
     stage: null,
   }),
@@ -259,17 +259,17 @@ function registryFailurePresentation(
 }
 
 const inputFailureMessages: Record<LocalSnapshotDecodeErrorCode, string> = {
-  LOCAL_SNAPSHOT_FILE_INVALID: '无法识别所选文件，请重新选择从酒馆导出的角色卡 JSON 文件。',
-  LOCAL_SNAPSHOT_FILE_READ_FAILED: '文件读取未完成，请确认文件仍可访问，然后重新选择文件。',
-  LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED: '角色卡文件过大，请减少内容后重新导出。',
-  LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED: '读取到的角色卡内容过大，请减少内容后重新导出。',
-  LOCAL_SNAPSHOT_INVALID_UTF8: '文件编码无法读取，请使用 UTF-8 编码保存，或从酒馆重新导出 JSON 文件。',
-  LOCAL_SNAPSHOT_INVALID_JSON: '文件不是完整有效的 JSON，或包含重复字段。请从酒馆重新导出角色卡后选择。',
-  LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED: '角色卡内容嵌套过深，请简化嵌套内容后重新导出。',
-  LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED: '角色卡内容过多，请精简不需要的内容后重新导出。',
-  LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: '角色卡中的单段文本过长，请缩短文本后重新导出。',
-  LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED: '角色卡中的世界书和正则条目过多，请删减不需要的条目后重新导出。',
-  LOCAL_SNAPSHOT_CARD_INVALID: '文件内容不符合角色卡格式，请选择从酒馆导出的角色卡 JSON 文件。',
+  LOCAL_SNAPSHOT_FILE_INVALID: "The selected file is not recognized. Select a character card JSON file exported from Tavern.",
+  LOCAL_SNAPSHOT_FILE_READ_FAILED: "File reading did not finish. Check that the file is accessible and select it again.",
+  LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED: "The character card file is too large. Reduce its content and export it again.",
+  LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED: "The loaded character card content is too large. Reduce its content and export it again.",
+  LOCAL_SNAPSHOT_INVALID_UTF8: "The file encoding is unreadable. Save it as UTF-8 or export a fresh JSON file from Tavern.",
+  LOCAL_SNAPSHOT_INVALID_JSON: "The file is incomplete or invalid JSON, or contains duplicate fields. Export the character card again from Tavern and select it.",
+  LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED: "Character card content is nested too deeply. Simplify it and export it again.",
+  LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED: "The character card contains too much content. Remove unnecessary content and export it again.",
+  LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: "A text segment in the character card is too long. Shorten it and export the card again.",
+  LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED: "The character card contains too many worldbook and regex entries. Remove unnecessary entries and export it again.",
+  LOCAL_SNAPSHOT_CARD_INVALID: "The file does not match the character card format. Select a character card JSON file exported from Tavern.",
 };
 
 function inputFailurePresentation(
@@ -278,14 +278,14 @@ function inputFailurePresentation(
   if (!failure.reason) return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
   const violation = failure.resourceViolation;
   const names: Record<LocalSnapshotResourceViolation['resource'], string> = {
-    'utf8-bytes': '文件字节数',
-    'json-depth': '嵌套层数',
-    'local-entries': '世界书与正则条目总数',
-    'json-nodes': '内容项数',
-    'string-utf8-bytes': '单段文本字节数',
+    'utf8-bytes': "File bytes",
+    'json-depth': "Nesting depth",
+    'local-entries': "Total worldbook and regex entries",
+    'json-nodes': "Content items",
+    'string-utf8-bytes': "Text segment bytes",
   };
   const bound = violation
-    ? `上限：${names[violation.resource]} ${violation.limit.toLocaleString('en-US')}；本次检测到 ${violation.actual.toLocaleString('en-US')}。`
+    ? `Limit: ${names[violation.resource]} ${violation.limit.toLocaleString('en-US')}; detected ${violation.actual.toLocaleString('en-US')}.`
     : '';
   return Object.freeze({
     code: failure.reason,
@@ -306,13 +306,13 @@ const profileBudgetLabels: Record<
   LocalPreviewProfileViolationV1['budget'],
   string
 > = {
-  releases: '已安装扩展数',
-  entries: '内容条目数',
-  releaseDocumentBytes: '安装内容大小',
-  graphNodes: '扩展与组件数',
-  graphRelationFactsPerSide: '依赖与冲突关系数',
-  packageSelections: '安装清单条目数',
-  diffEntryItems: '变更的条目数',
+  releases: "Installed extensions",
+  entries: "Content entries",
+  releaseDocumentBytes: "Installation content size",
+  graphNodes: "Extensions and components",
+  graphRelationFactsPerSide: "Dependency and conflict relations",
+  packageSelections: "Installation manifest entries",
+  diffEntryItems: "Changed entries",
 };
 
 function formatProfileBudgetValue(
@@ -335,9 +335,9 @@ function profileViolationPresentation(
   return Object.freeze({
     code: WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete.code,
     category: 'action',
-    message: `内容过多：${label}已达 ${formatProfileBudgetValue(violation.budget, violation.actual)}`
-      + `（上限 ${formatProfileBudgetValue(violation.budget, violation.limit)}）。`
-      + '请减少已安装的扩展或内容后重新检查。',
+    message: `Too much content: ${label} reached ${formatProfileBudgetValue(violation.budget, violation.actual)}`
+      + `(limit ${formatProfileBudgetValue(violation.budget, violation.limit)}).`
+      + "Reduce installed extensions or content and check again.",
     retryable: false,
     stage: null,
     profileViolation: violation,
@@ -546,40 +546,40 @@ export function classifyWorkshopPreviewFailure(
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {
     const retryAdvice = error.retryAfterMilliseconds !== null && error.retryAfterMilliseconds > 0
-      ? `请等待 ${Math.ceil(error.retryAfterMilliseconds / 1_000).toLocaleString('en-US')} 秒后重试。`
-      : '请稍后重试。';
+      ? `Wait ${Math.ceil(error.retryAfterMilliseconds / 1_000).toLocaleString('en-US')} seconds and retry.`
+      : "Retry later.";
     const recoverable = {
       'authorization-required': WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
       'permission-denied': {
         code: 'artifact-permission-denied', category: 'action', retryable: false, stage: null,
-        message: '当前账号没有下载权限，本次尚未应用；请确认所用账号的访问权限，或选择可安装的内容。',
+        message: "This account lacks download permission. Nothing was applied; check its access permissions or select installable content.",
       },
       'release-unavailable': {
         code: 'artifact-release-unavailable', category: 'registry', retryable: false, stage: null,
-        message: '所选版本已无法下载，本次尚未应用；请重新加载目录，选择仍可安装的版本。',
+        message: "The selected version is no longer downloadable. Nothing was applied; reload the directory and select an installable version.",
       },
       'rate-limited': {
         code: 'artifact-rate-limited', category: 'action', retryable: true, stage: null,
-        message: `下载请求过于频繁，本次尚未应用；${retryAdvice}`,
+        message: `Download requests are too frequent. Nothing was applied; ${retryAdvice}`,
       },
       'download-expired': {
         code: 'artifact-download-expired', category: 'action', retryable: true, stage: null,
-        message: '本次下载授权已失效或被拒绝，本次尚未应用；请重新下载。若仍失败，请稍后重试或携带诊断反馈。',
+        message: "Download authorization expired or was denied. Nothing was applied; download again. If it still fails, retry later or include diagnostics in feedback.",
       },
       'temporarily-unavailable': {
         ...WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
-        message: `安装内容暂时无法读取，本次尚未应用；${retryAdvice}`,
+        message: `Installation content is temporarily unavailable. Nothing was applied; ${retryAdvice}`,
       },
       'verification-failed': WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
     } satisfies Record<typeof error.reason, WorkshopPreviewUiError>;
     const artifactPresentation = recoverable[error.reason];
     const verificationMessages = {
-      http: '下载服务未能返回所选内容，本次尚未应用；请重新加载目录后重试。',
-      'response-format': '下载服务返回的内容格式不正确，本次尚未应用；请稍后重试，若仍失败请携带诊断反馈。',
-      'response-decode': '下载信息无法读取，本次尚未应用；请稍后重试，若仍失败请携带诊断反馈。',
-      'byte-length': '安装文件不完整或大小与目录记录不一致，本次尚未应用；请重新下载，若仍失败请重新加载目录。',
-      digest: '安装内容与所选版本的校验记录不一致，本次尚未应用；请重新下载，若仍失败请携带诊断反馈。',
-      'release-mismatch': '下载信息与所选版本不一致，本次尚未应用；请重新加载目录，再选择可安装的版本。',
+      http: "The download service did not return the selected content. Nothing was applied; reload the directory and retry.",
+      'response-format': "The download service returned an invalid content format. Nothing was applied; retry later and include diagnostics in feedback if it still fails.",
+      'response-decode': "Download information is unreadable. Nothing was applied; retry later and include diagnostics in feedback if it still fails.",
+      'byte-length': "The installation file is incomplete or its size does not match the directory record. Nothing was applied; download again, then reload the directory if needed.",
+      digest: "Installation content does not match the selected version's verification record. Nothing was applied; download again and include diagnostics in feedback if it still fails.",
+      'release-mismatch': "Download information does not match the selected version. Nothing was applied; reload the directory and select an installable version.",
     };
     const diagnosticCode = `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_${(error.detail ?? error.reason).toUpperCase().replaceAll('-', '_')}` as const;
     const presentation = withFailure({

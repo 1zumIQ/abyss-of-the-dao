@@ -27,7 +27,7 @@ describe('validationFindingMessage', () => {
       area: 'package',
       target: { kind: 'package' },
       pointer: '/dependencies',
-    })).toBe('依赖与冲突 · 依赖');
+    })).toBe("Dependencies and conflicts · Dependency");
   });
 
   it('turns package schema diagnostics into task-oriented copy', () => {
@@ -35,7 +35,7 @@ describe('validationFindingMessage', () => {
       area: 'package',
       target: { kind: 'package' },
       pointer: '/summary',
-    }))).toBe('请填写作品简介，并确认长度符合要求。');
+    }))).toBe("Enter a work description within the length limit.");
   });
 
   it('uses the locator area for nested schema diagnostics', () => {
@@ -43,7 +43,7 @@ describe('validationFindingMessage', () => {
       area: 'entries',
       target: { kind: 'entry', entryId: 'entry_intro' },
       pointer: '/content',
-    }))).toBe('这个条目的内容不完整，请检查必填项和格式。');
+    }))).toBe("This entry is incomplete. Check required fields and formats.");
   });
 
   it('preserves authored messages from non-schema rules', () => {

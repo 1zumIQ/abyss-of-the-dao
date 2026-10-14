@@ -1,10 +1,6 @@
-/* ==========================================================================
-   草稿编辑器 · README 分区(Phase 3c)
-   sticky 工具条(视图切换 / 插图 / 字节计量)+ 源文 / 安全预览 / 并排。
-   命名:.c-readme__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
-   ========================================================================== */
+/* README editor combines a sticky toolbar for views, images, and byte usage with source, safe preview, and split views. BEM uses c-readme; breakpoints are 40rem and 64rem, with rem units. */
 
-/* ---- 分区骨架 ---- */
+/* Section layout. */
 .c-readme {
   display: grid;
   gap: var(--space-4);
@@ -31,10 +27,10 @@
   letter-spacing: -0.01em;
 }
 
-/* ---- 工具条(sticky,吸附在编辑器容器顶部) ---- */
+/* Toolbar sticks to the editor container's top. */
 .c-readme__toolbar {
   position: sticky;
-  /* 站点头(3.75rem)+ 移动端分区顶条 */
+  /* Site header (3.75rem) plus mobile section bar. */
   top: 7.5rem;
   z-index: 6;
   display: flex;
@@ -64,7 +60,7 @@
   font-weight: 600;
 }
 
-/* ---- 插图下拉(details 菜单,面板左对齐) ---- */
+/* Image insertion details menu aligns left. */
 .c-readme__insert > summary {
   display: inline-flex;
   min-height: 1.75rem;
@@ -131,7 +127,7 @@
   white-space: nowrap;
 }
 
-/* ---- 源文与预览 ---- */
+/* Source and preview. */
 .c-readme__source {
   --text-code-editor-min-height: min(54rem, calc(100dvh - 18rem));
   --text-code-editor-max-height: none;
@@ -180,7 +176,7 @@
   line-height: 1.6;
 }
 
-/* ---- 并排(仅 ≥64rem;以下退化为源文) ---- */
+/* Split view at 64rem or wider, falling back to source below. */
 .c-readme__split {
   display: grid;
   gap: var(--space-4);
@@ -219,7 +215,7 @@
   }
 }
 
-/* ---- 移动端(<40rem):工具条控件保持紧凑 ---- */
+/* Compact toolbar controls below 40rem. */
 @media (max-width: 40rem) {
   .c-readme__toolbar {
     top: calc(var(--workshop-mobile-shell-top-offset) + var(--space-2));

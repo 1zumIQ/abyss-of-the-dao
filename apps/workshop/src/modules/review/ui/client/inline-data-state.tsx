@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import {
   RefreshActionButton,
@@ -13,9 +16,10 @@ export function ReviewInlineDataState({
   kind: 'publication' | 'section';
   onRetry: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   const failed = error !== undefined;
   const stateId = `review-${kind}-state-title`;
-  const label = kind === 'section' ? '所选审核区段' : '发布状态';
+  const label = kind === 'section' ? translateCopy("reviewinlinedatastate.selectedReviewSection") : translateCopy("reviewinlinedatastate.publicationStatus");
   return (
     <section
       aria-busy={failed ? undefined : true}
@@ -28,21 +32,21 @@ export function ReviewInlineDataState({
           className="c-panel__title"
           id={stateId}
         >
-          {failed ? `${label}暂时不可用` : `正在读取${label}…`}
+          {failed ? translateCopy("reviewinlinedatastate.isTemporarilyUnavailable", { value1: String(label) }) : translateCopy("reviewinlinedatastate.loading", { value1: String(label) })}
         </h2>
       </div>
       <div className="c-panel__body c-review-section__body">
         <p className="c-review-message">
           {failed
-            ? `未对提交或审核决定执行任何变更；可只重新读取${label}。`
+            ? translateCopy("reviewinlinedatastate.noSubmissionOrReviewDecisionChangedReloadOnly", { value1: String(label) })
             : kind === 'section'
-              ? '审核决定表单会保持当前输入，正文读取完成后在此页更新。'
-              : '审核详情会保持可用，发布状态读取完成后在此页更新。'}
+              ? translateCopy("reviewinlinedatastate.theReviewFormKeepsItsCurrentInputAndUpdates")
+              : translateCopy("reviewinlinedatastate.reviewDetailsRemainAvailableAndThisPageUpdatesAfter")}
         </p>
         {failed ? (
           <div className="c-review-actions">
             <RefreshActionButton
-              label={`重新读取${label}`}
+              label={translateCopy("reviewinlinedatastate.reload", { value1: String(label) })}
               onClick={onRetry}
             />
           </div>

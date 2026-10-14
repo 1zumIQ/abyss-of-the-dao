@@ -9,7 +9,7 @@ import type { WorkshopFailureDetailsData } from '@/platform/observability/suppor
 import type { WorkshopPreviewUiError } from './workshop-preview-failure-policy';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 
-/** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
+/** Visible automatic resolution outcome: whether the preview actually changed. */
 export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
 
 export type WorkshopPreviewPackageIntent = Parameters<

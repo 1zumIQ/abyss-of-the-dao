@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -25,10 +29,10 @@ export type RankingsPeriodNavProps = {
   nextHref?: Route;
 };
 
-const SEGMENTS: readonly { kind: ApplauseBoardPeriodKind; label: string }[] = [
-  { kind: 'weekly', label: '周榜' },
-  { kind: 'monthly', label: '月榜' },
-  { kind: 'yearly', label: '年榜' },
+const SEGMENTS: readonly { kind: ApplauseBoardPeriodKind; label: keyof typeof messages.en }[] = [
+  { kind: 'weekly', label: 'weeklyRankings' },
+  { kind: 'monthly', label: 'monthlyRankings' },
+  { kind: 'yearly', label: 'yearlyRankings' },
 ];
 
 function segmentHref(
@@ -49,13 +53,14 @@ export function RankingsPeriodNav({
   previousHref,
   nextHref,
 }: RankingsPeriodNavProps) {
+  const t = useTranslations(messages);
   return (
-    <nav className="c-rankings-board__period-nav" aria-label="榜单周期">
+    <nav className="c-rankings-board__period-nav" aria-label={t('rankingPeriods')}>
       <div className="c-rankings-board__period-row">
         <PeriodArrow
           href={previousHref}
           direction="previous"
-          label="上一期"
+          label={t('previousPeriod')}
           icon={<ChevronLeft aria-hidden="true" />}
         />
         <div className="c-rankings-board__period-segments" role="group">
@@ -68,7 +73,7 @@ export function RankingsPeriodNav({
                   className="c-rankings-board__period-segment"
                   aria-disabled="true"
                 >
-                  {label}
+                  {t(label)}
                 </span>
               );
             }
@@ -80,7 +85,7 @@ export function RankingsPeriodNav({
                 aria-current={kind === active ? 'page' : undefined}
                 className="c-rankings-board__period-segment"
               >
-                {label}
+                {t(label)}
               </Link>
             );
           })}
@@ -94,7 +99,7 @@ export function RankingsPeriodNav({
         <PeriodArrow
           href={nextHref}
           direction="next"
-          label="下一期"
+          label={t('nextPeriod')}
           icon={<ChevronRight aria-hidden="true" />}
         />
       </div>
@@ -108,8 +113,7 @@ export function RankingsPeriodNav({
               rel="prev"
             >
               <ChevronLeft aria-hidden="true" />
-              上一期
-            </Link>
+              {t('previousPeriod')}</Link>
           ) : null}
           {currentPeriodId ? (
             <span className="c-rankings-board__period-current">{currentPeriodId}</span>
@@ -121,8 +125,7 @@ export function RankingsPeriodNav({
               className="c-rankings-board__period-sibling"
               rel="next"
             >
-              下一期
-              <ChevronRight aria-hidden="true" />
+              {t('nextPeriod')}<ChevronRight aria-hidden="true" />
             </Link>
           ) : null}
         </div>

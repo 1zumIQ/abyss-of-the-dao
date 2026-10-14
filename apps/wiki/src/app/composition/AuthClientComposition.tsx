@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+
 import { DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import dynamic from 'next/dynamic';
 import {
@@ -109,6 +112,7 @@ function ApplauseSessionBridge() {
 }
 
 function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProps) {
+  const t = useTranslations(chromeMessages);
   const [settingsActivated, setSettingsActivated] = useState(false);
 
   useEffect(() => {
@@ -125,7 +129,7 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
       <AuthPromptDialog
         primitives={AUTH_DIALOG_PRIMITIVES}
         {...prompt}
-        title={prompt.state.reason === 'expired' ? '登录已过期' : '登录后点赞'}
+        title={prompt.state.reason === 'expired' ? t('expiredLogin') : t('signInToApplaud')}
       />
     </>
   );

@@ -118,7 +118,7 @@ function ConsumerProbe() {
       <output aria-label="Active dialog" data-testid="dialog">{auth.dialog?.kind ?? 'closed'}</output>
       <output data-testid="error">
         {auth.dialog?.kind === 'consumer'
-          ? auth.dialog.initialError ?? 'none'
+          ? auth.dialog.initialErrorKey ?? 'none'
           : 'none'}
       </output>
     </>
@@ -151,7 +151,7 @@ function ConsumerDialogHost() {
           {...(auth.dialog.kind === 'consumer'
             ? {
                 consumerPolicyId: auth.dialog.consumerPolicyId,
-                initialError: auth.dialog.initialError,
+                initialErrorKey: auth.dialog.initialErrorKey,
                 onConsumerAuthorized: auth.completeConsumerAuthorization,
               }
             : {})}
@@ -210,7 +210,7 @@ describe('Workshop browser Auth provider', () => {
       },
       presentation: {
         severity: 'error',
-        message: '请重新登录以授权 Workshop 下载。',
+        messageKey: 'permissionMissing',
         actions: ['restart-login'],
       },
     }));
@@ -225,7 +225,7 @@ describe('Workshop browser Auth provider', () => {
     await waitFor(() => expect(screen.getByTestId('dialog'))
       .toHaveTextContent('consumer'));
     expect(screen.getByTestId('error'))
-      .toHaveTextContent('请重新登录以授权 Workshop 下载。');
+      .toHaveTextContent('permissionMissing');
     expect(screen.getByTestId('result')).toHaveTextContent('idle');
     expect(requireConsumer).toHaveBeenCalledTimes(1);
 
@@ -313,7 +313,7 @@ describe('Workshop browser Auth provider', () => {
       },
       presentation: {
         severity: 'error',
-        message: '现有授权不包含 Workshop 下载，请重新登录。',
+        messageKey: 'permissionMissing',
         actions: ['restart-login'],
       },
     }), loginListeners);
@@ -324,12 +324,12 @@ describe('Workshop browser Auth provider', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'install' }));
-    expect(await screen.findByText('现有授权不包含 Workshop 下载，请重新登录。'))
+    expect(await screen.findByRole('button', { name: 'View Account error' }))
       .toBeInTheDocument();
     expect(facade.startLogin).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     act(() => {
       for (const listener of loginListeners) {
         listener({

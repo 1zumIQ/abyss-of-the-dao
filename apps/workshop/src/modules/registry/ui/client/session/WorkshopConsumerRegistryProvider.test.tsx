@@ -124,8 +124,8 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       });
       listeners.forEach((listener) => listener());
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('正在使用上次成功读取的内容');
-    expect(screen.getByText(/暂时无法检查公开目录更新/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Using the last successfully loaded content");
+    expect(screen.getByText(/Directory updates cannot be checked right now/)).toBeInTheDocument();
 
     view.unmount();
     await act(async () => Promise.resolve());

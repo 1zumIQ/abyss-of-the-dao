@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -10,6 +13,7 @@ import {
 
 import {
   EDITOR_SECTION_GROUPS,
+  getEditorSectionGroups,
   draftEditorPath,
   editorSectionFromPathname,
 } from '../routes';
@@ -67,7 +71,10 @@ function EditorSectionLink({
 }
 
 /** Grouped sidebar navigation: label, per-section issue count, unsaved dot. */
-export function EditorSectionNav({ draftId, groups = EDITOR_SECTION_GROUPS }: EditorSectionNavProps) {
+export function EditorSectionNav({ draftId, groups }: EditorSectionNavProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  groups ??= getEditorSectionGroups(locale);
   const pathname = usePathname();
   const selected = editorSectionFromPathname(pathname).id;
   const { issues } = useAuthoringValidation();
@@ -81,7 +88,7 @@ export function EditorSectionNav({ draftId, groups = EDITOR_SECTION_GROUPS }: Ed
   const issueCounts = useMemo(() => countIssuesBySection(issues), [issues]);
 
   return (
-    <nav className="c-ed-nav" aria-label="草稿编辑分区">
+    <nav className="c-ed-nav" aria-label={translateCopy("editorsectionnav.draftEditorSection")}>
       {groups.map((group) => (
         <section className="c-ed-nav__group" key={group.label}>
           <h2 className="c-section-label">{group.label}</h2>
@@ -97,10 +104,10 @@ export function EditorSectionNav({ draftId, groups = EDITOR_SECTION_GROUPS }: Ed
                   >
                     <span className="c-ed-nav__label">{label}</span>
                     {unsaved ? (
-                      <span className="c-ed-nav__dirty" title="有未保存更改" aria-label="有未保存更改" />
+                      <span className="c-ed-nav__dirty" title={translateCopy("editorsectionnav.unsavedChanges")} aria-label={translateCopy("editorsectionnav.unsavedChanges")} />
                     ) : null}
                     {count > 0 ? (
-                      <span className="c-ed-nav__count" aria-label={`${count} 个问题`}>
+                      <span className="c-ed-nav__count" aria-label={translateCopy("authoringissuesdrawer.issues", { value1: String(count) })}>
                         {count}
                       </span>
                     ) : null}

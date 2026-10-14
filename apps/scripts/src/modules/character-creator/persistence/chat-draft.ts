@@ -16,7 +16,7 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
   let readable = false;
   const readRaw = (): string | null => {
     try { return storage.getItem(key); }
-    catch { throw new OpeningStorageError('unavailable', '浏览器未允许保存当前聊天草稿，请先导出备份。'); }
+    catch { throw new OpeningStorageError('unavailable', 'The browser did not allow saving this chat draft. Export a backup first.'); }
   };
   return {
     key,
@@ -27,22 +27,22 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
       if (raw === null) { readable = true; return null; }
       let input: unknown;
       try { input = JSON.parse(raw); }
-      catch { throw new OpeningStorageError('corrupt', '当前聊天草稿已损坏，请导出原文后明确重置。'); }
+      catch { throw new OpeningStorageError('corrupt', 'This chat draft is corrupt. Export its original content before explicitly resetting it.'); }
       const result = openingChatDraftCodec.safeDecode(input);
       if (!result.success) {
         const future = typeof input === 'object' && input !== null
           && 'schemaVersion' in input && typeof input.schemaVersion === 'number'
           && input.schemaVersion > openingChatDraftCodec.schemaVersion;
         throw new OpeningStorageError(future ? 'future' : 'corrupt', future
-          ? '此草稿来自较新版本，请更新创建器；原文已保留。' : '当前聊天草稿无法读取，请导出原文后明确重置。');
+          ? 'This draft is from a newer version. Update the creator. Its original content is preserved.' : 'This chat draft cannot be read. Export its original content before explicitly resetting it.');
       }
       readable = true;
       return result.data.data;
     },
     save(value: OpeningChatDraft): void {
       if (observed === undefined) this.load();
-      if (!readable) throw new OpeningStorageError('corrupt', '原草稿无法读取，请先导出原文并明确重置。');
-      if (readRaw() !== observed) throw new OpeningStorageError('conflict', '另一窗口修改了此草稿，请保留当前编辑并重新载入。');
+      if (!readable) throw new OpeningStorageError('corrupt', 'The original draft cannot be read. Export it before explicitly resetting it.');
+      if (readRaw() !== observed) throw new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.');
       const next = canonicalizeJson(openingChatDraftCodec.encode(value));
       try {
         storage.setItem(key, next);
@@ -52,12 +52,12 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
         const parsed = z.object({ name: z.string() }).safeParse(error);
         const quota = parsed.success && /quota/i.test(parsed.data.name);
         throw new OpeningStorageError(quota ? 'quota' : 'unavailable', quota
-          ? '浏览器存储空间不足，请导出草稿后重试。' : '草稿未保存到此浏览器，请导出备份后重试。');
+          ? 'Browser storage is full. Export the draft before retrying.' : 'The draft was not saved in this browser. Export a backup before retrying.');
       }
     },
     reset(): void {
       try { storage.removeItem(key); observed = null; readable = true; }
-      catch { throw new OpeningStorageError('unavailable', '无法重置当前聊天草稿。'); }
+      catch { throw new OpeningStorageError('unavailable', 'Could not reset the current chat draft.'); }
     },
     hasExternalChange(): boolean { return observed !== undefined && readRaw() !== observed; },
   };

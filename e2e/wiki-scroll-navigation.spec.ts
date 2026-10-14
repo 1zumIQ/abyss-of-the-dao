@@ -5,10 +5,10 @@ const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
 
 async function openMainNavigation(page: Page) {
   await page.mouse.wheel(0, -120);
-  const trigger = page.getByRole('button', { name: /^切换栏目/u });
+  const trigger = page.getByRole('button', { name: /^Switch section/u });
   await expect(trigger).toBeInViewport();
   await trigger.click();
-  return page.getByRole('navigation', { name: '道渊 WIKI 主导航' });
+  return page.getByRole('navigation', { name: /^Daoyuan (?:WIKI main navigation|Wiki navigation)$/u });
 }
 
 type BackgroundRect = {
@@ -78,7 +78,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
 
   await page.setViewportSize({ width: 2_048, height: 1_100 });
   await page.goto('/changelog');
-  await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+  await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
   await expect(page.locator('.c-changelog__virtual-row').first()).toBeAttached();
 
   await page.evaluate(() => {
@@ -96,7 +96,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
     uploadThroughput: 48 * 1_024,
   });
   navigationStarted = true;
-  await mainNavigation.getByRole('link', { name: '人物列表', exact: true }).click();
+  await mainNavigation.getByRole('link', { name: "Character list", exact: true }).click();
   const loadingFilter = page.locator('.c-filter-panel--loading');
   await expect(loadingFilter).toBeVisible();
 
@@ -152,7 +152,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   });
 
   await page.waitForURL((url) => url.pathname === defaultGalleryPath);
-  await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.waitForTimeout(500);
@@ -175,7 +175,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   });
 
   await page.goto('/v53');
-  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+  const characterLink = page.getByRole('link', { name: /^View .+ details$/u }).first();
   await expect(characterLink).toBeVisible();
   const characterLinkLabel = await characterLink.getAttribute('aria-label');
   if (!characterLinkLabel) throw new Error('Gallery character link is missing its accessible label');
@@ -188,7 +188,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
 
   const displayPath = new URL(page.url()).pathname;
   targetRscPath = displayPath;
-  await page.getByRole('button', { name: '关闭详情' }).click();
+  await page.getByRole('button', { name: "Close details" }).click();
   await expect(page).toHaveURL(/\/v53$/u);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -218,7 +218,7 @@ test('closing a Gallery route modal preserves the visible character position', a
   });
   const page = await context.newPage();
   await page.goto('/v53');
-  await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /^View .+ details$/u }).first()).toBeVisible();
 
   const anchorLabel = await page.evaluate(async () => {
     document.documentElement.style.scrollBehavior = 'auto';
@@ -228,7 +228,7 @@ test('closing a Gallery route modal preserves the visible character position', a
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
     const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
-      'section[aria-label="人物列表"] a[aria-label^="查看 "]',
+      'section[aria-label="Character list"] a[aria-label^="View "]',
     )).find((link) => {
       const rect = link.getBoundingClientRect();
       return rect.top >= 100 && rect.bottom <= window.innerHeight - 100;
@@ -247,12 +247,12 @@ test('closing a Gallery route modal preserves the visible character position', a
     const capture = (): GalleryBackgroundGeometry => ({
       dialog: document.querySelector('[role="dialog"]') !== null,
       scrollY: window.scrollY,
-      anchorTop: Array.from(document.querySelectorAll('section[aria-label="人物列表"] a[aria-label]'))
+      anchorTop: Array.from(document.querySelectorAll('section[aria-label="Character list"] a[aria-label]'))
         .find((link) => link.getAttribute('aria-label') === label)?.closest('article')?.getBoundingClientRect().top ?? null,
     });
 
     const baseline = capture();
-    document.querySelector<HTMLButtonElement>('button[aria-label="关闭详情"]')?.click();
+    document.querySelector<HTMLButtonElement>('button[aria-label="Close details"]')?.click();
     const frames: GalleryBackgroundGeometry[] = [];
     let closedFrameCount = 0;
 
@@ -303,7 +303,7 @@ test('first Gallery modal load uses one stable optimistic surface', async ({ pag
 
   await page.setViewportSize({ width: 1_280, height: 720 });
   await page.goto('/v52');
-  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+  const characterLink = page.getByRole('link', { name: /^View .+ details$/u }).first();
   await expect(characterLink).toBeVisible();
 
   const firstPaint = await characterLink.evaluate(async (link) => {
@@ -400,7 +400,7 @@ test('route modal preserves changelog background geometry and sticky chrome', as
   expect(maximumBackgroundScrollDelta(opening.frames, opening.baseline)).toBe(0);
   expect(maximumBackgroundGeometryDelta(opening.frames, opening.baseline)).toBeLessThanOrEqual(0.5);
 
-  await expect(page.getByRole('button', { name: '关闭详情' })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Close details" })).toBeVisible();
   const closingFrames = await page.evaluate(async () => {
     const capture = (): ModalBackgroundGeometry => {
       const rect = (selector: string): BackgroundRect | null => {
@@ -418,7 +418,7 @@ test('route modal preserves changelog background geometry and sticky chrome', as
       };
     };
 
-    document.querySelector<HTMLButtonElement>('button[aria-label="关闭详情"]')?.click();
+    document.querySelector<HTMLButtonElement>('button[aria-label="Close details"]')?.click();
     const frames: ModalBackgroundGeometry[] = [];
     let closedFrameCount = 0;
     for (let index = 0; index < 180; index += 1) {
@@ -442,7 +442,7 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
 }) => {
   await page.setViewportSize({ width: 1_280, height: 720 });
   await page.goto('/v53');
-  await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /^View .+ details$/u }).first()).toBeVisible();
 
   await page.evaluate(async () => {
     document.documentElement.style.scrollBehavior = 'auto';
@@ -467,17 +467,17 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
     '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
   )).toBeVisible();
 
-  // 关闭 modal:回退恢复背景页,滚动位置保持
-  await page.getByRole('button', { name: '关闭详情' }).click();
+  // Closing the modal restores the background history entry and its scroll position.
+  await page.getByRole('button', { name: "Close details" }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/v53$/u);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
 
-  // 切换到 changelog:该 push 截断 modal 的 forward 条目,history.length 持平,
-  // 但 Navigation API 能识别新条目 → 必须滚回顶部
+  // Changelog push truncates the modal forward entry without growing history.length.
+  // The Navigation API still identifies a new entry, which resets scroll to the top.
   const mainNavigation = await openMainNavigation(page);
-  await mainNavigation.getByRole('link', { name: '更新日志', exact: true }).click();
-  await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+  await mainNavigation.getByRole('link', { name: "Changelog", exact: true }).click();
+  await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -486,16 +486,16 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
 test('sidebar reflow preserves the reading position and navigation', async ({ page }) => {
   await page.setViewportSize({ width: 1730, height: 855 });
   await page.goto('/v54');
-  const sidebar = page.getByRole('region', { name: '人物筛选', exact: true });
+  const sidebar = page.getByRole('region', { name: "Character filters", exact: true });
   await expect(sidebar).toBeVisible();
-  await page.getByRole('searchbox', { name: '搜索人物', exact: true }).focus();
+  await page.getByRole('searchbox', { name: "Search characters", exact: true }).focus();
   await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
   const initialY = await page.evaluate(() => window.scrollY);
 
   for (let index = 0; index < 4; index += 1) {
     const closing = index % 2 === 0;
-    const toggle = page.getByRole('button', { name: closing ? '收起人物筛选栏' : '展开人物筛选栏' });
+    const toggle = page.getByRole('button', { name: closing ? "Collapse character filters" : "Expand character filters" });
     await toggle.click();
     if (closing) await expect(sidebar).toBeHidden();
     else await expect(sidebar).toBeVisible();
@@ -504,7 +504,7 @@ test('sidebar reflow preserves the reading position and navigation', async ({ pa
       await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
     });
     expect(Math.abs(await page.evaluate(() => window.scrollY) - initialY)).toBeLessThan(2);
-    const search = page.getByRole('searchbox', { name: '搜索人物', exact: true });
+    const search = page.getByRole('searchbox', { name: "Search characters", exact: true });
     await expect(search).toBeInViewport();
   }
 });

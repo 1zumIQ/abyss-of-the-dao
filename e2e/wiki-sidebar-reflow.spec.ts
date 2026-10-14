@@ -19,16 +19,16 @@ test.use({ baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:30
 
 async function openGallery(page: Page) {
   await page.goto('/v54');
-  const grid = page.getByRole('region', { name: '人物列表', exact: true });
+  const grid = page.getByRole('region', { name: "Character list", exact: true });
   await expect(grid).toBeVisible();
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: /^(收起|展开)人物筛选栏$/ });
+  return page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ });
 }
 
 async function captureNextClick(page: Page) {
-  await page.getByRole('button', { name: /^(收起|展开)人物筛选栏$/ }).evaluate((button) => {
+  await page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ }).evaluate((button) => {
     button.addEventListener('click', () => {
       window.wikiReflowFrames = [];
       window.wikiReflowDone = false;
@@ -36,7 +36,7 @@ async function captureNextClick(page: Page) {
       const sample = () => {
         window.wikiReflowFrames.push({ time: performance.now() - started, scroll: scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="人物列表"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll('section[aria-label="Character list"] article'), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2')?.textContent ?? '', x, y, width, height };
           }),
@@ -70,10 +70,10 @@ test('Wiki uses the same delayed live reflow without losing visible characters o
     }
     expect(frames.every((frame) => !frame.overflow)).toBe(true);
     expectNoOverlap(await settleCards(page));
-    const group = page.getByRole('group', { name: /^(本周|上周) Top \d+，共 \d+ 位人物$/ });
+    const group = page.getByRole('group', { name: /^(This|Last) week’s top \d+, \d+ characters$/ });
     if (await group.count()) {
       const label = await group.getAttribute('aria-label');
-      const count = Number(label?.match(/共 (\d+) 位/)?.[1]);
+      const count = Number(label?.match(/, (\d+) characters/)?.[1]);
       expect(await group.getByRole('article').count()).toBe(count);
     }
   }
@@ -120,7 +120,7 @@ for (const top of [0, 1800]) {
 for (const route of ['/v54/lore', '/v54/fortunes']) {
   test(`Wiki directory sidebar is interruptible on ${route}`, async ({ page }) => {
     await page.goto(route);
-    const toggle = page.getByRole('button', { name: /^(收起|展开)目录侧栏$/ });
+    const toggle = page.getByRole('button', { name: /^(Collapse|Expand) directory sidebar$/ });
     await expect(toggle).toBeVisible();
     // Ensure the server-rendered control has hydrated before the input burst.
     await expect(async () => {

@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useCallback, useEffect, useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/catalog/modal/asset';
@@ -27,6 +30,7 @@ const fetchPublicPreview: typeof fetch = (input, init) => fetch(input, {
 function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: PreviewProps & Readonly<{
   request: typeof fetch; sessionRevision: string;
 }>) {
+  const t = useTranslations(registryMessages);
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<PreviewState>({ kind: 'loading', revision: '', retry: -1 });
   const canonicalPath = entry
@@ -85,10 +89,10 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     canonicalPath={canonicalPath}
     presentation={entry ? 'modal' : 'page'}
     busy={current.kind === 'loading'}
-    title={current.kind === 'loading' ? '正在读取预览' : login ? current.kind === 'login' ? '登录后继续预览' : '当前账户暂无访问权限' : current.kind === 'missing' ? '内容已不可用' : '暂时无法读取预览'}
-    description={login ? '登录 Discord 后即可继续预览。' : '预览仅包含当前可用的已发布内容。'}
-    action={login ? <WorkshopLoginAction returnTo={canonicalPath}>使用 Discord 登录</WorkshopLoginAction>
-      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <button type="button" onClick={() => setRetry(value => value + 1)}>重新尝试</button> : undefined}
+    title={current.kind === 'loading' ? t("loading_preview") : login ? current.kind === 'login' ? t("sign_in_to_continue_previewing") : t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
+    description={login ? t("sign_in_with_discord_to_continue_previewing") : t("previews_contain_only_published_content_currently_available")}
+    action={login ? <WorkshopLoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</WorkshopLoginAction>
+      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <button type="button" onClick={() => setRetry(value => value + 1)}>{t("try_again")}</button> : undefined}
   />;
 }
 

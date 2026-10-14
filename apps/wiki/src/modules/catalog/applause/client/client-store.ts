@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
@@ -1006,12 +1008,13 @@ export class ApplauseStore implements ApplauseStorePort {
     return this.env.monoNow() < this.readDisabledUntilMono;
   }
 
-  private emitNotice(message: ApplauseNotice['message']): void {
+  private emitNotice(messageKey: NonNullable<ApplauseNotice['messageKey']>): void {
+    const message = translate(messages, DEFAULT_LOCALE, messageKey);
     const now = this.env.monoNow();
     if (this.lastNotice?.message === message && now - this.lastNotice.atMono < NOTICE_DEDUPE_MS) return;
     this.lastNotice = { message, atMono: now };
     this.noticeSequence += 1;
-    this.notice = { id: this.noticeSequence, message };
+    this.notice = { id: this.noticeSequence, message, messageKey };
     this.notifyGlobal();
   }
 
@@ -1095,7 +1098,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private enterServiceCooldown(
-    noticeMessage: ApplauseNotice['message'],
+    noticeMessage: NonNullable<ApplauseNotice['messageKey']>,
     retryAfterSeconds = SERVICE_COOLDOWN_SECONDS,
   ): void {
     const seconds = Math.min(
@@ -1678,10 +1681,10 @@ export class ApplauseStore implements ApplauseStorePort {
       }
       if (authorities.account.remaining === 0) {
         this.discardPending();
-        this.emitNotice('今日点赞额度已用尽，明日再来');
+        this.emitNotice('dailyApplauseExhausted');
       } else if (characterAuthority?.remaining === 0) {
         this.discardPending(characterId);
-        this.emitNotice('该角色今日点赞额度已用尽，明日再来');
+        this.emitNotice('characterDailyApplauseExhausted');
       }
       const snapshot = this.getQuotaSnapshot(characterId);
       return {
@@ -1868,7 +1871,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown(
-          '周榜加载失败，请稍后再试',
+          'weeklyRankingsFailed',
           this.serviceCooldownSeconds(response),
         );
         return;
@@ -2190,7 +2193,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown(
-          '排行榜加载失败，请稍后再试',
+          'rankingsFailed',
           this.serviceCooldownSeconds(response),
         );
         return;
@@ -2205,7 +2208,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!this.canWriteCharacter(characterId)) return false;
     const current = this.projectedCharacterCount(characterId);
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
-      this.emitNotice('点赞失败');
+      this.emitNotice('applauseFailed');
       return false;
     }
     void this.prefetchQuota(characterId);
@@ -2372,7 +2375,7 @@ export class ApplauseStore implements ApplauseStorePort {
     const gestureRoom = session.limit - session.generated;
     const accepted = Math.min(count, safeRoom, gestureRoom);
     if (!Number.isSafeInteger(accepted) || accepted <= 0) {
-      if (safeRoom <= 0) this.emitNotice('点赞失败');
+      if (safeRoom <= 0) this.emitNotice('applauseFailed');
       return this.longPressUpdate(session);
     }
     this.transitionCharacter(session.characterId, (entry) => {
@@ -2631,7 +2634,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!freshness) {
       if (ownsInFlight) {
         this.removeInFlight(batch);
-        this.emitNotice('点赞失败');
+        this.emitNotice('applauseFailed');
       }
       return;
     }
@@ -2692,7 +2695,7 @@ export class ApplauseStore implements ApplauseStorePort {
         else if (batch.generation === this.networkGeneration) {
           this.removeInFlight(batch);
           this.discardLongPressHeld();
-          this.emitNotice('点赞失败');
+          this.emitNotice('applauseFailed');
         }
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
@@ -2707,12 +2710,12 @@ export class ApplauseStore implements ApplauseStorePort {
             // The successful batch is already committed. Only later pending
             // work is withdrawn when the authoritative soft gate reaches zero.
             this.discardPending();
-            this.emitNotice('今日点赞额度已用尽，明日再来');
+            this.emitNotice('dailyApplauseExhausted');
           } else {
             for (const { characterId } of batch.increments) {
               if (!this.characterQuotaIsExhausted(characterId)) continue;
               this.discardPending(characterId);
-              this.emitNotice('该角色今日点赞额度已用尽，明日再来');
+              this.emitNotice('characterDailyApplauseExhausted');
             }
           }
           if (missingCharacterAuthority) {
@@ -2748,7 +2751,7 @@ export class ApplauseStore implements ApplauseStorePort {
           }
           if (this.quotaIsExhausted()) {
             this.clearAllOptimistic(false);
-            this.emitNotice('今日点赞额度已用尽，明日再来');
+            this.emitNotice('dailyApplauseExhausted');
             return;
           }
           const exhaustedCharacterIds = batch.increments
@@ -2758,7 +2761,7 @@ export class ApplauseStore implements ApplauseStorePort {
             this.removeInFlight(batch);
             for (const characterId of exhaustedCharacterIds) {
               this.discardPending(characterId);
-              this.emitNotice('该角色今日点赞额度已用尽，明日再来');
+              this.emitNotice('characterDailyApplauseExhausted');
             }
             return;
           }
@@ -2770,12 +2773,12 @@ export class ApplauseStore implements ApplauseStorePort {
           this.env.wallNow(),
           APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
         ));
-        this.emitNotice('点赞太快了，请稍后再试');
+        this.emitNotice('applauseTooFast');
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown('点赞失败', this.serviceCooldownSeconds(response));
+        this.enterServiceCooldown('applauseFailed', this.serviceCooldownSeconds(response));
       } else {
         this.clearAllOptimistic(false);
-        this.emitNotice('点赞失败');
+        this.emitNotice('applauseFailed');
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
@@ -2788,7 +2791,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
-        this.emitNotice('点赞失败');
+        this.emitNotice('applauseFailed');
       }
     } finally {
       if (this.networkWriteOutstanding === batch) {

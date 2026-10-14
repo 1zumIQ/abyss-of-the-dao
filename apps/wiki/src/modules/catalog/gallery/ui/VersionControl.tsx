@@ -1,4 +1,6 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from './messages';
 
 import { useId } from 'react';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
@@ -9,12 +11,14 @@ import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versio
 export function VersionControl({
   version,
   onVersionChange,
-  label = '版本',
+  label: providedLabel,
 }: {
   version: VersionKey;
   onVersionChange: (value: VersionKey) => void;
   label?: string;
 }) {
+  const t = useTranslations(messages);
+  const label = providedLabel ?? t('version');
   const labelId = useId();
   const selectId = useId();
 

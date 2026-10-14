@@ -1,3 +1,6 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
@@ -7,14 +10,14 @@ import { enumerateWeeklyBoardParams } from '@/modules/catalog/applause/server';
 import { RankingsBoardUnavailable } from '@/modules/catalog/applause/ui/rankings';
 
 export const metadata: Metadata = {
-  title: formatWikiTitle('排行榜'),
-  description: '《道渊》人物点赞热度的周榜、月榜与年榜历史排行。',
+  title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'rankings')),
+  description: translate(messages, DEFAULT_LOCALE, 'popularityRankingsHistory'),
 };
 
 export const dynamic = 'force-static';
 export const revalidate = 604800;
 
-/** 排行榜没有独立总览:入口默认落到最新周榜,期次切换由榜单页内的周期导航承担。 */
+/** Rankings open the latest weekly period; in-page navigation selects other periods. */
 export default function ApplauseRankingsLandingPage() {
   const weeks = enumerateWeeklyBoardParams(new Date());
   const latest = weeks[weeks.length - 1];
@@ -23,7 +26,7 @@ export default function ApplauseRankingsLandingPage() {
   return (
     <RankingsBoardUnavailable
       titleId="rankings-landing-unavailable"
-      title="排行榜"
+      title={<LocalizedMessage messages={messages} messageKey="rankings" />}
     />
   );
 }

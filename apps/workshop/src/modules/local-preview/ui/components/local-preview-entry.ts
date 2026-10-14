@@ -1,13 +1,20 @@
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
+
 import type {
   LocalPreviewInteractionEntryV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import type { LocalPreviewStatusPointTone } from './LocalPreviewStatusPoint';
 
-export function enabledLabel(value: boolean | null): string {
-  if (value === true) return '已启用';
-  if (value === false) return '已停用';
-  return '待确认';
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+
+export function enabledLabel(value: boolean | null, t: MessageTranslator = englishTranslation): string {
+  if (value === true) return t("enabled_109");
+  if (value === false) return t("disabled_158");
+  return t("unconfirmed");
 }
 
 export function enabledTone(value: boolean | null): LocalPreviewStatusPointTone {
@@ -18,19 +25,19 @@ export function enabledTone(value: boolean | null): LocalPreviewStatusPointTone 
 
 export function contentStatusLabel(
   status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
+  t: MessageTranslator = englishTranslation,
 ): string {
-  if (status === 'exact') return '与原版一致';
-  if (status === 'modified') return '本地内容已修改';
-  if (status === 'unverified-withdrawn') return '已撤回，无法确认内容';
-  if (status === 'pending-verification') return '内容检查中';
-  if (status === 'not-applicable') return '内容状态可用';
-  return '内容无法确认';
+  if (status === 'exact') return t("matches_original");
+  if (status === 'modified') return t("local_content_modified");
+  if (status === 'unverified-withdrawn') return t("withdrawn_content_cannot_be_verified");
+  if (status === 'pending-verification') return t("checking_content");
+  if (status === 'not-applicable') return t("content_available");
+  return t("content_cannot_be_verified");
 }
 
 /**
- * 条目卡展示标题:优先使用 PackageRelease 原始条目标题(worldbook comment /
- * regex scriptName,由 view-model 投影提供);缺失时退回从 entryId 派生
- * (`.<kind>.` 之后的段),再退回完整 id。
+ * Prefer the original PackageRelease entry title projected from worldbook comment or regex scriptName. Otherwise
+ * derive a title from the suffix after .<kind>. in entryId, then fall back to the full ID.
  */
 export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
   if (entry.title !== null) return entry.title;
@@ -47,8 +54,8 @@ export type EntryFact = Readonly<{
   summary?: true;
 }>;
 
-/** 条目卡的简报事实:只展示与默认/原版有差异的轴;全部一致时折叠为单条摘要。 */
-export function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly EntryFact[] {
+/** Show entry facts only for differences from default or original; collapse unchanged axes to one summary. */
+export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTranslator = englishTranslation): readonly EntryFact[] {
   const facts: EntryFact[] = [];
   const installed = entry.enabled.installed;
   const next = entry.enabled.next;
@@ -56,8 +63,8 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly Entr
 
   if (installed !== next) {
     facts.push({
-      label: '开关',
-      value: `${enabledLabel(installed)} → ${enabledLabel(next)}`,
+      label: t("toggle"),
+      value: `${enabledLabel(installed, t)} → ${enabledLabel(next, t)}`,
     });
   }
   if (
@@ -66,30 +73,30 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly Entr
     && (installed === next || originalDefault !== installed)
   ) {
     facts.push({
-      label: '原版默认',
-      value: enabledLabel(originalDefault),
+      label: t("original_default"),
+      value: enabledLabel(originalDefault, t),
     });
   }
   if (entry.content.installedStatus !== entry.content.nextStatus) {
     facts.push({
-      label: '内容',
-      value: `${contentStatusLabel(entry.content.installedStatus)} → ${
-        contentStatusLabel(entry.content.nextStatus)
+      label: t("content"),
+      value: `${contentStatusLabel(entry.content.installedStatus, t)} → ${
+        contentStatusLabel(entry.content.nextStatus, t)
       }`,
     });
   } else if (entry.content.nextStatus !== 'exact') {
     facts.push({
-      label: '内容',
-      value: contentStatusLabel(entry.content.nextStatus),
+      label: t("content"),
+      value: contentStatusLabel(entry.content.nextStatus, t),
     });
   }
 
   if (facts.length > 0) return facts;
   return [{
-    label: '状态',
+    label: t("status"),
     value: originalDefault !== null && originalDefault === next
-      ? '与原版一致'
-      : '内容与原版一致',
+      ? t("matches_original")
+      : t("content_matches_original"),
     summary: true,
   }];
 }

@@ -562,7 +562,7 @@ function getSelectedFragmentLayout(lines: FragmentLine[], outerBudgetHeight: num
 }
 
 function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
-  const selectedRawLines = normalizeMarkdown(fragment || '未选择设定片段')
+  const selectedRawLines = normalizeMarkdown(fragment || "No lore excerpt selected")
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
@@ -805,7 +805,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '22px', fontWeight: 800 }}>
-              分享自{WIKI_SITE_NAME}
+              Shared from {WIKI_SITE_NAME}
             </div>
           </div>
           <div
@@ -817,8 +817,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               lineHeight: 1,
             }}
           >
-            分享已过期
-          </div>
+            Share expired</div>
           <div
             style={{
               display: 'flex',
@@ -829,8 +828,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               lineHeight: 1.35,
             }}
           >
-            进入{WIKI_SITE_NAME}首页，继续查看角色图鉴。
-          </div>
+            Visit {WIKI_SITE_NAME} to continue browsing the character catalog.</div>
         </div>
       </div>
     </div>
@@ -848,8 +846,8 @@ function renderDiscordDefaultOg({
   message: string;
   wikiAvatarUrl: string;
 }) {
-  const aliasesStr = character.aliases.join('、') || '暂无资料';
-  const affiliationStr = character.affiliation || '未知';
+  const aliasesStr = character.aliases.join('、') || "No information available";
+  const affiliationStr = character.affiliation || "Unknown";
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const isMale = character.gender === '男';
   const isFemale = character.gender === '女';
@@ -931,7 +929,7 @@ function renderDiscordDefaultOg({
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.4)' }}>
-              分享自{WIKI_SITE_NAME}
+              Shared from {WIKI_SITE_NAME}
             </div>
           </div>
 
@@ -1023,8 +1021,7 @@ function renderDiscordDefaultOg({
             }}
           >
             <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: '17px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
-              别名
-            </span>
+              Aliases</span>
             <span style={{ display: 'flex', color: DISCORD.textNormal, fontSize: '24px', fontWeight: 800, lineHeight: 1.22, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
               {truncateText(aliasesStr, 44)}
             </span>
@@ -1075,8 +1072,7 @@ function renderDiscordDefaultOg({
                 boxShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
               }}
             />
-            分享角色 · 道渊
-          </div>
+            Shared character · Daoyuan</div>
         </div>
 
         <div
@@ -1177,7 +1173,7 @@ function renderDiscordFragmentOg({
   fragment: string | undefined;
   wikiAvatarUrl: string;
 }) {
-  const affiliationStr = character.affiliation || '未知';
+  const affiliationStr = character.affiliation || "Unknown";
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const realmColor = getRealmColor(character.realmTier);
   const genderColor = getGenderColor(character.gender);
@@ -1392,7 +1388,7 @@ function renderDiscordFragmentOg({
             }}
           >
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
-              分享自{WIKI_SITE_NAME}
+              Shared from {WIKI_SITE_NAME}
             </div>
             <div
               style={{
@@ -1536,8 +1532,7 @@ function renderDiscordFragmentOg({
                 backgroundColor: DISCORD.blurple,
               }}
             />
-            选区分享·道渊
-          </div>
+            Shared excerpt · Daoyuan</div>
         </div>
       </div>
     </div>

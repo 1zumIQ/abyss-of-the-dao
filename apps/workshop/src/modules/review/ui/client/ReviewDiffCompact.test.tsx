@@ -110,12 +110,12 @@ describe('ReviewDiffCompact', () => {
 
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent)).toEqual([
-      expect.stringContaining('作品信息'), expect.stringContaining('依赖'),
-      expect.stringContaining('条目'), expect.stringContaining('图片与文件信息'), expect.stringContaining('文本'),
+      expect.stringContaining("Work information"), expect.stringContaining("Dependency"),
+      expect.stringContaining("Entry"), expect.stringContaining("Image and file information"), expect.stringContaining("Text"),
     ]);
-    const packageTab = screen.getByRole('tab', { name: /作品信息/u });
-    const relationsTab = screen.getByRole('tab', { name: /依赖/u });
-    const textTab = screen.getByRole('tab', { name: /文本/u });
+    const packageTab = screen.getByRole('tab', { name: /Work information/ui });
+    const relationsTab = screen.getByRole('tab', { name: /Dependency/ui });
+    const textTab = screen.getByRole('tab', { name: /Text/ui });
     expect(packageTab).toHaveAttribute('tabindex', '0');
     expect(relationsTab).toHaveAttribute('tabindex', '-1');
 
@@ -124,7 +124,7 @@ describe('ReviewDiffCompact', () => {
     expect(relationsTab).toHaveFocus();
     expect(relationsTab).toHaveAttribute('aria-selected', 'true');
     expect(packageTab).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/依赖/u);
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/Dependency/ui);
     expect(screen.getByText('daoyuan.core')).toBeInTheDocument();
 
     fireEvent.keyDown(relationsTab, { key: 'End' });
@@ -138,7 +138,7 @@ describe('ReviewDiffCompact', () => {
 
   it('activates the first non-empty section and preserves readable field values', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
-    const panel = within(screen.getByRole('tabpanel', { name: /作品信息/ }));
+    const panel = within(screen.getByRole('tabpanel', { name: /Work information/i }));
     expect(panel.getByText('/displayName')).toBeInTheDocument();
     expect(panel.getByText('Old snow')).toBeInTheDocument();
     expect(panel.getByText('Snow')).toBeInTheDocument();
@@ -156,12 +156,12 @@ describe('ReviewDiffCompact', () => {
         valueChanges: visibility(0, 0), assetChanges: visibility(0, 0), styleChanges: visibility(0, 0),
       },
     })} />);
-    const text = within(screen.getByRole('tabpanel', { name: /文本/ }));
+    const text = within(screen.getByRole('tabpanel', { name: /Text/i }));
     expect(text.getByText('README.md')).toBeInTheDocument();
     expect(text.getByText('+2')).toBeInTheDocument();
     expect(text.getByText('−1')).toBeInTheDocument();
-    fireEvent.click(text.getByRole('button', { name: '查看文本差异说明' }));
-    expect(await screen.findByRole('dialog', { name: '文本差异说明' })).toBeInTheDocument();
+    fireEvent.click(text.getByRole('button', { name: 'View help for Text diff' }));
+    expect(await screen.findByRole('dialog', { name: 'Help for Text diff' })).toBeInTheDocument();
   });
 
   it('shows the empty state when a release has no changes at all', () => {
@@ -189,6 +189,6 @@ describe('ReviewDiffCompact', () => {
       },
     });
     render(<ReviewDiffCompact diff={diff} />);
-    expect(screen.getByText(/没有具体字段变更/)).toBeInTheDocument();
+    expect(screen.getByText(/No specific field changes/u)).toBeInTheDocument();
   });
 });

@@ -32,9 +32,9 @@ describe('PublicationStatus', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'PUBLICATION_EXECUTION_LEASE_EXPIRED',
     );
-    const status = screen.getByRole('region', { name: '发布状态' });
-    expect(status).toHaveTextContent('等待重试');
-    expect(status).toHaveTextContent('允许重试');
+    const status = screen.getByRole('region', { name: 'Publication status' });
+    expect(status).toHaveTextContent('Awaiting retry');
+    expect(status).toHaveTextContent('Retry allowed');
   });
 
   it('keeps an expired execution waiting until its Registry lease ends', () => {
@@ -64,10 +64,10 @@ describe('PublicationStatus', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'PUBLICATION_EXECUTION_LEASE_EXPIRED',
     );
-    expect(screen.getByLabelText('可重试时间')).toHaveAttribute(
+    expect(screen.getByLabelText("Retry available at")).toHaveAttribute(
       'datetime',
       retryAvailableAt,
     );
-    expect(screen.queryByText('允许重试')).not.toBeInTheDocument();
+    expect(screen.queryByText("Retry allowed")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { notFound } from 'next/navigation';
@@ -21,12 +24,13 @@ export function AdministrationStaleData({
   error: unknown;
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopStaleData
       active={Boolean(error)}
       error={error}
-      description="本次刷新失败。为避免基于过期状态操作，所有管理表单已暂停。"
-      legend="过期管理数据；操作已暂停"
+      description={translateCopy("administrationstaledata.thisRefreshFailedAllAdministrationFormsArePausedTo")}
+      legend={translateCopy("administrationstaledata.outdatedAdministrationDataActionsPaused")}
       onRetry={reset}
     >
       {children}
@@ -45,6 +49,7 @@ export function AdministrationDataFailure({
   reset: () => void;
   returnTo: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   if (
     notFoundWhenMissing
     && workshopDataAccessKind(error) === 'not_found'
@@ -56,21 +61,19 @@ export function AdministrationDataFailure({
         <>
           <Button asChild>
             <WorkshopNavigationLink href="/workshop/dashboard">
-              返回创作中心
-            </WorkshopNavigationLink>
+              {translateCopy("administrationdatafailure.returnToCreationCenter")}</WorkshopNavigationLink>
           </Button>
           <Button asChild variant="outline">
             <WorkshopNavigationLink href="/workshop">
-              返回公开目录
-            </WorkshopNavigationLink>
+              {translateCopy("administrationdatafailure.returnToPublicDirectory")}</WorkshopNavigationLink>
           </Button>
         </>
       )}
-      forbiddenDescription="管理中心仅对已授予管理员权限的账号开放。你仍可以继续创作，或浏览公开目录。"
-      forbiddenTitle="当前账号没有管理权限"
+      forbiddenDescription={translateCopy("administrationdatafailure.administrationIsAvailableOnlyToAccountsWithAdministratorPermissions")}
+      forbiddenTitle={translateCopy("administrationdatafailure.thisAccountDoesNotHaveAdministratorPermissions")}
       onRetry={reset}
       returnTo={returnTo}
-      scopeLabel="管理中心"
+      scopeLabel={translateCopy("administrationdatafailure.administration")}
     />
   );
 }
@@ -79,9 +82,10 @@ export function AdministrationDataLoading({
   description,
   title,
 }: Readonly<{ description: string; title: string }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <StatePanel
-      eyebrow="管理区"
+      eyebrow={translateCopy("administrationdataloading.administrationArea")}
       title={title}
       description={description}
     />

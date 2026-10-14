@@ -14,8 +14,8 @@ const APPLAUSE_ACTION_BUTTON = CharacterActionButton as ApplauseActionButtonComp
 
 export function CatalogClientComposition({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
-  const showApplauseNotice = useCallback((message: string) => {
-    showToast(message);
+  const showApplauseNotice = useCallback((message: ReactNode) => {
+    showToast({ message });
   }, [showToast]);
 
   return (

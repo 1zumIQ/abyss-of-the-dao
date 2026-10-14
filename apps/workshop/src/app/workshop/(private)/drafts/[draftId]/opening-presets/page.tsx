@@ -8,7 +8,7 @@ import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 
 import { loadEditorPageBundle } from '../../../../_lib/authoring-editor-page';
 
-export const metadata: Metadata = { title: '开局预设 · Workshop 编辑器' };
+export const metadata: Metadata = { title: "Opening presets · Workshop editor" };
 
 export default async function DraftOpeningPresetsPage({ params, searchParams }: {
   params: Promise<{ draftId: string }>;

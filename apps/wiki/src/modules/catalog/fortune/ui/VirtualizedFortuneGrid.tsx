@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
@@ -100,6 +102,7 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
 }
 
 export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryRecord[] }) {
+  const t = useTranslations(messages);
   const { selectedFortuneId, selectFortune } = useFortunePage();
   const gridRef = useRef<HTMLElement | null>(null);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
@@ -172,7 +175,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
       <section
         ref={gridRef}
         className="c-fortune-virtual-grid c-fortune-virtual-grid--static"
-        aria-label="气运列表"
+        aria-label={t('fortuneList')}
         style={gridStyle}
       >
         {staticFortunes.map((fortune) => (
@@ -191,7 +194,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
   const virtualRows = rowVirtualizer.getVirtualItems();
 
   return (
-    <section ref={gridRef} className="c-fortune-virtual-grid" aria-label="气运列表" style={gridStyle}>
+    <section ref={gridRef} className="c-fortune-virtual-grid" aria-label={t('fortuneList')} style={gridStyle}>
       <div className="c-fortune-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
         {virtualRows.map((virtualRow) => {
           const row = rows[virtualRow.index] ?? [];

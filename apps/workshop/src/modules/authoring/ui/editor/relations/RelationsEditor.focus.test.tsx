@@ -87,15 +87,15 @@ beforeEach(() => {
 describe('RelationsEditor focus handoff', () => {
   it('focuses the added relation range after the add form closes', async () => {
     renderEditor({});
-    fireEvent.click(screen.getByRole('button', { name: '添加依赖' }));
+    fireEvent.click(screen.getByRole('button', { name: /Add dependency/i }));
     const addForm = document.getElementById('relation-add-dependencies');
     if (!(addForm instanceof HTMLElement)) throw new TypeError('Missing add form');
 
-    fireEvent.change(within(addForm).getByRole('combobox', { name: '搜索公开目录' }), {
+    fireEvent.change(within(addForm).getByRole('combobox', { name: "Search public directory" }), {
       target: { value: 'core' },
     });
     fireEvent.click(await within(addForm).findByRole('option', { name: /道渊核心/u }));
-    fireEvent.click(within(addForm).getByRole('button', { name: '添加依赖' }));
+    fireEvent.click(within(addForm).getByRole('button', { name: /Add dependency/i }));
 
     const range = document.getElementById(relationFieldId({
       kind: 'dependency',
@@ -124,7 +124,7 @@ describe('RelationsEditor focus handoff', () => {
 
     fireEvent.click(removeBeta);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '添加依赖' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: /Add dependency/i })).toHaveFocus();
     });
   });
 });

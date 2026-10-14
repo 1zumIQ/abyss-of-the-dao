@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -12,12 +14,12 @@ import type {
   ApplauseBoardPeriodKind,
 } from '@/modules/catalog/applause/application';
 
-const KIND_LABELS: Record<ApplauseBoardPeriodKind, string> = {
-  weekly: '周榜',
-  monthly: '月榜',
-  yearly: '年榜',
+const KIND_LABELS: Record<ApplauseBoardPeriodKind, keyof typeof messages.en> = {
+  weekly: 'weeklyRankings',
+  monthly: 'monthlyRankings',
+  yearly: 'yearlyRankings',
 };
-const KIND_TABS = Object.entries(KIND_LABELS) as [ApplauseBoardPeriodKind, string][];
+const KIND_TABS = Object.entries(KIND_LABELS) as [ApplauseBoardPeriodKind, keyof typeof messages.en][];
 
 /**
  * Period archive picker living inside the board switcher pill. The popover
@@ -37,6 +39,7 @@ export function RankingsPeriodPicker({
   /** Period id of the current page, highlighted when its tab is visible. */
   currentPeriodId?: string;
 }) {
+  const t = useTranslations(messages);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ApplauseBoardPeriodKind>(initialKind);
   const listRef = useRef<HTMLUListElement>(null);
@@ -63,12 +66,12 @@ export function RankingsPeriodPicker({
         <button
           type="button"
           className="c-rankings-board__period-picker-trigger"
-          aria-label="选择榜单期次"
-          title="选择榜单期次"
+          aria-label={t('selectRankingPeriod')}
+          title={t('selectRankingPeriod')}
         >
           <CalendarRange aria-hidden="true" />
           <span className="c-rankings-board__period-picker-trigger-label">
-            {currentPeriodId ?? '期次'}
+            {currentPeriodId ?? t('period')}
           </span>
           <ChevronDown aria-hidden="true" data-open={open ? 'true' : undefined} />
         </button>
@@ -79,7 +82,7 @@ export function RankingsPeriodPicker({
         sideOffset={8}
         collisionPadding={12}
         className="c-rankings-board__period-picker"
-        aria-label="选择榜单期次"
+        aria-label={t('selectRankingPeriod')}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const list = listRef.current;
@@ -88,7 +91,7 @@ export function RankingsPeriodPicker({
           target?.focus({ preventScroll: true });
         }}
       >
-        <div className="c-rankings-board__period-picker-tabs" role="group" aria-label="榜单类型">
+        <div className="c-rankings-board__period-picker-tabs" role="group" aria-label={t('rankingTypes')}>
           {KIND_TABS.map(([tabKind, label]) => (
             <button
               key={tabKind}
@@ -98,14 +101,14 @@ export function RankingsPeriodPicker({
               disabled={periods[tabKind].length === 0}
               onClick={() => setKind(tabKind)}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
         <ul
           ref={listRef}
           className="c-rankings-board__period-picker-list"
-          aria-label={`${KIND_LABELS[kind]}期次`}
+          aria-label={t('rankingTypePeriods', { p0: t(KIND_LABELS[kind]) })}
         >
           {[...periods[kind]].reverse().map((id) => {
             const isCurrent = kind === initialKind && id === currentPeriodId;
@@ -121,7 +124,7 @@ export function RankingsPeriodPicker({
                 >
                   <span className="c-rankings-board__period-picker-item-id">{id}</span>
                   {kind === 'yearly' && id === openYearId ? (
-                    <span className="c-rankings-board__period-picker-item-badge">进行中</span>
+                    <span className="c-rankings-board__period-picker-item-badge">{t('inProgress')}</span>
                   ) : null}
                 </Link>
               </li>

@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   BookOpen,
   Library,
@@ -40,9 +43,10 @@ export interface ConsumerReleaseBackDestination {
 function RelationsPanel({ release }: Readonly<{
   release: ConsumerExactReleaseV1;
 }>) {
+  const t = useTranslations(registryMessages);
   const groups = [
-    ['依赖', release.relations.dependencies],
-    ['冲突', release.relations.conflicts],
+    [t("dependency"), release.relations.dependencies],
+    [t("conflict"), release.relations.conflicts],
   ] as const;
   return (
     <section
@@ -51,19 +55,17 @@ function RelationsPanel({ release }: Readonly<{
     >
       <div className="c-pub-side-section__head">
         <h2 className="c-pub-side-section__title" id="release-relations-title">
-          依赖与冲突
-        </h2>
+          {t("dependencies_and_conflicts")}</h2>
         <span className="c-pub-side-section__meta">
-          {release.relationCounts.dependencies} 项依赖 ·{' '}
-          {release.relationCounts.conflicts} 项冲突
-        </span>
+          {release.relationCounts.dependencies} {t("dependencies")}{' '}
+          {release.relationCounts.conflicts} {t("conflicts")}</span>
       </div>
       <div className="c-pub-side-section__body l-stack">
         <div className="c-pub-relations">
           {groups.map(([title, relations]) => (
             <section key={title}>
               <h3>{title}</h3>
-              {relations.length === 0 ? <p>无</p> : (
+              {relations.length === 0 ? <p>{t("none")}</p> : (
                 <dl>
                   {relations.map((relation) => (
                     <div key={relation.targetId}>
@@ -77,7 +79,7 @@ function RelationsPanel({ release }: Readonly<{
           ))}
         </div>
         {release.relations.truncated ? (
-          <p className="c-pub-note">还有更多关系，将在本地预览中显示。</p>
+          <p className="c-pub-note">{t("more_relations_will_appear_in_the_local_preview")}</p>
         ) : null}
       </div>
     </section>
@@ -99,47 +101,49 @@ export function ConsumerReleaseView({
   isLatest: boolean;
   release: ConsumerExactReleaseV1;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   const latestAvailableVersion = history.releases.find(({ availability }) => (
     availability === 'available'
   ))?.version ?? null;
-  // 内容索引与 showcase 分区共享同一锚点前缀,点击即可跳转对应分区。
+  // The content index and showcase sections share an anchor prefix for direct navigation.
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const openingPresetCount = release.contentCounts.openingPresets ?? 0;
   const presetOnly = openingPresetCount > 0
     && release.contentCounts.worldbook + release.contentCounts.character + release.contentCounts.regex === 0;
   const contentIndex = ([
     {
-      label: '图片资源',
+      label: t("image_assets"),
       count: release.contentCounts.assets,
       anchor: 'assets',
       icon: Images,
     },
     {
-      label: '世界书',
+      label: t("worldbook"),
       count: release.contentCounts.worldbook,
       anchor: 'entries',
       icon: BookOpen,
     },
     {
-      label: '角色',
+      label: t("character"),
       count: release.contentCounts.character,
       anchor: 'entries',
       icon: UserRound,
     },
     {
-      label: '正则',
+      label: t("regex"),
       count: release.contentCounts.regex,
       anchor: 'entries',
       icon: Braces,
     },
     {
-      label: '样式',
+      label: t("styles"),
       count: release.contentCounts.styles,
       anchor: 'styles',
       icon: Paintbrush,
     },
     {
-      label: '开局预设',
+      label: t("opening_presets"),
       count: openingPresetCount,
       anchor: 'opening',
       icon: Library,
@@ -148,7 +152,7 @@ export function ConsumerReleaseView({
 
   return (
     <div className="c-pub-release l-container l-stack l-stack--lg">
-      <nav aria-label="返回">
+      <nav aria-label={t("back")}>
         <ConsumerBackLink fallbackHref={back.fallbackHref}>
           {back.label}
         </ConsumerBackLink>
@@ -164,15 +168,15 @@ export function ConsumerReleaseView({
               <PackageTypeBadge type={release.type} />
               <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
               {release.availability === 'yanked' ? (
-                <RegistryBadge tone="secondary">已撤回</RegistryBadge>
+                <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
               ) : isLatest ? (
-                <RegistryBadge tone="secondary">当前版本</RegistryBadge>
+                <RegistryBadge tone="secondary">{t("current_version")}</RegistryBadge>
               ) : (
-                <RegistryBadge tone="secondary">历史版本</RegistryBadge>
+                <RegistryBadge tone="secondary">{t("historical_version")}</RegistryBadge>
               )}
             </div>
             <p className="c-pub-hero__package-id">
-              作品编号：<code>{release.packageId}</code>
+              {t("package_id")}<code>{release.packageId}</code>
             </p>
           </div>
           <h1 className="c-pub-hero__title">{release.displayName}</h1>
@@ -183,21 +187,21 @@ export function ConsumerReleaseView({
         </div>
         <div className="c-pub-hero__actions">
           {presetOnly && release.availability === 'available' ? (
-            <a className="c-button c-button--lg" href={`#${regionId}-opening`}>查看使用方式</a>
+            <a className="c-button c-button--lg" href={`#${regionId}-opening`}>{t("view_usage")}</a>
           ) : actions}
         </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={release.publisher} variant="compact" />
           <time dateTime={release.publishedAt}>
-            {formatPublishedDate(release.publishedAt)}
+            {formatPublishedDate(release.publishedAt, locale)}
           </time>
-          <span>体积 {formatBytes(release.artifact.byteLength)}</span>
+          <span>{t("size")} {formatBytes(release.artifact.byteLength, locale)}</span>
           <PackageDownloadCount count={downloadCount} />
         </div>
       </header>
 
       {contentIndex.length > 0 ? (
-        <nav className="c-pub-index" aria-label="内容构成">
+        <nav className="c-pub-index" aria-label={t("content_breakdown")}>
           {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
             <a
               className="c-pub-index__item"
@@ -213,9 +217,8 @@ export function ConsumerReleaseView({
       ) : null}
 
       {release.availability === 'yanked' ? (
-        <WorkshopNotice role="status" title="这个版本已撤回" tone="warning">
-          无法再安装这个版本。已安装的用户不受影响，可以继续使用，也可以随时卸载。
-        </WorkshopNotice>
+        <WorkshopNotice role="status" title={t("this_version_was_withdrawn")} tone="warning">
+          {t("this_version_cannot_be_installed_again_existing_installations_remain_u")}</WorkshopNotice>
       ) : null}
 
       <div className="c-pub-release__layout">
@@ -259,9 +262,10 @@ export function ConsumerPackageWithoutInstallableReleaseView({
   publisher: ConsumerPackagePageV1['detail']['publisher'];
   type: 'dlc' | 'mod';
 }>) {
+  const t = useTranslations(registryMessages);
   return (
     <div className="c-pub-release l-container l-stack l-stack--lg">
-      <nav aria-label="返回">
+      <nav aria-label={t("back")}>
         <ConsumerBackLink fallbackHref={back.fallbackHref}>
           {back.label}
         </ConsumerBackLink>
@@ -274,10 +278,10 @@ export function ConsumerPackageWithoutInstallableReleaseView({
           <div className="c-pub-hero__identity">
             <div className="c-pub-hero__badges">
               <PackageTypeBadge type={type} />
-              <RegistryBadge tone="secondary">没有可选择版本</RegistryBadge>
+              <RegistryBadge tone="secondary">{t("no_selectable_versions")}</RegistryBadge>
             </div>
             <p className="c-pub-hero__package-id">
-              作品编号：<code>{packageId}</code>
+              {t("package_id")}<code>{packageId}</code>
             </p>
           </div>
           <h1 className="c-pub-hero__title">{packageId}</h1>
@@ -289,10 +293,9 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         </div>
       </header>
       <section className="c-empty" role="status">
-        <h2 className="c-empty__title">没有可选择版本</h2>
+        <h2 className="c-empty__title">{t("no_selectable_versions")}</h2>
         <p className="c-empty__description">
-          你仍可查看版本历史，但不能再安装或固定这些版本。
-        </p>
+          {t("you_can_view_version_history_but_these_versions_cannot_be_installed_or")}</p>
       </section>
       <ReleaseHistory
         history={history}

@@ -139,9 +139,9 @@ describe('Workshop review server transport', () => {
     const legacy = { schemaVersion: 1, data: reviewSubmissionDetailTransportSchemaV1.parse(current) };
     expect(reviewSubmissionDetailTransportCodec.decode(legacy).data.contentSummary.openingPresetCount).toBe(0);
     const encoded = reviewSubmissionDetailTransportCodec.encode(current);
-    expect(encoded.schemaVersion).toBe(2);
+    expect(encoded.schemaVersion).toBe(3);
     expect(reviewSubmissionDetailTransportResponseSchemaV1.safeParse(encoded).success).toBe(false);
-    expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion: 3 }).success).toBe(false);
+    expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion: 4 }).success).toBe(false);
     const section = projectReviewSubmissionSectionTransport(detail, { kind: 'package' });
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 1, data: section }).data).toEqual(section);
     const sectionEnvelope = reviewSubmissionSectionTransportCodec.encode(section);

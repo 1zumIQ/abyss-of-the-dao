@@ -1,4 +1,7 @@
 'use client';
+import { messages } from './messages';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
 import { gridItemTransitionName, isGridReflowActive } from '@daoyuan/ui/grid-reflow';
 import {
@@ -225,16 +228,17 @@ function isFeaturedCharacterRow(
   );
 }
 
-function featuredRowLabel(source: ReadyFeaturedRow['source'], count: number): string {
-  return source === 'previous' ? `上周 Top ${count}` : `本周 Top ${count}`;
+function featuredRowLabel(source: ReadyFeaturedRow['source'], count: number, locale: Locale = DEFAULT_LOCALE): string {
+  return source === 'previous' ? translate(messages, locale, 'previousWeekTop', { p0: count }) : translate(messages, locale, 'currentWeekTop', { p0: count });
 }
 
 function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 'count'>) {
+  const { locale } = useLocale();
   return (
     <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
       <Flame aria-hidden="true" />
       <span className="c-character-virtual-grid__featured-label-text">
-        {featuredRowLabel(source, count)}
+        {featuredRowLabel(source, count, locale)}
       </span>
     </span>
   );
@@ -262,6 +266,8 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
   portraitPreferences,
   getRouteTarget,
 }: CharacterRowGridProps) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
   const isLoading = row.kind === 'loading';
   const characters = isLoading ? [] : row.characters;
   const confirmedFeaturedCount = !isLoading
@@ -276,7 +282,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     : characters.length;
   const isFeatured = featuredSlots > 0;
   const featuredLabel = featuredRow
-    ? featuredRowLabel(featuredRow.source, confirmedFeaturedCount)
+    ? featuredRowLabel(featuredRow.source, confirmedFeaturedCount, locale)
     : '';
   const className = [
     'c-character-virtual-grid__row-grid',
@@ -285,7 +291,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     isFeatured ? 'c-character-virtual-grid__row-grid--featured' : '',
   ].filter(Boolean).join(' ');
 
-  // 首屏揭示的错落延迟按整格的序号递增(行 × 列 + 槽位);加载行只渲染骨架,没有序号。
+  // Reveal delay increases by grid index; loading rows have no character index.
   const revealIndexBase = (row.kind === 'characters' ? row.characterRowIndex : 0) * columns;
   const renderCard = (character: GalleryCharacter, slotIndex: number) => (
     <CharacterCard key={character.id} character={character}
@@ -307,7 +313,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
       {isFeatured ? (
         <div className="c-character-virtual-grid__featured-group"
           role={isLoading ? undefined : 'group'}
-          aria-label={isLoading ? undefined : `${featuredLabel}，共 ${featuredSlots} 位人物`}
+          aria-label={isLoading ? undefined : t('featuredCharacterCount', { p0: featuredLabel, p1: featuredSlots })}
           style={{ gridColumn: `span ${featuredSlots}`, '--featured-columns': featuredSlots } as CSSProperties}>
           {isLoading ? <FeaturedRowLabelPlaceholder />
             : featuredRow ? <FeaturedRowMarker source={featuredRow.source} count={featuredSlots} />
@@ -372,6 +378,8 @@ export function VirtualizedCharacterGrid({
   featuredRow,
   onColumnCountChange,
 }: VirtualizedCharacterGridProps) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
   const gridRef = useRef<HTMLElement | null>(null);
   const reportedColumnCountRef = useRef<number | null>(null);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
@@ -581,9 +589,9 @@ export function VirtualizedCharacterGrid({
     previousFrames.current = null;
   });
 
-  // 顺序变化(切换排序、筛选、搜索命中或周榜到达)用一次 FLIP 把卡片从原位滑到新位。
-  // 侧栏列宽变化由 observeGridResize 的 FLIP 负责;route modal 打开时网格被冻结在背景,
-  // 两条路径都不该补间。
+  // A reorder uses one FLIP animation to move cards from their old to new positions.
+  // Sidebar width changes use observeGridResize; the background grid freezes during
+  // route modals, so neither path should animate in that state.
   useGridReorderFlip({
     grid: gridRef,
     items: characters,
@@ -603,7 +611,7 @@ export function VirtualizedCharacterGrid({
       <section
         ref={gridRef}
         className="c-character-virtual-grid c-character-virtual-grid--static"
-        aria-label="人物列表"
+        aria-label={t('characterList')}
         aria-busy={isFeaturedRowLoading ? 'true' : undefined}
         style={gridStyle}
       >
@@ -649,12 +657,12 @@ export function VirtualizedCharacterGrid({
   );
 
   return (
-    <section ref={gridRef} className="c-character-virtual-grid" aria-label="人物列表"
+    <section ref={gridRef} className="c-character-virtual-grid" aria-label={t('characterList')}
       aria-busy={isFeaturedRowLoading ? 'true' : undefined} style={gridStyle}>
       <div className="c-character-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
         {feature && featuredVirtualRow && featuredCharacters.length > 0 ? (
           <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual"
-            role="group" aria-label={`${featuredRowLabel(feature.source, featuredCharacters.length)}，共 ${featuredCharacters.length} 位人物`}
+            role="group" aria-label={t('featuredCharacterCount', { p0: featuredRowLabel(feature.source, featuredCharacters.length, locale), p1: featuredCharacters.length })}
             style={{
               '--featured-columns': featuredCharacters.length,
               width: `${featuredCharacters.length * metrics.cardWidthPx + (featuredCharacters.length - 1) * metrics.gapPx}px`,

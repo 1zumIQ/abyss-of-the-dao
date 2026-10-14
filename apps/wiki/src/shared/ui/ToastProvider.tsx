@@ -14,14 +14,14 @@ import {
 export type ToastTone = 'info' | 'success' | 'error';
 
 export type ToastOptions = {
-  message: string;
+  message: ReactNode;
   tone?: ToastTone;
   duration?: number;
 };
 
 type ToastRecord = {
   id: number;
-  message: string;
+  message: ReactNode;
   tone: ToastTone;
   duration: number;
 };
@@ -57,8 +57,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback((input: ToastOptions | string) => {
     const options = typeof input === 'string' ? { message: input } : input;
-    const message = options.message.trim();
-    if (!message) return undefined;
+    const message = typeof options.message === 'string' ? options.message.trim() : options.message;
+    if (message === '') return undefined;
 
     const toast: ToastRecord = {
       id: nextIdRef.current + 1,

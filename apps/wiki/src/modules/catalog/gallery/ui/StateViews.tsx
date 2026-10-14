@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, RotateCcw, SearchX } from 'lucide-react';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
@@ -15,18 +19,19 @@ type GalleryResultsStateProps =
     };
 
 export function GalleryResultsState(props: GalleryResultsStateProps) {
+  const t = useTranslations(messages);
   const isError = props.state === 'error';
   const titleId = isError
     ? 'gallery-search-error-title'
     : 'gallery-empty-title';
   const title = isError
-    ? '人物全文搜索暂不可用'
-    : '未找到匹配的人物';
+    ? t('characterFullTextUnavailable')
+    : t('noMatchingCharacters');
   const description = isError
     ? props.recoverable
-      ? '人物筛选仍可调整，请重新加载搜索数据。'
-      : '搜索数据与当前页面不一致，请刷新页面后再试。'
-    : '调整搜索或筛选条件后再试。';
+      ? t('reloadCharacterSearch')
+      : t('searchPageMismatch')
+    : t('adjustSearchFilters');
   const icon = isError
     ? <CircleAlert />
     : <SearchX />;
@@ -37,13 +42,12 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
       size="sm"
       onClick={props.recoverable ? props.onRetry : props.onReload}
     >
-      {props.recoverable ? '重新加载' : '刷新页面'}
+      {props.recoverable ? t('reload') : t('refreshPage')}
     </Button>
   ) : props.state === 'empty' && props.onResetFilters ? (
     <Button type="button" variant="outline" onClick={props.onResetFilters}>
       <RotateCcw data-icon="inline-start" />
-      清除筛选条件
-    </Button>
+      {t('clearFilters')}</Button>
   ) : null;
 
   return (
@@ -65,16 +69,17 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
 }
 
 export function LoadingState() {
-  return <div className="c-state-view">正在加载人物内容…</div>;
+  const t = useTranslations(messages);
+  return <div className="c-state-view">{t('loadingCharacterContent')}</div>;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useTranslations(messages);
   return (
     <div className="c-state-view c-state-view--error">
       <p>{message}</p>
       <Button type="button" onClick={onRetry}>
-        重试
-      </Button>
+        {t('retry')}</Button>
     </div>
   );
 }

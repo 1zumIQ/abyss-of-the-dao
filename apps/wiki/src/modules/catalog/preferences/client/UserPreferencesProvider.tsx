@@ -1,4 +1,5 @@
 'use client';
+import { messages } from './messages';
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
@@ -187,7 +188,7 @@ export function UserPreferencesProvider({
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return { ok: false, error: '当前环境无法保存迁移数据。' };
+      return { ok: false, error: messages.en.migrationStorageUnavailable };
     }
 
     const nextFavoriteList = mergeImportedFavoriteLists(preferences.favorites, favoriteList);
@@ -232,7 +233,7 @@ export function UserPreferencesProvider({
       restoreDefaultVersionCookie(previousDefaultVersionCookie);
       restoreDefaultPortraitCookie(previousDefaultPortraitCookie);
 
-      return { ok: false, error: '浏览器没有保存迁移数据，请重试或使用手动迁移码。' };
+      return { ok: false, error: messages.en.migrationNotSaved };
     }
 
     setStoredFavoriteList(nextFavoriteList);
@@ -247,9 +248,9 @@ export function UserPreferencesProvider({
     };
   }, [favoriteList, setStoredFavoriteList, setStoredVersion]);
 
-  // 收藏切换是 memo 卡片的 props,标识不能随收藏列表变化:在 context value 的 useMemo
-  // 里现建会让一次收藏重渲染整张网格。仍然以 sanitize 后的列表为准(与 favoriteNames
-  // 一致),storage 的归一化由上面的 effect 负责。
+  // The favorite toggle is a memoized card prop; creating it inside the context memo
+  // would rerender the whole grid after each favorite change. Sanitized names stay
+  // authoritative, while the preceding effect normalizes storage.
   const toggleFavorite = useCallback((name: string) => {
     setStoredFavoriteList((previous) => {
       const list = sanitizeFavoriteList(previous);

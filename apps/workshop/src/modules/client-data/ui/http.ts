@@ -1,5 +1,4 @@
 'use client';
-
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
@@ -62,7 +61,7 @@ async function readUnknownJson(response: Response): Promise<unknown> {
   } catch {
     throw new WorkshopDataError(
       'decode',
-      '服务器返回了无法识别的 Workshop 数据',
+      "The server returned unrecognized Workshop data",
       response.status,
       null,
       null,
@@ -84,7 +83,7 @@ export async function requestWorkshopData<Value>(
       headers: { Accept: 'application/json' },
     });
   } catch {
-    throw new WorkshopDataError('network', '网络连接中断，请稍后重试');
+    throw new WorkshopDataError('network', "The network connection was interrupted. Try again later.");
   }
 
   if (!response.ok) {
@@ -98,7 +97,7 @@ export async function requestWorkshopData<Value>(
     const parsed = errorEnvelopeSchema.safeParse(raw);
     throw new WorkshopDataError(
       'http',
-      parsed.success ? parsed.data.data.message : 'Workshop 服务暂时不可用',
+      parsed.success ? parsed.data.data.message : "The Workshop service is temporarily unavailable",
       response.status,
       parsed.success ? parsed.data.data.code : null,
       parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
@@ -111,7 +110,7 @@ export async function requestWorkshopData<Value>(
   if (!parsed.success) {
     throw new WorkshopDataError(
       'decode',
-      '服务器返回了不兼容的 Workshop 数据',
+      "The server returned incompatible Workshop data",
       response.status,
       null,
       null,

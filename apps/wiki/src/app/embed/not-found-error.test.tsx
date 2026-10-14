@@ -38,7 +38,7 @@ describe('embed route error states', () => {
     render(<EmbedNotFound />);
 
     expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/not-found');
-    await user.click(screen.getByRole('button', { name: '关闭嵌入窗口' }));
+    await user.click(screen.getByRole('button', { name: "Close embedded window" }));
 
     expect(postEmbedClose).toHaveBeenCalledTimes(1);
   });
@@ -53,7 +53,7 @@ describe('embed route error states', () => {
     expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/error');
     expect(consoleErrorSpy).toHaveBeenCalledWith(error);
     expect(postEmbedError).toHaveBeenCalledWith('Wiki embed failed', '/embed/error');
-    await user.click(screen.getByRole('button', { name: '关闭嵌入窗口' }));
+    await user.click(screen.getByRole('button', { name: "Close embedded window" }));
 
     expect(postEmbedClose).toHaveBeenCalledTimes(1);
   });

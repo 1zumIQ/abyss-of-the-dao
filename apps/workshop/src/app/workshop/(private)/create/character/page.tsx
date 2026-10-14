@@ -1,3 +1,6 @@
+
+import { LocalizedMessage } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -6,7 +9,7 @@ import { CharacterCreateForm } from '@/modules/authoring/ui/create/CharacterCrea
 import { loadAuthoringCreatePermissions } from '../../../_lib/authoring-create-page';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: '快速上传角色 · DaoYuan Workshop' };
+export const metadata: Metadata = { title: "Quick character upload · DaoYuan Workshop" };
 
 export default async function CreateCharacterPage() {
   const permissions = await loadAuthoringCreatePermissions();
@@ -15,8 +18,8 @@ export default async function CreateCharacterPage() {
     <div className="c-create-page">
       <header className="c-page-head">
         <div className="c-page-head__copy">
-          <h1 className="c-page-head__title">快速上传角色</h1>
-          <p className="c-page-head__description">专注角色创作，填写必要内容即可发布单角色 MOD。</p>
+          <h1 className="c-page-head__title"><LocalizedMessage messages={messages} messageKey="quickCharacterUpload" /></h1>
+          <p className="c-page-head__description"><LocalizedMessage messages={messages} messageKey="focusOnCharacterCreationCompleteTheRequiredFieldsTo" /></p>
         </div>
       </header>
       <CharacterCreateForm />

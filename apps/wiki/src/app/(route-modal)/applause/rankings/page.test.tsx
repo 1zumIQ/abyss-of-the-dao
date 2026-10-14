@@ -36,6 +36,6 @@ describe('applause rankings landing page', () => {
     const markup = await renderToString(await ApplauseRankingsLandingPage());
 
     expect(redirectMock).not.toHaveBeenCalled();
-    expect(markup).toContain('榜单数据暂不可用');
+    expect(markup).toContain('Rankings data is currently unavailable');
   });
 });

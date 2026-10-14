@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 const SKELETON_ROW_KEYS = [
@@ -34,8 +38,9 @@ function PodiumItemSkeleton({ first = false }: { first?: boolean }) {
  * persistent rankings layout and never suspend.
  */
 export function RankingsBoardLoading() {
+  const t = useTranslations(messages);
   return (
-    <div className="c-rankings-board__loading" role="status" aria-label="榜单载入中">
+    <div className="c-rankings-board__loading" role="status" aria-label={t('loadingRankings')}>
       <div className="c-rankings-board__loading-podium">
         <PodiumItemSkeleton />
         <PodiumItemSkeleton first />

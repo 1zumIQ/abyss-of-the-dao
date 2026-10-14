@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
 
 import type {
@@ -18,7 +21,7 @@ export interface ConsumerReleaseStyleModalProps {
   onNext(): void;
 }
 
-/** 样式预览模态:无媒体位的单列阅读布局,正文为分页代码原文。 */
+/** Single-column style preview without a media panel; the body is paginated source code. */
 export function ConsumerReleaseStyleModal({
   detail,
   detailOffsetCount,
@@ -27,6 +30,8 @@ export function ConsumerReleaseStyleModal({
   onPrevious,
   pending,
 }: ConsumerReleaseStyleModalProps) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   return (
     <ModalEntryLayout
       ariaLabel={detail.path}
@@ -36,7 +41,7 @@ export function ConsumerReleaseStyleModal({
       summaryClassName="c-workshop-modal__summary"
       summary={(
         <header className="c-workshop-modal__header">
-          <span className="c-workshop-modal__badge">样式</span>
+          <span className="c-workshop-modal__badge">{t("styles")}</span>
           <h1 className="c-workshop-modal__title c-pub-style-modal__title">
             {detail.path}
           </h1>
@@ -44,7 +49,7 @@ export function ConsumerReleaseStyleModal({
       )}
     >
       <ConsumerReleaseTextFragment
-        caption={`样式代码，${formatBytes(detail.page.totalByteLength)}`}
+        caption={t("style_code_value", { value1: formatBytes(detail.page.totalByteLength, locale) })}
         nextOffset={detail.page.nextOffset}
         pending={pending}
         previousAvailable={detailOffsetCount > 1}

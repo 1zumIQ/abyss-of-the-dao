@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -12,6 +15,7 @@ function CopyableHash({
   label,
   value,
 }: Readonly<{ label: string; value: string }>) {
+  const translateCopy = useTranslations(messages);
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -30,7 +34,7 @@ function CopyableHash({
       <dd>
         <code className="c-mono c-truncate" title={value}>{value}</code>
         <Button onClick={() => { void copy(); }} size="sm" type="button" variant="ghost">
-          {copied ? '已复制' : '复制'}
+          {copied ? translateCopy("copyablehash.copied") : translateCopy("copyablehash.copy")}
         </Button>
       </dd>
     </div>
@@ -40,19 +44,19 @@ function CopyableHash({
 export function CardManifestCatalog({
   view,
 }: Readonly<{ view: CardManifestAdministrationViewV1 }>) {
+  const translateCopy = useTranslations(messages);
   const { selected } = view;
 
   return (
     <>
       <section aria-labelledby="card-manifest-versions-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="card-manifest-versions-title">核心版本</h2>
+          <h2 className="c-panel__title" id="card-manifest-versions-title">{translateCopy("cardmanifestcatalog.coreVersion")}</h2>
           <span className="c-panel__meta">
-            共 {view.items.length} 个已发布版本，均已完成发布检查
-          </span>
+            {translateCopy("cardmanifestcatalog.total")}{view.items.length} {translateCopy("cardmanifestcatalog.publishedVersionsAllPublicationChecksComplete")}</span>
         </div>
         <div className="c-panel__body">
-          <ul aria-label="卡片清单核心版本" className="c-admin-versions">
+          <ul aria-label={translateCopy("cardmanifestcatalog.cardManifestCoreVersion")} className="c-admin-versions">
             {view.items.map((item) => (
               <li key={item.coreVersion}>
                 <WorkshopNavigationLink
@@ -60,10 +64,9 @@ export function CardManifestCatalog({
                   className="c-admin-version-card"
                   href={cardManifestAdministrationRoute(item.coreVersion)}
                 >
-                  <strong>核心版本 {item.coreVersion}</strong>
+                  <strong>{translateCopy("cardmanifestcatalog.coreVersion")}{item.coreVersion}</strong>
                   <span className="c-admin-version-card__meta">
-                    {item.componentCount} 个组件 · {item.entryCount} 个条目
-                  </span>
+                    {item.componentCount} {translateCopy("cardmanifestcatalog.components")}{item.entryCount} {translateCopy("cardmanifestcatalog.entries")}</span>
                 </WorkshopNavigationLink>
               </li>
             ))}
@@ -77,45 +80,43 @@ export function CardManifestCatalog({
             {selected.source.formalName}
           </h2>
           <div className="c-admin-badges">
-            <Badge variant="secondary">检查通过</Badge>
-            <Badge variant="outline">只读</Badge>
+            <Badge variant="secondary">{translateCopy("cardmanifestcatalog.checksPassed")}</Badge>
+            <Badge variant="outline">{translateCopy("cardmanifestcatalog.readOnly")}</Badge>
           </div>
         </div>
         <div className="c-panel__body l-stack">
           <dl className="c-admin-fact-grid">
             <div className="c-admin-fact-grid__item">
-              <dt>核心版本</dt>
+              <dt>{translateCopy("cardmanifestcatalog.coreVersion")}</dt>
               <dd>{selected.coreVersion}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>内容目录版本</dt>
+              <dt>{translateCopy("cardmanifestcatalog.contentDirectoryVersion")}</dt>
               <dd>{selected.source.catalogVersion}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>组件数</dt>
+              <dt>{translateCopy("cardmanifestcatalog.componentCount")}</dt>
               <dd>{selected.componentCount}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>条目数</dt>
+              <dt>{translateCopy("cardmanifestcatalog.entryCount")}</dt>
               <dd>{selected.entryCount}</dd>
             </div>
           </dl>
           <dl className="c-admin-hashes">
-            <CopyableHash label="清单校验值" value={selected.cardManifestHash} />
-            <CopyableHash label="源内容校验值" value={selected.source.contentHash} />
+            <CopyableHash label={translateCopy("cardmanifestcatalog.manifestChecksum")} value={selected.cardManifestHash} />
+            <CopyableHash label={translateCopy("cardmanifestcatalog.sourceContentChecksum")} value={selected.source.contentHash} />
           </dl>
           <p className="c-admin-note">
-            这里展示发布内容的清单与校验值，方便核对；此页面不提供修改功能。
-          </p>
+            {translateCopy("cardmanifestcatalog.viewReleaseManifestsAndChecksumsForVerificationThisPage")}</p>
         </div>
       </section>
 
       <section aria-labelledby="manifest-components-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="manifest-components-title">组件与条目</h2>
+          <h2 className="c-panel__title" id="manifest-components-title">{translateCopy("cardmanifestcatalog.componentsAndEntries")}</h2>
           <span className="c-panel__meta">
-            只显示组件信息、依赖、默认开关与校验值，不展示正文内容
-          </span>
+            {translateCopy("cardmanifestcatalog.showsComponentInformationDependenciesDefaultSettingsAndChecksumsWithout")}</span>
         </div>
         <div className="c-panel__body">
           <div className="c-admin-components">
@@ -131,19 +132,19 @@ export function CardManifestCatalog({
                     <code className="c-mono">{component.id}</code>
                   </span>
                   <span className="c-admin-badges">
-                    {component.required ? <Badge variant="default">必选</Badge> : null}
-                    <Badge variant="outline">{component.entries.length} 个条目</Badge>
+                    {component.required ? <Badge variant="default">{translateCopy("cardmanifestcatalog.required")}</Badge> : null}
+                    <Badge variant="outline">{component.entries.length} {translateCopy("cardmanifestcatalog.entries")}</Badge>
                   </span>
                 </summary>
                 <div className="c-admin-component__body">
                   <p className="c-admin-component__description">
-                    {component.description || '未提供描述'}
+                    {component.description || translateCopy("cardmanifestcatalog.noDescriptionProvided")}
                   </p>
                   <div className="c-admin-relations">
                     <div>
-                      <h3>依赖</h3>
+                      <h3>{translateCopy("cardmanifestcatalog.dependency")}</h3>
                       {component.dependencies.length === 0 ? (
-                        <p className="c-admin-relations__empty">无</p>
+                        <p className="c-admin-relations__empty">{translateCopy("cardmanifestcatalog.none")}</p>
                       ) : (
                         <ul>
                           {component.dependencies.map((dependency) => (
@@ -156,9 +157,9 @@ export function CardManifestCatalog({
                       )}
                     </div>
                     <div>
-                      <h3>冲突</h3>
+                      <h3>{translateCopy("cardmanifestcatalog.conflict")}</h3>
                       {component.conflicts.length === 0 ? (
-                        <p className="c-admin-relations__empty">无</p>
+                        <p className="c-admin-relations__empty">{translateCopy("cardmanifestcatalog.none")}</p>
                       ) : (
                         <ul>
                           {component.conflicts.map((conflict) => (
@@ -181,7 +182,7 @@ export function CardManifestCatalog({
                               : entry.targetIdentity.scriptName}
                           </strong>
                           <Badge variant="outline">
-                            {entry.defaultEnabled ? '默认启用' : '默认关闭'}
+                            {entry.defaultEnabled ? translateCopy("cardmanifestcatalog.enabledByDefault") : translateCopy("cardmanifestcatalog.disabledByDefault")}
                           </Badge>
                         </div>
                         <p className="c-admin-entry__meta">
@@ -190,19 +191,19 @@ export function CardManifestCatalog({
                           {entry.kind}
                           {' · '}
                           {entry.provenance === 'source-backed'
-                            ? `源 ${String(entry.sourceBinding.sourceId)}`
-                            : `构建自 ${entry.derivedFromEntryId}`}
+                            ? translateCopy("cardmanifestcatalog.source", { value1: String(String(entry.sourceBinding.sourceId)) })
+                            : translateCopy("cardmanifestcatalog.builtFrom", { value1: String(entry.derivedFromEntryId) })}
                         </p>
                         {entry.provenance === 'source-backed' ? (
                           <p
                             className="c-admin-entry__hash c-mono c-truncate"
                             title={entry.sourceBinding.contentHash}
                           >
-                            校验值 {entry.sourceBinding.contentHash}
+                            {translateCopy("cardmanifestcatalog.checksum")}{entry.sourceBinding.contentHash}
                           </p>
                         ) : (
                           <p className="c-admin-entry__hash c-mono c-truncate">
-                            目标 {entry.targetIdentity.id}
+                            {translateCopy("cardmanifestcatalog.target")}{entry.targetIdentity.id}
                           </p>
                         )}
                       </li>

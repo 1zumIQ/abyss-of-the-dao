@@ -58,8 +58,8 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);
-        expect(result.ui?.error.message).toContain(reason === 'CRYPTO_OPERATION_FAILED' ? '异常' : '更新浏览器');
-        expect(result.ui?.error.message).not.toMatch(/内容校验未通过|信任配置不一致|private value/u);
+        expect(result.ui?.error.message).toContain(reason === 'CRYPTO_OPERATION_FAILED' ? 'Security verification' : "Update your browser");
+        expect(result.ui?.error.message).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
       }
     },
   );
@@ -77,7 +77,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(current.ui?.error.message).toContain('开局创建器');
+    expect(current.ui?.error.message).toContain("opening creator");
     expect(current.report).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'tavern-plan-invalid', category: 'action' },
     });
-    expect(result.ui?.error.message).not.toContain('自动检查引擎');
+    expect(result.ui?.error.message).not.toContain("automatic check engine");
     expect(result.report?.projection.code).toBe(
       'WORKSHOP_TAVERN_APPLY_PLAN_BUILTIN_REGEX_CHANGE_INVALID',
     );
@@ -128,7 +128,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code, category },
     });
-    expect(result.ui?.error.message).not.toContain('自动检查引擎');
+    expect(result.ui?.error.message).not.toContain("automatic check engine");
     expect(result.report === null).toBe(reason === 'authorization-required');
   },
   );
@@ -172,8 +172,8 @@ describe('local input and download recovery', () => {
   it.each([
     ['LOCAL_SNAPSHOT_INVALID_UTF8', 'UTF-8'],
     ['LOCAL_SNAPSHOT_INVALID_JSON', 'JSON'],
-    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', '重新选择'],
-    ['LOCAL_SNAPSHOT_CARD_INVALID', '导出'],
+    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'select it again'],
+    ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
   ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
       category: 'input', code: 'CARD_INVALID', stage: null, reason,
@@ -198,10 +198,10 @@ describe('local input and download recovery', () => {
       retryable: false,
       profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
     });
-    expect(result.ui?.error.message).toContain('内容过多');
+    expect(result.ui?.error.message).toContain("Too much content");
     expect(result.ui?.error.message).toContain('10,241');
     expect(result.ui?.error.message).toContain('10,240');
-    expect(result.ui?.error.message).not.toContain('请重试');
+    expect(result.ui?.error.message).not.toContain("Retry");
     expect(result.report).toBeNull();
   });
 
@@ -229,10 +229,10 @@ describe('local input and download recovery', () => {
       retryable: false,
       profileViolation: { budget: 'releases', actual: 769, limit: 768 },
     });
-    expect(result.ui?.error.message).toContain('内容过多');
-    expect(result.ui?.error.message).toContain('已安装扩展数');
+    expect(result.ui?.error.message).toContain("Too much content");
+    expect(result.ui?.error.message).toContain("Installed extensions");
     expect(result.ui?.error.message).toContain('769');
-    expect(result.ui?.error.message).not.toContain('请重试');
+    expect(result.ui?.error.message).not.toContain("Retry");
   });
 
   it('describes a graph-dimension overflow with countable content', () => {
@@ -248,7 +248,7 @@ describe('local input and download recovery', () => {
       },
     }));
 
-    expect(result.ui?.error.message).toContain('扩展与组件数');
+    expect(result.ui?.error.message).toContain("Extensions and components");
     expect(result.ui?.error.message).toContain('1,537');
     expect(result.ui?.error.message).not.toContain('graphNodes');
     expect(result.ui?.error.retryable).toBe(false);
@@ -283,10 +283,10 @@ describe('local input and download recovery', () => {
   });
 
   it.each([
-    ['permission-denied', '权限'],
-    ['release-unavailable', '目录'],
-    ['rate-limited', '12 秒'],
-    ['download-expired', '重新下载'],
+    ['permission-denied', 'permission'],
+    ['release-unavailable', "directory"],
+    ['rate-limited', '12 seconds'],
+    ['download-expired', 'download again'],
   ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',

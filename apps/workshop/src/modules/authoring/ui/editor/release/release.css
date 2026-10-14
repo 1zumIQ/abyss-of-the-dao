@@ -1,11 +1,6 @@
-/* ==========================================================================
-   版本与提交分区
-   命名:.c-release-<块>__<元素>--<变体>;单位一律 rem。
-   布局:发布流水线横带占首行,主内容(校验) + 状态栏(危险操作)两列,
-   版本差异占整行;面板内行布局用容器查询,与视口断点无关。
-   ========================================================================== */
+/* Versions and submission use c-release BEM and rem units. The pipeline spans the first row, validation and status use two columns, and the diff spans the final row. Panel rows use container queries. */
 
-/* ---- 分区骨架 ---- */
+/* Section layout. */
 .c-release {
   display: grid;
   gap: var(--space-5);
@@ -35,7 +30,7 @@
   line-height: 1.3;
 }
 
-/* 当前审核状态说明。 */
+/* Current review status explanation. */
 .c-release__head-meta {
   display: flex;
   flex-wrap: wrap;
@@ -56,7 +51,7 @@
   border-inline-start: 0.125rem solid var(--info);
 }
 
-/* ---- 二维布局:流水线横带 → 主内容 + 状态栏 → 版本差异整行 ---- */
+/* Pipeline row, validation/status columns, then full-width diff. */
 .c-release__layout {
   display: grid;
   align-items: start;
@@ -74,13 +69,13 @@
   gap: var(--space-4);
 }
 
-/* 卡片密度:head/body 统一收紧到 space-3/space-4。 */
+/* Compact panel head/body spacing uses space-3/space-4. */
 .c-release .c-panel__head,
 .c-release .c-panel__body {
   padding: var(--space-3) var(--space-4);
 }
 
-/* ---- 发布流水线(整行横带;复用 dashboard 进度条) ---- */
+/* Full-width publication pipeline reuses dashboard progress. */
 .c-release-pipeline {
   container-type: inline-size;
 }
@@ -99,7 +94,7 @@
   gap: var(--space-2);
 }
 
-/* dashboard 进度条在移动端默认靠右(dashboard 行布局),面板内恢复靠左。 */
+/* Reset dashboard mobile right alignment to left within the panel. */
 .c-release-pipeline .c-dashboard-progress {
   width: 100%;
   margin-inline-start: 0;
@@ -121,14 +116,14 @@
   color: var(--text-faint);
 }
 
-/* 宽面板:左轨道(进度条 + 当前阶段),右事实三列。 */
+/* Wide panels place the progress rail on the left and three facts on the right. */
 @container (min-width: 44rem) {
   .c-release-pipeline__body {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
 
-/* ---- 版本事实(草稿版本/比较基线/最新正式版本) ---- */
+/* Draft, comparison, and latest published version facts. */
 .c-release-facts {
   display: grid;
   margin: 0;
@@ -172,7 +167,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 宽面板:三列等宽,列间竖向分隔线,值严格对齐。 */
+/* Wide panels use three equal columns with separators and aligned values. */
 @container (min-width: 44rem) {
   .c-release-facts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -190,7 +185,7 @@
   }
 }
 
-/* ---- 驳回反馈 ---- */
+/* Rejection feedback. */
 .c-release-rejection {
   display: grid;
   grid-column: 1 / -1;
@@ -269,7 +264,7 @@
   text-underline-offset: 0.2em;
 }
 
-/* ---- 版本差异(整行;内嵌 ReviewDiffCompact) ---- */
+/* Full-width version diff embeds ReviewDiffCompact. */
 .c-release-diff {
   min-width: 0;
   max-width: 100%;
@@ -287,7 +282,7 @@
   max-width: 100%;
 }
 
-/* ---- 发布操作卡片与通用操作行 ---- */
+/* Publication actions and shared action rows. */
 .c-release-card {
   container-type: inline-size;
 }
@@ -356,7 +351,7 @@
   min-width: 0;
 }
 
-/* ---- 完整校验专属次级信息 ---- */
+/* Secondary full-validation information. */
 .c-release-validation__body {
   display: grid;
   gap: var(--space-3);
@@ -387,7 +382,7 @@
   background: var(--panel-raised);
 }
 
-/* ---- 校验发现:合并为一张限高表,行内三项(徽标 | 信息 | 定位链接) ---- */
+/* Validation findings share one bounded-height table with badge, message, and location columns. */
 .c-release-validation__findings {
   display: grid;
   gap: var(--space-2);
@@ -429,21 +424,21 @@
   }
 }
 
-/* ---- 行内错误 ---- */
+/* Inline errors. */
 .c-release-error {
   margin: 0;
   color: var(--error);
   font-size: var(--text-sm);
 }
 
-/* ---- 移动端(<40rem):问题定位链接保留较大的触控目标 ---- */
+/* Below 40rem, issue location links keep generous touch targets. */
 @media (max-width: 40rem) {
   .c-release-validation__findings .c-ed-issues__link {
     min-height: 2.75rem;
   }
 }
 
-/* ---- 桌面(≥64rem):流水线横带首行,主内容 + 状态栏两列,版本差异整行 ---- */
+/* At 64rem or wider, pipeline spans the first row, validation/status use columns, and the diff spans the final row. */
 @media (min-width: 64rem) {
   .c-release__layout {
     grid-template-areas:
@@ -453,7 +448,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
   }
 
-  /* 无危险操作时主内容占满第二行。 */
+  /* Without dangerous actions, validation spans the complete second row. */
   .c-release__layout--solo {
     grid-template-areas:
       "pipeline pipeline"

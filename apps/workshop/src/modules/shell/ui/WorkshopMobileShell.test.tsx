@@ -46,7 +46,7 @@ vi.mock('./useWorkshopBrowserAuth', () => ({
 }));
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: '道渊工坊标签导航' });
+  return screen.getByRole('navigation', { name: "DaoYuan Workshop tab navigation" });
 }
 
 describe('WorkshopMobileShell', () => {
@@ -67,16 +67,16 @@ describe('WorkshopMobileShell', () => {
     const tabBar = getTabBar();
     expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
     expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
-    expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('href', '/workshop');
-    expect(within(tabBar).getByRole('link', { name: '本地配置' })).toHaveAttribute('href', '/workshop/configurations');
-    expect(within(tabBar).getByRole('link', { name: '创作' })).toHaveAttribute('href', '/workshop/dashboard');
-    expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(within(tabBar).getByRole('link', { name: "Directory" })).toHaveAttribute('href', '/workshop');
+    expect(within(tabBar).getByRole('link', { name: "Local configuration" })).toHaveAttribute('href', '/workshop/configurations');
+    expect(within(tabBar).getByRole('link', { name: "Create" })).toHaveAttribute('href', '/workshop/dashboard');
+    expect(within(tabBar).getByRole('link', { name: "Admin" })).toHaveAttribute('href', '/workshop/admin/packages');
     expect(screen.getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
 
-    expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: "Directory" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', {
       level: 1,
-      name: '道渊工坊公开目录',
+      name: "DaoYuan WorkshopPublic directory",
     })).toBeInTheDocument();
   });
 
@@ -84,15 +84,15 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     const menuTrigger = screen.getByRole('button', {
-      name: '打开筛选与设置菜单',
+      name: "Open filters and settings",
     });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     const menu = screen.getByRole('menu');
     const themeItem = within(menu).getByRole('menuitemcheckbox', {
-      name: '亮色模式',
+      name: "Light mode",
     });
     expect(themeItem).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: '账户设置' }))
+    expect(within(menu).getByRole('menuitem', { name: "Account settings" }))
       .toBeInTheDocument();
 
     fireEvent.click(themeItem);
@@ -101,18 +101,18 @@ describe('WorkshopMobileShell', () => {
   });
 
   it.each([
-    ['/workshop/packages/example', '目录', '公开目录'],
-    ['/workshop/configurations', '本地配置', '配置'],
-    ['/workshop/dashboard', '创作', '创作中心'],
-    ['/workshop/create', '创作', '创作中心'],
-    ['/workshop/admin/packages', '管理', '管理中心'],
-    ['/workshop/review', '管理', '管理中心'],
+    ['/workshop/packages/example', 'Directory', 'Public directory'],
+    ['/workshop/configurations', 'Local configuration', 'Configuration'],
+    ['/workshop/dashboard', 'Create', 'Creation center'],
+    ['/workshop/create', 'Create', 'Creation center'],
+    ['/workshop/admin/packages', 'Admin', 'Administration'],
+    ['/workshop/review', 'Admin', 'Administration'],
   ])('marks %s as the %s tab with title %s', (pathname, tabName, title) => {
     mockUsePathname.mockReturnValue(pathname);
     render(<WorkshopMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: `道渊工坊${title}` }))
+    expect(screen.getByRole('heading', { name: `DaoYuan Workshop${title}` }))
       .toBeInTheDocument();
   });
 
@@ -123,7 +123,7 @@ describe('WorkshopMobileShell', () => {
     const tabBar = getTabBar();
     expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
     const administrationLink = within(tabBar).getByRole('link', {
-      name: '管理（在新窗口打开）',
+      name: "Admin (opens in a new window)",
     });
     expect(administrationLink).toHaveAttribute('target', '_blank');
     expect(administrationLink).toHaveAttribute('rel', 'noopener noreferrer');
@@ -133,9 +133,9 @@ describe('WorkshopMobileShell', () => {
     mockUsePathname.mockReturnValue('/workshop/drafts/draft-1/basic');
     render(<WorkshopMobileShell />);
 
-    expect(within(getTabBar()).getByRole('link', { name: '创作' }))
+    expect(within(getTabBar()).getByRole('link', { name: "Create" }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: '道渊工坊创作中心' }))
+    expect(screen.getByRole('heading', { name: "DaoYuan WorkshopCreation center" }))
       .toBeInTheDocument();
   });
 
@@ -143,11 +143,11 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     const menuTrigger = screen.getByRole('button', {
-      name: '打开筛选与设置菜单',
+      name: "Open filters and settings",
     });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     const menu = screen.getByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Account settings" }));
 
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
   });
@@ -157,7 +157,7 @@ describe('WorkshopMobileShell', () => {
       <WorkshopMobileShell>
         <MobileShellChrome
           search={{
-            label: '搜索公开内容',
+            label: "Search public content",
             value: '',
             onValueChange: vi.fn(),
           }}
@@ -165,12 +165,12 @@ describe('WorkshopMobileShell', () => {
       </WorkshopMobileShell>,
     );
 
-    const menuTrigger = screen.getByRole('button', { name: '打开筛选与设置菜单' });
-    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
+    const menuTrigger = screen.getByRole('button', { name: "Open filters and settings" });
+    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
 
     expect(screen.getByRole('search')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toBe(menuTrigger);
+    expect(screen.getByRole('button', { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Open filters and settings" })).toBe(menuTrigger);
   });
 
   it('hides scroll-to-top while search is open and restores focus when search closes', async () => {
@@ -178,7 +178,7 @@ describe('WorkshopMobileShell', () => {
       <WorkshopMobileShell>
         <MobileShellChrome
           search={{
-            label: '搜索公开内容',
+            label: "Search public content",
             value: '',
             onValueChange: vi.fn(),
           }}
@@ -188,25 +188,25 @@ describe('WorkshopMobileShell', () => {
 
     window.scrollY = 80;
     fireEvent.scroll(window);
-    expect(await screen.findByRole('button', { name: '返回顶部' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Back to top" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveFocus();
-    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
+    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
-    expect(screen.getByRole('button', { name: '搜索公开内容' })).toHaveFocus();
-    expect(await screen.findByRole('button', { name: '返回顶部' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
+    expect(screen.getByRole('button', { name: "Search public content" })).toHaveFocus();
+    expect(await screen.findByRole('button', { name: "Back to top" })).toBeInTheDocument();
   });
 
-  it.each(['Escape', '取消'])(
+  it.each(['Escape', 'Cancel'])(
     'returns focus to the search trigger after closing with %s',
     (closeMethod) => {
       render(
         <WorkshopMobileShell>
           <MobileShellChrome
             search={{
-              label: '搜索公开内容',
+              label: "Search public content",
               value: '',
               onValueChange: vi.fn(),
             }}
@@ -214,15 +214,15 @@ describe('WorkshopMobileShell', () => {
         </WorkshopMobileShell>,
       );
 
-      fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
-      const searchbox = screen.getByRole('searchbox', { name: '搜索公开内容' });
+      fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
+      const searchbox = screen.getByRole('searchbox', { name: "Search public content" });
       if (closeMethod === 'Escape') {
         fireEvent.keyDown(searchbox, { key: 'Escape' });
       } else {
-        fireEvent.click(screen.getByRole('button', { name: '取消' }));
+        fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
       }
 
-      expect(screen.getByRole('button', { name: '搜索公开内容' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: "Search public content" })).toHaveFocus();
     },
   );
 
@@ -236,12 +236,12 @@ describe('WorkshopMobileShell', () => {
     mockUsePathname.mockReturnValue(pathname);
     render(<WorkshopMobileShell />);
 
-    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
 
     window.scrollY = 80;
     fireEvent.scroll(window);
 
-    const scrollTopButton = await screen.findByRole('button', { name: '返回顶部' });
+    const scrollTopButton = await screen.findByRole('button', { name: "Back to top" });
 
     fireEvent.click(scrollTopButton);
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
@@ -249,7 +249,7 @@ describe('WorkshopMobileShell', () => {
     window.scrollY = 0;
     fireEvent.scroll(window);
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
     });
 
     scrollTo.mockRestore();
@@ -266,7 +266,7 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
     window.scrollY = 80;
     fireEvent.scroll(window);
-    fireEvent.click(await screen.findByRole('button', { name: '返回顶部' }));
+    fireEvent.click(await screen.findByRole('button', { name: "Back to top" }));
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
 
@@ -283,24 +283,24 @@ describe('WorkshopMobileShell', () => {
       <WorkshopMobileShell>
         <MobileShellChrome
           menu={{
-            label: '页面设置',
+            label: 'Page settings',
             items: [{
               kind: 'submenu',
               key: 'version',
-              label: '版本',
-              ariaLabel: '版本 5.2',
+              label: "Version",
+              ariaLabel: 'Version 5.2',
               trailing: '5.2',
               items: [
                 {
                   key: 'v51',
                   label: '5.1',
-                  ariaLabel: '版本 5.1',
+                  ariaLabel: 'Version 5.1',
                   onSelect: selectVersion,
                 },
                 {
                   key: 'v52',
                   label: '5.2',
-                  ariaLabel: '版本 5.2',
+                  ariaLabel: 'Version 5.2',
                   checked: true,
                   onSelect: vi.fn(),
                 },
@@ -312,11 +312,11 @@ describe('WorkshopMobileShell', () => {
     );
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    fireEvent.click(screen.getByRole('menuitem', { name: '版本 5.2' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '版本 5.1' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.2' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.1' }));
 
     expect(selectVersion).toHaveBeenCalledTimes(1);
   });
@@ -328,20 +328,20 @@ describe('WorkshopMobileShell', () => {
       <WorkshopMobileShell>
         <MobileShellChrome
           search={{
-            label: '搜索公开内容',
+            label: "Search public content",
             value: '角色卡',
             onValueChange,
             onReset,
-            resetLabel: '重置条件',
+            resetLabel: "Reset conditions",
           }}
         />
       </WorkshopMobileShell>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
+    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
 
     const search = screen.getByRole('search');
-    const reset = within(search).getByRole('button', { name: '重置条件' });
+    const reset = within(search).getByRole('button', { name: "Reset conditions" });
 
     fireEvent.click(reset);
     expect(onReset).toHaveBeenCalledTimes(1);
@@ -350,17 +350,17 @@ describe('WorkshopMobileShell', () => {
       <WorkshopMobileShell>
         <MobileShellChrome
           search={{
-            label: '搜索公开内容',
+            label: "Search public content",
             value: '',
             onValueChange,
             onReset,
-            resetLabel: '重置条件',
+            resetLabel: "Reset conditions",
           }}
         />
       </WorkshopMobileShell>,
     );
 
-    expect(screen.queryByRole('button', { name: '重置条件' })).not.toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: "Reset conditions" })).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveFocus();
   });
 });

@@ -160,7 +160,7 @@
   }
 }
 
-/* Classical corner bracket decorations (金铜包角) */
+/* Classical corner bracket decorations. */
 .c-character-detail__portrait-panel::after,
 .c-character-detail__reader-panel::after {
   content: "";
@@ -385,7 +385,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-character-detail {
   --detail-panel-ambient: color-mix(in srgb, var(--shadow-color) 16%, transparent);
 }

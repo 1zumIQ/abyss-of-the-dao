@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { ImageOff, ImagePlus, Plus } from 'lucide-react';
 import {
@@ -25,13 +28,10 @@ import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 
-/**
- * 触发器形态:
- * - `media`:卡片左侧的整幅预览,已选图铺满,未选图为虚线框。
- * - `add-tile`:缩略图分页条末尾的虚线添加格。
- * - `add-block`:空态下的整幅虚线添加框。
- * 三种形态共用同一个选择弹窗;传入 onQuickUpload 时触发器本身也接受拖放直传。
- */
+/** Trigger variants: media fills the selected image or shows an empty dashed frame; add-tile is the trailing thumbnail tile; add-block fills the empty state. All variants share one picker. onQuickUpload also enables direct drag-and-drop upload. */
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
 export type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
 
 export interface EntryImagePickerProps {
@@ -54,7 +54,7 @@ export interface EntryImagePickerProps {
 export function EntryImagePicker({
   ariaLabel,
   assets,
-  dialogTitle = '选择图片',
+  dialogTitle,
   disabled,
   id,
   labelledBy,
@@ -64,12 +64,20 @@ export function EntryImagePicker({
   value,
   variant = 'media',
 }: EntryImagePickerProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  dialogTitle ??= translateCopy("entryimagepicker.selectImage");
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [dropPending, setDropPending] = useState(false);
   const [dropProgress, setDropProgress] = useState<number | null>(null);
-  const [dropError, setDropError] = useState<string | null>(null);
+  const [dropError, setDropError] = useState<FailureMessage | null>(null);
+  const renderedDropError = dropError === null
+    ? null
+    : 'messageKey' in dropError
+      ? translateCopy(dropError.messageKey)
+      : presentWorkshopAuthoringFailure(dropError.error, translateCopy(dropError.fallbackKey), locale);
   const uploadPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -89,7 +97,7 @@ export function EntryImagePicker({
     ? assets.findIndex((asset) => asset.assetId === value)
     : -1;
   const selectedOptionIndex = selectedAssetIndex >= 0 ? selectedAssetIndex + 1 : 0;
-  const optionLabels = ['不使用图片', ...assets.map((asset) => `${asset.label} ${asset.path}`)];
+  const optionLabels = [translateCopy("entryimagepicker.noImage"), ...assets.map((asset) => `${asset.label} ${asset.path}`)];
 
   const choose = (assetId: string | null) => {
     if (uploadPendingRef.current) return;
@@ -121,7 +129,7 @@ export function EntryImagePicker({
       await onDirectUploadChange?.();
     } catch (error) {
       if (!mountedRef.current) return;
-      setDropError(presentWorkshopAuthoringFailure(error, '图片上传失败'));
+      setDropError({ error, fallbackKey: "entryimagepicker.imageUploadFailed" });
     } finally {
       if (mountedRef.current) {
         setDropPending(false);
@@ -205,10 +213,10 @@ export function EntryImagePicker({
   const dropStatusLabel = dropProgress !== null && dropProgress < 100
     ? variant === 'add-tile'
       ? `${Math.round(dropProgress)}%`
-      : `正在上传 ${Math.round(dropProgress)}%`
+      : translateCopy("assetstylesworkspace.uploading", { value1: String(Math.round(dropProgress)) })
     : variant === 'add-tile'
       ? '…'
-      : '正在处理…';
+      : translateCopy("assetstylesworkspace.processing");
 
   return (
     <div className="c-entries-picker">
@@ -242,7 +250,7 @@ export function EntryImagePicker({
               />
               <span className="c-entries-picker__media-caption">
                 <span className="c-entries-picker__media-name">{selected.label}</span>
-                <span className="c-entries-picker__media-action">更换图片</span>
+                <span className="c-entries-picker__media-action">{translateCopy("entryimagepicker.changeImage")}</span>
               </span>
             </>
           ) : (
@@ -252,8 +260,8 @@ export function EntryImagePicker({
               </span>
               <span className="c-entries-picker__frame-text">
                 {value
-                  ? <>找不到这张图片 <code className="c-mono">{value}</code></>
-                  : onQuickUpload ? '选择或拖入图片' : '选择图片'}
+                  ? <>{translateCopy("entryimagepicker.imageNotFound")}<code className="c-mono">{value}</code></>
+                  : onQuickUpload ? translateCopy("entryimagepicker.selectOrDropAnImage") : translateCopy("entryimagepicker.selectImage")}
               </span>
             </span>
           )
@@ -265,7 +273,7 @@ export function EntryImagePicker({
               <ImagePlus />
             </span>
             <span className="c-entries-picker__frame-text">
-              {onQuickUpload ? '点击添加或拖入图片' : '点击添加图片'}
+              {onQuickUpload ? translateCopy("entryimagepicker.clickToAddOrDropAnImage") : translateCopy("entryimagepicker.clickToAddAnImage")}
             </span>
           </>
         )}
@@ -280,7 +288,7 @@ export function EntryImagePicker({
           className={`c-entries-picker__error${variant === 'add-tile' ? ' c-entries-picker__error--bubble' : ''}`}
           role="alert"
         >
-          {dropError}
+          {renderedDropError}
         </p>
       ) : null}
       <WorkshopModal open={open} onOpenChange={handleOpenChange}>
@@ -306,7 +314,7 @@ export function EntryImagePicker({
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>{dialogTitle}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              {onQuickUpload ? '上传图片或选择已有图片。' : '选择已上传的图片。'}
+              {onQuickUpload ? translateCopy("entryimagepicker.uploadAnImageOrSelectAnExistingOne") : translateCopy("entryimagepicker.selectAnUploadedImage")}
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
@@ -319,11 +327,11 @@ export function EntryImagePicker({
               />
             ) : null}
             <div className="c-entries-picker__library-head">
-              <strong>草稿图片库</strong>
-              <span>{assets.length} 张</span>
+              <strong>{translateCopy("entryimagepicker.draftImageLibrary")}</strong>
+              <span>{assets.length} {translateCopy("entryimagepicker.images")}</span>
             </div>
             <div
-              aria-label="已上传的图片"
+              aria-label={translateCopy("entryimagepicker.uploadedImages")}
               aria-orientation="vertical"
               className="c-entries-picker__grid"
               role="listbox"
@@ -341,7 +349,7 @@ export function EntryImagePicker({
                 }}
                 tabIndex={selectedOptionIndex === 0 ? 0 : -1}
               >
-                <span className="c-entries-picker__option-empty">不使用图片</span>
+                <span className="c-entries-picker__option-empty">{translateCopy("entryimagepicker.noImage")}</span>
               </button>
               {assets.map((asset, assetIndex) => (
                 <button

@@ -66,13 +66,13 @@ describe('ApplauseRankBadge', () => {
   });
 
   it.each([
-    [{ state: 'ranked', tier: 'rank-1', rank: 1 }, '第 1 名'],
-    [{ state: 'ranked', tier: 'rank-10', rank: 9 }, '前十'],
-    [{ state: 'ranked', tier: 'rank-100', rank: 36 }, '前百'],
-    [{ state: 'ranked', tier: 'rank-100-plus', rank: 128 }, '百名以后'],
-    [{ state: 'unranked' }, '未上榜'],
-    [{ state: 'loading' }, '排名加载中'],
-    [{ state: 'failed' }, '排名暂不可用'],
+    [{ state: 'ranked', tier: 'rank-1', rank: 1 }, "Rank 1"],
+    [{ state: 'ranked', tier: 'rank-10', rank: 9 }, "Top 10"],
+    [{ state: 'ranked', tier: 'rank-100', rank: 36 }, "Top 100"],
+    [{ state: 'ranked', tier: 'rank-100-plus', rank: 128 }, "Beyond the top 100"],
+    [{ state: 'unranked' }, "Unranked"],
+    [{ state: 'loading' }, "Loading rank"],
+    [{ state: 'failed' }, "Rank is currently unavailable"],
   ] satisfies Array<[ApplauseRankBadgeVisual, string]>)('describes %j as %s', (visual, label) => {
     expect(applauseRankBadgeLabel(visual)).toBe(label);
   });

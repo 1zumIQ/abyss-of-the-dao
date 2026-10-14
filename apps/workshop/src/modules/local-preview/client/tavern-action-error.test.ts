@@ -12,8 +12,8 @@ describe('Tavern action failure presentation', () => {
         reason: 'size-limit-exceeded',
       }));
 
-    expect(message).toContain('4194304 个 UTF-16 代码单元');
-    expect(message).toContain('当前角色 Regex 替换文本');
+    expect(message).toContain("4194304 UTF-16 code units");
+    expect(message).toContain("Current character Regex replacement text");
     expect(message).not.toContain('MiB');
   });
 
@@ -22,7 +22,7 @@ describe('Tavern action failure presentation', () => {
       'host-incompatible', false,
       { stage: 'snapshot-encoding', field: 'snapshot', reason: 'size-limit-exceeded' },
     ));
-    expect(message).toContain('读取容量上限');
+    expect(message).toContain("read capacity limit");
     expect(message).not.toContain('UTF-16');
   });
 
@@ -31,31 +31,31 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'artifact-verification', field: 'registry-snapshot',
       }));
-    expect(message).toContain('运行环境未能完成安全校验');
-    expect(message).toContain('本次尚未应用');
-    expect(message).toContain('请重试');
-    expect(message).not.toContain('更新浏览器');
-    expect(message).not.toContain('安装内容或应用计划验证失败');
+    expect(message).toContain("runtime could not complete security verification");
+    expect(message).toContain("Nothing was applied");
+    expect(message).toMatch(/retry/i);
+    expect(message).not.toContain("Update browser");
+    expect(message).not.toContain("Installation content or apply plan validation failed");
   });
 
   it('distinguishes a confirmed pre-write failure from a possibly partial write', () => {
     const before = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight', field: 'regexes' }));
-    expect(before).toContain('尚未修改');
-    expect(before).not.toContain('部分改变');
+    expect(before).toContain("was not modified");
+    expect(before).not.toContain("changed partially");
     const partial = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', true, { stage: 'apply-write', field: 'regexes' }));
-    expect(partial).toContain('可能已部分改变');
-    expect(partial).not.toContain('尚未修改');
+    expect(partial).toContain("may have changed partially");
+    expect(partial).not.toContain("was not modified");
   });
 
   it('keeps invalid content and unreadable Tavern data distinct', () => {
     expect(presentWorkshopTavernActionError('prepare',
       new WorkshopTavernBridgeActionError('verification-failed', false, {
         stage: 'artifact-verification', field: 'artifacts',
-      }))).toContain('安装内容或应用计划验证失败');
+      }))).toContain("Installation content or apply plan validation failed");
     expect(presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',
-      }))).toContain('本地 Tavern 数据无法安全读取');
+      }))).toContain("Local Tavern data cannot be read safely");
   });
 
   it('tells the user the write completed when final verification found later changes', () => {
@@ -63,11 +63,11 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('partial-apply', true, {
         stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error',
       }));
-    expect(message).toContain('内容已写入');
-    expect(message).toContain('随后有变化');
-    expect(message).toContain('请重新读取当前角色确认结果');
-    expect(message).toContain('最终状态核对');
-    expect(message).not.toContain('写入中途失败');
+    expect(message).toContain("Content was written");
+    expect(message).toContain("subsequent local changes");
+    expect(message).toContain("read the current character again to verify the result");
+    expect(message).toContain("Final state verification");
+    expect(message).not.toContain("Writing failed partway through");
   });
 
   it('does not claim later changes when the final readback itself failed', () => {
@@ -75,10 +75,10 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('partial-apply', true, {
         stage: 'apply-final-verification', field: 'snapshot', reason: 'host-request-failed',
       }));
-    expect(message).toContain('内容已写入');
-    expect(message).toContain('最终核对未能完成');
-    expect(message).toContain('请求酒馆失败');
-    expect(message).not.toContain('随后有变化');
+    expect(message).toContain("Content was written");
+    expect(message).toContain("final verification did not finish");
+    expect(message).toContain("Tavern request failed");
+    expect(message).not.toContain("subsequent local changes");
   });
 
   it('keeps the midway-failure wording for partial writes outside final verification', () => {
@@ -86,7 +86,7 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('partial-apply', true, {
         stage: 'apply-write', field: 'regexes',
       }));
-    expect(message).toContain('写入中途失败');
-    expect(message).not.toContain('内容已写入');
+    expect(message).toContain("Writing failed partway through");
+    expect(message).not.toContain("Content was written");
   });
 });

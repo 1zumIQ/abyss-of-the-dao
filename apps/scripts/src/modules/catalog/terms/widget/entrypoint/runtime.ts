@@ -1,3 +1,4 @@
+import { scriptLocale, scriptText } from '@/modules/catalog/embed/locale';
 import type { TavernBridge as ImportedTavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
 import {
@@ -186,8 +187,8 @@ const recordRegistry = state.recordRegistry;
 sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
 
 /**
- * 宿主主题观察器:主题判定只做一次并缓存,宿主真实主题变化时
- * 同步到所有已挂载 popover;新挂载的 popover 在打开时读取缓存。
+ * Cache the host theme and synchronize mounted popovers when it changes.
+ * Newly mounted popovers read the cache when opening.
  */
 const hostThemeObserver: HostThemeObserver = getHostThemeObserver();
 hostThemeObserver.subscribe(applyHostThemeToWidgetSurfaces);
@@ -794,7 +795,7 @@ class DaoModalFrameElement extends HTMLElement {
           z-index: 2147483647;
         }
 
-        /* 宿主 widget 依其主题判断在宿主元素上写 data-theme,chrome 随变量翻转。 */
+        /* The host Widget writes data-theme; chrome follows the theme variables. */
         :host([data-theme='light']) {
           --dao-frame-bg: rgba(252, 251, 247, 0.98);
           --dao-frame-border: rgba(82, 79, 68, 0.16);
@@ -1141,10 +1142,11 @@ type TrustedEmbedTarget = {
   embedHref: string;
 };
 
-/** 新建即注入宿主主题,loading/fallback 首帧即为正确配色。 */
+/** Apply host presentation settings before the loading or fallback chrome renders. */
 function createThemedModalFrame(doc: Document): DaoModalFrameElement {
   const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
   frame.setAttribute('data-theme', hostThemeObserver.getTheme());
+  frame.lang = scriptLocale(doc);
   return frame;
 }
 
@@ -1196,6 +1198,7 @@ function takeWarmedEmbedFrame(
   }
 
   copyOwnershipAttributes(source, frame);
+  frame.lang = scriptLocale(doc);
   frame.activate(returnFocusElement);
   return frame;
 }
@@ -1784,15 +1787,15 @@ function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
 function kindLabelForRecord(registeredRecord: RegisteredTermRecord): string {
   if (registeredRecord.source === 'workshop') {
     return registeredRecord.record.kind === 'character'
-      ? 'Workshop · 角色'
-      : 'Workshop · 世界书';
+      ? scriptText("Workshop · Character")
+      : scriptText("Workshop · Worldbook");
   }
   if (registeredRecord.record.kind === 'character') {
-    return '角色';
+    return scriptText("Character");
   }
 
   const category = registeredRecord.record.category?.trim();
-  return category || '设定';
+  return category || scriptText("Setting");
 }
 
 function applyHostThemeToWidgetSurfaces(theme: EmbedTheme): void {
@@ -1816,7 +1819,8 @@ function openTermPopover(termElement: HTMLElement): void {
     .map(termPopoverRecord);
   const popover = mountTermPopover({
     anchor: termElement,
-    actionLabel: '窥探天道',
+    actionLabel: scriptText("Explore lore"),
+    locale: scriptLocale(termElement.ownerDocument),
     theme: hostThemeObserver.getTheme(),
     records: {
       primary: primaryRecord,
@@ -1921,8 +1925,8 @@ function resolveTrustedPopoverEmbed(
   if (!embedHref) {
     return undefined;
   }
-  // 宿主主题经查询参数传递给 iframe;预热与打开共用同一受信 URL,
-  // 主题读缓存,不做反复判断。
+  // Pass the cached host theme to the iframe through query parameters.
+  // Prewarming and opening use the same trusted URL.
   return { embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()) };
 }
 

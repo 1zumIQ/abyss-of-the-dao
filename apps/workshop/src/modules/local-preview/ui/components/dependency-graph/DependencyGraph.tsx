@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import {
   ControlButton,
   Controls,
@@ -65,7 +68,7 @@ export interface DependencyGraphProps {
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
-  /** 画布叠层追加内容(组件选择折叠区)。 */
+  /** Additional canvas overlay content, including component choices. */
   children?: ReactNode;
 }
 
@@ -88,21 +91,24 @@ const reactFlowProOptions = Object.freeze({
   hideAttribution: true,
 });
 
-const ariaLabelConfig = Object.freeze({
-  'node.a11yDescription.default': '按 Enter 或空格选择内容，使用 Tab 在内容之间移动焦点。',
-  'node.a11yDescription.keyboardDisabled': '依赖内容。',
+function createAriaLabelConfig(t: ReturnType<typeof useTranslations<keyof typeof localPreviewMessages.en>>) {
+  return Object.freeze({
+  'node.a11yDescription.default': t("press_enter_or_space_to_select_content_use_tab_to_move_focus_between_i"),
+  'node.a11yDescription.keyboardDisabled': t("dependency_content"),
   'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => (
-    `已移动到${direction}方向的内容`
+    t("moved_to_content_in_the_value_direction", { value1: direction })
   ),
-  'edge.a11yDescription.default': '按 Enter 选择依赖关系。',
-  'controls.ariaLabel': '依赖关系视图控制',
-  'controls.zoomIn.ariaLabel': '放大依赖关系视图',
-  'controls.zoomOut.ariaLabel': '缩小依赖关系视图',
-  'controls.fitView.ariaLabel': '显示完整依赖关系',
-  'controls.interactive.ariaLabel': '开启或关闭关系图操作',
-  'minimap.ariaLabel': '依赖关系缩略图',
-  'handle.ariaLabel': '依赖内容连接位置',
+  'edge.a11yDescription.default': t("press_enter_to_select_a_dependency"),
+  'controls.ariaLabel': t("dependency_view_controls"),
+  'controls.zoomIn.ariaLabel': t("zoom_in_dependency_view"),
+  'controls.zoomOut.ariaLabel': t("zoom_out_dependency_view"),
+  'controls.fitView.ariaLabel': t("fit_all_dependencies"),
+  'controls.interactive.ariaLabel': t("toggle_graph_interaction"),
+  'minimap.ariaLabel': t("dependency_minimap"),
+  'handle.ariaLabel': t("dependency_connection_position"),
 }) satisfies Partial<AriaLabelConfig>;
+}
+
 
 type TooltipState = Readonly<{
   edgeId: string;
@@ -143,6 +149,8 @@ function DependencyGraphFlow({
   onConflictAction?: DependencyGraphProps['onConflictAction'];
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
+  const t = useTranslations(localPreviewMessages);
+  const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
   const { fitView, viewportInitialized } = useReactFlow<
     DependencyGraphFlowNode,
     DependencyGraphFlowEdge
@@ -174,8 +182,8 @@ function DependencyGraphFlow({
       });
   }, [onConflictAction]);
 
-  // 诊断高亮是同步映射,不触发布局重算;布局因 graph 变化异步到达时,
-  // 旧帧继续渲染,选择与视口都不会丢失。
+  // Map diagnostic highlighting synchronously without rerunning layout. While new
+  // geometry arrives asynchronously, retain the old frame, selection, and viewport.
   const highlighted = useMemo(
     () => overlayHighlightReferences(graph, overlay),
     [graph, overlay],
@@ -213,6 +221,7 @@ function DependencyGraphFlow({
           label: localPreviewConflictNodeActionLabel(
             conflictAction,
             node.data.viewModel.title,
+            t,
           ),
           pending: pendingConflictNodeId === node.id,
           run: () => requestConflictAction(node.id, conflictAction),
@@ -222,6 +231,7 @@ function DependencyGraphFlow({
   }), [
     currentSelection,
     highlightedLayout.nodes,
+    t,
     neighborhood,
     onConflictAction,
     pendingConflictNodeId,
@@ -236,8 +246,8 @@ function DependencyGraphFlow({
     },
   })), [currentSelection, highlightedLayout.edges, neighborhood]);
 
-  // 静态节点会同步提供完整几何;容器与 pan/zoom 挂载完成后,首次和真实
-  // 结构或容器尺寸变化共用一条下一帧取景路径。高亮、悬停与选择不重置用户视口。
+  // Static nodes immediately supply complete geometry. After container and pan/zoom
+  // mount, fit the initial and changed topology or dimensions on the next frame. Highlight, hover, and selection do not reset the viewport.
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
@@ -337,7 +347,7 @@ function DependencyGraphFlow({
   }, []);
 
   const handleEdgeClick = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
-    // 选择状态由 onEdgesChange 承载;点击只补充触屏友好的详情浮层。
+    // Selection is handled by onEdgesChange; click adds only the touch-friendly detail tooltip.
     setTooltip(tooltipPosition(event, edge.id));
   }, [tooltipPosition]);
 
@@ -382,10 +392,10 @@ function DependencyGraphFlow({
       ref={containerRef}
     >
       {currentSelection ? null : (
-        <p className={styles.dependencyGraph__hint}>选择内容或依赖关系查看详情。</p>
+        <p className={styles.dependencyGraph__hint}>{t("select_content_or_a_dependency_to_view_details")}</p>
       )}
       <ReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>
-        aria-label="本地配置内容与依赖关系"
+        aria-label={t("local_configuration_content_and_dependencies")}
         ariaLabelConfig={ariaLabelConfig}
         autoPanOnNodeFocus
         colorMode="dark"
@@ -426,24 +436,24 @@ function DependencyGraphFlow({
           <DependencyGraphLegend defaultOpen={!compact} />
         </Panel>
         <Controls
-          aria-label="依赖关系视图控制"
+          aria-label={t("dependency_view_controls")}
           fitViewOptions={fitViewOptions}
           orientation="horizontal"
           position="bottom-right"
           showInteractive={false}
         >
           <ControlButton
-            aria-label="定位选中内容或依赖关系"
+            aria-label={t("locate_selected_content_or_dependency")}
             className={styles.dependencyGraph__locate}
             disabled={!currentSelection}
             onClick={focusSelection}
-            title="定位选中内容或依赖关系"
+            title={t("locate_selected_content_or_dependency")}
           >
             <LocateFixed className={styles.dependencyGraph__locateIcon} size={16} />
           </ControlButton>
         </Controls>
         <MiniMap
-          aria-label="依赖关系缩略图"
+          aria-label={t("dependency_minimap")}
           className={styles.dependencyGraph__minimap}
           nodeColor={(node: DependencyGraphFlowNode) => (
             node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
@@ -457,7 +467,7 @@ function DependencyGraphFlow({
       {tooltip && tooltipEdge ? (
         <DependencyGraphTooltip
           below={tooltip.below}
-          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data)}
+          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data, t)}
           x={tooltip.x}
           y={tooltip.y}
         />
@@ -474,6 +484,7 @@ export function DependencyGraph({
   onSelectedNodeIdChange,
   children,
 }: DependencyGraphProps) {
+  const t = useTranslations(localPreviewMessages);
   const layout = useDependencyGraphLayout(graph);
 
   return (
@@ -494,8 +505,7 @@ export function DependencyGraph({
         </ReactFlowProvider>
       ) : (
         <p className={styles.dependencyGraph__loading} role="status">
-          正在整理依赖关系…
-        </p>
+          {t("arranging_dependencies")}</p>
       )}
       {children}
     </div>

@@ -7,5 +7,5 @@ export function isValidCharacterName(name: string): boolean {
 
 export const characterAuthoringNameSchema = worldbookEntityDisplayNameSchemaV1.refine(
   isValidCharacterName,
-  '角色名称不能包含中英文冒号或英文下划线。',
+  'Character names cannot contain colons or underscores.',
 );

@@ -53,9 +53,9 @@ describe('Workshop embedded access gate', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '登录后继续查看 Workshop 词条' }))
+    expect(screen.getByRole('heading', { name: "Sign in to view Workshop entries" }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
+    expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument();
     expect(postMessage).toHaveBeenNthCalledWith(
       1,
@@ -84,18 +84,18 @@ describe('Workshop embedded access gate', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '当前账户暂无 Workshop 访问权限' }))
+    expect(screen.getByRole('heading', { name: "This account does not have Workshop access" }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '切换 Discord 账户' }))
+    expect(screen.getByRole('button', { name: "Switch Discord account" }))
       .toBeInTheDocument();
   });
 
   it('presents opening login as a page without a nested modal close control', () => {
     render(<WorkshopEmbedAccessGate state="unauthenticated" returnTo="/workshop/embed/opening-presets" />);
-    expect(screen.getByRole('main', { name: '登录后继续浏览开局预设' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: "Sign in to browse opening presets" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '关闭详情' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Close details" })).not.toBeInTheDocument();
   });
 
   it('offers an honest retry when access providers are unavailable', () => {
@@ -114,9 +114,9 @@ describe('Workshop embedded access gate', () => {
     );
 
     expect(screen.getByRole('heading', {
-      name: '暂时无法确认 Workshop 访问状态',
+      name: "Workshop access could not be confirmed",
     })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '重新尝试' }))
+    expect(screen.getByRole('link', { name: "Try again" }))
       .toHaveAttribute('href', returnTo);
     expect(screen.queryByRole('button', { name: /Discord/u }))
       .not.toBeInTheDocument();

@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
     {
       title: latestRelease?.displayName ?? detail.packageId,
       description: latestRelease?.summary
-        ?? '这个扩展当前没有可选择版本。',
+        ?? "This extension currently has no selectable version.",
     },
   );
 }

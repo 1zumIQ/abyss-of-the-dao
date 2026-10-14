@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useMemo } from 'react';
 
 import type {
@@ -25,6 +28,7 @@ export function ConsumerPackagePage({
   initialProjection: unknown | null;
   packageId: string;
 }>) {
+  const t = useTranslations(registryMessages);
   const {
     ExactReleaseAction,
     RegistryStatus,
@@ -55,7 +59,7 @@ export function ConsumerPackagePage({
   const release = page.detail.latestRelease;
   const back = {
     fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
-    label: '返回目录',
+    label: t("back_to_directory"),
   } as const;
   const actions = release === null ? (
     <UnavailablePackageAction

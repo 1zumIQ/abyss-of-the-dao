@@ -17,22 +17,22 @@ describe('Workshop shell mutation HTTP errors', () => {
   it('presents shared transport failures without exposing server detail', () => {
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 401),
-      '操作未完成',
-    )).toBe('登录状态已失效，请重新登录后再试。');
+      'The action did not complete',
+    )).toBe("Your session has expired. Sign in again and retry.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 403),
-      '操作未完成',
-    )).toBe('当前账号没有执行这项操作的权限。');
+      'The action did not complete',
+    )).toBe("This account does not have permission to perform this action.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 429),
-      '操作未完成',
-    )).toBe('请求过于频繁，请稍后再试。');
+      'The action did not complete',
+    )).toBe("Too many requests. Try again later.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('safe client uncertainty', null, null, true),
-      '操作未完成',
+      'The action did not complete',
     )).toBe('safe client uncertainty');
-    expect(presentWorkshopMutationFailure(new Error('private'), '操作未完成'))
-      .toBe('操作未完成');
+    expect(presentWorkshopMutationFailure(new Error('private'), 'The action did not complete'))
+      .toBe('The action did not complete');
   });
 
   it('strips same-version additions and fails closed on future schemas', () => {
@@ -90,7 +90,7 @@ describe('Workshop shell mutation HTTP errors', () => {
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       outcomeUnknown: true,
-      message: expect.stringContaining('结果尚未确认'),
+      message: expect.stringContaining('outcome is unconfirmed'),
     });
   });
 

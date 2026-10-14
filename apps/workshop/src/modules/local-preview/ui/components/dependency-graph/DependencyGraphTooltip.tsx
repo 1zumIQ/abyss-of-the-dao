@@ -1,5 +1,11 @@
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import type { DependencyGraphFlowEdge } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
+
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
 
 export type DependencyGraphEdgeTooltip = Readonly<{
   title: string;
@@ -7,21 +13,21 @@ export type DependencyGraphEdgeTooltip = Readonly<{
 }>;
 
 const satisfactionLabels = Object.freeze({
-  satisfied: '已满足',
-  unsatisfied: '版本范围不满足',
-  conflicting: '存在冲突',
-  unverified: '尚未验证',
+  satisfied: "satisfied",
+  unsatisfied: "version_range_not_satisfied",
+  conflicting: "conflicting",
+  unverified: "not_verified_yet",
 } as const);
 
 const changeLabels = Object.freeze({
-  added: '新增关系',
-  removed: '已移除',
-  changed: '声明已变更',
+  added: "added_relation",
+  removed: "removed",
+  changed: "declaration_changed",
 } as const);
 
-/** 悬停/选中边时的按需详情,替代旧实现常驻边标签的信息职能。 */
+/** On-demand edge details for hover or selection, replacing permanent edge labels. */
 export function dependencyGraphEdgeTooltip(
-  data: DependencyGraphFlowEdge['data'],
+  data: DependencyGraphFlowEdge['data'], t: MessageTranslator = englishTranslation
 ): DependencyGraphEdgeTooltip {
   const { viewModel, sourceTitle, targetTitle } = data!;
   const lines: string[] = [];
@@ -29,17 +35,17 @@ export function dependencyGraphEdgeTooltip(
     ?? viewModel.declarations.actual[0]?.range
     ?? null;
   lines.push(range
-    ? `${viewModel.kind === 'conflict' ? '冲突' : '依赖'} ${range}`
-    : (viewModel.kind === 'conflict' ? '冲突' : '依赖'));
+    ? `${viewModel.kind === 'conflict' ? t("conflict") : t("dependency")} ${range}`
+    : (viewModel.kind === 'conflict' ? t("conflict") : t("dependency")));
   const satisfaction = viewModel.satisfaction.proposed;
   if (satisfaction !== 'absent' && viewModel.attention === 'none') {
-    lines.push(satisfactionLabels[satisfaction]);
+    lines.push(t(satisfactionLabels[satisfaction]));
   }
   if (viewModel.attention !== 'none' && viewModel.statusLabels.length > 0) {
     lines.push(viewModel.statusLabels.join('；'));
   }
   if (viewModel.change !== 'preserved') {
-    lines.push(changeLabels[viewModel.change]);
+    lines.push(t(changeLabels[viewModel.change]));
   }
   return Object.freeze({
     title: `${sourceTitle} → ${targetTitle}`,

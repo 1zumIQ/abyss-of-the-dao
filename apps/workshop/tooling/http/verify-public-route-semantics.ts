@@ -37,8 +37,8 @@ const EMBED_SHELL_PATHS = [
   workshopModalEntryEmbedPath(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0', 'entry_01890d57-02d8-7cc1-98a1-123456789abc'),
 ] as const;
 const AUTHORING_DOCUMENTS = ['authoring-guide.md', 'mvu-fields.md'] as const;
-// 目录筛选/搜索在客户端 URL 状态(nuqs)中解析,路由不再读取 searchParams:
-// 超长 query 被页面忽略并渲染默认目录投影(200),不再按无效参数 404。
+// Directory filters and search are client URL state managed by nuqs. The route
+// ignores oversized queries and renders its default projection with status 200.
 const OVERSIZED_QUERY_PATH = `/workshop?query=${'x'.repeat(257)}`;
 const FIXTURE_RELEASE_HISTORY_PATH = registryReleaseHistoryApiPath(
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,

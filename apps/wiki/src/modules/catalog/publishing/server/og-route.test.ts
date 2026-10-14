@@ -245,8 +245,8 @@ describe('OG route', () => {
     const imageSources = collectImageSources(rendered[0]);
 
     expect(response.status).toBe(200);
-    expect(renderedText).toContain('分享已过期');
-    expect(renderedText).toContain('进入《道渊》WIKI首页');
+    expect(renderedText).toContain("Share expired");
+    expect(renderedText).toContain('Visit Daoyuan WIKI');
     expect(imageSources).toContain('data:image/png;base64,test');
   });
 

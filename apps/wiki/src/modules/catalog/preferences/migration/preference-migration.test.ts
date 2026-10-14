@@ -89,7 +89,7 @@ describe('preference migration helpers', () => {
 
   it('decodes the shipped legacy v1 migration code as frozen bytes', () => {
     // Frozen base64url transport bytes of the shipped v1 writer. They carry the
-    // JSON: {"schemaVersion":1,"favorites":["韩立","林若悠"],"defaultVersion":"v51","returnTo":"/v51","exportedAt":"2026-07-02T00:00:00.000Z"}
+    // Example payload: schema version 1, two favorite names, a default version, a return path, and an export timestamp.
     const frozenMigrationPayloadV1Code =
       'eyJzY2hlbWFWZXJzaW9uIjoxLCJmYXZvcml0ZXMiOlsi6Z-p56uLIiwi5p6X6Iul5oKgIl0sImRlZmF1bHRWZXJzaW9uIjoidjUxIiwicmV0dXJuVG8iOiIvdjUxIiwiZXhwb3J0ZWRBdCI6IjIwMjYtMDctMDJUMDA6MDA6MDAuMDAwWiJ9';
 
@@ -119,7 +119,7 @@ describe('preference migration helpers', () => {
 
     expect(decodeMigrationCode(unsupportedCode)).toMatchObject({
       ok: false,
-      error: '迁移码版本不受支持。',
+      error: "Migration code version is not supported.",
     });
   });
 

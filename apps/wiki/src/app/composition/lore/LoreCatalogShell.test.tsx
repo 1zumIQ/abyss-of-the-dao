@@ -107,7 +107,7 @@ function renderShell() { return render(shell()); }
 
 function searchFor(query: string) {
   fireEvent.change(
-    screen.getAllByRole('searchbox', { name: '搜索设定' })[0]!,
+    screen.getAllByRole('searchbox', { name: "Search lore" })[0]!,
     { target: { value: query } },
   );
 }
@@ -137,7 +137,7 @@ describe('LoreCatalogShell search presentation', () => {
   it('keeps the base directory visible before search is active', () => {
     renderShell();
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Search results" })).not.toBeInTheDocument();
   });
 
   it.each(['/v51/lore', '/v51/lore/category/10-entry'])('keeps content and navigation available while loading on %s', async (path) => {
@@ -145,9 +145,9 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = { status: 'loading' };
     renderShell();
     searchFor('淬体');
-    expect((await screen.findAllByText('正在加载设定搜索数据')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Loading lore search data")).length).toBeGreaterThan(0);
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
-    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0]!;
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
     expect(within(directory).getByRole('link', { name: '境界' })).toHaveAttribute(
       'href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?q=%E6%B7%AC%E4%BD%93',
     );
@@ -157,8 +157,8 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = ready([98]);
     renderShell();
     searchFor('淬体');
-    const reader = screen.getByLabelText('设定正文');
-    expect(await within(reader).findByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    const reader = screen.getByLabelText("Lore content");
+    expect(await within(reader).findByRole('heading', { name: "Search results" })).toBeInTheDocument();
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
     searchFor('');
@@ -170,14 +170,14 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('淬体');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('全文搜索暂不可用');
+    expect(alert).toHaveTextContent("Full-text search is currently unavailable");
     expect(screen.getAllByRole('link', { name: '境界' }).length).toBeGreaterThan(0);
     if (recoverable) {
-      fireEvent.click(within(alert).getByRole('button', { name: '重新加载' }));
+      fireEvent.click(within(alert).getByRole('button', { name: "Reload" }));
       expect(searchMocks.retry).toHaveBeenCalledOnce();
     } else {
-      expect(within(alert).getByRole('button', { name: '刷新页面' })).toBeInTheDocument();
-      expect(within(alert).queryByRole('button', { name: '重新加载' })).not.toBeInTheDocument();
+      expect(within(alert).getByRole('button', { name: "Refresh page" })).toBeInTheDocument();
+      expect(within(alert).queryByRole('button', { name: "Reload" })).not.toBeInTheDocument();
     }
   });
 
@@ -185,6 +185,6 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = ready([]);
     renderShell();
     searchFor('不存在的设定');
-    expect(await within(screen.getByLabelText('设定正文')).findByRole('heading', { name: '没有匹配的设定' })).toBeInTheDocument();
+    expect(await within(screen.getByLabelText("Lore content")).findByRole('heading', { name: "No matching lore entries" })).toBeInTheDocument();
   });
 });

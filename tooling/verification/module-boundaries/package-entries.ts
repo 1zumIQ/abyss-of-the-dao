@@ -84,9 +84,8 @@ const sources: ExportSource[] = [
     idPrefix: 'ui',
     importPrefix: '@daoyuan/ui',
     runtimeKind: (key, target) => {
-      if (key === './markdown') return 'browser-safe';
-      // 这个入口自带 React hook(useGridReorderFlip),按路径判成 browser-safe 会与
-      // "browser-safe 不得 import react" 冲突;它只被客户端组件使用。
+      if (key === './markdown' || key === './messages') return 'browser-safe';
+      // The reflow entry exposes a React hook and belongs to the client runtime.
       if (key === './live-grid-reflow') return 'client';
       if (target.includes('/src/components/')) return 'client';
       if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
@@ -105,6 +104,14 @@ const sources: ExportSource[] = [
       './skeleton.css': 'ui.skeleton-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
     },
+    grouping: 'file',
+  },
+  {
+    name: 'i18n',
+    packageJsonPath: 'packages/i18n/package.json',
+    idPrefix: 'i18n',
+    importPrefix: '@daoyuan/i18n',
+    runtimeKind: (key) => key === './react' ? 'client' : 'browser-safe',
     grouping: 'file',
   },
   {

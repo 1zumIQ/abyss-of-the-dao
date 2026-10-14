@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import { Button } from '@daoyuan/ui/button';
 
 import {
@@ -13,6 +16,7 @@ export interface EditorBackLinkProps {
 
 /** Shared editor escape hatch; the mobile variant hides only the visual label. */
 export function EditorBackLink({ appearance = 'link', className }: EditorBackLinkProps) {
+  const translateCopy = useTranslations(messages);
   const content = (
     <>
       <svg
@@ -31,14 +35,14 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
           strokeLinejoin="round"
         />
       </svg>
-      <span className="c-ed-back__label">创作中心</span>
+      <span className="c-ed-back__label">{translateCopy("creationCenter")}</span>
     </>
   );
 
   if (appearance === 'ghost') {
     return (
       <Button asChild className={className} size="sm" variant="ghost">
-        <WorkshopNavigationLink href={authoringDashboardPath} aria-label="返回创作中心">
+        <WorkshopNavigationLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
           {content}
         </WorkshopNavigationLink>
       </Button>
@@ -46,7 +50,7 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   }
 
   return (
-    <WorkshopNavigationLink className={className} href={authoringDashboardPath} aria-label="返回创作中心">
+    <WorkshopNavigationLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
       {content}
     </WorkshopNavigationLink>
   );

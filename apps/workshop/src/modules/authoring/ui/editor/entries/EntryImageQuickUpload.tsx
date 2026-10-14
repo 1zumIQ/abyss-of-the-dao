@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { useEffect, useRef } from 'react';
 
@@ -20,6 +23,7 @@ export function EntryImageQuickUpload({
   onUploadingChange,
   onUploaded,
 }: EntryImageQuickUploadProps) {
+  const translateCopy = useTranslations(messages);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -31,8 +35,8 @@ export function EntryImageQuickUpload({
 
   return (
     <ImageQuickUpload
-      ariaLabel="上传条目图片"
-      pickerAriaLabel="选择条目图片"
+      ariaLabel={translateCopy("entryimagequickupload.uploadEntryImage")}
+      pickerAriaLabel={translateCopy("entryimagequickupload.selectEntryImage")}
       disabled={disabled}
       onUpload={async (file, onProgress) => {
         onUploadingChange(true);

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
@@ -55,6 +58,8 @@ export function ReleaseModerationAction({
   releaseId: string;
   version: string;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const pendingSubmission = useRef(false);
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
   const [open, setOpen] = useState(false);
@@ -82,7 +87,7 @@ export function ReleaseModerationAction({
     if (disabled || pendingSubmission.current) return;
     const rawReason = new FormData(event.currentTarget).get('reason');
     if (typeof rawReason !== 'string') {
-      setError('请填写操作原因。');
+      setError(translateCopy("packagemoderationaction.enterAReasonForThisAction"));
       return;
     }
 
@@ -90,7 +95,7 @@ export function ReleaseModerationAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      setError('版本状态修改失败，请检查原因后重试。');
+      setError(translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"));
       return;
     }
     const fingerprint = JSON.stringify({
@@ -122,7 +127,7 @@ export function ReleaseModerationAction({
       });
       const response = await sendWorkshopMutation({
         ...mutation,
-        operationLabel: action === 'yank' ? '撤下版本' : '恢复版本',
+        operationLabel: action === 'yank' ? translateCopy("releasemoderationaction.withdrawVersion") : translateCopy("releasemoderationaction.restoreVersion"),
         responseSchema:
           workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
       });
@@ -144,15 +149,15 @@ export function ReleaseModerationAction({
       const refreshed = await refreshWorkshopProjection(onReadModelChanged);
       setNotice(refreshed
         ? {
-            message: '版本状态已保存，公开目录稍后同步。',
+            message: translateCopy("releasemoderationaction.versionStatusSavedPublicDirectorySyncPending"),
             tone: 'success',
           }
         : {
-            message: '版本状态已保存，但最新管理数据读取失败。请重新读取后确认同步状态。',
+            message: translateCopy("releasemoderationaction.versionStatusSavedButTheLatestAdministrationDataCould"),
             tone: 'error',
           });
     } catch (mutationError) {
-      const conflict = administrationConflictPresentation(mutationError);
+      const conflict = administrationConflictPresentation(mutationError, locale);
       const outcomeMismatch = mutationError instanceof WorkshopMutationError
         && mutationError.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH;
       if (!(mutationError instanceof WorkshopMutationError && mutationError.outcomeUnknown)) {
@@ -171,7 +176,7 @@ export function ReleaseModerationAction({
       } else {
         setError(presentWorkshopMutationFailure(
           mutationError,
-          '版本状态修改失败，请检查原因后重试。',
+          translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"),
         ));
       }
     } finally {
@@ -183,29 +188,29 @@ export function ReleaseModerationAction({
   return (
     <>
       <Button
-        aria-label={`${action === 'yank' ? '撤下' : '恢复'} ${targetLabel}`}
+        aria-label={`${action === 'yank' ? translateCopy("releasemoderationaction.withdraw") : translateCopy("packagemoderationaction.restore")} ${targetLabel}`}
         disabled={disabled}
         onClick={() => changeOpen(true)}
         type="button"
         variant={action === 'yank' ? 'destructive' : 'outline'}
       >
-        {action === 'yank' ? '撤下…' : '恢复…'}
+        {action === 'yank' ? translateCopy("releasemoderationaction.withdrawing") : translateCopy("packagemoderationaction.restoring")}
       </Button>
       <ModerationReasonDialog
-        confirmLabel={action === 'yank' ? '确认撤下' : '确认恢复'}
+        confirmLabel={action === 'yank' ? translateCopy("releasemoderationaction.confirmWithdrawal") : translateCopy("packagemoderationaction.confirmRestoration")}
         confirmVariant={action === 'yank' ? 'destructive' : 'default'}
-        description="此操作只会修改这个版本是否公开，不会删除版本或文件；即使内容包已下架，也可以单独调整这个版本。操作原因会保存在记录中。"
+        description={translateCopy("releasemoderationaction.thisActionChangesOnlyWhetherThisVersionIsPublic")}
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
         open={!disabled && open}
         pending={pending}
-        pendingLabel="正在提交…"
-        reasonDescription="提交时会确认当前版本状态没有变化；如果已变化，请刷新后再试。"
+        pendingLabel={translateCopy("packagemoderationaction.submitting")}
+        reasonDescription={translateCopy("releasemoderationaction.submissionConfirmsThatThisVersionSStateHasNot")}
         reasonId={reasonId}
-        reasonLabel={action === 'yank' ? '撤下原因' : '恢复原因'}
+        reasonLabel={action === 'yank' ? translateCopy("releasemoderationaction.withdrawalReason") : translateCopy("packagemoderationaction.restorationReason")}
         targetLabel={targetLabel}
-        title={action === 'yank' ? '撤下版本' : '恢复版本'}
+        title={action === 'yank' ? translateCopy("releasemoderationaction.withdrawVersion") : translateCopy("releasemoderationaction.restoreVersion")}
       />
       <ModerationActionNotice notice={notice} />
     </>

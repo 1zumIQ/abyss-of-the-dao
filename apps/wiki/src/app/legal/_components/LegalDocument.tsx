@@ -1,8 +1,12 @@
+'use client';
+
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { legalPageMessages } from './legal-messages';
 import type { ReactNode } from 'react';
 
 export function LegalDocument({
@@ -12,19 +16,22 @@ export function LegalDocument({
   children: ReactNode;
   summary: string;
 }>) {
+  const { locale } = useLocale();
+  const t = useTranslations(legalPageMessages);
+  const document = getDaoyuanWikiLegalDocument(locale);
   return (
     <article className="c-legal-document">
       <header className="c-legal-document__header">
-        <p className="c-legal-document__eyebrow">道渊 WIKI · Workshop</p>
-        <h1>{DAOYUAN_WIKI_LEGAL_DOCUMENT.title}</h1>
+        <p className="c-legal-document__eyebrow">{t('eyebrow')}</p>
+        <h1>{document.title}</h1>
         <p className="c-legal-document__summary">{summary}</p>
         <dl className="c-legal-document__metadata">
           <div>
-            <dt>版本</dt>
+            <dt>{t('version')}</dt>
             <dd>{DAOYUAN_WIKI_LEGAL_VERSION}</dd>
           </div>
           <div>
-            <dt>生效日期</dt>
+            <dt>{t('effectiveDate')}</dt>
             <dd>{DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}</dd>
           </div>
         </dl>
@@ -32,11 +39,11 @@ export function LegalDocument({
       <div className="c-legal-document__body">{children}</div>
       <footer className="c-legal-document__footer">
         <p>
-          运营主体：{DAOYUAN_WIKI_LEGAL_DOCUMENT.operatorName}。投诉、侵权通知或个人信息请求，请发送邮件至{' '}
-          <a href={`mailto:${DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}`}>
-            {DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}
+          {t('operatorContact', { operator: document.operatorName })}
+          <a href={`mailto:${document.contactEmail}`}>
+            {document.contactEmail}
           </a>
-          。请勿在公开留言或普通邮件正文中提交密码、验证码、证件原件或无关的未公开内容。
+          {t('contactSafety')}
         </p>
       </footer>
     </article>

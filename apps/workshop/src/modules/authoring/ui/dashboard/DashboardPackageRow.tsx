@@ -1,3 +1,8 @@
+'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { ThumbnailImage } from '#workshop/image-components';
 
@@ -9,10 +14,7 @@ import { CopyTextButton } from '@/modules/authoring/ui/components/CopyTextButton
 import { draftAssetPreviewPath } from '@/modules/authoring/ui/api/asset-preview';
 
 import { DashboardPackageActions } from './DashboardPackageActions';
-import {
-  DashboardStatusProgress,
-  DASHBOARD_STAGE_COPY,
-} from './DashboardStatusProgress';
+import { getDashboardStageCopy, DashboardStatusProgress } from './DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
 function stageBadgeVariant(stage: WorkshopAuthoringDashboardStageV1) {
@@ -22,14 +24,15 @@ function stageBadgeVariant(stage: WorkshopAuthoringDashboardStageV1) {
   return 'outline' as const;
 }
 
-function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1): string {
-  return Array.from((item.displayName || item.slug).trim())[0] ?? '作';
+function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1, locale: Locale = DEFAULT_LOCALE): string {
+  return Array.from((item.displayName || item.slug).trim())[0] ?? translate(messages, locale, "packagecoverinitial.work");
 }
 
 function DashboardPackageThumbnail({
   item,
 }: Readonly<{ item: WorkshopAuthoringDashboardPackageV1 }>) {
-  const fallback = <span>{packageCoverInitial(item)}</span>;
+  const { locale } = useLocale();
+  const fallback = <span>{packageCoverInitial(item, locale)}</span>;
   if (!item.thumbnailPreview) return fallback;
   return (
     <ThumbnailImage
@@ -52,6 +55,8 @@ export interface DashboardPackageRowProps {
 }
 
 export function DashboardPackageRow({ item, actionsDisabled = false }: DashboardPackageRowProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
     <div
       className={item.stage === 'rejected'
@@ -73,7 +78,7 @@ export function DashboardPackageRow({ item, actionsDisabled = false }: Dashboard
               data-package-type={item.packageType}
               variant={item.packageType === 'dlc' ? 'default' : 'secondary'}
             >
-              {item.packageType === 'dlc' ? '官方 DLC' : 'MOD'}
+              {item.packageType === 'dlc' ? translateCopy("dashboardpackagerow.officialDlc") : 'MOD'}
             </Badge>
             <h3 className="c-dashboard-row__name" title={item.displayName || item.slug}>
               {item.displayName || item.slug}
@@ -85,19 +90,18 @@ export function DashboardPackageRow({ item, actionsDisabled = false }: Dashboard
               data-kind="version"
               variant="outline"
             >
-              {item.version ? `v${item.version}` : '版本未定'}
+              {item.version ? `v${item.version}` : translateCopy("dashboardpackagerow.versionNotSet")}
             </Badge>
             {item.isReadOnly ? (
               <Badge className="c-dashboard-tag" data-kind="read-only" variant="outline">
-                只读版本
-              </Badge>
+                {translateCopy("readOnlyVersion")}</Badge>
             ) : null}
             <code className="c-mono c-truncate" title={item.packageId}>
               {item.packageId}
             </code>
             <CopyTextButton
               className="c-dashboard-row__copy"
-              label="复制作品编号"
+              label={translateCopy("dashboardpackagerow.copyPackageIdentifier")}
               variant="ghost"
               value={item.packageId}
             />
@@ -110,7 +114,7 @@ export function DashboardPackageRow({ item, actionsDisabled = false }: Dashboard
           data-stage={item.stage}
           variant={stageBadgeVariant(item.stage)}
         >
-          {DASHBOARD_STAGE_COPY[item.stage]}
+          {getDashboardStageCopy(locale)[item.stage]}
         </Badge>
         <DashboardStatusProgress stage={item.stage} />
       </div>
@@ -118,13 +122,13 @@ export function DashboardPackageRow({ item, actionsDisabled = false }: Dashboard
         <time
           className="c-dashboard-row__updated"
           dateTime={item.lastChangedAt}
-          title={formatAbsoluteTime(item.lastChangedAt)}
+          title={formatAbsoluteTime(item.lastChangedAt, locale)}
         >
-          {formatRelativeTime(item.lastChangedAt)}
+          {formatRelativeTime(item.lastChangedAt, undefined, locale)}
         </time>
         <div className="c-dashboard-row__release">
-          <span>正式</span>
-          <strong>{item.latestRelease ? `v${item.latestRelease.version}` : '未发布'}</strong>
+          <span>{translateCopy("published")}</span>
+          <strong>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
         </div>
       </div>
       <DashboardPackageActions disabled={actionsDisabled} item={item} />

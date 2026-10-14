@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import {
   CircleAlert,
@@ -16,6 +19,7 @@ const NoticeTarget = createContext<HTMLDivElement | null>(null);
 
 /** One shared, flow-free stack; callers keep ownership of their notice lifecycle. */
 export function WorkshopNoticeRegion({ children }: { children: ReactNode }) {
+  const translateCopy = useTranslations(messages);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const feedback = target;
@@ -60,7 +64,7 @@ export function WorkshopNoticeRegion({ children }: { children: ReactNode }) {
 
   return <NoticeTarget.Provider value={target}>
     {children}
-    <div className="c-workshop-notices" ref={setTarget} role="region" aria-label="页面通知" />
+    <div className="c-workshop-notices" ref={setTarget} role="region" aria-label={translateCopy("workshopnoticeregion.pageNotifications")} />
   </NoticeTarget.Provider>;
 }
 
@@ -90,13 +94,15 @@ export function WorkshopNotice({
   action,
   floating = false,
   label,
-  dismissLabel = '关闭提示',
+  dismissLabel,
   onDismiss,
   children,
   role,
   title,
   tone = 'info',
 }: WorkshopNoticeProps) {
+  const translateCopy = useTranslations(messages);
+  dismissLabel ??= translateCopy("workshopnotice.dismissNotice");
   const Icon = NOTICE_ICONS[tone];
   const target = useContext(NoticeTarget);
 

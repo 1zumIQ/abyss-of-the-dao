@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { Check } from 'lucide-react';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import {
@@ -15,7 +18,7 @@ import {
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  WORKSHOP_PACKAGE_TAG_DEFINITIONS,
+  getWorkshopPackageTagDefinitions,
   type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
 import {
@@ -34,20 +37,15 @@ import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryS
 import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
 const DIRECTORY_TYPE_OPTIONS = [
-  { value: 'all', label: '全部类型' },
-  { value: 'dlc', label: '官方 DLC' },
-  { value: 'mod', label: '社区 MOD' },
+  { value: 'all', label: "all_types" },
+  { value: 'dlc', label: "official_dlc" },
+  { value: 'mod', label: "community_mod" },
 ] as const;
 
 type DirectoryFilterOption<Value extends string> = Readonly<{
   value: Value;
   label: string;
 }>;
-
-const DIRECTORY_TAG_OPTIONS = [
-  { value: 'all', label: '全部主题' },
-  ...WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id, label }) => ({ value: id, label })),
-] satisfies readonly DirectoryFilterOption<WorkshopPackageTagId | 'all'>[];
 
 function tagFilterValue(tag: WorkshopPackageTagId | null): WorkshopPackageTagId | 'all' {
   return tag ?? 'all';
@@ -105,16 +103,21 @@ function DirectoryFilterRadioGroup<Value extends string>({
 }
 
 /**
- * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
- * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
+ * Mobile directory chrome moves debounced search into the topbar and type/theme filters into a sheet. The URL
+ * remains the only source of filter state.
  */
 export function DirectoryMobileChrome({
-  title = '公开目录',
+  title: suppliedTitle,
   scope = 'all',
   installedScope = 'all',
   onScopeChange,
   onInstalledScopeChange,
 }: { title?: string } & Partial<DirectoryScopeControls>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
+  const typeOptions = DIRECTORY_TYPE_OPTIONS.map((option) => ({ ...option, label: t(option.label) }));
+  const tagOptions: readonly DirectoryFilterOption<WorkshopPackageTagId | "all">[] = [{ value: "all", label: t("all_themes") }, ...getWorkshopPackageTagDefinitions(locale).map(({ id, label }) => ({ value: id, label }))];
+  const title = suppliedTitle ?? t("public_directory");
   const { searchMode, setSearchMode } = useDirectorySearchMode();
   const setSortMenuTarget = useDirectorySortMenuTarget();
   const {
@@ -205,7 +208,7 @@ export function DirectoryMobileChrome({
     content: (
       <MobileShellFilterMenuActions
         activeFilterCount={activeFilterCount}
-        ariaLabel="公开目录筛选操作"
+        ariaLabel={t("public_directory_filter_actions")}
         resetDisabled={activeFilterCount === 0}
         onOpenFilters={(restoreMenuTriggerFocus) => {
           filterReturnFocusRef.current = restoreMenuTriggerFocus;
@@ -224,13 +227,13 @@ export function DirectoryMobileChrome({
         title={title}
         search={{
           prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={DIRECTORY_SEARCH_MODES} />,
-          label: '搜索公开内容',
+          label: t("search_public_content"),
           value: searchDraft,
           onValueChange: setSearchDraft,
-          placeholder: searchMode === 'brief' ? '搜索标题、简介或作者' : '搜索标题、简介、作者及条目',
+          placeholder: searchMode === 'brief' ? t("search_titles_descriptions_or_publishers") : t("search_titles_descriptions_publishers_and_entries"),
         }}
         menu={{
-          label: '目录筛选与设置',
+          label: t("directory_filters_and_settings"),
           badgeCount: activeFilterCount,
           items: [
             ...(onScopeChange ? [{
@@ -264,26 +267,25 @@ export function DirectoryMobileChrome({
           }}
         >
           <WorkshopOverlayHeader>
-            <WorkshopDrawerTitle>公开目录筛选</WorkshopDrawerTitle>
+            <WorkshopDrawerTitle>{t("public_directory_filters")}</WorkshopDrawerTitle>
             <WorkshopDrawerDescription>
-              选择要浏览的内容类型和主题。
-            </WorkshopDrawerDescription>
+              {t("choose_the_content_types_and_themes_to_browse")}</WorkshopDrawerDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody
             className="c-pub-filter-sheet__options"
           >
             <DirectoryFilterRadioGroup
-              ariaLabel="内容类型"
+              ariaLabel={t("content_type")}
               buttonRefs={filterTypeRadioRefs}
               onSelect={selectType}
-              options={DIRECTORY_TYPE_OPTIONS}
+              options={typeOptions}
               value={filterTypeDraft}
             />
             <DirectoryFilterRadioGroup
-              ariaLabel="主题标签"
+              ariaLabel={t("theme_tags")}
               buttonRefs={filterTagRadioRefs}
               onSelect={selectTagFilter}
-              options={DIRECTORY_TAG_OPTIONS}
+              options={tagOptions}
               value={tagFilterValue(filterTagDraft)}
             />
           </WorkshopOverlayBody>

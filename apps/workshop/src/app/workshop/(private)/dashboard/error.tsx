@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui';
 
@@ -9,11 +12,12 @@ export default function AuthoringDashboardError({
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="暂时无法打开创作中心"
-      description="你的作品没有被修改，只是这次读取失败了。可以重试，或稍后再回来。"
-      actionLabel="重试"
+      title={translateCopy("authoringdashboarderror.theCreationCenterCouldNotBeOpened")}
+      description={translateCopy("authoringdashboarderror.yourWorksHaveNotChangedThisReadFailedTry")}
+      actionLabel={translateCopy("createpackageerror.retry")}
       retry={reset}
       error={error}
       subsystem="authoring"

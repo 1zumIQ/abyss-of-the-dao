@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import { ChevronDown } from 'lucide-react';
 
 import { Button } from '@daoyuan/ui/button';
@@ -18,12 +21,13 @@ export function LoadMoreFindingsButton({
   pending,
   onLoad,
 }: LoadMoreFindingsButtonProps) {
-  const progressLabel = `已显示 ${displayed}，共 ${total}`;
+  const translateCopy = useTranslations(messages);
+  const progressLabel = translateCopy("loadmorefindingsbutton.showingOf", { value1: String(displayed), value2: String(total) });
   return (
     <Button
       aria-label={pending
-        ? `正在载入更多问题，${progressLabel}`
-        : `载入更多问题，${progressLabel}`}
+        ? translateCopy("loadmorefindingsbutton.loadingMoreIssues", { value1: String(progressLabel) })
+        : translateCopy("loadmorefindingsbutton.loadMoreIssues", { value1: String(progressLabel) })}
       disabled={pending}
       onClick={onLoad}
       size="sm"
@@ -35,7 +39,7 @@ export function LoadMoreFindingsButton({
       ) : (
         <ChevronDown aria-hidden="true" data-icon="inline-start" />
       )}
-      {pending ? '载入中' : '载入更多'}
+      {pending ? translateCopy("loadmorefindingsbutton.loading") : translateCopy("loadmorefindingsbutton.loadMore")}
       <span aria-hidden="true">{displayed} / {total}</span>
     </Button>
   );

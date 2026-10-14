@@ -19,7 +19,7 @@ describe('Authoring editor action buttons', () => {
     );
 
     fireEvent.click(screen.getByRole('button', {
-      name: '载入更多问题，已显示 3，共 8',
+      name: "Load more issues, Showing 3 of 8",
     }));
 
     expect(onLoad).toHaveBeenCalledOnce();
@@ -38,7 +38,7 @@ describe('Authoring editor action buttons', () => {
     );
 
     const button = screen.getByRole('button', {
-      name: '正在载入更多问题，已显示 3，共 8',
+      name: "Loading more issues, Showing 3 of 8",
     });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -49,7 +49,7 @@ describe('Authoring editor action buttons', () => {
     const onClick = vi.fn();
     render(<EditorBackButton className="test-back" onClick={onClick} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+    fireEvent.click(screen.getByRole('button', { name: "Back" }));
 
     expect(onClick).toHaveBeenCalledOnce();
   });

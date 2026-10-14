@@ -8,8 +8,8 @@ describe('local preview no-verdict presentation', () => {
       'resolution-incomplete'
     ];
 
-    expect(`${title} ${description}`).toContain('尚未应用');
-    expect(description).toContain('重新检查');
-    expect(description).toContain('反馈');
+    expect(`${title} ${description}`).toContain("not applied");
+    expect(description).toContain("Check again");
+    expect(description).toContain("report persistent failures");
   });
 });

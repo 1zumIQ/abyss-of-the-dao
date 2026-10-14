@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { useState } from 'react';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
@@ -17,6 +20,7 @@ export function WorkshopPreviewFailureNotices({
   actionError,
   registry,
 }: WorkshopPreviewFailureNoticesProps) {
+  const t = useTranslations(localPreviewMessages);
   const registryError = registry.status === 'unavailable'
     ? registry.error
     : null;
@@ -33,9 +37,9 @@ export function WorkshopPreviewFailureNotices({
       floating
       role="alert"
       onDismiss={() => setDismissed([registryError, actionError])}
-      dismissLabel="关闭预览提示"
-      label="预览状态"
-      title={registryError ? '预览目录暂不可用' : '预览操作未完成'}
+      dismissLabel={t("dismiss_preview_notice")}
+      label={t("preview_status")}
+      title={registryError ? t("preview_directory_temporarily_unavailable") : t("preview_action_incomplete")}
       tone="warning"
     >
       {errors.map((error) => error.message).join('；')}

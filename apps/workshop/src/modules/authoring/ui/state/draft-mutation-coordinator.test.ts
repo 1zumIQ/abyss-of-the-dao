@@ -78,7 +78,7 @@ describe('DraftMutationCoordinator', () => {
     await expect(coordinator.flush('basic')).rejects.toMatchObject({ status: 413 });
     expect(coordinator.read('basic')).toMatchObject({
       state: 'error', value: { title: '尚未保存的标题' },
-      message: expect.stringContaining('未发布内容额度'),
+      message: expect.stringContaining("unpublished content quota"),
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
@@ -488,7 +488,7 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot().revision).toBe(6);
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
     expect(coordinator.read<SectionValue>('readme')).toMatchObject({
-      value: { title: '新说明' },
+      value: { title: "新说明" },
       state: 'clean',
     });
   });
@@ -497,7 +497,7 @@ describe('DraftMutationCoordinator', () => {
     const coordinator = coordinatorWith({
       load: async () => {
         if (failure === 'stale revision') return { revision: 3, value: { title: '旧标题' } };
-        throw new Error('读取失败');
+        throw new Error("Read failed");
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -518,15 +518,15 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       state: 'conflict',
-      message: expect.stringContaining('操作已经完成'),
+      message: expect.stringContaining('The action completed'),
     });
   });
 
   it.each([
-    ['http', /服务暂时不可用/u],
-    ['network', /网络.*读取/u],
-    ['decode', /读取.*无法识别/u],
-    ['unknown', /稍后.*重新读取/u],
+    ['http', /service is temporarily unavailable/i],
+    ['network', /network.*loaded/i],
+    ['decode', /draft response was unrecognized/i],
+    ['unknown', /Reload later/i],
   ] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind, guidance) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
     const coordinator = coordinatorWith({
@@ -551,9 +551,9 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read('basic')).toMatchObject({ code: null, failureId: null });
     expect(coordinator.read('readme')).toMatchObject({
-      value: { title: '保留说明' },
+      value: { title: "保留说明" },
       state: 'conflict',
-      message: expect.stringContaining('操作已经完成'),
+      message: expect.stringContaining('The action completed'),
       code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
       failureId: kind === 'unknown' ? null : failureId,
     });
@@ -733,7 +733,7 @@ describe('DraftMutationCoordinator', () => {
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
     const coordinator = coordinatorWith({
       load: async () => {
-        throw new Error('读取失败');
+        throw new Error("Read failed");
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -746,7 +746,7 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       state: 'conflict',
-      message: expect.stringContaining('操作已经完成'),
+      message: expect.stringContaining('The action completed'),
     });
   });
 
@@ -770,7 +770,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'attach_image',
     });
 
-    // 没有待保存内容时重新保存不能把这个失败伪装成已保存。
+    // Saving with no pending changes must not hide this failure as a saved result.
     await expect(coordinator.flush('basic')).resolves.toBeUndefined();
     expect(coordinator.read('basic')).toMatchObject({
       state: 'error',

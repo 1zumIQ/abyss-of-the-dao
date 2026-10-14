@@ -41,8 +41,8 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
 
   return (
     <>
-      <button type="button" onClick={() => basic.update('basic-changed')}>修改基本信息</button>
-      <button type="button" onClick={() => readme.update('readme-changed')}>修改 README</button>
+      <button type="button" onClick={() => basic.update('basic-changed')}>{"Modify basic information"}</button>
+      <button type="button" onClick={() => readme.update('readme-changed')}>{"Modify README"}</button>
     </>
   );
 }
@@ -60,7 +60,7 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'unclassi
       if (failure === 'cas') throw new DraftRevisionConflictError();
       return { revision: revision + 1 };
     }).catch(() => undefined);
-  }}>更新结构</button>;
+  }}>{"Update structure"}</button>;
 }
 
 describe('AutosaveStatus', () => {
@@ -70,27 +70,27 @@ describe('AutosaveStatus', () => {
         <StructuralSection failure={failure} />
         <AutosaveStatus compact={compact} />
       </DraftEditorProvider>);
-      fireEvent.click(screen.getByRole('button', { name: '更新结构' }));
-      const label = failure === 'cas' ? '版本冲突' : '需要重新读取';
+      fireEvent.click(screen.getByRole('button', { name: "Update structure" }));
+      const label = failure === 'cas' ? "Version conflict" : "Reload required";
       const reload = await screen.findByRole('button', { name: label });
       if (failure !== 'cas') {
-        expect(screen.queryByRole('button', { name: '版本冲突' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Version conflict" })).not.toBeInTheDocument();
       }
-      fireEvent.click(screen.getByRole('button', { name: '查看保存失败详情' }));
-      const details = await screen.findByRole('dialog', { name: '需要重新读取草稿' });
-      if (failure !== 'cas') expect(details).toHaveTextContent(/操作已经完成.*无法刷新/u);
-      expect(details).not.toHaveTextContent(/保存未完成|操作未完成|操作结果尚未确认/u);
-      expect(screen.queryByRole('button', { name: '重新保存' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: '继续编辑' })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: '返回草稿' }));
+      fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
+      const details = await screen.findByRole('dialog', { name: "Reload the draft" });
+      if (failure !== 'cas') expect(details).toHaveTextContent(/action completed.*local content could not be refreshed/ui);
+      expect(details).not.toHaveTextContent(/save did not complete|action did not complete|outcome is unconfirmed/ui);
+      expect(screen.queryByRole('button', { name: "Save again" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Continue editing" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: "Return to draft" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       fireEvent.click(reload);
-      const confirmation = await screen.findByRole('dialog', { name: '需要重新读取草稿' });
-      expect(confirmation).toHaveTextContent(/未保存的更改会丢失/u);
-      if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/其它|其他地方/u);
-      expect(screen.getByRole('button', { name: '重新载入' })).toBeEnabled();
-      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      const confirmation = await screen.findByRole('dialog', { name: "Reload the draft" });
+      expect(confirmation).toHaveTextContent(/unsaved changes/ui);
+      if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/elsewhere/ui);
+      expect(screen.getByRole('button', { name: "Reload" })).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
     });
@@ -105,12 +105,12 @@ describe('AutosaveStatus', () => {
       }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
       <AutosaveStatus compact />
     </DraftEditorProvider>);
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
-    fireEvent.click(await screen.findByRole('button', { name: /额度/u }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('未发布内容额度');
-    expect(screen.getByRole('dialog')).toHaveTextContent(/缩减|删除/u);
-    expect(screen.getByRole('dialog')).toHaveTextContent('未保存');
+    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+    fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent("unpublished content quota");
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Shorten|delete/i);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/unsaved/i);
     expect(screen.getByRole('dialog')).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
     expect(screen.queryByText('private usage')).not.toBeInTheDocument();
     expect(attempts).toBe(1);
@@ -135,12 +135,12 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '修改 README' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('已保存');
+      expect(screen.getByRole('status')).toHaveTextContent("Saved");
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');
@@ -171,23 +171,23 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '修改 README' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
 
     await waitFor(() => {
       expect(basicAttempts).toBe(1);
       expect(readmeAttempts).toBe(1);
     });
     await flushPendingUpdates();
-    const retry = screen.getByRole('button', { name: '保存失败，点击重试' });
+    const retry = screen.getByRole('button', { name: "Save failed; click to retry" });
     expect(savedBasic).toBe('basic-initial');
     expect(savedReadme).toBe('readme-initial');
 
     fireEvent.click(retry);
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('已保存');
+      expect(screen.getByRole('status')).toHaveTextContent("Saved");
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');

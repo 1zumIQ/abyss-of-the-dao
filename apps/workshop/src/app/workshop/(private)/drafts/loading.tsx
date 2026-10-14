@@ -1,8 +1,13 @@
+'use client';
+
+import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 import '@/modules/authoring/ui/editor/editor.css';
 
 export default function DraftEditorLoading() {
+  const translateCopy = useTranslations(messages);
   return (
-    <div className="c-ed-shell l-container" role="status" aria-label="正在读取草稿">
+    <div className="c-ed-shell l-container" role="status" aria-label={translateCopy("loadingDraft2")}>
       <aside className="c-ed-side" aria-hidden="true">
         <div className="c-ed-side__body">
           <div className="c-skeleton c-ed-loading__title" />
@@ -16,7 +21,7 @@ export default function DraftEditorLoading() {
       <div className="c-ed-content" aria-hidden="true">
         <div className="c-skeleton c-ed-loading__panel" />
       </div>
-      <span className="sr-only">正在读取草稿…</span>
+      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="loadingDraft" /></span>
     </div>
   );
 }

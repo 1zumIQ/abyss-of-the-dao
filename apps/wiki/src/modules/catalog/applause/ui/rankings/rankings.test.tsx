@@ -113,22 +113,22 @@ describe('RankingsPeriodNav', () => {
       />,
     );
 
-    expect(screen.getByRole('link', { name: '周榜' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: '周榜' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Weekly rankings" })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: "Weekly rankings" })).toHaveAttribute(
       'href',
       '/applause/rankings/weekly/2026-W31',
     );
-    expect(screen.getByRole('link', { name: '月榜' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Monthly rankings" })).toHaveAttribute(
       'href',
       '/applause/rankings/monthly/2026-07',
     );
-    // 桌面圆形箭头与移动端文字切换共享同一语义,断点外同时存在于 DOM
-    const previousLinks = screen.getAllByRole('link', { name: '上一期' });
+    // Desktop arrows and mobile text links share semantics and coexist across breakpoints.
+    const previousLinks = screen.getAllByRole('link', { name: "Previous period" });
     expect(previousLinks).toHaveLength(2);
     for (const link of previousLinks) {
       expect(link).toHaveAttribute('href', '/applause/rankings/weekly/2026-W30');
     }
-    expect(screen.queryByRole('link', { name: '下一期' })).toBeNull();
+    expect(screen.queryByRole('link', { name: "Next period" })).toBeNull();
   });
 
   it('renders a disabled segment instead of a dead link when a kind has no periods yet', () => {
@@ -140,8 +140,8 @@ describe('RankingsPeriodNav', () => {
       />,
     );
 
-    expect(screen.queryByRole('link', { name: '周榜' })).toBeNull();
-    expect(screen.getByText('周榜')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('link', { name: "Weekly rankings" })).toBeNull();
+    expect(screen.getByText("Weekly rankings")).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -158,13 +158,13 @@ describe('RankingsBoardChrome', () => {
 
     render(<RankingsBoardChrome latest={latest} periods={periods} />);
 
-    expect(screen.getByText('周榜 · 2026-W31')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '周榜' })).toHaveAttribute('aria-current', 'page');
-    const previousLinks = screen.getAllByRole('link', { name: '上一期' });
+    expect(screen.getByText("Weekly rankings · 2026-W31")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Weekly rankings" })).toHaveAttribute('aria-current', 'page');
+    const previousLinks = screen.getAllByRole('link', { name: "Previous period" });
     for (const link of previousLinks) {
       expect(link).toHaveAttribute('href', '/applause/rankings/weekly/2026-W30');
     }
-    expect(screen.queryByRole('link', { name: '下一期' })).toBeNull();
+    expect(screen.queryByRole('link', { name: "Next period" })).toBeNull();
   });
 
   it('exposes both siblings for a middle period of another kind', () => {
@@ -172,9 +172,9 @@ describe('RankingsBoardChrome', () => {
 
     render(<RankingsBoardChrome latest={latest} periods={periods} />);
 
-    expect(screen.getByText('月榜 · 2026-06')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '月榜' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('link', { name: '下一期' })[0]).toHaveAttribute(
+    expect(screen.getByText("Monthly rankings · 2026-06")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Monthly rankings" })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('link', { name: "Next period" })[0]).toHaveAttribute(
       'href',
       '/applause/rankings/monthly/2026-07',
     );
@@ -185,9 +185,9 @@ describe('RankingsBoardChrome', () => {
 
     render(<RankingsBoardChrome latest={latest} periods={periods} />);
 
-    expect(screen.getByRole('link', { name: '周榜' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByRole('link', { name: '上一期' })).toBeNull();
-    expect(screen.queryByRole('link', { name: '下一期' })).toBeNull();
+    expect(screen.getByRole('link', { name: "Weekly rankings" })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: "Previous period" })).toBeNull();
+    expect(screen.queryByRole('link', { name: "Next period" })).toBeNull();
   });
 });
 
@@ -202,7 +202,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '选择榜单期次' }));
+    fireEvent.click(screen.getByRole('button', { name: "Select a ranking period" }));
 
     expect(await screen.findByRole('link', { name: '2026-W30' })).toHaveAttribute(
       'href',
@@ -224,14 +224,14 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '选择榜单期次' }));
-    fireEvent.click(await screen.findByRole('button', { name: '年榜' }));
+    fireEvent.click(screen.getByRole('button', { name: "Select a ranking period" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Yearly rankings" }));
 
     expect(screen.getByRole('link', { name: /2026/ })).toHaveAttribute(
       'href',
       '/applause/rankings/yearly/2026',
     );
-    expect(screen.getByText('进行中')).toBeInTheDocument();
+    expect(screen.getByText("In progress")).toBeInTheDocument();
   });
 
   it('disables tabs without any period history', async () => {
@@ -244,18 +244,18 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '选择榜单期次' }));
+    fireEvent.click(screen.getByRole('button', { name: "Select a ranking period" }));
 
-    expect(await screen.findByRole('button', { name: '周榜' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '月榜' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: "Weekly rankings" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Monthly rankings" })).toBeDisabled();
   });
 });
 
 describe('RankingsBoardUnavailable', () => {
   it('renders the unavailable state', () => {
-    render(<RankingsBoardUnavailable titleId="test-unavailable" title="周榜 · 2026-W31" />);
+    render(<RankingsBoardUnavailable titleId="test-unavailable" title="Weekly rankings · 2026-W31" />);
 
-    expect(screen.getByText('周榜 · 2026-W31')).toBeInTheDocument();
-    expect(screen.getByText('榜单数据暂不可用，请稍后再试。')).toBeInTheDocument();
+    expect(screen.getByText("Weekly rankings · 2026-W31")).toBeInTheDocument();
+    expect(screen.getByText("Rankings data is currently unavailable. Try again later.")).toBeInTheDocument();
   });
 });

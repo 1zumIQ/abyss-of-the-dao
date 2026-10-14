@@ -281,8 +281,8 @@ class TavernJsonImportIssueCollector {
   snapshot(): readonly TavernJsonImportIssue[] {
     const omitted = this.#omittedErrors + this.#omittedWarnings;
     const omittedMessage = this.#omittedErrors > 0
-      ? `另有 ${this.#omittedErrors} 个导致导入失败的问题和 ${this.#omittedWarnings} 个转换提示未逐项展示。`
-      : `另有 ${this.#omittedWarnings} 个转换提示未逐项展示。`;
+      ? `${this.#omittedErrors} additional import errors and ${this.#omittedWarnings} conversion warnings are not shown.`
+      : `${this.#omittedWarnings} additional conversion warnings are not shown.`;
     const summary = omitted === 0
       ? []
       : [issue(
@@ -326,7 +326,7 @@ function normalizeText(
       'error',
       'field-invalid',
       path,
-      '文本包含无法安全保存的 Unicode 字符。',
+      'The text contains Unicode characters that cannot be saved safely.',
     ));
     return value;
   }
@@ -336,7 +336,7 @@ function normalizeText(
       'warning',
       'text-normalized',
       path,
-      '文本将按 Workshop 要求转换为 LF 换行并使用 NFC Unicode。',
+      'The text will be normalized to LF line endings and NFC Unicode as required by Workshop.',
     ));
   }
   return normalized;
@@ -368,8 +368,8 @@ function appendZodIssues(
       'field-invalid',
       zodIssuePath(basePath, invalid.path),
       invalid.code === 'invalid_type'
-        ? '字段类型不符合支持的 Tavern 导出格式。'
-        : '字段值无法转换为 Workshop 条目。',
+        ? 'The field type does not match a supported Tavern export format.'
+        : 'The field value cannot be converted into a Workshop entry.',
     ));
   }
 }
@@ -386,7 +386,7 @@ function appendUnsupportedFields(
       'warning',
       'unsupported-field',
       pointer(basePath, field),
-      '此 Tavern 字段没有对应的 Workshop 条目字段，不会导入。',
+      'This Tavern field has no corresponding Workshop entry field and will not be imported.',
     ));
   }
 }
@@ -409,7 +409,7 @@ function appendWorldbookUnsupportedFields(
       'warning',
       'unsupported-field',
       pointer(basePath, field),
-      '此 Tavern 扩展字段没有对应的 Workshop 语义，不会导入。',
+      'This Tavern extension has no corresponding Workshop meaning and will not be imported.',
     ));
   }
   const characterFilter = raw.characterFilter;
@@ -425,7 +425,7 @@ function appendWorldbookUnsupportedFields(
       'warning',
       'unsupported-field',
       pointer(basePath, 'characterFilter'),
-      'Tavern 角色筛选没有对应的 Workshop 条目语义，不会导入。',
+      'Tavern character filters have no corresponding Workshop entry meaning and will not be imported.',
     ));
   }
 }
@@ -472,7 +472,7 @@ function appendCandidateIssues(
       'error',
       'field-invalid',
       basePath,
-      '转换后的单个 Workshop 条目超过 1 MiB 上限。',
+      'The converted Workshop entry exceeds the 1 MiB limit.',
     ));
     return null;
   }
@@ -581,7 +581,7 @@ function appendEntryPublishIssues(
         finding.schemaIssue ? 'field-invalid' : 'installation-incompatible',
         path,
         finding.schemaIssue
-          ? '该字段可写入草稿，但不符合 Workshop 发布约束，需要导入后调整。'
+          ? 'This field can be saved in a draft but must be adjusted after import to meet Workshop publication requirements.'
           : finding.message,
       ));
     }
@@ -604,7 +604,7 @@ function parseWorldbookSourceId(
         'error',
         'field-invalid',
         pointer(basePath, 'uid'),
-        '世界书条目缺少合法 Tavern UID，record key 也无法恢复该身份。',
+        'The worldbook entry has no valid Tavern UID, and its record key cannot restore the identity.',
       ));
       return null;
     }
@@ -612,7 +612,7 @@ function parseWorldbookSourceId(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'uid'),
-      '条目缺少 uid，将使用世界书 record key 作为 Tavern UID。',
+      'The entry has no uid. Its worldbook record key will be used as the Tavern UID.',
     ));
     return validKeyId;
   }
@@ -621,7 +621,7 @@ function parseWorldbookSourceId(
       'warning',
       'field-conflict',
       pointer(basePath, 'uid'),
-      `record key ${validKeyId} 与 uid ${rawUid} 不一致，将以 uid 为准。`,
+      `Record key ${validKeyId} differs from uid ${rawUid}; uid takes precedence.`,
     ));
   }
   return rawUid;
@@ -637,7 +637,7 @@ function normalizeTimedEffect(
     'warning',
     'compatibility-conversion',
     path,
-    '非正数 Tavern timed effect 将按 SillyTavern 语义转换为未设置。',
+    'Nonpositive Tavern timed effects will be treated as unset according to SillyTavern semantics.',
   ));
   return null;
 }
@@ -667,7 +667,7 @@ function parseWorldbookEntry(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'useGroupScoring'),
-      'Workshop 不保存“沿用 Tavern 全局 group scoring”，将转换为关闭。',
+      'Workshop does not preserve inherited Tavern global group scoring; it will be disabled.',
     ));
   }
 
@@ -678,7 +678,7 @@ function parseWorldbookEntry(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'comment'),
-      'Workshop 条目名称将移除 Tavern memo 的首尾空白；原始 memo 内容会保留。',
+      'Workshop entry names trim leading and trailing whitespace from Tavern memos; the original memo is preserved.',
     ));
   }
   const candidate = appendCandidateIssues({
@@ -758,7 +758,7 @@ function canonicalRegexId(
       'warning',
       'identity-reassigned',
       path,
-      'Regex 缺少 ID，导入时将由 Workshop 分配新的 UUID。',
+      'The regex has no ID. Workshop will assign a new UUID during import.',
     ));
     return null;
   }
@@ -768,7 +768,7 @@ function canonicalRegexId(
       'warning',
       'identity-reassigned',
       path,
-      'Regex ID 不是 UUIDv4，导入时将由 Workshop 分配新的 UUID。',
+      'The regex ID is not a UUIDv4. Workshop will assign a new UUID during import.',
     ));
     return null;
   }
@@ -777,7 +777,7 @@ function canonicalRegexId(
       'warning',
       'compatibility-conversion',
       path,
-      'Regex UUID 将转换为 Workshop 使用的小写形式。',
+      'The regex UUID will be normalized to lowercase for Workshop.',
     ));
   }
   return lowercase;
@@ -801,7 +801,7 @@ function normalizeRegexPlacement(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
-      'legacy placement 0 将按 SillyTavern 规则迁移为 display/prompt 目标。',
+      'Legacy placement 0 will be migrated to display/prompt targets according to SillyTavern rules.',
     ));
   }
   if (placement.includes(4)) {
@@ -812,7 +812,7 @@ function normalizeRegexPlacement(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
-      'legacy placement 4 将按 SillyTavern 规则迁移到 slash-command 语义。',
+      'Legacy placement 4 will be migrated to slash-command behavior according to SillyTavern rules.',
     ));
   }
   const invalidIndex = placement.findIndex((value) => !REGEX_PLACEMENTS.has(value));
@@ -821,7 +821,7 @@ function normalizeRegexPlacement(
       'error',
       'field-invalid',
       pointer(basePath, 'placement', invalidIndex),
-      'Regex placement 不在当前 SillyTavern 支持范围内。',
+      'The regex placement is not supported by the current SillyTavern version.',
     ));
     return null;
   }
@@ -834,7 +834,7 @@ function normalizeRegexPlacement(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
-      'Regex placement 将去重并按 Workshop 顺序排列。',
+      'Regex placements will be deduplicated and sorted in Workshop order.',
     ));
   }
   return { placement: normalized, markdownOnly, promptOnly };
@@ -920,7 +920,7 @@ function appendIdentityIssues(
           'warning',
           'identity-conflict',
           pointer(path, 'uid'),
-          `Tavern UID ${sourceId} 在来源内重复，此条目将由 Workshop 重新分配 ID。`,
+          `Tavern UID ${sourceId} is duplicated in the source. Workshop will assign a new ID to this entry.`,
         ));
       }
       if (existingWorldbookIds.has(sourceId)) {
@@ -928,7 +928,7 @@ function appendIdentityIssues(
           'warning',
           'identity-conflict',
           pointer(path, 'uid'),
-          `Tavern UID ${sourceId} 与当前草稿冲突，此条目将由 Workshop 重新分配 ID。`,
+          `Tavern UID ${sourceId} conflicts with the current draft. Workshop will assign a new ID to this entry.`,
         ));
       }
       sourceWorldbookIds.add(sourceId);
@@ -941,7 +941,7 @@ function appendIdentityIssues(
         'warning',
         'identity-conflict',
         pointer(path, 'id'),
-        `Regex ID ${sourceId} 在来源内重复，此条目将由 Workshop 重新分配 ID。`,
+        `Regex ID ${sourceId} is duplicated in the source. Workshop will assign a new ID to this entry.`,
       ));
     }
     if (existingRegexIds.has(sourceId)) {
@@ -949,7 +949,7 @@ function appendIdentityIssues(
         'warning',
         'identity-conflict',
         pointer(path, 'id'),
-        `Regex ID ${sourceId} 与当前草稿冲突，此条目将由 Workshop 重新分配 ID。`,
+        `Regex ID ${sourceId} conflicts with the current draft. Workshop will assign a new ID to this entry.`,
       ));
     }
     sourceRegexIds.add(sourceId);
@@ -977,7 +977,7 @@ function syntaxIssue(text: string, error: unknown): TavernJsonImportIssue {
     'error',
     'json-syntax',
     '',
-    `JSON 格式错误（第 ${line} 行，第 ${column} 列）。`,
+    `Invalid JSON at line ${line}, column ${column}.`,
   );
 }
 
@@ -986,16 +986,16 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
   const path = error.path === undefined ? '' : pointer('', ...error.path);
   const locationText = error.line === undefined || error.column === undefined
     ? ''
-    : `（第 ${error.line} 行，第 ${error.column} 列）`;
+    : ` at line ${error.line}, column ${error.column}`;
   if (error.code === 'input-bytes-exceeded') {
-    return issue('error', 'source-too-large', '', 'Tavern JSON 超过 16 MiB 导入上限。');
+    return issue('error', 'source-too-large', '', 'Tavern JSON exceeds the 16 MiB import limit.');
   }
   if (error.code === 'duplicate-key') {
     return issue(
       'error',
       'duplicate-key',
       path,
-      `JSON 对象包含重复字段${locationText}，为避免静默覆盖数据，已阻止导入。`,
+      `The JSON object contains duplicate fields${locationText}. Import was blocked to prevent silent data loss.`,
     );
   }
   if (error.code === 'nesting-depth-exceeded') {
@@ -1003,7 +1003,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `JSON 嵌套深度超过 32 层上限${locationText}。`,
+      `JSON nesting exceeds the limit of 32 levels${locationText}.`,
     );
   }
   if (error.code === 'node-limit-exceeded') {
@@ -1011,7 +1011,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `JSON 节点数量超过 200,000 个上限${locationText}。`,
+      `The JSON node count exceeds the limit of 200,000${locationText}.`,
     );
   }
   if (error.code === 'string-bytes-exceeded') {
@@ -1019,7 +1019,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `单个 JSON 字符串超过 4 MiB 上限${locationText}。`,
+      `A JSON string exceeds the 4 MiB limit${locationText}.`,
     );
   }
   return syntaxIssue(text, error);
@@ -1050,7 +1050,7 @@ function buildPreview(
       'error',
       'resource-limit',
       '',
-      '转换后的 Workshop 导入内容超过 20 MiB 命令上限。',
+      'The converted Workshop import exceeds the 20 MiB command limit.',
     ));
   }
   const hasErrors = issues.hasErrors;
@@ -1080,11 +1080,11 @@ export function parseTavernJsonImport(
       'error',
       'source-too-large',
       '',
-      'Tavern JSON 超过 16 MiB 导入上限。',
+      'Tavern JSON exceeds the 16 MiB import limit.',
     )]);
   }
   if (text.trim().length === 0) {
-    return emptyPreview([issue('error', 'collection-empty', '', '请提供 Tavern JSON 内容。')]);
+    return emptyPreview([issue('error', 'collection-empty', '', 'Provide Tavern JSON content.')]);
   }
 
   let root: unknown;
@@ -1105,19 +1105,19 @@ export function parseTavernJsonImport(
         'error',
         'unsupported-root',
         '/entries',
-        '世界书 entries 必须是 Tavern UID 到条目对象的 record。',
+        'Worldbook entries must be a record mapping Tavern UIDs to entry objects.',
       )]);
     }
     const rawEntries = Object.entries(root.entries);
     if (rawEntries.length === 0) {
-      return emptyPreview([issue('error', 'collection-empty', '/entries', '世界书中没有可导入条目。')]);
+      return emptyPreview([issue('error', 'collection-empty', '/entries', 'The worldbook contains no importable entries.')]);
     }
     if (rawEntries.length > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
       return emptyPreview([issue(
         'error',
         'collection-too-large',
         '/entries',
-        '世界书条目数量超过 4,096 个导入上限。',
+        'The worldbook entry count exceeds the import limit of 4,096.',
       )]);
     }
     for (const [field, value] of Object.entries(root)) {
@@ -1126,7 +1126,7 @@ export function parseTavernJsonImport(
         'warning',
         'unsupported-field',
         pointer('', field),
-        '世界书顶层元数据不会生成 Workshop 条目。',
+        'Top-level worldbook metadata does not create Workshop entries.',
       ));
     }
     const located = rawEntries.flatMap(([recordKey, rawEntry]) => {
@@ -1139,14 +1139,14 @@ export function parseTavernJsonImport(
 
   if (Array.isArray(root)) {
     if (root.length === 0) {
-      return emptyPreview([issue('error', 'collection-empty', '', 'Regex 导出中没有可导入脚本。')]);
+      return emptyPreview([issue('error', 'collection-empty', '', 'The regex export contains no importable scripts.')]);
     }
     if (root.length > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
       return emptyPreview([issue(
         'error',
         'collection-too-large',
         '',
-        'Regex 数量超过 4,096 个导入上限。',
+        'The regex count exceeds the import limit of 4,096.',
       )]);
     }
     const located = root.flatMap((rawRegex, index) => {
@@ -1173,6 +1173,6 @@ export function parseTavernJsonImport(
     'error',
     'unsupported-root',
     '',
-    '顶层结构不是受支持的 SillyTavern 世界书或 Regex 导出。',
+    'The top-level structure is not a supported SillyTavern worldbook or regex export.',
   )]);
 }

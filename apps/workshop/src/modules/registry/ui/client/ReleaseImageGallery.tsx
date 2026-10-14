@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useCallback,
@@ -13,20 +16,18 @@ import { useWorkshopElementVirtualizer } from './useWorkshopElementVirtualizer';
 import { ImageLightbox, type LightboxImage } from './ImageLightbox';
 
 export type ReleaseGalleryImage = LightboxImage & Readonly<{
-  /** 缩略图 DOM 锚点;定位深链需要精确滚动到单张图片。 */
+  /** Thumbnail DOM anchor for exact deep-link scrolling. */
   anchorId?: string;
 }>;
 
 export interface ReleaseImageGalleryProps {
-  /**
-   * 按全集顺序排列的槽位;null 表示该位置数据尚未就绪,渲染占位骨架。
-   */
+  /** Image slots in full inventory order; null renders an unloaded placeholder. */
   images: readonly (ReleaseGalleryImage | null)[];
 }
 
-/** 超过该数量时启用横向虚拟渲染;小清单直接整条渲染。 */
+/** Enable horizontal virtualization above this count; render smaller inventories directly. */
 const VIRTUALIZATION_THRESHOLD = 24;
-/** 与 registry.css 的条带几何对应的估算值(测量后由实际尺寸修正)。 */
+/** Estimated geometry matches registry.css and is replaced by measured dimensions. */
 const GALLERY_GAP_REM = 0.75;
 const ESTIMATED_THUMB_WIDTH_REM = 10.75;
 
@@ -42,10 +43,11 @@ type GalleryItemStyle = CSSProperties & {
 };
 
 /**
- * 横向虚拟缩略图条带:统一视觉高度、宽度随图片宽高比自适应,
- * 左右按钮按视口步进滚动,点开进入全屏灯箱(全集计数)。
+ * Horizontal thumbnail strip with consistent height and responsive width. Arrow buttons advance by viewport;
+ * clicking opens the fullscreen lightbox with full-inventory counts.
  */
 export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
+  const t = useTranslations(registryMessages);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [atScrollStart, setAtScrollStart] = useState(true);
@@ -59,7 +61,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
   >({
     count: images.length,
     enabled: isVirtualizing,
-    // SSR 和首次测量前也只挂载首屏窗口,不回退到加载全集。
+    // SSR and the first unmeasured frame mount only the initial viewport window.
     initialRect: { width: 1024, height: 160 },
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * rootFontSize(),
@@ -85,8 +87,8 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
       ? null
       : new ResizeObserver(syncScrollState);
     observer?.observe(viewport);
-    // 懒加载图片会增大轨道宽度而不改变视口尺寸,轨道也要纳入观察,
-    // 否则导航按钮在图片加载完成前不会出现。
+    // Lazy images may expand track width without changing viewport size, so observe
+    // track dimensions too; otherwise navigation buttons wait for all images to load.
     const track = viewport.firstElementChild;
     if (track instanceof HTMLElement) observer?.observe(track);
     return () => observer?.disconnect();
@@ -124,7 +126,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
         aria-haspopup="dialog"
         onClick={() => setSelectedIndex(index)}
       >
-        {/* 不可变 CDN URL,plain img 即可;可访问名由 label 浮层提供。 */}
+        {/* Immutable CDN URLs use plain images; the overlay label owns the accessible name. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={image.url}
@@ -148,7 +150,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
     <>
       <div className="c-pub-gallery">
         <button
-          aria-label="向前滚动图片"
+          aria-label={t("scroll_images_backward")}
           className="c-pub-gallery__nav c-pub-gallery__nav--previous"
           type="button"
           hidden={!scrollable || atScrollStart}
@@ -190,7 +192,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
           )}
         </div>
         <button
-          aria-label="向后滚动图片"
+          aria-label={t("scroll_images_forward")}
           className="c-pub-gallery__nav c-pub-gallery__nav--next"
           type="button"
           hidden={!scrollable || atScrollEnd}

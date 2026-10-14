@@ -15,39 +15,39 @@ export function presentation(
 }
 
 export const localPreviewNoVerdictPresentationV1 = Object.freeze({
-  checking: presentation('正在检查', '请稍候，结果会自动更新。'),
+  checking: presentation("Checking", "Please wait; results update automatically."),
   'pending-card-context': presentation(
-    '请选择角色卡',
-    '选择后即可检查已安装扩展和已激活组件。',
+    "Select a character card",
+    "Select one to check installed extensions and active components.",
   ),
   'unsupported-card': presentation(
-    '暂时无法检查兼容性',
-    '仍可查看已经识别的内容。',
+    "Compatibility cannot be checked yet",
+    "Recognized content can still be viewed.",
   ),
   'package-release-not-in-snapshot': presentation(
-    '找不到已安装的版本',
-    '请刷新页面后重新选择角色卡。',
+    "Installed version not found",
+    "Refresh the page and select the character card again.",
   ),
   'snapshot-expired': presentation(
-    '当前预览已过期',
-    '请刷新页面后重新选择角色卡。',
+    "Current preview expired",
+    "Refresh the page and select the character card again.",
   ),
-  cancelled: presentation('检查已取消', '上一次结果仍然保留。'),
+  cancelled: presentation("Checks cancelled", "The previous result is retained."),
   'network-incomplete': presentation(
-    '检查没有完成',
-    '部分内容加载失败，请重试。',
+    "Checks incomplete",
+    "Some content failed to load. Retry.",
   ),
   'client-profile-limit-exceeded': presentation(
-    '内容过多',
-    '当前浏览器无法一次完成检查。',
+    "Too much content",
+    "The current browser cannot complete all checks at once.",
   ),
   'resolution-incomplete': presentation(
-    '本次调整尚未应用',
-    '方案检查没有完成，请重新检查；若持续失败，请反馈问题。',
+    "This adjustment was not applied",
+    "Plan checks did not finish. Check again and report persistent failures.",
   ),
   'closure-incomplete': presentation(
-    '部分内容尚未确认',
-    '请稍后重试。',
+    "Some content remains unconfirmed",
+    "Retry later.",
   ),
 }) satisfies Readonly<Record<
   LocalPreviewNoVerdictReason,

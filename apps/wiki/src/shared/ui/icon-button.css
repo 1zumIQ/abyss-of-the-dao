@@ -1,8 +1,4 @@
-/* 圆形图标按钮统一基类:关闭/分享/wiki 链接/收藏/点赞共用。
-   作为所有修饰类的底层,必须早于各模块的修饰文件导入
-   (globals.css 中位于 base.css 之后、各模块 CSS 之前),
-   让 .c-favorite-button--bookmark / .c-icon-button--compact 等
-   同级选择器在源码顺序上赢得平局。 */
+/* Shared circular icon-button base for close, share, wiki, favorite, and applause actions. Import before module modifiers so same-specificity modifiers win by source order. */
 .c-icon-button {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;

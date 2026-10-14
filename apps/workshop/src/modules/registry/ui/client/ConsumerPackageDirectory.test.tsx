@@ -10,13 +10,13 @@ import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contract
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { usePackageDownloadCounts } from './use-package-download-counts';
 
-// seed 的 null → uint32 生命周期由 useSyncExternalStore 的快照契约决定,这里
-// 固定该边界,让测试能分别驱动「水合帧(pending)」与「seed 就绪后」两个状态。
+// useSyncExternalStore snapshot semantics own the seed transition from null to uint32.
+// Pin this boundary to drive both pending hydration and ready-seed states.
 vi.mock('@daoyuan/ui/use-document-shuffle-seed', () => ({
   useDocumentShuffleSeed: vi.fn<() => number | null>(),
 }));
-// 下载量读取有三种状态(未就绪 / 就绪 / 失败),各自对应不同的阻断与恢复路径,
-// 因此在这里固定边界而不是依赖真实请求的结果。
+// Download counts have pending, ready and failed states with distinct blocking/recovery paths.
+// Pin that boundary rather than depend on live request results.
 vi.mock('./use-package-download-counts', () => ({
   usePackageDownloadCounts: vi.fn(),
 }));
@@ -60,7 +60,7 @@ function directory(sort: 'random' | 'downloads' | 'latest', collection: Collecti
     onSortChange={() => undefined}
     collectionLoading={collection.loading ?? false}
     collectionFailed={collection.failed ?? false}
-    title="目录内容"
+    title="Directory content"
     titleId="workshop-directory-title"
   />;
 }
@@ -89,7 +89,7 @@ describe('consumer package directory branch selection', () => {
     await renderDirectory(sort, collection);
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
-    if (seed === null) expect(screen.getByRole('status')).toHaveTextContent(/整理目录/);
+    if (seed === null) expect(screen.getByRole('status')).toHaveTextContent(/Arranging directory/i);
   });
 
   it.each(['downloads', 'random'] as const)('reveals %s once its required resources arrive', async (sort) => {
@@ -109,11 +109,11 @@ describe('consumer package directory branch selection', () => {
     mockCounts({ failed: true }, retry);
     await renderDirectory('downloads');
 
-    // 失败不是加载态:仍然是可见的 alert 与重试入口,不套加载动画。
+    // Failure displays an alert and retry action, not a loading animation.
     expect(screen.getByRole('alert')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '重试下载量' }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry download counts" }));
     expect(retry).toHaveBeenCalledOnce();
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
   });
 
   it('reveals the random collection it has when the walk fails', async () => {
@@ -121,8 +121,8 @@ describe('consumer package directory branch selection', () => {
     mockCounts({ ready: 12 });
     await renderDirectory('random', { failed: true });
 
-    // 失败不是加载态:随机对部分集合完全可用,揭示已读到的条目并保留下方的重试。
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    // Failure can reveal the available random subset while retaining the retry action below.
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 
@@ -131,8 +131,8 @@ describe('consumer package directory branch selection', () => {
     mockCounts({ ready: 12 });
     await renderDirectory('latest', { loading: true });
 
-    // Registry 顺序只往末尾追加,首屏永不重排,不需要等集合到齐。
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    // Registry ordering only appends, so the initial page need not wait for the complete collection.
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 });

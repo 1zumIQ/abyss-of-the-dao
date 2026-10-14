@@ -65,6 +65,6 @@ describe('opening MVU same-path updates', () => {
     expect(result.skipped).toContainEqual(expect.stringContaining('主角.姓名'));
   });
   it('reports missing MVU separately from an already opened chat', async () => {
-    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema))).rejects.toThrow('尚未初始化');
+    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema))).rejects.toThrow('not initialized');
   });
 });

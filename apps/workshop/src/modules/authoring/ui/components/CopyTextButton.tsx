@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
@@ -17,6 +20,7 @@ export function CopyTextButton({
   value,
   variant = 'ghost',
 }: CopyTextButtonProps) {
+  const translateCopy = useTranslations(messages);
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | null>(null);
 
@@ -31,11 +35,11 @@ export function CopyTextButton({
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1_600);
     } catch {
-      // 剪贴板不可用（非安全上下文等）时保持原样，邻近文本仍可直接选择复制。
+      // Leave the UI unchanged when clipboard access is unavailable; adjacent text can still be selected and copied.
     }
   };
 
-  const accessibleLabel = copied ? '已复制' : label;
+  const accessibleLabel = copied ? translateCopy("copytextbutton.copied") : label;
 
   return (
     <Button

@@ -29,13 +29,14 @@ async function creatorFrame(page: Page): Promise<Frame> {
   let result: Frame | undefined;
   await expect.poll(async () => {
     for (const frame of page.frames()) {
-      if (await frame.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).isVisible().catch(() => false)) {
+      if (await frame.getByRole('link', { name: /Reshape Your Fate, return to character and mode|重塑仙缘，返回人物与模式/u }).isVisible().catch(() => false)) {
         result = frame; return true;
       }
     }
     return false;
   }).toBe(true);
   if (!result) throw new Error('The real creator did not render.');
+  await result.getByRole('combobox', { name: /Language|语言/u, exact: true }).selectOption('zh');
   return result;
 }
 
@@ -141,19 +142,19 @@ for (const version of OPENING_CORE_VERSIONS) {
     await creator.getByRole('button', { name: '选择开场情景预设', exact: true }).press('Enter');
     await creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true }).fill('山门');
     await creator.getByRole('button', { name: '去验证', exact: true }).press('Enter');
-    const gate = creator.frameLocator('iframe[title="工坊预设访问"]');
-    await expect(gate.getByRole('heading', { name: '登录后继续浏览开局预设', exact: true })).toBeVisible();
-    await expect(gate.getByRole('button', { name: '使用 Discord 登录', exact: true })).toBeDisabled();
+    const gate = creator.frameLocator('iframe[title="Workshop preset access"]');
+    await expect(gate.getByRole('heading', { name: 'Sign in to browse opening presets', exact: true })).toBeVisible();
+    await expect(gate.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeDisabled();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'unauthenticated')).toBe(true);
     const anonymous = await readMetrics();
     expect(anonymous.pointerReads).toBe(baseline.pointerReads);
-    await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('auth-unauthenticated.png') });
+    await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: info.outputPath('auth-unauthenticated.png') });
 
     const authReturn = await context.newPage();
     authReturn.on('pageerror', (error) => errors.push(error.message));
     await authReturn.goto(`${workshop}/__fixture/auth/return`);
     const notifySessionChange = async () => {
-      await authReturn.getByRole('button', { name: '通知会话变更', exact: true }).click();
+      await authReturn.getByRole('button', { name: 'Notify session change', exact: true }).click();
       await page.bringToFront();
     };
     await setSession('denied');
@@ -161,12 +162,12 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(deniedSession.data.authenticated).toBe(true);
     expect((await page.request.get(`${workshop}${directoryPath}`)).status()).toBe(403);
     await notifySessionChange();
-    await expect(gate.getByRole('heading', { name: '当前账户暂无 Workshop 访问权限', exact: true })).toBeVisible();
+    await expect(gate.getByRole('heading', { name: 'This account does not have Workshop access', exact: true })).toBeVisible();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'forbidden')).toBe(true);
     expect((await readMetrics()).pointerReads).toBe(baseline.pointerReads);
     await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();
     await expect(creator.getByLabel('开场情景', { exact: true })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
-    await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('auth-denied.png') });
+    await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: info.outputPath('auth-denied.png') });
 
     await setSession('allowed');
     await notifySessionChange();
@@ -200,7 +201,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     await creator.getByRole('button', { name: '气运预设', exact: true }).press('Enter');
     await creator.getByRole('button', { name: /^添加剑心通明，来自/u }).press('Enter');
     await expect(creator.getByRole('button', { name: '编辑剑心通明', exact: true })).toBeVisible();
-    await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('auth-resumed.png') });
+    await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: info.outputPath('auth-resumed.png') });
     expect(await page.evaluate(() => typeof Reflect.get(window, 'DaoyuanWorkshopAPI'))).toBe('undefined');
     expect(await creator.evaluate(() => typeof Reflect.get(window, 'DaoyuanWorkshopAPI'))).toBe('undefined');
     expect(requests.filter((request) => request.pathname.startsWith('/workshop/api/')

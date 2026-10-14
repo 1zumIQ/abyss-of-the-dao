@@ -80,9 +80,9 @@ describe('ReviewEntriesSectionData', () => {
       />,
     );
 
-    expect(screen.getByText('世界书')).toBeInTheDocument();
-    expect(screen.getByText('角色')).toBeInTheDocument();
-    expect(screen.getByText('正则脚本')).toBeInTheDocument();
+    expect(screen.getByText("Worldbook")).toBeInTheDocument();
+    expect(screen.getByText("Character")).toBeInTheDocument();
+    expect(screen.getByText("Regex script")).toBeInTheDocument();
 
     const rowA = document.getElementById('review-entry-entry_a');
     expect(rowA).not.toBeNull();
@@ -93,10 +93,10 @@ describe('ReviewEntriesSectionData', () => {
       entryId: 'entry_b',
     });
 
-    expect(screen.getByText('开启递归激活')).toBeInTheDocument();
-    expect(screen.getByText('停用')).toBeInTheDocument();
-    // entry_c(停用 + excludeRecursion)仍然展示安全态徽章。
-    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText("Enable recursive activation")).toBeInTheDocument();
+    expect(screen.getByText("Disable")).toBeInTheDocument();
+    // Disabled entry_c with excludeRecursion still displays its safety badges.
+    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
   });
 
   it('degrades with a retry note when the section fails and supports paging', () => {
@@ -120,13 +120,13 @@ describe('ReviewEntriesSectionData', () => {
       />,
     );
 
-    expect(screen.getByText('已显示至 1 / 120')).toBeInTheDocument();
-    const nextButton = screen.getByRole('button', { name: '下一页' });
+    expect(screen.getByText('Showing through 1 / 120')).toBeInTheDocument();
+    const nextButton = screen.getByRole('button', { name: "Next page" });
     expect(nextButton).toBeEnabled();
     fireEvent.click(nextButton);
     expect(onNext).toHaveBeenCalledTimes(1);
 
-    // 失败态:分区只降级,其余分区不受影响。
+    // Failure degrades only this section without affecting the others.
     mocks.useReviewSectionPage.mockReturnValue(sectionState({
       error: new Error('boom'),
       reload,
@@ -137,7 +137,7 @@ describe('ReviewEntriesSectionData', () => {
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
       />,
     );
-    expect(screen.getAllByRole('button', { name: '重新读取' }).length)
+    expect(screen.getAllByRole('button', { name: "Reload" }).length)
       .toBeGreaterThan(0);
   });
 });

@@ -404,7 +404,7 @@ function characterImplementationIndex(): VerifiedPinnedRegistryIndexV1 {
         conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
       }, {
         id: WORKSHOP_INJECTION_ID,
-        displayName: 'Workshop 角色池注入',
+        displayName: "Workshop Character Pool Injection",
         dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
         conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
       }],
@@ -575,7 +575,7 @@ describe('local preview UI view models', () => {
     expect(updatedNode.availableUpdateVersion).toBe(expectedUpdate);
     expect(updatedNode.change).toBe('preserved');
     if (expectedUpdate !== null) {
-      expect(updatedNode.accessibleText).toContain('可更新至 v1.0.1');
+      expect(updatedNode.accessibleText).toContain("Update available: v1.0.1");
       for (const invalidUpdate of ['1.0.0', '9007199254740992.0.0']) {
         expect(localPreviewGraphViewModelSchemaV1.safeParse({
           ...graph,
@@ -620,8 +620,8 @@ describe('local preview UI view models', () => {
         actionable: true,
       }),
     ]));
-    expect(graph.summary.accessibleText).toContain('将停用组件 1 项');
-    expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
+    expect(graph.summary.accessibleText).toContain("1 components to deactivate");
+    expect(graph.summary.accessibleText).toContain("1 extensions to uninstall");
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID))
       .toHaveProperty('canChangeMembership', false);
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
@@ -635,12 +635,12 @@ describe('local preview UI view models', () => {
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
           ownerId: OPTIONAL_ID,
-          statusLabel: '将停用组件',
-          entryGroups: [expect.objectContaining({ label: '停用条目' })],
+          statusLabel: "Will deactivate the component",
+          entryGroups: [expect.objectContaining({ label: "Deactivate entry" })],
         }),
         expect.objectContaining({
           ownerId: REMOVED_ID,
-          statusLabel: '将卸载 v1.0.0',
+          statusLabel: "Will uninstall v1.0.0",
         }),
       ]));
 
@@ -679,9 +679,9 @@ describe('local preview UI view models', () => {
       .toMatchObject({
         componentRole: 'ordinary',
         canChangeMembership: true,
-        statusLabels: expect.arrayContaining(['准备激活']),
+        statusLabels: expect.arrayContaining(["Activation prepared"]),
       });
-    expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
+    expect(activationGraph.summary.accessibleText).toContain("1 components to activate");
 
     const readOnlyGraph = createLocalPreviewGraphViewModelV1({
       state: baseline,
@@ -776,11 +776,11 @@ describe('local preview UI view models', () => {
       .toMatchObject({
         componentRole: 'role-pool',
         canChangeMembership: false,
-        statusLabels: expect.arrayContaining(['当前角色池方案']),
+        statusLabels: expect.arrayContaining(["Current character pool option"]),
       });
     expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
       ownerId: WORKSHOP_INJECTION_ID,
-      title: 'Workshop 角色池注入',
+      title: "Workshop Character Pool Injection",
       action: 'switch-role-pool',
       actionable: true,
     })]);
@@ -833,8 +833,8 @@ describe('local preview UI view models', () => {
       ownerId === LEGACY_INJECTION_ID
     ))).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === WORKSHOP_INJECTION_ID))
-      .toMatchObject({ statusLabels: expect.arrayContaining(['准备切换']) });
-    expect(graph.summary.accessibleText).toContain('准备切换角色池方案 1 项');
+      .toMatchObject({ statusLabels: expect.arrayContaining(["Switch prepared"]) });
+    expect(graph.summary.accessibleText).toContain("1 character pool options to switch");
     expect(graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: LEGACY_INJECTION_ID,
@@ -955,7 +955,7 @@ describe('local preview UI view models', () => {
       membership: { actual: false, proposed: true },
       change: 'added',
       statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
-      statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
+      statusLabels: expect.arrayContaining(["Installation prepared", "Action required"]),
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
@@ -1030,7 +1030,7 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes[0]).toMatchObject({
       diagnosticCodes: ['MODIFIED_LOCAL_CONTENT'],
-      statusLabels: expect.arrayContaining(['内容需留意']),
+      statusLabels: expect.arrayContaining(["Content needs attention"]),
     });
     expect(overlay.items.find(({ code }) => code === 'MODIFIED_LOCAL_CONTENT'))
       .toMatchObject({ nodeIds: [`package:${CONTEXT_ID}`] });
@@ -1112,7 +1112,7 @@ describe('local preview UI view models', () => {
     expect(graph.edges.some(({ attention }) => attention === 'conflict')).toBe(true);
     expect(overlay).toMatchObject({
       state: 'checking',
-      title: '正在检查',
+      title: "Checking",
       items: [expect.objectContaining({ code: 'DECLARED_CONFLICT' })],
     });
   });
@@ -1174,7 +1174,7 @@ describe('local preview UI view models', () => {
     );
 
     expect(cyclicGraph.edges.filter(({ statusLabels }) => (
-      statusLabels.includes('依赖形成循环')
+      statusLabels.includes("Dependency cycle")
     ))).toHaveLength(2);
     expect(cycleItem).toMatchObject({
       nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),

@@ -22,6 +22,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/i18n": "workspace:*",
     "@vercel/functions": "catalog:",
     "badge-maker": "catalog:",
     "ipaddr.js": "catalog:",

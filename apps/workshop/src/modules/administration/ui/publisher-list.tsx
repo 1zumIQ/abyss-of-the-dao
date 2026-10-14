@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
@@ -29,34 +32,35 @@ export function PublisherList({
   role: 'admin' | 'all' | 'moderator';
   pager?: ReactNode;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
-    <section aria-label="发布者列表" className="l-stack">
+    <section aria-label={translateCopy("publisherlist.publishers")} className="l-stack">
       <form action="/workshop/admin/publishers" className="c-toolbar c-admin-filters" method="get">
         <label className="c-admin-filters__field">
-          <span>账号状态</span>
+          <span>{translateCopy("accountStatus")}</span>
           <NativeSelect defaultValue={status} name="status">
-            <NativeSelectOption value="all">全部状态</NativeSelectOption>
-            <NativeSelectOption value="active">正常</NativeSelectOption>
-            <NativeSelectOption value="banned">已封禁</NativeSelectOption>
+            <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
+            <NativeSelectOption value="active">{translateCopy("active")}</NativeSelectOption>
+            <NativeSelectOption value="banned">{translateCopy("banned")}</NativeSelectOption>
           </NativeSelect>
         </label>
         <label className="c-admin-filters__field">
-          <span>账号权限</span>
+          <span>{translateCopy("accountPermissions")}</span>
           <NativeSelect defaultValue={role} name="role">
-            <NativeSelectOption value="all">全部角色</NativeSelectOption>
-            <NativeSelectOption value="moderator">审核员</NativeSelectOption>
-            <NativeSelectOption value="admin">管理员</NativeSelectOption>
+            <NativeSelectOption value="all">{translateCopy("allRoles")}</NativeSelectOption>
+            <NativeSelectOption value="moderator">{translateCopy("reviewer")}</NativeSelectOption>
+            <NativeSelectOption value="admin">{translateCopy("administrator")}</NativeSelectOption>
           </NativeSelect>
         </label>
-        <Button type="submit" variant="outline">筛选</Button>
+        <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
       </form>
 
       {publishers.items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">没有符合条件的发布者</p>
+          <p className="c-empty__title">{translateCopy("noMatchingPublishers")}</p>
           <p className="c-empty__description">
-            当前筛选条件下没有发布者，调整账号状态或角色试试。
-          </p>
+            {translateCopy("noPublishersMatchTheseFiltersChangeTheAccountStatus")}</p>
         </div>
       ) : (
         <div className="c-rowlist">
@@ -66,11 +70,11 @@ export function PublisherList({
                 <div className="c-admin-row__title">
                   <h3 className="c-admin-row__name">{publisher.displayName}</h3>
                   <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
-                    {statusLabel(publisher.status)}
+                    {statusLabel(publisher.status, locale)}
                   </Badge>
                   {publisher.roles.map((publisherRole) => (
                     <Badge key={publisherRole} variant="outline">
-                      {roleLabel(publisherRole)}
+                      {roleLabel(publisherRole, locale)}
                     </Badge>
                   ))}
                 </div>
@@ -79,28 +83,27 @@ export function PublisherList({
                 </p>
                 <dl className="c-admin-facts">
                   <div className="c-admin-facts__item">
-                    <dt>内容包</dt>
+                    <dt>{translateCopy("package")}</dt>
                     <dd>{publisher.packageCount}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>已发布</dt>
+                    <dt>{translateCopy("published")}</dt>
                     <dd>{publisher.publishedPackageCount}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>正式版本</dt>
+                    <dt>{translateCopy("publishedVersion")}</dt>
                     <dd>{publisher.releaseCount}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>最近活动</dt>
-                    <dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd>
+                    <dt>{translateCopy("recentActivity")}</dt>
+                    <dd>{formatAdministrationDateTime(publisher.lastSeenAt, locale)}</dd>
                   </div>
                 </dl>
               </div>
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
                   <WorkshopNavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
-                    查看详情
-                  </WorkshopNavigationLink>
+                    {translateCopy("viewDetails")}</WorkshopNavigationLink>
                 </Button>
               </div>
             </div>

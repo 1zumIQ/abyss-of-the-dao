@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import {
   regexEntrySchemaV1,
@@ -18,34 +22,21 @@ export interface ReviewEntryViewProps {
   entry: ReviewSubmissionEntryRawTransportV1;
 }
 
-const entryTypeLabels = {
-  worldbook: '世界书',
-  character: '角色',
-  regex: '正则脚本',
+function getEntrytypelabels(locale: Locale = DEFAULT_LOCALE) {
+  return {
+  worldbook: translate(messages, locale, "regexplacementlabels.worldbook"),
+  character: translate(messages, locale, "entrytypelabels.character"),
+  regex: translate(messages, locale, "entrytypelabels.regexScript"),
 } as const;
+}
+
+const entryTypeLabels = getEntrytypelabels();
 
 export { entryTypeLabels as reviewEntryTypeLabels };
 
-const worldbookPositionLabels = [
-  '角色定义之前',
-  '角色定义之后',
-  '作者注释之前',
-  '作者注释之后',
-  '指定深度',
-  '示例消息之前',
-  '示例消息之后',
-  '指定出口',
-] as const;
 
-const regexPlacementLabels: Readonly<
-  Record<RegexEntryV1['placement'][number], string>
-> = {
-  1: '用户输入',
-  2: 'AI 输出',
-  3: '快捷指令',
-  5: '世界书',
-  6: '推理内容',
-};
+
+
 
 type ParsedEntryContent =
   | Readonly<{ kind: 'worldbook' | 'character'; entity: WorldbookEntityV1 }>
@@ -65,10 +56,10 @@ function parseEntryContent(
 
 function formatDepthRange(
   minDepth: RegexEntryV1['minDepth'],
-  maxDepth: RegexEntryV1['maxDepth'],
+  maxDepth: RegexEntryV1['maxDepth'], locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const min = minDepth === null || minDepth < 0 ? '不限' : String(minDepth);
-  const max = maxDepth === null ? '不限' : String(maxDepth);
+  const min = minDepth === null || minDepth < 0 ? translate(messages, locale, "formatdepthrange.unlimited") : String(minDepth);
+  const max = maxDepth === null ? translate(messages, locale, "formatdepthrange.unlimited") : String(maxDepth);
   return `${min} ~ ${max}`;
 }
 
@@ -76,11 +67,12 @@ function KeywordRow({
   label,
   keywords,
 }: Readonly<{ label: string; keywords: readonly string[] }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <div className="c-facts__row">
       <dt>{label}</dt>
       <dd>
-        {keywords.length === 0 ? '无' : (
+        {keywords.length === 0 ? translateCopy("relationspanel.none") : (
           <span className="c-review-entry-keys">
             {keywords.map((keyword) => (
               <span className="c-review-chip" key={keyword}>{keyword}</span>
@@ -99,6 +91,17 @@ function WorldbookEntryContent({
   entity: WorldbookEntityV1;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const worldbookPositionLabels = [
+  translateCopy("worldbookpositionlabels.beforeCharacterDefinition"),
+  translateCopy("worldbookpositionlabels.afterCharacterDefinition"),
+  translateCopy("worldbookpositionlabels.beforeAuthorSNote"),
+  translateCopy("worldbookpositionlabels.afterAuthorSNote"),
+  translateCopy("worldbookpositionlabels.atSpecifiedDepth"),
+  translateCopy("worldbookpositionlabels.beforeExampleMessages"),
+  translateCopy("worldbookpositionlabels.afterExampleMessages"),
+  translateCopy("worldbookpositionlabels.atSpecifiedOutlet"),
+] as const;
   const { worldbook } = entity;
   return (
     <>
@@ -106,47 +109,47 @@ function WorldbookEntryContent({
         <h3>{entity.displayName}</h3>
         <div className="c-review-section__badges">
           <Badge variant={worldbook.enabled ? 'secondary' : 'destructive'}>
-            {worldbook.enabled ? '启用' : '停用'}
+            {worldbook.enabled ? translateCopy("worldbookentrycontent.enable") : translateCopy("worldbookentrycontent.disable")}
           </Badge>
-          {worldbook.constant ? <Badge variant="outline">常驻</Badge> : null}
-          {worldbook.selective ? <Badge variant="outline">选择性</Badge> : null}
-          <Badge variant="outline">正则</Badge>
+          {worldbook.constant ? <Badge variant="outline">{translateCopy("worldbookentrycontent.alwaysActive")}</Badge> : null}
+          {worldbook.selective ? <Badge variant="outline">{translateCopy("worldbookentrycontent.selective")}</Badge> : null}
+          <Badge variant="outline">{translateCopy("worldbookentrycontent.regex")}</Badge>
           {worldbook.extensions.exclude_recursion && worldbook.extensions.prevent_recursion ? (
-            <Badge variant="outline">递归已禁用</Badge>
+            <Badge variant="outline">{translateCopy("worldbookentrycontent.recursionDisabled")}</Badge>
           ) : (
-            <Badge variant="destructive">开启递归激活</Badge>
+            <Badge variant="destructive">{translateCopy("worldbookentrycontent.enableRecursiveActivation")}</Badge>
           )}
         </div>
       </div>
 
       <dl className="c-facts">
-        <KeywordRow keywords={worldbook.keys} label="主关键词" />
-        <KeywordRow keywords={worldbook.secondary_keys} label="次要关键词" />
+        <KeywordRow keywords={worldbook.keys} label={translateCopy("worldbookentrycontent.primaryKeywords")} />
+        <KeywordRow keywords={worldbook.secondary_keys} label={translateCopy("worldbookentrycontent.secondaryKeywords")} />
         {worldbook.comment === '' ? null : (
           <div className="c-facts__row">
-            <dt>备注</dt>
+            <dt>{translateCopy("worldbookentrycontent.note")}</dt>
             <dd>{worldbook.comment}</dd>
           </div>
         )}
         <div className="c-facts__row">
-          <dt>插入位置</dt>
+          <dt>{translateCopy("worldbookentrycontent.insertionPosition")}</dt>
           <dd>{worldbookPositionLabels[worldbook.extensions.position]}</dd>
         </div>
         <div className="c-facts__row">
-          <dt>插入顺序</dt>
+          <dt>{translateCopy("worldbookentrycontent.insertionOrder")}</dt>
           <dd>{worldbook.insertion_order}</dd>
         </div>
         <div className="c-facts__row">
-          <dt>排除递归扫描</dt>
-          <dd>{worldbook.extensions.exclude_recursion ? '开启' : '关闭'}</dd>
+          <dt>{translateCopy("worldbookentrycontent.excludeRecursiveScan")}</dt>
+          <dd>{worldbook.extensions.exclude_recursion ? translateCopy("worldbookentrycontent.on") : translateCopy("worldbookentrycontent.off")}</dd>
         </div>
         <div className="c-facts__row">
-          <dt>阻止递归触发</dt>
-          <dd>{worldbook.extensions.prevent_recursion ? '开启' : '关闭'}</dd>
+          <dt>{translateCopy("worldbookentrycontent.preventRecursiveTriggering")}</dt>
+          <dd>{worldbook.extensions.prevent_recursion ? translateCopy("worldbookentrycontent.on") : translateCopy("worldbookentrycontent.off")}</dd>
         </div>
         {worldbook.extensions.useProbability ? (
           <div className="c-facts__row">
-            <dt>触发概率</dt>
+            <dt>{translateCopy("worldbookentrycontent.activationProbability")}</dt>
             <dd>{worldbook.extensions.probability}%</dd>
           </div>
         ) : null}
@@ -154,7 +157,7 @@ function WorldbookEntryContent({
 
       <div className="c-review-subsection">
         <div className="c-review-subsection__head">
-          <h3>正文</h3>
+          <h3>{translateCopy("worldbookentrycontent.content")}</h3>
         </div>
         <pre className="c-review-source"><code>{worldbook.content}</code></pre>
       </div>
@@ -162,8 +165,8 @@ function WorldbookEntryContent({
       {entity.images.length === 0 ? null : (
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
-            <h3>图片</h3>
-            <Badge variant="outline">{entity.images.length} 张</Badge>
+            <h3>{translateCopy("worldbookentrycontent.image")}</h3>
+            <Badge variant="outline">{entity.images.length} {translateCopy("worldbookentrycontent.images")}</Badge>
           </div>
           <ul className="c-review-list">
             {entity.images.map((image) => (
@@ -195,43 +198,54 @@ function WorldbookEntryContent({
 function RegexEntryContent({
   regex,
 }: Readonly<{ regex: RegexEntryV1 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const regexPlacementLabels: Readonly<
+  Record<RegexEntryV1['placement'][number], string>
+> = {
+  1: translateCopy("regexplacementlabels.userInput"),
+  2: translateCopy("regexplacementlabels.aiOutput"),
+  3: translateCopy("regexplacementlabels.quickCommand"),
+  5: translateCopy("regexplacementlabels.worldbook"),
+  6: translateCopy("regexplacementlabels.reasoningContent"),
+};
   return (
     <>
       <div className="c-review-subsection__head">
         <h3>{regex.scriptName}</h3>
         <div className="c-review-section__badges">
           {regex.disabled
-            ? <Badge variant="destructive">停用</Badge>
-            : <Badge variant="secondary">启用</Badge>}
-          {regex.runOnEdit ? <Badge variant="outline">编辑时运行</Badge> : null}
-          {regex.markdownOnly ? <Badge variant="outline">仅 Markdown</Badge> : null}
-          {regex.promptOnly ? <Badge variant="outline">仅提示词</Badge> : null}
+            ? <Badge variant="destructive">{translateCopy("worldbookentrycontent.disable")}</Badge>
+            : <Badge variant="secondary">{translateCopy("worldbookentrycontent.enable")}</Badge>}
+          {regex.runOnEdit ? <Badge variant="outline">{translateCopy("regexentrycontent.runWhileEditing")}</Badge> : null}
+          {regex.markdownOnly ? <Badge variant="outline">{translateCopy("regexentrycontent.markdownOnly")}</Badge> : null}
+          {regex.promptOnly ? <Badge variant="outline">{translateCopy("regexentrycontent.promptOnly")}</Badge> : null}
         </div>
       </div>
 
       <dl className="c-facts">
         <div className="c-facts__row">
-          <dt>作用于</dt>
+          <dt>{translateCopy("regexentrycontent.appliesTo")}</dt>
           <dd>
             {regex.placement.map((placement) => regexPlacementLabels[placement])
               .join('、')}
           </dd>
         </div>
         <div className="c-facts__row">
-          <dt>深度范围</dt>
-          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth)}</dd>
+          <dt>{translateCopy("regexentrycontent.depthRange")}</dt>
+          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth, locale)}</dd>
         </div>
       </dl>
 
       <div className="c-review-subsection">
         <div className="c-review-subsection__head">
-          <h3>查找正则</h3>
+          <h3>{translateCopy("regexentrycontent.findRegex")}</h3>
         </div>
         <pre className="c-review-source"><code>{regex.findRegex}</code></pre>
       </div>
       <div className="c-review-subsection">
         <div className="c-review-subsection__head">
-          <h3>替换为</h3>
+          <h3>{translateCopy("regexentrycontent.replaceWith")}</h3>
         </div>
         <pre className="c-review-source"><code>{regex.replaceString}</code></pre>
       </div>
@@ -245,14 +259,14 @@ function RegexEntryContent({
  * schema falls back to a visible raw JSON view instead of a blank card.
  */
 export function ReviewEntryView({ entry, submissionId }: ReviewEntryViewProps) {
+  const translateCopy = useTranslations(messages);
   const parsed = parseEntryContent(entry);
   return (
     <>
       {parsed === null ? (
         <>
           <p className="c-review-note c-review-note--warning">
-            条目内容不符合当前结构,仅显示原始 JSON。
-          </p>
+            {translateCopy("reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing")}</p>
           <pre className="c-review-source">
             <code>{formatStructuredValue(entry.content)}</code>
           </pre>
@@ -268,7 +282,7 @@ export function ReviewEntryView({ entry, submissionId }: ReviewEntryViewProps) {
               />
             )}
           <details className="c-review-details">
-            <summary>原始 JSON</summary>
+            <summary>{translateCopy("reviewentryview.rawJson")}</summary>
             <div className="c-review-details__body">
               <pre className="c-review-source">
                 <code>{formatStructuredValue(entry.content)}</code>
@@ -283,8 +297,7 @@ export function ReviewEntryView({ entry, submissionId }: ReviewEntryViewProps) {
           rel="noopener"
           target="_blank"
         >
-          打开完整条目 JSON
-        </a>
+          {translateCopy("reviewentryview.openCompleteEntryJson")}</a>
       </div>
     </>
   );

@@ -14,7 +14,7 @@
   --mobile-shell-safe-area-bottom: 0rem;
 }
 
-/* ---- 顶栏 ---- */
+/* Top bar. */
 .c-workshop-header {
   position: sticky;
   z-index: 20;
@@ -33,7 +33,7 @@
   }
 }
 
-/* 品牌标识 + Tavern 连接状态徽标：iframe 中埋点 */
+/* Brand and Tavern connection badge in the iframe. */
 .c-workshop-header__brand {
   display: inline-flex;
   min-width: 0;
@@ -41,7 +41,7 @@
   gap: var(--space-3);
 }
 
-/* ---- Tavern 会话控件(只有 embed 模式才出现) ---- */
+/* Tavern session controls appear only in embed mode. */
 .c-workshop-header__connection {
   flex: 0 0 auto;
   text-transform: none;
@@ -102,7 +102,7 @@
   align-items: center;
 }
 
-/* ---- 移动端导航(汉堡 + 抽屉) ---- */
+/* Mobile hamburger navigation and drawer. */
 .c-workshop-header__mobile {
   display: none;
   align-items: center;
@@ -237,13 +237,13 @@
   }
 }
 
-/* ---- 主区 ---- */
+/* Main content. */
 .c-workshop-main {
   width: 100%;
   min-width: 0;
   max-width: 100%;
   flex: 1;
-  /* 页面内容与浏览器底边保持从容留白(移动端由标签栏避让规则接管)。 */
+  /* Leave space above the browser bottom edge; mobile tab-bar clearance takes over on mobile. */
   padding-block-end: clamp(var(--space-8), 7vh, var(--space-16));
 }
 
@@ -255,9 +255,9 @@
   margin-inline: auto;
 }
 
-/* ---- 移动端 ---- */
+/* Mobile. */
 @media (max-width: 40rem) {
-  /* 旧顶栏(含汉堡抽屉)让位于 iOS 风格顶栏 + 底部标签栏(对话框 portal 到 body,不受影响) */
+  /* Mobile top and bottom bars replace the old hamburger header. Body-portalled dialogs are unaffected. */
   .c-workshop-header {
     display: none;
   }
@@ -267,7 +267,7 @@
     display: flex;
   }
 
-  /* 主内容避让固定顶栏与浮动标签栏 */
+  /* Main content clears the fixed top bar and floating tab bar. */
   .c-workshop-main {
     --workshop-mobile-shell-top-offset: calc(
       var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem))
@@ -279,12 +279,12 @@
     );
   }
 
-  /* 栏目落地页的大标题由顶栏 h1 呈现,移动端不重复渲染页内副本 */
+  /* Mobile landing-page titles come from the top-bar h1 instead of repeating within the page. */
   .c-page-head.c-page-head--landing .c-page-head__copy {
     display: none;
   }
 
-  /* 无操作区的落地页头整体收起,避免隐藏标题后留下空白条 */
+  /* Hide landing headers without actions to avoid a blank strip after their title is hidden. */
   .c-page-head.c-page-head--landing:not(:has(.c-page-head__actions)) {
     display: none;
   }

@@ -1,3 +1,8 @@
+'use client';
+
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import Link from 'next/link';
 
 import {
@@ -27,6 +32,8 @@ export function ReleaseHistory({
   selectedVersion,
   latestAvailableVersion,
 }: ReleaseHistoryProps) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   return (
     <section
       className="c-pub-side-section c-pub-history"
@@ -34,11 +41,9 @@ export function ReleaseHistory({
     >
       <div className="c-pub-side-section__head">
         <h2 className="c-pub-side-section__title" id="release-history-title">
-          版本历史
-        </h2>
+          {t("version_history")}</h2>
         <span className="c-pub-side-section__meta">
-          {history.releases.length} 个版本
-        </span>
+          {history.releases.length} {t("versions")}</span>
       </div>
       <ol className="c-pub-history__list">
         {history.releases.map((release) => {
@@ -57,16 +62,16 @@ export function ReleaseHistory({
                 <span className="c-pub-history__version">
                   <strong>v{release.version}</strong>
                   {release.availability === 'yanked' ? (
-                    <RegistryBadge tone="secondary">已撤回</RegistryBadge>
+                    <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
                   ) : latestAvailable ? (
-                    <RegistryBadge tone="outline">当前可安装</RegistryBadge>
+                    <RegistryBadge tone="outline">{t("currently_installable")}</RegistryBadge>
                   ) : null}
                 </span>
                 <span className="c-pub-history__name c-truncate">
                   {release.displayName}
                 </span>
                 <time dateTime={release.publishedAt}>
-                  {formatPublishedDate(release.publishedAt)}
+                  {formatPublishedDate(release.publishedAt, locale)}
                 </time>
               </Link>
             </li>

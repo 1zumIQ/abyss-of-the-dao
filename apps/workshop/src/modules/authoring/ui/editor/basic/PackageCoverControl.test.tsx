@@ -65,7 +65,7 @@ vi.mock('../../components/confirm-dialog', () => ({
     open,
   }: Readonly<{ onConfirm: () => void; open: boolean }>) => (
     open
-      ? <button type="button" onClick={onConfirm}>确认移除封面</button>
+      ? <button type="button" onClick={onConfirm}>{"Remove cover"}</button>
       : null
   ),
 }));
@@ -95,12 +95,12 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
 }
 
 function uploadCover() {
-  fireEvent.drop(screen.getByRole('button', { name: '选择封面图片' }), {
+  fireEvent.drop(screen.getByRole('button', { name: "Select cover image" }), {
     dataTransfer: {
       files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
     },
   });
-  fireEvent.click(screen.getByRole('button', { name: '上传' }));
+  fireEvent.click(screen.getByRole('button', { name: "Upload" }));
 }
 
 describe('PackageCoverControl', () => {
@@ -123,12 +123,12 @@ describe('PackageCoverControl', () => {
   it('shows the shared quick upload inline and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
-    expect(screen.getByText('尚未设置作品封面')).toBeTruthy();
-    expect(screen.getByRole('region', { name: '上传作品封面' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '选择封面图片' })).toBeTruthy();
-    expect(screen.queryByText(/第一张作品图片/u)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '查看作品封面说明' }));
-    expect(await screen.findByText(/第一张作品图片/u)).toBeTruthy();
+    expect(screen.getByText("No work cover set")).toBeTruthy();
+    expect(screen.getByRole('region', { name: "Upload work cover" })).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Select cover image" })).toBeTruthy();
+    expect(screen.queryByText(/first work image/ui)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "View help for Work cover" }));
+    expect(await screen.findByText(/first work image/ui)).toBeTruthy();
     uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -137,7 +137,7 @@ describe('PackageCoverControl', () => {
         expectedRevision: 7,
         operation: {
           kind: 'create',
-          label: 'Package 封面',
+          label: "Package cover",
           path: 'assets/cover.webp',
         },
       }),
@@ -145,8 +145,8 @@ describe('PackageCoverControl', () => {
     expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
-    expect(await screen.findByRole('status', { name: '作品封面操作' })).toHaveTextContent('封面已更新');
-    expect(screen.getByRole('button', { name: '查看作品封面操作反馈' })).toBeEnabled();
+    expect(await screen.findByRole('status', { name: "Work cover actions" })).toHaveTextContent("Cover updated");
+    expect(screen.getByRole('button', { name: "View Work cover actions feedback" })).toBeEnabled();
   });
 
   it('keeps the completed upload explicit when refreshing the cover fails', async () => {
@@ -154,17 +154,17 @@ describe('PackageCoverControl', () => {
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);
-      mockedController.message = '封面列表刷新失败，请重新载入草稿。';
+      mockedController.message = 'Cover list refresh failed. Reload the draft.';
     });
     render(<PackageCoverControl editable initial={assets(false)} />);
 
     uploadCover();
 
-    const feedback = await screen.findByRole('alert', { name: '作品封面操作' });
-    expect(feedback).toHaveTextContent('封面已更新');
-    expect(feedback).toHaveTextContent('刷新失败');
-    expect(feedback).toHaveTextContent('重新载入');
-    expect(screen.getByRole('button', { name: '查看作品封面操作错误' })).toBeEnabled();
+    const feedback = await screen.findByRole('alert', { name: "Work cover actions" });
+    expect(feedback).toHaveTextContent("Cover updated");
+    expect(feedback).toHaveTextContent('refresh failed');
+    expect(feedback).toHaveTextContent("Reload");
+    expect(screen.getByRole('button', { name: "View Work cover actions error" })).toBeEnabled();
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {
@@ -193,8 +193,8 @@ describe('PackageCoverControl', () => {
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '移除' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认移除封面' }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove" }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove cover" }));
     await waitFor(() => expect(mockedApi.deleteCover).toHaveBeenCalledWith({
       draftId,
       assetId,

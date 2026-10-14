@@ -25,20 +25,20 @@ describe('ReviewIndexNav', () => {
       />,
     );
 
-    expect(screen.getByText('校验报告')).toBeInTheDocument();
+    expect(screen.getByText("Validation report")).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText('变更差异')).toBeInTheDocument();
+    expect(screen.getByText("Change diff")).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('条目')).toBeInTheDocument();
+    expect(screen.getByText("Entry")).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('README')).toBeInTheDocument();
-    expect(screen.getByText('图片资源')).toBeInTheDocument();
+    expect(screen.getByText("Image asset")).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
-    expect(screen.getByText('样式')).toBeInTheDocument();
+    expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('开局预设')).toBeInTheDocument();
+    expect(screen.getByText("Opening presets")).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText('审核决定')).toBeInTheDocument();
+    expect(screen.getByText("Review decision")).toBeInTheDocument();
   });
 
   it('links every chip to its flat section anchor', () => {
@@ -50,7 +50,7 @@ describe('ReviewIndexNav', () => {
       />,
     );
 
-    expect(screen.getByRole('link', { name: /条目/u })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Entry/ui })).toHaveAttribute(
       'href',
       '#review-section-entries',
     );
@@ -58,11 +58,11 @@ describe('ReviewIndexNav', () => {
       'href',
       '#review-section-readme',
     );
-    expect(screen.getByRole('link', { name: /图片资源/u })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Image asset/ui })).toHaveAttribute(
       'href',
       '#review-section-assets',
     );
-    expect(screen.getByRole('link', { name: /审核决定/u })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Review decision/ui })).toHaveAttribute(
       'href',
       '#review-section-decision',
     );
@@ -78,8 +78,8 @@ describe('ReviewIndexNav', () => {
     );
 
     expect(screen.queryByText('README')).not.toBeInTheDocument();
-    expect(screen.queryByText('图片资源')).not.toBeInTheDocument();
-    expect(screen.queryByText('样式')).not.toBeInTheDocument();
-    expect(screen.queryByText('开局预设')).not.toBeInTheDocument();
+    expect(screen.queryByText("Image asset")).not.toBeInTheDocument();
+    expect(screen.queryByText("Style")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opening presets")).not.toBeInTheDocument();
   });
 });

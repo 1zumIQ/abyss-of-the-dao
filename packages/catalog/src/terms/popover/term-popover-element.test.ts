@@ -29,7 +29,7 @@ function configuredPopover() {
   document.body.append(popover);
   popover.configure({
     anchor,
-    actionLabel: '打开词条',
+    actionLabel: 'Open entry',
     records: {
       primary: record({
         id: 'lore:地点:89',
@@ -37,7 +37,7 @@ function configuredPopover() {
         title: '东极青木域',
         href: '/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
         summary: '地点 · 青木灵气汇聚之地',
-        badgeLabel: '设定 - 地点',
+        badgeLabel: 'Lore - Location',
       }),
       alternatives: [
         record({
@@ -46,7 +46,7 @@ function configuredPopover() {
           title: '苏琉璃',
           href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
           summary: '青木域修士，擅长阵法。',
-          badgeLabel: '角色',
+          badgeLabel: 'Character',
         }),
       ],
     },
@@ -77,7 +77,7 @@ describe('dao-term-popover element', () => {
     expect(ui.getByRole('dialog', { name: '苏琉璃' })).toBeInTheDocument();
     expect(ui.getByText('青木域修士，擅长阵法。')).toBeInTheDocument();
     expect(ui.getByRole('button', { name: /苏琉璃/ })).toHaveAttribute('aria-current', 'true');
-    ui.getByRole('button', { name: '打开词条' }).click();
+    ui.getByRole('button', { name: 'Open entry' }).click();
     expect(opened).toEqual([expect.objectContaining({
       id: 'character:苏琉璃',
       href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
@@ -88,14 +88,14 @@ describe('dao-term-popover element', () => {
     const { popover, anchor } = configuredPopover();
     popover.configure({
       anchor,
-      actionLabel: '打开词条',
+      actionLabel: 'Open entry',
       records: {
         primary: record({
           id: 'workshop:character:雪女',
           kind: 'character',
           title: '雪女',
           href: '/workshop/packages/snow',
-          badgeLabel: 'Workshop · 角色',
+          badgeLabel: 'Workshop · Character',
           summary: '——「雪境奇谭」',
           summaryKind: 'attribution',
         }),
@@ -111,7 +111,7 @@ describe('dao-term-popover element', () => {
     const { popover } = configuredPopover();
     popover.configure({
       anchor: document.createElement('button'),
-      actionLabel: '打开词条',
+      actionLabel: 'Open entry',
       theme: 'light',
       records: {
         primary: record({
@@ -119,7 +119,7 @@ describe('dao-term-popover element', () => {
           kind: 'character',
           title: '苏琉璃',
           href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
-          badgeLabel: '角色',
+          badgeLabel: 'Character',
         }),
         alternatives: [],
       },

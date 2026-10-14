@@ -146,11 +146,11 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
 
     expect(explanations).toEqual(expect.arrayContaining([
-      '“第一版角色扩展”已锁定为 v1.0.0，当前方案必须保留这个版本。',
-      '“第一版角色扩展” v1.0.0 需要“依赖扩展”满足 ^2.0.0，但“依赖扩展”已准备移除。',
-      '“第一版角色扩展” v1.0.0 与“依赖扩展” v2.0.0 冲突（范围 ^2.0.0），不能同时保留。',
-      '“依赖扩展”已准备移除，因此当前方案不会为它选择版本。',
-      '“第一版角色扩展”、“依赖扩展”、“角色池组件”形成循环依赖。',
+      expect.stringMatching(/第一版角色扩展.*locked to v1\.0\.0.*retain this version/),
+      expect.stringMatching(/第一版角色扩展.*v1\.0\.0 requires.*依赖扩展.*matching \^2\.0\.0.*依赖扩展.*scheduled for removal/),
+      expect.stringMatching(/第一版角色扩展.*v1\.0\.0 conflicts with.*依赖扩展.*v2\.0\.0.*range \^2\.0\.0.*cannot both be retained/),
+      expect.stringMatching(/依赖扩展.*scheduled for removal.*will not select a version/),
+      expect.stringMatching(/第一版角色扩展.*依赖扩展.*角色池组件.*dependency cycle/),
     ]));
   });
 
@@ -185,10 +185,10 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
 
     expect(pinned).toEqual([
-      '“第一版角色扩展”锁定的 v1.0.0 在当前依赖条件下不可用。',
+      expect.stringMatching(/第一版角色扩展.*locked v1\.0\.0.*unavailable.*current dependency requirements/),
     ]);
     expect(multiple).toEqual([
-      '“第一版角色扩展” v1.0.0、v2.0.0 需要“依赖扩展”满足 ^2.0.0；可匹配 v2.0.0，但它与当前其它选择无法同时满足。',
+      expect.stringMatching(/第一版角色扩展.*v1\.0\.0.*v2\.0\.0 requires.*依赖扩展.*matching \^2\.0\.0.*v2\.0\.0 matches.*cannot satisfy the other current selections/),
     ]);
     expect([...pinned, ...multiple].join('')).not.toContain('第三版角色扩展');
   });
@@ -210,7 +210,7 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(explanations).toHaveLength(1);
     expect(isWellFormedUnicode(explanations[0] ?? '')).toBe(true);
-    expect(explanations[0]).toMatch(/在当前依赖条件下不可用。$/u);
+    expect(explanations[0]).toMatch(/is unavailable under the current dependency requirements\.$/u);
   });
 
   it('preserves the decisive conclusion when legal facts fill the text budget', () => {
@@ -257,8 +257,8 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     expect(conflictText.length).toBeLessThanOrEqual(280);
     expect(isWellFormedUnicode(dependencyText)).toBe(true);
     expect(isWellFormedUnicode(conflictText)).toBe(true);
-    expect(dependencyText).toMatch(/已准备移除。$/u);
-    expect(conflictText).toMatch(/不能同时保留。$/u);
+    expect(dependencyText).toMatch(/is scheduled for removal\.$/u);
+    expect(conflictText).toMatch(/they cannot both be retained\.$/u);
   });
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
@@ -279,7 +279,7 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(manyReasons).toHaveLength(7);
     expect(explanations).toHaveLength(6);
-    expect(explanations.at(-1)).toBe('另有 2 条依赖条件未展开。');
+    expect(explanations.at(-1)).toBe("Another 2 dependency requirements are hidden.");
   });
 
   it('uses a readable fallback instead of leaking an unknown machine ID', () => {
@@ -298,7 +298,7 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
 
     expect(explanations).toEqual([
-      '“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。',
+      expect.stringMatching(/Unrecognized extension.*has no available version/u),
     ]);
     expect(explanations[0]).not.toContain(unknownId);
   });
@@ -322,12 +322,12 @@ describe('localPreviewViewModelNodeTitle', () => {
       WITHDRAWN_ID,
       null,
       index,
-    )).toBe('已撤回的扩展');
+    )).toBe("Withdrawn extension");
     expect(localPreviewViewModelAccessibleNodeTitle(
       'package',
       WITHDRAWN_ID,
       '1.0.0',
       index,
-    )).toBe('已撤回的扩展');
+    )).toBe("Withdrawn extension");
   });
 });

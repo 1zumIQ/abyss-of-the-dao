@@ -310,8 +310,8 @@ describe('DraftWebMcpProvider', () => {
       await expect(activeTools.get('daoyuan.workshop.manage_opening_presets')!.execute({ action: 'create', expectedRevision: 3, value: preset }))
         .resolves.toMatchObject({ ok: true, data: { revision: 4 } });
     });
-    expect(screen.getByRole('textbox', { name: '预设名称' })).toHaveValue('失忆的小琳狐');
-    expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('小琳狐');
+    expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('失忆的小琳狐');
+    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('小琳狐');
     expect(Object.values(persisted.openingPresets)).toEqual([preset]);
     await expect(activeTools.get('daoyuan.workshop.inspect_draft')!.execute({ view: 'opening_preset', entryId: persisted.openingPresetOrder[0] }))
       .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: preset } });
@@ -598,7 +598,7 @@ describe('DraftWebMcpProvider', () => {
     registerSection(coordinator, 'basic', {
       version: '1.0.0',
       displayName: '冻结草稿',
-      summary: '只读',
+      summary: "Read-only",
       tags: ['story'],
     });
 

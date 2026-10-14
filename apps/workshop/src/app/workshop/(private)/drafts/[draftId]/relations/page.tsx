@@ -15,7 +15,7 @@ import {
   loadEditorPageBundle,
 } from '../../../../_lib/authoring-editor-page';
 
-export const metadata: Metadata = { title: '依赖与冲突 · Workshop 编辑器' };
+export const metadata: Metadata = { title: "Dependencies and conflicts · Workshop editor" };
 
 export default async function DraftRelationsPage({
   params,

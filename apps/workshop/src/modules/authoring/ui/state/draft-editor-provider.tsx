@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import {
   createContext,
@@ -184,6 +189,7 @@ export function DraftEditorProvider({
   editor,
   revision,
 }: DraftEditorProviderProps) {
+  const translateCopy = useTranslations(messages);
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
   const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
     draftId,
@@ -283,7 +289,7 @@ export function DraftEditorProvider({
     }
     if (firstFailure === null) return;
     if (firstFailure.error instanceof Error) throw firstFailure.error;
-    throw new Error('草稿保存未完成', { cause: firstFailure.error });
+    throw new Error(translate(messages, 'en', "drafteditorprovider.draftSaveDidNotComplete"), { cause: firstFailure.error });
   }, [coordinator]);
   const prepareProtectedNavigation = useCallback(async (): Promise<boolean> => {
     if (navigationPending.current) return false;
@@ -669,15 +675,14 @@ export function DraftEditorProvider({
       </DraftWebMcpProvider>
       {flushPendingNavigation ? (
         <p className="c-ed-nav-pending" role="status">
-          正在保存更改，完成后自动跳转…
-        </p>
+          {translateCopy("drafteditorprovider.savingChangesNavigationWillContinueAutomatically")}</p>
       ) : null}
       <ConfirmDialog
         open={conflictDialogOpen}
         onOpenChange={handleConflictDialogChange}
-        title="版本冲突"
-        description="这份草稿已在其他地方被修改。重新载入将获取最新内容，当前未保存的更改会丢失。"
-        confirmLabel="重新载入"
+        title={translateCopy("drafteditorprovider.versionConflict")}
+        description={translateCopy("drafteditorprovider.thisDraftWasChangedElsewhereReloadingRetrievesTheLatest")}
+        confirmLabel={translateCopy("drafteditorprovider.reload")}
         destructive
         onConfirm={handleConflictConfirm}
         onCloseAutoFocus={restoreConflictDialogFocus}

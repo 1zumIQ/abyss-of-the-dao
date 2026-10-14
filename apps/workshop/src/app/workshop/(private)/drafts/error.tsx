@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui';
 
@@ -9,11 +12,12 @@ export default function DraftEditorError({
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="草稿暂时无法打开"
-      description="本地尚未确认的输入会保留在当前页面；重试前请先复制重要文本。"
-      actionLabel="重新读取"
+      title={translateCopy("drafteditorerror.theDraftCouldNotBeOpened")}
+      description={translateCopy("drafteditorerror.unconfirmedLocalInputWillRemainOnThisPageCopy")}
+      actionLabel={translateCopy("workshopadministrationerror.reload")}
       retry={reset}
       error={error}
       subsystem="authoring"

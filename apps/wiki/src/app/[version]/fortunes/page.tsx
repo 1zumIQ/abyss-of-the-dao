@@ -1,3 +1,6 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Badge } from '@daoyuan/ui/badge';
@@ -31,14 +34,14 @@ export async function generateMetadata({ params }: { params: Promise<FortunePage
 
   const url = fortuneIndexPath(version);
   return {
-    title: formatWikiTitle('气运库', VERSION_LABELS[version]),
-    description: `《道渊》${VERSION_LABELS[version]} 版本开局气运预设库。`,
+    title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'fortuneLibrary'), VERSION_LABELS[version]),
+    description: translate(messages, DEFAULT_LOCALE, 'fortuneLibraryDescription', { p0: VERSION_LABELS[version] }),
     alternates: {
       canonical: url,
     },
     openGraph: {
-      title: formatWikiTitle('气运库'),
-      description: `浏览《道渊》${VERSION_LABELS[version]} 版本气运预设库。`,
+      title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'fortuneLibrary')),
+      description: translate(messages, DEFAULT_LOCALE, 'browseFortuneLibrary', { p0: VERSION_LABELS[version] }),
       url,
     },
   };
@@ -51,7 +54,7 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
   const initialData = await getFortuneSummaryData(version);
 
   return (
-    <main className="l-app-shell c-character-detail c-fortune-page" aria-label="气运库">
+    <main className="l-app-shell c-character-detail c-fortune-page" aria-labelledby="fortune-title">
       <div className="c-character-detail__stage">
         <article className="c-character-detail__shell c-fortune-page__shell">
           <FortunePageProvider key={version} version={version} initialData={initialData}>
@@ -59,14 +62,14 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
             <section className="c-character-detail__reader-panel c-fortune-page__reader" aria-labelledby="fortune-title">
               <div className="c-character-detail__hero">
                 <div className="c-character-detail__title-stack">
-                  <div className="c-character-detail__meta-badges" aria-label="页面属性">
+                  <div className="c-character-detail__meta-badges">
                     <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
                     <FortuneCountBadge />
                   </div>
                   <div className="c-character-detail__title-row">
-                    <h1 id="fortune-title">气运库</h1>
+                    <h1 id="fortune-title"><LocalizedMessage messages={messages} messageKey="fortuneLibrary" /></h1>
                   </div>
-                  <p className="c-fortune-page__intro">从开局创造人物脚本中提取的气运预设，按原始池子分类整理。</p>
+                  <p className="c-fortune-page__intro"><LocalizedMessage messages={messages} messageKey="fortuneLibraryIntroduction" /></p>
                 </div>
               </div>
 

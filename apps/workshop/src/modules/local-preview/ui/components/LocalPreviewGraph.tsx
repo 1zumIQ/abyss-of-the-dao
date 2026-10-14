@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
@@ -28,7 +31,7 @@ export interface LocalPreviewGraphProps {
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
-  /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
+  /** Disable the graph's diagnostic card when an outer layout renders it separately. */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
@@ -40,24 +43,27 @@ export type LocalPreviewGraphHeaderStat = Readonly<{
   value: string;
 }>;
 
-const componentChoiceGroups = [
+function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewMessages.en>>) {
+  return [
   {
     action: 'activate',
-    title: '未激活组件',
-    listLabel: '未激活组件列表',
-    actionLabel: '激活',
-    pendingLabel: '正在激活',
-    unavailableLabel: '当前无法激活',
+    title: t("inactive_components"),
+    listLabel: t("inactive_component_list"),
+    actionLabel: t("activate"),
+    pendingLabel: t("activating"),
+    unavailableLabel: t("cannot_activate_now"),
   },
   {
     action: 'switch-role-pool',
-    title: '其他方案',
-    listLabel: '其他方案列表',
-    actionLabel: '切换到',
-    pendingLabel: '正在切换到',
-    unavailableLabel: '当前无法切换',
+    title: t("other_options"),
+    listLabel: t("other_options_list"),
+    actionLabel: t("switch_to"),
+    pendingLabel: t("switching_to"),
+    unavailableLabel: t("cannot_switch_now"),
   },
 ] as const;
+}
+
 
 function LocalPreviewComponentChoices({
   components,
@@ -66,6 +72,7 @@ function LocalPreviewComponentChoices({
   components: readonly LocalPreviewGraphComponentChoiceV1[];
   selectComponent?: LocalPreviewGraphProps['selectComponent'];
 }>) {
+  const t = useTranslations(localPreviewMessages);
   const [pendingComponentId, setPendingComponentId] = useState<string | null>(null);
   if (components.length === 0) return null;
   const requestSelection = (componentId: string) => {
@@ -79,7 +86,7 @@ function LocalPreviewComponentChoices({
   };
   return (
     <div className={styles.previewGraph__componentChoices}>
-      {componentChoiceGroups.map((group) => {
+      {componentChoiceGroups(t).map((group) => {
         const choices = components.filter(({ action }) => action === group.action);
         if (choices.length === 0) return null;
         return (
@@ -130,22 +137,23 @@ function LocalPreviewComponentChoices({
 function LocalPreviewGraphLinearSummary({
   graph,
 }: Pick<LocalPreviewGraphProps, 'graph'>) {
+  const t = useTranslations(localPreviewMessages);
   return (
     <section className={styles.previewGraph__linearSummary}>
-      <h3>依赖关系摘要</h3>
+      <h3>{t("dependency_summary")}</h3>
       <p>{graph.summary.accessibleText}</p>
-      <h4>内容</h4>
+      <h4>{t("content")}</h4>
       <ol>
         {graph.nodes.map((node) => <li key={node.nodeId}>{node.accessibleText}</li>)}
       </ol>
-      <h4>依赖关系</h4>
+      <h4>{t("dependencies")}</h4>
       <ul>
         {graph.edges.map((edge) => <li key={edge.edgeId}>{edge.accessibleText}</li>)}
         {graph.unresolvedRelations.map((relation) => (
           <li key={relation.relationId}>{relation.accessibleText}</li>
         ))}
       </ul>
-      {componentChoiceGroups.map((group) => {
+      {componentChoiceGroups(t).map((group) => {
         const choices = graph.componentChoices.filter(({ action }) => (
           action === group.action
         ));
@@ -175,6 +183,7 @@ export function LocalPreviewGraph({
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
+  const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   return (
     <section
@@ -186,17 +195,17 @@ export function LocalPreviewGraph({
       <WorkshopSectionHead
         actions={
           <>
-            <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
-            <Badge variant="outline">{graph.summary.edgeCount} 条依赖关系</Badge>
+            <Badge variant="outline">{graph.summary.nodeCount} {t("content_items")}</Badge>
+            <Badge variant="outline">{graph.summary.edgeCount} {t("dependencies_55")}</Badge>
             {graph.summary.blockedNodes > 0 ? (
-              <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
+              <Badge variant="destructive">{graph.summary.blockedNodes} {t("items_requiring_action")}</Badge>
             ) : null}
           </>
         }
-        actionsLabel="依赖关系统计"
+        actionsLabel={t("dependency_statistics")}
         headingId={headingId}
         meta={headerStats.length > 0 ? (
-          <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
+          <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
             {headerStats.map((stat) => (
               <div key={stat.label}>
                 <dt>{stat.label}</dt>
@@ -205,17 +214,17 @@ export function LocalPreviewGraph({
             ))}
           </dl>
         ) : undefined}
-        title="依赖关系"
+        title={t("dependencies")}
       />
 
       {renderOverlay ? (
-        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} verdict={graph.verdict} />
       ) : null}
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
-          <h3>暂无有效依赖</h3>
-          <p>当前配置中没有已激活的组件或已安装的扩展。</p>
+          <h3>{t("no_active_dependencies")}</h3>
+          <p>{t("this_configuration_has_no_active_components_or_installed_extensions")}</p>
           <LocalPreviewComponentChoices
             components={graph.componentChoices}
             selectComponent={selectComponent}

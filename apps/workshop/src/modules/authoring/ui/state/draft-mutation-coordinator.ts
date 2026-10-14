@@ -1,5 +1,4 @@
 'use client';
-
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
@@ -211,7 +210,7 @@ export class DraftMutationCoordinator {
     if (stale) {
       // A prefetched page or an independent shell read can be newer than
       // this section. Never pair old content with the newer write revision.
-      this.#block(sectionId, '这项内容来自较旧的草稿版本，请重新载入最新草稿。');
+      this.#block(sectionId, "This content comes from an older draft version. Reload the latest draft.");
     } else {
       this.#publish();
     }
@@ -237,7 +236,7 @@ export class DraftMutationCoordinator {
     section.dirtyOrigin = 'human';
     section.state = this.#blocked ? 'conflict' : 'dirty';
     section.message = this.#blocked
-      ? '检测到版本冲突；已保留本页输入，重新载入前不会继续保存。'
+      ? "A version conflict was detected. Input on this page was kept. Saving is paused until you reload."
       : null;
     if (!this.#blocked) {
       section.code = null;
@@ -317,7 +316,7 @@ export class DraftMutationCoordinator {
       try {
         const loaded = await section.adapter.load();
         if (loaded.revision < this.#revision) {
-          return this.#conflict(sectionId, '服务器返回了较旧的草稿版本');
+          return this.#conflict(sectionId, "The server returned an older draft version");
         }
         this.#revision = loaded.revision;
         if (section.generation === section.savedGeneration) {
@@ -435,8 +434,8 @@ export class DraftMutationCoordinator {
       }
     }
 
-    // 没有待保存内容时，flush 不代表重试失败过的操作；保留 error 状态，
-    // 避免普通“重新保存”把仍待恢复的失败伪装成已保存。
+    // With no pending changes, flush does not retry a failed operation; preserve its error state.
+    // An ordinary save retry must not present an unresolved operation failure as saved.
     if (section.state !== 'error') {
       section.state = 'clean';
       section.message = null;
@@ -455,17 +454,17 @@ export class DraftMutationCoordinator {
   ): Promise<boolean> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = '正在确认服务器是否已经保存…';
+    section.message = "Confirming whether the server saved the changes…";
     this.#publish();
     try {
       const loaded = await section.adapter.load();
       if (loaded.revision < this.#revision) {
-        this.#conflict(sectionId, '无法确认最近一次保存结果');
+        this.#conflict(sectionId, "The most recent save outcome could not be confirmed");
         return false;
       }
       const equal = section.adapter.equal ?? defaultEqual;
       if (!equal(loaded.value, sentValue)) {
-        this.#conflict(sectionId, '服务器内容与刚才发送的版本不一致');
+        this.#conflict(sectionId, "Server content differs from the version just sent");
         return false;
       }
       this.#revision = loaded.revision;
@@ -479,7 +478,7 @@ export class DraftMutationCoordinator {
       this.#publish();
       return true;
     } catch (error) {
-      this.#conflict(sectionId, `无法确认最近一次保存结果：${presentDraftMutationFailure(error)}`);
+      this.#conflict(sectionId, `The most recent save outcome could not be confirmed: ${presentDraftMutationFailure(error)}`);
       return false;
     }
   }
@@ -491,7 +490,7 @@ export class DraftMutationCoordinator {
   ): Promise<void> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = '正在确认服务器是否执行了这项操作…';
+    section.message = "Confirming whether the server performed this action…";
     this.#publish();
     try {
       const loaded = await section.adapter.load();
@@ -506,20 +505,20 @@ export class DraftMutationCoordinator {
         this.#publish();
         return;
       }
-      this.#conflict(sectionId, '无法确认这项操作是否已经执行；请重新载入最新草稿');
+      this.#conflict(sectionId, "The action outcome could not be confirmed. Reload the latest draft.");
     } catch (reconcileError) {
       if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
       this.#conflict(
         sectionId,
-        `无法确认这项操作是否已经执行：${presentDraftMutationFailure(reconcileError)}`,
+        `The action outcome could not be confirmed: ${presentDraftMutationFailure(reconcileError)}`,
       );
     }
   }
 
   #acceptRevision(revision: number, sectionId: string): void {
     if (!Number.isSafeInteger(revision) || revision < this.#revision) {
-      this.#conflict(sectionId, '服务器返回了无效的草稿 revision');
-      throw new DraftRevisionConflictError('服务器返回了无效的草稿 revision');
+      this.#conflict(sectionId, "The server returned an invalid draft revision");
+      throw new DraftRevisionConflictError("The server returned an invalid draft revision");
     }
     this.#revision = revision;
     this.#publish();
@@ -579,9 +578,9 @@ export class DraftMutationCoordinator {
           // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
-            `操作已经完成，但无法刷新本地内容：${presentDraftMutationFailure(
+            `The action completed, but local content could not be refreshed: ${presentDraftMutationFailure(
               reloadError,
-              '未能读取最新草稿，请稍后重新读取；若仍失败，请复制诊断信息反馈问题。',
+              'The latest draft could not be loaded. Reload later. If it still fails, copy diagnostics when reporting the issue.',
             )}`,
           );
           return { result, reloadFailed: true };
@@ -633,7 +632,7 @@ export class DraftMutationCoordinator {
       }
       section.message = id === sectionId
         ? message
-        : '另一项操作需要重新载入；所有自动保存已停止。';
+        : "Another action requires a reload. All autosaving has stopped.";
     }
     this.#publish();
   }

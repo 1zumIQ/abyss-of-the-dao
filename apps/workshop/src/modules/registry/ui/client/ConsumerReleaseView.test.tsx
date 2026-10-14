@@ -129,7 +129,7 @@ const overview: ConsumerReleaseContentV1 = {
   relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
 };
 
-const back = { fallbackHref: '/workshop' as Route, label: '返回目录' };
+const back = { fallbackHref: '/workshop' as Route, label: "Back to directory" };
 
 function renderReleaseView(
   overrides: Readonly<Partial<ConsumerExactReleaseV1>> = {},
@@ -158,7 +158,7 @@ describe('ConsumerReleaseView', () => {
     ]});
     render(<ConsumerReleaseView
       actions={<button type="button">安装此版本</button>}
-      back={{fallbackHref: '/workshop' as Route, label: '返回目录'}}
+      back={{fallbackHref: '/workshop' as Route, label: "Back to directory"}}
       downloadCount={null} history={history} isLatest
       release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
     />);
@@ -166,9 +166,9 @@ describe('ConsumerReleaseView', () => {
       await vi.dynamicImportSettled();
     });
     await screen.findByRole('heading', {name: 'Verified README'});
-    const usePreset = screen.getByRole('link', {name: '查看使用方式'});
+    const usePreset = screen.getByRole('link', {name: "View usage"});
     expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: '开局预设'})).getByRole('status')).toHaveTextContent('仅含预设，无可安装内容');
+    expect(within(screen.getByRole('region', {name: "Opening presets"})).getByRole('status')).toHaveTextContent("Contains only presets and no installable content");
     const openingSection = document.getElementById(usePreset.getAttribute('href')!.slice(1))!;
     expect(within(openingSection).getAllByRole('button')).toHaveLength(2);
   });
@@ -177,16 +177,16 @@ describe('ConsumerReleaseView', () => {
     releaseContent.open.mockResolvedValue(overview);
     renderReleaseView();
 
-    const composition = screen.getByRole('navigation', { name: '内容构成' });
-    expect(screen.getByRole('list', { name: '主题标签' })).toHaveTextContent('角色玩法');
+    const composition = screen.getByRole('navigation', { name: "Content breakdown" });
+    expect(screen.getByRole('list', { name: "Theme tags" })).toHaveTextContent(/Character.*Gameplay/);
     const chips = within(composition).getAllByRole('link');
     expect(chips.map((chip) => chip.textContent)).toEqual([
-      '1图片资源',
-      '1世界书',
-      '1样式',
+      "1Image assets",
+      "1Worldbook",
+      "1Styles",
     ]);
 
-    // 芯片来自 release.contentCounts,文档尚未加载完成时已可跳转。
+    // release.contentCounts supplies navigation chips before the document finishes loading.
     await act(async () => {
       await vi.dynamicImportSettled();
     });
@@ -196,22 +196,22 @@ describe('ConsumerReleaseView', () => {
       expect(href).toMatch(/^#release-showcase-/u);
       expect(document.getElementById(href!.slice(1))).not.toBeNull();
     }
-    // 章节按 图片资源 → 版本说明 → 条目 → 样式 排列(getAllByRole 为文档顺序)。
+    // Sections follow images, release notes, entries and styles in document order.
     const sectionNames = screen
       .getAllByRole('heading')
       .map((heading) => heading.textContent)
-      .filter((name) => ['图片资源', '条目', '样式', '版本说明'].includes(name ?? ''));
-    expect(sectionNames).toEqual(['图片资源', '版本说明', '条目', '样式']);
+      .filter((name) => ["Image assets", "Entries", "Styles", "Release notes"].includes(name ?? ''));
+    expect(sectionNames).toEqual(["Image assets", "Release notes", "Entries", "Styles"]);
   });
 
   it('notifies the withdrawal with uninstall wording for the yanked release', () => {
-    // 提示不依赖版本文档:让读取挂起,避免异步更新泄漏到测试外。
+    // The hint does not depend on release content; hold the read to contain asynchronous updates.
     releaseContent.open.mockReturnValue(new Promise(() => undefined));
     renderReleaseView({ availability: 'yanked' });
 
-    expect(screen.getByText(/这个版本已撤回/)).toBeInTheDocument();
-    expect(screen.getByText(/随时卸载/)).toBeInTheDocument();
-    expect(screen.queryByText(/本地预览中移除/)).not.toBeInTheDocument();
+    expect(screen.getByText(/This version was withdrawn/)).toBeInTheDocument();
+    expect(screen.getByText(/uninstalled at any time/i)).toBeInTheDocument();
+    expect(screen.queryByText(/remove.*local preview/i)).not.toBeInTheDocument();
   });
 
   it('shares the hero structure without chips when no release is installable', () => {
@@ -228,8 +228,8 @@ describe('ConsumerReleaseView', () => {
     );
 
     expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
-    expect(screen.getByText(/不能再安装或固定这些版本/)).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: '内容构成' }))
+    expect(screen.getByText(/these versions cannot be installed or pinned/i)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: "Content breakdown" }))
       .not.toBeInTheDocument();
   });
 });

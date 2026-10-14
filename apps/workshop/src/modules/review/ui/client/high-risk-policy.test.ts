@@ -11,8 +11,8 @@ import {
 
 describe('review high-risk confirmation policies', () => {
   it.each([
-    ['approve', '批准后不能把这次提交改为驳回'],
-    ['reject', '驳回后不能把这次提交改为批准'],
+    ['approve', 'After approval, this submission cannot be rejected'],
+    ['reject', 'After rejection, this submission cannot be approved'],
   ] as const)('identifies the %s target, consequence, and irreversibility', (
     action,
     irreversibleCopy,
@@ -21,9 +21,9 @@ describe('review high-risk confirmation policies', () => {
       reviewDecisionConfirmationPolicy(action, 'Snow v1.2.3（submission-123）'),
     );
 
-    expect(description).toContain('目标：Snow v1.2.3（submission-123）');
-    expect(description).toContain('后果：');
-    expect(description).toContain(`不可撤销：${irreversibleCopy}`);
+    expect(description).toContain('Target: Snow v1.2.3（submission-123）');
+    expect(description).toContain('Consequence: ');
+    expect(description).toContain(`Irreversible: ${irreversibleCopy}`);
   });
 
   it('warns that a publication retry creates an immutable new attempt', () => {
@@ -33,8 +33,8 @@ describe('review high-risk confirmation policies', () => {
       ),
     );
 
-    expect(description).toContain('目标：mod:pub.snow@1.2.3（publication-123）');
-    expect(description).toContain('发起一次新的尝试');
-    expect(description).toContain('重试登记后不能撤销或删除这次尝试');
+    expect(description).toContain('Target: mod:pub.snow@1.2.3（publication-123）');
+    expect(description).toContain('starts a new attempt');
+    expect(description).toContain("The registered retry attempt cannot be cancelled or deleted");
   });
 });

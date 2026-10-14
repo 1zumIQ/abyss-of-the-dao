@@ -1,6 +1,11 @@
+'use client';
+
+import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 export default function CreatePackageLoading() {
+  const translateCopy = useTranslations(messages);
   return (
-    <div className="c-create-page" role="status" aria-label="正在确认创作权限">
+    <div className="c-create-page" role="status" aria-label={translateCopy("checkingCreationPermissions")}>
       <header className="c-page-head" aria-hidden="true">
         <div className="c-page-head__copy">
           <div className="c-skeleton c-create-loading__title" />
@@ -20,7 +25,7 @@ export default function CreatePackageLoading() {
           <div className="c-skeleton c-create-loading__action" />
         </div>
       </div>
-      <span className="sr-only">正在确认创作权限</span>
+      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="checkingCreationPermissions" /></span>
     </div>
   );
 }

@@ -1,7 +1,11 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
+import { LanguageSelect } from '@daoyuan/ui/language-select';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { ArrowUpRight, BookOpen, Menu, Moon, Settings, Sun } from 'lucide-react';
 import type { Route } from 'next';
@@ -34,40 +38,7 @@ interface NavItem {
   isActive: (pathname: string) => boolean;
 }
 
-const NAV_ITEMS: readonly NavItem[] = [
-  {
-    href: '/workshop' as Route,
-    icon: 'catalog',
-    label: '公开目录',
-    isActive: (pathname) =>
-      pathname === '/workshop' ||
-      pathname.startsWith('/workshop/packages') ||
-      pathname.startsWith('/workshop/publishers'),
-  },
-  {
-    href: '/workshop/configurations' as Route,
-    icon: 'preview',
-    label: '本地预览',
-    isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
-  },
-  {
-    href: '/workshop/dashboard' as Route,
-    icon: 'authoring',
-    label: '创作中心',
-    isActive: (pathname) =>
-      pathname.startsWith('/workshop/dashboard') ||
-      pathname.startsWith('/workshop/drafts') ||
-      pathname.startsWith('/workshop/create'),
-  },
-  {
-    href: '/workshop/admin/packages' as Route,
-    icon: 'governance',
-    label: '管理中心',
-    isActive: (pathname) =>
-      pathname.startsWith('/workshop/admin') ||
-      pathname.startsWith('/workshop/review'),
-  },
-];
+
 
 export function WorkshopHeader({
   brandAccessory,
@@ -80,6 +51,41 @@ export function WorkshopHeader({
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const NAV_ITEMS: readonly NavItem[] = [
+  {
+    href: '/workshop' as Route,
+    icon: 'catalog',
+    label: translateCopy("navItems.publicDirectory"),
+    isActive: (pathname) =>
+      pathname === '/workshop' ||
+      pathname.startsWith('/workshop/packages') ||
+      pathname.startsWith('/workshop/publishers'),
+  },
+  {
+    href: '/workshop/configurations' as Route,
+    icon: 'preview',
+    label: translateCopy("navItems.localPreview"),
+    isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
+  },
+  {
+    href: '/workshop/dashboard' as Route,
+    icon: 'authoring',
+    label: translateCopy("workshopheader.creationCenter"),
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/dashboard') ||
+      pathname.startsWith('/workshop/drafts') ||
+      pathname.startsWith('/workshop/create'),
+  },
+  {
+    href: '/workshop/admin/packages' as Route,
+    icon: 'governance',
+    label: translateCopy("navItems.administration"),
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/admin') ||
+      pathname.startsWith('/workshop/review'),
+  },
+];
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const auth = useWorkshopBrowserAuth();
@@ -111,19 +117,19 @@ export function WorkshopHeader({
         <Topbar>
           <div ref={leadingRef} className="c-workshop-header__leading" />
           {onToggleSidebar ? (
-            <button type="button" className="c-topbar__icon" aria-label="切换目录侧栏"
+            <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.toggleDirectorySidebar")}
               aria-expanded={sidebarOpen} aria-controls="workshop-directory-sidebar" onClick={onToggleSidebar}>
               <Menu aria-hidden="true" />
             </button>
           ) : null}
           <div className="c-workshop-header__brand">
             <WorkshopNavigationLink className="c-topbar__brand" href="/workshop">
-              道渊<em>工坊</em>
+              {translateCopy("workshopheader.daoyuan")}<em>{translateCopy("workshopheader.workshop")}</em>
             </WorkshopNavigationLink>
             {brandAccessory}
           </div>
-          <TopbarMenu label={NAV_ITEMS.find((item) => item.isActive(pathname))?.label ?? '道渊工坊'}>
-            <nav aria-label="道渊工坊主导航">
+          <TopbarMenu label={NAV_ITEMS.find((item) => item.isActive(pathname))?.label ?? translateCopy("workshopheader.daoyuanWorkshop")}>
+            <nav aria-label={translateCopy("workshopheader.daoyuanWorkshopMainNavigation")}>
               {NAV_ITEMS.map((item) => (
                 <WorkshopNavigationLink key={item.href} href={item.href}
                   aria-current={item.isActive(pathname) ? 'page' : undefined}
@@ -132,19 +138,20 @@ export function WorkshopHeader({
                   <WorkshopNavIcon name={item.icon} aria-hidden="true" />
                   {item.label}
                   {item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
-                    ? <span className="sr-only">（在新窗口打开）</span> : null}
+                    ? <span className="sr-only">{translateCopy("workshopheader.opensInANewWindow")}</span> : null}
                 </WorkshopNavigationLink>
               ))}
             </nav>
           </TopbarMenu>
           <WorkshopHeaderSearch action={pathname as import('next').Route} directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
           <div className="c-topbar__actions">
+            <LanguageSelect />
             <ThemeToggle />
-            <button type="button" className="c-topbar__icon" aria-label="设置" aria-haspopup="dialog"
+            <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.settings")} aria-haspopup="dialog"
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
-            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI"><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
+            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label={translateCopy("workshopheader.returnToDaoyuanWiki")}><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
 
@@ -154,8 +161,7 @@ export function WorkshopHeader({
                 <WorkshopNavigationLink
                   href="/workshop/dashboard"
                 >
-                  创作中心
-                </WorkshopNavigationLink>
+                  {translateCopy("workshopheader.creationCenter")}</WorkshopNavigationLink>
               </Button>
             ) : null}
             <WorkshopDrawer>
@@ -164,7 +170,7 @@ export function WorkshopHeader({
                   ref={mobileNavigationTriggerRef}
                   variant="outline"
                   size="icon-sm"
-                  aria-label="打开导航菜单"
+                  aria-label={translateCopy("workshopheader.openNavigationMenu")}
                 >
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
@@ -178,17 +184,16 @@ export function WorkshopHeader({
               </WorkshopDrawerTrigger>
               <WorkshopDrawerContent
                 className="c-workshop-sheet"
-                aria-label="导航菜单"
-                closeLabel="关闭导航菜单"
+                aria-label={translateCopy("workshopheader.navigationMenu")}
+                closeLabel={translateCopy("workshopheader.closeNavigationMenu")}
                 size="compact"
               >
                 <WorkshopOverlayHeader>
-                  <WorkshopDrawerTitle>道渊工坊</WorkshopDrawerTitle>
+                  <WorkshopDrawerTitle>{translateCopy("workshopheader.daoyuanWorkshop")}</WorkshopDrawerTitle>
                   <WorkshopDrawerDescription>
-                    浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
-                  </WorkshopDrawerDescription>
+                    {translateCopy("workshopheader.browsePublishAndManageOfficialDaoyuanDlcAndCommunity")}</WorkshopDrawerDescription>
                 </WorkshopOverlayHeader>
-                <nav className="c-workshop-sheet__nav" aria-label="道渊工坊移动端导航">
+                <nav className="c-workshop-sheet__nav" aria-label={translateCopy("workshopheader.daoyuanWorkshopMobileNavigation")}>
                   <div className="c-workshop-sheet__primary">
                     {NAV_ITEMS.map((item) => (
                       <WorkshopDrawerClose asChild key={item.href}>
@@ -211,7 +216,7 @@ export function WorkshopHeader({
                           <span>{item.label}</span>
                           {item.href.startsWith('/workshop/admin') &&
                           openAdministrationInNewWindow ? (
-                            <span className="sr-only">（在新窗口打开）</span>
+                            <span className="sr-only">{translateCopy("workshopheader.opensInANewWindow")}</span>
                           ) : null}
                           <WorkshopNavIcon
                             className="c-workshop-sheet__chevron"
@@ -223,6 +228,7 @@ export function WorkshopHeader({
                     ))}
                   </div>
                   <div className="c-workshop-sheet__exit">
+                    <LanguageSelect />
                     <button
                       type="button"
                       className="c-workshop-sheet__link"
@@ -239,7 +245,7 @@ export function WorkshopHeader({
                           aria-hidden="true"
                         />
                       )}
-                      <span>{themeMode === 'dark' ? '亮色模式' : '暗色模式'}</span>
+                      <span>{themeMode === 'dark' ? translateCopy("workshopheader.lightMode") : translateCopy("workshopheader.darkMode")}</span>
                     </button>
                     <WorkshopDrawerClose asChild>
                       <button
@@ -255,7 +261,7 @@ export function WorkshopHeader({
                           name="settings"
                           aria-hidden="true"
                         />
-                        <span>设置</span>
+                        <span>{translateCopy("workshopheader.settings")}</span>
                         <WorkshopNavIcon
                           className="c-workshop-sheet__chevron"
                           name="chevron"
@@ -274,7 +280,7 @@ export function WorkshopHeader({
                             name="wiki"
                             aria-hidden="true"
                           />
-                          <span>返回道渊 WIKI</span>
+                          <span>{translateCopy("workshopheader.returnToDaoyuanWiki")}</span>
                           <WorkshopNavIcon
                             className="c-workshop-sheet__chevron"
                             name="chevron"
@@ -303,7 +309,7 @@ export function WorkshopHeader({
             {...(auth.dialog.kind === 'consumer'
               ? {
                   consumerPolicyId: auth.dialog.consumerPolicyId,
-                  initialError: auth.dialog.initialError,
+                  initialErrorKey: auth.dialog.initialErrorKey,
                   onConsumerAuthorized: auth.completeConsumerAuthorization,
                 }
               : {})}

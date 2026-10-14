@@ -10,7 +10,7 @@ import {
 } from '../../_lib/authoring-dashboard-page';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: '创作中心 · DaoYuan Workshop' };
+export const metadata: Metadata = { title: "Creation center · DaoYuan Workshop" };
 
 export default async function AuthoringDashboardPage() {
   const initial = assertWorkshopBrowserJsonSize(

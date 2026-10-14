@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import type { ComponentProps, ReactNode } from 'react';
 import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
@@ -16,13 +19,14 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
   navigation?: ReactNode;
   source: string;
 }) {
+  const t = useTranslations(registryMessages);
   return <DirectorySortMenuProvider><div className="c-directory" data-registry-source={source}>
-    <PageScrollProgress label="目录浏览进度" />
+    <PageScrollProgress label={t("directory_browsing_progress")} />
     {navigation}
     {mobileChrome}
     <DirectoryFilters {...controls} links={<>
-      <WorkshopNavigationLink href="/workshop/configurations">本地预览 <span aria-hidden="true">↗</span></WorkshopNavigationLink>
-      <WorkshopNavigationLink href="/workshop/dashboard">创作中心 <span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <WorkshopNavigationLink href="/workshop/configurations">{t("local_preview")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <WorkshopNavigationLink href="/workshop/dashboard">{t("creator_center")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
     </>} />
     <div className="c-directory__main">
       {banner}

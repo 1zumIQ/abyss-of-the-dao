@@ -2,19 +2,19 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-const previewLabel = 'README 安全预览';
+const previewLabel = 'Safe README preview';
 const shortContent = `
   <h3>1.1.0</h3>
-  <p>支持工坊图片，刷新状态栏即可生效。</p>
+  <p>Workshop images are supported; refresh the status bar to use them.</p>
   <h3>1.0.0</h3>
-  <p>修复草稿丢失，保留未发送的内容。</p>
+  <p>Draft recovery preserves content that has not been sent.</p>
 `;
 
 async function renderPreview(page: Page, split: boolean, content = shortContent) {
   // A CSS fixture: use the renderer's semantic output and the real owning styles,
   // without requiring authenticated drafts or a second Markdown implementation.
   await page.setContent(`
-    <html lang="zh-CN"><head>
+    <html lang="en"><head>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>README layout fixture</title>
     </head><body>
@@ -48,7 +48,7 @@ for (const { name, width, height, split } of [
     await page.setViewportSize({ width, height });
     await renderPreview(page, split);
     const preview = page.getByRole('region', { name: previewLabel });
-    const textPositions = () => preview.getByText(/^(1\.[01]\.0|支持工坊图片|修复草稿丢失)/)
+    const textPositions = () => preview.getByText(/^(1\.[01]\.0|Workshop images|Draft recovery)/)
       .evaluateAll((elements) => elements.map((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
@@ -71,10 +71,10 @@ for (const { name, width, height, split } of [
 
 test('long Markdown remains scrollable within the split preview', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await renderPreview(page, true, shortContent + '<p>后续版本的更新说明。</p>'.repeat(40)
-    + '<p>更新记录结束。</p>');
+  await renderPreview(page, true, shortContent + '<p>Release notes for later versions.</p>'.repeat(40)
+    + '<p>End of release notes.</p>');
   const preview = page.getByRole('region', { name: previewLabel });
-  const end = preview.getByText('更新记录结束。');
+  const end = preview.getByText('End of release notes.');
   const originalPanel = await preview.boundingBox();
   await expect(end).not.toBeInViewport();
 

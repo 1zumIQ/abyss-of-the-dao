@@ -38,6 +38,7 @@
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
     "@daoyuan/catalog": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cli-progress": "catalog:",

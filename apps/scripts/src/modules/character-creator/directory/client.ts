@@ -25,11 +25,11 @@ export type OpeningDirectoryClient = Readonly<{
 }>;
 
 const errorMessages: Record<OpeningDirectoryErrorCode, string> = {
-  unauthenticated: '登录工坊后即可浏览预设，当前内容会保留。',
-  forbidden: '当前账户没有工坊访问权限，请切换账户后重试。',
-  unavailable: '预设目录暂时无法读取，请稍后重试。',
-  incompatible: '预设目录版本不兼容，请更新创建器后重试。',
-  'invalid-directory': '预设目录校验未通过，当前内容未改动。',
+  unauthenticated: 'Sign in to Workshop to browse presets. Current content is preserved.',
+  forbidden: 'This account has no Workshop access. Switch accounts and retry.',
+  unavailable: 'The preset directory is temporarily unavailable. Try again later.',
+  incompatible: 'The preset directory version is incompatible. Update the creator and retry.',
+  'invalid-directory': 'Preset directory validation failed. Current content is unchanged.',
 };
 
 /** One origin-bound read bridge and one directory per creator instance. */
@@ -43,7 +43,7 @@ export function createOpeningDirectoryClient({
     throw new TypeError('Workshop origin is invalid');
   }
   const frame = frameWindow.document.createElement('iframe');
-  frame.title = '工坊预设访问';
+  frame.title = 'Workshop preset access';
   frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
   frame.hidden = true;
   frame.style.cssText = 'width:100%;height:100%;border:0;color-scheme:dark;';
@@ -78,7 +78,7 @@ export function createOpeningDirectoryClient({
     if (request) clearTimeout(request.timeout);
     const accessRequired = code === 'unauthenticated' || code === 'forbidden';
     const message = code === 'unavailable'
-      ? `预设目录暂时无法读取（${workshopOrigin}），请检查工坊地址或稍后重试。`
+      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.`
       : errorMessages[code];
     publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, message } });
     request?.reject(new Error(message));
@@ -91,7 +91,7 @@ export function createOpeningDirectoryClient({
     }), workshopOrigin);
   }
   function requestDirectory(force = false): Promise<OpeningDirectoryV1> {
-    if (disposed) return Promise.reject(new Error('预设目录读取已关闭。'));
+    if (disposed) return Promise.reject(new Error('The preset directory reader is closed.'));
     if (pending) return pending.promise;
     if (!force && state.directory) return Promise.resolve(state.directory);
     let resolve!: (directory: OpeningDirectoryV1) => void;
@@ -169,7 +169,7 @@ export function createOpeningDirectoryClient({
       disposeExternalAuthBridge();
       const request = pending;
       pending = null;
-      if (request) { clearTimeout(request.timeout); request.reject(new Error('预设目录读取已关闭。')); }
+      if (request) { clearTimeout(request.timeout); request.reject(new Error('The preset directory reader is closed.')); }
       frameWindow.removeEventListener('message', onMessage);
       frame.removeEventListener('load', onLoad);
       frame.remove();

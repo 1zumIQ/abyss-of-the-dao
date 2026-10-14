@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
@@ -9,11 +12,12 @@ export default function WorkshopReviewError({
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="审核数据暂时不可用"
-      description="未对提交或发布任务执行任何变更。请稍后重试；如果问题持续存在，请保留当前页面地址。"
-      actionLabel="重新读取"
+      title={translateCopy("workshopreviewerror.reviewDataIsTemporarilyUnavailable")}
+      description={translateCopy("workshopreviewerror.noSubmissionOrPublicationTaskWasChangedTryAgain")}
+      actionLabel={translateCopy("workshopadministrationerror.reload")}
       retry={reset}
       error={error}
       subsystem="review"

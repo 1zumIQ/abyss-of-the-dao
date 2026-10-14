@@ -80,7 +80,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.queryByRole('img', { name: '排名加载中' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: "Loading rank" })).not.toBeInTheDocument();
   });
 
   it('switches the favorite action to cancel when the character is collected', () => {
@@ -94,7 +94,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Remove 林若悠 from favorites" })).toBeInTheDocument();
   });
 
   it('marks male characters that support female portraits', () => {
@@ -127,7 +127,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const symbol = screen.getByLabelText('性别：男，可切换女性画像');
+    const symbol = screen.getByLabelText("Gender: male, female portrait available");
     expect(symbol).toHaveTextContent('♂');
     expect(symbol).toHaveTextContent('♀');
   });
@@ -284,7 +284,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
     expect(onRouteIntent).not.toHaveBeenCalled();
 
     expectPortraitSource('林若悠', character.portrait.url);
@@ -316,7 +316,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
     expect(link).toHaveAttribute(
       'href',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -350,7 +350,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    fireEvent.mouseEnter(screen.getByRole('link', { name: '查看 林若悠 详情' }));
+    fireEvent.mouseEnter(screen.getByRole('link', { name: "View 林若悠 details" }));
     expect(onRouteIntent).toHaveBeenLastCalledWith({
       href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
@@ -366,7 +366,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const updatedLink = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const updatedLink = screen.getByRole('link', { name: "View 林若悠 details" });
 
     fireEvent.focus(updatedLink);
 

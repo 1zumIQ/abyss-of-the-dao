@@ -181,7 +181,7 @@ function createBackend() {
   ): DraftSectionSaveResult => {
     const current = snapshot.records[id];
     if (current.revision !== expectedRevision) {
-      throw new DraftRevisionConflictError('409：服务器 revision 已变化');
+      throw new DraftRevisionConflictError('409: The server revision has changed');
     }
     const changed = current.value !== value;
     const revision = changed ? current.revision + 1 : current.revision;
@@ -207,7 +207,7 @@ function createBackend() {
         revision: current.revision + 1,
         value: `external-${id}`,
       });
-      throw new DraftRevisionConflictError('409：草稿已在其它页面更新');
+      throw new DraftRevisionConflictError('409: The draft was updated on another page');
     }
 
     if (selectedMode === 'hold') {

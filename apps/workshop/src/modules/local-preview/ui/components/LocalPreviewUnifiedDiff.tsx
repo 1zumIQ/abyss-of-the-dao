@@ -1,5 +1,10 @@
 'use client';
 
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { cn } from '@daoyuan/ui/cn';
 import { useId, useState } from 'react';
@@ -19,53 +24,56 @@ import {
 } from './LocalPreviewEntryPager';
 import styles from './local-preview-visuals.module.css';
 
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+
 export interface LocalPreviewUnifiedDiffProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
   className?: string;
 }
 
-function enabledLabel(value: boolean | null): string {
-  if (value === true) return '启用';
-  if (value === false) return '停用';
-  return '待确认';
+function enabledLabel(value: boolean | null, t: MessageTranslator = englishTranslation): string {
+  if (value === true) return t("enable");
+  if (value === false) return t("deactivate");
+  return t("unconfirmed");
 }
 
-function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
-  if (item.beforeVersion === null && item.afterVersion === null) return '版本待确认';
-  if (item.componentReplacement) return `当前方案 → v${item.afterVersion}`;
+function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTranslator = englishTranslation): string {
+  if (item.beforeVersion === null && item.afterVersion === null) return t("version_unconfirmed");
+  if (item.componentReplacement) return `Current option → v${item.afterVersion}`;
   if (item.beforeVersion === null) {
-    return `${item.kind === 'component' ? '未激活' : '未安装'} → v${item.afterVersion}`;
+    return `${item.kind === 'component' ? t("inactive") : t("not_installed")} → v${item.afterVersion}`;
   }
   if (item.afterVersion === null) {
-    return `v${item.beforeVersion} → ${item.kind === 'component' ? '停用' : '移除'}`;
+    return `v${item.beforeVersion} → ${item.kind === 'component' ? t("deactivate") : t("remove")}`;
   }
   return `v${item.beforeVersion} → v${item.afterVersion}`;
 }
 
 function runtimeStatusLabel(
   value: LocalPreviewUnifiedNodeDiffItemV1['afterRuntimeStatus'],
-  kind: LocalPreviewUnifiedNodeDiffItemV1['kind'],
+  kind: LocalPreviewUnifiedNodeDiffItemV1['kind'], t: MessageTranslator = englishTranslation
 ): string {
-  if (value === 'enabled') return '已启用';
-  if (value === 'mixed') return '部分启用';
-  if (value === 'disabled') return '全部停用';
-  if (value === 'unknown') return '待确认';
-  return kind === 'component' ? '未激活' : '未安装';
+  if (value === 'enabled') return t("enabled_109");
+  if (value === 'mixed') return t("partly_enabled");
+  if (value === 'disabled') return t("all_disabled");
+  if (value === 'unknown') return t("unconfirmed");
+  return kind === 'component' ? t("inactive") : t("not_installed");
 }
 
 function runtimeTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
   return `${runtimeStatusLabel(item.beforeRuntimeStatus, item.kind)} → ${runtimeStatusLabel(item.afterRuntimeStatus, item.kind)}`;
 }
 
-function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1): string {
-  if (item.change === 'added') return `不存在 → ${enabledLabel(item.afterEnabled)}`;
-  if (item.change === 'removed') return `${enabledLabel(item.beforeEnabled)} → 移除`;
-  if (item.componentReplacement) return '当前组件正文 → 所选组件正文';
+function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1, t: MessageTranslator = englishTranslation): string {
+  if (item.change === 'added') return `Absent → ${enabledLabel(item.afterEnabled, t)}`;
+  if (item.change === 'removed') return `${enabledLabel(item.beforeEnabled, t)} → Remove`;
+  if (item.componentReplacement) return t("current_component_content_selected_component_content");
   const enabled = item.beforeEnabled === item.afterEnabled
     ? null
-    : `${enabledLabel(item.beforeEnabled)} → ${enabledLabel(item.afterEnabled)}`;
+    : `${enabledLabel(item.beforeEnabled, t)} → ${enabledLabel(item.afterEnabled, t)}`;
   const content = item.contentChangedFromInstalled
-    ? '本地正文 → 原版正文'
+    ? t("local_content_original_content")
     : null;
   return [enabled, content].filter(Boolean).join('；');
 }
@@ -77,7 +85,7 @@ function groupBadgeVariant(
   return groupId === 'added' ? 'secondary' : 'outline';
 }
 
-/** 差异项页码:只对构造它的差异视图模型有效,内容一换即回到第一页。 */
+/** Diff page state belongs to its view model; new content starts at the first page. */
 type EntryPageState = Readonly<{
   resetToken: LocalPreviewUnifiedDiffViewModelV1;
   page: number;
@@ -89,8 +97,8 @@ type VisibleEntryGroup = Readonly<{
 }>;
 
 /**
- * 按基准页容量切出当前页要渲染的条目行:条目跨分组连续编号,
- * 分组标签始终保留,组内没有本页条目时就只留标签。
+ * Slice entry rows at baseline capacity with continuous numbering across groups. Retain every group label even
+ * when that group has no entries on the current page.
  */
 function visibleEntryGroups(
   entryGroups: readonly LocalPreviewUnifiedEntryDiffGroupV1[],
@@ -110,8 +118,8 @@ function visibleEntryGroups(
 }
 
 /**
- * 单个变更节点:节点头部、版本/运行状态事实与明确意图照常渲染,
- * 条目行按基准页容量逐页渲染,页码属于本节点并由分页控件维护。
+ * Render node identity, version/runtime facts, and explicit intent normally. Page entry rows at baseline
+ * capacity, with page state owned by this node.
  */
 function LocalPreviewUnifiedDiffItem({
   item,
@@ -120,6 +128,7 @@ function LocalPreviewUnifiedDiffItem({
   item: LocalPreviewUnifiedNodeDiffItemV1;
   resetToken: LocalPreviewUnifiedDiffViewModelV1;
 }>) {
+  const t = useTranslations(localPreviewMessages);
   const [entryPageState, setEntryPageState] = useState<EntryPageState | null>(null);
   const totalEntries = item.entryGroups.reduce(
     (count, group) => count + group.items.length,
@@ -140,7 +149,7 @@ function LocalPreviewUnifiedDiffItem({
       <div className={styles.unifiedDiffItem__head}>
         <div className={styles.unifiedDiffItem__identity}>
           <Badge variant={item.kind === 'component' ? 'secondary' : 'outline'}>
-            {item.kind === 'component' ? '组件' : '扩展'}
+            {item.kind === 'component' ? t("component") : t("extension")}
           </Badge>
           <h4>{item.title}</h4>
         </div>
@@ -148,18 +157,18 @@ function LocalPreviewUnifiedDiffItem({
       </div>
       <dl className={styles.unifiedDiffItem__facts}>
         <div>
-          <dt>版本</dt>
-          <dd>{versionTransition(item)}</dd>
+          <dt>{t("version")}</dt>
+          <dd>{versionTransition(item, t)}</dd>
         </div>
         <div>
-          <dt>运行状态</dt>
+          <dt>{t("runtime_status")}</dt>
           <dd>{runtimeTransition(item)}</dd>
         </div>
       </dl>
       {item.hardPinned || item.hardExcluded ? (
-        <ul className={styles.unifiedDiffItem__intent} aria-label="明确意图">
-          {item.hardPinned ? <li>版本已锁定</li> : null}
-          {item.hardExcluded ? <li>已明确移除</li> : null}
+        <ul className={styles.unifiedDiffItem__intent} aria-label={t("explicit_intent")}>
+          {item.hardPinned ? <li>{t("version_locked")}</li> : null}
+          {item.hardExcluded ? <li>{t("explicitly_removed")}</li> : null}
         </ul>
       ) : null}
       {item.entryGroups.length > 0 ? (
@@ -173,7 +182,7 @@ function LocalPreviewUnifiedDiffItem({
                     <li key={`${entry.kind}:${entry.entryId}`}>
                       <code>{entry.entryId}</code>
                       <span>{entry.kind}</span>
-                      <strong>{entryTransition(entry)}</strong>
+                      <strong>{entryTransition(entry, t)}</strong>
                     </li>
                   ))}
                 </ul>
@@ -183,7 +192,7 @@ function LocalPreviewUnifiedDiffItem({
         </div>
       ) : null}
       <LocalPreviewEntryPager
-        label={`${item.title}条目分页`}
+        label={t("value_entry_pages", { value1: item.title })}
         onPageChange={(nextPage) => setEntryPageState({ resetToken, page: nextPage })}
         page={page}
         pageSize={LOCAL_PREVIEW_ENTRY_PAGE_SIZE}
@@ -197,6 +206,7 @@ export function LocalPreviewUnifiedDiff({
   diff,
   className,
 }: LocalPreviewUnifiedDiffProps) {
+  const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   return (
     <section
@@ -206,19 +216,19 @@ export function LocalPreviewUnifiedDiff({
       <WorkshopSectionHead
         actions={diff.summary.hasChanges ? (
           <>
-            <Badge variant="outline">{diff.summary.changedNodes} 项调整</Badge>
-            <Badge variant="outline">{diff.summary.changedEntries} 个条目</Badge>
+            <Badge variant="outline">{diff.summary.changedNodes} {t("adjustments")}</Badge>
+            <Badge variant="outline">{diff.summary.changedEntries} {t("entries")}</Badge>
           </>
         ) : undefined}
-        actionsLabel="差异统计"
+        actionsLabel={t("difference_summary")}
         headingId={headingId}
-        title="调整内容"
+        title={t("adjustments_123")}
       />
 
       {!diff.summary.hasChanges ? (
         <div className={styles.unifiedDiff__empty}>
-          <h3>还没有调整</h3>
-          <p>调整版本或开关后，变化会显示在这里。</p>
+          <h3>{t("no_adjustments_yet")}</h3>
+          <p>{t("version_and_toggle_changes_appear_here_after_you_adjust_them")}</p>
         </div>
       ) : (
         <div className={styles.unifiedDiff__groups}>

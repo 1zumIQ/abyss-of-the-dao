@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
@@ -51,6 +54,8 @@ export function BasicInformationForm({
   initial,
   initialAssets,
 }: BasicInformationFormProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const [touched, setTouched] = useState<
     ReadonlySet<keyof WorkshopAuthoringBasicValueV1>
   >(new Set());
@@ -83,7 +88,7 @@ export function BasicInformationForm({
   useAutosave(controller);
   useDraftWebMcpSectionPort({
     sectionId: 'basic',
-    target: { kind: 'basic', label: '基本信息' },
+    target: { kind: 'basic', label: translateCopy("basicinformationform.basicInformation") },
     valueSchema: workshopDraftWebMcpValueSchemas.basic,
     editable,
   });
@@ -110,20 +115,20 @@ export function BasicInformationForm({
     area: 'package',
     pointer: '/tags',
   });
-  // blur 后就地显示校验错误;自动保存照常进行,不被错误态拦截。
+  // Show validation errors on blur while allowing autosave to continue.
   const versionError = versionIssues[0]?.message
-    ?? (touched.has('version') && !versionResult.success ? '请输入不带前缀的三段版本号。' : null);
+    ?? (touched.has('version') && !versionResult.success ? translateCopy("basicinformationform.enterAThreePartVersionNumberWithoutAPrefix") : null);
   const displayNameError = displayNameIssues[0]?.message
     ?? (touched.has('displayName') && !displayNameResult.success
-      ? `标题不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。`
+      ? translateCopy("basicinformationform.theTitleMustNotBeEmptyHaveLeadingOr", { value1: String(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH) })
       : null);
   const summaryError = summaryIssues[0]?.message
     ?? (touched.has('summary') && !summaryResult.success
-      ? `简介不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH} 个字符。`
+      ? translateCopy("basicinformationform.theDescriptionMustNotBeEmptyHaveLeadingOr", { value1: String(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH) })
       : null);
   const tagsError = tagIssues[0]?.message
     ?? (!tagsResult.success
-      ? `请选择不超过 ${WORKSHOP_PACKAGE_TAG_MAX_COUNT} 个受支持的主题标签。`
+      ? translateCopy("basicinformationform.selectUpToSupportedTopicTags", { value1: String(WORKSHOP_PACKAGE_TAG_MAX_COUNT) })
       : null);
 
   useEffect(() => {
@@ -148,21 +153,19 @@ export function BasicInformationForm({
     <section className="c-basic" aria-labelledby="basic-title">
       <header className="c-basic-head">
         <div className="c-basic-head__title">
-          <h2 id="basic-title">基本信息</h2>
-          <WorkshopHelpHint label="基本信息">
-            填写作品名称、版本号和简介，供读者在目录中查看。
-          </WorkshopHelpHint>
+          <h2 id="basic-title">{translateCopy("basicinformationform.basicInformation")}</h2>
+          <WorkshopHelpHint label={translateCopy("basicinformationform.basicInformation")}>
+            {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label="基本信息保存" message={controller.snapshot.message} />
+        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={controller.snapshot.message} />
       </header>
       <div className="c-panel c-basic__panel">
         {variant === 'full' ? (
           <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
             <div className="c-meter__head">
-              <span className="c-meter__label">基本信息内容大小</span>
+              <span className="c-meter__label">{translateCopy("basicinformationform.basicInformationSize")}</span>
               <span className="c-meter__value c-basic__usage-value">
-                {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
-                <FeedbackHint label="基本信息内容大小" message={bytesExceeded ? '已超过体积上限，请精简内容。' : null} />
+                {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}<FeedbackHint label={translateCopy("basicinformationform.basicInformationSize")} message={bytesExceeded ? translateCopy("basicinformationform.theSizeLimitHasBeenExceededShortenTheContent") : null} />
               </span>
             </div>
             <div className="c-meter__track">
@@ -176,12 +179,11 @@ export function BasicInformationForm({
         <div className="c-basic__grid">
           <Field data-invalid={versionError !== null}>
             <div className="c-basic__label-group">
-              <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
-              <WorkshopHelpHint label="版本号" size="compact">
-                使用三段数字，例如 1.2.0。更新已有作品时，版本号须高于已发布的版本。
-              </WorkshopHelpHint>
+              <FieldLabel htmlFor="draft-version">{translateCopy("basicinformationform.version")}</FieldLabel>
+              <WorkshopHelpHint label={translateCopy("basicinformationform.version")} size="compact">
+                {translateCopy("basicinformationform.useThreeNumericPartsSuchAs120")}</WorkshopHelpHint>
             </div>
-            <InputFeedback label="版本号" message={versionError} descriptionId="draft-version-error">
+            <InputFeedback label={translateCopy("basicinformationform.version")} message={versionError} descriptionId="draft-version-error">
               <InputGroupInput
                 id="draft-version"
                 value={value.version}
@@ -201,14 +203,13 @@ export function BasicInformationForm({
             <Field data-invalid={displayNameError !== null}>
               <div className="c-basic__label-row">
                 <div className="c-basic__label-group">
-                  <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
-                  <WorkshopHelpHint label="作品名称" size="compact">
-                    展示在目录和作品详情页，可在发布新版时修改。
-                  </WorkshopHelpHint>
+                  <FieldLabel htmlFor="draft-display-name">{translateCopy("basicinformationform.workName")}</FieldLabel>
+                  <WorkshopHelpHint label={translateCopy("basicinformationform.workName")} size="compact">
+                    {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</WorkshopHelpHint>
                 </div>
                 <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
-              <InputFeedback label="作品名称" message={displayNameError} descriptionId="draft-display-name-error">
+              <InputFeedback label={translateCopy("basicinformationform.workName")} message={displayNameError} descriptionId="draft-display-name-error">
                 <InputGroupInput
                   id="draft-display-name"
                   value={value.displayName}
@@ -225,14 +226,14 @@ export function BasicInformationForm({
           <Field data-invalid={summaryError !== null} className="c-basic__field--full">
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
-                <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
-                <WorkshopHelpHint label="短简介" size="compact">
-                  {variant === 'full' ? '简要介绍作品，展示在目录卡片上。详细说明可填写在 README 中。' : '用一句话介绍这个角色。'}
+                <FieldLabel htmlFor="draft-summary">{translateCopy("basicinformationform.shortDescription")}</FieldLabel>
+                <WorkshopHelpHint label={translateCopy("basicinformationform.shortDescription")} size="compact">
+                  {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
                 </WorkshopHelpHint>
               </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>
-            <InputFeedback label="短简介" message={summaryError} descriptionId="draft-summary-error">
+            <InputFeedback label={translateCopy("basicinformationform.shortDescription")} message={summaryError} descriptionId="draft-summary-error">
               <InputGroupTextarea
                 id="draft-summary"
                 className="c-basic__summary"
@@ -249,7 +250,7 @@ export function BasicInformationForm({
           {variant === 'full' ? (
             <Field data-invalid={tagsError !== null} className="c-basic__field--full">
               <PackageTagSelector
-                feedback={<FeedbackHint label="主题标签" message={tagsError} />}
+                feedback={<FeedbackHint label={translateCopy("basicinformationform.topicTags")} message={tagsError} />}
                 disabled={!editable}
                 value={value.tags}
                 onChange={(tags) => change('tags', tags)}

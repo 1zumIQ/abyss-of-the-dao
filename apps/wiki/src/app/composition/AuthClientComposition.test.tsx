@@ -243,14 +243,14 @@ function renderProvider(
 
 async function clickDiscordLogin(): Promise<void> {
   const consent = screen.queryByRole('checkbox', {
-    name: '我已阅读并同意',
+    name: "I have read and agree to",
   }) ?? await screen.findByRole('checkbox', {
-    name: '我已阅读并同意',
+    name: "I have read and agree to",
   });
   const login = screen.queryByRole('button', {
-    name: /使用 Discord 登录/u,
+    name: /Sign in with Discord/u,
   }) ?? await screen.findByRole('button', {
-    name: /使用 Discord 登录/u,
+    name: /Sign in with Discord/u,
   });
   await act(async () => {
     fireEvent.click(consent);
@@ -377,17 +377,17 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
-    expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
     expect(
-      within(screen.getByRole('navigation', { name: '设置分区' })).getByText('账户'),
+      within(screen.getByRole('navigation', { name: "Settings sections" })).getByText("Account"),
     ).toHaveAttribute('aria-current', 'page');
-    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
+    const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
     expect(login).toBeDisabled();
     expect(screen.getByText(
-      '当前登录只向 Discord 申请账户标识、昵称和头像；历史授权附带的邮箱与服务器列表不会使用或保存。',
+      "Sign-in only requests your Discord account ID, display name and avatar. Email addresses and server lists included in historical authorizations are neither used nor stored.",
     )).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '我已阅读并同意' })).not.toBeChecked();
-    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+    expect(screen.getByRole('checkbox', { name: "I have read and agree to" })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: 'Terms and notices' }))
       .toHaveAttribute('href', '/legal/disclaimer');
     expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
       .not.toBeInTheDocument();
@@ -412,7 +412,7 @@ describe('AuthProvider', () => {
 
       await userEvent.click(screen.getByRole('button', { name: action }));
       await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-      expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
       await act(async () => {
         resolveSession(Response.json(encodeAuthSessionResponse({
           authenticated: false,
@@ -420,9 +420,9 @@ describe('AuthProvider', () => {
         })));
       });
 
-      expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /使用 Discord 登录/u })).toHaveLength(1);
+      expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /Sign in with Discord/u })).toHaveLength(1);
     },
   );
 
@@ -439,15 +439,15 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    const avatar = await screen.findByRole('img', { name: '道友 的 Discord 头像' });
+    const avatar = await screen.findByRole('img', { name: "道友’s Discord avatar" });
     expect(avatar).toHaveAttribute('src', '/api/auth/discord/avatar');
 
     fireEvent.error(avatar);
 
-    expect(screen.queryByRole('img', { name: '道友 的 Discord 头像' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: "道友’s Discord avatar" })).not.toBeInTheDocument();
     expect(screen.getByText('道', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('赞数')).toBeInTheDocument();
-    expect(screen.getByText('已连接', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Applause")).toBeInTheDocument();
+    expect(screen.getByText("Connected", { exact: true })).toBeInTheDocument();
   });
 
   it('keeps cancellation visible in settings and permits a fresh consented login', async () => {
@@ -495,9 +495,9 @@ describe('AuthProvider', () => {
       await Promise.resolve();
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('已取消 Discord 登录');
-    expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Discord sign-in cancelled");
+    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     await clickDiscordLogin();
     expect(submittedStarts).toHaveLength(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -515,19 +515,19 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
     await clickDiscordLogin();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     const previousRequestId = readDiscordStartRequest().requestId;
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(screen.getByRole('button', { name: "Close" }));
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     await clickDiscordLogin();
     expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
     authenticated = true;
-    await userEvent.click(screen.getByRole('button', { name: '已完成授权，继续' }));
+    await userEvent.click(screen.getByRole('button', { name: "Authorization complete, continue" }));
     expect(await screen.findByText('道友')).toBeInTheDocument();
     expect(submittedStarts).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorization complete, continue" })).not.toBeInTheDocument();
   });
 
   it('submits the embed OAuth form only after explicit legal consent', async () => {
@@ -539,10 +539,10 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
+    const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
     expect(login).toBeDisabled();
     expect(window.open).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+    expect(screen.getByRole('link', { name: 'Terms and notices' }))
       .toHaveAttribute('href', '/legal/disclaimer');
     expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
       .not.toBeInTheDocument();
@@ -572,7 +572,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
-    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     await clickDiscordLogin();
 
@@ -580,7 +580,7 @@ describe('AuthProvider', () => {
     expect(submittedStarts).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.anything());
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
   });
 
   it('continues a denied storage request with the same consent and drops it when the prompt closes', async () => {
@@ -609,16 +609,16 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
     expect(submittedStarts).toHaveLength(0);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: '继续 Discord 登录' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Continue with Discord" }));
     expect(submittedStarts).toHaveLength(1);
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
     expect(readDiscordStartRequest().legalVersion).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
 
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(screen.getByRole('button', { name: "Close" }));
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
-    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorization complete, continue" })).not.toBeInTheDocument();
     await clickDiscordLogin();
     expect(requestStorageAccess).toHaveBeenCalledTimes(2);
     expect(submittedStarts).toHaveLength(1);
@@ -668,7 +668,7 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
 
     expect(await screen.findByText(
-      '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
+      "The system browser has been asked to open Discord. Complete authorization, then return to TauriTavern. This page will continue automatically.",
     )).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
@@ -691,7 +691,7 @@ describe('AuthProvider', () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent(/^authenticated$/u);
     });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -828,20 +828,20 @@ describe('AuthProvider', () => {
         renderProvider(new ApplauseStore(undefined));
         await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
-        expect(await screen.findByText('已连接')).toBeInTheDocument();
-        expect(screen.getByText(/现在可以点赞/)).toBeInTheDocument();
-        expect(screen.getByText('赞数')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
+        expect(await screen.findByText("Connected")).toBeInTheDocument();
+        expect(screen.getByText(/You can now applaud/)).toBeInTheDocument();
+        expect(screen.getByText("Applause")).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
         expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
         expect(screen.getByTestId('auth-session-key')).toBeEmptyDOMElement();
 
-        await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+        await userEvent.click(screen.getByRole('button', { name: "Close" }));
         await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-        expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
         expect(document.body.dataset.authAllowed).toBe('false');
-        await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+        await userEvent.click(screen.getByRole('button', { name: "Close" }));
         await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
         const blockedOpen = action === 'settings-logout-retry'
           ? vi.spyOn(globalThis.indexedDB, 'open').mockImplementation(() => {
@@ -853,18 +853,18 @@ describe('AuthProvider', () => {
               throw new DOMException('Storage unavailable', 'InvalidStateError');
             })
           : undefined;
-        await userEvent.click(await screen.findByRole('button', { name: '退出登录' }));
+        await userEvent.click(await screen.findByRole('button', { name: "Sign out" }));
         if (blockedOpen && blockedDelete) {
-          expect(await screen.findByRole('alert')).toHaveTextContent('无法安全保存登录凭据');
-          expect(screen.queryByText('已连接')).not.toBeInTheDocument();
+          expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely store sign-in credentials');
+          expect(screen.queryByText("Connected")).not.toBeInTheDocument();
           blockedOpen.mockRestore();
           blockedDelete.mockRestore();
-          await userEvent.click(screen.getByRole('button', { name: '查看账户错误' }));
-          await userEvent.click(screen.getByRole('button', { name: '重试退出登录' }));
+          await userEvent.click(screen.getByRole('button', { name: "View Account error" }));
+          await userEvent.click(screen.getByRole('button', { name: "Retry signing out" }));
           await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         }
-        expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
-        expect(screen.queryByText('已连接')).not.toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
+        expect(screen.queryByText("Connected")).not.toBeInTheDocument();
         expect(screen.getByTestId('consumer-authorizations')).toHaveTextContent('0');
         return;
       }
@@ -891,7 +891,7 @@ describe('AuthProvider', () => {
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unknown');
 
       await userEvent.click(screen.getByRole('button', {
-        name: '为 林若悠 点赞',
+        name: "Applaud 林若悠",
       }));
       expect(restoredStore.getCharacterSnapshot(2).optimisticDelta).toBe(1);
       await waitFor(() => expect(resolveDeferredSession).toBeDefined());
@@ -987,11 +987,11 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        'Discord 授权已完成，但 TauriTavern 没能保存登录状态。请更新 TauriTavern 或系统 WebView 后再试。',
+        "Discord authorization is complete, but TauriTavern could not save the session. Update TauriTavern or your system WebView and try again.",
       )).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
-      expect(screen.queryByText('Discord 已连接')).not.toBeInTheDocument();
+      expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
       expect(sessionRequestCount).toBe(4);
       expect(fetchMock.mock.calls.filter(([input]) => (
         String(input) === '/api/auth/session'
@@ -1053,12 +1053,12 @@ describe('AuthProvider', () => {
 
     expect(finalSessionSignal?.aborted).toBe(false);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+      fireEvent.click(screen.getByRole('button', { name: "Close" }));
       await Promise.resolve();
     });
 
     expect(finalSessionSignal?.aborted).toBe(true);
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
     });
@@ -1066,9 +1066,9 @@ describe('AuthProvider', () => {
 
   it.each([
     {
-      name: '网络中断',
+      name: 'network interruption',
       finalSession: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: '暂时无法连接登录服务',
+      expectedMessage: 'Unable to connect to the sign-in service',
       expectedStatus: 'error',
     },
 
@@ -1077,36 +1077,36 @@ describe('AuthProvider', () => {
 
 
     {
-      name: 'JSON 无法解析',
+      name: 'unreadable JSON',
       finalSession: () => Promise.resolve(new Response('{', {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })),
-      expectedMessage: '登录结果没有正确传回来',
+      expectedMessage: 'The sign-in result was not returned correctly',
       expectedStatus: 'error',
     },
     {
-      name: '响应不符合会话协议',
+      name: 'invalid session response',
       finalSession: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: '登录结果没有正确传回来',
+      expectedMessage: 'The sign-in result was not returned correctly',
       expectedStatus: 'error',
     },
     {
-      name: '当前应用没有收到 Cookie',
+      name: 'missing cookie',
       finalSession: () => Promise.resolve(Response.json(encodeAuthSessionResponse({
         authenticated: false,
         reason: 'cookie-missing',
       }))),
-      expectedMessage: 'TauriTavern 没能保存登录状态',
+      expectedMessage: 'TauriTavern could not save the session',
       expectedStatus: 'unauthenticated',
     },
     {
-      name: 'Cookie 中的会话无效',
+      name: 'invalid cookie session',
       finalSession: () => Promise.resolve(Response.json(encodeAuthSessionResponse({
         authenticated: false,
         reason: 'session-invalid',
       }))),
-      expectedMessage: '登录状态没有生效',
+      expectedMessage: 'the session did not become active',
       expectedStatus: 'unauthenticated',
     },
   ])('shows a specific user-facing error when final session confirmation hits $name', async ({
@@ -1147,9 +1147,9 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
 
     expect(await screen.findByText(expectedMessage, { exact: false }, { timeout: 3_000 })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
-    expect(screen.queryByText('Discord 已连接')).not.toBeInTheDocument();
+    expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
   });
 
   it('does not fall back to WebView storage access or a popup when the external relay fails', async () => {
@@ -1179,7 +1179,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText('登录服务暂时不可用，请稍后再试。')).toBeInTheDocument();
+    expect(await screen.findByText("The sign-in service is temporarily unavailable. Try again later.")).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(externalAuthOpenCalls(parent)).toHaveLength(0);
@@ -1219,7 +1219,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    expect(await screen.findByText("Discord sign-in cancelled")).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
   });
@@ -1256,13 +1256,13 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await clickDiscordLogin();
     await screen.findByText(
-      '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
+      "The system browser has been asked to open Discord. Complete authorization, then return to TauriTavern. This page will continue automatically.",
     );
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(screen.getByRole('button', { name: "Close" }));
 
     expect(attemptSignal?.aborted).toBe(true);
     expect(resultFetch).not.toHaveBeenCalled();
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
   });
 
   it('aborts a hanging external poll at the server deadline', async () => {
@@ -1316,7 +1316,7 @@ describe('AuthProvider', () => {
       expect(resultFetch).toHaveBeenCalledTimes(1);
       expect(pollSignal?.aborted).toBe(true);
       expect(screen.getByText(
-        '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
+        "Waiting for authorization timed out. Confirm that Discord authorization is complete, then sign in again.",
       )).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -1359,8 +1359,8 @@ describe('AuthProvider', () => {
       await Promise.resolve();
     });
 
-    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
-    expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
+    expect(await screen.findByText("Discord sign-in cancelled")).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for authorization/u)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -1378,30 +1378,30 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
-      fireEvent.click(screen.getByRole('button', { name: '已完成授权，继续' }));
+      fireEvent.click(screen.getByRole('button', { name: "Authorization complete, continue" }));
     });
-    expect(screen.queryByText('已取消 Discord 登录')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
-    expect(screen.getByText(/尚未取得登录状态/u)).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
+    expect(screen.getByText(/has not received the session/u)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     expect(submittedStarts).toHaveLength(1);
   });
 
   it.each([
     {
-      name: '网络中断',
+      name: 'network interruption',
       sessionProbe: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: '暂时无法连接登录服务',
+      expectedMessage: 'Unable to connect to the sign-in service',
     },
     {
-      name: '服务暂时不可用',
+      name: 'service unavailable',
       sessionProbe: () => Promise.resolve(new Response(null, { status: 503 })),
-      expectedMessage: '登录服务暂时不可用，请稍后再试。',
+      expectedMessage: 'The sign-in service is temporarily unavailable. Try again later.',
     },
     {
-      name: '响应无法识别',
+      name: 'unrecognized response',
       sessionProbe: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: '登录结果没有正确传回来',
+      expectedMessage: 'The sign-in result was not returned correctly',
     },
   ])('preserves $name from session confirmation without a popup handle', async ({
     sessionProbe,
@@ -1432,10 +1432,10 @@ describe('AuthProvider', () => {
       });
 
       expect(screen.getByText(expectedMessage, { exact: false })).toBeInTheDocument();
-      expect(screen.queryByText('已取消 Discord 登录')).not.toBeInTheDocument();
+      expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
       expect(sessionRequestCount).toBe(2);
-      expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     } finally {
       vi.useRealTimers();
     }
@@ -1488,15 +1488,15 @@ describe('AuthProvider', () => {
     });
     expect(resolveBootstrap).toBeDefined();
 
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Close" }));
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
 
     await act(async () => {
       resolveBootstrap?.(new Response(null, { status: 204 }));
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
   });
 
   it('finishes embed auth through the result channel without an opener callback', async () => {
@@ -1534,13 +1534,13 @@ describe('AuthProvider', () => {
       });
 
       await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
       });
       expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
         method: 'POST',
         body: JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) })),
       }));
-      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+      expect(await screen.findByText("Discord connected")).toBeInTheDocument();
     } finally {
       channel.restore();
     }
@@ -1590,7 +1590,7 @@ describe('AuthProvider', () => {
       // Session polling remains available when navigation does not return a handle
       // and neither opener nor BroadcastChannel can deliver the callback.
       await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
       }, { timeout: 4_000 });
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(4);
       expect(fetchMock.mock.calls.filter(([input, init]) => (
@@ -1601,7 +1601,7 @@ describe('AuthProvider', () => {
       expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
         method: 'POST',
       }));
-      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+      expect(await screen.findByText("Discord connected")).toBeInTheDocument();
     } finally {
       if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
       else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
@@ -1684,7 +1684,7 @@ describe('AuthProvider', () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
     });
     expect(synchronizedAccounts).toEqual(['old', 'replacement']);
     expect(synchronizedFallback).toBe('replacement');
@@ -1722,7 +1722,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    expect(await screen.findByText("Discord connected")).toBeInTheDocument();
     expect(synchronizedAccounts).toEqual(['replacement']);
     expect(screen.getByTestId('auth-session-key'))
       .toHaveTextContent(REPLACEMENT_AUTHENTICATED_SESSION.sessionKey);
@@ -1760,7 +1760,7 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
 
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
     });
     expect(submittedStarts).toHaveLength(1);
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
@@ -1783,7 +1783,7 @@ describe('AuthProvider', () => {
     await waitFor(() => {
       expect(document.body).toHaveAttribute('data-auth-allowed', 'true');
     });
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
       .toHaveLength(1);
@@ -1845,13 +1845,13 @@ describe('AuthProvider', () => {
       }));
     });
 
-    expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(screen.getByRole('button', { name: "Close" }));
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     await clickDiscordLogin();
     expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
@@ -1874,9 +1874,9 @@ describe('AuthProvider', () => {
 
     renderProvider();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('登录未能完成');
-    expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in could not be completed');
+    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
@@ -1930,8 +1930,8 @@ describe('AuthProvider', () => {
       }));
     });
 
-    expect(await screen.findByRole('heading', { name: '登录已过期' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeDisabled();
+    expect(await screen.findByRole('heading', { name: "Your session has expired" })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(bindAuthorization).toHaveBeenLastCalledWith();
   });
@@ -1944,7 +1944,7 @@ describe('AuthProvider', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
     expect(document.body.dataset.authAllowed).toBe('false');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -1956,12 +1956,12 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
 
     const backdrop = document.querySelector<HTMLElement>('.c-dialog__overlay');
     await userEvent.click(backdrop!);
 
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
   });
 
   it('keeps an unauthenticated long-press intent out of the applause store', async () => {
@@ -1983,7 +1983,7 @@ describe('AuthProvider', () => {
         </AuthClientComposition>
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
     fireEvent.pointerDown(button, {
       button: 0,
@@ -1994,7 +1994,7 @@ describe('AuthProvider', () => {
     fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
     fireEvent.click(button);
 
-    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
     expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
     expect(storeFetch).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -2013,7 +2013,7 @@ describe('AuthProvider', () => {
           </AuthClientComposition>
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -2063,7 +2063,7 @@ describe('AuthProvider', () => {
           </AuthClientComposition>
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -2096,7 +2096,7 @@ describe('AuthProvider', () => {
           </AuthClientComposition>
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -2145,7 +2145,7 @@ describe('AuthProvider', () => {
       '/api/auth/embed/bootstrap',
       expect.anything(),
     );
-    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Settings" })).not.toBeInTheDocument();
   });
 });

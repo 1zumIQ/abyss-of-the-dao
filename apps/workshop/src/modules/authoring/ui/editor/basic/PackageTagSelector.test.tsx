@@ -35,10 +35,10 @@ describe('PackageTagSelector', () => {
     const onValue = vi.fn();
     render(<Harness onValue={onValue} />);
 
-    expect(screen.getByRole('group', { name: '主题标签' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: "Topic tags" })).toBeInTheDocument();
     expect(screen.getAllByRole('checkbox')).toHaveLength(6);
-    fireEvent.click(screen.getByRole('checkbox', { name: '其它' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '剧情' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Other" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
 
     expect(onValue).toHaveBeenLastCalledWith(['story', 'other']);
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -47,12 +47,12 @@ describe('PackageTagSelector', () => {
   it('disables only unselected tags at the five-tag limit', () => {
     render(<Harness initial={['story', 'character', 'gameplay', 'utility', 'visual']} />);
 
-    expect(screen.getByRole('checkbox', { name: '其它' })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: '剧情' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: "Other" })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: "Story" })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '剧情' }));
-    expect(screen.getByRole('checkbox', { name: '其它' })).toBeEnabled();
-    expect(screen.getByText(/已选择 4 \/ 5/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
+    expect(screen.getByRole('checkbox', { name: "Other" })).toBeEnabled();
+    expect(screen.getByText(/Selected\s*4 \/ 5/i)).toBeInTheDocument();
   });
 
   it('disables every option in read-only mode', () => {

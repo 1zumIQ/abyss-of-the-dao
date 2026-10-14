@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import dynamic from 'next/dynamic';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { ChevronDown } from 'lucide-react';
@@ -36,7 +39,9 @@ export function ConsumerReleaseReadmeSection({
   regionId: string;
   visitedOffsetCount: number;
 }>) {
-  // 调用方(ConsumerReleaseShowcase)只在 preview 非空时渲染本章节。
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
+  // ConsumerReleaseShowcase renders this section only when its preview is nonempty.
   if (readme.preview === null) return null;
   const preview = readme.preview;
   return (
@@ -45,7 +50,7 @@ export function ConsumerReleaseReadmeSection({
       aria-labelledby={`${regionId}-readme-title`}
     >
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-readme-title`}>版本说明</h2>
+        <h2 id={`${regionId}-readme-title`}>{t("release_notes")}</h2>
       </div>
       {page?.page ? (
         <div className="c-pub-readme">
@@ -54,7 +59,7 @@ export function ConsumerReleaseReadmeSection({
             allowedImageUrls={readme.allowedImageUrls}
           />
           <ConsumerReleaseTextPager
-            caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
+            caption={t("release_notes_value", { value1: formatBytes(page.page.totalByteLength, locale) })}
             nextOffset={page.page.nextOffset}
             pending={pending}
             previousAvailable={visitedOffsetCount > 0}
@@ -87,7 +92,7 @@ export function ConsumerReleaseReadmeSection({
                   data-icon="inline-start"
                 />
               )}
-              {pending ? '读取中' : '继续查看'}
+              {pending ? t("reading") : t("continue_viewing")}
             </button>
           ) : null}
         </div>

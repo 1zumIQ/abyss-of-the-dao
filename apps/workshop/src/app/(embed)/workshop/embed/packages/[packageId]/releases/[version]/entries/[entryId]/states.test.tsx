@@ -29,7 +29,7 @@ describe('Workshop modal embed states', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
 
     rerender(<WorkshopModalEntryEmbedNotFound />);
-    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(screen.getByRole('button', { name: "Close details" }));
     expect(postEmbedClose).toHaveBeenCalledOnce();
   });
 
@@ -48,7 +48,7 @@ describe('Workshop modal embed states', () => {
     expect(vi.mocked(postEmbedError).mock.calls.flat().join(' ')).not.toContain('private');
     expect(consoleError).toHaveBeenCalledWith(error);
 
-    fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
+    fireEvent.click(screen.getByRole('button', { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

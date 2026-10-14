@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { ChevronRight } from 'lucide-react';
 
 import {
@@ -24,6 +27,8 @@ export function ConsumerReleaseStylesSection({
   pendingPage: boolean;
   regionId: string;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   return (
     <section
       className="c-pub-showcase__section"
@@ -31,8 +36,8 @@ export function ConsumerReleaseStylesSection({
       aria-labelledby={`${regionId}-styles-title`}
     >
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-styles-title`}>样式</h2>
-        <span className="c-pub-showcase__count">共 {page.totalCount} 项</span>
+        <h2 id={`${regionId}-styles-title`}>{t("styles")}</h2>
+        <span className="c-pub-showcase__count">{t("total")} {page.totalCount} {t("items")}</span>
       </div>
       <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
         {page.items.map((style) => (
@@ -48,7 +53,7 @@ export function ConsumerReleaseStylesSection({
               >
               <span className="c-pub-entry__label">{style.path}</span>
               <small className="c-pub-entry__size">
-                {formatBytes(style.byteLength)}
+                {formatBytes(style.byteLength, locale)}
               </small>
               <ChevronRight
                 aria-hidden="true"

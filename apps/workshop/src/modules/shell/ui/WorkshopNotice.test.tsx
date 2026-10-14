@@ -9,12 +9,12 @@ function Notices() {
   const [open, setOpen] = useState(true);
   return <WorkshopNoticeRegion>
     <main>
-      <h1>预览内容</h1>
-      {open ? <WorkshopNotice floating role="alert" label="目录错误" onDismiss={() => setOpen(false)}>
-        目录暂不可用
+      <h1>Preview content</h1>
+      {open ? <WorkshopNotice floating role="alert" label="Directory error" onDismiss={() => setOpen(false)}>
+        Directory is unavailable
       </WorkshopNotice> : null}
-      <WorkshopNotice floating role="status" label="应用进度">正在写入</WorkshopNotice>
-      <WorkshopNotice>页面说明</WorkshopNotice>
+      <WorkshopNotice floating role="status" label="Apply progress">Writing</WorkshopNotice>
+      <WorkshopNotice>Page description</WorkshopNotice>
     </main>
   </WorkshopNoticeRegion>;
 }
@@ -22,15 +22,15 @@ function Notices() {
 describe('shared Workshop notice region', () => {
   it('keeps concurrent notices outside page content and dismisses only their owner', () => {
     render(<Notices />);
-    const notices = within(screen.getByRole('region', { name: '页面通知' }));
+    const notices = within(screen.getByRole('region', { name: "Page notifications" }));
     const content = within(screen.getByRole('main'));
-    expect(notices.getByRole('alert', { name: '目录错误' })).toHaveTextContent('目录暂不可用');
-    expect(notices.getByRole('status', { name: '应用进度' })).toHaveTextContent('正在写入');
+    expect(notices.getByRole('alert', { name: 'Directory error' })).toHaveTextContent('Directory is unavailable');
+    expect(notices.getByRole('status', { name: 'Apply progress' })).toHaveTextContent('Writing');
     expect(content.queryByRole('alert')).not.toBeInTheDocument();
     expect(content.queryByRole('status')).not.toBeInTheDocument();
-    expect(content.getByText('页面说明')).toBeVisible();
-    fireEvent.click(notices.getByRole('button', { name: '关闭提示' }));
+    expect(content.getByText('Page description')).toBeVisible();
+    fireEvent.click(notices.getByRole('button', { name: "Dismiss notice" }));
     expect(notices.queryByRole('alert')).not.toBeInTheDocument();
-    expect(notices.getByRole('status')).toHaveTextContent('正在写入');
+    expect(notices.getByRole('status')).toHaveTextContent('Writing');
   });
 });

@@ -12,7 +12,7 @@ import {
   type ReviewSubmissionModalDetail,
 } from './ReviewSubmissionModal';
 
-// 完整世界书实体(契约必填字段齐全),与 entries.test.ts 的 fixture 同构。
+// Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
 const worldbookRaw: ReviewSubmissionEntryRawTransportV1 = {
   entryId: 'entry_worldbook_1',
   type: 'worldbook',
@@ -113,9 +113,9 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '雪原世界书' })).toBeInTheDocument();
-    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
     expect(screen.getByText('正文内容')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '打开完整条目 JSON' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Open complete entry JSON" })).toHaveAttribute(
       'href',
       expect.stringContaining('/entries/entry_worldbook_1'),
     );
@@ -139,7 +139,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeInTheDocument();
-    expect(screen.getByText('查找正则')).toBeInTheDocument();
+    expect(screen.getByText("Find Regex")).toBeInTheDocument();
     expect(screen.getByText('/a/g')).toBeInTheDocument();
   });
 
@@ -161,7 +161,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(
-      screen.getByText('条目内容不符合当前结构,仅显示原始 JSON。'),
+      screen.getByText("The entry does not match the current structure. Showing raw JSON only."),
     ).toBeInTheDocument();
   });
 
@@ -178,7 +178,7 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog')).toHaveTextContent('正在读取详情…');
+    expect(screen.getByRole('dialog')).toHaveTextContent("Loading details…");
 
     rerender(
       <ReviewSubmissionModal
@@ -192,6 +192,6 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '重新读取' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Reload" })).toBeInTheDocument();
   });
 });

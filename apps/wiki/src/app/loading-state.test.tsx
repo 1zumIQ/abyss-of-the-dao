@@ -18,7 +18,7 @@ describe('route loading states', () => {
         image={{ portrait }}
       />,
     );
-    screen.getByRole('dialog', { name: '人物详情' });
+    screen.getByRole('dialog', { name: "Character details" });
     const thumbnail = container.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
     const original = container.querySelector<HTMLImageElement>('[data-image-layer="original"]');
     expect(thumbnail).toHaveAttribute('src', portrait.url);
@@ -36,7 +36,7 @@ describe('route loading states', () => {
     const onCancel = vi.fn();
     const { container } = render(<CharacterModalLoadingState onCancel={onCancel} />);
     const backdrop = container.querySelector('.l-modal-backdrop');
-    const dialog = screen.getByRole('dialog', { name: '人物详情' });
+    const dialog = screen.getByRole('dialog', { name: "Character details" });
 
     fireEvent.pointerDown(backdrop as Element);
     fireEvent.pointerUp(dialog);
@@ -62,10 +62,10 @@ describe('route loading states', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
-  it('renders the fortune loading state under the 气运库 region', () => {
+  it('renders the fortune loading state under the fortune library region', () => {
     render(<FortuneLoading />);
 
-    expect(screen.getByRole('main', { name: '气运库' })).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: "Fortune library" })).toBeInTheDocument();
     const status = screen.getByRole('status');
     expect(status).toBeInTheDocument();
     expect(status.closest('[aria-busy="true"]')).toBeNull();

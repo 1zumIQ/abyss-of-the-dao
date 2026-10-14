@@ -3,16 +3,16 @@ import {
   type EmbedTheme,
 } from '@daoyuan/catalog/embed/protocol/theme';
 
-/** 背景亮度阈值:相对亮度 ≥ 0.5 视为亮色(纸白 ≈0.86,深色面板 ≈0.01)。 */
+/** A relative luminance of at least 0.5 is light (paper white ≈0.86; dark panels ≈0.01). */
 const LIGHT_BACKGROUND_LUMINANCE = 0.5;
 const THEME_SIGNAL_ATTRIBUTES = ['style', 'class', 'data-theme'] as const;
 
 /**
- * 宿主页面主题解析:优先显式声明,其次视觉真实值,最后系统偏好。
+ * Resolve host themes from explicit attributes, rendered backgrounds, then system preference.
  *
- * `color-scheme` 与 `prefers-color-scheme` 都是宿主"声明"给 UA 的信号,
- * 可以背离实际渲染主题(SillyTavern 硬编码 `color-scheme: only light` 但
- * 渲染暗色)。因此第二层直接采样计算背景色亮度,以视觉为准。
+ * Host color-scheme declarations can disagree with rendered colors; SillyTavern
+ * declares only light while rendering dark. Sample background luminance before
+ * relying on system preference.
  */
 export function resolveHostTheme(doc: Document = document): EmbedTheme {
   const parsed = parseEmbedTheme(doc.documentElement.getAttribute('data-theme'));
@@ -30,8 +30,8 @@ export function resolveHostTheme(doc: Document = document): EmbedTheme {
 }
 
 /**
- * 计算背景亮度:优先 body,透明时回退 documentElement。
- * 返回 undefined 表示两个背景都透明/不可解析。
+ * Read body background luminance, falling back to documentElement when transparent.
+ * Return undefined when both backgrounds are transparent or cannot be parsed.
  */
 function resolveBackgroundTheme(doc: Document): EmbedTheme | undefined {
   const view = doc.defaultView;
@@ -71,7 +71,7 @@ function parseRgbColor(value: string): { r: number; g: number; b: number } | und
   return { r, g, b };
 }
 
-/** WCAG 相对亮度(0–1)。 */
+/** WCAG relative luminance (0–1). */
 function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): number {
   const linear = (channel: number): number => {
     const normalized = channel / 255;
@@ -83,19 +83,18 @@ function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): nu
 }
 
 export type HostThemeObserver = {
-  /** 缓存的主题;首次访问时惰性解析,之后只在真实突变时重算。 */
+  /** Cached theme, resolved lazily and recomputed only after relevant mutations. */
   getTheme(): EmbedTheme;
-  /** 主题变化时通知;返回退订函数。 */
+  /** Subscribe to theme changes; returns an unsubscribe function. */
   subscribe(listener: (theme: EmbedTheme) => void): () => void;
 };
 
 const hostThemeObservers = new WeakMap<Document, HostThemeObserver>();
 
 /**
- * 每 Document 单例观察器:懒解析一次,经 MutationObserver(html 的
- * style/data-theme 属性)与 prefers-color-scheme 媒体查询监听真实突变,
- * 每次突变批只重算一次。调用方(打开 popover、预热 iframe)只读缓存,
- * 不做反复主题判断。
+ * One observer per Document. Resolve lazily, watch theme mutations and the system
+ * color scheme, and recompute once per mutation batch. Popovers and iframe
+ * prewarming read the cached result.
  */
 export function getHostThemeObserver(doc: Document = document): HostThemeObserver {
   const existing = hostThemeObservers.get(doc);
@@ -119,8 +118,8 @@ export function getHostThemeObserver(doc: Document = document): HostThemeObserve
   };
 
   const observer = new MutationObserver(recompute);
-  // 主题信号可能在 html 内联变量(如 ST 的 --SmartTheme*)或 body 自身
-  // style/class 上变化,两个目标都监听,每次突变批只重算一次。
+  // Theme signals can change in html variables or body styles/classes.
+  // Watch both targets and recompute once per mutation batch.
   observer.observe(doc.documentElement, { attributes: true, attributeFilter: [...THEME_SIGNAL_ATTRIBUTES] });
   if (doc.body) {
     observer.observe(doc.body, { attributes: true, attributeFilter: [...THEME_SIGNAL_ATTRIBUTES] });

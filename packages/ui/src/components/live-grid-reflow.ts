@@ -15,8 +15,7 @@ export type GridTarget = {
 };
 export const GRID_REFLOW_INTERVAL = 150;
 export const GRID_REFLOW_DURATION = 320;
-/** Web Animations API 读不到 CSS 变量,这里保留唯一的 TS 侧缓动字面量;
- * CSS 侧同名曲线是 tokens.css 的 `--ease-standard`。 */
+/** Web Animations API cannot read CSS variables, so retain one TypeScript easing literal here. Its CSS counterpart is --ease-standard in tokens.css. */
 export const GRID_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -43,9 +42,7 @@ export function observeGridResize(grid: HTMLElement, {
   };
   const resize = () => {
     const width = grid.getBoundingClientRect().width;
-    // 宽度变成零(被遮罩隐藏)或从零回来(重新可见)是显隐切换,不是重排:立即测量,
-    // 不走延迟 + 动画的那条路。延迟会让虚拟化在隐藏期间按旧测量继续撑窗口(整份列表
-    // 被挂载),也会让重新可见后的窗口迟迟不接管。
+    // A width changing to or from zero is a visibility change, not reordering. Measure immediately without delay or animation. Delayed measurement would preserve the old virtual window while hidden, mount the entire list and postpone virtualization after becoming visible.
     if (width <= 0 || lastWidth <= 0) {
       lastWidth = width;
       end();

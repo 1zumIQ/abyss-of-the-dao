@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { changeCreatorLocale } from '../i18n';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, within } from '@testing-library/react';
 import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
@@ -12,6 +13,8 @@ import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/
 import type { OpeningDirectoryClientState } from '../directory/client';
 
 const cleanup: (() => void)[] = [];
+beforeEach(() => changeCreatorLocale('zh'));
+afterEach(() => changeCreatorLocale('en'));
 afterEach(() => cleanup.splice(0).reverse().forEach((dispose) => dispose()));
 function render(component: Component, props: Record<string, unknown>) {
   const container = document.createElement('div'); document.body.append(container);
@@ -122,8 +125,22 @@ async function clickAndRender(element: HTMLElement) {
 }
 
 describe('character creator secondary preset pages', () => {
+  it('switches English and Chinese controls without changing character content', async () => {
+    changeCreatorLocale('en');
+    const draft = createOpeningDraft();
+    draft.protagonist.name = '林青';
+    const view = renderCreator(draft);
+    expect(view.getByRole('textbox', { name: /^Name/ }).getAttribute('value') ?? (view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('林青');
+    expect(document.documentElement.lang).toBe('en');
+    expect(view.getByRole('button', { name: /^Next:/ })).toBeTruthy();
+    fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+    await nextTick();
+    expect(document.documentElement.lang).toBe('zh');
+    expect(view.getByRole('button', { name: /^下一步：/ })).toBeTruthy();
+    expect((view.getByRole('textbox', { name: /^姓名/ }) as HTMLInputElement).value).toBe('林青');
+  });
   it('returns from access verification with search, focus and the mounted iframe preserved', async () => {
-    let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', message: '请登录' } };
+    let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', message: 'Sign in to Workshop' } };
     let notify = (_state: OpeningDirectoryClientState) => {};
     const frame = document.createElement('iframe');
     frame.title = '工坊预设访问';
@@ -252,7 +269,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
     await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
-    notify({ type: 'storage-conflict', message: '另一窗口修改了草稿。' });
+    notify({ type: 'storage-conflict', message: 'Another window changed the draft.' });
     await nextTick();
     await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
@@ -11,13 +14,14 @@ export default function WorkshopGlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
-    <html lang="zh-CN">
+    <html lang="en">
       <body>
         <WorkshopRouteError
-          title="创意工坊暂时不可用"
-          description="页面没有完成加载。请稍后重新尝试。"
-          actionLabel="重新尝试"
+          title={translateCopy("workshopglobalerror.workshopIsTemporarilyUnavailable")}
+          description={translateCopy("workshopglobalerror.thePageDidNotFinishLoadingTryAgainLater")}
+          actionLabel={translateCopy("workshopembedaccessgate.tryAgain")}
           retry={reset}
           error={error}
           subsystem="observability"

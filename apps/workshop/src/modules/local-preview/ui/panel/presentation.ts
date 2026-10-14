@@ -1,7 +1,14 @@
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
+
 import {
   localPreviewAnalysisPresentationV1,
 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
 
 export type WorkshopPreviewState = WorkshopPreviewContextValue['state'];
 
@@ -17,12 +24,13 @@ export type WorkshopPreviewHeaderStat = Readonly<{
 
 export function workshopPreviewSessionStatus(
   state: WorkshopPreviewState,
+  t: MessageTranslator = englishTranslation,
 ): WorkshopPreviewSessionStatus {
   if (state.analysis.status === 'verdict') {
     return {
       label: state.analysis.verdict === 'invalid'
-        ? '需要处理'
-        : '检查通过',
+        ? t("action_required")
+        : t("checks_passed"),
       detail: state.analysis.verdict === 'valid-with-warnings'
         ? state.projection.overlay.title
         : state.projection.overlay.description,
@@ -37,15 +45,16 @@ export function workshopPreviewSessionStatus(
   };
 }
 
-export function workshopPreviewCardStatus(state: WorkshopPreviewState): string {
-  if (!state.card) return '尚未选择';
-  if (state.card.status === 'exact') return '已读取';
-  if (state.card.status === 'unsupported-card') return '暂不支持完整检查';
-  return '已读取角色卡';
+export function workshopPreviewCardStatus(state: WorkshopPreviewState, t: MessageTranslator = englishTranslation): string {
+  if (!state.card) return t("not_selected");
+  if (state.card.status === 'exact') return t("loaded");
+  if (state.card.status === 'unsupported-card') return t("full_checks_are_not_supported_yet");
+  return t("character_card_loaded");
 }
 
 export function workshopPreviewHeaderStats(
   state: WorkshopPreviewState,
+  t: MessageTranslator = englishTranslation,
 ): readonly WorkshopPreviewHeaderStat[] {
   let installed = 0;
   let adjustments = 0;
@@ -58,15 +67,15 @@ export function workshopPreviewHeaderStats(
     if (selection.intent?.operation === 'remove') removed += 1;
   }
   return Object.freeze([
-    { label: '角色卡', value: workshopPreviewCardStatus(state) },
+    { label: t("character_card"), value: workshopPreviewCardStatus(state, t) },
     {
-      label: '核心',
-      value: state.card?.coreVersion ? `v${state.card.coreVersion}` : '待确认',
+      label: t("core"),
+      value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
     },
-    { label: '已安装', value: String(installed) },
-    { label: '调整', value: String(adjustments) },
-    { label: '锁定', value: String(locked) },
-    { label: '移除', value: String(removed) },
+    { label: t("installed"), value: String(installed) },
+    { label: t("adjustments_217"), value: String(adjustments) },
+    { label: t("locked"), value: String(locked) },
+    { label: t("remove"), value: String(removed) },
   ]);
 }
 

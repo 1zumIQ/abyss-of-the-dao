@@ -41,7 +41,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
       blocked: false,
       diagnosticCodes: [],
       statusTokens: ['actual', 'proposed'],
-      statusLabels: ['已安装'],
+      statusLabels: ["Installed"],
       accessibleText: '选择详情测试包，已安装',
     }],
     edges: [],
@@ -116,11 +116,11 @@ describe('LocalPreviewSelectedNodeInspector', () => {
         setPackageIntent={setPackageIntent}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: '更新至 v1.2.4' }));
+    fireEvent.click(await screen.findByRole('button', { name: "Update to v1.2.4" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       OWNER_ID, { operation: 'pin', version: '1.2.4' },
     ));
-    expect(await screen.findByRole('status')).toHaveTextContent('已准备更新');
+    expect(await screen.findByRole('status')).toHaveTextContent("Update to");
   });
 
   it('loads only a selected node and forwards no graph-wide private state', async () => {
@@ -135,7 +135,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText('选择图中的内容查看详情')).toBeInTheDocument();
+    expect(screen.getByText("Select content in the graph to view details")).toBeInTheDocument();
     expect(loadNodeDetail).not.toHaveBeenCalled();
 
     rerender(
@@ -148,7 +148,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent('正在读取详情');
+    expect(screen.getByRole('status')).toHaveTextContent("Loading details");
     await waitFor(() => expect(loadNodeDetail).toHaveBeenCalledWith(
       { nodeKind: 'package', ownerId: OWNER_ID },
       { signal: expect.any(AbortSignal) },
@@ -209,7 +209,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
     );
 
     const switchControl = await screen.findByRole('switch', {
-      name: '选择详情测试包开关',
+      name: "选择详情测试包 toggle",
     });
     expect(switchControl).toHaveAttribute('aria-checked', 'true');
 
@@ -225,7 +225,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
     );
 
     expect(loadNodeDetail).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('switch', { name: '选择详情测试包开关' }))
+    expect(screen.getByRole('switch', { name: "选择详情测试包 toggle" }))
       .toBeDisabled();
 
     rerender(
@@ -240,9 +240,9 @@ describe('LocalPreviewSelectedNodeInspector', () => {
 
     await waitFor(() => expect(loadNodeDetail).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole('switch', {
-      name: '选择详情测试包开关',
+      name: "选择详情测试包 toggle",
     })).toHaveAttribute('aria-checked', 'false'));
-    expect(screen.getByRole('switch', { name: '选择详情测试包开关' }))
-      .toHaveTextContent('全部停用');
+    expect(screen.getByRole('switch', { name: "选择详情测试包 toggle" }))
+      .toHaveTextContent("All disabled");
   });
 });

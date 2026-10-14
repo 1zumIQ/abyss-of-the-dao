@@ -12,8 +12,8 @@ import type { DraftCoordinatorSnapshot } from './draft-mutation-coordinator';
 
 export type DraftNavigationBlockReason = 'dirty' | 'saving' | 'conflict';
 
-// 会话历史 marker 的纯函数部分已下沉到 platform/browser/session-history,
-// 供公开区返回链接等非 authoring 消费者复用;此处保留既有导出名称。
+// Pure session-history marker functions live in platform/browser/session-history.
+// Non-authoring consumers reuse them; preserve the existing exports here.
 export {
   sessionHistoryMarker as draftHistoryMarker,
   sessionHistoryMarkersEqual as draftHistoryMarkersEqual,
