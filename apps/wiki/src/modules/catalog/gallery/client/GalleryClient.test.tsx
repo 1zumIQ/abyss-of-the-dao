@@ -911,6 +911,7 @@ describe('GalleryClient', () => {
     expect(workshopLink).toHaveAttribute('href', '/workshop');
 
     expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: "Language" })).not.toBeInTheDocument();
 
     await user.click(trigger);
 

@@ -19,7 +19,7 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 
 Preserve page URLs, route parameters, metadata, static generation, cache semantics, parallel/intercepted navigation, APIs, Auth/session behavior, attestation, Redis keyspace/TTL/Lua/atomic operations, generated data and ordering, public registries, Widget filenames/CDN paths/global APIs/elements/attributes/events/parts/messages, DOM semantics, CSS/BEM contracts, focus/gestures/responsiveness, environment meanings, public pnpm commands, and release ordering unless the requested change explicitly alters them.
 
-Internal workspace locations, import paths, module/chunk identities, build hashes, and tooling locations may change within their owning boundaries. Current product interface text is English by default; Chinese is a translation selected through I18N. Domain content and frozen historical compatibility bytes retain their original identities.
+Internal workspace locations, import paths, module/chunk identities, build hashes, and tooling locations may change within their owning boundaries. Product interface language follows a saved preference or the browser's supported language preference (`en`/`zh`), with English as the fallback and source language. Domain content and frozen historical compatibility bytes retain their original identities.
 
 ## 3. Repository layout
 
@@ -127,7 +127,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 | schema | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives | `/text`, `/canonical-json`, `/versioned-envelope` |
 | config | shared TypeScript/ESLint/PostCSS and test primitives | `/eslint/next`, `/postcss`, `/tsconfig/*`, `/testing/*` |
 | ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer primitives | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random` |
-| i18n | supported `en`/`zh` locales, English default, translation/interpolation, explicit browser preference and React context | `/core`, `/browser`, `/react` |
+| i18n | supported `en`/`zh` locales, browser language default with English fallback, translation/interpolation, explicit browser preference and React context | `/core`, `/browser`, `/react` |
 | search | provider-neutral contracts, ranking, query/pinyin, substring/Orama adapters | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring` |
 | catalog | versioning and character/lore/fortune/terms/applause domain, shared image/modal/embed/search/agent-knowledge protocols | exact capability subpaths |
 | catalog-data | original inputs, deterministic generators, committed artifacts, image/opening/version/card-manifest projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/opening/*`, `/workshop-card-manifests/*`, `/workshop-character-pools` |
@@ -139,7 +139,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 
 `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
-I18N initializes SSR and first hydration in English, then restores a validated explicit browser preference. Chinese interface/legal text resides only in translation catalogs. New locale preference is durable Envelope v1 at `daoyuan.locale`; its lifecycle is registered in [schema evolution](./schema-evolution.md). English source/error/diagnostic text and business content have separate ownership.
+I18N initializes SSR and first hydration in English, then restores a validated explicit browser preference or matches the browser's ordered language preferences to `en`/`zh` (English fallback). Automatic detection does not persist a choice; an explicit selection takes precedence and remains durable Envelope v1 at `daoyuan.locale`. Wiki and Workshop expose the same Language section in their shared settings dialog, using its existing navigation and content styling. Chinese interface/legal text resides only in translation catalogs; the preference lifecycle is registered in [schema evolution](./schema-evolution.md). English source/error/diagnostic text and business content have separate ownership.
 
 Shared UI owns appearance and neutral contracts, not app state, route selection, Auth HTTP/Cookies, environment, data loading, image trust policy, Markdown business links/raw-HTML policy, or app layout. JIT source exports do not generate `dist`. Components own neutral CSS; app BEM variants layer through module styles. `cn()` merges shadcn classes. Window virtualizer and random seed primitives share browser lifecycle only; consumers own score/tie-break/order/measurement and SSR fallback.
 

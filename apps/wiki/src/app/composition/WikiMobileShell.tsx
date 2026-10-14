@@ -2,7 +2,6 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 
 import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
 import type { Route } from 'next';
@@ -106,7 +105,6 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     themeMenuItem,
-    { kind: 'custom', key: 'language', content: <LanguageSelect /> },
     {
       kind: 'action',
       key: 'settings',

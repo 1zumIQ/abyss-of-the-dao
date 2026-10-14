@@ -4795,7 +4795,6 @@ const uiEntryFamilySourceIds = [
 ] as const;
 
 const uiEntryFamilyTargetIds = [
-  'ui.language-select',
   'ui.account-settings-dialog',
   'ui.badge',
   'ui.breadcrumb',
@@ -5475,7 +5474,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.popover' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
   { from: 'workshop.shell.ui', to: 'ui.theme' },
-  { from: 'workshop.shell.ui', to: 'ui.language-select' },
   { from: 'workshop.shell.ui', to: 'workshop.client-data' },
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },
@@ -5921,7 +5919,6 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
       'shared-auth.browser',
       'shared-auth.contracts',
       'ui.account-settings-dialog',
-      'ui.language-select',
       'ui.legal-consent',
       'ui.messages',
       'workshop.access.ui',
@@ -5980,7 +5977,6 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
       'ui.account-settings-dialog',
       'ui.dialog',
       'ui.feedback',
-      'ui.language-select',
       'ui.legal-consent',
       'ui.mobile-shell',
       'ui.page-scroll-progress',
@@ -6006,7 +6002,7 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
   },
   {
     id: 'ui-entry-family',
-    sourceIds: [...uiEntryFamilySourceIds, 'ui.language-select'],
+    sourceIds: uiEntryFamilySourceIds,
     targetIds: uiEntryFamilyTargetIds,
   },
   {

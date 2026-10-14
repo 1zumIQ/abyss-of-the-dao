@@ -18,6 +18,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
@@ -193,11 +194,13 @@ function createSettingsFixture(
   };
   const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports });
   const settings = (open: boolean) => (
-    <WorkshopBrowserAuthProvider createFacade={() => facade}>
-      {options.inline
-        ? <WorkshopLoginAction returnTo="/workshop/authoring" />
-        : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
-    </WorkshopBrowserAuthProvider>
+    <LocaleProvider>
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        {options.inline
+          ? <WorkshopLoginAction returnTo="/workshop/authoring" />
+          : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
+      </WorkshopBrowserAuthProvider>
+    </LocaleProvider>
   );
   const view = render(settings(true));
   if (options.startDisconnected) facade.setSurface('workshop-tavern-iframe');
@@ -368,6 +371,22 @@ describe('Workshop account settings consumer authorization', () => {
     await screen.findByRole('button', { name: "Sign in with Discord" });
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
     expect(fixture.readStoredCredential()).toBeNull();
+  });
+
+  it('switches language from its own settings section and preserves the selected section', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+
+    await screen.findByRole('button', { name: 'Sign in with Discord' });
+    expect(screen.queryByRole('combobox', { name: 'Language' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+    expect(screen.getByRole('heading', { name: 'Language' })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+    });
+
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('combobox', { name: '语言' })).toHaveValue('zh');
   });
 
   it('lets a signed-out user save and revisit their reporting choice', async () => {

@@ -11,6 +11,11 @@ import { RankingsPeriodNav } from './RankingsPeriodNav';
 import { RankingsPodium } from './RankingsPodium';
 
 const selectedSegmentsMock = vi.hoisted(() => vi.fn((): string[] => []));
+const openSettingsMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/modules/auth/client/AuthProvider', () => ({
+  useAuth: () => ({ openSettings: openSettingsMock }),
+}));
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -152,6 +157,15 @@ describe('RankingsBoardChrome', () => {
     monthly: ['2026-06', '2026-07'],
     yearly: ['2026'],
   } as const;
+
+  it('opens shared settings without a standalone language selector', () => {
+    openSettingsMock.mockClear();
+    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+
+    expect(screen.queryByRole('combobox', { name: "Language" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Settings" }));
+    expect(openSettingsMock).toHaveBeenCalledTimes(1);
+  });
 
   it('derives the subtitle and chronological siblings from the route segments', () => {
     selectedSegmentsMock.mockReturnValue(['weekly', '2026-W31']);

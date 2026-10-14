@@ -307,6 +307,7 @@ describe('WorkshopHeader', () => {
       .not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Settings" }))
       .toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: "Language" })).not.toBeInTheDocument();
 
     await closeDesktopNavigation();
     fireEvent.click(screen.getByRole('button', { name: "Open navigation menu" }));

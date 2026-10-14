@@ -1,7 +1,7 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
-import { defineMessages } from '@daoyuan/i18n/core';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { defineMessages, parseLocale } from '@daoyuan/i18n/core';
 
 import {
   CircleCheck,
@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   LogIn,
   LogOut,
+  Languages,
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
   LegalConsent,
   LegalDocumentLink,
@@ -40,6 +42,11 @@ const accountSettingsMessages = defineMessages({
     providerAccount: '{provider} account',
     providerConnected: '{provider} connected',
     loggingOut: 'Signing out',
+    language: 'Language',
+    english: 'English',
+    chinese: 'Chinese',
+    browserLanguageDefault: 'Uses your browser language until you make a choice. Your choice is saved in this browser.',
+    interfacePreferences: 'Interface preferences',
   },
   zh: {
     connectingDiscord: '正在连接 Discord',
@@ -53,6 +60,11 @@ const accountSettingsMessages = defineMessages({
     providerAccount: '{provider} 账户',
     providerConnected: '{provider} 已连接',
     loggingOut: '正在退出',
+    language: '语言',
+    english: 'English',
+    chinese: '中文',
+    browserLanguageDefault: '默认使用浏览器语言，手动选择后会记住你在此浏览器中的设置。',
+    interfacePreferences: '界面偏好',
   },
 });
 
@@ -248,6 +260,45 @@ function DisconnectedAccount({
   );
 }
 
+function LanguageSettingsSection() {
+  const t = useTranslations(accountSettingsMessages);
+  const { locale, setLocale } = useLocale();
+  const titleId = useId();
+  const selectId = useId();
+  const descriptionId = useId();
+
+  return (
+    <div aria-labelledby={titleId}>
+      <div className="c-settings-dialog__section-heading">
+        <div className="c-settings-dialog__section-title">
+          <p className="c-settings-dialog__eyebrow">{t('interfacePreferences')}</p>
+          <div className="c-settings-dialog__section-title-row">
+            <h2 id={titleId}>{t('language')}</h2>
+          </div>
+        </div>
+      </div>
+      <div className="c-settings-language">
+        <div className="c-settings-language__text">
+          <label className="c-settings-language__label" htmlFor={selectId}>{t('language')}</label>
+          <p id={descriptionId} className="c-settings-language__description">{t('browserLanguageDefault')}</p>
+        </div>
+        <NativeSelect
+          id={selectId}
+          aria-describedby={descriptionId}
+          value={locale}
+          onChange={(event) => {
+            const selected = parseLocale(event.currentTarget.value);
+            if (selected) setLocale(selected);
+          }}
+        >
+          <NativeSelectOption value="en">{t('english')}</NativeSelectOption>
+          <NativeSelectOption value="zh">{t('chinese')}</NativeSelectOption>
+        </NativeSelect>
+      </div>
+    </div>
+  );
+}
+
 export function AccountSettingsDialog({
   open,
   onOpenChange,
@@ -282,8 +333,16 @@ export function AccountSettingsDialog({
   const t = useTranslations(accountSettingsMessages);
   const accountTitleId = useId();
   const [activeSectionId, setActiveSectionId] = useState('account');
-  const activeSection = sections?.find((section) => section.id === activeSectionId);
-  const hasNavigableSections = Boolean(sections?.length);
+  const settingsSections: readonly AccountSettingsSection[] = [
+    {
+      id: 'language',
+      label: t('language'),
+      icon: <Languages aria-hidden="true" />,
+      content: <LanguageSettingsSection />,
+    },
+    ...(sections ?? []),
+  ];
+  const activeSection = settingsSections.find((section) => section.id === activeSectionId);
   const isConnected = Boolean(account) || connected;
 
   return (
@@ -300,26 +359,16 @@ export function AccountSettingsDialog({
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label={t('sections')}>
-            {hasNavigableSections ? (
-              <button
-                type="button"
-                className={cn('c-settings-dialog__navigation-item', !activeSection && 'is-active')}
-                aria-current={activeSection ? undefined : 'page'}
-                onClick={() => setActiveSectionId('account')}
-              >
-                <UserRound aria-hidden="true" />
-                {sectionLabel ?? t('account')}
-              </button>
-            ) : (
-              <span
-                className="c-settings-dialog__navigation-item is-active"
-                aria-current="page"
-              >
-                <UserRound aria-hidden="true" />
-                {sectionLabel ?? t('account')}
-              </span>
-            )}
-            {sections?.map((section) => (
+            <button
+              type="button"
+              className={cn('c-settings-dialog__navigation-item', !activeSection && 'is-active')}
+              aria-current={activeSection ? undefined : 'page'}
+              onClick={() => setActiveSectionId('account')}
+            >
+              <UserRound aria-hidden="true" />
+              {sectionLabel ?? t('account')}
+            </button>
+            {settingsSections.map((section) => (
               <button
                 key={section.id}
                 type="button"

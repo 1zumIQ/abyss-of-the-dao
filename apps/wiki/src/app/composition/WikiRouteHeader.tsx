@@ -2,11 +2,10 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowUpRight, BookOpen, History, Menu, Search, Sparkles, Store, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -22,6 +21,7 @@ import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { useAuth } from '@/modules/auth/client/AuthProvider';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
@@ -36,6 +36,7 @@ type BreadcrumbEntry = {
 
 export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
   const t = useTranslations(chromeMessages);
+  const { openSettings } = useAuth();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
@@ -95,7 +96,13 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
           <Search aria-hidden="true" />
           <input type="search" name="q" aria-label={t('searchCharacters')} placeholder={t('searchPlaceholder')} />
         </Form>
-        <div className="c-topbar__actions"><LanguageSelect /><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a></div>
+        <div className="c-topbar__actions">
+          <ThemeToggle />
+          <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
+            <Settings aria-hidden="true" />
+          </button>
+          <a href="/workshop" className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+        </div>
       </Topbar>
       {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">

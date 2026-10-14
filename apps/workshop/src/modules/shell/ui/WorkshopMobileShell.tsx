@@ -9,7 +9,6 @@ import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, type ReactNode } from 'react';
 
-import { LanguageSelect } from '@daoyuan/ui/language-select';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
@@ -108,7 +107,6 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow, translateCopy]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
-    { kind: 'custom', key: 'language', content: <LanguageSelect /> },
     themeMenuItem,
     {
       kind: 'action',

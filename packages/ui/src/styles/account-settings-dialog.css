@@ -405,17 +405,31 @@
   min-width: 0;
 }
 
-.c-settings-toggle__label {
+.c-settings-toggle__label,
+.c-settings-language__label {
   display: block;
   font-size: 0.9rem;
   font-weight: 600;
 }
 
-.c-settings-toggle__description {
+.c-settings-toggle__description,
+.c-settings-language__description {
+  display: block;
   margin: 0.25rem 0 0;
   color: var(--text-muted);
   font-size: 0.78rem;
   line-height: 1.65;
+}
+
+.c-settings-language {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.c-settings-language__text {
+  min-width: 0;
 }
 
 .c-settings-toggle__switch {
