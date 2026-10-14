@@ -13,6 +13,7 @@ export const chromeMessages = defineMessages({
     applauseAvailable: 'You can now applaud. Your daily allowance is linked to your account.',
     applauseLogin: 'Sign in with Discord to applaud. Your account’s allowance refreshes daily.',
     expiredLogin: 'Your session has expired', signInToApplaud: 'Sign in to applaud',
+    signInToViewNotifications: 'Sign in to view notifications',
   },
   zh: {
     characters: '人物', lore: "设定集", fortunes: "气运库", changelog: "更新日志",
@@ -26,5 +27,6 @@ export const chromeMessages = defineMessages({
     applauseAvailable: '现在可以点赞。每日点赞额度会与账户绑定。',
     applauseLogin: '登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。',
     expiredLogin: '登录已过期', signInToApplaud: '登录后点赞',
+    signInToViewNotifications: '登录查看通知',
   },
 });
