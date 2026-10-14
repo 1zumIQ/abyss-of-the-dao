@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
+import { chromeMessages } from '@/app/composition/chrome-messages';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 
 export default async function LoreRoutesLayout({
@@ -15,7 +17,10 @@ export default async function LoreRoutesLayout({
 
   return (
     <WikiRouteHeader version={version} section="lore">
-      <main className="l-app-shell c-character-detail c-lore-page" aria-label="Lore">
+      <main className="l-app-shell c-character-detail c-lore-page" aria-labelledby="lore-main-label">
+        <span id="lore-main-label" className="sr-only">
+          <LocalizedMessage messages={chromeMessages} messageKey="lore" />
+        </span>
         <div className="c-character-detail__stage">
           {children}
         </div>

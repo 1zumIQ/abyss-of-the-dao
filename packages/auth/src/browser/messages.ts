@@ -59,7 +59,7 @@ const authMessages = defineMessages({
     "probeUnauthorized": "登录能力检测请求未被服务接受。请刷新页面后重试。",
     "probeForbidden": "当前页面不允许执行登录能力检测。请从官方页面重新打开。",
     "probeFailed": "登录能力检测请求失败。请稍后重试。",
-    "tavernStorageUnavailable": "当前酒馆环境无法保存 Workshop 登录状态，暂时无法完成登录。",
+    "tavernStorageUnavailable": "当前酒馆环境无法保存工坊登录状态，暂时无法完成登录。",
     "hostUnsupported": "当前宿主不支持嵌入登录。",
     "logoutUnconfirmed": "未能确认退出，当前登录状态可能仍然有效。请重试。",
     "network": "暂时无法连接登录服务。请检查网络后再试。",

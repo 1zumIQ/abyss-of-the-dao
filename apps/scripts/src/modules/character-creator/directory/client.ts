@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@/platform/embedded';
+import { ccText } from '../i18n';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -43,7 +44,7 @@ export function createOpeningDirectoryClient({
     throw new TypeError('Workshop origin is invalid');
   }
   const frame = frameWindow.document.createElement('iframe');
-  frame.title = 'Workshop preset access';
+  frame.title = ccText('Workshop preset access');
   frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
   frame.hidden = true;
   frame.style.cssText = 'width:100%;height:100%;border:0;color-scheme:dark;';

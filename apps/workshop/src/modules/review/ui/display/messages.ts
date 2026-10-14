@@ -263,7 +263,7 @@ export const messages = defineMessages({
     "reviewhero.submissionId": "提交编号：",
     "reviewhero.goToReviewDecision": "前往审核决定",
     "reviewhero.owner": "所有者：",
-    "reviewhero.officialDaoyuan": "DaoYuan 官方",
+    "reviewhero.officialDaoyuan": "道渊官方",
     "reviewhero.unknown": "未知",
     "reviewhero.submittedAt": "提交于",
     "reviewidentifier.collapseFullIdentifier": "收起完整标识符",

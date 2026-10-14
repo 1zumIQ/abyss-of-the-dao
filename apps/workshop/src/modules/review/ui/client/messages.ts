@@ -317,7 +317,7 @@ export const messages = defineMessages({
     "publicationretry.retryPublication": "重试发布",
     "publicationretry.reloadPublicationStatus": "重新读取发布状态",
     "publicationretry.reloadingPublicationStatus": "正在重新读取发布状态",
-    "reviewdatafailure.returnToWorkshop": "返回 Workshop",
+    "reviewdatafailure.returnToWorkshop": "返回工坊",
     "reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators": "社区 MOD 需要审核员或管理员权限；官方 DLC 仅限管理员审核。",
     "reviewdatafailure.thisAccountDoesNotHaveReviewPermissions": "当前账号没有审核权限",
     "reviewdatafailure.reviewDesk": "审核工作台",

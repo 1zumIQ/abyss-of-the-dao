@@ -82,7 +82,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
-        <a href="/" className="c-topbar__brand">Daoyuan <em>WIKI</em></a>
+        <a href="/" className="c-topbar__brand">{t('daoyuan')} <em>WIKI</em></a>
         <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
           <nav aria-label={t('wikiNavigation')}>
             {mainNavigationItems.map((item) => (
