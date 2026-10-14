@@ -136,6 +136,7 @@ const nextConfig = {
     '@daoyuan/catalog',
     '@daoyuan/catalog-data',
     '@daoyuan/monitoring',
+    '@daoyuan/notifications',
     '@daoyuan/ui',
     '@daoyuan/webmcp',
   ],

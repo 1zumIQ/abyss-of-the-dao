@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { describe, expect, it, vi } from 'vitest';
 import LoreRoutesLayout from './layout';
 

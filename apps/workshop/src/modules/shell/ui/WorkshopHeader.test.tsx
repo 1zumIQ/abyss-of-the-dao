@@ -3,11 +3,11 @@
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '../../../../tooling/testing/notification-provider';
 import {
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,

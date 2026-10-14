@@ -8,6 +8,7 @@ import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { ToastProvider } from '@/shared/ui';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
+import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 
@@ -37,6 +38,7 @@ vi.mock('@/modules/catalog/sharing/server', async () => {
 function renderSharePage(node: React.ReactNode) {
   return renderWithProviders(node, {
     providers: [
+      provider(TestNotificationProvider),
       provider(ToastProvider),
       provider(UserPreferencesProvider, { initialVersion: 'v51' }),
       provider(ModalInteractionProvider),

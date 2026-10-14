@@ -1,4 +1,5 @@
 'use client';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
@@ -13,6 +14,7 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
   MobileShell,
+  MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
@@ -135,6 +137,9 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       linkComponent={WorkshopMobileShellLink}
       navigationLabel={translateCopy("workshopmobileshell.daoyuanWorkshopTabNavigation")}
     >
+      <MobileShellTopBarActions>
+        <NotificationBell className="c-mobile-topbar__icon" />
+      </MobileShellTopBarActions>
       {children}
     </MobileShell>
   );

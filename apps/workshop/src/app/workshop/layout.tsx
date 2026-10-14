@@ -7,6 +7,7 @@ import {
   WorkshopTavernConnectionBadgeSlot,
 } from '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot';
 import { WorkshopShell } from '@/modules/shell/ui/WorkshopShell';
+import { WorkshopNotificationProvider } from '@/modules/shell/ui/WorkshopNotificationProvider';
 import {
   WorkshopBrowserAuthProvider,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
@@ -14,12 +15,14 @@ import {
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
   return (
     <WorkshopBrowserAuthProvider>
-      <WorkshopHistoryTracker />
-      <WorkshopShell
-        headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
-      >
-        {children}
-      </WorkshopShell>
+      <WorkshopNotificationProvider>
+        <WorkshopHistoryTracker />
+        <WorkshopShell
+          headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
+        >
+          {children}
+        </WorkshopShell>
+      </WorkshopNotificationProvider>
     </WorkshopBrowserAuthProvider>
   );
 }

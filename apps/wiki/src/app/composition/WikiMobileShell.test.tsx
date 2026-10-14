@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,7 +136,7 @@ describe('WikiMobileShell', () => {
     const actions = document.querySelector('.c-mobile-topbar__actions');
     expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
       button.getAttribute('aria-label')
-    ))).toEqual(["Back to top", "Search characters", "Open filters and settings"]);
+    ))).toEqual(["Notifications", "Back to top", "Search characters", "Open filters and settings"]);
 
     const searchButton = screen.getByRole('button', { name: "Search characters" });
 

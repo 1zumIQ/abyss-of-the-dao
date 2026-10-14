@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import type { ReactNode } from 'react';
 import ChangelogPage from './page';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';

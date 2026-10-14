@@ -147,6 +147,14 @@ const sources: ExportSource[] = [
     grouping: 'file',
   },
   {
+    name: 'notifications',
+    packageJsonPath: 'packages/notifications/package.json',
+    idPrefix: 'notifications',
+    importPrefix: '@daoyuan/notifications',
+    runtimeKind: (key) => key.startsWith('./ui/') ? 'client' : 'browser-safe',
+    grouping: 'directory',
+  },
+  {
     name: 'auth',
     packageJsonPath: 'packages/auth/package.json',
     idPrefix: 'shared-auth',

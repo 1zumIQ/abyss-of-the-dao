@@ -1,0 +1,144 @@
+import 'server-only';
+
+import { z } from 'zod';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import {
+  NOTIFICATION_LIMITS,
+  notificationAudienceSchema,
+  notificationBallotSchema,
+  notificationContentRevisionSchema,
+  notificationContentSchema,
+  notificationIdSchema,
+  notificationReadStageSchema,
+  notificationSummarySchema,
+  notificationTimestampSchema,
+  notificationTitleSchema,
+} from '@daoyuan/notifications/contracts';
+
+const notificationAccountKeySchema = z.string().min(1).max(256);
+export const notificationLastReadStageSchema = z.union([z.literal(0), notificationReadStageSchema]);
+const storedNotificationAudienceSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('global') }),
+  z.object({ type: z.literal('personal'), recipientAccountKey: notificationAccountKeySchema }),
+]);
+const storedNotificationSchema = notificationContentSchema.safeExtend({
+  id: notificationIdSchema,
+  audience: storedNotificationAudienceSchema,
+  publishedAt: notificationTimestampSchema,
+  contentRevision: notificationContentRevisionSchema,
+});
+const notificationDiscoveryMetadataSchema = z.object({
+  id: notificationIdSchema,
+  title: notificationTitleSchema,
+  audience: notificationAudienceSchema,
+  publishedAt: notificationTimestampSchema,
+  closesAt: notificationTimestampSchema.nullable(),
+  pollCount: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+  contentRevision: notificationContentRevisionSchema,
+});
+const storedNotificationBallotSchema = notificationBallotSchema.safeExtend({
+  accountKey: notificationAccountKeySchema,
+});
+
+export const notificationDiscoveryMetadataCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationDiscoveryMetadataSchema });
+export const storedNotificationBallotCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: storedNotificationBallotSchema });
+export const notificationSummaryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSummarySchema });
+
+export const accountRequestCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ accountKey: notificationAccountKeySchema }),
+});
+export const connectionAttachmentCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    accountKey: notificationAccountKeySchema,
+    expiresAt: notificationTimestampSchema,
+  }),
+});
+export const summaryRequestCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    accountKey: notificationAccountKeySchema,
+    lastReadStage: notificationLastReadStageSchema,
+  }),
+});
+export const notificationOwnerCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    initialFingerprint: z.string().regex(/^[0-9a-f]{64}$/u),
+    notification: storedNotificationSchema,
+  }),
+});
+export const discoveryQueryCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    offset: z.number().int().nonnegative(),
+    limit: z.number().int().positive(),
+    now: notificationTimestampSchema,
+  }),
+});
+export const discoveryPageCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ items: z.array(notificationDiscoveryMetadataSchema) }),
+});
+const readRecordSchema = z.object({
+  notificationId: notificationIdSchema,
+  stage: notificationLastReadStageSchema,
+});
+export const readRecordsCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.array(readRecordSchema),
+});
+export const acknowledgeCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ notificationId: notificationIdSchema, stage: notificationReadStageSchema }),
+});
+export const readStageCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: notificationLastReadStageSchema,
+});
+export const unreadCountQueryCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ now: notificationTimestampSchema, reads: z.array(readRecordSchema) }),
+});
+export const unreadCountCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.number().int().nonnegative(),
+});
+export const referenceLookupCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ id: notificationIdSchema }),
+});
+export const referenceExistsCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.boolean(),
+});
+
+export interface FeedRpc {
+  discovery(input: unknown): Promise<unknown>;
+  unreadCount(input: unknown): Promise<unknown>;
+  contains(input: unknown): Promise<unknown>;
+}
+export interface InboxRpc extends FeedRpc {
+  readRecords(): Promise<unknown>;
+}
+export interface NotificationRpc {
+  details(account: unknown): Promise<unknown>;
+  summary(request: unknown): Promise<unknown>;
+  vote(account: unknown, command: unknown): Promise<unknown>;
+  acknowledge(account: unknown, command: unknown): Promise<unknown>;
+}
+export type NotificationNamespace<Stub> = Readonly<{
+  getByName(name: string): Stub;
+}>;
+export type NotificationBindings = Readonly<{
+  SharedFeedActor: NotificationNamespace<FeedRpc>;
+  accountKey(subject: string): string;
+  inbox(accountKey: string): InboxRpc;
+  NotificationActor: NotificationNamespace<NotificationRpc>;
+}>;
+
+export type NotificationLastReadStage = z.infer<typeof notificationLastReadStageSchema>;
+export type StoredNotification = z.infer<typeof storedNotificationSchema>;
+export type NotificationDiscoveryMetadata = z.infer<typeof notificationDiscoveryMetadataSchema>;
+export type StoredNotificationBallot = z.infer<typeof storedNotificationBallotSchema>;

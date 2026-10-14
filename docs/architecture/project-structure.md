@@ -26,7 +26,7 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 ```text
 apps/        wiki, workshop, scripts, check-ip
 packages/    auth, catalog, catalog-data, cloudflare-waf, config, i18n,
-             monitoring, rule-engine, schema, search, ui, webmcp
+             monitoring, notifications, rule-engine, schema, search, ui, webmcp
 tooling/     cli, dev, verification; codex contains non-workspace setup scripts
 e2e/         non-deployed browser acceptance, android, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -40,6 +40,8 @@ The root package schedules public commands and declares no internal workspace de
 ### 4.1 Wiki
 
 `apps/wiki` owns the default zone, global `/api/auth/**` and `/api/v1/**`, Catalog Gallery/detail/Modal/Changelog/Publishing, embed/share/Markdown/sitemap/robots/llms delivery, Discord OAuth and Cookie lifecycle, attestation and applause/sharing Redis composition.
+
+Wiki also owns the authenticated `/api/notifications/**` capability, notification rules/projections and SQLite notification Actors. Wiki/Workshop topbars consume the same API and scoped WebSocket signals; Workshop administration creates/edits through external DO bindings. The browser-safe contracts and notification UI actually used by both apps belong to `packages/notifications`; server voting, ranking and read-stage rules remain with the Wiki owner. See [site notifications and polls](./site-notifications-and-polls.md); this locally implemented capability does not establish deployment status.
 
 Catalog client data uses Wiki-local SWR, fetchers, and content-revision URLs as cache keys. The `#wiki/provider/catalog-search` boundary selects the Node generated-data loader on Vercel or build-local private ASSETS on Cloudflare, using the same byte/hash/closure verifier. Agent search is Wiki-owned `/api/v1/catalog/agent/search`, with an independent V2 pagination path. Wiki and Workshop browser tools call the same public API and read canonical character/lore URLs with `Accept: text/markdown`; Workshop gains neither Wiki source nor a second index, server proxy, or renderer.
 
@@ -133,6 +135,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 | catalog-data | original inputs, deterministic generators, committed artifacts, image/opening/version/card-manifest projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/opening/*`, `/workshop-card-manifests/*`, `/workshop-character-pools` |
 | auth | browser-safe contracts/coordinator and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
 | monitoring | neutral server health/readiness response and Bearer semantics | `/server` |
+| notifications | cross-app notification/poll commands, public views, errors/signals and shared notification UI; Wiki owns server storage/RPC and voting rules | `/contracts`, `/ui/notification-center`, `/notification-center.css` |
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |
 | cloudflare-waf | shared fingerprint/rule planning/client/phase synchronization | exact planning/client/sync paths |

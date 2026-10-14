@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 
 import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
 import type { Route } from 'next';
@@ -16,6 +17,7 @@ import {
 import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   MobileShell,
+  MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
@@ -126,6 +128,9 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       hideChrome={section === undefined}
       navigationLabel={t('mobileNavigation')}
     >
+      <MobileShellTopBarActions>
+        <NotificationBell className="c-mobile-topbar__icon" />
+      </MobileShellTopBarActions>
       {children}
     </MobileShell>
   );
