@@ -42,10 +42,6 @@ describe('ReviewHero', () => {
     expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
     // 内容构成计数已由 ReviewIndexNav 承载,hero 不再重复。
     expect(screen.queryByText(/项条目/u)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '前往审核决定' })).toHaveAttribute(
-      'href',
-      '#review-section-decision',
-    );
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {

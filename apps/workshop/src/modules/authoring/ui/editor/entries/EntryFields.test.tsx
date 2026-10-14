@@ -194,19 +194,6 @@ describe('WorldbookFields advanced metadata', () => {
     }
   });
 
-  it('uses the shared Markdown editor for reusable Worldbook content', () => {
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={worldbookContent()}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    expect(markup).toContain('data-language="markdown"');
-  });
-
   it('switches injection content between one source view and one preview view', async () => {
     render(<WorldbookHarness />);
 

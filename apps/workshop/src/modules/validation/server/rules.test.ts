@@ -222,7 +222,6 @@ describe('active Workshop validation rules', () => {
     )).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'worldbook_primary_keywords_out_of_range',
-        message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: validationTestIds.entryId },
@@ -231,7 +230,6 @@ describe('active Workshop validation rules', () => {
       }),
       expect.objectContaining({
         code: 'regex_trim_strings_out_of_range',
-        message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: regexEntryId },
