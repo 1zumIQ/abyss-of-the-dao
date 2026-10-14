@@ -35,6 +35,7 @@ import { useApplauseStore } from '@/modules/catalog/applause/client/ApplauseProv
 import type { ApplauseAuthorizationBinding } from '@/modules/catalog/applause/client/client-store-contract';
 import { Dialog } from '@daoyuan/ui/dialog';
 import { useToast } from '@/shared/ui/ToastProvider';
+import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
   import('./CatalogAccountSettingsDialog').then((module) => (
@@ -157,7 +158,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
     >
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
-      {children}
+      <WikiNotificationProvider>{children}</WikiNotificationProvider>
     </AuthProvider>
   );
 }

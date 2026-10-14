@@ -17,6 +17,7 @@
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/app/cloudflare-worker.ts",
+    "src/platform/providers/cloudflare/notifications",
     "src/modules/catalog/terms/widget",
     "src/modules/catalog/applause/widget"
   ]

@@ -1,5 +1,6 @@
 'use client';
 import { messages } from './messages';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -430,6 +431,7 @@ function GalleryClientContent({
               placeholder={searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder')} />
           </div>
           <div className="c-topbar__actions">
+            <NotificationBell className="c-topbar__icon" />
             <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>

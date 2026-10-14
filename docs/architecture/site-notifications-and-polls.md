@@ -1,0 +1,224 @@
+# Site notifications and polls
+
+Status: Implemented locally. Core behavior was settled through the grill-me interview, and the lightweight WebSocket extension was included in implementation. No deployment has been performed.
+
+## Outcome and scope
+
+Add one notification entry to the Wiki and Workshop topbars. Logged-in users open a shared responsive dialog, browse notifications and open details without leaving the current app page. Support ordinary Markdown notifications and notifications containing multiple independent single-choice or multiple-choice polls.
+
+The voting capability is topic-independent. Weekly illustration-theme selection is one example; acting on its results and choosing applause characters remain the operator's workflow. Notification code does not own illustration generation, applause selection, asset publication or recurring scheduling.
+
+| Behavior | Settled decision |
+| --- | --- |
+| Audience | Shared site-wide list and personal inbox; the entire center requires login. |
+| Personal sending | Manual backend sending, with a transient Discord user ID input. No user directory or arbitrary-account existence verification. |
+| Voting eligibility | Every logged-in recipient, including Wiki users without a Workshop profile. |
+| Multiple polls | Independent polls, submitted separately; users can participate in any subset. |
+| Selection | Single choice requires one option; multiple choice permits one to all options. |
+| Ballot changes | Replace one current ballot per account and poll while voting remains active. |
+| Deadline | One common deadline per voting notification. Change it only while active and only to a future time. No reopening ended voting. |
+| Results | Counts and automatic ranking are available during voting and after closure. Equal counts use competition ranks such as 1, 1, 3; ties display in published option order. |
+| Read trigger | Opening and successfully displaying details acknowledges the displayed reminder stage. |
+| Result reminder | Original notification becomes result-unread at the deadline and moves up by deadline time. Every original recipient is eligible, regardless of participation. |
+| Editing | Notification text, question text and option labels can change. Poll/option IDs, order, voting type and existing ballots remain intact. |
+| Read state after edits | Editing does not reset read state. |
+| Body and UI | Markdown textarea/preview; one responsive dialog with list/detail views in both apps. |
+| Updating | No polling. Each Actor subscription has a fixed read scope: count and visible list homepage for feed/inbox, current detail for its notification owner. Initial connection/reconnection and surface opening read the corresponding snapshot. |
+| History | Ordinary read rules apply: an unseen historical notification is unread. No special first-use rule. |
+
+The user repeatedly requested the simplest direct implementation. The following are implementation defaults, rather than additional interview requirements: one recipient per personal notice; a unified chronological list of global and personal notices; aggregate results plus the requesting user's own ballot; active Workshop admins manage notifications; published history remains available with bounded pagination. Batch recipients, voter lists, draft persistence, deletion/archive controls and automatic business-event integration are outside the initial scope.
+
+## Existing architecture and reusable surfaces
+
+Wiki and Workshop are independent delivery units on the same main-site origin. Wiki owns Discord session issuance; Workshop verifies shared principals and owns its profiles and RBAC. Browser `sessionKey` changes per login and is not a durable account identifier. A valid Wiki login does not imply a Workshop profile exists. Preserve the existing session precedence and administration policy.
+
+Sources: [project structure](./project-structure.md), [monorepo decision](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md), [Discord authentication](./discord-auth-spec.md), `packages/auth/src/server/principal.ts`, `packages/auth/src/contracts/browser-session.ts` and `apps/workshop/src/modules/identity/server/read-only-identity.ts`.
+
+Use the existing desktop topbar composition and mobile `MobileShellTopBarActions` slot. Both apps already use SWR and shared Dialog/Markdown styles:
+
+- `@daoyuan/ui/dialog` supplies responsive accessible bounds. Use list/detail views in one dialog, preserve list position on Back and restore trigger focus on close.
+- `@daoyuan/ui/markdown` is a direct React Markdown/GFM leaf. Pass `skipHtml={true}` and retain the maintained URL transform. Do not use Workshop's asset-owning authoring preview.
+- `@daoyuan/ui/textarea` and field primitives support backend input and preview without a rich-text editor.
+- Use authenticated, account-scoped SWR reads with periodic refresh disabled. Wiki's immutable public catalog fetcher omits credentials, and Workshop's private-page provider does not wrap its topbar; neither is the notification cache boundary.
+
+Relevant source: `packages/ui/src/components/{dialog,markdown,textarea,mobile-shell}.tsx`, `apps/workshop/src/modules/client-data/ui/provider.tsx` and `apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx`.
+
+Keep UI strings in typed English/Chinese resources, with English as default. Authored notification text is content, distinct from interface translations.
+
+## Delivery and code ownership
+
+Use the existing Wiki Worker as the notification API and business DO owner. Both topbars use its main-origin API. Backend create/edit operations reuse Workshop administration and its primary-session/capability checks, invoking the notification owner through explicit bindings and shared contracts. Workshop must remain fail-closed under its existing enable flag. Do not import app source across delivery units or add another Worker.
+
+Place genuinely shared browser-safe contracts, client behavior and business UI in `packages/notifications`, with explicit leaf exports and real Wiki/Workshop consumers. Provider-specific Actors classes, bindings and storage composition remain Wiki-owned. App-owned adapters supply each app's auth behavior. Keep ordinary notification reads and topbars free of Publication execution, Registry mutation, native normalization, editor, Tavern and Worker/WASM closures.
+
+Workshop already has an administration shell and active-admin capability enforcement. Reuse `apps/workshop/src/modules/administration/ui/admin-page.tsx`, `administration/server/access-policy.ts` and `identity/domain/authorization.ts`; add an owning notification-management capability without granting it to moderators by default.
+
+The existing `CACHE_METADATA` DO is vinext infrastructure, not business storage. Existing Workshop cleanup queues/outbox are not a notification bus. Neither Neon nor a new account directory is needed for this manually authored initial scope.
+
+## Actors and durable storage
+
+Use `@cloudflare/actors` as a thin DO implementation helper over SQLite-backed storage. Pin its published version in the root pnpm catalog and verify the shipped APIs before implementation. Cloudflare identifies the SDK as beta; mutable repository `main` is not a package-version contract.
+
+The published `0.0.1-beta.6` package was checked directly: `this.sockets.message(message, recipients?, exclude?)` broadcasts to the current Actor's connections or sends to selected connections, using DO hibernating WebSockets. This is the push primitive; storage changes do not automatically publish messages and cross-Actor dispatch remains an explicit RPC call. The SDK can send small state projections as well as change signals. This application uses the same small versioned change signal for its three subscriptions; each connection already identifies its data owner, so no signal categories, refresh targets or general pub/sub broker are needed.
+
+Sources: [Actors announcement](https://developers.cloudflare.com/changelog/post/2025-06-25-actors-package-alpha/), [official repository](https://github.com/cloudflare/actors), [published package metadata](https://registry.npmjs.org/@cloudflare/actors).
+
+Verified source: [Sockets at the published package's commit](https://github.com/cloudflare/actors/blob/87ee26d378ec7832ec9626e2dc482dfc15699896/packages/sockets/src/index.ts), [DO WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).
+
+SQLite storage is transactional, strongly consistent and private to each DO instance. It does not create a transaction across multiple DOs or Neon; unrelated external awaits are not part of a local atomic voting operation. Actor operations, durable state and subscriber views follow that ownership boundary.
+
+Sources: [Durable Objects and the Actor model](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/), [SQLite-backed DO storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
+
+| Owner | Stored data | Responsibility |
+| --- | --- | --- |
+| `SharedFeedActor` | All-notification metadata for administration; consumer discovery filters to global references | Shared discovery/ordering and change signals to logged-in global-feed subscribers; no account read records or ballots. Personal content remains audience-authorized in its owner. |
+| `InboxActor(accountKey)` | Personal references; `lastReadStage` for every authorized global or personal notification | Account discovery/read acknowledgement and private signals to that account's connected pages. |
+| `NotificationActor(notificationId)` | Initial create-intent fingerprint; current content, audience, polls/options, common `closesAt`, `contentRevision` and ballots | Authoritative details/editing/voting, signals to current detail viewers, and a one-time deadline Alarm. |
+
+A notification contains its own polls; cross-notification poll reuse is not required. Keep those polls in one notification object and submit each independently. This avoids cross-object poll publication and extra reads to render one notice. Do not copy global content or poll tallies into every inbox.
+
+Consumer list responses contain only `id`, `title`, `audience`, `pollCount`, `currentStage`, `unread` and `participatedPolls`; ordering timestamps and read records stay on the server. Read an inbox's acknowledgement records once per list request and pass each validated stage to its notification owner when requesting the summary. A full page performs three discovery/read-record RPCs plus one owner summary RPC per item, rather than repeating an Inbox lookup and full unread aggregation for every page. The separate count endpoint remains the sole count read.
+
+The administration list reads only `id/title/audience` from the shared metadata index. Editing retrieves the complete owner detail separately. This removes the per-row detail fanout from the list while preserving the same edit operation. Workshop binds only the two Actor namespaces its administration uses, `SharedFeedActor` and `NotificationActor`; consumer Inbox access remains in Wiki.
+
+Derive the stable server-only account routing identity from the verified provider and subject using the owning DO naming boundary. Manual recipient input reaches that same account identity. Do not use a login-random session key, rotating Workshop lookup HMAC or public publisher ID, or add an auth/account service.
+
+Workshop stores a one-way Discord lookup HMAC; its publisher/profile IDs cannot be reverse-resolved into the original subject. Avatar URLs are presentation data, not an identity resolver. Handle manually entered Discord IDs only at the protected transient admin input/POST boundary; exclude them from URLs, logs, notice bodies and delivery/read DTOs.
+
+Sources: `apps/workshop/src/platform/database/schema/profiles.ts`, `identity/server/identifiers.ts` and [Discord authentication](./discord-auth-spec.md).
+
+## Voting and ranking
+
+Use one current ballot row identified by account and poll within its notification object. Accept only existing option IDs, reject duplicate selections, require exactly one selection for single choice and at least one for multiple choice. Atomically insert or replace the ballot. A repeated submission does not add another vote; concurrent valid replacements use the last server-accepted submission.
+
+Read any required account acknowledgement before committing a vote. Validate the latest content revision and deadline and save the ballot in the owner's synchronous SQLite transaction. Build the returned detail from the committed owner snapshot, then schedule advisory detail/inbox signals. The submitter uses that response directly. A later Inbox RPC or socket failure cannot convert a saved ballot into a failed voting response; unavailable reads before the transaction leave the ballot unchanged.
+
+Derive counts from current ballots. A multiple-choice ballot contributes one vote to each selected option. Sort by count descending and published option order for ties; rank is one plus the number of options with a strictly greater count. Show a no-votes state when appropriate, without a winner label. Return aggregates and the requesting account's own ballot, not other accounts' selections.
+
+Normalize and validate selections at command admission. Persisted ballots retain their owning schema checks; their stable option identities and immutable poll structure let read projections count stored selections directly. Ranking is computed once by the domain projection and rendered in that order. Read acknowledgements remain monotonic in the Inbox's SQL update; the notification domain only checks that the displayed stage is not in the future.
+
+No stored tally, ranking, ballot history, receipt ledger, weights, point allocation, conditional question engine or automatic winner action is required.
+
+## Reminder and read state
+
+Read acknowledgement, voting phase and participation remain independent:
+
+| Dimension | Rule |
+| --- | --- |
+| Current reminder stage | Ordinary notice: 1. Voting notice: invitation 1 before deadline; results 2 at or after deadline. |
+| Read acknowledgement | Persist `lastReadStage`; absence means 0. |
+| Unread | `lastReadStage < currentStage`, after audience authorization. |
+| Participation | Derive submitted/not submitted per poll and the summary `k/n` from current ballots. |
+| Ordering | Publication time during invitation; `closesAt` for results. Break equal reminder times consistently by notification ID. |
+
+```text
+Invitation unread -> invitation read -> deadline -> results unread -> results read
+ current/read 1/0      current/read 1/1              current/read 2/1  current/read 2/2
+```
+
+An invitation that was never read remains a single unread item after closure. A user first opening an old ended poll reads results directly and can acknowledge stage 2 without reading stage 1. Historical ordinary notices and ended polls use the same rule as new notices. There is no first-use timestamp, history auto-read or bulk onboarding acknowledgement.
+
+Opening the list alone does not mark details read. Acknowledgement carries the stage actually returned and displayed; validate that it exists and is not in the future. Update monotonically so an older tab cannot undo a result acknowledgement. An invitation fetched before the deadline must not acknowledge unseen results merely because its read request arrives afterward. Voting or editing does not acknowledge another reminder stage.
+
+Closure re-alerts the original audience regardless of participation, using the same item and deadline-derived ordering. Completing every poll does not end voting early, and ending voting does not mark results read.
+
+## Editing and deadline enforcement
+
+Allow notification title/body, question text and option-label changes. Preserve IDs, order, voting types and existing ballots; label corrections retain their existing votes. Do not repurpose a counted option into a different choice. Audience and recipient are fixed after publication.
+
+Use one current `contentRevision` for editable voter-visible content and deadline changes. Return it with details and require a match for ballot submission; stale content must be refreshed and reviewed before submitting again, without changing the existing ballot. Use that same revision for admin edit conflict protection rather than silently overwriting a newer edit. Votes and read acknowledgements do not increment it. No revision-history ledger is needed.
+
+Evaluate deadline changes against the latest stored cutoff and server time in the owning operation. Change the cutoff only if the existing deadline is still in the future, and require the new deadline to be future as well. An unchanged past deadline must not prevent an otherwise allowed text edit. Reject new/replacement ballots whenever server time is at or after the current deadline.
+
+Text/deadline edits preserve read acknowledgements. Since voting cannot reopen and edits do not re-alert, `lastReadStage` 0/1/2 remains sufficient. Refresh discovery metadata after edits so list titles, cutoff-derived unread counts and ordering agree with the owner.
+
+## Change signals without polling
+
+Use Actors' WebSocket broadcast with three concrete subscription callbacks:
+
+```text
+Commit authoritative state -> dispatch to the relevant Actor -> WebSocket changed
+                                                               |
+                                                               v
+                                       authenticated HTTP read -> update SWR/UI
+```
+
+The topbar subscribes to the global `SharedFeedActor` and its own `InboxActor`. While a notification detail is open, subscribe to that `NotificationActor` as well and close the detail subscription on exit. Reuse these existing state owners; do not add a broker, another Worker or per-user copies of global announcements.
+
+| Subscription | Fixed HTTP read scope |
+| --- | --- |
+| Global feed | Refresh `/api/notifications/unread-count`; refresh list page 0 only while the list is visible. |
+| Account inbox | Refresh the same private count; refresh list page 0 only while the list is visible. |
+| Current notification detail | Refresh only `/api/notifications/:notificationId`. |
+
+The count endpoint aggregates the global discovery index and the requesting account's personal index/read records on the server. It does not load list pages, notification bodies or ballots. A global signal never carries one supposedly shared personal unread count. A closed notification center keeps only its count query active; list reads begin when the user opens the list.
+
+Feed/inbox changes mark loaded historical pagination as stale without rereading it. Returning from a detail refreshes page 0 while retaining historical rows and marking them stale. The next pagination action discards stale history and reads one requested page from the current homepage onward, avoiding duplicated or skipped rows after timeline changes. Until then, deduplicate overlapping IDs with current page 0 taking precedence. A detail-only signal does not invalidate history. Keep the homepage, count and detail refresh functions concrete; do not introduce a generic signal classification or query invalidation layer.
+
+| Change | Signal destination |
+| --- | --- |
+| Global publication or content edit | `SharedFeedActor`; the edited notification also signals current detail viewers. |
+| Personal publication or content edit | Recipient `InboxActor`; the edited notification also signals its authorized detail viewers. |
+| Read acknowledgement | That account's `InboxActor`, so its other tabs and app surfaces refresh. |
+| Ballot replacement | Current viewers of the `NotificationActor` and the voter's `InboxActor` for participation state; no feed-wide signal for every vote. |
+| Voting deadline | `NotificationActor` signals its viewers and the original global or personal audience through the relevant feed/inbox Actor. |
+
+Send a small owning, versioned `changed` Envelope on each connection. Each callback reads only its fixed view above; it carries no notification body, ballot, credentials or private unread count. Create/edit/vote/acknowledgement mutations continue through their authenticated HTTP/operation boundaries. Successful vote/read responses directly replace the affected detail and update retained historical rows. They do not write response-derived data into the homepage query, which could discard a newer in-flight read. If the list is currently visible, reread only page 0. That recovery and the count read are best effort and do not determine mutation success. A stale-content or closed-poll conflict refreshes the affected detail only. Save state and required discovery metadata first, then attempt notification; a failed socket send cannot turn an already committed mutation into a failed vote or erase a durable reminder.
+
+Establish each authorized subscription before taking its initial HTTP snapshot, closing the gap between snapshot and subscription. After successful reconnection, reread that connection's fixed view rather than replaying an event log or all loaded data. Page/list/detail opening and focus/network recovery read the count and currently visible view; historical pagination still waits for user action. Disable periodic SWR refresh: neither delivery nor recovery uses polling.
+
+Handle socket upgrades at exact main-origin endpoints in Wiki's native Worker before vinext, preserving the DO's `101` response directly. The cross-zone HTTP proxy strips Upgrade and is not the relay. Verify canonical Origin and the current session before acceptance; route private/detail subscriptions using the server-verified account and audience. Do not trust client-provided account IDs or put credentials in URLs/attachments. Retain only server-controlled connection identity and absolute session expiry as needed, enforce expiry before sending, and close/discard sockets and caches on logout or account change. Stop reconnecting on an authentication rejection until authentication is restored. The existing cookie model does not imply instant remote logout revocation.
+
+Use hibernating WebSockets so an idle Actor can sleep while connections remain open. Treat change signals as advisory: duplicates cause another read, and disconnects or missed signals recover through authoritative reads. Prune failed connections and isolate send errors so one closed socket does not block other recipients. Receiving a signal or doing a background read does not acknowledge a reminder; only actually displayed details do so.
+
+## Deadline wakeup
+
+A stored cutoff alone does not execute code when time passes. Schedule one DO Alarm for the voting notification's common `closesAt`, and replace that schedule when an active deadline edit succeeds. No recurring Cron job or polling timer is needed.
+
+When the Alarm runs, reread the latest cutoff. If it is still in the future, reschedule instead of announcing closure from an obsolete deadline. Otherwise emit the change signals above so connected pages reread result-unread state and ordering. An Alarm can run late or repeat; repeated signals must not create another notice, increment a read stage or alter ballots. Use the platform's bounded retry behavior for failed deadline dispatch without adding a general delivery ledger.
+
+Server time and the stored cutoff remain authoritative for vote acceptance and stage 1/2 derivation. A delayed Alarm or missed signal cannot extend voting or lose the result reminder: the next read still returns the correct phase. A one-shot client display timer may disable a loaded poll at its known cutoff, but cannot publish or acknowledge a reminder.
+
+Source: [Cloudflare DO Alarms](https://developers.cloudflare.com/durable-objects/api/alarms/).
+
+## Publication, privacy and compatibility
+
+- Create the authoritative notification, then its global or personal discovery reference. Report success after both are readable; do not assume cross-object atomicity.
+- Give a create intent a stable notification ID and store its canonical initial-command fingerprint once. The same ID/fingerprint repairs discovery from the current stored notification without duplicate notices, overwritten edits or lost ballots; a different fingerprint returns conflict. Use the existing canonical JSON and maintained hashing primitives. This is one immutable owner field, not a general event/idempotency ledger.
+- Edits update authoritative content and discovery metadata. Report a post-commit discovery failure honestly. On retry, if desired editable state already equals current state, repair discovery without incrementing `contentRevision`; if the revision is stale and desired state differs, return conflict and reconcile discovery from current state without overwriting it. Only a matching revision may commit a different edit. Do not add a queue/outbox framework for manual publishing.
+- Verify the trusted account and audience on every read, vote and acknowledgement. A feed reference or notification ID grants no access to a personal notice. Administration retains its existing primary-session, origin and active-admin checks.
+- Authenticated consumer and administration responses use private/no-store HTTP caching and same-origin credentials. An account-scoped client cache does not authorize shared HTTP/CDN caching of inbox state or ballots.
+- Decode HTTP, persisted JSON, WebSocket signals/attachments and cross-Worker commands/results from `unknown` with owning Zod schemas. Emit current versioned Envelopes through one encoder. The schema version, content revision and read stage have different purposes.
+- New notification lineages have no invented pre-release readers. Once shipped, storage, cached clients and independent Wiki/Workshop deployments require retained reachable historical readers and reader-first evolution. Follow [schema evolution](./schema-evolution.md).
+- Extend the existing declarative Wrangler DO `exports` with new SQLite classes while preserving `CacheMetadata`. The installed Wrangler schema makes these exports mutually exclusive with `migrations`; do not add a second lifecycle mechanism. Isolate preview/production namespaces and configure explicit cross-Worker bindings in the checked-in topology.
+- Retain published history with bounded pagination and appropriate input/storage limits. Add cleanup only for an actual retention requirement.
+
+## Implementation and verification
+
+Implemented sequence:
+
+1. Add the cross-app notification commands, public views, errors/signals and exact shared UI exports.
+2. Implement the Wiki-owned voting/ranking/read-stage rules, private storage/RPC contracts and three Actors with concrete read/vote/ack/create/edit operations, scoped socket signals and the one-time deadline Alarm; extend declarative exports and bindings.
+3. Add Wiki consumer APIs and authenticated raw-Worker socket endpoints, plus protected Workshop administration adapters. Verify create/edit discovery retry without duplicating notices or ballots.
+4. Add the shared dialog/client, subscription-to-read/reconnect behavior and app-owned auth/topbar adapters, Markdown authoring preview and typed English/Chinese interface resources.
+5. Verify the complete authenticated publishing-to-topbar-to-vote-to-result flow in the Cloudflare runtime.
+
+Tests should prove account isolation; Wiki-only eligibility; single/multiple-choice validation; repeated/concurrent replacement; competition ranks; stale-content and stale-admin edits; retained votes after wording corrections; deadline boundaries and allowed edits; invitation/result acknowledgement races; monotonic read state; historical notices using ordinary unread rules; reminder ordering; partial-publication recovery; auth/cache switching; Markdown safety and keyboard/focus behavior. Push verification additionally covers a real Cloudflare `101` upgrade; origin/session/audience rejection; global/private/detail routing; subscription-before-snapshot races; reconnect recovery; expired/closed connections; malformed, duplicate or missed signals; no acknowledgement from background refresh; send failure after a committed mutation; rescheduled, late and repeated Alarms; and deadline correctness without a delivered signal. Client HTTP evidence must show that feed/inbox signals do not reread details or loaded history, detail signals read only one notice, a closed list reads only the count, and pagination refreshes stale history only on user action. Verify polling remains disabled.
+
+Run module/import-closure checks for wiring and exports, relevant type/lint/unit checks, cross-zone browser checks and both provider builds when workspace/runtime boundaries change. Do not add tests of private class names, import text, markup structure or exact CSS. Actual implementation must read the owning local Next.js documentation and current provider configuration before changing their boundaries.
+
+Implementation lives in `packages/notifications`, Wiki notification modules/providers/routes and Workshop notification administration. The backend page is `/workshop/admin/notifications`; consumer APIs are `/api/notifications/unread-count`, `/api/notifications`, its notice detail, `/vote` and `/read` leaves. Each HTTP projection has its own initial v1 Envelope. Native socket paths are `/api/notifications/socket/global`, `/account` and `/detail/:notificationId`. Both topbars use one app-owned notification provider, sharing cache and connections across desktop/mobile triggers. Public package entries are shared contracts, notification-center UI and CSS; the private hook/socket/dialog live beside the UI entry, using ordinary directory ownership. Voting and view-projection rules execute in Wiki's notification owner, including for Workshop callers. The keyed account subtree and its SWR Map own cache isolation, so individual query keys do not duplicate the account scope. Authentication rejection closes the account dialog and delegates session expiry to the app; the next unauthenticated bell click uses the app's login entry. Vercel builds remain valid and report notification runtime unavailability rather than inventing non-Cloudflare storage.
+
+The consumer/admin projections were narrowed before the first notification release. This capability is new local source absent from the committed baseline, and no notification owner namespace or client release has been deployed. HTTP and RPC projections are recomputed from the current owner/index on demand; they have no remote persisted or immutable artifact history. Wiki-only storage/RPC schemas live in its server-only contract owner and are not initialized in shared browser modules. Their notification, ballot and read-record v1 shapes and constraints were preserved when moved. This pre-release cleanup therefore requires no invented historical reader and does not retire a shipped format; after first release, the ordinary independently deployed client/owner compatibility rules apply.
+
+Local verification includes the complete `pnpm check`, both `pnpm build:cloudflare` and `pnpm build:vercel`, focused contract/client/administration/API tests and independent security/data-integrity review. A real Miniflare/workerd harness exercised native SQLite, `101` upgrades, Origin/session rejection, publication/vote signals, ballot replacement and competition ranks. Two connected global subscribers both received a signal after native hibernation/eviction and Actor reconstruction (constructor count 1 to 2). A changed deadline remained active past its original cutoff and emitted the result signal at the revised cutoff; subsequent votes were rejected.
+
+The actual Wiki Cloudflare development server also returned an authenticated, private/no-store consumer response and real `101` upgrades for both global and account sockets, using an isolated test session key.
+
+Scoped-refresh verification records client HTTP requests across multiple loaded pages, detail navigation, delayed mutations and reconnections. It checks that historical pages stay visible without background rereads and that newer homepage/detail responses survive older mutation completions. The actual Cloudflare development server also verified the separate count route's anonymous rejection and authenticated private/no-store response. Native SQLite fault injection reproduced the former vote failure after a saved ballot when a later Inbox read became unavailable; the repaired vote and acknowledgement operations return committed details without that later external read, even when advisory dispatch fails.
+
+Tests use the repository's shared Vitest setup and console policy. Envelope framing, generic HTTP body limits, authorization role matrices and rank calculation are checked by their owners; notification UI tests cover controls, read-on-display, account isolation and focus, while the internal hook tests own query scopes and asynchronous pagination/mutation races. Native workerd verification also records the list's `3 + N` RPC shape and checks that administration list responses omit bodies/polls. Transport, persisted JSON and RPC codec gates remain at real boundaries; typed local SQL helpers do not encode and immediately decode their own values.
+
+Broadcast authorization uses one owner/audience snapshot per operation, followed by attachment/expiry checks for each connection. Native verification confirmed one snapshot for two hibernating detail connections, authorized personal delivery and pruning at absolute session expiry. Unread counting reads existing SQL identity/cutoff columns rather than decoding full discovery documents. Tests share only concrete DTO and socket/response fixtures in a private non-deployed directory; they do not recreate Actor or ranking behavior.
+
+Browser verification used the production shared components with local sample responses: desktop/mobile layout, independent single/multiple submission, result updates, read stages, focus return and preservation of a surrounding page draft. This is not a live-account, deployed cross-zone test. Production/Preview deployment, remote namespace provisioning and real administrator publishing remain unperformed. Deploy the Wiki namespace owner before Workshop's external namespace consumers under separately authorized release work; no push, deployment, remote database change or CDN publication is included here.

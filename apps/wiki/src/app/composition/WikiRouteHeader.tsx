@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
@@ -97,6 +98,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
           <input type="search" name="q" aria-label={t('searchCharacters')} placeholder={t('searchPlaceholder')} />
         </Form>
         <div className="c-topbar__actions">
+          <NotificationBell className="c-topbar__icon" />
           <ThemeToggle />
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />

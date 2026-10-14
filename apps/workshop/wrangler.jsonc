@@ -35,7 +35,11 @@
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
-    "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+    "bindings": [
+      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+      { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
+      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+    ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "hyperdrive": [
@@ -88,7 +92,11 @@
       "name": "daoyuan-workshop",
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" }
+        ]
       },
       "workers_dev": false,
       "preview_urls": true,
@@ -207,7 +215,11 @@
       "name": "daoyuan-workshop-preview",
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+        ]
       },
       "workers_dev": false,
       "preview_urls": true,

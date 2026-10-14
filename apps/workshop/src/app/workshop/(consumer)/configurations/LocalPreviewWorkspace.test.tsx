@@ -6,10 +6,10 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '../../../../../tooling/testing/notification-provider';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {

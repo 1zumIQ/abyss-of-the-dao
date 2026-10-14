@@ -1,4 +1,5 @@
 'use client';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
 
@@ -144,6 +145,7 @@ export function WorkshopHeader({
           </TopbarMenu>
           <WorkshopHeaderSearch action={pathname as import('next').Route} directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
           <div className="c-topbar__actions">
+            <NotificationBell className="c-topbar__icon" />
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.settings")} aria-haspopup="dialog"
               onClick={(event) => openAccountSettings(event.currentTarget)}>

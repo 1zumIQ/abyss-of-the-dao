@@ -32,13 +32,21 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
-    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
+    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
+    "SharedFeedActor": { "type": "durable-object", "storage": "sqlite" },
+    "InboxActor": { "type": "durable-object", "storage": "sqlite" },
+    "NotificationActor": { "type": "durable-object", "storage": "sqlite" }
   },
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+    "bindings": [
+      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+      { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
+      { "name": "InboxActor", "class_name": "InboxActor" },
+      { "name": "NotificationActor", "class_name": "NotificationActor" }
+    ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "triggers": {
@@ -66,7 +74,12 @@
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-preview-response-cache" }
       ],
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
+          { "name": "InboxActor", "class_name": "InboxActor" },
+          { "name": "NotificationActor", "class_name": "NotificationActor" }
+        ]
       },
       "triggers": {
         "crons": ["1 16 * * 1"]

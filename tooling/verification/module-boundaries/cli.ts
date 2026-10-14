@@ -17,6 +17,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/catalog-data/generated',
   'packages/auth/src',
   'packages/monitoring/src',
+  'packages/notifications/src',
   'packages/cloudflare-waf/src',
   'tooling/cli/src',
   'packages/schema/src',

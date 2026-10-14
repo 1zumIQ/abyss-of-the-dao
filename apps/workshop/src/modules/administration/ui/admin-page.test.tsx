@@ -100,6 +100,7 @@ describe('AdministrationPage', () => {
       "Publisher management",
       "Cleanup issues",
       "Card manifests",
+      "Notifications",
     ]);
 
     mockPush.mockClear();

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';

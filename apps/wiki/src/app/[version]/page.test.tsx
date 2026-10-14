@@ -8,6 +8,7 @@ import { VersionGallery } from '@/app/composition/VersionGallery';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
+import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
@@ -95,6 +96,7 @@ describe('version app routes', () => {
       await VersionGallery({ version: 'v51' }),
       {
         providers: [
+          provider(TestNotificationProvider),
           provider(UserPreferencesProvider, { initialVersion: 'v51' }),
           provider(ModalInteractionProvider),
           provider(GalleryClientProvider, {

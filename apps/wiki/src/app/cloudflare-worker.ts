@@ -1,4 +1,11 @@
 import handler from 'vinext/server/fetch-handler';
+import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
+
+export {
+  SharedFeedActor,
+  InboxActor,
+  NotificationActor,
+} from '@/platform/providers/cloudflare/notifications/actors';
 
 import {
   rejectDirectCatalogSearchAssetRequest,
@@ -21,6 +28,8 @@ import {
 
 export default {
   async fetch(request, environment, context) {
+    const notificationSocketResponse = await handleNotificationSocket(request, environment);
+    if (notificationSocketResponse) return notificationSocketResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);

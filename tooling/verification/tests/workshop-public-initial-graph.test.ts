@@ -439,6 +439,41 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp', 'workflow'],
     forbiddenImportPrefixes: ['node:', 'workflow/'],
   },
+  {
+    group: 'G11',
+    boundary: 'notification reads and management stay outside unrelated execution capabilities',
+    entryFiles: [
+      'apps/wiki/src/app/api/notifications/route.ts',
+      'apps/wiki/src/app/api/notifications/[notificationId]/route.ts',
+      'apps/wiki/src/app/api/notifications/[notificationId]/vote/route.ts',
+      'apps/wiki/src/app/api/notifications/[notificationId]/read/route.ts',
+      'apps/workshop/src/app/workshop/api/admin/notifications/route.ts',
+      'apps/workshop/src/app/workshop/api/admin/notifications/[notificationId]/route.ts',
+    ],
+    forbiddenFiles: [
+      ...publicationExecutionFiles,
+      ...validationExecutionFiles,
+      'apps/workshop/src/modules/registry/server/publication/',
+      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      'apps/workshop/src/modules/authoring/ui/',
+      'apps/workshop/src/modules/local-preview/',
+      'apps/workshop/src/platform/maintenance/',
+      'apps/wiki/src/platform/providers/cloudflare/notifications/',
+    ],
+    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp', 'workflow'],
+    forbiddenImportPrefixes: ['workflow/'],
+  },
+  {
+    group: 'G11',
+    boundary: 'shared notification contracts and UI stay provider-neutral',
+    entryFiles: [
+      'packages/notifications/src/contracts.ts',
+      'packages/notifications/src/ui/index.tsx',
+    ],
+    forbiddenFiles: ['apps/'],
+    forbiddenImports: ['@cloudflare/actors', 'cloudflare:workers', 'server-only'],
+    forbiddenImportPrefixes: ['node:', '#wiki/provider/', '#workshop/provider/'],
+  },
 ] as const;
 
 describe('Workshop public initial runtime graph', () => {

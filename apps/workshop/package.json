@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#workshop/provider/notifications": {
+      "cloudflare": "./src/platform/providers/cloudflare/notifications.ts",
+      "default": "./src/platform/providers/vercel/notifications.ts"
+    },
     "#workshop/image": "./src/platform/image/client/index.ts",
     "#workshop/image-components": "./src/platform/image/components/index.ts",
     "#workshop/provider/artifact-signer": {
@@ -218,6 +222,7 @@
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/notifications": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",

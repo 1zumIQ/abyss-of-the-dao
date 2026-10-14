@@ -1006,11 +1006,75 @@ const {
   'rule-engine': ruleEngineEntries,
   search: searchEntries,
   webmcp: webmcpEntries,
+  notifications: notificationEntries,
   auth: sharedAuthEntries,
   monitoring: monitoringPackageEntries,
   'cloudflare-waf': cloudflareWafEntries,
   cli: cliEntries,
 } = derivePackageEntries();
+
+const notificationAppEntries: PublicEntryDefinition[] = [
+  {
+    id: 'wiki.notifications.server',
+    sourceRoot: 'apps/wiki/src/modules/notifications/server',
+    entryFile: 'apps/wiki/src/modules/notifications/server/consumer.ts',
+    importPath: '@/modules/notifications/server/consumer',
+    additionalEntries: [{
+      entryFile: 'apps/wiki/src/modules/notifications/server/security.ts',
+      importPath: '@/modules/notifications/server/security',
+    }, {
+      entryFile: 'apps/wiki/src/modules/notifications/server/rules.ts',
+      importPath: '@/modules/notifications/server/rules',
+    }],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.contracts',
+    sourceRoot: 'apps/wiki/src/modules/notifications/server/contracts.ts',
+    entryFile: 'apps/wiki/src/modules/notifications/server/contracts.ts',
+    importPath: '@/modules/notifications/server/contracts',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.provider',
+    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
+    entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
+    importPath: '#wiki/provider/notifications',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.actors',
+    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications',
+    entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/actors.ts',
+    importPath: '@/platform/providers/cloudflare/notifications/actors',
+    additionalEntries: [{
+      entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/socket.ts',
+      importPath: '@/platform/providers/cloudflare/notifications/socket',
+    }],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.notifications.server',
+    sourceRoot: 'apps/workshop/src/modules/notifications/server',
+    entryFile: 'apps/workshop/src/modules/notifications/server/handlers.ts',
+    importPath: '@/modules/notifications/server/handlers',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.notifications.ui',
+    sourceRoot: 'apps/workshop/src/modules/notifications/ui',
+    entryFile: 'apps/workshop/src/modules/notifications/ui/administration-page.tsx',
+    importPath: '@/modules/notifications/ui/administration-page',
+    runtimeKind: 'client',
+  },
+  {
+    id: 'workshop.notifications.provider',
+    sourceRoot: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
+    entryFile: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
+    importPath: '#workshop/provider/notifications',
+    runtimeKind: 'server',
+  },
+];
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
   {
@@ -1887,6 +1951,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/administration/ui',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/administration/ui/admin-page.tsx',
+        importPath: '@/modules/administration/ui/admin-page',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/administration/ui/administration.css',
         importPath: '@/modules/administration/ui/administration.css',
       },
@@ -1937,6 +2005,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
         importPath:
           '@/modules/identity/server/read-only-request-identity',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/identity/server/read-only-identity.ts',
+        importPath: '@/modules/identity/server/read-only-identity',
       },
       {
         entryFile: 'apps/workshop/src/modules/identity/server/runtime.ts',
@@ -3310,6 +3382,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx',
         importPath: '@/modules/shell/ui/WorkshopDataScopeBridge',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopNotificationProvider.tsx',
+        importPath: '@/modules/shell/ui/WorkshopNotificationProvider',
       },
       {
         entryFile:
@@ -6024,6 +6100,50 @@ const schemaAllowedEdges: AllowedEntryEdge[] = [
   { from: 'i18n.browser', to: 'schema.versioned-envelope' },
 ];
 
+const notificationAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'catalog.gallery.client', to: 'notifications.ui-notification-center' },
+  { from: 'workshop.shell.ui', to: 'notifications.ui-notification-center' },
+  { from: 'notifications.contracts', to: 'schema.text' },
+  { from: 'notifications.contracts', to: 'schema.versioned-envelope' },
+  { from: 'notifications.ui-notification-center', to: 'notifications.contracts' },
+  { from: 'notifications.ui-notification-center', to: 'i18n.core' },
+  { from: 'notifications.ui-notification-center', to: 'i18n.react' },
+  { from: 'notifications.ui-notification-center', to: 'ui.button' },
+  { from: 'notifications.ui-notification-center', to: 'ui.cn' },
+  { from: 'notifications.ui-notification-center', to: 'ui.dialog' },
+  { from: 'notifications.ui-notification-center', to: 'ui.markdown' },
+  { from: 'wiki.notifications.contracts', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.contracts', to: 'schema.versioned-envelope' },
+  { from: 'wiki.notifications.server', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.server', to: 'schema.canonical-json' },
+  { from: 'wiki.notifications.server', to: 'platform.http' },
+  { from: 'wiki.notifications.server', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.server', to: 'wiki.notifications.provider' },
+  { from: 'wiki.notifications.server', to: 'shared-auth.session-config' },
+  { from: 'wiki.notifications.server', to: 'shared-auth.session-server' },
+  { from: 'wiki.notifications.provider', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'wiki.notifications.server' },
+  { from: 'wiki.notifications.actors', to: 'schema.canonical-json' },
+  { from: 'platform.providers.server', to: 'wiki.notifications.contracts' },
+  { from: 'workshop.notifications.server', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.server', to: 'workshop.identity.domain' },
+  { from: 'workshop.notifications.server', to: 'workshop.browser-json' },
+  { from: 'workshop.notifications.provider', to: 'workshop.notifications.server' },
+  { from: 'workshop.notifications.provider', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.ui', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.ui', to: 'workshop.administration.ui' },
+  { from: 'workshop.notifications.ui', to: 'i18n.core' },
+  { from: 'workshop.notifications.ui', to: 'i18n.react' },
+  { from: 'workshop.notifications.ui', to: 'ui.button' },
+  { from: 'workshop.notifications.ui', to: 'ui.input' },
+  { from: 'workshop.notifications.ui', to: 'ui.textarea' },
+  { from: 'workshop.notifications.ui', to: 'ui.markdown' },
+  { from: 'workshop.providers.server', to: 'notifications.contracts' },
+  { from: 'workshop.providers.server', to: 'workshop.notifications.server' },
+];
+
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: [
@@ -6045,6 +6165,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/notifications/src',
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
@@ -6071,6 +6192,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/notifications/src',
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
@@ -6092,6 +6214,8 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...ruleEngineEntries,
     ...searchEntries,
     ...webmcpEntries,
+    ...notificationEntries,
+    ...notificationAppEntries,
     ...monitoringEntries,
     ...checkIpEntries,
     ...sharedAuthEntries,
@@ -6119,5 +6243,6 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...agentKnowledgeAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,
+    ...notificationAllowedEdges,
   ],
 };

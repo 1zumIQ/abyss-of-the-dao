@@ -47,6 +47,7 @@ const unitTestPackages = [
   'packages/catalog-data/package.json',
   'packages/cloudflare-waf/package.json',
   'packages/monitoring/package.json',
+  'packages/notifications/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
   'tooling/verification/package.json',

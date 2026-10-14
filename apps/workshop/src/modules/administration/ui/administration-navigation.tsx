@@ -32,6 +32,7 @@ export type AdministrationSection =
   | 'card-manifests'
   | 'cleanup'
   | 'packages'
+  | 'notifications'
   | 'publishers';
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
@@ -52,6 +53,7 @@ export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOC
   { section: 'publishers', label: translate(messages, locale, "managementNavigationDestinations.publisherManagement"), href: publisherAdministrationListRoute() },
   { section: 'cleanup', label: translate(messages, locale, "managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute() },
   { section: 'card-manifests', label: translate(messages, locale, "managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute() },
+  { section: 'notifications', label: translate(messages, locale, "managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route },
 ];
 }
 
@@ -64,7 +66,7 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/** Register all five management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
+/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 export function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
 ): MobileShellMenuRegistration {

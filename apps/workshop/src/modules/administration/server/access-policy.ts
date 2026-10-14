@@ -6,11 +6,11 @@ import {
 } from '@/modules/identity/domain';
 import {
   hasWorkshopPrimarySession,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+  type WorkshopReadOnlyRequestIdentity,
+} from '@/modules/identity/server/read-only-identity';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-type WorkshopActorReader = Pick<WorkshopRequestIdentity<unknown>, 'readActor'>;
+type WorkshopActorReader = Pick<WorkshopReadOnlyRequestIdentity<unknown>, 'readActor'>;
 
 /**
  * Administration never accepts the embed-session fallback. Run this before
@@ -41,4 +41,18 @@ export async function requireCardManifestAdministrationAccess(
     );
   }
   requireWorkshopCapability(actor, 'manage_dlc');
+}
+
+/** Notifications are managed by current active administrators with a primary session. */
+export async function requireNotificationAdministrationAccess(
+  request: Request,
+  requestIdentity: WorkshopActorReader,
+  environment: WorkshopEnvironment = process.env,
+): Promise<void> {
+  await requirePrimaryAdministrationSession(request, environment);
+  const actor = await requestIdentity.readActor(request, environment);
+  if (!actor) {
+    throw new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required');
+  }
+  requireWorkshopCapability(actor, 'manage_notifications');
 }
