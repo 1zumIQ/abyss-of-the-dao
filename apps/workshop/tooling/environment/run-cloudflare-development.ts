@@ -19,8 +19,8 @@ async function main(): Promise<void> {
       { cwd: projectRoot, environment },
     );
     await runWorkshopCommand(
-      resolve(projectRoot, 'node_modules/.bin/vinext'),
-      ['dev', '--hostname', '127.0.0.1', '--port', '3001'],
+      resolve(projectRoot, 'node_modules/.bin/vite'),
+      ['dev', '--host', '127.0.0.1', '--port', '3001'],
       { cwd: projectRoot, environment },
     );
   });
