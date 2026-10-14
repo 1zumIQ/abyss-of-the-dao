@@ -9,14 +9,18 @@ import {
   notificationUnreadCountCodec,
   voteNotificationCommandCodec,
 } from '@daoyuan/notifications/contracts';
-import { createNotificationDetails, createNotificationDiscoveryMetadata, createNotificationSummary } from './rules';
+import { createNotificationDetails, createNotificationDiscoveryMetadata } from './rules';
 import {
+  accountRequestCodec,
   discoveryPageCodec,
+  discoveryQueryCodec,
+  inboxListViewCodec,
   readRecordsCodec,
   referenceExistsCodec,
   referenceLookupCodec,
-  notificationSummaryCodec,
+  participatedPollsCodec,
   unreadCountCodec,
+  type NotificationLastReadStage,
   type NotificationBindings,
   type NotificationRpc,
   type StoredNotification,
@@ -44,31 +48,64 @@ const personalNotice: StoredNotification = {
   title: 'Private announcement', publishedAt: 2_000,
   audience: { type: 'personal', recipientAccountKey: accountKey },
 };
+const poll: StoredNotification['polls'][number] = {
+  id: '843284cd-3b5a-4454-9d23-56638c8b05c1', question: 'Which theme?', type: 'single',
+  options: [
+    { id: '5c177a1f-d03d-4398-860c-923803fcb4de', label: 'Moon' },
+    { id: '2d99a8dd-6b77-4d6c-8ddf-8e3e0646ba25', label: 'Sun' },
+  ],
+};
 
-function actor(notice: StoredNotification): NotificationRpc {
+function noticeId(index: number): string {
+  return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`;
+}
+
+function actor(notice: StoredNotification, participatedPolls = 0): NotificationRpc {
   return {
     async details() { return notificationDetailsCodec.encode(createNotificationDetails(notice, [], accountKey, 0, Date.now())); },
-    async summary() { return notificationSummaryCodec.encode(createNotificationSummary(createNotificationDiscoveryMetadata(notice), 0, 0, Date.now())); },
+    async participation(input) { accountRequestCodec.decode(input); return participatedPollsCodec.encode(participatedPolls); },
     async vote() { return notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }); },
     async acknowledge() { return notificationDetailsCodec.encode(createNotificationDetails(notice, [], accountKey, 1, Date.now())); },
   };
 }
 
-function bindings(): NotificationBindings {
+function bindings({
+  global = [globalNotice], personal = [personalNotice], reads = [], participated = new Map(), calls = [],
+}: {
+  global?: StoredNotification[];
+  personal?: StoredNotification[];
+  reads?: { notificationId: string; stage: NotificationLastReadStage }[];
+  participated?: Map<string, number>;
+  calls?: string[];
+} = {}): NotificationBindings {
+  const page = (notices: StoredNotification[], input: unknown) => {
+    const { offset, limit } = discoveryQueryCodec.decode(input).data;
+    return notices.map(createNotificationDiscoveryMetadata).slice(offset, offset + limit);
+  };
   return {
     accountKey() { return accountKey; },
     SharedFeedActor: { getByName() { return {
-      async discovery() { return discoveryPageCodec.encode({ items: [createNotificationDiscoveryMetadata(globalNotice)] }); },
+      async discovery(input) {
+        calls.push('SharedFeed.discovery');
+        return discoveryPageCodec.encode({ items: page(global, input) });
+      },
       async unreadCount() { return unreadCountCodec.encode(1); },
       async contains(input) { return referenceExistsCodec.encode(referenceLookupCodec.decode(input).data.id === globalNotice.id); },
     }; } },
     inbox() { return {
-      async discovery() { return discoveryPageCodec.encode({ items: [createNotificationDiscoveryMetadata(personalNotice)] }); },
-      async readRecords() { return readRecordsCodec.encode([]); },
+      async listView(input) {
+        calls.push('Inbox.listView');
+        return inboxListViewCodec.encode({ items: page(personal, input), reads });
+      },
+      async readRecords() { calls.push('Inbox.readRecords'); return readRecordsCodec.encode(reads); },
       async unreadCount() { return unreadCountCodec.encode(1); },
       async contains(input) { return referenceExistsCodec.encode(referenceLookupCodec.decode(input).data.id === personalNotice.id); },
     }; },
-    NotificationActor: { getByName(id) { return actor(id === personalNotice.id ? personalNotice : globalNotice); } },
+    NotificationActor: { getByName(id) {
+      const notice = [...global, ...personal].find((candidate) => candidate.id === id)!;
+      const owner = actor(notice, participated.get(id));
+      return { ...owner, async participation(input) { calls.push(`Notification.participation:${id}`); return owner.participation(input); } };
+    } },
   };
 }
 
@@ -108,7 +145,7 @@ describe('notification consumer HTTP boundaries', () => {
     bindingLoader.mockResolvedValue({
       ...current,
       SharedFeedActor: { getByName() { return { ...feed, discovery: unexpectedRead }; } },
-      inbox() { return { ...inbox, discovery: unexpectedRead }; },
+      inbox() { return { ...inbox, listView: unexpectedRead }; },
       NotificationActor: { getByName() { throw new Error('Count requests must not load notification details'); } },
     });
 
@@ -181,12 +218,63 @@ describe('notification consumer HTTP boundaries', () => {
     expect(cancelled).toBe(true);
   });
 
-  it('merges shared and personal references using reminder order', async () => {
+  it.each([0, 1, 20])('uses 2 + P RPCs for a full page containing %i voting notices', async (pollCount) => {
+    const notices = Array.from({ length: 20 }, (_, index): StoredNotification => ({
+      ...globalNotice, id: noticeId(index + 1), publishedAt: 20 - index,
+      audience: index % 2 === 0 ? globalNotice.audience : personalNotice.audience,
+      polls: index < pollCount ? [poll] : [], closesAt: index < pollCount ? Date.now() + 60_000 : null,
+    }));
+    const calls: string[] = [];
+    bindingLoader.mockResolvedValue(bindings({
+      global: notices.filter((notice) => notice.audience.type === 'global'),
+      personal: notices.filter((notice) => notice.audience.type === 'personal'), calls,
+    }));
     const response = await getNotifications(new Request(`${origin}/api/notifications`, { headers: { Cookie: await cookie() } }));
     expect(response.status).toBe(200);
     const list = notificationListCodec.decode(await response.json()).data;
-    expect(list.items.map((notice) => notice.id)).toEqual([personalNotice.id, globalNotice.id]);
+    expect(list.items.map((notice) => notice.id)).toEqual(notices.map((notice) => notice.id));
     expect(list.hasMore).toBe(false);
+    expect([...calls].sort()).toEqual([
+      'SharedFeed.discovery', 'Inbox.listView',
+      ...notices.slice(0, pollCount).map((notice) => `Notification.participation:${notice.id}`),
+    ].sort());
+    expect(calls).toHaveLength(2 + pollCount);
+  });
+
+  it('merges invitation/results reminders with personal reads and participation across pages', async () => {
+    const now = Date.now();
+    const finished: StoredNotification = {
+      ...globalNotice, polls: [poll, { ...poll, id: '247847c9-8b94-4015-bae7-d956022c7b21' }],
+      closesAt: now - 5_000,
+    };
+    const active: StoredNotification = { ...personalNotice, publishedAt: now - 10_000, polls: [poll], closesAt: now + 60_000 };
+    const older = Array.from({ length: 19 }, (_, index): StoredNotification => ({
+      ...globalNotice, id: noticeId(index + 1), publishedAt: (19 - index) * 1_000,
+      audience: index % 2 === 0 ? globalNotice.audience : personalNotice.audience,
+    }));
+    bindingLoader.mockResolvedValue(bindings({
+      global: [finished, ...older.filter((notice) => notice.audience.type === 'global')],
+      personal: [active, ...older.filter((notice) => notice.audience.type === 'personal')],
+      reads: [finished, active, older[0]].map((notice) => ({ notificationId: notice.id, stage: 1 })),
+      participated: new Map([[finished.id, 1]]),
+    }));
+    const auth = await cookie();
+    const response = await getNotifications(new Request(`${origin}/api/notifications`, { headers: { Cookie: auth } }));
+    expect(response.status).toBe(200);
+    const first = notificationListCodec.decode(await response.json()).data;
+    expect(first.items.map((notice) => notice.id)).toEqual([finished.id, active.id, ...older.slice(0, 18).map((notice) => notice.id)]);
+    expect(first.items.slice(0, 4)).toMatchObject([
+      { title: finished.title, audience: 'global', currentStage: 2, unread: true, pollCount: 2, participatedPolls: 1 },
+      { audience: 'personal', currentStage: 1, unread: false, pollCount: 1, participatedPolls: 0 },
+      { currentStage: 1, unread: false, pollCount: 0, participatedPolls: 0 },
+      { audience: 'personal', currentStage: 1, unread: true, pollCount: 0, participatedPolls: 0 },
+    ]);
+    expect(first).toMatchObject({ page: 0, hasMore: true });
+    const nextResponse = await getNotifications(new Request(`${origin}/api/notifications?page=1`, { headers: { Cookie: auth } }));
+    expect(nextResponse.status).toBe(200);
+    const next = notificationListCodec.decode(await nextResponse.json()).data;
+    expect(next.items.map((notice) => notice.id)).toEqual([older[18].id]);
+    expect(next).toMatchObject({ page: 1, hasMore: false });
   });
 
   it('rejects undiscovered IDs on every consumer operation before allocating a notice owner', async () => {

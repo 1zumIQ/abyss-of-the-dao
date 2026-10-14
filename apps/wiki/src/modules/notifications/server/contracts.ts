@@ -10,7 +10,6 @@ import {
   notificationContentSchema,
   notificationIdSchema,
   notificationReadStageSchema,
-  notificationSummarySchema,
   notificationTimestampSchema,
   notificationTitleSchema,
 } from '@daoyuan/notifications/contracts';
@@ -42,7 +41,10 @@ const storedNotificationBallotSchema = notificationBallotSchema.safeExtend({
 
 export const notificationDiscoveryMetadataCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationDiscoveryMetadataSchema });
 export const storedNotificationBallotCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: storedNotificationBallotSchema });
-export const notificationSummaryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSummarySchema });
+export const participatedPollsCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+});
 
 export const accountRequestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
@@ -53,13 +55,6 @@ export const connectionAttachmentCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: z.object({
     accountKey: notificationAccountKeySchema,
     expiresAt: notificationTimestampSchema,
-  }),
-});
-export const summaryRequestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({
-    accountKey: notificationAccountKeySchema,
-    lastReadStage: notificationLastReadStageSchema,
   }),
 });
 export const notificationOwnerCodec = createCurrentVersionedEnvelopeCodec({
@@ -88,6 +83,13 @@ const readRecordSchema = z.object({
 export const readRecordsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.array(readRecordSchema),
+});
+export const inboxListViewCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    items: z.array(notificationDiscoveryMetadataSchema),
+    reads: z.array(readRecordSchema),
+  }),
 });
 export const acknowledgeCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
@@ -119,12 +121,15 @@ export interface FeedRpc {
   unreadCount(input: unknown): Promise<unknown>;
   contains(input: unknown): Promise<unknown>;
 }
-export interface InboxRpc extends FeedRpc {
+export interface InboxRpc {
+  listView(input: unknown): Promise<unknown>;
   readRecords(): Promise<unknown>;
+  unreadCount(input: unknown): Promise<unknown>;
+  contains(input: unknown): Promise<unknown>;
 }
 export interface NotificationRpc {
   details(account: unknown): Promise<unknown>;
-  summary(request: unknown): Promise<unknown>;
+  participation(account: unknown): Promise<unknown>;
   vote(account: unknown, command: unknown): Promise<unknown>;
   acknowledge(account: unknown, command: unknown): Promise<unknown>;
 }

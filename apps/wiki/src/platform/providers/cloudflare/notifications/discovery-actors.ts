@@ -11,6 +11,7 @@ import {
   acknowledgeCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
+  inboxListViewCodec,
   notificationDiscoveryMetadataCodec,
   notificationLastReadStageSchema,
   readRecordsCodec,
@@ -82,6 +83,13 @@ function storedReadStage(storage: DurableObjectStorage, notificationId: string) 
   return notificationLastReadStageSchema.parse(row?.stage ?? 0);
 }
 
+function readRecords(storage: DurableObjectStorage) {
+  const rows = storage.sql.exec<{ notification_id: string; stage: number }>(
+    'SELECT notification_id, stage FROM notification_reads',
+  ).toArray();
+  return rows.map((row) => ({ notificationId: row.notification_id, stage: notificationLastReadStageSchema.parse(row.stage) }));
+}
+
 export class SharedFeedActor extends NotificationSocketActor {
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env);
@@ -140,8 +148,11 @@ export class InboxActor extends NotificationSocketActor {
     upsertReference(this.ctx.storage, metadata);
   }
 
-  async discovery(input: unknown) {
-    return discoveryPageCodec.encode({ items: referencePage(this.ctx.storage, discoveryQueryCodec.decode(input).data, false) });
+  async listView(input: unknown) {
+    return inboxListViewCodec.encode({
+      items: referencePage(this.ctx.storage, discoveryQueryCodec.decode(input).data, false),
+      reads: readRecords(this.ctx.storage),
+    });
   }
 
   async unreadCount(input: unknown) {
@@ -153,10 +164,7 @@ export class InboxActor extends NotificationSocketActor {
   }
 
   async readRecords() {
-    const rows = this.ctx.storage.sql.exec<{ notification_id: string; stage: number }>(
-      'SELECT notification_id, stage FROM notification_reads',
-    ).toArray();
-    return readRecordsCodec.encode(rows.map((row) => ({ notificationId: row.notification_id, stage: notificationLastReadStageSchema.parse(row.stage) })));
+    return readRecordsCodec.encode(readRecords(this.ctx.storage));
   }
 
   async readStage(notificationId: string) {

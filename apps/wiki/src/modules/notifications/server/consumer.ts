@@ -15,16 +15,16 @@ import {
   type NotificationErrorCode,
   type NotificationSummary,
 } from '@daoyuan/notifications/contracts';
-import { compareNotificationReminders, getNotificationReminderAt } from './rules';
+import { compareNotificationReminders, createNotificationSummary, getNotificationReminderAt } from './rules';
 import {
   accountRequestCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
+  inboxListViewCodec,
   readRecordsCodec,
   referenceExistsCodec,
   referenceLookupCodec,
-  notificationSummaryCodec,
-  summaryRequestCodec,
+  participatedPollsCodec,
   unreadCountCodec,
   unreadCountQueryCodec,
   type NotificationBindings,
@@ -99,24 +99,24 @@ export async function getNotifications(request: Request): Promise<Response> {
     const discovery = discoveryQueryCodec.encode({ now, offset: 0, limit: offset + NOTIFICATION_PAGE_SIZE + 1 });
     const feed = bindings.SharedFeedActor.getByName('site');
     const inbox = bindings.inbox(accountKey);
-    const [globalRaw, personalRaw, readRaw] = await Promise.all([
-      feed.discovery(discovery), inbox.discovery(discovery), inbox.readRecords(),
+    const [globalRaw, inboxRaw] = await Promise.all([
+      feed.discovery(discovery), inbox.listView(discovery),
     ]);
+    const personal = inboxListViewCodec.decode(inboxRaw).data;
     const metadata = [
       ...discoveryPageCodec.decode(globalRaw).data.items,
-      ...discoveryPageCodec.decode(personalRaw).data.items,
+      ...personal.items,
     ].sort((left, right) => compareNotificationReminders(
       { id: left.id, reminderAt: getNotificationReminderAt(left, now) },
       { id: right.id, reminderAt: getNotificationReminderAt(right, now) },
     ));
-    const reads = readRecordsCodec.decode(readRaw).data;
-    const readStages = new Map(reads.map((read) => [read.notificationId, read.stage]));
+    const readStages = new Map(personal.reads.map((read) => [read.notificationId, read.stage]));
     const summaries = await Promise.all(metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).map(async (notice): Promise<NotificationSummary> => {
-      const result = await bindings.NotificationActor.getByName(notice.id).summary(summaryRequestCodec.encode({
-        accountKey,
-        lastReadStage: readStages.get(notice.id) ?? 0,
-      }));
-      return notificationSummaryCodec.decode(result).data;
+      const lastReadStage = readStages.get(notice.id) ?? 0;
+      const participatedPolls = notice.pollCount === 0 ? 0 : participatedPollsCodec.decode(
+        await bindings.NotificationActor.getByName(notice.id).participation(accountRequestCodec.encode({ accountKey })),
+      ).data;
+      return createNotificationSummary(notice, lastReadStage, participatedPolls, now);
     }));
     return Response.json(notificationListCodec.encode({
       items: summaries, page: query.page, hasMore: metadata.length > offset + NOTIFICATION_PAGE_SIZE,
