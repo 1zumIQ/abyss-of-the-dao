@@ -130,7 +130,9 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
       <AuthPromptDialog
         primitives={AUTH_DIALOG_PRIMITIVES}
         {...prompt}
-        title={prompt.state.reason === 'expired' ? t('expiredLogin') : t('signInToApplaud')}
+        title={prompt.state.reason === 'expired' ? t('expiredLogin')
+          : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
+            : t('signInToViewNotifications')}
       />
     </>
   );

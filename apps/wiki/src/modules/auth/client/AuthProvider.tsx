@@ -75,6 +75,7 @@ export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
 
 export type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
   state: AuthPromptState;
+  consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;
   onLogin(): void;
 };
@@ -136,7 +137,7 @@ export function AuthProvider({
   const [settingsError, setSettingsError] = useState<AuthMessageKey>();
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
-  const [prompt, setPrompt] = useState<Pick<AuthPromptState, 'open' | 'reason'> & { errorKey?: AuthMessageKey }>({
+  const [prompt, setPrompt] = useState<Pick<AuthPromptState, 'open' | 'reason'> & { errorKey?: AuthMessageKey; consumerPolicyId?: ConsumerPolicyId }>({
     open: false,
     reason: 'required',
   });
@@ -150,6 +151,7 @@ export function AuthProvider({
     setPrompt({
       open: true,
       reason,
+      consumerPolicyId: promptConsumerPolicyId.current,
       ...(errorKey ? { errorKey } : {}),
     });
   }, []);
@@ -453,6 +455,7 @@ export function AuthProvider({
           prompt={{
             ...loginFlow,
             state: promptState,
+            consumerPolicyId: prompt.consumerPolicyId,
             onOpenChange: (open) => {
               if (open) {
                 setPrompt((current) => ({ ...current, open: true }));
