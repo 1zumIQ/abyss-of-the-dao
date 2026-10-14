@@ -91,7 +91,7 @@ Reject or downgrade a candidate when:
 
 Audit `docs/decisions/` and `docs/architecture/` when the user asks to reduce or coalesce docs, or when the simplification being implemented makes an owning doc obsolete. Do not expand every code-simplification survey into a repository-wide doc audit.
 
-Retention follows the repo's own mechanics: ADRs stay in `docs/decisions/` and are marked `Superseded` or amended in place with a pointer to the current owner (see the `Superseded`/`Amended` statuses in existing ADRs); superseded implementation-history material moves under `docs/archive/` following the modular-monolith precedent. Do not edit an archived doc while simplifying current prose or code, and do not delete decision docs as part of a simplification unless the user explicitly asked for that housekeeping.
+Retention follows the repo's own mechanics: ADRs stay in `docs/decisions/` and are marked `Superseded` or amended in place with a pointer to the current owner (see the `Superseded`/`Amended` statuses in existing ADRs); retain only useful operational or compatibility evidence from superseded implementation history in its current owning document. Do not create new development-log archives. Do not delete decision docs as part of a simplification unless the user explicitly asked for that housekeeping.
 
 For each candidate chain:
 
@@ -107,7 +107,7 @@ Reject consolidation when the removal is only one transport, default, implementa
 
 ## Write The Proposal Doc
 
-Create one file per durable proposal under `docs/decisions/yyyy-mm-dd-topic.md`, following the existing ADR format of that folder: Chinese title `# ADR：<action-oriented title>`, then a blockquote with `> 状态：Proposed` plus 日期/依据/取代 pointers, then `## Context` / `## Decision` sections. Match the language and formatting of neighboring docs (current `docs/decisions/` are Chinese with wrapped prose).
+Create one English file per durable proposal under `docs/decisions/yyyy-mm-dd-topic.md`, following the existing ADR format: `# ADR: <action-oriented title>`, then a blockquote with `> Status: Proposed` and Date/Evidence/Supersedes pointers, followed by `## Context` / `## Decision` sections. English is the repository development language; Chinese belongs only to explicitly localized user-facing content or original business data.
 
 Prefer this structure, adjusting when the idea needs it:
 

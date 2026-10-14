@@ -1,108 +1,104 @@
-# Quackback 三类反馈模板
+# Quackback feedback templates
 
-这些模板用于生成正式反馈，不要求每条 post 都机械套用全部小节。根据证据和问题规模删减，优先保持短而完整。
+These English source templates support feature, bug and experience feedback.
+Use only sections that help the actual post. English is the default output locale;
+translate the structure and prose into Chinese only when the user requests it.
+Remote board/status/tag labels remain the existing business metadata listed in
+SKILL.md, independently of the post language.
 
-## 功能建议：增加能力或改进现有功能
-
-### 推荐结构
-
-```markdown
-# [<Scope>] <模块>支持<建议能力>
-
-## 背景
-
-<当前场景和用户痛点。说明为什么现有操作不够好。>
-
-## 建议
-
-<希望增加或调整的能力，以及用户触发后的结果。>
-
-## 交互要求
-
-- <主要状态和操作>
-- <已有搜索、筛选或选择条件是否保留>
-- <桌面端/移动端或其它平台边界>
-
-## 预期收益
-
-- <对操作效率、空间利用或理解成本的改善>
-```
-
-### 已确认的写作示例
-
-标题：`[WIKI] 桌面端人物 Gallery 面板支持独立折叠筛选栏`
-
-这类 post 应把“增加独立折叠按钮”和“保留当前筛选条件”写成用户可理解的交互结果，不引入当前不存在的 Gallery 整体折叠状态，也不使用“不会影响已有状态”这类未经确认的假设。
-
-## 问题反馈：Bug、性能或兼容性异常
-
-### 推荐结构
+## Feature request
 
 ```markdown
-# [<Scope>] <模块/功能><异常现象>
+# [<Scope>] Add <capability> to <module>
 
-## 问题描述
+## Context
 
-<在哪个真实环境中，什么操作会触发什么异常。>
+<The current task and pain point; why the existing behavior is insufficient.>
 
-## 复现步骤
+## Proposal
 
-1. <进入页面或功能>
-2. <执行操作>
-3. <重复或改变条件>
+<The requested capability and result of the user's action.>
 
-## 实际结果
+## Interaction
 
-- <用户看到的异常>
-- <延迟、错误、残留状态或不一致表现>
+- <Primary state/action.>
+- <Relevant search, filter or selection behavior.>
+- <Desktop/mobile/platform boundaries.>
 
-## 性能依据
+## Expected benefit
 
-<只有在项目文档有记录时才写。说明数据属于历史基线、trace 或建议验收指标。>
-
-## 预期结果
-
-<修复后用户能够观察到的结果，以及必要的可量化验收目标。>
+- <Concrete improvement to effort, space, understanding or outcomes.>
 ```
 
-### 已确认的写作示例
+Example title: `[WIKI] Add an independent collapse control to desktop Gallery filters`.
+Explain the collapse action and retained filters without inventing a whole-Gallery
+collapse mode or promising unsupported no-impact behavior.
 
-标题：`[Workshop] 移动端 TauriTavern WebView 中人物 Modal 图片切换与过渡动画卡顿`
-
-这类 post 的重点是 WebView 中目标画像出现延迟、旧图停留较久、交叉淡入和 Modal 高度过渡不连贯，以及真实宿主与桌面/模拟器结果的差异。历史文档中的 `181–342ms`、`577–788ms` 和 `115–131ms` 可作为性能依据；不要把不存在的附件、视频帧或已经修复的显示问题写进去。
-
-## 体验反馈：可用性、表达、交互或无障碍摩擦
-
-### 推荐结构
+## Bug report
 
 ```markdown
-# [<Scope>] <场景>的使用体验需要调整
+# [<Scope>] <Module> shows <observed failure>
 
-## 使用场景
+## Problem
 
-<用户在什么任务中遇到问题。>
+<Actual environment, triggering action and observed failure.>
 
-## 体验问题
+## Reproduction
 
-<用户为什么困惑、迟疑、重复操作或感到负担。>
+1. <Open the relevant page or feature.>
+2. <Perform the action.>
+3. <Repeat or vary the relevant condition.>
 
-## 影响
+## Actual result
 
-<对理解、效率、可发现性、连续操作或无障碍使用的影响。>
+- <Visible error or incorrect behavior.>
+- <Relevant delay, leftover state or inconsistency.>
 
-## 期望体验
+## Performance evidence
 
-<希望用户看到、理解并完成的结果。必要时给出一两个具体文案或交互方向。>
+<Only include accessible measurements; identify baseline, trace or proposed target.>
+
+## Expected result
+
+<Observable corrected behavior and any justified quantitative acceptance target.>
 ```
 
-体验反馈不要求证明代码 Bug，也不应该强行写性能参数或技术根因。若现象和问题反馈重叠，选择用户主要关心的结果：能复现的错误/性能异常归入 `问题反馈`，主要是理解成本或操作摩擦归入 `体验反馈`。
+Example title: `[Workshop] Portrait transitions stall in mobile TauriTavern WebView modals`.
+Describe target-image delay, retained old image, crossfade/height behavior and
+actual host differences. Use current accessible traces for timings; do not invent
+attachments or repeat fixed display bugs as current failures.
 
-## 三类 post 的共同要求
+## Experience feedback
 
-- 标题必须以反馈所属的 `[Scope]` 开头，例如 `[WIKI]`、`[Workshop]`；确属跨域问题时使用 `[WIKI/Workshop]`。
-- 用一个标题表达一个主问题。
-- 事实、推断和期望分开写。
-- 把历史材料压缩为与当前决策直接相关的证据。
-- 没有可用附件时不虚构附件观察；有项目文档依据的参数可以保留。
-- 不把实现方案、任务拆分、提交记录和完整测试日志当作反馈正文。
-- 让读者能够从正文直接判断：是否值得处理、影响谁、如何复现或如何验收。
+```markdown
+# [<Scope>] Improve <specific experience> in <context>
+
+## Use case
+
+<The user's task and context.>
+
+## Friction
+
+<What is confusing, repetitive or burdensome.>
+
+## Impact
+
+<Effect on understanding, effort, continuity or accessibility.>
+
+## Desired experience
+
+<What the user should see, understand or accomplish; concrete copy/actions when useful.>
+```
+
+Experience feedback does not require proving a software defect or inventing
+performance metrics. Use the dominant user concern: reproducible errors or
+performance regressions belong to bugs; comprehension/interaction friction can
+be experience feedback.
+
+## Shared rules
+
+Use an accurate bracketed Scope, one main problem, and separate facts, inference
+and desired outcomes. Keep only evidence relevant to the current decision.
+Do not fabricate attachments or copy implementation plans, commit history or
+full test logs. Readers should understand why the issue matters, whom it affects
+and how to reproduce or accept the result directly from the post.

@@ -40,6 +40,9 @@
 
 ## Implementation quality
 
+- English is the primary development language. Write documentation, development records, comments, logs, API messages, validation reasons, and error diagnostics in English. Keep Chinese interface copy only in the `zh` translation of a typed i18n resource; every supported message also has an English source translation. Support `en` and `zh`, with English as the default.
+- Preserve authored catalog/lore/character content, Unicode test inputs, and frozen historical protocol bytes in their original language. These are data and compatibility evidence. Localize display labels without renaming persisted identifiers or rewriting shipped migrations, artifacts, or fixtures.
+
 - Prefer the simplest modern solution consistent with the owning architecture. Make the smallest cohesive root-cause repair; reuse existing primitives and delete obsolete paths instead of adding duplicate implementations, compatibility facades, speculative abstractions, or a new framework.
 - For database access and migrations, schema validation, cryptography, serialization, and dependency/graph analysis, use existing repository capabilities or mature maintained dependencies. Do not add a dependency for trivial logic; register external versions in the root pnpm catalog and declare them only in consuming workspaces.
 - Keep components modular and responsibilities explicit without creating pass-through layers. Mobile layout bounds use viewport/root-relative units rather than hardcoded pixel widths, heights, or padding. Keep custom CSS selectors semantic and flat, follow existing BEM vocabulary, avoid utility-name collisions, and merge shadcn classes with `cn()`.
