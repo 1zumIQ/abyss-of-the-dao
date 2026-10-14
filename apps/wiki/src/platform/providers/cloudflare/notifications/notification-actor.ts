@@ -19,7 +19,6 @@ import {
   assertNotificationEdit,
   createNotificationDetails,
   createNotificationDiscoveryMetadata,
-  createNotificationSummary,
   getEditableNotificationContent,
   getNotificationStage,
   isSameNotificationContent,
@@ -31,10 +30,9 @@ import {
   acknowledgeCodec,
   notificationDiscoveryMetadataCodec,
   notificationOwnerCodec,
-  notificationSummaryCodec,
+  participatedPollsCodec,
   readStageCodec,
   storedNotificationBallotCodec,
-  summaryRequestCodec,
   type StoredNotification,
 } from '@/modules/notifications/server/contracts';
 import { NotificationSocketActor } from './socket-actor';
@@ -233,13 +231,10 @@ export class NotificationActor extends NotificationSocketActor {
     } catch (error) { return errorResult(error); }
   }
 
-  async summary(input: unknown) {
+  async participation(account: unknown) {
     try {
-      const { accountKey, lastReadStage } = summaryRequestCodec.decode(input).data;
-      const { notification } = this.authorizedAccount(accountKey);
-      return notificationSummaryCodec.encode(createNotificationSummary(
-        createNotificationDiscoveryMetadata(notification), lastReadStage, this.ballots(accountKey).length, Date.now(),
-      ));
+      const { accountKey } = this.authorized(account);
+      return participatedPollsCodec.encode(this.ballots(accountKey).length);
     } catch (error) { return errorResult(error); }
   }
 

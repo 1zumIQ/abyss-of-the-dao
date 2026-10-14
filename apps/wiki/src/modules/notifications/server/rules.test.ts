@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import type { NotificationContent, NotificationPoll } from '@daoyuan/notifications/contracts';
 import {
   notificationDiscoveryMetadataCodec,
-  notificationSummaryCodec,
   storedNotificationBallotCodec,
   notificationOwnerCodec,
   type StoredNotification,
@@ -130,12 +129,10 @@ describe('published edits', () => {
 });
 
 const metadata = createNotificationDiscoveryMetadata(notice);
-const summary = createNotificationSummary(metadata, 0, 0, 1_500);
 const privateBoundaries = [
   ['stored notification owner', notificationOwnerCodec, { initialFingerprint: 'a'.repeat(64), notification: notice }],
   ['discovery metadata', notificationDiscoveryMetadataCodec, metadata],
   ['stored ballot', storedNotificationBallotCodec, ballot('viewer', [moon])],
-  ['summary', notificationSummaryCodec, summary],
 ] as const;
 
 describe('Wiki notification persistence and Actor RPC codecs', () => {
