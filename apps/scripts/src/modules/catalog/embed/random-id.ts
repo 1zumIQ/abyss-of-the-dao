@@ -5,8 +5,8 @@ import { embedHasRandomValues } from './capabilities';
  * randomness when the engine provides it, a time/random fallback otherwise.
  * Security-relevant tokens must fail closed instead of degrading here.
  *
- * 每个 widget 实例都要取一次 ID,因此只读共享事实里的随机数一项,不物化整份
- * 能力快照。
+ * Each Widget instance needs one ID, so read only the shared randomness fact
+ * without constructing the full capability snapshot.
  */
 export function createEmbedRandomId(targetWindow: Window, bytesLength: number): string {
   const bytes = new Uint8Array(bytesLength);

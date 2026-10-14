@@ -11,15 +11,15 @@ import {
 describe('Workshop package tags', () => {
   it('derives the ordered presentation catalog from stable contract IDs', () => {
     expect(WORKSHOP_PACKAGE_TAG_DEFINITIONS).toEqual([
-      { id: 'story', label: '剧情' },
-      { id: 'character', label: '角色' },
-      { id: 'gameplay', label: '玩法' },
-      { id: 'utility', label: '工具' },
-      { id: 'visual', label: '美化' },
-      { id: 'other', label: '其它' },
+      { id: 'story', label: "Story" },
+      { id: 'character', label: "Character" },
+      { id: 'gameplay', label: "Gameplay" },
+      { id: 'utility', label: "Utility" },
+      { id: 'visual', label: "Visuals" },
+      { id: 'other', label: "Other" },
     ]);
     expect(WORKSHOP_PACKAGE_TAG_MAX_COUNT).toBe(5);
-    expect(workshopPackageTagLabel('visual')).toBe('美化');
+    expect(workshopPackageTagLabel('visual')).toBe("Visuals");
   });
 
   it('accepts only unique bounded tags in catalog order', () => {

@@ -17,7 +17,7 @@ import {
   loadEditorPageBundle,
 } from '../../../../_lib/authoring-editor-page';
 
-export const metadata: Metadata = { title: '基本信息 · Workshop 编辑器' };
+export const metadata: Metadata = { title: "Basic information · Workshop editor" };
 
 export default async function DraftBasicPage({ params, searchParams }: {
   params: Promise<{ draftId: string }>;

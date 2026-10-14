@@ -348,7 +348,7 @@ describe('Workshop review request transaction boundaries', () => {
 
   it('commits approval before dispatch', async () => {
     const decision = {
-      reviewer: { role: 'moderator' as const, label: '审核员' as const },
+      reviewer: { role: 'moderator' as const },
       decidedAt: '2026-07-19T00:10:00.000Z',
       outcome: 'approved' as const,
       note: null,
@@ -380,12 +380,16 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      schemaVersion: 2,
+      data: { reviewer: { role: 'moderator' } },
+    });
     expect(mocks.dispatch).toHaveBeenCalledOnce();
   });
 
   it('re-drives fenced dispatch when an approval replay follows an unknown outcome', async () => {
     const decision = {
-      reviewer: { role: 'moderator' as const, label: '审核员' as const },
+      reviewer: { role: 'moderator' as const },
       decidedAt: '2026-07-19T00:10:00.000Z',
       outcome: 'approved' as const,
       note: null,

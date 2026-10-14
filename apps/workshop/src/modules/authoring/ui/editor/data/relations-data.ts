@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
@@ -18,6 +23,7 @@ export function useDraftResolutionPreviewProjection(
   draftId: string,
   revision: number | null,
 ) {
+
   const state = useSWR(
     revision === null
       ? null
@@ -27,7 +33,7 @@ export function useDraftResolutionPreviewProjection(
       if (preview.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
-          '依赖预览对应的草稿版本已变化',
+          translate(messages, 'en', "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged"),
           200,
         );
       }

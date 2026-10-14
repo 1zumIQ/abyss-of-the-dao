@@ -46,11 +46,12 @@ function compactTitle(value: string): string {
 }
 
 function compactExplanation(prefix: string, conclusion: string): string {
+  const suffix = /^[,;:.\s]/u.test(conclusion) ? conclusion : ` ${conclusion}`;
   const prefixMaximum = Math.max(
     0,
-    localPreviewResolutionExplanationMaxLengthV1 - conclusion.length,
+    localPreviewResolutionExplanationMaxLengthV1 - suffix.length,
   );
-  return `${compactText(prefix, prefixMaximum)}${conclusion}`;
+  return `${compactText(prefix, prefixMaximum)}${suffix}`;
 }
 
 function nodeKind(nodeId: string): 'package' | 'component' {
@@ -89,7 +90,7 @@ function compactList(
 ): string {
   const visible = values.slice(0, INLINE_LIST_LIMIT).map(format);
   const suffix = values.length > INLINE_LIST_LIMIT
-    ? ` 等 ${values.length} 项`
+    ? `and ${values.length} other items`
     : '';
   return `${compactText(
     visible.join('、'),
@@ -133,36 +134,36 @@ function explanationForReason(
         ?? reason.allowedVersions[0];
       return pinnedVersion
         ? compactExplanation(
-            `${title}已锁定为 v${compactInlineFact(pinnedVersion)}`,
-            '，当前方案必须保留这个版本。',
+            `${title} is locked to v${compactInlineFact(pinnedVersion)}`,
+            "; the current plan must retain this version.",
           )
-        : compactExplanation(`${title}的锁定版本`, '当前不可用。');
+        : compactExplanation(`${title}'s locked version`, "is currently unavailable.");
     }
     const availableVersions = versions(reason.allowedVersions);
     return availableVersions.length > 0
       ? compactExplanation(
           title,
-          `是当前方案必须保留的内容，可选版本为 ${availableVersions}。`,
+          `is required by the current plan; available versions: ${availableVersions}.`,
         )
       : compactExplanation(
           title,
-          '是当前方案必须保留的内容，但当前没有可选版本。',
+          "is required by the current plan, but no versions are available.",
         );
   }
   if (reason.kind === 'dependency') {
     const source = quoteNode(reason.sourceNodeId, reason.sourceVersions);
     const target = quoteNode(reason.targetNodeId, reason.allowedVersions);
-    const requirement = ranges(reason.ranges) || '已声明的版本范围';
-    const premise = `${source}${versionSuffix(reason.sourceVersions)} 需要${target}满足 ${requirement}`;
+    const requirement = ranges(reason.ranges) || "Declared version range";
+    const premise = `${source}${versionSuffix(reason.sourceVersions)} requires ${target} matching ${requirement}`;
     if (excludedNodeIds.has(reason.targetNodeId)) {
-      return compactExplanation(premise, `，但${target}已准备移除。`);
+      return compactExplanation(premise, `, but ${target} is scheduled for removal.`);
     }
     const allowedVersions = versions(reason.allowedVersions);
     return allowedVersions.length === 0
-      ? compactExplanation(premise, '，但当前方案没有可同时满足的版本。')
+      ? compactExplanation(premise, ", but no version can satisfy all current plan requirements.")
       : compactExplanation(
           premise,
-          `；可匹配 ${allowedVersions}，但它与当前其它选择无法同时满足。`,
+          `; ${allowedVersions} matches, but cannot satisfy the other current selections.`,
         );
   }
   if (reason.kind === 'conflict') {
@@ -170,8 +171,8 @@ function explanationForReason(
     const target = quoteNode(reason.targetNodeId, reason.targetVersions);
     const targetVersions = versionSuffix(reason.targetVersions);
     return compactExplanation(
-      `${source} v${compactInlineFact(reason.sourceVersion)} 与${target}${targetVersions} 冲突（范围 ${compactInlineFact(reason.range)}）`,
-      '，不能同时保留。',
+      `${source} v${compactInlineFact(reason.sourceVersion)} conflicts with ${target}${targetVersions} (range ${compactInlineFact(reason.range)})`,
+      "; they cannot both be retained.",
     );
   }
   if (reason.kind === 'no-versions') {
@@ -179,21 +180,21 @@ function explanationForReason(
     const title = quoteNode(reason.nodeId, reason.allowedVersions);
     if (pinnedVersion) {
       return compactExplanation(
-        `${title}锁定的 v${compactInlineFact(pinnedVersion)}`,
-        ' 在当前依赖条件下不可用。',
+        `${title}'s locked v${compactInlineFact(pinnedVersion)}`,
+        "is unavailable under the current dependency requirements.",
       );
     }
     return excludedNodeIds.has(reason.nodeId)
-      ? compactExplanation(title, '已准备移除，因此当前方案不会为它选择版本。')
-      : compactExplanation(title, '在当前锁定、移除和版本要求下没有可选版本。');
+      ? compactExplanation(title, "is scheduled for removal, so the current plan will not select a version for it.")
+      : compactExplanation(title, "has no available version under the current locks, removals, and version requirements.");
   }
   const cycleNodes = reason.nodeIds.slice(0, INLINE_LIST_LIMIT).map((nodeId) => (
     quoteNode(nodeId, [])
   )).join('、');
   const cycleSuffix = reason.nodeIds.length > INLINE_LIST_LIMIT
-    ? ` 等 ${reason.nodeIds.length} 项`
+    ? `and ${reason.nodeIds.length} other items`
     : '';
-  return compactExplanation(`${cycleNodes}${cycleSuffix}`, '形成循环依赖。');
+  return compactExplanation(`${cycleNodes}${cycleSuffix}`, "forms a dependency cycle.");
 }
 
 /**
@@ -231,6 +232,6 @@ export function createLocalPreviewResolutionExplanationsV1(
   const visible = explanations.slice(0, visibleCount);
   return Object.freeze([
     ...visible,
-    `另有 ${input.reasons.length - visible.length} 条依赖条件未展开。`,
+    `Another ${input.reasons.length - visible.length} dependency requirements are hidden.`,
   ]);
 }

@@ -70,7 +70,7 @@ const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 function acceptLegalConsent(): void {
-  fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
 }
 
 type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
@@ -206,16 +206,20 @@ function renderWorkshopShell() {
   );
 }
 
-function openDesktopNavigation() {
-  const existing = screen.queryByRole('navigation', { name: '道渊工坊主导航' });
+async function openDesktopNavigation() {
+  const existing = screen.queryByRole('navigation', { name: "DaoYuan Workshop main navigation" });
   if (existing) return existing;
-  fireEvent.click(screen.getByRole('button', { name: /^切换栏目：/ }));
-  return screen.getByRole('navigation', { name: '道渊工坊主导航' });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Switch section:/i }));
+  });
+  return screen.getByRole('navigation', { name: "DaoYuan Workshop main navigation" });
 }
 
-function closeDesktopNavigation() {
-  const trigger = screen.getByRole('button', { name: /^切换栏目：/ });
-  if (trigger.getAttribute('aria-expanded') === 'true') fireEvent.click(trigger);
+async function closeDesktopNavigation() {
+  const trigger = screen.getByRole('button', { name: /^Switch section:/i });
+  if (trigger.getAttribute('aria-expanded') === 'true') {
+    await act(async () => { fireEvent.click(trigger); });
+  }
 }
 
 describe('WorkshopHeader', () => {
@@ -239,15 +243,15 @@ describe('WorkshopHeader', () => {
       renderHeader();
     });
 
-    expect(screen.getByRole('link', { name: '道渊工坊' }))
+    expect(screen.getByRole('link', { name: /DaoYuan\s*Workshop/ }))
       .toHaveAttribute('href', '/workshop');
 
-    const desktopNavigation = openDesktopNavigation();
+    const desktopNavigation = await openDesktopNavigation();
     const desktopPreviewLink = within(desktopNavigation).getByRole('link', {
-      name: '本地预览',
+      name: "Local preview",
     });
     const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
-      name: '管理中心',
+      name: "Administration",
     });
 
     expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
@@ -256,23 +260,23 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).not.toHaveAttribute('target');
     expect(desktopGovernanceLink).not.toHaveAttribute('rel');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
-    expect(within(desktopNavigation).queryByRole('link', { name: '返回道渊 WIKI' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
-    closeDesktopNavigation();
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    expect(within(desktopNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Return to DaoYuan Wiki" })).toHaveAttribute('href', '/');
+    await closeDesktopNavigation();
+    fireEvent.click(screen.getByRole('button', { name: "Open navigation menu" }));
 
     const mobileDialog = await screen.findByRole('dialog');
 
     expect(mobileDialog)
-      .toHaveAccessibleDescription(/官方 DLC.*社区 MOD/u);
+      .toHaveAccessibleDescription(/official.*DLC.*community MOD/ui);
     const mobileNavigation = await screen.findByRole('navigation', {
-      name: '道渊工坊移动端导航',
+      name: "DaoYuan Workshop mobile navigation",
     });
     const mobilePreviewLink = within(mobileNavigation).getByRole('link', {
-      name: '本地预览',
+      name: "Local preview",
     });
     const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
-      name: '管理中心',
+      name: "Administration",
     });
 
     expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
@@ -280,11 +284,11 @@ describe('WorkshopHeader', () => {
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(mobileGovernanceLink).not.toHaveAttribute('target');
     expect(mobileGovernanceLink).not.toHaveAttribute('rel');
-    expect(within(mobileNavigation).getByRole('link', { name: '返回道渊 WIKI' }))
+    expect(within(mobileNavigation).getByRole('link', { name: "Return to DaoYuan Wiki" }))
       .toHaveAttribute('href', '/');
 
     fireEvent.click(within(mobileDialog).getByRole('button', {
-      name: '关闭导航菜单',
+      name: "Close navigation menu",
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -293,55 +297,55 @@ describe('WorkshopHeader', () => {
     embedWindow();
     renderHeader();
 
-    const desktopNavigation = openDesktopNavigation();
+    const desktopNavigation = await openDesktopNavigation();
     const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
-      name: '管理中心（在新窗口打开）',
+      name: "Administration(opens in a new window)",
     });
     expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(desktopNavigation).queryByRole('link', { name: '返回道渊 WIKI' }))
+    expect(within(desktopNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" }))
       .not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '设置' }))
+    expect(screen.getByRole('button', { name: "Settings" }))
       .toBeInTheDocument();
 
-    closeDesktopNavigation();
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    await closeDesktopNavigation();
+    fireEvent.click(screen.getByRole('button', { name: "Open navigation menu" }));
     const mobileNavigation = await screen.findByRole('navigation', {
-      name: '道渊工坊移动端导航',
+      name: "DaoYuan Workshop mobile navigation",
     });
     const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
-      name: '管理中心（在新窗口打开）',
+      name: "Administration(opens in a new window)",
     });
     expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
     expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(mobileNavigation).queryByRole('link', { name: '返回道渊 WIKI' }))
+    expect(within(mobileNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" }))
       .not.toBeInTheDocument();
-    expect(within(mobileNavigation).getByRole('button', { name: '设置' }))
+    expect(within(mobileNavigation).getByRole('button', { name: "Settings" }))
       .toBeInTheDocument();
   });
 
-  it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {
+  it('presents the authoring center as navigation instead of a duplicate CTA on its routes', async () => {
     mockUsePathname.mockReturnValue('/workshop/dashboard');
 
     renderHeader();
 
-    const desktopNavigation = openDesktopNavigation();
+    const desktopNavigation = await openDesktopNavigation();
     const creatorLink = within(desktopNavigation).getByRole('link', {
-      name: '创作中心',
+      name: "Creation center",
     });
 
     expect(creatorLink).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('link', { name: '创作中心' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: "Creation center" })).toHaveLength(1);
   });
 
-  it('marks the Workshop governance entry active across administration routes', () => {
+  it('marks the Workshop governance entry active across administration routes', async () => {
     mockUsePathname.mockReturnValue('/workshop/admin/publishers');
 
     renderHeader();
 
-    const desktopNavigation = openDesktopNavigation();
+    const desktopNavigation = await openDesktopNavigation();
     const governanceLink = within(desktopNavigation).getByRole('link', {
-      name: '管理中心',
+      name: "Administration",
     });
 
     expect(governanceLink).toHaveAttribute('href', '/workshop/admin/packages');
@@ -359,13 +363,13 @@ describe('WorkshopHeader', () => {
       renderHeader();
     });
     const settingsButton = screen.getByRole('button', {
-      name: '设置',
+      name: "Settings",
     });
 
     fireEvent.click(settingsButton);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: "Account" })).toBeInTheDocument();
     await waitFor(() => {
       expect(dialog.contains(document.activeElement)).toBe(true);
     });
@@ -376,7 +380,7 @@ describe('WorkshopHeader', () => {
 
     fireEvent.click(settingsButton);
     const reopenedDialog = await screen.findByRole('dialog');
-    fireEvent.click(within(reopenedDialog).getByRole('button', { name: '关闭' }));
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: "Close" }));
 
     await waitFor(() => expect(settingsButton).toHaveFocus());
   });
@@ -390,15 +394,15 @@ describe('WorkshopHeader', () => {
       renderWorkshopShell();
     });
     const menuTrigger = screen.getByRole('button', {
-      name: '打开筛选与设置菜单',
+      name: "Open filters and settings",
     });
 
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     let menu = screen.getByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Account settings" }));
 
     let dialog = await screen.findByRole('dialog');
-    expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: "Account settings" })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(dialog.contains(document.activeElement)).toBe(true);
     });
@@ -407,9 +411,9 @@ describe('WorkshopHeader', () => {
 
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     menu = screen.getByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Account settings" }));
     dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Close" }));
 
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
@@ -431,34 +435,34 @@ describe('WorkshopHeader', () => {
       renderHeader();
     });
 
-    closeDesktopNavigation();
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    await closeDesktopNavigation();
+    fireEvent.click(screen.getByRole('button', { name: "Open navigation menu" }));
     const navigation = await screen.findByRole('navigation', {
-      name: '道渊工坊移动端导航',
+      name: "DaoYuan Workshop mobile navigation",
     });
-    fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
+    fireEvent.click(within(navigation).getByRole('button', { name: "Settings" }));
 
-    expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(await screen.findByText(/下载并应用 Workshop 内容/))
+    expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
+    expect(await screen.findByText(/download and apply Workshop content/))
       .toBeInTheDocument();
     expect(screen.getByText(
-      /当前登录只向 Discord 申请账户标识、昵称和头像/u,
+      /Sign-in only requests your Discord account ID, display name and avatar/u,
     )).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+    expect(screen.getByRole('link', { name: "Terms and notices" }))
       .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI User agreement' }))
       .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI Privacy policy' }))
       .not.toBeInTheDocument();
     acceptLegalConsent();
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     expect(requests).toEqual([expect.objectContaining({
       surface: 'settings',
       mode: 'popup',
       returnTo: '/workshop/configurations?entry=entry-1#details',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     })]);
-    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorization complete; continue" })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',
@@ -484,13 +488,13 @@ describe('WorkshopHeader', () => {
     await act(async () => {
       renderHeader();
     });
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(screen.getByRole('button', { name: "Settings" }));
 
     expect(await screen.findByText('道友')).toBeInTheDocument();
     expect(screen.getByText('@dao_user')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument());
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/logout', expect.objectContaining({
       method: 'POST',
@@ -516,8 +520,8 @@ describe('WorkshopHeader', () => {
     await act(async () => {
       renderHeader();
     });
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Settings" }));
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
 
     await act(async () => {
       authenticated = true;
@@ -532,7 +536,7 @@ describe('WorkshopHeader', () => {
         type: 'session-changed',
       });
     });
-    await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument());
   });
 
@@ -562,8 +566,8 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     await act(async () => { renderHeader(); });
     advertiseExternalHost();
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    fireEvent.click(screen.getByRole('button', { name: "Settings" }));
+    const login = await screen.findByRole('button', { name: "Sign in with Discord" });
     expect(login).toBeDisabled();
     acceptLegalConsent();
     fireEvent.click(login);
@@ -574,7 +578,7 @@ describe('WorkshopHeader', () => {
     await act(async () => {
       confirmProbe?.(probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
     });
-    expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
+    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
     const posted = externalAuthOpenCalls()[0];
     expect(posted?.[1]).toBe('tauri://localhost');
     expect(decodeExternalAuthOpenRequest(posted?.[0])).toMatchObject({
@@ -615,50 +619,50 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     await act(async () => { renderHeader(); });
     advertiseExternalHost();
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    fireEvent.click(screen.getByRole('button', { name: "Settings" }));
+    const login = await screen.findByRole('button', { name: "Sign in with Discord" });
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('无法安全保存登录凭据');
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely store sign-in credentials');
     expect(screen.queryByRole('link', {
-      name: /在浏览器中继续使用 Workshop|在顶层打开当前 Workshop 页面/,
+      name: /Continue using Workshop in the browser|Open the current Workshop page at the top level/,
     })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Workshop 页面地址' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Workshop page URL' })).not.toBeInTheDocument();
     expect(externalAuthOpenCalls()).toHaveLength(0);
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(confirmedProbes).toBe(1);
 
     cookieAvailable = true;
     acceptLegalConsent();
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
     expect(confirmedProbes).toBe(2);
     expect(decodeExternalAuthOpenRequest(externalAuthOpenCalls()[0]?.[0]))
       .toMatchObject({ href: externalStartUrl() });
     expect(requests).toHaveLength(0);
   });
 
-  it('shows the Tavern connection accessory alongside its close action', () => {
+  it('shows the Tavern connection accessory alongside its close action', async () => {
     const initial = renderHeader();
-    expect(screen.queryByText('Tavern 已连接')).not.toBeInTheDocument();
+    expect(screen.queryByText("Tavern connected")).not.toBeInTheDocument();
     initial.unmount();
 
     renderHeader((
       <>
         <WorkshopHeaderActions>
-          <button type="button" aria-label="关闭 Workshop">X</button>
+          <button type="button" aria-label="Close Workshop">X</button>
         </WorkshopHeaderActions>
-        <span>Tavern 已连接</span>
+        <span>{"Tavern connected"}</span>
       </>
     ));
-    const desktopNavigation = openDesktopNavigation();
+    const desktopNavigation = await openDesktopNavigation();
     expect(screen.getByRole('button', {
-      name: '关闭 Workshop',
+      name: "Close Workshop",
     })).toBeInTheDocument();
-    expect(within(desktopNavigation).queryByText('Tavern 已连接'))
+    expect(within(desktopNavigation).queryByText("Tavern connected"))
       .not.toBeInTheDocument();
-    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
   });
 });

@@ -1,11 +1,6 @@
-/* ==========================================================================
-   排行榜( applause rankings )
-   「金榜」意象:三甲 podium + 发丝线榜单;期次归档收进切换器内的选择器弹层。
-   全部走 tokens.css 现有令牌(墨金/绢纸双主题),不新增颜色与字体。
-   ========================================================================== */
+/* Applause rankings: a top-three podium and thin list dividers, with archived periods in a picker. Reuse existing theme tokens for colors and fonts. */
 
-/* l-app-shell 的桌面右移是为 gallery 的固定筛选栏让位;榜单没有筛选栏,
-   宽屏下重新居中。 */
+/* The gallery shell offsets its fixed sidebar; center rankings, which have no sidebar. */
 @media (min-width: 93.76rem) {
 
   .c-rankings-board.l-app-shell {
@@ -22,9 +17,9 @@
   padding-block: 0.25rem 1rem;
 }
 
-/* ---- 场头(沿用 gallery 的 c-page-header) ---- */
+/* Masthead using the gallery page-header structure. */
 
-/* 标题 | 工具控件共享一行;周期导航移到 header 下方独占一行居中 */
+/* Title and tools share a row; centered period navigation sits below the header. */
 .c-rankings-board__header {
   align-items: center;
 }
@@ -45,7 +40,7 @@
   height: var(--page-header-action-icon-size, 1.25rem);
 }
 
-/* 返回人物小全:实色金底高亮,与榜单激活分段同语言 */
+/* The return-to-catalog action uses the same solid gold treatment as the active period. */
 .c-page-header__version-control > .c-page-header__utility-link.c-rankings-board__back-link {
   color: var(--panel);
   border-color: transparent;
@@ -61,7 +56,7 @@
   box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--shadow-color) 42%, transparent);
 }
 
-/* 移动端顶栏的同款实色返回按钮(注册在 menu 按钮旁) */
+/* Matching solid return action in the mobile top bar beside the menu button. */
 .c-mobile-topbar__action.c-rankings-board__mobile-back {
   color: var(--panel);
   border-color: transparent;
@@ -69,7 +64,7 @@
   box-shadow: 0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
-/* ---- 周期导航(header 下方居中;桌面:分段控制 + 两侧圆形箭头;移动:分段 + 下方文字切换) ---- */
+/* Period navigation: desktop segments and circular arrows, with text links on mobile. */
 
 .c-rankings-board__period-nav {
   display: grid;
@@ -84,7 +79,7 @@
   gap: clamp(0.625rem, 1.5vw, 1rem);
 }
 
-/* 与 modal 的桌面翻页按钮同语言:圆形、绢面底、金色描边与图标 */
+/* Match modal navigation buttons: circular silk surfaces with gold borders and icons. */
 .c-rankings-board__period-arrow {
   display: inline-flex;
   align-items: center;
@@ -108,7 +103,7 @@
   height: 1.25rem;
 }
 
-/* 无上一期/下一期时的占位,保持分段控制居中 */
+/* Empty previous/next slots keep the segmented control centered. */
 .c-rankings-board__period-arrow[aria-hidden='true'] {
   opacity: 0.25;
 }
@@ -182,7 +177,7 @@
   }
 }
 
-/* 期次文字切换仅移动端显示(桌面端由两侧圆形箭头承担) */
+/* Period text links appear on mobile; desktop uses the circular arrows. */
 .c-rankings-board__period-siblings {
   display: none;
   align-items: center;
@@ -234,7 +229,7 @@
   outline-offset: 0.125rem;
 }
 
-/* ---- 期次选择器(融入分段控制的弹层) ---- */
+/* Period picker integrated into the segmented control. */
 
 .c-rankings-board__period-picker-trigger {
   display: inline-flex;
@@ -393,7 +388,7 @@
   font-size: 0.6875rem;
 }
 
-/* ---- 三甲 podium ---- */
+/* Top-three podium. */
 
 .c-rankings-board__podium {
   list-style: none;
@@ -428,7 +423,7 @@
   animation-delay: 140ms;
 }
 
-/* 榜首身后的金色光晕 */
+/* Gold halo behind first place. */
 .c-rankings-board__podium-item[data-rank='1']::before {
   content: "";
   position: absolute;
@@ -550,7 +545,7 @@
   font-size: 1.25rem;
 }
 
-/* ---- 榜单行(四名起) ---- */
+/* Ranking rows from fourth place onward. */
 
 .c-rankings-board__list {
   list-style: none;
@@ -675,14 +670,13 @@
   text-align: center;
 }
 
-/* ---- 不可用态 ---- */
+/* Unavailable state. */
 
 .c-rankings-board__unavailable {
   margin-block: 1rem;
 }
 
-/* ---- 载入骨架(仅覆盖榜单区:场头与周期导航由持久 layout 承载,不随切换挂起;
-   骨架与真实 podium/行几何一一对应,内容到达时不抖动) ---- */
+/* Loading placeholders cover only the board. Persistent layout chrome stays mounted; placeholders match podium and row geometry to prevent shifts. */
 
 .c-rankings-board__loading {
   display: grid;
@@ -802,7 +796,7 @@
   height: 1.125rem;
 }
 
-/* ---- 入场动画 ---- */
+/* Entrance animation. */
 
 @keyframes c-rankings-rise {
   from {
@@ -836,12 +830,11 @@
   }
 }
 
-/* ---- 移动端(与 gallery 的 45rem 断点对齐) ---- */
+/* Mobile layout aligned to the gallery 45rem breakpoint. */
 
 @media (max-width: 45rem) {
 
-  /* 顶栏已承载页面标题与返回/菜单:wiki-mobile-shell 整头隐藏 c-page-header,
-     场头不再覆盖;header 下方只剩周期导航一行 */
+  /* The mobile top bar owns title and actions, leaving only period navigation below. */
   .c-rankings-board__stage {
     gap: 1.5rem;
   }
@@ -850,7 +843,7 @@
     padding-inline: 0.875rem;
   }
 
-  /* 窄屏:圆形箭头让位给下方居中的文字切换 */
+  /* On narrow screens, text links replace the circular arrows. */
   .c-rankings-board__period-arrow {
     display: none;
   }
@@ -859,7 +852,7 @@
     display: flex;
   }
 
-  /* 窄屏触发器只留日历图标;当前期次移到「上一期/下一期」行内居中 */
+  /* Keep only the calendar icon on narrow screens; show the period between text links. */
   .c-rankings-board__period-picker-trigger {
     padding-inline: 0.625rem;
   }
@@ -919,7 +912,7 @@
     width: 2rem;
   }
 
-  /* 载入骨架的移动端几何,与上方真实布局逐项对应 */
+  /* Mobile loading geometry matches the live layout above. */
 
   .c-rankings-board__loading-podium {
     display: grid;

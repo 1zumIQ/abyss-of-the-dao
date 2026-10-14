@@ -73,7 +73,7 @@ function createPreview(input: Readonly<{
           changedNodes: 2,
           changedEntries: 2,
           unchangedNodes: 1,
-          accessibleText: '共 2 项调整，其中 2 个条目发生变化',
+          accessibleText: "2 adjustments in total, affecting 2 entries",
         },
       },
     },
@@ -94,7 +94,7 @@ function renderPicker(preview: WorkshopPreviewContextValue) {
         <>
           <div aria-label="桌面操作">{action}{previewAction}</div>
           <div aria-label="移动操作">{mobileAction}</div>
-          <div aria-label="预览状态">{details}</div>
+          <div aria-label="Preview status">{details}</div>
         </>
       )}
     </WorkshopTavernSnapshotPicker>,
@@ -235,7 +235,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '读取当前角色' },
+      { name: "Read current character" },
     ));
     expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
 
@@ -246,7 +246,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
         {({ action }) => action}
       </WorkshopTavernSnapshotPicker>,
     );
-    expect(screen.getByRole('button', { name: '读取中' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
   });
 
   it('relabels capture after a Tavern baseline is available', () => {
@@ -254,7 +254,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '重新读取' },
+      { name: "Read again" },
     )).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
@@ -265,14 +265,14 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '读取当前角色' },
+      { name: "Read current character" },
     )).toBeDisabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not offer apply without an imported Tavern baseline', () => {
     renderPicker(createPreview({ hasCard: true, applicable: true }));
-    expect(screen.queryByRole('button', { name: '应用到 SillyTavern' }))
+    expect(screen.queryByRole('button', { name: "Apply to SillyTavern" }))
       .not.toBeInTheDocument();
   });
 
@@ -286,7 +286,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '应用到 SillyTavern' },
+      { name: "Apply to SillyTavern" },
     ));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
   });
@@ -306,29 +306,29 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
     const first = renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: '确认应用到 SillyTavern',
+      name: "Confirm apply to SillyTavern",
     })).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
     first.unmount();
 
     renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: '确认应用到 SillyTavern',
+      name: "Confirm apply to SillyTavern",
     })).toBeEnabled();
-    expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
-      .toHaveTextContent('共 2 项调整');
-    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
-    expect(screen.queryByRole('status', { name: 'SillyTavern 应用状态' }))
+    expect(screen.getByRole('status', { name: "SillyTavern apply status" }))
+      .toHaveTextContent("2 adjustments in total");
+    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+    expect(screen.queryByRole('status', { name: "SillyTavern apply status" }))
       .not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: '确认应用到 SillyTavern',
+      name: "Confirm apply to SillyTavern",
     })).toBeEnabled();
     expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['mutating', '正在写入'],
-    ['verifying', '正在核对'],
+    ['mutating', 'Writing'],
+    ['verifying', 'Verifying'],
   ] as const)(
     'keeps the %s operation running when its feedback is dismissed',
     (state, statusText) => {
@@ -348,21 +348,21 @@ describe('WorkshopTavernSnapshotPicker', () => {
       const view = renderPicker(preview);
 
       expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-        name: '正在应用到 SillyTavern',
+        name: "Applying to SillyTavern",
       })).toBeDisabled();
-      expect(screen.queryByRole('button', { name: '取消' }))
+      expect(screen.queryByRole('button', { name: "Cancel" }))
         .not.toBeInTheDocument();
-      expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
+      expect(screen.getByRole('status', { name: "SillyTavern apply status" }))
         .toHaveTextContent(statusText);
-      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
       view.rerender(
         <WorkshopTavernSnapshotPicker preview={preview}>
           {({ previewAction }) => previewAction}
         </WorkshopTavernSnapshotPicker>,
       );
-      expect(screen.queryByRole('status', { name: 'SillyTavern 应用状态' }))
+      expect(screen.queryByRole('status', { name: "SillyTavern apply status" }))
         .not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '正在应用到 SillyTavern' }))
+      expect(screen.getByRole('button', { name: "Applying to SillyTavern" }))
         .toBeDisabled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
     },
@@ -386,11 +386,11 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     const desktopCancel = within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '取消' },
+      { name: "Cancel" },
     );
     expect(desktopCancel).toBeEnabled();
     expect(within(screen.getByLabelText('移动操作')).getByRole('button', {
-      name: '取消应用',
+      name: "Cancel apply",
     })).toBeEnabled();
 
     fireEvent.click(desktopCancel);
@@ -402,25 +402,25 @@ describe('WorkshopTavernSnapshotPicker', () => {
       operation: {
         status: 'failed',
         action: 'capture',
-        message: '读取当前角色失败：操作未完成，请重试。',
+        message: "Read current character failed: the operation did not finish. Retry.",
       },
     });
     renderPicker(preview);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('操作未完成');
-    expect(screen.getByLabelText('预览状态')).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/operation did not finish/i);
+    expect(screen.getByLabelText("Preview status")).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '读取当前角色' },
+      { name: "Read current character" },
     )).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('shows a new failure after dismissing an earlier failure with the same message', () => {
     const failed = createPreview({ operation: {
-      status: 'failed', action: 'prepare', message: '验证未完成，请重试。',
+      status: 'failed', action: 'prepare', message: 'Verification incomplete. Retry.',
     } });
     const renderFeedback = (preview: WorkshopPreviewContextValue) => (
       <WorkshopTavernSnapshotPicker preview={preview}>
@@ -428,7 +428,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       </WorkshopTavernSnapshotPicker>
     );
     const view = renderWithNotices(renderFeedback(failed));
-    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     view.rerender(renderFeedback({
       ...failed,
@@ -438,7 +438,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       ...failed,
       tavern: { ...failed.tavern, operation: { ...failed.tavern.operation } },
     }));
-    expect(screen.getByRole('alert')).toHaveTextContent('验证未完成');
+    expect(screen.getByRole('alert')).toHaveTextContent("Verification incomplete");
   });
 
   it('delegates prepare, apply, and cancellation without owning their state', () => {
@@ -450,7 +450,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     const view = renderPicker(ready);
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: '应用到 SillyTavern' },
+      { name: "Apply to SillyTavern" },
     ));
     expect(ready.actions.prepareTavernApply).toHaveBeenCalledOnce();
 
@@ -473,11 +473,11 @@ describe('WorkshopTavernSnapshotPicker', () => {
       </WorkshopTavernSnapshotPicker>,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '确认应用到 SillyTavern',
+      name: "Confirm apply to SillyTavern",
     }));
     expect(prepared.actions.applyTavernPrepared)
       .toHaveBeenCalledWith('preview_0123456789');
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
     expect(prepared.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
   });
 });

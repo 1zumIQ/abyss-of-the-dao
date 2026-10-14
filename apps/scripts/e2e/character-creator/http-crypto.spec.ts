@@ -79,13 +79,19 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
       subtle: loopback ? 'object' : 'undefined',
       getRandomValues: 'function',
     });
-    const name = page.getByRole('textbox', { name: '姓名', exact: true });
+    if (!loopback) await page.setViewportSize({ width: 360, height: 800 });
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
     await expect(name).toBeEditable();
     await name.fill('青禾');
-    await page.getByRole('button', { name: '保存与导入', exact: true }).first().click();
-    await page.getByRole('button', { name: '保存本机草稿', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
     await page.reload();
     await expect(name).toHaveValue('青禾');
+    const width = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    }));
+    expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
     await page.screenshot({ path: info.outputPath('restored-draft.png'), fullPage: true });
     await info.attach('browser-capabilities', { body: JSON.stringify(capabilities), contentType: 'application/json' });
     expect(errors).toEqual([]);

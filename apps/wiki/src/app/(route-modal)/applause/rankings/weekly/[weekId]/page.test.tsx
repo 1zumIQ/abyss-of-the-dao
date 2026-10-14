@@ -68,7 +68,7 @@ describe('weekly rankings board page', () => {
     expect(markup).toContain('甲');
     expect(markup).toContain('乙');
     expect(markup).not.toContain('丙');
-    expect(markup).not.toContain('榜单数据暂不可用');
+    expect(markup).not.toContain('Rankings data is currently unavailable');
   });
 
   it('renders the unavailable state instead of throwing when the resolver fails', async () => {
@@ -78,7 +78,7 @@ describe('weekly rankings board page', () => {
       await WeeklyRankingsBoardPage({ params: Promise.resolve({ weekId: '2026-W27' }) }),
     );
 
-    expect(markup).toContain('榜单数据暂不可用');
-    expect(markup).toContain('周榜 · 2026-W27');
+    expect(markup).toContain('Rankings data is currently unavailable');
+    expect(markup).toContain("Weekly rankings · 2026-W27");
   });
 });

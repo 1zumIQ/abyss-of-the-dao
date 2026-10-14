@@ -41,11 +41,11 @@ describe('intercepted lore modal route', () => {
     );
 
     expect(await screen.findByRole('dialog', { name: '境界' })).toBeInTheDocument();
-    expect(screen.getByText('词条编号')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '收藏' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '下一个角色' })).not.toBeInTheDocument();
+    expect(screen.getByText("Entry ID")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Favorites" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Previous character" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Next character" })).not.toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {

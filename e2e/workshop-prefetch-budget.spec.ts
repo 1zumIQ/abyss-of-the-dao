@@ -34,13 +34,13 @@ test.describe('production Workshop prefetch budget', () => {
     const requests = captureRscRequests(page);
 
     await page.goto('/workshop/');
-    await expect(page.getByRole('heading', { name: '公开目录' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Public directory" })).toBeVisible();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'Workshop 标签导航' });
-    const target = tabBar.getByRole('link', { name: '本地配置' });
+    const tabBar = page.getByRole('navigation', { name: 'DaoYuan Workshop tab navigation' });
+    const target = tabBar.getByRole('link', { name: "Local configuration" });
     const fullTargetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       const headers = response.request().headers();
@@ -52,8 +52,8 @@ test.describe('production Workshop prefetch budget', () => {
     expect((await fullTargetResponse).status()).toBe(200);
     await page.waitForTimeout(500);
 
-    // 意图预取只扇出到目标路由（无内联构建会先取 loading shell 再取完整 RSC，
-    // 两者都只针对 /workshop/configurations），其他导航目标保持静默。
+    // Intent prefetch targets only /workshop/configurations. Non-inlined builds
+    // fetch its loading shell before full RSC; other navigation targets stay idle.
     expect(requests.filter(
       ({ pathname }) => pathname !== '/workshop/configurations',
     )).toEqual([]);
@@ -64,11 +64,11 @@ test.describe('production Workshop prefetch budget', () => {
     await target.click();
     await expect(page).toHaveURL(/\/workshop\/configurations$/u);
     await expect(
-      page.getByRole('heading', { name: '本地配置预览', exact: true }),
+      page.getByRole('heading', { name: 'Configuration', exact: true }),
     ).toBeVisible();
     await page.waitForTimeout(500);
 
-    // 点击复用 hover 时完成的完整 RSC，不产生第二次完整请求。
+    // Clicking reuses the full RSC completed on hover without another full request.
     expect(requests.filter(
       ({ pathname, prefetch }) => pathname === '/workshop/configurations' && prefetch === null,
     )).toHaveLength(1);
@@ -83,8 +83,8 @@ test.describe('production Workshop prefetch budget', () => {
     const requests = captureRscRequests(page);
 
     await page.goto('/workshop/');
-    const dock = page.getByRole('region', { name: '预览' });
-    const target = dock.getByRole('link', { name: '查看完整预览' });
+    const dock = page.getByRole('region', { name: "Preview" });
+    const target = dock.getByRole('link', { name: "View full preview" });
     await expect(target).toBeVisible();
     await page.waitForTimeout(1_500);
 

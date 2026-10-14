@@ -1,17 +1,20 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 
-const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
+const galleryLoadingFilterGroups = ['gender', 'world', 'realm', 'affiliation'] as const;
 
 function GalleryTopbarLoading() {
+  const t = useTranslations(messages);
   return (
     <header className="c-gallery-topbar" aria-hidden="true">
       <div className="c-topbar">
         <LoadingSkeleton className="c-skeleton--icon-button" />
-        <span className="c-topbar__brand">道渊 <em>WIKI</em></span>
+        <span className="c-topbar__brand">{t('daoyuan')}<em>WIKI</em></span>
         <LoadingSkeleton className="c-skeleton--control" />
         <LoadingSkeleton className="c-skeleton--control" />
         <div className="c-topbar__search">
@@ -27,8 +30,9 @@ function GalleryTopbarLoading() {
 }
 
 function GalleryFilterLoading() {
+  const t = useTranslations(messages);
   return (
-    <section className="c-filter-panel c-filter-panel--loading" aria-label="人物筛选加载中">
+    <section className="c-filter-panel c-filter-panel--loading" aria-label={t('loadingCharacterFilters')}>
       <div className="c-filter-panel__toolbar">
         <div className="c-filter-panel__toolbar-status" aria-hidden="true">
           <div className="c-filter-panel__toolbar-meta">
@@ -68,13 +72,9 @@ function GalleryFilterLoading() {
   );
 }
 
-/**
- * 画廊的首屏加载壳:页面 chrome 的骨架 + 结果区的一屏骨架。片数就是网格测量前的
- * 静态窗口——骨架与替换它的网格铺同一份窗口、同一个列模板(`.l-character-grid`),
- * 因此同列同瓦片尺寸、替换时首屏不跳。摊开的骨架块由 CSS 裁到一屏之内
- * (`c-gallery-loading__grid`),手机上不会铺出三屏占位。
- */
+/** Initial gallery placeholders use the same static window and column template as the live grid. CSS clips them to one viewport to keep mobile loading compact and avoid layout shifts. */
 export function GalleryLoadingState() {
+  const t = useTranslations(messages);
   return (
     <main className="l-app-shell c-gallery-page c-gallery-loading" aria-busy="true">
       <GalleryTopbarLoading />
@@ -92,7 +92,7 @@ export function GalleryLoadingState() {
         </div>
       </div>
 
-      <p className="sr-only" role="status">正在加载人物列表…</p>
+      <p className="sr-only" role="status">{t('loadingCharacterList')}</p>
     </main>
   );
 }

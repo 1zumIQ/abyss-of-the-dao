@@ -44,43 +44,43 @@ describe('directory order reveal', () => {
     view.rerender(reveal(false));
 
     expect(screen.getByText('grid content')).toBeVisible();
-    // 揭示期间骨架处于退出状态(aria-hidden),用它的 sr-only 文本定位。
-    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    // Locate the exiting aria-hidden reveal skeleton by its screen-reader text.
+    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(REVEAL_WINDOW_MS);
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
     expect(screen.getByText('grid content')).toBeVisible();
 
-    // Settled 之后重渲染不再回放骨架。
+    // Rerendering after settlement does not replay the skeleton.
     view.rerender(reveal(false));
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
   });
 
   it('skips the skeleton entirely on pure client mounts with the seed already present', () => {
     renderReveal(false);
 
     expect(screen.getByText('grid content')).toBeVisible();
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
   });
 
   it('re-enters the skeleton when the wait returns and reveals again when it clears', () => {
     const view = renderReveal(false);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
-    // 第二次等待(下载量读取、完整目录续读):骨架重现,网格重新隐藏。
-    view.rerender(reveal(true, '正在读取下载量…'));
+    // Waiting again for counts or collection continuation restores the skeleton and hides the grid.
+    view.rerender(reveal(true, "Loading download counts…"));
     expect(screen.getByRole('status')).toBeVisible();
-    expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
+    expect(screen.getByText("Loading download counts…")).toBeInTheDocument();
     expect(screen.getByText('grid content')).not.toBeVisible();
 
-    // 解除后走同一次揭示:网格可见、骨架退出,窗口结束卸载。
-    view.rerender(reveal(false, '正在读取下载量…'));
+    // Unblocking reveals the grid and exits the skeleton, removing it when the window ends.
+    view.rerender(reveal(false, "Loading download counts…"));
     expect(screen.getByText('grid content')).toBeVisible();
-    expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
+    expect(screen.getByText("Loading download counts…")).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(REVEAL_WINDOW_MS);
     });
@@ -93,23 +93,23 @@ describe('directory order reveal', () => {
     view.rerender(reveal(false));
     expect(screen.getByText('grid content')).toBeVisible();
 
-    // 窗口内再次等待:网格重新隐藏、骨架回到 pending 态(不再处于退出中)。
-    view.rerender(reveal(true, '正在读取下载量…'));
+    // Waiting within the window hides the grid and returns the skeleton to pending state.
+    view.rerender(reveal(true, "Loading download counts…"));
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByText('grid content')).not.toBeVisible();
 
-    // 解除后计时器重新开始,窗口结束才卸载骨架。
+    // Unblocking restarts the timer; the skeleton unmounts only after the window ends.
     view.rerender(reveal(false));
     expect(screen.getByText('grid content')).toBeVisible();
     act(() => {
       vi.advanceTimersByTime(REVEAL_WINDOW_MS - 1);
     });
-    // 窗口内骨架处于退出状态(aria-hidden),用它的 sr-only 文本定位。
-    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    // Locate the exiting aria-hidden skeleton within the window by its screen-reader text.
+    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
   });
 
   it('ships the skeleton and a hidden grid in the SSR markup', () => {

@@ -71,18 +71,18 @@ export async function startCookieAuthFixture(
       }
       if (options.workshopReact && url.pathname === '/workshop/__e2e__/dpop') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end('<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Workshop React auth fixture</title><link rel="stylesheet" href="/browser.css"><div id="workshop-root"></div><script type="module" src="/browser.js"></script></html>');
+        outgoing.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Workshop React auth fixture</title><link rel="stylesheet" href="/browser.css"><div id="workshop-root"></div><script type="module" src="/browser.js"></script></html>');
         return;
       }
       if (url.pathname === '/embed/applause' || url.pathname === '/v52' || url.pathname === '/workshop/__e2e__/dpop') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
-          <h1>Wiki 登录</h1><label><input id="consent" type="checkbox">我已阅读并同意当前协议</label>
-          <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
-          <button id="cancel" hidden>取消登录</button>
-          <output id="status" aria-live="polite">尚未登录</output>
-          <button id="logout" hidden>退出登录</button>
-          ${options.consumer ? '<button id="resource">请求受保护资源</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
+        outgoing.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
+          <h1>Wiki sign-in</h1><label><input id="consent" type="checkbox">I have read and agree to the current terms</label>
+          <button id="login" disabled>Sign in with Discord</button><button id="continue" hidden></button>
+          <button id="cancel" hidden>Cancel sign-in</button>
+          <output id="status" aria-live="polite">Not signed in</output>
+          <button id="logout" hidden>Sign out</button>
+          ${options.consumer ? '<button id="resource">Request protected resource</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
           <script type="module" src="/browser.js"></script></html>`);
         return;
       }
@@ -94,7 +94,7 @@ export async function startCookieAuthFixture(
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
         if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
-          <a href="${callback.href.replaceAll('&', '&amp;')}">授权 Discord</a>`);
+          <a href="${callback.href.replaceAll('&', '&amp;')}">Authorize Discord</a>`);
         return;
       }
       if (url.pathname === '/browser.css') {

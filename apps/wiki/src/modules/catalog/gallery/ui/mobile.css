@@ -126,7 +126,7 @@
     padding: 0.625rem;
   }
 
-  /* 筛选 Sheet 内的画廊筛选控件(排序/收藏/立绘开关在折叠菜单中) */
+  /* Gallery filter controls inside the sheet; sort, favorite, and portrait toggles live in the menu. */
   .c-gallery-filter-controls {
     display: flex;
     flex-direction: column;

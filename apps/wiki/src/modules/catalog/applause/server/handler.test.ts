@@ -324,7 +324,7 @@ describe('applause API handlers', () => {
       expect(response.status).toBe(401);
       await expect(response.json()).resolves.toEqual({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: { error: { code: 'UNAUTHORIZED', message: '请先使用 Discord 登录' } },
+        data: { error: { code: 'UNAUTHORIZED', message: "Sign in with Discord first" } },
       });
       expect(response.headers.get('RateLimit')).toBeNull();
     }
@@ -406,7 +406,7 @@ describe('applause API handlers', () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: { error: { code: 'FORBIDDEN', message: '请求来源不受支持' } },
+        data: { error: { code: 'FORBIDDEN', message: "Request origin is not supported" } },
       });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
@@ -577,7 +577,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 10,
         },
       },
@@ -608,7 +608,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 60,
         },
       },
@@ -631,7 +631,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 60,
         },
       },

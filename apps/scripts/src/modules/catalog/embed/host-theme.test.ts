@@ -51,7 +51,7 @@ describe('getHostThemeObserver', () => {
     expect(observer.getTheme()).toBe('dark');
     expect(observer.getTheme()).toBe('dark');
 
-    // body 已有实色背景:一次解析只采样一个元素;第二次读取走缓存。
+    // An opaque body background requires one sampled element; the second read uses the cache.
     expect(computeStyleSpy).toHaveBeenCalledTimes(1);
   });
 

@@ -28,8 +28,8 @@ function paletteForPackage(packageId: string) {
 }
 
 /**
- * 无缩略图时的装饰占位:仅保留几何底纹与首字母 monogram,
- * 完整标题由卡片正文的 h2 呈现,不再在媒体区重复一次。
+ * Without a thumbnail, retain only decorative geometry and an initial. The body heading owns the complete title
+ * instead of repeating it in media.
  */
 function TitlePlaceholder({
   packageId,
@@ -85,7 +85,7 @@ export function PackageCardMedia({
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
-  /** 封面左下角的悬浮内容(类型徽章),盖在图片与占位之上。 */
+  /** Floating type badge at the bottom-left of the cover, over media and placeholders. */
   children?: ReactNode;
   sizes?: string;
 }>) {

@@ -93,9 +93,7 @@ export function useDirectoryQueryState(): {
   };
 }
 
-/**
- * 目录排序同样是客户端展示状态,默认随机,因此首次进入不会永远最新优先。
- */
+/** Directory ordering is client presentation state, defaulting to random on first entry. */
 export function useDirectorySortState(): {
   sort: PublicDirectorySort;
   setSort: (sort: PublicDirectorySort) => void;

@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { ArrowLeft, Check } from 'lucide-react';
 import type { Route } from 'next';
@@ -14,6 +17,7 @@ import {
   authoringDashboardPath,
   draftEditorPath,
   EDITOR_SECTION_GROUPS,
+  getEditorSectionGroups,
   editorSectionFromPathname,
 } from '../routes';
 import { useDraftProtectedNavigation } from '../state';
@@ -27,9 +31,12 @@ export interface DraftEditorMobileChromeProps {
 /** Mobile-only editor navigation registered into the shared Workshop shell. */
 export function DraftEditorMobileChrome({
   draftId,
-  groups = EDITOR_SECTION_GROUPS,
+  groups,
   title,
 }: DraftEditorMobileChromeProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  groups ??= getEditorSectionGroups(locale);
   const pathname = usePathname();
   const router = useRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
@@ -46,7 +53,7 @@ export function DraftEditorMobileChrome({
       {
         kind: 'action',
         key: 'authoring-dashboard',
-        label: '返回创作中心',
+        label: translateCopy("drafteditormobilechrome.returnToCreationCenter"),
         icon: ArrowLeft,
         onSelect: () => void navigate(authoringDashboardPath),
       },
@@ -59,20 +66,20 @@ export function DraftEditorMobileChrome({
             kind: 'action' as const,
             key: id,
             label,
-            ariaLabel: selectedSection === id ? `${label}，当前分区` : undefined,
+            ariaLabel: selectedSection === id ? translateCopy("drafteditormobilechrome.currentSection", { value1: String(label) }) : undefined,
             trailing: selectedSection === id ? <Check aria-hidden="true" /> : undefined,
             onSelect: () => void navigate(href),
           };
         }),
       ]),
     ];
-  }, [draftId, groups, prepareProtectedNavigation, router, selectedSection]);
+  }, [draftId, groups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
 
   return (
     <MobileShellChrome
       title={title}
       menu={{
-        label: '草稿编辑导航与设置',
+        label: translateCopy("drafteditormobilechrome.draftEditorNavigationAndSettings"),
         items: menuItems,
       }}
     />

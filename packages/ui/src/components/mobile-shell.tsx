@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import {
   ArrowUpToLine,
   Check,
@@ -31,9 +34,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { useThemeMode } from '@daoyuan/ui/theme';
 
-/* --------------------------------------------------------------------------
- * 公共契约
- * ------------------------------------------------------------------------ */
+/* Public contracts */
 
 export type MobileShellTab = {
   key: string;
@@ -55,7 +56,7 @@ export type MobileShellTab = {
 export type MobileShellSearchRegistration = {
   /** Optional scope control sharing the input's visual surface. */
   prefix?: ReactNode;
-  /** Accessible label of the search input, e.g. "搜索人物". */
+  /** Accessible label of the search input, e.g. "Search characters". */
   label: string;
   value: string;
   onValueChange: (value: string) => void;
@@ -68,13 +69,13 @@ export type MobileShellSearchRegistration = {
 };
 
 /**
- * 折叠菜单条目(iOS 局部 popover 菜单)。
- * - label: 分组小标题
- * - separator: 分组间水平线
- * - action: 按钮行(选中后自动关闭菜单),trailing 可放勾选、计数等
- * - toggle: 开关行(iOS 风格 switch,切换时菜单保持打开)
- * - submenu: 带二级菜单的行,用于版本等互斥选项
- * - custom: 自定义内容块(如分段控件),用于不适合行式表达的控件
+ * Collapsible menu items in an iOS-style local popover.
+ * - label: group caption
+ * - separator: horizontal divider between groups
+ * - action: button row that closes on selection; trailing may contain a checkmark or count
+ * - toggle: switch row that keeps the menu open
+ * - submenu: nested menu for mutually exclusive choices such as versions
+ * - custom: content such as segmented controls that does not fit a row
  */
 export type MobileShellSubmenuItem = {
   key: string;
@@ -120,27 +121,25 @@ export type MobileShellMenuItem =
   | { kind: 'custom'; key: string; content: ReactNode };
 
 export type MobileShellMenuRegistration = {
-  /** Menu 的无障碍名称,如 "人物排序、筛选与设置"。 */
+  /** Accessible name of the menu, e.g. "Character sorting, filters and settings". */
   label: string;
   badgeCount?: number;
   items: readonly MobileShellMenuItem[];
 };
 
-/**
- * The shared "亮色模式" menu row. Every shell registers the same toggle through
- * this hook so the wiki and workshop mobile menus cannot drift apart.
- */
+/** The shared "Light mode" menu row. Every shell registers the same toggle through this hook so Wiki and Workshop mobile menus stay consistent. */
 export function useMobileShellThemeMenuItem(): MobileShellMenuItem {
+  const t = useTranslations(uiMessages);
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
 
   return useMemo<MobileShellMenuItem>(() => ({
     kind: 'toggle',
     key: 'theme',
-    label: '亮色模式',
+    label: t('lightMode'),
     icon: Sun,
     checked: themeMode === 'light',
     onCheckedChange: (checked) => setThemeMode(checked ? 'light' : 'dark'),
-  }), [setThemeMode, themeMode]);
+  }), [setThemeMode, themeMode, t]);
 }
 
 export type MobileShellChromeRegistration = {
@@ -161,9 +160,7 @@ export type MobileShellLinkComponentProps = {
 
 export type MobileShellLinkComponent = ComponentType<MobileShellLinkComponentProps>;
 
-/* --------------------------------------------------------------------------
- * Context(state / dispatch 分离,避免注册方因状态变化重渲染)
- * ------------------------------------------------------------------------ */
+/* Context: separate state and dispatch so registrations do not rerender on state changes. */
 
 type RegisteredMobileShellChrome = MobileShellChromeRegistration & { id: number };
 
@@ -193,9 +190,7 @@ function useMobileShellDispatch(): MobileShellDispatchValue | undefined {
   return useContext(MobileShellDispatchContext);
 }
 
-/* --------------------------------------------------------------------------
- * MobileShell — Provider + 顶栏 + 内容 + 底部标签栏
- * ------------------------------------------------------------------------ */
+/* MobileShell: provider, topbar, content and bottom navigation */
 
 export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
@@ -207,7 +202,7 @@ export type MobileShellProps = {
   title: ReactNode;
   /** Show the shared top-bar action only after the window has left the page top. */
   scrollToTop?: boolean;
-  /** Items appended to the collapse menu below a separator (e.g. 设置). */
+  /** Items appended below a separator in the collapse menu, e.g. Settings. */
   menuFooterItems?: readonly MobileShellMenuItem[];
   linkComponent: MobileShellLinkComponent;
   /** Hide top bar and tab bar (e.g. embed or focused-editor routes). */
@@ -231,13 +226,14 @@ export function MobileShell({
   menuFooterItems = [],
   linkComponent,
   hideChrome = false,
-  navigationLabel = '标签导航',
-  menuLabel = '打开筛选与设置菜单',
+  navigationLabel,
+  menuLabel,
   menuTriggerRef,
-  menuTitle = '设置',
-  cancelLabel = '取消',
+  menuTitle,
+  cancelLabel,
   children,
 }: MobileShellProps) {
+  const t = useTranslations(uiMessages);
   const [chrome, setChrome] = useState<RegisteredMobileShellChrome | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -304,10 +300,10 @@ export function MobileShell({
               title={title}
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
-              menuLabel={menuLabel}
+              menuLabel={menuLabel ?? t('openSettings')}
               menuTriggerRef={setMenuTriggerNode}
-              menuTitle={menuTitle}
-              cancelLabel={cancelLabel}
+              menuTitle={menuTitle ?? t('settings')}
+              cancelLabel={cancelLabel ?? t('cancel')}
               topBarActionsRef={setTopBarActionsTarget}
             />
           )}
@@ -316,7 +312,7 @@ export function MobileShell({
             <MobileTabBar
               tabs={tabs}
               linkComponent={linkComponent}
-              navigationLabel={navigationLabel}
+              navigationLabel={navigationLabel ?? t('tabNavigation')}
             />
           )}
         </MobileShellTopBarActionsContext.Provider>
@@ -325,9 +321,7 @@ export function MobileShell({
   );
 }
 
-/* --------------------------------------------------------------------------
- * MobileShellChrome — 页面级 chrome 注册(渲染 null,卸载自动注销)
- * ------------------------------------------------------------------------ */
+/* MobileShellChrome: page chrome registration; renders null and unregisters on unmount. */
 
 let nextChromeRegistrationId = 0;
 
@@ -399,9 +393,7 @@ export function MobileShellTitle({
   );
 }
 
-/* --------------------------------------------------------------------------
- * 顶栏
- * ------------------------------------------------------------------------ */
+/* Topbar */
 
 type MobileTopBarProps = {
   brand?: ReactNode;
@@ -537,6 +529,7 @@ function MobileSearchField({
   search: MobileShellSearchRegistration;
   onCancel: () => void;
 }) {
+  const t = useTranslations(uiMessages);
   const [draftValue, setDraftValue] = useState(search.value);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
@@ -618,8 +611,8 @@ function MobileSearchField({
           <button
             type="button"
             className="c-mobile-topbar__search-reset"
-            aria-label={search.resetLabel ?? '清除搜索'}
-            title={search.resetLabel ?? '清除搜索'}
+            aria-label={search.resetLabel ?? t('clearSearch')}
+            title={search.resetLabel ?? t('clearSearch')}
             onClick={resetSearch}
           >
             <RotateCcw aria-hidden="true" />
@@ -630,16 +623,14 @@ function MobileSearchField({
   );
 }
 
-/* --------------------------------------------------------------------------
- * 折叠菜单(iOS 局部 popover 菜单,锚定在顶栏菜单按钮上)
- * ------------------------------------------------------------------------ */
+/* Collapsible menu: iOS-style local popover anchored to the topbar menu button */
 
 type MobileMenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Menu 的无障碍名称。 */
+  /** Accessible name of the menu. */
   label: string;
-  /** 触发按钮的无障碍名称。 */
+  /** Accessible name of the trigger button. */
   triggerLabel: string;
   badgeCount?: number;
   items: readonly MobileShellMenuItem[];
@@ -711,13 +702,14 @@ export type MobileShellFilterMenuActionsProps = {
  */
 export function MobileShellFilterMenuActions({
   activeFilterCount = 0,
-  ariaLabel = '筛选操作',
-  filterLabel = '筛选',
+  ariaLabel,
+  filterLabel,
   onOpenFilters,
   onResetFilters,
   resetDisabled = false,
-  resetLabel = '重置筛选',
+  resetLabel,
 }: MobileShellFilterMenuActionsProps) {
+  const t = useTranslations(uiMessages);
   const dispatch = useMobileShellDispatch();
 
   function openFilters(): void {
@@ -735,14 +727,14 @@ export function MobileShellFilterMenuActions({
   }
 
   return (
-    <div className="c-mobile-menu__filter-actions" role="group" aria-label={ariaLabel}>
+    <div className="c-mobile-menu__filter-actions" role="group" aria-label={ariaLabel ?? t('filterActions')}>
       <button
         type="button"
         className="c-mobile-menu__item c-mobile-menu__filter-trigger"
         onClick={openFilters}
       >
         <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
-        <span className="c-mobile-menu__item-label">{filterLabel}</span>
+        <span className="c-mobile-menu__item-label">{filterLabel ?? t('filters')}</span>
         {activeFilterCount > 0 ? (
           <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
         ) : null}
@@ -750,8 +742,8 @@ export function MobileShellFilterMenuActions({
       <button
         type="button"
         className="c-mobile-menu__filter-reset"
-        aria-label={resetLabel}
-        title={resetLabel}
+        aria-label={resetLabel ?? t('resetFilters')}
+        title={resetLabel ?? t('resetFilters')}
         disabled={resetDisabled}
         onClick={resetFilters}
       >
@@ -861,9 +853,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
   }
 }
 
-/* --------------------------------------------------------------------------
- * 底部分段控件标签栏(iOS Segmented Control)
- * ------------------------------------------------------------------------ */
+/* Bottom segmented navigation (iOS Segmented Control) */
 
 type MobileTabBarProps = {
   tabs: readonly MobileShellTab[];
@@ -963,6 +953,7 @@ function useScrollTopVisibility(enabled = true): boolean {
 }
 
 function ScrollTopAction() {
+  const t = useTranslations(uiMessages);
   const handleClick = useCallback(() => {
     window.scrollTo({
       top: 0,
@@ -977,8 +968,8 @@ function ScrollTopAction() {
     <button
       type="button"
       className="c-mobile-topbar__action c-mobile-topbar__scroll-top"
-      aria-label="返回顶部"
-      title="返回顶部"
+      aria-label={t('backToTop')}
+      title={t('backToTop')}
       onClick={handleClick}
     >
       <ArrowUpToLine aria-hidden="true" />

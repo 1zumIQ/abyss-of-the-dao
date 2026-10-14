@@ -1,5 +1,4 @@
 'use client';
-
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
@@ -59,12 +58,12 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
   });
   if (!declaration.success) {
     if (file.size <= 0) {
-      throw new WorkshopAuthoringValidationError('图片文件不能为空。');
+      throw new WorkshopAuthoringValidationError("The image file must not be empty.");
     }
     if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new WorkshopAuthoringValidationError('图片文件不能超过 10 MiB。');
+      throw new WorkshopAuthoringValidationError("The image file must not exceed 10 MiB.");
     }
-    throw new WorkshopAuthoringValidationError('仅支持 JPEG、PNG 或 WebP 图片。');
+    throw new WorkshopAuthoringValidationError("Only JPEG, PNG, and WebP images are supported.");
   }
 
   let bitmap: ImageBitmap;
@@ -72,7 +71,7 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
     bitmap = await createImageBitmap(file);
   } catch {
     throw new WorkshopAuthoringValidationError(
-      '无法读取图片尺寸，请选择有效的 JPEG、PNG 或 WebP 图片。',
+      "The image dimensions could not be read. Select a valid JPEG, PNG, or WebP image.",
     );
   }
   try {
@@ -87,15 +86,15 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
       || bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
     ) {
       throw new WorkshopAuthoringValidationError(
-        `图片宽高不能超过 ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} 像素。`,
+        `Image width and height must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} pixels.`,
       );
     }
     if (bitmap.width * bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
       throw new WorkshopAuthoringValidationError(
-        `图片总像素不能超过 ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS}。`,
+        `The image must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS} total pixels.`,
       );
     }
-    throw new WorkshopAuthoringValidationError('图片尺寸元数据不符合上传要求。');
+    throw new WorkshopAuthoringValidationError("Image dimension metadata does not meet upload requirements.");
   } finally {
     bitmap.close();
   }
@@ -128,15 +127,15 @@ function normalizeImageUpload(
       }
     });
     request.addEventListener('error', () => reject(new DraftMutationRequestError(
-      '图片上传连接中断，正在终止本次上传',
+      "The image upload connection was interrupted. Aborting this upload.",
       true,
     )));
     request.addEventListener('abort', () => reject(new DraftMutationRequestError(
-      '图片上传已中断，正在终止本次上传',
+      "Image upload was interrupted. Aborting this upload.",
       true,
     )));
     request.addEventListener('timeout', () => reject(new DraftMutationRequestError(
-      '图片上传超过三分钟期限，正在终止本次上传',
+      "Image upload exceeded the three-minute deadline. Aborting this upload.",
       true,
     )));
     request.addEventListener('load', () => {
@@ -146,7 +145,7 @@ function normalizeImageUpload(
       if (request.status >= 200 && request.status < 300) {
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
         if (!parsed.success) {
-          reject(new DraftMutationRequestError('服务器返回了不兼容的图片响应', true, failureId));
+          reject(new DraftMutationRequestError("The server returned an incompatible image response", true, failureId));
           return;
         }
         onProgress?.(100);
@@ -157,7 +156,7 @@ function normalizeImageUpload(
       const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
       const message = error.success
         ? error.data.data.message
-        : 'Workshop 图片服务暂时不可用';
+        : "The Workshop image service is temporarily unavailable";
       if (request.status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE') {
         reject(new DraftMutationRequestError(message, true, failureId, code));
         return;

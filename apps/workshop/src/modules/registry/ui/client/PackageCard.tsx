@@ -1,5 +1,7 @@
 'use client';
 
+import { useLocale } from '@daoyuan/i18n/react';
+
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -19,12 +21,12 @@ export interface PackageCardProps {
   layout?: 'list' | 'gallery';
   downloadCount: number | null;
   action?: ReactNode;
-  /** 操作区下方的安装状态;与操作区共享状态,由页面组合传入。 */
+  /** Installation status beneath actions; page composition supplies the shared state. */
   status?: ReactNode;
   /**
-   * 目录页卡片显示发布者署名;发布者详情页顶部已有作者身份,
-   * 传 false 避免每张卡片重复同一署名。
-   */
+ * Directory cards show publisher identity. Publisher pages already have that identity above, so false avoids
+ * repeating it on every card.
+ */
   showPublisher?: boolean;
 }
 
@@ -38,12 +40,13 @@ export function PackageCard({
   status,
   showPublisher = true,
 }: PackageCardProps) {
+  const { locale } = useLocale();
   const metadata = (
     <div className="c-pub-card__meta">
       {showPublisher ? <PublisherIdentity publisher={item.publisher} variant="compact" /> : null}
       <PackageDownloadCount count={downloadCount} />
       <time dateTime={item.latestRelease.publishedAt}>
-        {formatPublishedDateCompact(item.latestRelease.publishedAt)}
+        {formatPublishedDateCompact(item.latestRelease.publishedAt, locale)}
       </time>
     </div>
   );

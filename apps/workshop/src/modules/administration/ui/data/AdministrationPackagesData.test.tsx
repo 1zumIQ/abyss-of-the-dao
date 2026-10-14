@@ -42,9 +42,9 @@ vi.mock('../package-governance', () => ({
     const { pager } = props as { pager?: ReactNode };
     return (
       <>
-        <input aria-label="管理筛选" defaultValue="" />
+        <input aria-label="Administration filter" defaultValue="" />
         {pager}
-        <button type="button">下架内容包</button>
+        <button type="button">{"Unlist package"}</button>
       </>
     );
   },
@@ -65,30 +65,30 @@ describe('AdministrationPackagesData stale revalidation state', () => {
   it('preserves the mounted controls across fresh, stale, and recovered data', () => {
     mocks.state.error = undefined;
     const view = render(<AdministrationPackagesData query={query} />);
-    fireEvent.change(screen.getByRole('textbox', { name: '管理筛选' }), { target: { value: '保留筛选' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Administration filter' }), { target: { value: '保留筛选' } });
     mocks.state.error = new Error('refresh unavailable');
     view.rerender(<AdministrationPackagesData query={query} />);
-    expect(screen.getByRole('textbox', { name: '管理筛选' })).toHaveValue('保留筛选');
-    expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Administration filter' })).toHaveValue('保留筛选');
+    expect(screen.getByRole('button', { name: "Unlist package" })).toBeDisabled();
     mocks.state.error = undefined;
     view.rerender(<AdministrationPackagesData query={query} />);
-    expect(screen.getByRole('textbox', { name: '管理筛选' })).toHaveValue('保留筛选');
-    expect(screen.getByRole('button', { name: '下架内容包' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: 'Administration filter' })).toHaveValue('保留筛选');
+    expect(screen.getByRole('button', { name: "Unlist package" })).toBeEnabled();
   });
 
   it('keeps stale data visible, announces the error, and disables dangerous controls', () => {
     render(<AdministrationPackagesData query={query} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      /已暂停/u,
+      /Paused/ui,
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
-    expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Unlist package" })).toBeDisabled();
     expect(mocks.governance).toHaveBeenCalledWith(expect.objectContaining({
       actionsDisabled: true,
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: '重新读取最新状态' }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload latest state" }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 });
@@ -104,7 +104,7 @@ describe('AdministrationPackagesData cursor paging', () => {
     mocks.state.data = { items: [], nextCursor };
     render(<AdministrationPackagesData query={query} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next page" }));
 
     expect(mocks.queries.at(-1)?.cursor).toEqual(nextCursor);
     expect(replaceState).toHaveBeenCalledWith(
@@ -113,7 +113,7 @@ describe('AdministrationPackagesData cursor paging', () => {
       expect.stringContaining('/workshop/admin/packages?cursorFirstPublishedAt='),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    fireEvent.click(screen.getByRole('button', { name: "Previous page" }));
 
     expect(mocks.queries.at(-1)?.cursor).toBeNull();
   });
@@ -128,7 +128,7 @@ describe('AdministrationPackagesData cursor paging', () => {
     mocks.state.isLoading = true;
     render(<AdministrationPackagesData query={query} />);
 
-    expect(screen.getByRole('button', { name: '上一页' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Previous page" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Next page" })).toBeDisabled();
   });
 });

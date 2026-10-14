@@ -82,16 +82,16 @@ describe('ReviewDiffData', () => {
   it('keeps the summary bounded until requested, then renders the compact tabbed diff', () => {
     render(<ReviewDiffData metadata={metadata} submissionId={submissionId} />);
 
-    expect(screen.getByRole('button', { name: '查看完整差异' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "View complete diff" })).toBeInTheDocument();
     expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
     expect(mocks.enabled).toHaveBeenLastCalledWith(false);
 
-    fireEvent.click(screen.getByRole('button', { name: '查看完整差异' }));
+    fireEvent.click(screen.getByRole('button', { name: "View complete diff" }));
 
     expect(mocks.enabled).toHaveBeenLastCalledWith(true);
-    // 紧凑差异默认落在首个有变更的分区(作品信息),行式渲染变更。
-    expect(screen.getByRole('tab', { name: /作品信息/u })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /条目/u })).toBeInTheDocument();
+    // Compact diff defaults to the first changed section, work information, with row-based changes.
+    expect(screen.getByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
     expect(screen.getByText('/displayName')).toBeInTheDocument();
   });
 });

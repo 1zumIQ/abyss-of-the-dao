@@ -13,7 +13,7 @@ it('renders the required global error document without exposing the error', () =
     />,
   );
 
-  expect(markup).toContain('<html lang="zh-CN">');
+  expect(markup).toContain('<html lang="en">');
   expect(markup).toContain('<body>');
   expect(markup).toContain('role="alert"');
   expect(markup).not.toMatch(/private root failure|private-digest/u);

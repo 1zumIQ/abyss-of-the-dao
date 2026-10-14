@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { useState } from 'react';
 
 import {
@@ -22,6 +25,7 @@ export function WorkshopPreviewGraphExplorer({
   busy = false,
   compact = false,
 }: WorkshopPreviewGraphExplorerProps) {
+  const t = useTranslations(localPreviewMessages);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   return (
@@ -30,7 +34,7 @@ export function WorkshopPreviewGraphExplorer({
         active
         compact={compact}
         conflictActions={preview.actions}
-        headerStats={workshopPreviewHeaderStats(preview.state)}
+        headerStats={workshopPreviewHeaderStats(preview.state, t)}
         selectComponent={preview.actions.selectComponent}
         onSelectedNodeIdChange={setSelectedNodeId}
         projection={preview.state.projection}

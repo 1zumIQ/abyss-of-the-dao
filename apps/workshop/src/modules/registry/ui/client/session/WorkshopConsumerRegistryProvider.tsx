@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   useEffect,
   useMemo,
@@ -190,6 +193,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
 }>) {
+  const t = useTranslations(registryMessages);
   const [session] = useState(
     () => new DeferredWorkshopConsumerRegistrySession(createSession),
   );
@@ -220,9 +224,8 @@ export function WorkshopConsumerRegistrySessionBoundary({
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
         {snapshot.registrySnapshotSource === 'last-known-good' ? (
-          <WorkshopNotice floating label="公开目录状态" role="alert" tone="warning" title="正在使用上次成功读取的内容">
-            暂时无法检查公开目录更新。正在使用上次成功读取的内容。
-          </WorkshopNotice>
+          <WorkshopNotice floating label={t("public_directory_status")} role="alert" tone="warning" title={t("using_the_last_successfully_loaded_content")}>
+            {t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo")}</WorkshopNotice>
         ) : null}
         {children}
       </Fragment>

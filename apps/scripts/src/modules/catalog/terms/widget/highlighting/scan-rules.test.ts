@@ -31,7 +31,7 @@ describe('scan rules', () => {
       </main>
       <div data-daoyuan-term-ignore><span id="ignored-child">林雪</span></div>
       <dao-term id="existing-term">林雪</dao-term>
-      <daoyuan-applause><span id="applause-visual">点赞</span></daoyuan-applause>
+      <daoyuan-applause><span id="applause-visual">Applaud</span></daoyuan-applause>
     `;
 
     const compiled = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);

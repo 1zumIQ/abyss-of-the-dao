@@ -25,7 +25,7 @@ describe('directory sorted items', () => {
     const expected = ids(orderDirectoryItems(items, 'random', { seed, downloadCounts: null }));
     expect(ids(view.result.current)).toEqual(expected);
 
-    // 等价但换掉的数组仍必须给出同一顺序:顺序只由 seed 和 packageId 决定。
+    // An equivalent replacement array keeps the same order determined only by seed and package ID.
     currentItems = items.map((item) => ({ ...item }));
     view.rerender();
     expect(ids(view.result.current)).toEqual(expected);

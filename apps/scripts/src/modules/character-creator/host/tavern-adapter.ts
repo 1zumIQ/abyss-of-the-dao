@@ -45,7 +45,7 @@ export function getTavernSourceWindow(frameWindow: Window): Window {
     catch { break; }
   }
   if (owner) return owner;
-  throw new Error('无法连接酒馆，请在酒馆聊天中重新打开创建器。');
+  throw new Error('Cannot connect to Tavern. Reopen the creator in a Tavern chat.');
 }
 
 export async function createTavernOpeningAdapter(frameWindow: Window) {
@@ -59,7 +59,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
   const helper = (name: string, ...args: unknown[]) => functionSchema.parse(recordSchema.parse(source.TavernHelper)[name]).call(sourceWindow, ...args);
   const identity = (): OpeningTarget => {
     const context = getContext();
-    if (context.groupId !== null && context.groupId !== undefined && context.groupId !== '') throw new Error('群聊不能在此开始游戏，请新建单角色聊天。');
+    if (context.groupId !== null && context.groupId !== undefined && context.groupId !== '') throw new Error('Group chats cannot start a game here. Create a single-character chat.');
     const characterId = z.union([z.string(), z.number()]).parse(context.characterId);
     const characters = z.array(z.unknown()).parse(context.characters);
     const character = z.object({ name: z.string(), avatar: z.string(), chat: z.string(), data: z.object({
@@ -68,13 +68,13 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const identity = getOpeningCardIdentity(character.data.name);
     if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) {
       const supported = OPENING_CORE_VERSIONS.map((version) => `v${formatCardCoreVersionLabel(version)}`).join('／');
-      throw new Error(`仅支持已核对的道渊 ${supported} 备用开局，请使用受支持角色卡。`);
+      throw new Error(`Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
     }
     const chat = z.array(z.unknown()).parse(context.chat);
-    if (!chat.length) throw new Error('当前聊天尚无初始楼层。');
+    if (!chat.length) throw new Error('The current chat has no initial message.');
     const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
     const chatId = z.string().parse(functionSchema.parse(context.getCurrentChatId).call(context));
-    if (chatId !== character.chat) throw new Error('当前聊天身份不一致，请重新载入。');
+    if (chatId !== character.chat) throw new Error('The current chat identity does not match. Reload.');
     return openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
       coreVersion: identity.coreVersion,
       messageId: 0, swipeId: message.swipe_id ?? 0 });
@@ -85,7 +85,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const chat = z.array(openingMessageSchema).min(1).parse(openingMemoryJsonSchema.parse(context.chat));
     const message = chat[0]!;
     if (functionSchema.parse(frame.getCurrentMessageId).call(frameWindow) !== 0) {
-      throw new Error('当前楼层不是初始楼层，请保留存档并新建聊天。差异字段：/target/messageId。');
+      throw new Error('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
@@ -147,12 +147,12 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     notifySkippedMvu: (skipped: string[]): void => {
       if (!skipped.length) return;
       const toast = z.object({ warning: functionSchema }).parse(source.toastr);
-      toast.warning.call(source.toastr, skipped.join('\n'), '部分开局字段未写入 MVU；完整设定已保留在开局说明书',
+      toast.warning.call(source.toastr, skipped.join('\n'), 'Some opening fields were not written to MVU. The full settings are preserved in the opening guide.',
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
     stopGeneration: (attemptId: string) => { helper('stopGenerationById', attemptId); },
     createEmptyWorldbook: async (name: string): Promise<void> => {
-      if (await helper('createWorldbook', name, []) !== true) throw new Error('目标世界书已经存在，请换一本书重试。');
+      if (await helper('createWorldbook', name, []) !== true) throw new Error('The target worldbook already exists. Retry with another worldbook.');
     },
     writeWorldbook: async (name: string, worldbook: OpeningWorldbook): Promise<void> => {
       const context = getContext();

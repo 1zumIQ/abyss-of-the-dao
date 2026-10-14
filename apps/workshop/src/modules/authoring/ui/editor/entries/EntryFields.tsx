@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -48,7 +52,7 @@ import {
   type MarkdownView,
 } from '../../components/markdown-view/MarkdownViewTabs';
 import {
-  WORLDBOOK_ADVANCED_FIELD_METADATA,
+  getWorldbookAdvancedFieldMetadata,
   worldbookAdvancedControlId,
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
@@ -62,16 +66,21 @@ type WorldbookDraft = Extract<
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
 
+function EntryMarkdownPreviewLoading() {
+  const translateCopy = useTranslations(messages);
+  return (
+      <div className="c-entries-markdown__preview" aria-label={translateCopy('loading.entryPreview')}>
+        <p className="c-entries-markdown__empty">{translateCopy('loading.preparePreview')}</p>
+      </div>
+    );
+}
+
 const AuthoringMarkdownPreview = dynamic(
   () => import('../../components/markdown-view/AuthoringMarkdownPreview')
     .then((module) => module.AuthoringMarkdownPreview),
   {
     ssr: false,
-    loading: () => (
-      <div className="c-entries-markdown__preview" aria-label="注入内容 Markdown 预览">
-        <p className="c-entries-markdown__empty">正在准备预览…</p>
-      </div>
-    ),
+    loading: EntryMarkdownPreviewLoading,
   },
 );
 
@@ -80,7 +89,9 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
   field: WorldbookAdvancedFieldKey;
   label: string;
 }>) {
-  const metadata = WORLDBOOK_ADVANCED_FIELD_METADATA[field];
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const metadata = getWorldbookAdvancedFieldMetadata(field, locale);
 
   return (
     <div className="c-entries-advanced-field__copy">
@@ -89,7 +100,7 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
         <WorkshopHelpHint label={label} size="compact">
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
-          <span className="c-entries-field-meta__range">默认：{metadata.defaultValue}</span>
+          <span className="c-entries-field-meta__range">{translateCopy("advancedfieldcopy.default")}{metadata.defaultValue}</span>
         </WorkshopHelpHint>
       </div>
     </div>
@@ -148,19 +159,19 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
 
 export function draftNumberInputError(
   value: number | string | null,
-  bounds: Readonly<{ max?: number; min?: number }>,
+  bounds: Readonly<{ max?: number; min?: number }>, locale: Locale = DEFAULT_LOCALE,
 ): string | null {
   if (value === null) return null;
   if (typeof value === 'string' && !/^-?(?:0|[1-9]\d*)$/u.test(value)) {
-    return '请输入整数。';
+    return translate(messages, locale, "draftnumberinputerror.enterAnInteger");
   }
   const parsed = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(parsed)) return '请输入安全范围内的整数。';
+  if (!Number.isSafeInteger(parsed)) return translate(messages, locale, "draftnumberinputerror.enterAnIntegerWithinTheSafeRange");
   if (bounds.min !== undefined && parsed < bounds.min) {
-    return `请输入不小于 ${bounds.min} 的整数。`;
+    return translate(messages, locale, "draftnumberinputerror.enterAnIntegerOfAtLeast", { value1: String(bounds.min) });
   }
   if (bounds.max !== undefined && parsed > bounds.max) {
-    return `请输入不大于 ${bounds.max} 的整数。`;
+    return translate(messages, locale, "draftnumberinputerror.enterAnIntegerNoGreaterThan", { value1: String(bounds.max) });
   }
   return null;
 }
@@ -182,9 +193,10 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
   onClear?: () => void;
   value: number | string | null;
 }>) {
+  const { locale } = useLocale();
   const errorId = `${name}-error`;
   const [touched, setTouched] = useState(false);
-  const error = touched ? draftNumberInputError(value, { min, max }) : null;
+  const error = touched ? draftNumberInputError(value, { min, max }, locale) : null;
 
   const input = (
     <InputFeedback label={label} message={error} descriptionId={errorId}>
@@ -233,6 +245,7 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
   onChange: (value: boolean | null) => void;
   value: boolean | null;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
@@ -243,9 +256,9 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value === 'default' ? null : event.currentTarget.value === 'true')}
         >
-          <NativeSelectOption value="default">跟随应用设置</NativeSelectOption>
-          <NativeSelectOption value="true">开启</NativeSelectOption>
-          <NativeSelectOption value="false">关闭</NativeSelectOption>
+          <NativeSelectOption value="default">{translateCopy("nullablebooleanfield.followApplicationSettings")}</NativeSelectOption>
+          <NativeSelectOption value="true">{translateCopy("nullablebooleanfield.on")}</NativeSelectOption>
+          <NativeSelectOption value="false">{translateCopy("nullablebooleanfield.off")}</NativeSelectOption>
         </NativeSelect>
       </AdvancedFieldControl>
     </Field>
@@ -306,14 +319,7 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
   );
 }
 
-const TRIGGER_LABELS: Readonly<Record<WorldbookTriggerV1, string>> = {
-  normal: '普通生成',
-  continue: '继续',
-  impersonate: '扮演',
-  swipe: '滑动重试',
-  regenerate: '重新生成',
-  quiet: '静默生成',
-};
+
 
 const TRIGGER_ADVANCED_FIELDS: Readonly<Record<WorldbookTriggerV1, WorldbookAdvancedFieldKey>> = {
   normal: 'triggerNormal',
@@ -329,7 +335,7 @@ const TRIGGER_FIELD_TO_TRIGGER = Object.fromEntries(
     .map(([trigger, field]) => [field, trigger]),
 ) as Readonly<Partial<Record<WorldbookAdvancedFieldKey, WorldbookTriggerV1>>>;
 
-/** 各高级字段的运行时默认值(与 advanced-field-metadata 的展示文案保持一致)。 */
+/** Advanced runtime defaults match the displayed advanced-field metadata. */
 const ADVANCED_DEFAULT_VALUES = {
   useProbability: true,
   probability: 100,
@@ -483,6 +489,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
   fields: readonly WorldbookAdvancedFieldKey[];
   title: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const modified = advancedModifiedCount(fields, extension);
 
   return (
@@ -492,7 +499,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
           <span className="c-entries-advanced-group__title">{title}</span>
         </span>
         <span className={`c-entries-advanced__status${modified > 0 ? ' is-modified' : ''}`}>
-          {modified > 0 ? `${modified} 项已调整` : '默认'}
+          {modified > 0 ? translateCopy("advancedsettingsgroup.settingsChanged", { value1: String(modified) }) : translateCopy("advancedsettingsgroup.default")}
         </span>
       </summary>
       <div className="c-entries-advanced-group__body">
@@ -527,6 +534,15 @@ export const WorldbookFields = forwardRef<
   idPrefix,
   onChange,
 }, ref) {
+  const translateCopy = useTranslations(messages);
+  const TRIGGER_LABELS: Readonly<Record<WorldbookTriggerV1, string>> = {
+  normal: translateCopy("triggerLabels.normalGeneration"),
+  continue: translateCopy("triggerLabels.continue"),
+  impersonate: translateCopy("triggerLabels.impersonate"),
+  swipe: translateCopy("triggerLabels.swipeRetry"),
+  regenerate: translateCopy("triggerLabels.regenerate"),
+  quiet: translateCopy("triggerLabels.silentGeneration"),
+};
   const contentEditorRef = useRef<TextCodeEditorHandle>(null);
   const [contentView, setContentView] = useState<MarkdownView>('source');
   const focusContent = useCallback((position: EditorTextPosition | null = null) => {
@@ -553,8 +569,8 @@ export const WorldbookFields = forwardRef<
       <div className="c-entries-fields__grid">
         <Field>
           <div className="c-entries-field-label-row">
-            <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
-            <WorkshopHelpHint label="主要关键词" size="compact">命中任一主要关键词时激活。</WorkshopHelpHint>
+            <FieldLabel htmlFor={`${idPrefix}-keys`}>{translateCopy("worldbookfields.primaryKeywords")}</FieldLabel>
+            <WorkshopHelpHint label={translateCopy("worldbookfields.primaryKeywords")} size="compact">{translateCopy("worldbookfields.activateWhenAnyPrimaryKeywordMatches")}</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-keys`}
@@ -565,8 +581,8 @@ export const WorldbookFields = forwardRef<
         </Field>
         {variant === 'full' ? <Field>
           <div className="c-entries-field-label-row">
-            <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
-            <WorkshopHelpHint label="次要关键词" size="compact">“选择性”开启时参与组合判断。</WorkshopHelpHint>
+            <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>{translateCopy("worldbookfields.secondaryKeywords")}</FieldLabel>
+            <WorkshopHelpHint label={translateCopy("worldbookfields.secondaryKeywords")} size="compact">{translateCopy("worldbookfields.participateInCombinedMatchingWhenSelectiveMatchingIsEnabled")}</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}
@@ -577,14 +593,14 @@ export const WorldbookFields = forwardRef<
         </Field> : null}
       </div>
       {variant === 'full' ? <Field>
-        <FieldLabel htmlFor={`${idPrefix}-comment`}>条目名称 / 备注</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-comment`}>{translateCopy("worldbookfields.entryNameNote")}</FieldLabel>
         <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">
-          <FieldLabel id={`${idPrefix}-content-label`}>注入内容</FieldLabel>
+          <FieldLabel id={`${idPrefix}-content-label`}>{translateCopy("worldbookfields.injectedContent")}</FieldLabel>
           <MarkdownViewTabs
-            label="注入内容视图"
+            label={translateCopy("worldbookfields.injectedContentView")}
             value={contentView}
             onChange={setContentView}
           />
@@ -594,8 +610,8 @@ export const WorldbookFields = forwardRef<
             assets={assets}
             className="c-entries-markdown__preview"
             emptyClassName="c-entries-markdown__empty"
-            emptyMessage="注入内容尚为空。"
-            label="注入内容 Markdown 预览"
+            emptyMessage={translateCopy("worldbookfields.injectedContentIsEmpty")}
+            label={translateCopy("worldbookfields.injectedContentMarkdownPreview")}
             value={content.content}
           />
         ) : (
@@ -612,10 +628,10 @@ export const WorldbookFields = forwardRef<
       </Field>
       {variant === 'full' ? <>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
+        <BooleanField name={`${idPrefix}-enabled`} label={translateCopy("worldbookfields.enableEntry")} checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField
           name={`${idPrefix}-constant`}
-          label="始终激活"
+          label={translateCopy("worldbookfields.alwaysActive")}
           checked={content.constant}
           disabled={disabled}
           onChange={(constant) => onChange({
@@ -626,13 +642,13 @@ export const WorldbookFields = forwardRef<
               : extension,
           })}
         />
-        <BooleanField name={`${idPrefix}-selective`} label="选择性匹配" checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
-        <NumberField className="c-entries-fields__number" name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
-        <NumberField className="c-entries-fields__number" name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
+        <BooleanField name={`${idPrefix}-selective`} label={translateCopy("worldbookfields.selectiveMatching")} checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
+        <NumberField className="c-entries-fields__number" name={`${idPrefix}-order`} label={translateCopy("worldbookfields.insertionOrder")} min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
+        <NumberField className="c-entries-fields__number" name={`${idPrefix}-display-index`} label={translateCopy("worldbookfields.displayOrder")} min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
         <Field className="c-entries-fields__position">
           <div className="c-entries-field-label-row">
-            <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
-            <WorkshopHelpHint label="插入位置" size="compact">选择这段内容在对话上下文中的插入位置。</WorkshopHelpHint>
+            <FieldLabel htmlFor={`${idPrefix}-position`}>{translateCopy("worldbookfields.insertionPosition")}</FieldLabel>
+            <WorkshopHelpHint label={translateCopy("worldbookfields.insertionPosition")} size="compact">{translateCopy("worldbookfields.chooseWhereToInsertThisContentInTheConversation")}</WorkshopHelpHint>
           </div>
           <Select
             value={String(extension.position)}
@@ -655,14 +671,14 @@ export const WorldbookFields = forwardRef<
               className="min-w-0 w-(--radix-select-trigger-width)"
             >
               <SelectGroup>
-                <SelectItem value="0">角色定义之前</SelectItem>
-                <SelectItem value="1">角色定义之后</SelectItem>
-                <SelectItem value="2">作者注释之前</SelectItem>
-                <SelectItem value="3">作者注释之后</SelectItem>
-                <SelectItem value="4">指定深度</SelectItem>
-                <SelectItem value="5">示例消息之前</SelectItem>
-                <SelectItem value="6">示例消息之后</SelectItem>
-                <SelectItem value="7">指定出口</SelectItem>
+                <SelectItem value="0">{translateCopy("worldbookfields.beforeCharacterDefinition")}</SelectItem>
+                <SelectItem value="1">{translateCopy("worldbookfields.afterCharacterDefinition")}</SelectItem>
+                <SelectItem value="2">{translateCopy("worldbookfields.beforeAuthorSNote")}</SelectItem>
+                <SelectItem value="3">{translateCopy("worldbookfields.afterAuthorSNote")}</SelectItem>
+                <SelectItem value="4">{translateCopy("worldbookfields.atSpecifiedDepth")}</SelectItem>
+                <SelectItem value="5">{translateCopy("worldbookfields.beforeExampleMessages")}</SelectItem>
+                <SelectItem value="6">{translateCopy("worldbookfields.afterExampleMessages")}</SelectItem>
+                <SelectItem value="7">{translateCopy("worldbookfields.atSpecifiedOutlet")}</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -672,15 +688,15 @@ export const WorldbookFields = forwardRef<
       <details className="c-entries-advanced">
         <summary>
           <span className="c-entries-advanced__summary-copy">
-            <span className="c-entries-advanced__title">高级设置</span>
+            <span className="c-entries-advanced__title">{translateCopy("worldbookfields.advancedSettings")}</span>
           </span>
           {advancedModified > 0 ? (
-            <span className="c-entries-advanced__status is-modified">{advancedModified} 项已调整</span>
+            <span className="c-entries-advanced__status is-modified">{advancedModified} {translateCopy("worldbookfields.settingsChanged")}</span>
           ) : null}
         </summary>
         <div className="c-entries-advanced__body">
           <AdvancedSettingsGroup
-            title="激活与递归"
+            title={translateCopy("worldbookfields.activationAndRecursion")}
             extension={extension}
             fields={ACTIVATION_ADVANCED_FIELDS}
           >
@@ -688,7 +704,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="useProbability"
                 name={advancedId('useProbability')}
-                label="随机激活"
+                label={translateCopy("worldbookfields.randomActivation")}
                 checked={extension.useProbability}
                 disabled={disabled}
                 onChange={(value) => setExtension('useProbability', value)}
@@ -696,7 +712,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="probability"
                 name={advancedId('probability')}
-                label="激活概率（%）"
+                label={translateCopy("worldbookfields.activationProbability")}
                 min={0}
                 max={100}
                 value={extension.probability}
@@ -706,7 +722,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="depth"
                 name={advancedId('depth')}
-                label="指定位置的深度"
+                label={translateCopy("worldbookfields.depthAtSpecifiedPosition")}
                 min={0}
                 max={9999}
                 value={extension.depth}
@@ -716,7 +732,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="scanDepth"
                 name={advancedId('scanDepth')}
-                label="检查最近几条消息"
+                label={translateCopy("worldbookfields.recentMessagesToScan")}
                 min={0}
                 max={1000}
                 value={extension.scan_depth}
@@ -727,7 +743,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="excludeRecursion"
                 name={advancedId('excludeRecursion')}
-                label="不扫描本条目的内容"
+                label={translateCopy("worldbookfields.doNotScanThisEntrySContent")}
                 checked={extension.exclude_recursion}
                 disabled={disabled}
                 onChange={(value) => setExtension('exclude_recursion', value)}
@@ -735,7 +751,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="preventRecursion"
                 name={advancedId('preventRecursion')}
-                label="激活后停止继续扫描"
+                label={translateCopy("worldbookfields.stopScanningAfterActivation")}
                 checked={extension.prevent_recursion}
                 disabled={disabled}
                 onChange={(value) => setExtension('prevent_recursion', value)}
@@ -743,7 +759,7 @@ export const WorldbookFields = forwardRef<
               <AdvancedSelectField
                 field="delayUntilRecursion"
                 idPrefix={idPrefix}
-                label="何时参与递归"
+                label={translateCopy("worldbookfields.whenToParticipateInRecursion")}
                 value={delayMode}
                 disabled={disabled}
                 onChange={(value) => setExtension(
@@ -751,15 +767,15 @@ export const WorldbookFields = forwardRef<
                   value === 'count' ? 2 : value === 'true',
                 )}
               >
-                <NativeSelectOption value="false">立即参与</NativeSelectOption>
-                <NativeSelectOption value="true">进入递归后参与</NativeSelectOption>
-                <NativeSelectOption value="count">指定递归轮次</NativeSelectOption>
+                <NativeSelectOption value="false">{translateCopy("worldbookfields.participateImmediately")}</NativeSelectOption>
+                <NativeSelectOption value="true">{translateCopy("worldbookfields.participateAfterEnteringRecursion")}</NativeSelectOption>
+                <NativeSelectOption value="count">{translateCopy("worldbookfields.specifyRecursionRound")}</NativeSelectOption>
               </AdvancedSelectField>
               {delayMode === 'count' ? (
                 <NumberField
                   advancedField="delayRecursionCount"
                   name={advancedId('delayRecursionCount')}
-                  label="从第几轮递归开始"
+                  label={translateCopy("worldbookfields.firstRecursionRound")}
                   min={2}
                   value={typeof extension.delay_until_recursion === 'boolean'
                     ? 2
@@ -771,7 +787,7 @@ export const WorldbookFields = forwardRef<
             </div>
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
-            title="关键词匹配"
+            title={translateCopy("worldbookfields.keywordMatching")}
             extension={extension}
             fields={MATCHING_ADVANCED_FIELDS}
           >
@@ -779,20 +795,20 @@ export const WorldbookFields = forwardRef<
               <AdvancedSelectField
                 field="selectiveLogic"
                 idPrefix={idPrefix}
-                label="关键词组合方式"
+                label={translateCopy("worldbookfields.keywordCombination")}
                 value={String(extension.selectiveLogic)}
                 disabled={disabled}
                 onChange={(value) => setExtension('selectiveLogic', Number(value))}
               >
-                <NativeSelectOption value="0">任一主要 + 任一次要</NativeSelectOption>
-                <NativeSelectOption value="1">任一主要，且不同时命中全部次要</NativeSelectOption>
-                <NativeSelectOption value="2">任一主要，且不命中任一次要</NativeSelectOption>
-                <NativeSelectOption value="3">任一主要 + 全部次要</NativeSelectOption>
+                <NativeSelectOption value="0">{translateCopy("worldbookfields.anyPrimaryAnySecondary")}</NativeSelectOption>
+                <NativeSelectOption value="1">{translateCopy("worldbookfields.anyPrimaryUnlessAllSecondaryKeywordsMatch")}</NativeSelectOption>
+                <NativeSelectOption value="2">{translateCopy("worldbookfields.anyPrimaryUnlessAnySecondaryKeywordMatches")}</NativeSelectOption>
+                <NativeSelectOption value="3">{translateCopy("worldbookfields.anyPrimaryAllSecondary")}</NativeSelectOption>
               </AdvancedSelectField>
               <NullableBooleanField
                 advancedField="wholeWords"
                 name={advancedId('wholeWords')}
-                label="只匹配完整词语"
+                label={translateCopy("worldbookfields.matchWholeWordsOnly")}
                 value={extension.match_whole_words}
                 disabled={disabled}
                 onChange={(value) => setExtension('match_whole_words', value)}
@@ -800,7 +816,7 @@ export const WorldbookFields = forwardRef<
               <NullableBooleanField
                 advancedField="caseSensitive"
                 name={advancedId('caseSensitive')}
-                label="区分英文大小写"
+                label={translateCopy("worldbookfields.caseSensitiveMatching")}
                 value={extension.case_sensitive}
                 disabled={disabled}
                 onChange={(value) => setExtension('case_sensitive', value)}
@@ -808,7 +824,7 @@ export const WorldbookFields = forwardRef<
               <AdvancedTextField
                 field="group"
                 idPrefix={idPrefix}
-                label="条目分组"
+                label={translateCopy("worldbookfields.entryGroups")}
                 value={extension.group}
                 disabled={disabled}
                 onChange={(value) => setExtension('group', value)}
@@ -816,7 +832,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="groupWeight"
                 name={advancedId('groupWeight')}
-                label="组内优先权重"
+                label={translateCopy("worldbookfields.priorityWeightInGroup")}
                 min={1}
                 max={999999}
                 value={extension.group_weight}
@@ -826,7 +842,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="groupOverride"
                 name={advancedId('groupOverride')}
-                label="优先按顺序选择"
+                label={translateCopy("worldbookfields.preferInsertionOrder")}
                 checked={extension.group_override}
                 disabled={disabled}
                 onChange={(value) => setExtension('group_override', value)}
@@ -834,7 +850,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="groupScoring"
                 name={advancedId('groupScoring')}
-                label="按匹配程度选择"
+                label={translateCopy("worldbookfields.chooseByMatchStrength")}
                 checked={extension.use_group_scoring}
                 disabled={disabled}
                 onChange={(value) => setExtension('use_group_scoring', value)}
@@ -842,7 +858,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="vectorized"
                 name={advancedId('vectorized')}
-                label="启用语义匹配"
+                label={translateCopy("worldbookfields.enableSemanticMatching")}
                 checked={extension.vectorized}
                 disabled={disabled}
                 onChange={(vectorized) => onChange({
@@ -854,7 +870,7 @@ export const WorldbookFields = forwardRef<
             </div>
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
-            title="生效时机与注入方式"
+            title={translateCopy("worldbookfields.timingAndInjection")}
             extension={extension}
             fields={TIMING_ADVANCED_FIELDS}
           >
@@ -862,7 +878,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="sticky"
                 name={advancedId('sticky')}
-                label="激活后持续消息数"
+                label={translateCopy("worldbookfields.messagesToRemainActive")}
                 min={0}
                 max={999999}
                 value={extension.sticky}
@@ -873,7 +889,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="cooldown"
                 name={advancedId('cooldown')}
-                label="再次激活需等待的消息数"
+                label={translateCopy("worldbookfields.messagesToWaitBeforeReactivation")}
                 min={0}
                 max={999999}
                 value={extension.cooldown}
@@ -884,7 +900,7 @@ export const WorldbookFields = forwardRef<
               <NumberField
                 advancedField="delay"
                 name={advancedId('delay')}
-                label="首次激活前需有消息数"
+                label={translateCopy("worldbookfields.messagesRequiredBeforeFirstActivation")}
                 min={0}
                 max={999999}
                 value={extension.delay}
@@ -895,19 +911,19 @@ export const WorldbookFields = forwardRef<
               <AdvancedSelectField
                 field="role"
                 idPrefix={idPrefix}
-                label="以什么角色注入"
+                label={translateCopy("worldbookfields.injectionRole")}
                 value={String(extension.role)}
                 disabled={disabled}
                 onChange={(value) => setExtension('role', Number(value))}
               >
-                <NativeSelectOption value="0">系统</NativeSelectOption>
-                <NativeSelectOption value="1">用户</NativeSelectOption>
-                <NativeSelectOption value="2">助手</NativeSelectOption>
+                <NativeSelectOption value="0">{translateCopy("worldbookfields.system")}</NativeSelectOption>
+                <NativeSelectOption value="1">{translateCopy("worldbookfields.user")}</NativeSelectOption>
+                <NativeSelectOption value="2">{translateCopy("worldbookfields.assistant")}</NativeSelectOption>
               </AdvancedSelectField>
               <AdvancedTextField
                 field="outlet"
                 idPrefix={idPrefix}
-                label="目标出口"
+                label={translateCopy("worldbookfields.targetOutlet")}
                 value={extension.outlet_name}
                 disabled={disabled}
                 onChange={(value) => setExtension('outlet_name', value)}
@@ -915,7 +931,7 @@ export const WorldbookFields = forwardRef<
               <AdvancedTextField
                 field="automation"
                 idPrefix={idPrefix}
-                label="关联的自动化规则"
+                label={translateCopy("worldbookfields.linkedAutomationRule")}
                 value={extension.automation_id}
                 disabled={disabled}
                 onChange={(value) => setExtension('automation_id', value)}
@@ -923,7 +939,7 @@ export const WorldbookFields = forwardRef<
               <BooleanField
                 advancedField="ignoreBudget"
                 name={advancedId('ignoreBudget')}
-                label="不受上下文预算限制"
+                label={translateCopy("worldbookfields.ignoreContextBudget")}
                 checked={extension.ignore_budget}
                 disabled={disabled}
                 onChange={(value) => setExtension('ignore_budget', value)}
@@ -931,22 +947,22 @@ export const WorldbookFields = forwardRef<
             </div>
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
-            title="额外匹配内容"
+            title={translateCopy("worldbookfields.additionalMatchContent")}
             extension={extension}
             fields={SOURCE_ADVANCED_FIELDS}
           >
             <div className="c-entries-advanced-group__fields">
-              <BooleanField advancedField="matchPersona" name={advancedId('matchPersona')} label="用户人设" checked={extension.match_persona_description} disabled={disabled} onChange={(value) => setExtension('match_persona_description', value)} />
-              <BooleanField advancedField="matchCharacterDescription" name={advancedId('matchCharacterDescription')} label="角色描述" checked={extension.match_character_description} disabled={disabled} onChange={(value) => setExtension('match_character_description', value)} />
-              <BooleanField advancedField="matchCharacterPersonality" name={advancedId('matchCharacterPersonality')} label="角色性格" checked={extension.match_character_personality} disabled={disabled} onChange={(value) => setExtension('match_character_personality', value)} />
-              <BooleanField advancedField="matchCharacterDepth" name={advancedId('matchCharacterDepth')} label="角色深度提示" checked={extension.match_character_depth_prompt} disabled={disabled} onChange={(value) => setExtension('match_character_depth_prompt', value)} />
-              <BooleanField advancedField="matchScenario" name={advancedId('matchScenario')} label="场景" checked={extension.match_scenario} disabled={disabled} onChange={(value) => setExtension('match_scenario', value)} />
-              <BooleanField advancedField="matchNotes" name={advancedId('matchNotes')} label="作者注释" checked={extension.match_creator_notes} disabled={disabled} onChange={(value) => setExtension('match_creator_notes', value)} />
+              <BooleanField advancedField="matchPersona" name={advancedId('matchPersona')} label={translateCopy("worldbookfields.userPersona")} checked={extension.match_persona_description} disabled={disabled} onChange={(value) => setExtension('match_persona_description', value)} />
+              <BooleanField advancedField="matchCharacterDescription" name={advancedId('matchCharacterDescription')} label={translateCopy("worldbookfields.characterDescription")} checked={extension.match_character_description} disabled={disabled} onChange={(value) => setExtension('match_character_description', value)} />
+              <BooleanField advancedField="matchCharacterPersonality" name={advancedId('matchCharacterPersonality')} label={translateCopy("worldbookfields.characterPersonality")} checked={extension.match_character_personality} disabled={disabled} onChange={(value) => setExtension('match_character_personality', value)} />
+              <BooleanField advancedField="matchCharacterDepth" name={advancedId('matchCharacterDepth')} label={translateCopy("worldbookfields.characterDepthPrompt")} checked={extension.match_character_depth_prompt} disabled={disabled} onChange={(value) => setExtension('match_character_depth_prompt', value)} />
+              <BooleanField advancedField="matchScenario" name={advancedId('matchScenario')} label={translateCopy("worldbookfields.scenario")} checked={extension.match_scenario} disabled={disabled} onChange={(value) => setExtension('match_scenario', value)} />
+              <BooleanField advancedField="matchNotes" name={advancedId('matchNotes')} label={translateCopy("worldbookfields.authorSNote")} checked={extension.match_creator_notes} disabled={disabled} onChange={(value) => setExtension('match_creator_notes', value)} />
             </div>
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
-            title="触发限制"
-            description="不勾选时不限触发方式；勾选后只在所选操作中触发。"
+            title={translateCopy("worldbookfields.triggerRestrictions")}
+            description={translateCopy("worldbookfields.withoutSelectionsAllTriggersAreAllowedSelectActionsTo")}
             extension={extension}
             fields={TRIGGER_ADVANCED_FIELD_KEYS}
           >
@@ -973,13 +989,7 @@ export const WorldbookFields = forwardRef<
   );
 });
 
-const REGEX_PLACEMENTS = [
-  [1, '用户输入'],
-  [2, 'AI 输出'],
-  [3, '快捷指令'],
-  [5, '世界书'],
-  [6, '推理内容'],
-] as const;
+
 
 export interface RegexFieldsProps {
   content: RegexDraft;
@@ -998,6 +1008,14 @@ export function RegexFields({
   onChange,
   textPosition = null,
 }: RegexFieldsProps) {
+  const translateCopy = useTranslations(messages);
+  const REGEX_PLACEMENTS = [
+  [1, translateCopy("regexPlacements.userInput")],
+  [2, translateCopy("regexPlacements.aiOutput")],
+  [3, translateCopy("regexPlacements.quickCommand")],
+  [5, translateCopy("entryworkspace.worldbook")],
+  [6, translateCopy("regexPlacements.reasoningContent")],
+] as const;
   const findEditorRef = useRef<TextCodeEditorHandle>(null);
   const replaceEditorRef = useRef<TextCodeEditorHandle>(null);
 
@@ -1009,9 +1027,9 @@ export function RegexFields({
 
   return (
     <div className="c-entries-fields">
-      <Field><FieldLabel htmlFor={`${idPrefix}-name`}>脚本名称</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
+      <Field><FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
       <Field>
-        <FieldLabel id={`${idPrefix}-find-label`}>匹配表达式</FieldLabel>
+        <FieldLabel id={`${idPrefix}-find-label`}>{translateCopy("regexfields.matchExpression")}</FieldLabel>
         <TextCodeEditor
           ref={findEditorRef}
           id={`${idPrefix}-find`}
@@ -1024,7 +1042,7 @@ export function RegexFields({
         />
       </Field>
       <Field>
-        <FieldLabel id={`${idPrefix}-replace-label`}>替换文本</FieldLabel>
+        <FieldLabel id={`${idPrefix}-replace-label`}>{translateCopy("regexfields.replacementText")}</FieldLabel>
         <TextCodeEditor
           ref={replaceEditorRef}
           id={`${idPrefix}-replace`}
@@ -1037,21 +1055,21 @@ export function RegexFields({
         />
       </Field>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-disabled`} label="停用脚本" checked={content.disabled} disabled={disabled} onChange={(value) => onChange({ ...content, disabled: value })} />
-        <BooleanField name={`${idPrefix}-run-edit`} label="编辑时执行" checked={content.runOnEdit} disabled={disabled} onChange={(value) => onChange({ ...content, runOnEdit: value })} />
-        <BooleanField name={`${idPrefix}-markdown`} label="仅 Markdown" checked={content.markdownOnly} disabled={disabled} onChange={(value) => onChange({ ...content, markdownOnly: value })} />
-        <BooleanField name={`${idPrefix}-prompt`} label="仅 Prompt" checked={content.promptOnly} disabled={disabled} onChange={(value) => onChange({ ...content, promptOnly: value })} />
+        <BooleanField name={`${idPrefix}-disabled`} label={translateCopy("regexfields.disableScript")} checked={content.disabled} disabled={disabled} onChange={(value) => onChange({ ...content, disabled: value })} />
+        <BooleanField name={`${idPrefix}-run-edit`} label={translateCopy("regexfields.runWhileEditing")} checked={content.runOnEdit} disabled={disabled} onChange={(value) => onChange({ ...content, runOnEdit: value })} />
+        <BooleanField name={`${idPrefix}-markdown`} label={translateCopy("regexfields.markdownOnly")} checked={content.markdownOnly} disabled={disabled} onChange={(value) => onChange({ ...content, markdownOnly: value })} />
+        <BooleanField name={`${idPrefix}-prompt`} label={translateCopy("regexfields.promptOnly")} checked={content.promptOnly} disabled={disabled} onChange={(value) => onChange({ ...content, promptOnly: value })} />
         <Field>
-          <FieldLabel htmlFor={`${idPrefix}-substitute`}>宏替换模式</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-substitute`}>{translateCopy("regexfields.macroSubstitutionMode")}</FieldLabel>
           <NativeSelect id={`${idPrefix}-substitute`} value={String(content.substituteRegex)} disabled={disabled} onChange={(event) => onChange({ ...content, substituteRegex: Number(event.currentTarget.value) })}>
-            <NativeSelectOption value="0">不替换</NativeSelectOption><NativeSelectOption value="1">替换原始文本</NativeSelectOption><NativeSelectOption value="2">替换匹配结果</NativeSelectOption>
+            <NativeSelectOption value="0">{translateCopy("regexfields.noSubstitution")}</NativeSelectOption><NativeSelectOption value="1">{translateCopy("regexfields.substituteRawText")}</NativeSelectOption><NativeSelectOption value="2">{translateCopy("regexfields.substituteMatchResult")}</NativeSelectOption>
           </NativeSelect>
         </Field>
-        <NumberField name={`${idPrefix}-min-depth`} label="最小深度" min={-1} max={9999} value={content.minDepth} disabled={disabled} onChange={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
-        <NumberField name={`${idPrefix}-max-depth`} label="最大深度" min={0} max={9999} value={content.maxDepth} disabled={disabled} onChange={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
+        <NumberField name={`${idPrefix}-min-depth`} label={translateCopy("regexfields.minimumDepth")} min={-1} max={9999} value={content.minDepth} disabled={disabled} onChange={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
+        <NumberField name={`${idPrefix}-max-depth`} label={translateCopy("regexfields.maximumDepth")} min={0} max={9999} value={content.maxDepth} disabled={disabled} onChange={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
       </div>
       <Field>
-        <FieldLabel>应用位置</FieldLabel>
+        <FieldLabel>{translateCopy("regexfields.applicationPositions")}</FieldLabel>
         <div className="c-entries-trigger-grid">
           {REGEX_PLACEMENTS.map(([placement, label]) => (
             <BooleanField
@@ -1068,8 +1086,8 @@ export function RegexFields({
         </div>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-trim`}>移除字符串</FieldLabel>
-        <Textarea id={`${idPrefix}-trim`} value={content.trimStrings.join('\n')} disabled={disabled} placeholder="每行一个字符串" onChange={(event) => onChange({ ...content, trimStrings: event.currentTarget.value.split('\n') })} />
+        <FieldLabel htmlFor={`${idPrefix}-trim`}>{translateCopy("regexfields.trimStrings")}</FieldLabel>
+        <Textarea id={`${idPrefix}-trim`} value={content.trimStrings.join('\n')} disabled={disabled} placeholder={translateCopy("regexfields.oneStringPerLine")} onChange={(event) => onChange({ ...content, trimStrings: event.currentTarget.value.split('\n') })} />
       </Field>
     </div>
   );

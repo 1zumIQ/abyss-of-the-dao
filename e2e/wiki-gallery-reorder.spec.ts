@@ -34,17 +34,17 @@ const SAMPLE_MS = 1_800;
 /** The tail of the sample that must be at rest: an interaction under 4× CPU
  * throttling can commit a beat late, and that is not "left animating". */
 const SETTLE_WINDOW_MS = 600;
-/** 4× 降速下的实测峰值:排序 207–279ms、筛选 294–326ms。450ms 是"不得演变成
- * 卡顿级长任务"的守护线,不用它分辨修复与否(那是 Report 里量出来的基线对比)。 */
+/** At 4x slowdown, sort peaks were 207–279 ms and filter peaks 294–326 ms.
+ * The 450 ms guard prevents long blocking tasks; it is not a comparative benchmark. */
 const LONG_TASK_BUDGET_MS = 450;
-/** 4× 降速下的实测峰值 93–266ms(开发服务器 + 机器负载),基线为 519ms。 */
+/** At 4x slowdown, peaks were 93–266 ms under local dev load versus a 519 ms baseline. */
 const SCROLL_FRAME_GAP_BUDGET_MS = 400;
 
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
 
 async function openGallery(page: Page) {
   await page.goto('/v54');
-  const grid = page.getByRole('region', { name: '人物列表', exact: true });
+  const grid = page.getByRole('region', { name: "Character list", exact: true });
   await expect(grid).toBeVisible();
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
@@ -147,8 +147,8 @@ function assertInteractionBudget(report: SampleReport, cards: readonly WikiCardF
   expect(maxLongTask, `${report.label} blocked the main thread`).toBeLessThan(LONG_TASK_BUDGET_MS);
 }
 
-/** 排序与筛选切换都必须由 FLIP 接管,而不是让卡片瞬移;两处都不许搬走阅读位置、
- * 不许留下重叠,也不许出现卡顿级长任务。 */
+/** FLIP owns sort/filter reflow without jumping cards, shifting the reading
+ * position, leaving overlap or producing long blocking tasks. */
 test('a reorder tweens the cards instead of teleporting them', async ({ page }) => {
   await openGallery(page);
   const cdp = await page.context().newCDPSession(page);
@@ -162,9 +162,9 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
     console.log('wiki-gallery-reorder-report', JSON.stringify(report, null, 2));
   };
 
-  // 排序切换:挂载窗口整批换代,位移补间与淡入都算"重排被接管"。
+  // Sorting replaces the mounted window; movement and fade-in both demonstrate managed reflow.
   const sortSample = await sampleInteraction(page, 'sort-legacy', async () => {
-    await page.getByRole('radio', { name: '传统排序' }).click();
+    await page.getByRole('radio', { name: "Traditional sorting" }).click();
   });
   const sortCards = await settleCards(page);
   record(sortSample);
@@ -174,9 +174,9 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
   ).toBeGreaterThan(0);
   assertInteractionBudget(sortSample, sortCards);
 
-  // 筛选切换:留下的人必然还在挂载窗口里,所以这里必须出现真正的位移补间。
+  // Filtering retains surviving cards, which must show a real position transition.
   const filterSample = await sampleInteraction(page, 'filter-gender', async () => {
-    await page.getByRole('checkbox', { name: '男' }).click();
+    await page.getByRole('checkbox', { name: "Male" }).click();
   });
   const filterCards = await settleCards(page);
   record(filterSample);
@@ -186,8 +186,8 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
   ).toBeGreaterThan(0);
   assertInteractionBudget(filterSample, filterCards);
 
-  // 滚动只移动挂载窗口,不是重排:它不该触发任何卡片补间,且帧间隔不因新增的
-  // 帧捕获而退化。
+  // Scrolling moves the mounted window without reordering or card transitions.
+  // Frame capture must not worsen its frame interval.
   const scrollSample = await sampleInteraction(page, 'scroll', async () => {
     // The wheel has to act on the reading area: the filter panel is its own
     // scroll container and would swallow the burst.

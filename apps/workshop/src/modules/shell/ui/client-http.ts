@@ -1,5 +1,4 @@
 'use client';
-
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
@@ -15,7 +14,7 @@ export const workshopMutationErrorSchema = z.object({
 });
 
 const mutationOutcomeUnknownMessage =
-  '操作已经发送，但结果尚未确认；请重新读取状态，并使用相同内容重试';
+  "The action was sent, but its outcome is unconfirmed. Reload the state and retry with the same content.";
 
 export class WorkshopMutationError extends Error {
   constructor(
@@ -41,20 +40,20 @@ export function presentWorkshopMutationFailure(
   if (error.outcomeUnknown) return error.message;
   switch (error.status) {
     case 401:
-      return '登录状态已失效，请重新登录后再试。';
+      return "Your session has expired. Sign in again and retry.";
     case 403:
-      return '当前账号没有执行这项操作的权限。';
+      return "This account does not have permission to perform this action.";
     case 409:
-      return '服务器状态已经变化，请重新读取后再试。';
+      return "The server state has changed. Reload and retry.";
     case 413:
-      return '提交的内容过大，请调整后再试。';
+      return "The submitted content is too large. Adjust it and retry.";
     case 415:
     case 422:
-      return '提交的内容不符合当前要求，请检查后再试。';
+      return "The submitted content does not meet the current requirements. Check it and retry.";
     case 429:
-      return '请求过于频繁，请稍后再试。';
+      return "Too many requests. Try again later.";
     case 503:
-      return '服务暂时不可用，请稍后再试。';
+      return "The service is temporarily unavailable. Try again later.";
     default:
       return fallback;
   }
@@ -80,10 +79,10 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   responseSchema: z.ZodType<Result>;
   operationLabel?: string;
 }>): Promise<Result> {
-  const label = input.operationLabel ?? 'Workshop 操作';
+  const label = input.operationLabel ?? "Workshop action";
   const endpoint = new URL(input.pathname, window.location.origin);
   if (endpoint.origin !== window.location.origin) {
-    throw new WorkshopMutationError(`${label}只能发送到当前站点`);
+    throw new WorkshopMutationError(`${label} can only be sent to the current site`);
   }
 
   let response: Response;
@@ -104,7 +103,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
     // application code cannot forge that header.
   } catch {
     throw new WorkshopMutationError(
-      '网络连接失败，操作结果尚未确认，请使用相同内容重试',
+      "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
       null,
       null,
       true,
@@ -119,7 +118,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
     throw new WorkshopMutationError(
       outcomeUnknown
         ? mutationOutcomeUnknownMessage
-        : '服务器返回了无法识别的响应，请重新读取状态',
+        : "The server returned an unrecognized response. Reload the state.",
       response.status,
       null,
       outcomeUnknown,
@@ -137,7 +136,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         ? mutationOutcomeUnknownMessage
         : error.success
           ? error.data.data.message
-          : `${label}未完成，请重新读取状态`,
+          : `${label} did not complete. Reload the state.`,
       response.status,
       error.success ? error.data.data.code ?? null : null,
       outcomeUnknown,
@@ -148,7 +147,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   const parsed = input.responseSchema.safeParse(payload);
   if (!parsed.success) {
     throw new WorkshopMutationError(
-      '服务器返回的状态不完整，请重新读取状态',
+      "The server returned incomplete state. Reload the state.",
       response.status,
       null,
       true,

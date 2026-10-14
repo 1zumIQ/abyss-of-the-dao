@@ -47,7 +47,7 @@ function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'> & { 
   const fields = openingConflicts(capture, capture.target);
   if (legacy && !isUnstartedMvu(messageValues(capture.message))) fields.push('/message/variables');
   if (fields.length) {
-    throw new Error(`无法证明此聊天尚未开局，请保留当前存档并新建聊天。差异字段：${fields.join('、')}。`);
+    throw new Error(`Cannot confirm that this chat has not started. Preserve the current save and create a new chat. Changed fields: ${fields.join(', ')}.`);
   }
 }
 
@@ -141,17 +141,17 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     store = createOpeningDraftStore(adapter.sourceWindow.localStorage, target);
     initialDraft = store.load(); currentDraft = initialDraft;
   } catch (error) {
-    initialError = error instanceof Error && error.name !== 'ZodError' ? error.message : '无法读取当前聊天消息，请保存聊天并刷新后重试。';
+    initialError = error instanceof Error && error.name !== 'ZodError' ? error.message : 'Could not read current chat messages. Save the chat, refresh, and retry.';
   }
   const assertCurrent = () => {
-    if (storageConflict) throw new Error('另一窗口修改了草稿，请重新载入后继续。');
+    if (storageConflict) throw new Error('Another window changed the draft. Reload to continue.');
     if (lifetime.signal.aborted || !target || !jsonEqual(adapter.identifyTarget(), target)) {
-      throw new Error('当前聊天已切换或被修改，本次开局已停止。差异字段：/target。');
+      throw new Error('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
     }
   };
   const abort = () => {
     lifetime.abort();
-    emit({ type: 'target-changed', message: '当前聊天已切换，请在新聊天重新打开创建器。' });
+    emit({ type: 'target-changed', message: 'The current chat changed. Reopen the creator in the new chat.' });
   };
   const unsubscribe = adapter.subscribe(() => {
     try {
@@ -163,7 +163,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     if (event.key === store?.key && store.hasExternalChange()) {
       storageConflict = true;
       for (const controller of activeControllers) controller.abort();
-      emit({ type: 'storage-conflict', message: '另一窗口修改了此草稿。当前编辑已保留，请重新载入后继续。' });
+      emit({ type: 'storage-conflict', message: 'Another window changed this draft. Your edits are preserved. Reload to continue.' });
     }
   };
   adapter.sourceWindow.addEventListener('storage', onStorage);
@@ -176,7 +176,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       if (preparingTarget) {
         const fields = openingConflicts(adapter.capture(), preparingTarget);
         if (fields.length) {
-          throw new Error(`准备开局时聊天发生了变化，本次开局已停止。差异字段：${fields.join('、')}。请检查当前聊天后重试。`);
+          throw new Error(`The chat changed while preparing the opening. This opening was stopped. Changed fields: ${fields.join(', ')}. Check the current chat and retry.`);
         }
       }
     };
@@ -187,7 +187,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     lifetime.signal.addEventListener('abort', stop, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const failed = new Promise<never>((_, reject) => {
-      controller.signal.addEventListener('abort', () => reject(new Error('操作已停止或确认超时，请先检查保存结果。')), { once: true });
+      controller.signal.addEventListener('abort', () => reject(new Error('The operation stopped or confirmation timed out. Check the saved result first.')), { once: true });
       timer = setTimeout(stop, ms);
     });
     try {
@@ -200,7 +200,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   const save = (draft: OpeningChatDraft) => {
     assertCurrent();
-    if (!store || initialError) throw new Error(initialError ?? '无可靠聊天身份，无法保存。');
+    if (!store || initialError) throw new Error(initialError ?? 'Cannot save without a reliable chat identity.');
     store.save(draft); currentDraft = draft;
   };
   const locks = (): Map<string, Promise<void>> => {
@@ -208,7 +208,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     return owner[locksKey] ?? (owner[locksKey] = new Map<string, Promise<void>>());
   };
   const single = (operation: () => Promise<void>): Promise<void> => {
-    if (!store) return Promise.reject(new Error(initialError ?? '无可靠聊天身份，无法开始。'));
+    if (!store) return Promise.reject(new Error(initialError ?? 'Cannot start without a reliable chat identity.'));
     const map = locks(); const old = map.get(store.key);
     if (old) return old;
     const key = store.key;
@@ -221,14 +221,14 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const requireBaseline = (pending: OpeningPending, capture: OpeningCapture) => {
     const fields = openingConflicts(capture, pending.target, pending);
     if (fields.length) {
-      throw new Error(`目标聊天消息已被外部修改，请保留当前记录并检查。差异字段：${fields.join('、')}。`);
+      throw new Error(`The target chat message was changed externally. Preserve the current record and investigate. Changed fields: ${fields.join(', ')}.`);
     }
   };
   // Best-effort migration is limited to the exact book referenced by this chat.
   // Deleted, unfamiliar or unavailable books must not block opening/recovery.
   const maintainBook = async (name: string, existing?: OpeningWorldbook, includeChat = true) => {
     try { await bounded(() => adapter.unbindOpeningWorldbook(name, includeChat)); }
-    catch { console.warn('开局说明书解绑未完成，下次恢复时重试。'); }
+    catch { console.warn('Opening guide unlinking did not complete. It will retry on recovery.'); }
     try {
       const actual = existing ?? await bounded((signal) => adapter.readWorldbook(name, signal));
       if (!actual) return;
@@ -236,24 +236,24 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       if (!result.converted) return;
       await bounded(() => adapter.writeWorldbook(name, result.worldbook));
       const saved = await bounded((signal) => adapter.readWorldbook(name, signal));
-      if (!jsonEqual(saved, result.worldbook)) console.warn('旧开局说明书转换保存待确认。');
+      if (!jsonEqual(saved, result.worldbook)) console.warn('The converted legacy opening guide still requires save confirmation.');
     } catch { /* Keep the old book usable; conversion is not a submission gate. */ }
   };
   const finish = async (pending: OpeningPending, reload = true) => {
     save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
-    catch { console.warn('开局已保存；以下字段未写入 MVU：', pending.mvu?.skipped ?? []); }
-    emit({ type: 'progress', message: reload ? '开局已保存，正在刷新聊天。' : '开局已保存，恢复记录已清理。' });
+    catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
+    emit({ type: 'progress', message: reload ? 'Opening saved. Refreshing chat.' : 'Opening saved. Recovery records were cleaned up.' });
     preparingTarget = null;
     if (!reload) return;
     try { await bounded(() => adapter.reload()); }
     catch {
-      if (!lifetime.signal.aborted) emit({ type: 'progress', message: '开局已保存，请刷新聊天查看首轮。' });
+      if (!lifetime.signal.aborted) emit({ type: 'progress', message: 'Opening saved. Refresh chat to see the first turn.' });
     }
   };
   const commit = async (pending: OpeningPending) => {
     preparingTarget = null;
-    if (!jsonEqual(pending.target, target)) throw new Error('待提交记录不属于当前聊天，请保留原文检查。');
+    if (!jsonEqual(pending.target, target)) throw new Error('The pending record belongs to another chat. Preserve its original content for investigation.');
     let server = await bounded((signal) => adapter.readChat(pending.target, signal));
     // The marker was saved together with this attempt's first turn and MVU.
     // Once present in the persisted target, never initialize it again: native
@@ -267,9 +267,9 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     requireBaseline(pending, server);
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
-    if (issues.length) throw new Error('待提交开局内容无法验证，请保留原文并更新创建器。');
+    if (issues.length) throw new Error('The pending opening could not be verified. Preserve its original content and update the creator.');
     let actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
-    emit({ type: 'progress', message: '正在保存开局说明世界书。' });
+    emit({ type: 'progress', message: 'Saving the opening guide worldbook.' });
     if (!actual) {
       const desired = createOwnedWorldbook(pending);
       await bounded(() => adapter.createEmptyWorldbook(pending.worldbookName));
@@ -280,7 +280,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     }
     if (!actual || !hasOwnWorldbook(actual, pending)
       && server.worldbookName !== pending.worldbookName && adapter.capture().worldbookName !== pending.worldbookName) {
-      throw new Error('目标世界书尚未确认写入，请换世界书重试。');
+      throw new Error('Writing the target worldbook is not confirmed. Retry with another worldbook.');
     }
     // The book is reference material; never bind or activate it automatically.
     // Recheck the server after book I/O before replacing the initial message.
@@ -293,7 +293,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     const metadata = { ...memory.metadata, ...server.metadata };
     // Remove only this attempt's old binding in the same save as the first turn.
     if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
-    emit({ type: 'progress', message: '正在保存首轮并检查服务端结果。' });
+    emit({ type: 'progress', message: 'Saving the first turn and verifying the server result.' });
     try {
       await bounded(() => adapter.setMessage(pending.target, message));
       await bounded(() => adapter.saveChat(metadata));
@@ -303,7 +303,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     server = await bounded((signal) => adapter.readChat(pending.target, signal));
     if (!hasOwnCompletion(server.message, pending)) {
       const fields = [...new Set([`/message/extra/${OPENING_OWNERSHIP_KEY}`, ...openingConflicts(server, pending.target, pending)])];
-      throw new Error(`保存结果待确认。差异字段：${fields.join('、')}。开局设定已保留，请继续提交同一份首轮。`);
+      throw new Error(`The saved result still needs confirmation. Changed fields: ${fields.join(', ')}. Opening settings are preserved. Continue submitting the same first turn.`);
     }
     await maintainBook(pending.worldbookName, actual);
     await finish(pending);
@@ -318,7 +318,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       await single(() => maintainBook(completion.worldbookName));
     },
     saveDraft(values: OpeningDraft, step: number): void {
-      if (currentDraft?.pending) throw new Error('已有待提交开局，请先完成同一份首轮。');
+      if (currentDraft?.pending) throw new Error('An opening is pending. Complete the same first turn first.');
       save({ values: openingDraftSchema.parse(values), step, pending: null });
     },
     start(values: OpeningDraft, step: number): Promise<void> {
@@ -333,13 +333,13 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         const server = await bounded((signal) => adapter.readChat(baseline.target, signal));
         const fields = openingConflicts(server, baseline.target);
         if (fields.length) {
-          throw new Error(`初始楼层无法安全替换，开局已停止。差异字段：${fields.join('、')}。请检查聊天后重试。`);
+          throw new Error(`The initial message cannot be replaced safely. The opening was stopped. Changed fields: ${fields.join(', ')}. Check the chat and retry.`);
         }
         const mvu = await bounded(() => prepareOpeningMvu(messageValues(baseline.message), frozen, adapter.validateMvu));
         const attemptId = uuidv4();
         const settingEntries = createOpeningSettingEntries(frozen);
         const settingText = settingEntries.map((entry) => entry.content).join('\n\n');
-        emit({ type: 'progress', message: frozen.opening.kind === 'generated' ? '正在准备首轮剧情。' : '正在准备开局。' });
+        emit({ type: 'progress', message: frozen.opening.kind === 'generated' ? 'Preparing the first story turn.' : 'Preparing the opening.' });
         let firstText: string;
         if (frozen.opening.kind === 'fixed') firstText = frozen.opening.text;
         else {
@@ -363,20 +363,20 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       });
     },
     resume: (): Promise<void> => single(async () => {
-      if (!currentDraft?.pending) throw new Error('当前聊天没有待提交开局。');
+      if (!currentDraft?.pending) throw new Error('The current chat has no pending opening.');
       await commit(currentDraft.pending);
     }),
     retryWithNewWorldbook: (): Promise<void> => single(async () => {
       const old = currentDraft?.pending;
-      if (!old) throw new Error('当前聊天没有待提交开局。');
+      if (!old) throw new Error('The current chat has no pending opening.');
       const server = await bounded((signal) => adapter.readChat(old.target, signal));
       const fields = [...new Set([...openingConflicts(server, old.target), ...openingConflicts(adapter.capture(), old.target)])];
       if (fields.length) {
-        throw new Error(`原聊天消息已改变，请继续检查同一开局，不能更换目标书。差异字段：${fields.join('、')}。`);
+        throw new Error(`The original chat message changed. Continue verifying the same opening; the target worldbook cannot change. Changed fields: ${fields.join(', ')}.`);
       }
       const existing = await bounded((signal) => adapter.readWorldbook(old.worldbookName, signal));
       if (existing && hasOwnWorldbook(existing, old)) {
-        throw new Error('目标世界书已有开局记录，请选择“继续开局”，保留同一份开场内容。');
+        throw new Error('The target worldbook has an opening record. Choose Continue opening to keep the same opening content.');
       }
       const attemptId = uuidv4();
       const next = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });
@@ -387,7 +387,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     rawDraft: () => store?.raw() ?? null,
     resetDraft: () => {
       assertCurrent();
-      if (currentDraft?.pending) throw new Error('已有待提交开局，请继续提交并保留恢复记录。');
+      if (currentDraft?.pending) throw new Error('An opening is pending. Continue submitting it and retain the recovery record.');
       store?.reset(); initialError = null; currentDraft = null;
     },
     reloadDraft: () => { currentDraft = store?.load() ?? null; initialError = null; storageConflict = false; return currentDraft; },

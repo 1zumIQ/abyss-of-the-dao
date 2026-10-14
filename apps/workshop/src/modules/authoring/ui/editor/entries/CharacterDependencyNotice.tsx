@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import useSWR from 'swr';
@@ -17,6 +22,7 @@ type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 
 
 /** Mounted only for an enabled character; existing local edits remain authoritative. */
 export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: string }>) {
+  const translateCopy = useTranslations(messages);
   const local = useDraftSectionSnapshot<RelationsValue>('relations');
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const read = useSWR(
@@ -24,7 +30,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
     async () => {
       const relations = await getRelationsSection(draftId);
       if (relations.revision !== revision) {
-        throw new WorkshopDataError('decode', '依赖设置对应的草稿版本已变化', 200);
+        throw new WorkshopDataError('decode', translate(messages, 'en', "characterdependencynotice.theDraftVersionForDependencySettingsHasChanged"), 200);
       }
       return relations;
     },
@@ -37,19 +43,18 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
       <WorkshopNotice
         action={(
           <RefreshActionButton
-            label="重新读取依赖"
+            label={translateCopy("characterdependencynotice.reloadDependencies")}
             onClick={() => read.mutate().catch(() => undefined)}
             pending={read.isValidating}
-            pendingLabel="读取中…"
+            pendingLabel={translateCopy("characterdependencynotice.loading")}
             presentation="label"
           />
         )}
         role="status"
-        title="暂时无法确认角色池依赖"
+        title={translateCopy("characterdependencynotice.characterPoolDependenciesCouldNotBeConfirmed")}
         tone="warning"
       >
-        无法读取依赖设置，请重试。
-      </WorkshopNotice>
+        {translateCopy("characterdependencynotice.dependencySettingsCouldNotBeLoadedRetry")}</WorkshopNotice>
     );
   }
 
@@ -65,14 +70,12 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
           className="c-entries-issues__link"
           href={draftEditorPath(draftId, 'relations')}
         >
-          设置角色池依赖
-        </WorkshopNavigationLink>
+          {translateCopy("characterdependencynotice.setCharacterPoolDependency")}</WorkshopNavigationLink>
       )}
       role="status"
-      title="缺少角色池依赖"
+      title={translateCopy("characterdependencynotice.characterPoolDependencyMissing")}
       tone="error"
     >
-      发布角色条目需要「Workshop 角色池注入」组件，请在依赖设置中添加。
-    </WorkshopNotice>
+      {translateCopy("characterdependencynotice.publishingCharacterEntriesRequiresTheWorkshopCharacterPoolInjection")}</WorkshopNotice>
   );
 }

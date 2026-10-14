@@ -34,13 +34,13 @@ export function buildOpeningDirectory(releases: readonly OpeningDirectoryRelease
   const ordered = [...releases].sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
   const packageIds = new Set<string>();
   for (const release of ordered) {
-    if (packageIds.has(release.packageId)) throw new Error('同一包不能投影多个版本');
+    if (packageIds.has(release.packageId)) throw new Error('Cannot project multiple versions of the same package');
     packageIds.add(release.packageId);
     const keys = Object.keys(release.openingPresets);
     if (keys.length > OPENING_PRESETS_PER_PACKAGE || release.openingPresetOrder.length !== keys.length
       || new Set(release.openingPresetOrder).size !== keys.length
       || !release.openingPresetOrder.every((id) => Object.hasOwn(release.openingPresets, id))) {
-      throw new Error('开局预设排序必须完整且唯一');
+      throw new Error('Opening preset order must be complete and unique');
     }
     if (keys.length === 0) continue;
     const source = sources.length;

@@ -27,56 +27,56 @@ const cases: readonly {
 }[] = [
   {
     name: 'Workshop root',
-    title: '创意工坊暂时无法打开',
-    actionLabel: '重新载入',
+    title: "Workshop could not be opened",
+    actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopError error={createSensitiveError()} unstable_retry={retry} />
     ),
   },
   {
     name: 'configurations',
-    title: '本地预览暂时无法显示',
-    actionLabel: '重新尝试',
+    title: "The local preview could not be displayed",
+    actionLabel: "Try again",
     renderBoundary: retry => (
       <ConfigurationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'administration',
-    title: '管理区暂时不可用',
-    actionLabel: '重新读取',
+    title: "The administration area is temporarily unavailable",
+    actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopAdministrationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'create',
-    title: '无法打开创建表单',
-    actionLabel: '重试',
+    title: "The creation form could not be opened",
+    actionLabel: "Retry",
     renderBoundary: retry => (
       <CreatePackageError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'dashboard',
-    title: '暂时无法打开创作中心',
-    actionLabel: '重试',
+    title: "The creation center could not be opened",
+    actionLabel: "Retry",
     renderBoundary: retry => (
       <AuthoringDashboardError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'drafts',
-    title: '草稿暂时无法打开',
-    actionLabel: '重新读取',
+    title: "The draft could not be opened",
+    actionLabel: "Reload",
     renderBoundary: retry => (
       <DraftEditorError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'review',
-    title: '审核数据暂时不可用',
-    actionLabel: '重新读取',
+    title: "Review data is temporarily unavailable",
+    actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopReviewError error={createSensitiveError()} reset={retry} />
     ),

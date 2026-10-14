@@ -122,7 +122,7 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
     if (value.includes('"pending":null') && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
     setItem.call(this, key, value);
   });
-  await expect(f.host.start(f.draft, 4)).rejects.toThrow('空间不足');
+  await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
   expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
   storageFailure.mockRestore();
 }
@@ -166,7 +166,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   it('still stops when generation replaces the target message', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '' };
     f.adapter.generate = async () => { f.context.chat[0]!.mes = '玩家改写的首楼'; return '生成的开局'; };
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('聊天发生了变化');
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('chat changed');
     expect(f.context.chat[0]!.mes).toBe('玩家改写的首楼');
     expect([...f.books.keys()]).toEqual(['shared']); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
@@ -207,7 +207,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const persisted = f.server();
     const started = f.host.start(f.draft, 4);
     await expect(started).rejects.toThrow('/messageCount');
-    await expect(started).rejects.not.toThrow('另一窗口的后续消息');
+    await expect(started).rejects.not.toThrow('Another window的后续消息');
     expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']); f.host.dispose();
   });
   it.each(['resume', 'retryWithNewWorldbook'] as const)('does not overwrite new server messages during %s', async (action) => {
@@ -218,7 +218,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '后来发送的消息', is_user: true });
     await f.context.saveChat(); f.context.chat.pop();
     const persisted = f.server(); const books = clone([...f.books.entries()]);
-    await expect(f.host[action]()).rejects.toThrow('消息已');
+    await expect(f.host[action]()).rejects.toThrow(/message (?:was )?changed/);
     expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
   });
@@ -369,7 +369,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
     f.state.dropSaves = true;
     f.draft.opening = { kind: 'generated', scene: '山门' };
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('保存结果待确认');
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('saved result still needs confirmation');
     expect(f.server()).toEqual(persisted);
     expect(f.state.generated).toBe(1);
     expect(f.host.pending()?.firstText).toBe('晨光映入山门，你踏上新的旅途。');
@@ -634,7 +634,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.context.saveChat();
     f.context.chat[0] = memory; f.context.chatMetadata = metadata;
     f.state.failWorldWrite = false;
-    await expect(f.host.resume()).rejects.toThrow('换世界书');
+    await expect(f.host.resume()).rejects.toThrow('another worldbook');
     await f.host.retryWithNewWorldbook();
     expect(f.state.generated).toBe(1); expect(f.context.chatMetadata.world_info).not.toBe(old.worldbookName);
     expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '重试前更新的作者注释' } });
@@ -748,7 +748,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     const setMessage = f.adapter.setMessage;
     f.adapter.setMessage = async (...args) => { await setMessage(...args); f.state.dropSaves = true; };
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('保存结果待确认');
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('saved result still needs confirmation');
     expect(f.host.pending()?.firstText).toBe('晨光映入山门，你踏上新的旅途。');
     expect(f.state.reloads).toBe(0); f.host.dispose();
     f.state.dropSaves = false; f.adapter.setMessage = setMessage;
@@ -762,7 +762,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   ])('does not replace a local $changed edited after an unconfirmed save', async ({ changed, path }) => {
     const f = await hostFixture(); const persisted = f.server();
     f.state.dropSaves = true;
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('保存结果待确认');
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('saved result still needs confirmation');
     expect(f.context.chat[0]!.extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
     const pending = f.host.pending();
     if (changed === 'first-turn text') f.context.chat[0]!.mes = '用户编辑的未保存首楼';
@@ -814,7 +814,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     localStorage.setItem(openingDraftKey(changedTarget), raw);
     const resumed = createCharacterCreatorSession(f.adapter, window);
     const server = f.server(); const books = clone([...f.books.entries()]);
-    await expect(resumed.resume()).rejects.toThrow('不属于当前聊天');
+    await expect(resumed.resume()).rejects.toThrow('belongs to another chat');
     expect(f.server()).toEqual(server); expect([...f.books.entries()]).toEqual(books);
     expect(resumed.rawDraft()).toBe(raw); resumed.dispose();
   });
@@ -836,7 +836,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       if (String(value).includes('"pending":{"attemptId"')) throw new DOMException('Full', 'QuotaExceededError');
       setItem.call(this, key, value);
     });
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('空间不足');
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
     expect([...f.books.keys()]).toEqual(['shared']); expect(f.state.reloads).toBe(0); f.host.dispose();
   });
   it('requires reload after an external draft update and then permits normal saving', async () => {
@@ -846,7 +846,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const external = JSON.stringify({ schemaVersion: 1, data: { values: other, step: 2, pending: null } });
     localStorage.setItem(key, external);
     window.dispatchEvent(new StorageEvent('storage', { key, newValue: external }));
-    expect(() => f.host.saveDraft(f.draft, 1)).toThrow('另一窗口');
+    expect(() => f.host.saveDraft(f.draft, 1)).toThrow('Another window');
     expect(f.host.reloadDraft()?.values.protagonist.name).toBe('外部编辑');
     f.host.saveDraft(f.draft, 1); f.host.dispose();
   });

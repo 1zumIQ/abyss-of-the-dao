@@ -1,3 +1,4 @@
+import type { AuthMessageKey } from './messages';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -125,6 +126,7 @@ type DpopExchangeOutcome =
 
 export type BrowserAuthFacadeOptions = Readonly<{
   surface: AuthSurface;
+  /** Resolve the language for user-facing presentation copy at each event. */
   /** Passive startup may adopt primary storage only for the legacy Wiki flow. */
   adoptGrantedStorageAccessOnStart?: boolean;
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
@@ -1180,7 +1182,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       this.#setFlow({
         generation: flow.generation,
         phase: 'waiting-result',
-        notice: '请在打开的页面完成 Discord 授权，返回后会自动继续。',
+        noticeKey: 'completeAuthorization',
       });
 
       let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
@@ -1321,7 +1323,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         generation: flow.generation,
         phase: 'authorizing',
         continuation: 'authorize',
-        notice: '登录已准备好，请继续 Discord 登录。',
+        noticeKey: 'ready',
       });
     });
   }
@@ -1416,7 +1418,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           generation: flow.generation,
           phase: 'authorizing',
           continuation: 'authorize',
-          notice: '尚未获得嵌入存储访问。可先完成 Discord 登录，返回后再允许本页面访问登录状态。',
+          noticeKey: 'embeddedStorageNotGranted',
         });
       }
     });
@@ -1425,7 +1427,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         generation: flow.generation,
         phase: 'authorizing',
         continuation: 'authorize',
-        notice: '存储访问未完成，请继续 Discord 登录。',
+        noticeKey: 'storageIncomplete',
       });
     });
   }
@@ -1453,13 +1455,13 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     void this.#waitForEmbedSession(attempt);
   }
 
-  #showSessionContinuation(attempt: PopupAttempt, notice?: string): void {
+  #showSessionContinuation(attempt: PopupAttempt, noticeKey?: AuthMessageKey): void {
     if (!attempt.flow.isActive()) return;
     this.#setFlow({
       generation: attempt.flow.generation,
       phase: 'waiting-result',
       continuation: 'confirm-session',
-      notice: notice ?? '完成 Discord 授权后返回此页面；若未自动登录，请点击“已完成授权，继续”。',
+      noticeKey: noticeKey ?? 'returnAfterAuthorization',
     });
   }
 
@@ -1502,7 +1504,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         if (!ready) {
           this.#showSessionContinuation(
             attempt,
-            '本页面尚未取得登录状态。请确认 Discord 授权已完成，并允许本页面访问登录状态后重试。',
+            'sessionNotReceived',
           );
           return;
         }
@@ -1518,7 +1520,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           { embedSessionReady: attempt.meta.protocolSurface === 'embed' },
         );
       } catch {
-        this.#showSessionContinuation(attempt, '暂时无法确认登录状态，请重试。');
+        this.#showSessionContinuation(attempt, 'sessionUnconfirmed');
       }
     })();
   }
@@ -1582,9 +1584,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         this.#setFlow({
           generation: flow.generation,
           phase: 'waiting-result',
-          notice: bridge
-            ? '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。'
-            : '请在打开的页面完成 Discord 授权，返回后会自动继续。',
+          noticeKey: bridge
+            ? 'systemBrowserRequested'
+            : 'completeAuthorization',
         });
 
         let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
@@ -1773,7 +1775,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           surface: attempt.meta.surface,
           navigation: 'popup',
           session: attempt.meta.plan.session,
-        }).message,
+        }).messageKey,
       );
       return;
     }

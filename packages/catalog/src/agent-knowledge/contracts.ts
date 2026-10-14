@@ -46,14 +46,14 @@ const publicTextSchema = z.string().max(4_096);
 const publicTextArraySchema = z.array(publicTextSchema).max(128);
 
 export const agentKnowledgeSearchInputSchema = z.strictObject({
-  query: querySchema.describe('人物名称、别名或设定关键词。'),
+  query: querySchema.describe('Character name, alias or lore keyword.'),
   scope: z.enum(AGENT_KNOWLEDGE_SCOPES).default('all')
-    .describe('搜索人物、设定或两者。'),
+    .describe('Search characters, lore or both.'),
   version: versionSchema.default(DEFAULT_VERSION_KEY)
-    .describe('要查询的已发布版本；省略时使用站点默认版本。'),
+    .describe('Published version to search; defaults to the site version.'),
   limit: z.number().int().min(1).max(AGENT_KNOWLEDGE_MAX_LIMIT)
     .default(AGENT_KNOWLEDGE_DEFAULT_LIMIT)
-    .describe('最多返回多少条搜索结果。'),
+    .describe('Maximum number of search results to return.'),
 });
 
 export const agentKnowledgeSearchCursorSchema = z.string()
@@ -61,12 +61,12 @@ export const agentKnowledgeSearchCursorSchema = z.string()
 
 export const agentKnowledgeSearchPageInputSchema = agentKnowledgeSearchInputSchema.extend({
   cursor: agentKnowledgeSearchCursorSchema.optional()
-    .describe('继续读取上一页返回的 nextCursor；保持 query、scope、version 和 limit 不变。'),
+    .describe('Continue with nextCursor from the previous page; keep query, scope, version and limit unchanged.'),
 });
 
 export const agentKnowledgeReadInputSchema = z.strictObject({
   canonicalPath: canonicalPathSchema.describe(
-    '已发布版本的人物或设定详情路径，格式为 /<版本>/characters/<人物名> 或 /<版本>/lore/<分类>/<词条>；使用页面的规范编码，不含域名、查询参数或片段。已有有效路径可直接传入，也可从 Wiki 搜索结果获取。',
+    'Canonical detail path for a published character or lore entry: /<version>/characters/<name> or /<version>/lore/<category>/<entry>. Use canonical encoding without a domain, query or fragment. Supply a valid known path or obtain it from Wiki search results.',
   ),
 });
 

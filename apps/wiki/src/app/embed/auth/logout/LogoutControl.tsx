@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { logoutMessages } from './messages';
 import { useAuth } from '@/modules/auth/client/AuthProvider';
 import styles from './logout-control.module.css';
 
 type LogoutState = 'idle' | 'pending' | 'success' | 'error';
 
 export function LogoutControl() {
+  const t = useTranslations(logoutMessages);
   const { logout } = useAuth();
   const [state, setState] = useState<LogoutState>('idle');
 
@@ -20,12 +23,12 @@ export function LogoutControl() {
   }
 
   const label = state === 'pending'
-    ? '正在退出…'
+    ? t('signingOut')
     : state === 'success'
-      ? '已清除登录 Cookie'
+      ? t('sessionCleared')
       : state === 'error'
-        ? '退出失败，点击重试'
-        : '退出当前账号';
+        ? t('signOutFailed')
+        : t('signOut');
 
   return (
     <main className={styles.root}>

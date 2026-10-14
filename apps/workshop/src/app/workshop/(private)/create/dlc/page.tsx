@@ -1,3 +1,6 @@
+
+import { LocalizedMessage } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -8,7 +11,7 @@ import {
 import { loadAuthoringCreatePermissions } from '../../../_lib/authoring-create-page';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: '创建官方 DLC · DaoYuan Workshop' };
+export const metadata: Metadata = { title: "Create official DLC · DaoYuan Workshop" };
 
 export default async function CreateDlcPage() {
   const permissions = await loadAuthoringCreatePermissions();
@@ -17,10 +20,9 @@ export default async function CreateDlcPage() {
     <div className="c-create-page">
       <header className="c-page-head">
         <div className="c-page-head__copy">
-          <h1 className="c-page-head__title">创建官方 DLC</h1>
+          <h1 className="c-page-head__title"><LocalizedMessage messages={messages} messageKey="createOfficialDlc" /></h1>
           <p className="c-page-head__description">
-            填写公开信息，创建后进入编辑器。作品ID创建后不可修改。
-          </p>
+            <LocalizedMessage messages={messages} messageKey="enterPublicInformationToCreateAWorkAndOpen" /></p>
         </div>
       </header>
       <PackageCreateForm type="dlc" />

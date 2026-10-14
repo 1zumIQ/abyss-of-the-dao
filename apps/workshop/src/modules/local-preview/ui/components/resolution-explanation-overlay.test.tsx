@@ -115,13 +115,14 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       <LocalPreviewDiagnosticOverlay
         nodes={projection.graph.nodes}
         overlay={projection.overlay}
+        verdict={projection.graph.verdict}
       />,
     );
 
     const status = screen.getByRole('status');
-    expect(within(status).getByText('影响：未识别的扩展')).toBeInTheDocument();
+    expect(within(status).getByText("Impact:Unrecognized extension")).toBeInTheDocument();
     expect(status).toHaveTextContent(
-      '“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。',
+      "“Unrecognized extension” has no available version under the current locks, removals, and version requirements.",
     );
     expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
   });
@@ -149,7 +150,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     );
 
     expect(within(container).getByRole('heading', {
-      name: '未识别的扩展',
+      name: "Unrecognized extension",
     })).toBeInTheDocument();
     expect(container).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
   });

@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
 import {
   useCallback,
@@ -228,6 +230,8 @@ export function ApplauseControl({
   renderFeedback?: boolean;
   renderTrigger: (state: ApplauseTriggerRenderState) => ReactNode;
 }) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
   const store = useApplauseStore();
   const { authorize: requestAuthSession, busy: authBusy } = useApplauseAuthorization(character.id);
   const snapshot = useApplauseCharacter(character.id);
@@ -310,9 +314,9 @@ export function ApplauseControl({
     }
     announcementTimerRef.current = window.setTimeout(() => {
       announcementTimerRef.current = undefined;
-      announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay, nextQuota));
+      announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay, nextQuota, locale));
     }, ANNOUNCEMENT_DEBOUNCE_MS);
-  }, [announceFeedback]);
+  }, [announceFeedback, locale]);
 
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
@@ -428,9 +432,9 @@ export function ApplauseControl({
     setLongPressSettling(false);
     clearCloseTimer();
     if (announceFeedback) {
-      announceApplauseFeedback(`已开始为 ${character.name} 连续点赞`);
+      announceApplauseFeedback(t('continuousApplauseStarted', { p0: character.name }));
     }
-  }, [announceFeedback, character.name, clearCloseTimer]);
+  }, [announceFeedback, character.name, clearCloseTimer, t]);
 
   const handleLongPressStop = useCallback((_completed: boolean) => {
     longPressActiveRef.current = false;
@@ -515,7 +519,7 @@ export function ApplauseControl({
     snapshot.writeDisabled,
   ]);
 
-  const label = `为 ${character.name} 点赞`;
+  const label = t('applaudCharacter', { p0: character.name });
 
   return (
     <>
@@ -559,6 +563,7 @@ export function ApplauseButton({
   size?: ApplauseActionButtonSize;
   className?: string;
 }) {
+  const t = useTranslations(messages);
   const CharacterActionButton = useApplauseActionButton();
   const renderTrigger = useCallback(({
     authBusy,
@@ -580,9 +585,9 @@ export function ApplauseButton({
       ].filter(Boolean).join(' ')}
       aria-label={label}
       aria-description={quotaExhausted
-        ? '今日额度已用尽，按下可查看账户与当前角色的剩余额度。'
-        : '短按点赞，长按可连续点赞；键盘可按住空格或回车。'}
-      title={quotaExhausted ? '查看今日点赞额度' : `${label}（长按可连续点赞）`}
+        ? t('exhaustedQuotaHelp')
+        : t('applauseGestureHelp')}
+      title={quotaExhausted ? t('viewDailyQuota') : t('continuousApplauseTitle', { p0: label })}
       aria-expanded={open}
       aria-controls={open ? `${ownerId}-count-popover` : undefined}
       disabled={disabled}
@@ -594,7 +599,7 @@ export function ApplauseButton({
     >
       <Heart aria-hidden="true" />
     </CharacterActionButton>
-  ), [CharacterActionButton, className, size]);
+  ), [CharacterActionButton, className, size, t]);
 
   return <ApplauseControl character={character} renderTrigger={renderTrigger} />;
 }

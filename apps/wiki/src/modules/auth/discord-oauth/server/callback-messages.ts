@@ -1,0 +1,46 @@
+import 'server-only';
+
+import { defineMessages } from '@daoyuan/i18n/core';
+
+export const callbackMessages = defineMessages({
+  en: {
+    connected: 'Discord connected',
+    cancelled: 'Sign-in cancelled',
+    failed: 'Sign-in failed',
+    completed: 'Authorization is complete. Return to the original page to continue; you can close this page.',
+    cancelledReturn: 'Discord sign-in was cancelled. Return to the original page and try again.',
+    authorizationFailed: 'Authorization could not be completed. Return to the original page and try again.',
+    connectedReturn: 'Discord is connected. Return to the original page; you can close this page.',
+    failedLater: 'Sign-in could not be completed. Return to the original page and try signing in again later.',
+    incomplete: 'Sign-in is incomplete. Return to the original page and try again.',
+    returning: 'Returning to the original page.',
+    startFailed: 'Unable to start Discord sign-in',
+    unavailable: 'The sign-in service is temporarily unavailable. Return to the original page and try again later.',
+    invalidRequest: 'The sign-in request has expired or could not be verified. Return to the original page, confirm the terms and notices again, and retry.',
+    expiredState: 'The authentication state has expired. Return to the original page and sign in again.',
+    returnAction: 'Return to the original page',
+    language: 'Language',
+    english: 'English',
+    chinese: 'Chinese',
+  },
+  zh: {
+    connected: 'Discord 已连接',
+    cancelled: '已取消登录',
+    failed: '登录失败',
+    completed: '授权已完成，请返回原页面继续；当前页面可以关闭。',
+    cancelledReturn: '已取消 Discord 登录，请返回原页面重试。',
+    authorizationFailed: '授权未能完成，请返回原页面重试。',
+    connectedReturn: 'Discord 已连接，请返回原页面；当前页面可以关闭。',
+    failedLater: '登录未能完成，请返回原页面稍后重新登录。',
+    incomplete: '登录未完成，请返回原页面重试。',
+    returning: '正在返回原页面。',
+    startFailed: '无法开始 Discord 登录',
+    unavailable: '登录服务暂时不可用，请返回原页面稍后重试。',
+    invalidRequest: '登录请求已失效或无法验证，请返回原页面重新确认协议与声明后重试。',
+    expiredState: '认证状态已失效，请返回原页面重新登录。',
+    returnAction: '返回原页面',
+    language: '语言',
+    english: '英文',
+    chinese: '中文',
+  },
+});

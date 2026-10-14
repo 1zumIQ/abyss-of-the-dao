@@ -13,19 +13,19 @@ vi.mock('../../api/request', () => ({
 describe('ImageQuickUpload feedback', () => {
   it('keeps a failed file available for retry and exposes the complete failure', async () => {
     const user = userEvent.setup();
-    const onUpload = vi.fn().mockRejectedValueOnce(new Error('图片上传失败，请重试。')).mockResolvedValue(undefined);
-    render(<ImageQuickUpload ariaLabel="封面上传" pickerAriaLabel="选择封面" disabled={false} onUpload={onUpload} />);
+    const onUpload = vi.fn().mockRejectedValueOnce(new Error('Image upload failed. Try again.')).mockResolvedValue(undefined);
+    render(<ImageQuickUpload ariaLabel="Cover upload" pickerAriaLabel="Select cover" disabled={false} onUpload={onUpload} />);
     const file = new File(['image'], 'cover.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: '选择封面' }), { dataTransfer: { files: [file] } });
-    await user.click(screen.getByRole('button', { name: '上传' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('图片上传失败'));
-    await user.click(screen.getByRole('button', { name: '查看封面上传错误' }));
-    expect(screen.getByRole('dialog', { name: '封面上传错误' })).toHaveTextContent('图片上传失败，请重试。');
+    fireEvent.drop(screen.getByRole('button', { name: 'Select cover' }), { dataTransfer: { files: [file] } });
+    await user.click(screen.getByRole('button', { name: "Upload" }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("Image upload failed"));
+    await user.click(screen.getByRole('button', { name: "View Cover upload error" }));
+    expect(screen.getByRole('dialog', { name: 'Cover upload error' })).toHaveTextContent('Image upload failed. Try again.');
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: '上传' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '上传' })).toBeDisabled());
+    await user.click(screen.getByRole('button', { name: "Upload" }));
+    await waitFor(() => expect(screen.getByRole('button', { name: "Upload" })).toBeDisabled());
     expect(onUpload).toHaveBeenCalledTimes(2);
     expect(onUpload.mock.calls[1]?.[0]).toBe(file);
-    expect(screen.queryByRole('button', { name: '查看封面上传错误' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "View Cover upload error" })).not.toBeInTheDocument();
   });
 });

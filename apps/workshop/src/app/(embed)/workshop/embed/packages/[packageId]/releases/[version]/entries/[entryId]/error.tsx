@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { useEffect } from 'react';
 
@@ -15,6 +18,7 @@ export default function WorkshopModalEntryEmbedError({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   useEffect(() => {
     console.error(error);
     postEmbedError('Workshop embed failed', '/workshop/embed/error');
@@ -23,16 +27,15 @@ export default function WorkshopModalEntryEmbedError({
   return (
     <WorkshopEmbedStatus
       canonicalPath="/workshop/embed/error"
-      title="Workshop 词条暂时无法打开"
-      description="原页面仍可继续浏览。"
+      title={translateCopy("workshopmodalentryembederror.thisWorkshopEntryCouldNotBeOpened")}
+      description={translateCopy("workshopmodalentryembederror.youCanContinueBrowsingTheOriginalPage")}
       action={(
         <button
           className="c-workshop-embed-status__action"
           type="button"
           onClick={unstable_retry}
         >
-          重新尝试
-        </button>
+          {translateCopy("workshopembedaccessgate.tryAgain")}</button>
       )}
     />
   );

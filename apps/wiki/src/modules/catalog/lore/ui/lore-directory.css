@@ -254,12 +254,12 @@
   }
 }
 
-/* 折叠菜单内的设定目录导航 */
+/* Lore directory navigation inside the collapsible menu. */
 .c-lore-mobile-menu .c-lore-directory__nav {
   gap: 0.75rem;
 }
 
-/* Sheet 内的词条展开行:加大触达区并加开合箭头 */
+/* Entry disclosure rows use a larger touch target and disclosure arrows. */
 .c-lore-mobile-menu .c-lore-directory__entries summary {
   display: flex;
   align-items: center;

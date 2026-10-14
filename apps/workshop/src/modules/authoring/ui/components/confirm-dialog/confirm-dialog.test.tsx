@@ -13,9 +13,9 @@ function ConfirmHarness({ onConfirm }: { onConfirm: () => void }) {
     <ConfirmDialog
       open={open}
       onOpenChange={setOpen}
-      title="版本冲突"
+      title="Version conflict"
       description="这份草稿已在其他地方被修改。"
-      confirmLabel="重新载入"
+      confirmLabel="Reload"
       destructive
       onConfirm={onConfirm}
     />
@@ -27,13 +27,13 @@ describe('ConfirmDialog', () => {
     const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
-    expect(screen.getByText('版本冲突')).toBeInTheDocument();
+    expect(screen.getByText("Version conflict")).toBeInTheDocument();
     expect(screen.getByText('这份草稿已在其他地方被修改。')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       '这份草稿已在其他地方被修改。',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '重新载入' }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
@@ -44,13 +44,13 @@ describe('ConfirmDialog', () => {
       <ConfirmDialog
         open
         onOpenChange={onOpenChange}
-        title="删除条目？"
-        description="删除后无法恢复。"
+        title="Delete entry?"
+        description="Deletion cannot be undone."
         onConfirm={onConfirm}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -60,15 +60,15 @@ describe('ConfirmDialog', () => {
       <ConfirmDialog
         open
         onOpenChange={() => undefined}
-        title="处理中"
+        title="Processing"
         description="操作完成前请稍候。"
         busy
         onConfirm={() => undefined}
       />,
     );
 
-    expect(screen.getByRole('button', { name: '取消' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Confirm" })).toBeDisabled();
   });
 });
 
@@ -81,15 +81,15 @@ describe('PromptDialog', () => {
         onOpenChange={() => undefined}
         title="新建样式文件"
         description="输入草稿内的新样式文件路径。"
-        label="文件路径"
+        label="File path"
         initialValue="assets/"
         onConfirm={onConfirm}
       />,
     );
 
-    const input = screen.getByRole('textbox', { name: '文件路径' });
+    const input = screen.getByRole('textbox', { name: "File path" });
     fireEvent.change(input, { target: { value: 'assets/theme.css' } });
-    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm" }));
 
     expect(onConfirm).toHaveBeenCalledWith('assets/theme.css');
   });
@@ -102,25 +102,25 @@ describe('PromptDialog', () => {
         onOpenChange={() => undefined}
         title="新建样式文件"
         description="输入草稿内的新样式文件路径。"
-        label="文件路径"
+        label="File path"
         validate={(value) => (value.endsWith('.css') ? null : '路径需要以 .css 结尾。')}
         onConfirm={onConfirm}
       />,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: '文件路径' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "File path" }), {
       target: { value: 'assets/theme' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm" }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('路径需要以 .css 结尾。');
     expect(onConfirm).not.toHaveBeenCalled();
-    const input = screen.getByRole('textbox', { name: '文件路径' });
+    const input = screen.getByRole('textbox', { name: "File path" });
     expect(input).toHaveAccessibleDescription('路径需要以 .css 结尾。');
-    fireEvent.click(screen.getByRole('button', { name: '查看文件路径错误' }));
-    expect(screen.getByRole('dialog', { name: '文件路径错误' })).toHaveTextContent('路径需要以 .css 结尾。');
+    fireEvent.click(screen.getByRole('button', { name: "View File path error" }));
+    expect(screen.getByRole('dialog', { name: "File path error" })).toHaveTextContent('路径需要以 .css 结尾。');
     fireEvent.change(input, { target: { value: 'assets/theme.css' } });
     expect(input).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByRole('button', { name: '查看文件路径错误' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "View File path error" })).not.toBeInTheDocument();
   });
 });

@@ -41,7 +41,7 @@ const interactionContentStatusSchema = z.enum([
 
 export const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
-  /** 展示标题(来自 PackageRelease 原始条目的 comment/scriptName);不可用时为 null。 */
+  /** Display title from the original PackageRelease comment or scriptName, or null if unavailable. */
   title: z.string().min(1).max(512).nullable(),
   kind: interactionEntryKindSchema,
   enabled: z.object({
@@ -262,12 +262,12 @@ function publicContentStatus(
 function accessibleContentStatus(
   status: LocalPreviewInteractionEntryV1['content']['installedStatus'],
 ): string {
-  if (status === 'exact') return '与原版一致';
-  if (status === 'modified') return '有本地修改';
-  if (status === 'unverified-withdrawn') return '已撤回，无法确认';
-  if (status === 'pending-verification') return '检查中';
-  if (status === 'not-applicable') return '状态可用';
-  return '无法确认';
+  if (status === 'exact') return "Matches original";
+  if (status === 'modified') return "Locally modified";
+  if (status === 'unverified-withdrawn') return "Withdrawn; cannot verify";
+  if (status === 'pending-verification') return "Checking";
+  if (status === 'not-applicable') return "Status available";
+  return "Cannot verify";
 }
 
 function accessibleContentFact(
@@ -275,11 +275,9 @@ function accessibleContentFact(
   nextStatus: LocalPreviewInteractionEntryV1['content']['nextStatus'],
 ): string {
   if (installedStatus === nextStatus) {
-    return `内容${accessibleContentStatus(nextStatus)}`;
+    return `Content ${accessibleContentStatus(nextStatus)}`;
   }
-  return `内容${accessibleContentStatus(installedStatus)}，调整后${
-    accessibleContentStatus(nextStatus)
-  }`;
+  return `Content ${accessibleContentStatus(installedStatus)}, after adjustment ${accessibleContentStatus(nextStatus)}`;
 }
 
 function nodeEntries(
@@ -310,7 +308,7 @@ function nodeEntries(
     ...actualEntries.keys(),
     ...proposedEntries.keys(),
   ])].sort(compareViewModelText);
-  // 展示标题优先使用当前版本清单；仅有调整后版本时退回该版本清单。
+  // Prefer the current version inventory's title; use the proposed inventory only when no current version exists.
   const titleByEntryId = new Map<string, string>();
   if (node.kind === 'component') {
     for (const entryId of entryIds) {
@@ -384,11 +382,7 @@ function nodeEntries(
         detailAvailable,
         canRestoreOriginal,
       },
-      accessibleText: `${entryId}，当前${
-        localPreviewEnabledLabel(installedEnabled)
-      }，调整后${localPreviewEnabledLabel(nextEnabled)}，${
-        accessibleContentFact(installedStatus, nextStatus)
-      }`,
+      accessibleText: `${entryId}, currently ${localPreviewEnabledLabel(installedEnabled)}, after adjustment ${localPreviewEnabledLabel(nextEnabled)}, ${accessibleContentFact(installedStatus, nextStatus)}`,
     };
   }));
 }
@@ -420,7 +414,7 @@ function automaticOrphanNotice(
   ));
   return hasDependent
     ? null
-    : `${graphNode.title}为自动安装，但是当前没有其它内容依赖 ${graphNode.title}`;
+    : `${graphNode.title} is automatically installed, but no other content currently depends on ${graphNode.title}`;
 }
 
 /**
@@ -483,7 +477,7 @@ export function createLocalPreviewInteractionProjectionV1(
         if (pkg?.availability !== 'available') return null;
         const version = graphNode.versions.proposed ?? graphNode.versions.actual;
         const count = pkg.releases.find(release => release.version === version)?.counts.openingPresets ?? 0;
-        return count > 0 ? `含 ${count} 份开局预设，可在开局界面选用` : null;
+        return count > 0 ? `Contains ${count} opening presets selectable in the opening setup` : null;
       })()].filter(Boolean).join('；') || null,
       entries,
     };

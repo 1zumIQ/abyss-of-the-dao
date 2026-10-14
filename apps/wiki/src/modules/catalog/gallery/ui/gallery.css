@@ -125,8 +125,7 @@
   --icon-button-icon-size: var(--page-header-action-icon-size);
 }
 
-/* 头部控件组内的圆形按钮(theme/排行榜/菜单)统一视觉:
-   与 .c-icon-button 同一底色、描边与阴影。 */
+/* Circular theme, rankings, and menu controls reuse icon-button surfaces, borders, and shadows. */
 .c-page-header__version-control .c-theme-toggle {
   --icon-button-size: var(--page-header-action-size);
   --icon-button-icon-size: var(--page-header-action-icon-size);
@@ -1338,10 +1337,9 @@
   flex: 0 1 auto;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
-/* checked 复选框提亮:相对色提高明度与彩度的饱和亮金(与白混合只会调出浑浊卡其);
-   桌面面板与移动端筛选 sheet 共享 */
+/* Checked controls use relative colors for a saturated gold highlight shared by desktop and mobile filters. */
 [data-theme='light'] .c-filter-panel,
 [data-theme='light'] .c-filter-sheet {
   --primary: oklch(from var(--gold) calc(l + 0.2) calc(c * 1.18) h);
@@ -1353,8 +1351,7 @@
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
 }
 
-/* 亮色下 checked chip 改为不透明的浅金绢面:避免半透明金色
-   层层叠出浑浊土黄,配合更清晰的金色描边。 */
+/* Checked chips use an opaque light gold surface to avoid accumulating translucent layers, with a clear gold border. */
 [data-theme='light'] .c-filter-group {
   --filter-option-bg-checked: color-mix(in srgb, var(--gold-bright) 8%, var(--panel-strong));
 }

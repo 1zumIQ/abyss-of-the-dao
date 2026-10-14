@@ -1130,7 +1130,7 @@ describe('Workshop authoring private read models', () => {
     const detailsHash = sha256CanonicalJson(details).sha256;
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
-      // 让被驳回的终态工作流成为该 package 的当前工作流。
+      // Make the rejected terminal workflow the package current workflow.
       await database.query(
         'delete from workshop_authoring_drafts where draft_id = $1',
         [ids.activeDraft],

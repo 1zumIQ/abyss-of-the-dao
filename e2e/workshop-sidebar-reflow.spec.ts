@@ -25,16 +25,16 @@ test.afterAll(async () => { await fixture?.close(); });
 async function openDirectory(page: Page) {
   await stubDirectoryCardImages(page, 'https://masonry.example');
   await page.goto(fixture.origin);
-  await expect(page.getByRole('heading', { name: '120 项公开内容' })).toBeVisible();
-  const content = page.getByRole('region', { name: '公开内容', exact: true });
+  await expect(page.getByRole('heading', { name: '120 public items' })).toBeVisible();
+  const content = page.getByRole('region', { name: "Public content", exact: true });
   await expect.poll(() => content.getByRole('article').count()).toBeGreaterThan(12);
   expect(await content.getByRole('article').count()).toBeLessThan(120);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: '切换目录侧栏' });
+  return page.getByRole('button', { name: "Toggle directory sidebar" });
 }
 
 async function sampleNextClick(page: Page) {
-  await page.getByRole('button', { name: '切换目录侧栏' }).evaluate((button) => {
+  await page.getByRole('button', { name: "Toggle directory sidebar" }).evaluate((button) => {
     button.addEventListener('click', () => {
       window.masonryFrames = [];
       window.masonryFramesDone = false;
@@ -44,7 +44,7 @@ async function sampleNextClick(page: Page) {
           time: performance.now() - start,
           scrollY: window.scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="公开内容"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll('section[aria-label="Public content"] article'), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2 a')?.getAttribute('href') ?? '', x, y, width, height };
           }),
@@ -144,5 +144,5 @@ test('reduced motion keeps the sidebar responsive and the many-card layout usabl
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
   }
-  await expect(page.getByRole('region', { name: '公开内容' }).getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: "Public content" }).getByRole('article').first()).toBeVisible();
 });

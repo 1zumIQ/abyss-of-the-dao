@@ -98,18 +98,18 @@ describe('AssetStylesWorkspace asset library', () => {
         <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
-    // AssetGallery 在微任务里激活窗口虚拟器;jsdom 无布局,激活后仍停在首屏静态栅格。
+    // AssetGallery activates virtualization in a microtask; jsdom stays on the initial static grid without layout.
     await act(async () => { await Promise.resolve(); });
 
     expect(screen.getByText('角色主肖像')).toBeInTheDocument();
     expect(screen.getByText('场景底图')).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: '角色主肖像' })).toHaveLength(1);
-    // 编辑导航依赖这些 DOM id 落焦,必须随布局重构保持稳定。
+    // Editor navigation focuses these DOM IDs, which must remain stable through layout changes.
     expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1')).not.toBeNull();
     expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1-rename')).not.toBeNull();
-    expect(screen.getAllByRole('button', { name: '更改路径' })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: '删除' })).toHaveLength(2);
-    expect(screen.getByText('在“基本信息”中管理封面')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: "Change path" })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: "Delete" })).toHaveLength(2);
+    expect(screen.getByText("Manage the cover in Basic information")).toBeInTheDocument();
   });
 
   it('keeps the full library static when an editor focus target is present', async () => {
@@ -135,8 +135,8 @@ describe('AssetStylesWorkspace asset library', () => {
     );
     await act(async () => { await Promise.resolve(); });
 
-    // 落焦目标在虚拟化模式下不会挂载(jsdom 中虚拟器不激活,静态回退只给首屏 12 张);
-    // 深链进入时必须全量渲染,保证任意位置的卡片都能在 DOM 中落焦。
+    // Virtualized focus targets are not mounted; the jsdom static fallback contains only the first 12 images.
+    // Deep links render the complete set so any targeted card can receive DOM focus.
     expect(screen.getAllByRole('img')).toHaveLength(15);
     expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-000000000017')).not.toBeNull();
   });
@@ -162,11 +162,11 @@ describe('AssetStylesWorkspace style ordering', () => {
         <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: '下移 assets/a.css' }));
+    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '查看图片与样式错误' })); });
-    expect(screen.getByRole('dialog', { name: '图片与样式错误' })).toHaveTextContent('已还原');
-    expect(screen.getByRole('button', { name: '上移 assets/a.css' })).toBeDisabled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "View Images and styles error" })); });
+    expect(screen.getByRole('dialog', { name: "Images and styles error" })).toHaveTextContent('restored');
+    expect(screen.getByRole('button', { name: "Move assets/a.css up" })).toBeDisabled();
   });
 
   it('saves only the final CSS order ten seconds after the latest move', async () => {
@@ -181,11 +181,11 @@ describe('AssetStylesWorkspace style ordering', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '下移 assets/a.css' }));
+    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
-    fireEvent.click(screen.getByRole('button', { name: '下移 assets/a.css' }));
+    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_999);
     });
@@ -230,13 +230,13 @@ describe('AssetStylesWorkspace upload feedback', () => {
         <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
-    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '封面' },
     });
-    fireEvent.drop(screen.getByRole('button', { name: '选择、拖拽或粘贴图片' }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
-    const upload = screen.getByRole('button', { name: '上传图片' });
+    const upload = screen.getByRole('button', { name: "Upload image" });
     fireEvent.click(upload);
     await waitFor(() => expect(reportProgress).toBeDefined());
     expect(upload).toBeDisabled();
@@ -244,7 +244,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     act(() => reportProgress?.(42));
     expect(within(upload).getByRole('status')).toHaveTextContent('42%');
     act(() => reportProgress?.(100));
-    expect(within(upload).getByRole('status')).toHaveTextContent('正在处理图片');
+    expect(within(upload).getByRole('status')).toHaveTextContent('Processing image');
 
     await act(async () => {
       if (outcome === 'success') resolveUpload({ attached: { revision: 2 } });
@@ -253,7 +253,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     expect(upload).toHaveAttribute('aria-busy', 'false');
     expect(within(upload).queryByRole('status')).not.toBeInTheDocument();
     if (outcome === 'success') {
-      expect(screen.getByText('图片已上传。')).toBeInTheDocument();
+      expect(screen.getByText("Image uploaded.")).toBeInTheDocument();
       expect(upload).toBeDisabled();
     } else {
       expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -291,12 +291,12 @@ describe('AssetStylesWorkspace upload path handling', () => {
   });
 
   function dropImage() {
-    fireEvent.drop(screen.getByRole('button', { name: '选择、拖拽或粘贴图片' }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
   }
 
-  // AssetGallery 在微任务里激活窗口虚拟器，渲染后需要先冲刷，避免 setState 落在 act 之外。
+  // Flush AssetGallery virtualization activation after rendering so state updates stay inside act.
   async function flushGallery() {
     await act(async () => { await Promise.resolve(); });
   }
@@ -308,7 +308,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    expect(screen.getByRole('textbox', { name: '文件路径' })).toHaveValue('assets/image-2.webp');
+    expect(screen.getByRole('textbox', { name: "File path" })).toHaveValue('assets/image-2.webp');
   });
 
   it('refuses to upload a path that is already taken', async () => {
@@ -318,16 +318,16 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '第二张' },
     });
-    const pathInput = screen.getByRole('textbox', { name: '文件路径' });
+    const pathInput = screen.getByRole('textbox', { name: "File path" });
     fireEvent.change(pathInput, { target: { value: 'assets/image.webp' } });
 
     expect(pathInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent('已被草稿中的其他图片使用');
+    expect(screen.getByRole('alert')).toHaveTextContent("already uses this file path");
     dropImage();
-    expect(screen.getByRole('button', { name: '上传图片' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Upload image" })).toBeDisabled();
     expect(api.uploadAndAttachImage).not.toHaveBeenCalled();
   });
 
@@ -354,18 +354,18 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '新图片' },
     });
     dropImage();
-    fireEvent.click(screen.getByRole('button', { name: '上传图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Upload image" }));
 
-    await screen.findByText('图片已上传。');
+    await screen.findByText("Image uploaded.");
     expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
       operation: { kind: 'create', label: '新图片', path: 'assets/image.webp' },
     }));
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: '文件路径' })).toHaveValue('assets/image-2.webp');
+      expect(screen.getByRole('textbox', { name: "File path" })).toHaveValue('assets/image-2.webp');
     });
   });
 
@@ -382,27 +382,27 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '第二张' },
     });
     dropImage();
-    fireEvent.click(screen.getByRole('button', { name: '上传图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Upload image" }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/已被草稿中的其他图片使用/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/already uses this file path/i).length).toBeGreaterThan(0);
     });
-    const retrySave = screen.getByRole('button', { name: '保存失败，点击重试' });
+    const retrySave = screen.getByRole('button', { name: "Save failed; click to retry" });
     fireEvent.click(retrySave);
 
-    // 普通重新保存不能把这个失败伪装成已保存，也不会重试图片上传。
+    // Ordinary saving neither hides this failure as saved nor retries image uploads.
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '保存失败，点击重试' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Save failed; click to retry" })).toBeInTheDocument();
     });
-    expect(screen.getAllByText(/已被草稿中的其他图片使用/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/already uses this file path/i).length).toBeGreaterThan(0);
     expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
 
-    // 失败详情展示真实操作名，便于反馈时对应服务端日志。
-    fireEvent.click(screen.getByRole('button', { name: '查看保存失败详情' }));
-    expect(screen.getByRole('dialog', { name: '保存未完成' })).toHaveTextContent('attach_image');
+    // Failure details expose the real operation name for correlation with server logs.
+    fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
+    expect(screen.getByRole('dialog', { name: "Save did not complete" })).toHaveTextContent('attach_image');
   });
 });

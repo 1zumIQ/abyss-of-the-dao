@@ -1,3 +1,6 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -15,8 +18,8 @@ import {
 } from '@/modules/catalog/applause/ui/rankings';
 
 export const metadata: Metadata = {
-  title: formatWikiTitle('热度月榜'),
-  description: '《道渊》人物点赞热度的历史月榜排行。',
+  title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'monthlyPopularityRankings')),
+  description: translate(messages, DEFAULT_LOCALE, 'monthlyPopularityHistory'),
 };
 
 // Closed months are immutable; the weekly cron cascades invalidation to this
@@ -44,12 +47,12 @@ export default async function MonthlyRankingsBoardPage({
     return (
       <RankingsBoardUnavailable
         titleId="rankings-monthly-unavailable"
-        title={`月榜 · ${monthId}`}
+        title={<LocalizedMessage messages={messages} messageKey="monthlyRankingsPeriod" params={{ p0: monthId }} />}
       />
     );
   }
   if (presentation.entries.length === 0) {
-    return <p className="c-rankings-board__empty">该周期暂无点赞数据</p>;
+    return <p className="c-rankings-board__empty"><LocalizedMessage messages={messages} messageKey="noApplauseInPeriod" /></p>;
   }
   return (
     <>

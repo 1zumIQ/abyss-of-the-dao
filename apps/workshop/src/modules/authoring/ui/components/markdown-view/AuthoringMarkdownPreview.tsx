@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import {
   Markdown,
@@ -55,6 +58,7 @@ const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
   label,
   value,
 }: AuthoringMarkdownPreviewProps) {
+  const translateCopy = useTranslations(messages);
   const assetByPath = useMemo(
     () => new Map(assets.map((asset) => [asset.path, asset])),
     [assets],
@@ -102,7 +106,7 @@ const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
       if (!asset) {
         return (
           <span className="c-authoring-markdown-preview__blocked" role="note">
-            {alt ? `未授权图片：${alt}` : '未授权图片已隐藏'}
+            {alt ? translateCopy("markdownpreviewcontent.unauthorizedImage", { value1: String(alt) }) : translateCopy("markdownpreviewcontent.unauthorizedImageHidden")}
           </span>
         );
       }
@@ -119,7 +123,7 @@ const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
         />
       );
     },
-  }), [assetByPath]);
+  }), [assetByPath, translateCopy]);
 
   return value.length === 0 ? (
     <div className={`c-markdown ${className}`} aria-label={label}>

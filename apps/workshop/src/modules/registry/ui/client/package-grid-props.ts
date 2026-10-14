@@ -9,6 +9,6 @@ export interface PackageGridProps<
   downloadCounts: ReadonlyMap<string, number> | null;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
-  /** 卡片操作区下方的安装状态。 */
+  /** Installation status below card actions. */
   renderStatus?: (item: Item) => ReactNode;
 }

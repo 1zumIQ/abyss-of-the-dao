@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
@@ -60,9 +63,10 @@ export function EntryImagesEditor({
   onDirectUploadChange,
   onQuickUpload,
 }: EntryImagesEditorProps) {
+  const translateCopy = useTranslations(messages);
   const [page, setPage] = useState(0);
   const count = images.length;
-  // 删除等外部收缩可能让页码越界,渲染时收敛到末页,不引入额外的状态同步。
+  // External deletion can make the page invalid; clamp to the final page during rendering without additional state synchronization.
   const currentPage = count === 0 ? 0 : Math.min(page, count - 1);
   const image = count === 0 ? null : (images[currentPage] ?? null);
 
@@ -80,7 +84,7 @@ export function EntryImagesEditor({
     if (!moved) return;
     next.splice(destination, 0, moved);
     onChange(next);
-    // 视图跟随被移动的图片,便于连续调整顺序。
+    // Follow the moved image to support consecutive reorder operations.
     setPage(destination);
   };
 
@@ -93,21 +97,20 @@ export function EntryImagesEditor({
     <section className="c-entries-images" aria-labelledby={`${idPrefix}-images-title`}>
       <div className="c-entries-images__head">
         <div className="c-entries-field-label-row">
-          <h4 id={`${idPrefix}-images-title`}>条目图片</h4>
-          <WorkshopHelpHint label="条目图片" size="compact">
-            这些图片会随条目一起发布，可在这里调整顺序。
-          </WorkshopHelpHint>
+          <h4 id={`${idPrefix}-images-title`}>{translateCopy("entryimageseditor.entryImages")}</h4>
+          <WorkshopHelpHint label={translateCopy("entryimageseditor.entryImages")} size="compact">
+            {translateCopy("entryimageseditor.theseImagesWillBePublishedWithTheEntryChange")}</WorkshopHelpHint>
         </div>
         {count > 0 ? (
-          <span className="c-entries-images__count">共 {count} 张</span>
+          <span className="c-entries-images__count">{translateCopy("entryimageseditor.total")}{count} {translateCopy("entryimagepicker.images")}</span>
         ) : null}
       </div>
       {image === null ? (
         <EntryImagePicker
           variant="add-block"
-          ariaLabel="添加条目图片"
+          ariaLabel={translateCopy("entryimageseditor.addEntryImage")}
           assets={assets}
-          dialogTitle="添加条目图片"
+          dialogTitle={translateCopy("entryimageseditor.addEntryImage")}
           disabled={disabled}
           id={`${idPrefix}-image-add`}
           value={null}
@@ -117,12 +120,12 @@ export function EntryImagesEditor({
         />
       ) : (
         <>
-          <div className="c-entries-images__strip" role="group" aria-label="条目图片分页">
+          <div className="c-entries-images__strip" role="group" aria-label={translateCopy("entryimageseditor.entryImagePagination")}>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="上一张图片"
+              aria-label={translateCopy("entryimageseditor.previousImage")}
               disabled={currentPage === 0}
               onClick={() => setPage(currentPage - 1)}
             >
@@ -139,7 +142,7 @@ export function EntryImagesEditor({
                       type="button"
                       className="c-entries-images__thumb"
                       aria-current={index === currentPage ? 'page' : undefined}
-                      aria-label={`第 ${index + 1} 张图片`}
+                      aria-label={translateCopy("entryimageseditor.image", { value1: String(index + 1) })}
                       onClick={() => setPage(index)}
                     >
                       {asset ? (
@@ -161,9 +164,9 @@ export function EntryImagesEditor({
               <li>
                 <EntryImagePicker
                   variant="add-tile"
-                  ariaLabel="添加条目图片"
+                  ariaLabel={translateCopy("entryimageseditor.addEntryImage")}
                   assets={assets}
-                  dialogTitle="添加条目图片"
+                  dialogTitle={translateCopy("entryimageseditor.addEntryImage")}
                   disabled={disabled}
                   id={`${idPrefix}-image-add`}
                   value={null}
@@ -176,7 +179,7 @@ export function EntryImagesEditor({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="下一张图片"
+              aria-label={translateCopy("entryimageseditor.nextImage")}
               disabled={currentPage === count - 1}
               onClick={() => setPage(currentPage + 1)}
             >
@@ -187,7 +190,7 @@ export function EntryImagesEditor({
             <EntryImagePicker
               key={currentPage}
               variant="media"
-              ariaLabel={`条目图片 ${currentPage + 1}`}
+              ariaLabel={translateCopy("entryimageseditor.entryImage", { value1: String(currentPage + 1) })}
               assets={assets}
               disabled={disabled}
               id={`${idPrefix}-image-${currentPage}-assetId`}
@@ -197,52 +200,48 @@ export function EntryImagesEditor({
             />
             <div className="c-entries-image__body">
               <div className="c-entries-image__head">
-                <h5 aria-live="polite">图片 {currentPage + 1} / {count}</h5>
+                <h5 aria-live="polite">{translateCopy("image2")}{currentPage + 1} / {count}</h5>
                 <div className="c-entries-image__actions">
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     disabled={disabled || currentPage === 0}
-                    aria-label={`上移图片 ${currentPage + 1}`}
+                    aria-label={translateCopy("entryimageseditor.moveImageUp", { value1: String(currentPage + 1) })}
                     onClick={() => moveImage(currentPage, -1)}
                   >
-                    上移
-                  </Button>
+                    {translateCopy("entryimageseditor.moveUp")}</Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     disabled={disabled || currentPage === count - 1}
-                    aria-label={`下移图片 ${currentPage + 1}`}
+                    aria-label={translateCopy("entryimageseditor.moveImageDown", { value1: String(currentPage + 1) })}
                     onClick={() => moveImage(currentPage, 1)}
                   >
-                    下移
-                  </Button>
+                    {translateCopy("entryimageseditor.moveDown")}</Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     disabled={disabled}
-                    aria-label={`删除图片 ${currentPage + 1}`}
+                    aria-label={translateCopy("entryimageseditor.deleteImage", { value1: String(currentPage + 1) })}
                     onClick={() => onChange(images.filter((_, candidateIndex) => (
                       candidateIndex !== currentPage
                     )))}
                   >
-                    删除
-                  </Button>
+                    {translateCopy("assetcardcontent.delete")}</Button>
                 </div>
               </div>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-theme`}>
-                  主题
-                </FieldLabel>
+                  {translateCopy("entryimageseditor.theme")}</FieldLabel>
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
                   value={image.theme}
                   maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
                   disabled={disabled}
-                  placeholder="例如：default、night"
+                  placeholder={translateCopy("entryimageseditor.forExampleDefaultNight")}
                   onChange={(event) => updateImage(currentPage, {
                     ...image,
                     theme: event.currentTarget.value,
@@ -251,29 +250,27 @@ export function EntryImagesEditor({
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-tags`}>
-                  标签
-                </FieldLabel>
+                  {translateCopy("entryimageseditor.tags")}</FieldLabel>
                 <StringChips
                   id={`${idPrefix}-image-${currentPage}-tags`}
                   values={image.tags}
                   disabled={disabled}
-                  itemLabel="标签"
-                  countLabel="个标签"
+                  itemLabel={translateCopy("entryimageseditor.tags")}
+                  countLabel={translateCopy("tags2")}
                   maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
-                  placeholder="回车添加标签"
+                  placeholder={translateCopy("entryimageseditor.pressEnterToAddATag")}
                   onChange={(tags) => updateImage(currentPage, { ...image, tags: [...tags] })}
                 />
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-comment`}>
-                  备注（可选）
-                </FieldLabel>
+                  {translateCopy("entryimageseditor.noteOptional")}</FieldLabel>
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}
                   value={image.comment ?? ''}
                   maxLength={WORKSHOP_IMAGE_COMMENT_MAX_LENGTH}
                   disabled={disabled}
-                  placeholder="说明这张图片的用途或场景"
+                  placeholder={translateCopy("entryimageseditor.describeTheImageSPurposeOrSetting")}
                   onChange={(event) => updateImage(
                     currentPage,
                     withoutEmptyComment(image, event.currentTarget.value),

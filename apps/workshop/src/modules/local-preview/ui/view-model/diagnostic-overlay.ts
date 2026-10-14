@@ -119,278 +119,278 @@ type DiagnosticPresentation = Readonly<{
 }>;
 
 export const localPreviewDiagnosticCategoryLabelsV1 = {
-  content: '内容状态',
-  matching: '条目识别',
-  relation: '依赖关系',
-  environment: '运行环境',
-  coverage: '检查范围',
+  content: "Content status",
+  matching: "Entry identification",
+  relation: "Dependencies",
+  environment: "Runtime environment",
+  coverage: "Check coverage",
 } as const;
 
 export type LocalPreviewDiagnosticCategoryV1 =
   keyof typeof localPreviewDiagnosticCategoryLabelsV1;
 
-const componentSelectionRecovery = '请先备份当前 Tavern 数据，再从同一次正常的完整备份恢复角色（含 Regex）、主世界书、附加绑定设置及 Workshop 受管世界书，然后重新读取。仅重新导入角色卡无法修复此记录；没有可用备份时请保留现有数据并反馈问题。';
+const componentSelectionRecovery = "Back up the current Tavern data first. Restore the character (including Regex), main worldbook, additional binding settings, and Workshop-managed worldbooks from the same valid complete backup, then read again. Reimporting only the character card cannot repair this record. If no backup is available, retain existing data and report the issue.";
 
 export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_NAME_MISMATCH: {
     category: 'matching',
-    title: '无法确认角色卡类型',
-    description: '仍可查看内容，但暂时不能调整内置组件。',
+    title: "Character card type cannot be verified",
+    description: "You can still view content, but built-in components cannot be adjusted yet.",
   },
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
     category: 'content',
-    title: '内置内容有改动',
-    description: '这些改动会保留，你可以继续调整。',
+    title: "Built-in content modified",
+    description: "These modifications are retained; you can continue adjusting.",
   },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     category: 'coverage',
-    title: '目录缺少 Tavern 内容指纹',
-    description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
+    title: "Directory lacks Tavern content fingerprints",
+    description: "The current Registry cannot verify this built-in content. Update the Registry to restore exact checks.",
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
-    title: '无法唯一定位条目',
-    description: '请根据下方 ID、名称和候选位置核对条目。主世界书要求 UID 唯一；角色 Regex 要求 UUID 唯一。名称变化不会改变条目身份。修正后重新读取，导入文件请重新选择文件。',
+    title: "Entry cannot be uniquely located",
+    description: "Check the IDs, names, and candidate locations below. Main worldbook UIDs and character Regex UUIDs must be unique. Name changes do not change entry identity. Fix the issue, then read again or select the imported file again.",
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     category: 'matching',
-    title: '找不到对应条目',
-    description: '其他内容仍可继续检查。',
+    title: "Matching entry not found",
+    description: "Other content can still be checked.",
   },
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
     category: 'matching',
-    title: '无法读取条目开关',
-    description: '请在 SillyTavern 中确认这一项。',
+    title: "Entry toggle unreadable",
+    description: "Verify this item in SillyTavern.",
   },
   CARD_COMPONENT_SELECTION_INVALID: {
     category: 'content',
-    title: '无法读取组件选择',
+    title: "Component selection unreadable",
     description: componentSelectionRecovery,
   },
   CARD_COMPONENT_SELECTED_UNAVAILABLE: {
     category: 'content',
-    title: '已选组件无法安全定位',
-    description: '当前角色卡缺少这个组件的唯一可用条目，请先恢复角色卡内容。',
+    title: "Selected component cannot be safely located",
+    description: "This character card lacks a unique usable entry for the component. Restore the character card content first.",
   },
   CARD_COMPONENT_SELECTION_RESET: {
     category: 'content',
-    title: '已重置组件选择',
-    description: '旧角色卡的组件选择已清空，将按当前角色卡与扩展依赖从零检查。',
+    title: "Component selection reset",
+    description: "The previous character card's component selection was cleared. Checks restart from the current card and extension dependencies.",
   },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',
-    title: '找不到这个扩展版本',
-    description: '请刷新页面后重新选择角色卡。',
+    title: "Extension version not found",
+    description: "Refresh the page and select the character card again.",
   },
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: {
     category: 'content',
-    title: '扩展内容与版本记录不一致',
-    description: '为避免选错版本，本次不会继续调整。',
+    title: "Extension content differs from version records",
+    description: "To prevent selecting the wrong version, adjustments are paused.",
   },
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: {
     category: 'content',
-    title: '同一扩展出现多个版本',
-    description: '请检查角色卡中的重复版本信息。',
+    title: "Multiple versions of the same extension",
+    description: "Check the character card for duplicate version information.",
   },
   PACKAGE_RELEASE_ENTRY_CONTRADICTION: {
     category: 'matching',
-    title: '条目归属不明确',
-    description: '无法确定这项内容属于哪个版本。',
+    title: "Entry ownership is ambiguous",
+    description: "The version that owns this content cannot be determined.",
   },
   PACKAGE_RELEASE_ENTRY_DUPLICATE: {
     category: 'matching',
-    title: '发现重复条目',
-    description: '同一项内容在角色卡中出现了多次。',
+    title: "Duplicate entries found",
+    description: "The same content appears multiple times in the character card.",
   },
   PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: {
     category: 'matching',
-    title: '条目与扩展记录不一致',
-    description: '这项内容的类型或来源无法确认。',
+    title: "Entry differs from extension records",
+    description: "The content type or source cannot be verified.",
   },
   PACKAGE_RELEASE_DOCUMENT_MISSING: {
     category: 'coverage',
-    title: '扩展内容尚未读取完成',
-    description: '请稍后重试。',
+    title: "Extension content has not finished loading",
+    description: "Retry later.",
   },
   PACKAGE_RELEASE_ENTRY_MISSING: {
     category: 'matching',
-    title: '扩展缺少内容',
-    description: '角色卡中没有找到这个版本应包含的全部条目。',
+    title: "Extension content is missing",
+    description: "The character card does not contain all entries required by this version.",
   },
   PACKAGE_RELEASE_ENTRY_UNEXPECTED: {
     category: 'matching',
-    title: '扩展包含额外内容',
-    description: '角色卡中的条目与这个版本不一致。',
+    title: "Extension has extra content",
+    description: "The character card entries differ from this version.",
   },
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: {
     category: 'matching',
-    title: '条目类型不一致',
-    description: '角色卡中的条目类型与这个版本不一致。',
+    title: "Entry type mismatch",
+    description: "The character card entry type differs from this version.",
   },
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: {
     category: 'matching',
-    title: '无法读取条目开关',
-    description: '请在 SillyTavern 中确认后再调整。',
+    title: "Entry toggle unreadable",
+    description: "Verify in SillyTavern before adjusting.",
   },
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: {
     category: 'coverage',
-    title: '无法确认已撤回的版本',
-    description: '这个版本不能加入新的调整。',
+    title: "Withdrawn version cannot be verified",
+    description: "This version cannot be included in new adjustments.",
   },
   TAVERN_HOST_INCOMPATIBLE: {
     category: 'environment',
-    title: '当前 Tavern 无法安全读取',
-    description: '请更新 Tavern 与所需插件后重新读取角色。',
+    title: "Current Tavern cannot be read safely",
+    description: "Update Tavern and the required plugins, then read the character again.",
   },
   TAVERN_INSTALLATION_DRIFT: {
     category: 'content',
-    title: 'Workshop 安装内容已变化',
-    description: '本地条目与安装记录不一致；本次不会覆盖这些内容。',
+    title: "Workshop installation content changed",
+    description: "Local entries differ from installation records. This content will not be overwritten.",
   },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     category: 'content',
-    title: 'Workshop 安装内容不完整',
-    description: '安装记录与当前状态不一致。请检查当前方案，确认后将按方案补齐缺失内容或绑定。',
+    title: "Workshop installation content incomplete",
+    description: "Installation records differ from the current state. Check the plan; confirmation will restore missing content or bindings according to it.",
   },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
-    title: '发现未绑定的 Workshop 记录',
-    description: '发现带有当前角色安装记录的世界书，但它尚未绑定到角色。请查看诊断详情；只有确认可安全使用的安装才会在应用方案时补齐绑定。',
+    title: "Unbound Workshop records found",
+    description: "A worldbook contains this character's installation records but is not bound to it. Review the diagnostics. Only installations verified as safe will receive restored bindings when applying the plan.",
   },
   TAVERN_OWNERSHIP_AMBIGUOUS: {
     category: 'matching',
-    title: '无法确认 Workshop 本地安装',
-    description: '无法确定哪些世界书可安全用于当前安装，本次不会写入酒馆。请查看详情中的世界书名称和原因；如无法处理，可携带这些诊断反馈问题。',
+    title: "Workshop local installation cannot be verified",
+    description: "The worldbooks safe for this installation cannot be determined. Tavern will not be modified. Review worldbook names and reasons in the details, and include these diagnostics in feedback if needed.",
   },
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
     category: 'coverage',
-    title: '主世界书读取不完整',
-    description: '无法形成完整预览；请在 Tavern 中检查当前角色后重试。',
+    title: "Main worldbook read incomplete",
+    description: "A complete preview cannot be generated. Check the current character in Tavern and retry.",
   },
   TAVERN_RESOURCE_LIMIT_EXCEEDED: {
     category: 'coverage',
-    title: '当前角色内容超出安全检查范围',
-    description: '本次不会继续解析或写入 Tavern。',
+    title: "Current character exceeds safe check limits",
+    description: "Tavern parsing and writing will not continue.",
   },
   TAVERN_EXTENSION_MISSING: {
     category: 'environment',
-    title: '缺少角色卡所需插件',
-    description: '请先在 SillyTavern 中安装角色卡声明的插件。',
+    title: "Required character card plugin missing",
+    description: "Install the plugins declared by the character card in SillyTavern first.",
   },
   TAVERN_EXTENSION_DISABLED: {
     category: 'environment',
-    title: '角色卡所需插件未启用',
-    description: '请先在 SillyTavern 中启用对应插件。',
+    title: "Required character card plugin disabled",
+    description: "Enable the required plugin in SillyTavern first.",
   },
   TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
     category: 'environment',
-    title: '插件版本不兼容',
-    description: '请更新或更换为角色卡支持的插件版本。',
+    title: "Plugin version incompatible",
+    description: "Update or replace it with a version supported by the character card.",
   },
   TAVERN_RUNTIME_VERSION_UNVERIFIED: {
     category: 'environment',
-    title: '无法确认 SillyTavern 版本',
-    description: '版本信息未读取完成，尚不能判断是否兼容。请检查 SillyTavern 与酒馆助手是否正常运行，重新打开 Workshop 后重新读取；持续失败时请反馈问题。',
+    title: "SillyTavern version cannot be verified",
+    description: "Version information has not finished loading, so compatibility cannot be checked. Verify SillyTavern and Tavern Helper are running, reopen Workshop, and read again. Report persistent failures.",
   },
   TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
     category: 'environment',
-    title: 'SillyTavern 版本不受支持',
-    description: '请更新到 Workshop 支持的 SillyTavern 版本后重试。',
+    title: "SillyTavern version unsupported",
+    description: "Update to a SillyTavern version supported by Workshop and retry.",
   },
   TAVERN_REGEX_EXTENSION_DISABLED: {
     category: 'environment',
-    title: '角色 Regex 当前不会运行',
-    description: '请先在 SillyTavern 中启用 Regex 扩展。',
+    title: "Character Regex will not run",
+    description: "Enable the Regex extension in SillyTavern first.",
   },
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: {
     category: 'environment',
-    title: '当前角色尚未允许 Regex',
-    description: '请在 SillyTavern 中允许当前角色运行 Regex。',
+    title: "Regex is not allowed for this character",
+    description: "Allow Regex to run for the current character in SillyTavern.",
   },
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
     category: 'environment',
-    title: 'Regex 标识发生冲突',
-    description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
+    title: "Regex identifier conflict",
+    description: "Global or preset Regex uses the same identifier as character card Regex.",
   },
   TAVERN_COMPONENT_SELECTION_INVALID: {
     category: 'environment',
-    title: '保存的组件选择无效',
+    title: "Saved component selection is invalid",
     description: componentSelectionRecovery,
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',
-    title: '找不到兼容的版本组合',
-    description: '请更换版本、恢复需要的安装项或调整选择。',
+    title: "No compatible version combination found",
+    description: "Change versions, restore required installation items, or adjust the selection.",
   },
   DEPENDENCY_CONFLICT: {
     category: 'relation',
-    title: '选择的内容存在冲突',
-    description: '请移除其中一项或更换版本。',
+    title: "Selected content conflicts",
+    description: "Remove one item or select another version.",
   },
   DEPENDENCY_CYCLE: {
     category: 'relation',
-    title: '这些扩展互相依赖',
-    description: '无法确定加载顺序，请调整选择。',
+    title: "These extensions depend on each other",
+    description: "The loading order cannot be determined. Adjust the selection.",
   },
   HARD_EXCLUSION_REQUIRED: {
     category: 'relation',
-    title: '已移除的内容仍被需要',
-    description: '请保留它，或移除依赖它的扩展。',
+    title: "Removed content is still required",
+    description: "Keep it, or remove the extensions that depend on it.",
   },
   HARD_PIN_UNAVAILABLE: {
     category: 'relation',
-    title: '锁定的版本不可用',
-    description: '请取消锁定或选择其他版本。',
+    title: "Locked version unavailable",
+    description: "Unpin it or choose another version.",
   },
   RESOLUTION_RESULT_INVALID: {
     category: 'coverage',
-    title: '无法自动检查这项调整',
-    description: '本次调整尚未应用，无法生成可用方案。请重新检查；持续失败时请反馈问题。',
+    title: "This adjustment cannot be checked automatically",
+    description: "The adjustment was not applied, and no usable plan could be generated. Check again and report persistent failures.",
   },
   DEPENDENCY_MISSING: {
     category: 'relation',
-    title: '缺少必需内容',
-    description: '请先加入所需的扩展或组件。',
+    title: "Required content missing",
+    description: "Add the required extension or component first.",
   },
   DEPENDENCY_RANGE_UNSATISFIED: {
     category: 'relation',
-    title: '前置版本不兼容',
-    description: '请更换为符合要求的版本。',
+    title: "Required version incompatible",
+    description: "Select a version that meets the requirements.",
   },
   DECLARED_CONFLICT: {
     category: 'relation',
-    title: '启用的内容互相冲突',
-    description: '请查看图中标出的关系。',
+    title: "Enabled content conflicts",
+    description: "Review the highlighted graph relations.",
   },
   CORE_INCOMPATIBLE: {
     category: 'relation',
-    title: '与当前角色卡版本不兼容',
-    description: '请更换扩展版本，或升级角色卡。',
+    title: "Incompatible with the current character card version",
+    description: "Choose another extension version or update the character card.",
   },
   UNAVAILABLE_PACKAGE_RELEASE: {
     category: 'content',
-    title: '选择中包含不可用版本',
-    description: '请移除已撤回或下架的版本。',
+    title: "Selection includes unavailable versions",
+    description: "Remove withdrawn or delisted versions.",
   },
   PREPARED_ENTRY_NOT_UNIQUE: {
     category: 'matching',
-    title: '无法确定要调整的条目',
-    description: '请先处理重复或相似内容。',
+    title: "Entries to adjust cannot be determined",
+    description: "Resolve duplicate or similar content first.",
   },
   MODIFIED_LOCAL_CONTENT: {
     category: 'content',
-    title: '扩展内容有本地修改',
-    description: '这些修改会保留，可在调整差异中查看。',
+    title: "Extension content has local modifications",
+    description: "These modifications are retained and can be reviewed in the adjustment differences.",
   },
   SOFT_CONTENT_CONFLICT: {
     category: 'relation',
-    title: '有些内容可能互相影响',
-    description: '可以继续使用，建议在 SillyTavern 中确认效果。',
+    title: "Some content may interact",
+    description: "You can continue using it; verify the effects in SillyTavern.",
   },
   EXTERNAL_SCOPE_UNVERIFIED: {
     category: 'coverage',
-    title: '请在 SillyTavern 中确认效果',
-    description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
+    title: "Verify the effects in SillyTavern",
+    description: "Current Tavern does not provide complete Regex, plugin, or runtime environment status.",
   },
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
@@ -527,17 +527,17 @@ function overlayCopy(
   diagnosticCount: number,
 ): readonly [string, string] {
   if (state === 'conflict') {
-    return ['发现冲突', '请处理下方标出的冲突。'];
+    return ["Conflicts found", "Resolve the highlighted conflicts below."];
   }
   if (verdict.status === 'no-verdict') {
     const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
     return [presentation.title, presentation.description];
   }
-  if (state === 'blocked') return ['暂时无法继续', '请先处理下方问题。'];
+  if (state === 'blocked') return ["Cannot continue yet", "Resolve the issues below first."];
   if (state === 'warning') {
-    return [`${diagnosticCount} 项需留意`, '可以继续调整。'];
+    return [`${diagnosticCount} items need attention`, "You can continue adjusting."];
   }
-  return ['检查完成', '没有发现问题。'];
+  return ["Checks completed", "No issues found."];
 }
 
 function requireUnsatisfiableDependencyExplanations(
@@ -630,7 +630,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
     const explanationText = explanations.length > 0
-      ? `以下条件无法同时满足。${explanations.join('')}`
+      ? `These requirements cannot be satisfied together. ${explanations.join('')}`
       : '';
     return {
       code,
@@ -681,7 +681,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
     accessibleText: requireBoundedViewModelText(
-      `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
+      `${title}。${description}${items.length > 0 ? `${items.length} notices in total.` : ''}${resolutionExplanationText}`,
     ),
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

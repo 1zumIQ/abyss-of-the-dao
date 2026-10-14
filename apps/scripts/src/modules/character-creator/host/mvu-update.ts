@@ -19,33 +19,33 @@ const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
 export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu) {
   const variables = jsonObjectSchema.parse(input);
   const parsed = jsonObjectSchema.safeParse(variables.stat_data);
-  if (!parsed.success) throw new Error('当前开场的 MVU 变量尚未初始化，请检查 MVU 和变量脚本后重试。');
+  if (!parsed.success) throw new Error('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
   const statData = parsed.data;
   const skipped: string[] = [];
-  const skip = (path: string[], reason: string) => { skipped.push(`${path.join('.')}：${reason}，已跳过变量写入。`); };
+  const skip = (path: string[], reason: string) => { skipped.push(`${path.join('.')}: ${reason}; variable write skipped.`); };
 
   async function apply(path: string[], value: JsonValue, newEntry = false) {
     const parent = path.slice(0, -1).reduce<JsonObject | undefined>((data, key) => data && object(data[key]), statData);
     const key = path.at(-1)!;
-    if (!parent || (!newEntry && !Object.hasOwn(parent, key))) { skip(path, '当前变量没有此字段'); return; }
+    if (!parent || (!newEntry && !Object.hasOwn(parent, key))) { skip(path, 'The current variables do not contain this field'); return; }
     const old = read(statData, path);
     if (old !== undefined && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
-      || (old === null) !== (value === null))) { skip(path, '当前字段类型不匹配'); return; }
+      || (old === null) !== (value === null))) { skip(path, 'The current field type does not match'); return; }
     if (old !== undefined && equal(old, value)) return;
     const candidate = jsonObjectSchema.parse({ ...variables, stat_data: statData });
     // Bracket paths preserve literal names containing dots, brackets or quotes.
     const commandPath = path.map((part) => `[${JSON.stringify(part)}]`).join('');
-    const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `开局设定 ${path.join('.')}`,
-      args: [commandPath, JSON.stringify(value)], reason: '开局人物设定' }];
+    const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `Opening settings ${path.join('.')}`,
+      args: [commandPath, JSON.stringify(value)], reason: 'Opening character settings' }];
     await validate(candidate, commands);
     const accepted = object(candidate.stat_data);
     const result = accepted && read(accepted, path);
-    if (commands.length || result === undefined) { skip(path, '未通过当前 MVU Schema 校验'); return; }
+    if (commands.length || result === undefined) { skip(path, 'The current MVU schema rejected this value'); return; }
     if (newEntry) {
-      if (!object(result)) { skip(path, '当前 MVU Schema 未接受该类型'); return; }
+      if (!object(result)) { skip(path, 'The current MVU schema rejected this type'); return; }
     } else if (!equal(result, value)) {
       // Zod catch/coercion must not silently replace the user's requested value.
-      skip(path, '当前 MVU Schema 未接受该值'); return;
+      skip(path, 'The current MVU schema rejected this value'); return;
     }
     set(path, result);
   }

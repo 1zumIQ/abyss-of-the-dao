@@ -1,5 +1,4 @@
 'use client';
-
 import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/catalog/opening/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
@@ -17,8 +16,8 @@ import {
 const collectionSchema = workshopAuthoringOpeningPresetsReadModelSchemaV1.pick({
   openingPresets: true, openingPresetOrder: true,
 });
-const presetIdSchema = entryIdSchema.describe('预设 ID，可从 inspect_draft（view=opening_presets）获取。');
-const valueSchema = openingPresetContentSchema.describe('完整的预设内容，包含名称、complete/partial 范围和对应人物、功法、气运、道侣及开场字段。更新时仅替换指定预设。');
+const presetIdSchema = entryIdSchema.describe("Preset ID, available from inspect_draft (view=opening_presets).");
+const valueSchema = openingPresetContentSchema.describe("Complete preset content, including name, complete/partial scope, and character, technique, fortune, companion, and opening fields. Updating replaces only the specified preset.");
 const inputSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create'), expectedRevision: expectedDraftRevisionSchema, value: valueSchema }),
   z.strictObject({ action: z.literal('update'), expectedRevision: expectedDraftRevisionSchema, entryId: presetIdSchema, value: valueSchema }),
@@ -26,7 +25,7 @@ const inputSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('reorder'), expectedRevision: expectedDraftRevisionSchema,
     openingPresetOrder: z.array(entryIdSchema).max(OPENING_PRESETS_PER_PACKAGE)
-      .describe('按目标顺序列出全部现有预设 ID，每个恰好一次。'),
+      .describe("All existing preset IDs in the desired order, each exactly once."),
   }),
 ]);
 
@@ -49,7 +48,7 @@ export async function readOpeningPresets(runtime: DraftToolRuntime, signal: Abor
 
 export function requireOpeningPreset(presets: z.infer<typeof collectionSchema>['openingPresets'], entryId: string) {
   if (!Object.hasOwn(presets, entryId)) throw new WorkshopWebMcpError(
-    'OPENING_PRESET_NOT_FOUND', '当前草稿中没有这份开局预设，请重新读取预设列表。',
+    'OPENING_PRESET_NOT_FOUND', "This opening preset is not in the current draft. Reload the preset list.",
   );
   return presets[entryId]!;
 }
@@ -58,11 +57,11 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
   if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_opening_presets',
-    title: '管理开局预设',
-    description: '创建、更新、排序或删除完整开局与局部组合预设。创建时可一次填写完整内容；更新仅替换指定预设，删除会移除该预设。先用 inspect_draft 读取预设列表或指定预设。执行前会先保存用户尚未保存的编辑。',
+    title: "Manage opening presets",
+    description: "Create, update, reorder, or delete complete-opening and partial-combination presets. Creation may include full content; updates replace only the selected preset, and deletion removes it. Read presets with inspect_draft first. Saves unsaved edits before execution.",
     inputSchema,
     annotations: mutationToolAnnotations(),
-    execute: (input, invocation) => safely('无法完成开局预设操作。', async () => {
+    execute: (input, invocation) => safely("The opening preset action could not be completed.", async () => {
       const signal = executeSignal(invocation);
       throwIfAborted(signal);
       return structural(runtime, input.expectedRevision, async (revision) => {
@@ -74,7 +73,7 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
         let entryId: string | undefined;
         if (input.action === 'create') {
           if (value.openingPresetOrder.length >= OPENING_PRESETS_PER_PACKAGE) throw new WorkshopWebMcpError(
-            'OPENING_PRESET_LIMIT', '已达到每个作品的开局预设数量上限。',
+            'OPENING_PRESET_LIMIT', "The opening preset limit for this work has been reached.",
           );
           entryId = `entry_${uuidV7()}`;
           value.openingPresets[entryId] = input.value;
@@ -83,7 +82,7 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
           const order = input.openingPresetOrder;
           if (order.length !== value.openingPresetOrder.length || new Set(order).size !== order.length
             || order.some(id => !Object.hasOwn(value.openingPresets, id))) throw new WorkshopWebMcpError(
-            'INVALID_PRESET_ORDER', '请恰好列出全部现有预设 ID，不得重复或遗漏。',
+            'INVALID_PRESET_ORDER', "List all existing preset IDs exactly once, without duplicates or omissions.",
           );
           value.openingPresetOrder = order;
         } else {

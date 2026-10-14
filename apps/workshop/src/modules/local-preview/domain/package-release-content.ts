@@ -191,7 +191,7 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   detailId: entryIdSchema,
   entryId: entryIdSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
-  /** 条目展示标题(worldbook/character=comment,regex=scriptName);可为空串。 */
+  /** Entry display title: worldbook or character comment, or regex scriptName; may be empty. */
   title: z.string().max(256),
   actualContentStatus: z.enum(localPreviewPackageContentStatuses),
   proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
@@ -1211,28 +1211,28 @@ type ContentFieldDescriptor = Readonly<{
 }>;
 
 const worldbookFieldLabels = Object.freeze({
-  keys: '触发关键词',
-  secondary_keys: '辅助关键词',
-  content: '正文',
-  constant: '常驻',
-  selective: '选择性匹配',
-  insertion_order: '插入顺序',
-  position: '注入位置',
-  use_regex: '正则匹配',
-  extensions: '高级设置',
+  keys: "Trigger keywords",
+  secondary_keys: "Secondary keywords",
+  content: "Content",
+  constant: "Constant",
+  selective: "Selective matching",
+  insertion_order: "Insertion order",
+  position: "Insertion position",
+  use_regex: "Regex matching",
+  extensions: "Advanced settings",
 } satisfies Readonly<Record<typeof worldbookControlledKeys[number], string>>);
 
 const regexFieldLabels = Object.freeze({
-  runOnEdit: '编辑时运行',
-  findRegex: '匹配表达式',
-  trimStrings: '修剪文本',
-  replaceString: '替换正文',
-  placement: '作用位置',
-  substituteRegex: '替换模式',
-  minDepth: '最小深度',
-  maxDepth: '最大深度',
-  markdownOnly: '仅 Markdown',
-  promptOnly: '仅提示词',
+  runOnEdit: "Run on edit",
+  findRegex: "Match pattern",
+  trimStrings: "Trim text",
+  replaceString: "Replacement content",
+  placement: "Placement",
+  substituteRegex: "Substitution mode",
+  minDepth: "Minimum depth",
+  maxDepth: "Maximum depth",
+  markdownOnly: "Markdown only",
+  promptOnly: "Prompt only",
 } satisfies Readonly<Record<typeof regexControlledKeys[number], string>>);
 
 function contentFieldDescriptors(

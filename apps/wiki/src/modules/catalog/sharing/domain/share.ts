@@ -3,7 +3,7 @@ import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
-export const DEFAULT_SHARE_MESSAGE = '这个人什么都没有说喵~';
+export const DEFAULT_SHARE_MESSAGE = "This person has nothing to say, meow~";
 export const LEGACY_SHARE_VERSION_KEY: VersionKey = 'v51';
 export const SHARE_REVISIONS = [1, 2] as const;
 export type ShareRev = (typeof SHARE_REVISIONS)[number];

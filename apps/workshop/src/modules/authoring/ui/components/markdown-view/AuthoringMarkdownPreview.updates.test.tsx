@@ -12,7 +12,7 @@ describe('AuthoringMarkdownPreview updates', () => {
       className: 'preview',
       emptyClassName: 'empty',
       emptyMessage: '尚为空',
-      label: 'Markdown 预览',
+      label: 'Markdown preview',
     };
     const view = render(<AuthoringMarkdownPreview {...props} value="# Original" />);
     expect(screen.getByRole('heading', { name: 'Original' })).toBeInTheDocument();
@@ -23,10 +23,10 @@ describe('AuthoringMarkdownPreview updates', () => {
     expect(await screen.findByRole('heading', { name: 'Latest' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Original' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Intermediate' })).not.toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('未授权图片');
+    expect(screen.getByRole('note')).toHaveTextContent('Unauthorized image');
     expect(screen.queryByRole('img', { name: 'Private' })).not.toBeInTheDocument();
 
     view.rerender(<AuthoringMarkdownPreview {...props} value="" />);
-    await waitFor(() => expect(screen.getByLabelText('Markdown 预览')).toHaveTextContent('尚为空'));
+    await waitFor(() => expect(screen.getByLabelText("Markdown preview")).toHaveTextContent('尚为空'));
   });
 });

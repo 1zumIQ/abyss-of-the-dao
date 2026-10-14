@@ -29,8 +29,8 @@ export const metadata: Metadata = createWorkshopPageMetadata(
   },
   '/workshop',
   {
-    title: '公开目录',
-    description: '浏览《道渊》官方 DLC 与社区 MOD，查看版本、依赖和内容说明。',
+    title: "Public directory",
+    description: "Browse official DaoYuan DLC and community MODs, including versions, dependencies, and content descriptions.",
   },
 );
 

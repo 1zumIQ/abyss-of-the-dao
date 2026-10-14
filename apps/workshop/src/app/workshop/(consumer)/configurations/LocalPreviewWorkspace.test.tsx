@@ -183,24 +183,24 @@ describe('LocalPreviewWorkspace', () => {
     });
     rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('选择 JSON 文件')).toBeEnabled();
-    expect(screen.queryByText('选择角色卡，查看已安装内容和可以进行的调整。'))
+    expect(screen.getByLabelText("Select JSON file")).toBeEnabled();
+    expect(screen.queryByText("Select a character card to view installed content and available adjustments."))
       .not.toBeInTheDocument();
-    expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+    expect(screen.queryByText("SillyTavern character card JSON, up to 16 MiB"))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '查看配置说明' }));
-    expect(await screen.findByText('选择角色卡，查看已安装内容和可以进行的调整。'))
+    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
+    expect(await screen.findByText("Select a character card to view installed content and available adjustments."))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '查看配置说明' }));
-    fireEvent.click(screen.getByRole('button', { name: '查看JSON 文件说明' }));
-    expect(await screen.findByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
+    fireEvent.click(screen.getByRole('button', { name: 'View help for JSON file' }));
+    expect(await screen.findByText("SillyTavern character card JSON, up to 16 MiB"))
       .toBeInTheDocument();
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: /有效依赖/u }))
+    expect(await screen.findByRole('heading', { name: /active dependencies/i }))
       .toBeInTheDocument();
-    // 诊断卡与调整内容收进底部抽屉,打开后展示空态。
-    fireEvent.click(screen.getByRole('button', { name: '打开检查与调整' }));
-    expect(await screen.findByRole('heading', { name: '还没有调整' }))
+    // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
+    fireEvent.click(screen.getByRole('button', { name: "Open checks and adjustments" }));
+    expect(await screen.findByRole('heading', { name: "No adjustments yet" }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
   });
@@ -214,9 +214,9 @@ describe('LocalPreviewWorkspace', () => {
     );
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1, name: '配置' }))
+    expect(screen.getByRole('heading', { level: 1, name: "Configuration" }))
       .toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '配置' }))
+    expect(screen.getByRole('region', { name: "Configuration" }))
       .toBeInTheDocument();
     expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
   });
@@ -231,7 +231,7 @@ describe('LocalPreviewWorkspace', () => {
         error: {
           code: 'registry-unavailable' as const,
           category: 'registry' as const,
-          message: '公开目录内容校验未通过。',
+          message: "The public directory content failed validation.",
           retryable: true,
           stage: 'registry-load' as const,
         },
@@ -239,7 +239,7 @@ describe('LocalPreviewWorkspace', () => {
       actionError: {
         code: 'check-engine-failed' as const,
         category: 'resolver' as const,
-        message: '自动检查引擎运行异常。',
+        message: "The automatic check engine failed.",
         retryable: true,
         stage: 'worker-runtime' as const,
       },
@@ -247,16 +247,16 @@ describe('LocalPreviewWorkspace', () => {
 
     renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
-    expect(screen.getByRole('alert', { name: '预览状态' })).toHaveTextContent('目录暂不可用');
-    const details = screen.getByRole('alert', { name: '预览状态' });
-    expect(details).toHaveTextContent('公开目录内容校验未通过。');
-    expect(details).toHaveTextContent('自动检查引擎运行异常。');
+    expect(screen.getByRole('alert', { name: "Preview status" })).toHaveTextContent('directory temporarily unavailable');
+    const details = screen.getByRole('alert', { name: "Preview status" });
+    expect(details).toHaveTextContent("The public directory content failed validation.");
+    expect(details).toHaveTextContent("The automatic check engine failed.");
   });
 
   it('passes the selected File directly to the shared local session', async () => {
     const preview = createPreview();
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
-    const input = screen.getByLabelText('选择 JSON 文件');
+    const input = screen.getByLabelText("Select JSON file");
     const file = new File(['{}'], '桃幽.json', { type: 'application/json' });
     Object.defineProperty(input, 'files', {
       configurable: true,
@@ -269,7 +269,7 @@ describe('LocalPreviewWorkspace', () => {
       expect(preview.actions.importCardFile).toHaveBeenCalledWith(file);
     });
     expect(preview.actions.importCardFile).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('已读取：桃幽.json')).toBeInTheDocument();
+    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
   });
 
   it('clears visible file state on bfcache pagehide and fences a pending import', async () => {
@@ -281,7 +281,7 @@ describe('LocalPreviewWorkspace', () => {
         finishPendingImport = resolve;
       }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
-    const input = screen.getByLabelText('选择 JSON 文件') as HTMLInputElement;
+    const input = screen.getByLabelText("Select JSON file") as HTMLInputElement;
     const selectFile = (file: File) => {
       Object.defineProperty(input, 'files', {
         configurable: true,
@@ -291,46 +291,46 @@ describe('LocalPreviewWorkspace', () => {
     };
 
     selectFile(new File(['{}'], '桃幽.json', { type: 'application/json' }));
-    expect(await screen.findByText('已读取：桃幽.json')).toBeInTheDocument();
+    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
 
     selectFile(new File(['{}'], '晚雪.json', { type: 'application/json' }));
-    expect(await screen.findByLabelText('正在本地读取')).toBeDisabled();
+    expect(await screen.findByLabelText("Reading locally")).toBeDisabled();
 
     const pageHide = new Event('pagehide');
     Object.defineProperty(pageHide, 'persisted', { value: true });
     fireEvent(window, pageHide);
 
-    expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
-    expect(screen.queryByText('已读取：桃幽.json')).not.toBeInTheDocument();
+    expect(screen.getByText("No file selected")).toBeInTheDocument();
+    expect(screen.queryByText('Loaded: 桃幽.json')).not.toBeInTheDocument();
     expect(input).toHaveValue('');
 
     await act(async () => {
       finishPendingImport(true);
       await Promise.resolve();
     });
-    expect(screen.queryByText('已读取：晚雪.json')).not.toBeInTheDocument();
-    expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
+    expect(screen.queryByText('Loaded: 晚雪.json')).not.toBeInTheDocument();
+    expect(screen.getByText("No file selected")).toBeInTheDocument();
   });
 
   it('renders only the bounded Worker graph and diff without inventing a verdict', async () => {
     const preview = createPreview(cardState);
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    // 画布布局(ELK)是异步的,先等画布出现再断言节点内容;门禁并发负载下
-    // 放宽等待超时。
+    // ELK layout is asynchronous. Wait for the canvas before checking nodes and allow
+    // extra time under concurrent verification load.
     await screen.findByRole('application', {
-      name: '本地配置内容与依赖关系',
+      name: "Local configuration content and dependencies",
     }, { timeout: 15_000 });
-    expect(screen.getByText('已读取')).toBeInTheDocument();
+    expect(screen.getByText("Loaded")).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
-    expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
+    expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
 
-    // 诊断卡与 diff 收进底部抽屉,打开后可见。
-    fireEvent.click(screen.getByRole('button', { name: /打开检查与调整/ }));
-    expect(await screen.findByText('准备安装 v2.0.0')).toBeInTheDocument();
-    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
-    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
+    // Diagnostics and diff are visible after opening the bottom drawer.
+    fireEvent.click(screen.getByRole('button', { name: /Open checks and adjustments/i }));
+    expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+    expect(screen.getAllByText("Incomplete").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No adjustments yet")).not.toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -338,10 +338,10 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview(cardState, 'last-known-good');
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Undo adjustment/i }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
     await flushPendingUpdates();
   });
@@ -358,10 +358,10 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
 
-    expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
-    expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
+    expect(screen.getByLabelText("Select again after refreshing")).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Undo adjustment/i })).toBeDisabled();
     await flushPendingUpdates();
   });
 
@@ -379,9 +379,9 @@ describe('LocalPreviewWorkspace', () => {
       const preview = createPreview();
       renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-      expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
-      expect(screen.queryByText('尚未选择文件')).not.toBeInTheDocument();
-      expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+      expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
+      expect(screen.queryByText("No file selected")).not.toBeInTheDocument();
+      expect(screen.queryByText("SillyTavern character card JSON, up to 16 MiB"))
         .not.toBeInTheDocument();
     } finally {
       if (originalParent) {
@@ -404,14 +404,14 @@ describe('LocalPreviewWorkspace', () => {
         ...preview.value,
         tavern: {
           ...preview.value.tavern,
-          operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
+          operation: { status: 'failed', action: 'prepare', message: 'Installation content temporarily unavailable，请重试。' },
         },
       }} />);
 
-      expect(screen.getByRole('alert', { name: 'SillyTavern 应用状态' }))
-        .toHaveTextContent('安装内容暂时无法读取');
+      expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
+        .toHaveTextContent('Installation content temporarily unavailable');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
-      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } finally {
       if (originalParent) {
@@ -441,18 +441,18 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
 
-    // 平时 setupBar 显示 picker 的 detail 行。
-    expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
+    // The setup bar normally displays the picker detail row.
+    expect(screen.getByText("Replacing the file resets the current adjustments.")).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: '自动处理',
+      name: "Resolve automatically",
     }));
 
-    // 反馈短暂替换 detail 行而不是叠加,布局高度不受影响。
-    expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
-    expect(screen.queryByText('更换文件后，当前调整会重置。'))
+    // Feedback temporarily replaces the detail row without changing layout height.
+    expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
+    expect(screen.queryByText("Replacing the file resets the current adjustments."))
       .not.toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -473,24 +473,24 @@ describe('LocalPreviewWorkspace', () => {
       });
       renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-      // 此用例只验证反馈计时；等待懒加载图面完成后再启用假定时器，避免
-      // 将无关的动态导入更新遗留到 act 之外。
+      // This case tests feedback timing only. Finish lazy canvas loading before enabling fake timers
+      // so unrelated dynamic-import updates do not escape act.
       await screen.findByRole(
         'heading',
-        { level: 2, name: '依赖关系' },
+        { level: 2, name: "Dependencies" },
         { timeout: 15_000 },
       );
       vi.useFakeTimers();
 
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
+        fireEvent.click(screen.getByRole('button', { name: "Resolve automatically" }));
       });
-      expect(screen.getByText('已自动调整。')).toHaveAttribute('role', 'status');
+      expect(screen.getByText("Adjusted automatically.")).toHaveAttribute('role', 'status');
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
-      expect(screen.queryByText('已自动调整。')).not.toBeInTheDocument();
+      expect(screen.queryByText("Adjusted automatically.")).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
       if (originalParent) {
@@ -514,11 +514,11 @@ describe('LocalPreviewWorkspace', () => {
 
     await screen.findByRole(
       'heading',
-      { level: 2, name: '依赖关系' },
+      { level: 2, name: "Dependencies" },
       { timeout: 15_000 },
     );
 
-    const mobileButton = screen.getByRole('button', { name: '选择 JSON 文件' });
+    const mobileButton = screen.getByRole('button', { name: "Select JSON file" });
     expect(mobileButton).toBeEnabled();
 
     const input = rendered.container.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -542,9 +542,9 @@ describe('LocalPreviewWorkspace', () => {
       </WorkshopBrowserAuthProvider>,
     );
 
-    await screen.findByRole('application', { name: '本地配置内容与依赖关系' });
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
 
-    const mobileButton = screen.getByRole('button', { name: '刷新后重新选择' });
+    const mobileButton = screen.getByRole('button', { name: "Select again after refreshing" });
     expect(mobileButton).toBeDisabled();
     await flushPendingUpdates();
   });

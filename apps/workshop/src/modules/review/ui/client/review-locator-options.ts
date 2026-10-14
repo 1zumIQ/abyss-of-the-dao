@@ -1,10 +1,15 @@
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { messages } from '@/modules/review/ui/client/messages';
 import type { ReviewLocatorOptions } from './commands';
 
-const entryTypeLabels = Object.freeze({
-  worldbook: '世界书',
-  character: '角色',
-  regex: '正则脚本',
+function getEntryTypeLabels(locale: Locale = DEFAULT_LOCALE) {
+  return Object.freeze({
+  worldbook: translate(messages, locale, "regexsettings.worldbook"),
+  character: translate(messages, locale, "reviewsubmissionmodal.character"),
+  regex: translate(messages, locale, "reviewsubmissionmodal.regexScript"),
 });
+}
+
 
 export function createReviewLocatorOptions(
   content: Readonly<{
@@ -14,12 +19,12 @@ export function createReviewLocatorOptions(
       styleOrder: readonly string[];
     }>;
     entries: Readonly<Record<string, Readonly<{
-      type: keyof typeof entryTypeLabels;
+      type: keyof ReturnType<typeof getEntryTypeLabels>;
     }>>>;
     assets: Readonly<Record<string, Readonly<{ label: string }>>>;
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
-  }>,
+  }>, locale: Locale = DEFAULT_LOCALE,
 ): ReviewLocatorOptions {
   const orderedEntryIds = [
     ...content.ordering.worldbookOrder,
@@ -30,7 +35,7 @@ export function createReviewLocatorOptions(
     entries: orderedEntryIds.flatMap((entryId) => {
       const entry = content.entries[entryId];
       return entry
-        ? [{ id: entryId, label: `${entryTypeLabels[entry.type]} · ${entryId}` }]
+        ? [{ id: entryId, label: `${getEntryTypeLabels(locale)[entry.type]} · ${entryId}` }]
         : [];
     }),
     assets: Object.entries(content.assets)

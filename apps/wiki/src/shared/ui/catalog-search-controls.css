@@ -44,7 +44,7 @@
   gap: 0.75rem;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-catalog-sticky-panel {
   --catalog-sticky-panel-highlight: rgba(255, 255, 255, 0.6);
   --catalog-sticky-panel-shadow: color-mix(in srgb, var(--shadow-color) 24%, transparent);

@@ -48,7 +48,7 @@ export async function generateMetadata({
     workshopPublisherPagePath(publisher.publisherId),
     {
       title: publisher.currentDisplayName,
-      description: `查看 ${publisher.currentDisplayName} 在道渊工坊公开发布的社区 MOD。`,
+      description: `View community MODs publicly released by ${publisher.currentDisplayName} on DaoYuan Workshop.`,
     },
   );
 }

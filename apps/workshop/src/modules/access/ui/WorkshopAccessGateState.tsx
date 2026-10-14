@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/access/ui/messages';
 import { StatePanel } from '@/modules/shell/ui';
 
 import { WorkshopAccessGateRefreshBridge } from './WorkshopAccessGateRefreshBridge';
@@ -9,14 +12,15 @@ export type WorkshopAccessGateStateProps = Readonly<{
 export function WorkshopAccessGateState({
   state,
 }: WorkshopAccessGateStateProps) {
+  const translateCopy = useTranslations(messages);
   const content = state === 'preparing'
     ? {
-      title: '道渊工坊正在准备',
-      description: '测试期间仅向测试账户开放。你可以从右上角的设置登录 Discord。',
+      title: translateCopy("workshopaccessgatestate.daoyuanWorkshopIsGettingReady"),
+      description: translateCopy("workshopaccessgatestate.accessIsLimitedToTestAccountsDuringTestingSign"),
     }
     : {
-      title: '当前账户暂无访问权限',
-      description: '这个 Discord 账户尚未加入测试名单。你可以从右上角的设置退出或切换账户。',
+      title: translateCopy("workshopaccessgatestate.thisAccountDoesNotHaveAccess"),
+      description: translateCopy("workshopaccessgatestate.thisDiscordAccountIsNotOnTheTestAccess"),
     };
 
   return (

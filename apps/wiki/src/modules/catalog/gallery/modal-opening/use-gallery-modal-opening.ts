@@ -112,8 +112,8 @@ export function useGalleryModalOpening({
     };
   }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
 
-  // 打开详情的回调是 memo 卡片的 props:标识随列表变化会让重排那一次提交顺带重渲染
-  // 整个已挂载网格。最新输入在提交后写入 ref,点击时读取——行为仍取最新值,标识稳定。
+  // The detail callback is a memoized card prop; changing its identity during reorder
+  // rerenders the grid. A committed ref keeps identity stable while reading fresh input.
   const latestOpeningInput = useRef({
     characterSequenceEntries,
     galleryModalRouteScope,
@@ -158,7 +158,7 @@ export function useGalleryModalOpening({
         resolveRoute: resolveGalleryRoute,
       },
       openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
-      label: `正在打开 ${character.name} 详情`,
+      targetName: character.name,
     });
   }, [openRouteModal, resolveGalleryRoute]);
 

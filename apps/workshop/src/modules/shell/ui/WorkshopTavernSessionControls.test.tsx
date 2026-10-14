@@ -23,7 +23,7 @@ function renderControls(
     ...render(
       <MobileShell
         tabs={[]}
-        title="本地配置预览"
+        title="Local configuration preview"
         linkComponent={TestLink}
       >
         <WorkshopTavernSessionControls
@@ -40,12 +40,12 @@ describe('WorkshopTavernSessionControls', () => {
   it('projects one connected session into desktop and mobile chrome', async () => {
     const { onDismiss } = renderControls(true);
 
-    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
     const desktopClose = screen.getByRole('button', {
-      name: '关闭 Workshop',
+      name: "Close Workshop",
     });
     const mobileClose = await screen.findByRole('button', {
-      name: 'Tavern 已连接，关闭 Workshop',
+      name: "Tavern connected，Close Workshop",
     });
 
     expect(desktopClose).toBeEnabled();
@@ -59,19 +59,19 @@ describe('WorkshopTavernSessionControls', () => {
     renderControls(false);
 
     expect(screen.getByRole('button', {
-      name: '正在应用本地更改，暂不能关闭 Workshop',
+      name: "Local changes are being applied. Workshop cannot be closed yet.",
     })).toBeDisabled();
     expect(await screen.findByRole('button', {
-      name: 'Tavern 已连接，正在应用本地更改，暂不能关闭 Workshop',
+      name: "Tavern connected，Local changes are being applied. Workshop cannot be closed yet.",
     })).toBeDisabled();
   });
 
   it('keeps both close controls visible but unavailable until Tavern can close', async () => {
     renderControls(undefined, vi.fn(), 'connecting');
 
-    expect(screen.getByText('连接 Tavern 中')).toBeInTheDocument();
+    expect(screen.getByText("Connecting to Tavern")).toBeInTheDocument();
     for (const closeControl of screen.getAllByRole('button', {
-      name: /暂不能关闭 Workshop/u,
+      name: /Workshop cannot be closed yet/ui,
     })) {
       expect(closeControl).toBeDisabled();
     }
@@ -80,9 +80,9 @@ describe('WorkshopTavernSessionControls', () => {
   it('keeps both close controls visible when the Tavern connection fails', async () => {
     renderControls(undefined, vi.fn(), 'failed');
 
-    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connection failed")).toBeInTheDocument();
     for (const closeControl of screen.getAllByRole('button', {
-      name: /暂不能关闭 Workshop/u,
+      name: /Workshop cannot be closed yet/ui,
     })) {
       expect(closeControl).toBeDisabled();
     }

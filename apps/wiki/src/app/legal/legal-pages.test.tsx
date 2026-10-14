@@ -1,17 +1,23 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
+  getDaoyuanWikiLegalDocument,
 } from '@daoyuan/auth/contracts';
-import { describe, expect, it } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { disclaimerMessages } from './_components/disclaimer-messages';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import DisclaimerPage, { metadata } from './disclaimer/page';
 import LegalLayout from './layout';
 
 describe('disclaimer legal page', () => {
+  beforeEach(() => { setClientLocale('en'); });
   it('renders the sole canonical legal document and current version', () => {
     const { container } = render(<DisclaimerPage />);
 
@@ -24,32 +30,32 @@ describe('disclaimer legal page', () => {
       DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE === DAOYUAN_WIKI_LEGAL_VERSION ? 2 : 1,
     );
     expect(container).toHaveTextContent('Workshop');
-    expect(container).toHaveTextContent('个人信息说明');
-    expect(container).toHaveTextContent('运营主体：道渊 WIKI');
-    expect(container).toHaveTextContent('本服务不向中国大陆地区提供');
-    expect(container).toHaveTextContent('不约定以中国大陆地区法律或法院作为默认');
-    expect(container).toHaveTextContent('登录完成或短时间内失效');
-    expect(container).toHaveTextContent('用于确认登录的记录，最长 30 天');
-    expect(container).toHaveTextContent('只在完成该目的所需的短期内保留');
-    expect(container).toHaveTextContent('访问和安全记录一般不超过 7 天');
+    expect(container).toHaveTextContent("Personal information notice");
+    expect(container).toHaveTextContent("Operator: DaoYuan WIKI");
+    expect(container).toHaveTextContent("This service is not provided in mainland China");
+    expect(container).toHaveTextContent("does not designate mainland Chinese law or courts as the default");
+    expect(container).toHaveTextContent("expires when sign-in completes or within a short period");
+    expect(container).toHaveTextContent("record used to confirm sign-in for up to 30 days");
+    expect(container).toHaveTextContent("only for the short period necessary for that purpose");
+    expect(container).toHaveTextContent("Access and security records generally do not exceed 7 days");
     expect(container).toHaveTextContent('Discord');
-    expect(container).toHaveTextContent('网站运行、内容传送和安全防护服务商');
-    expect(container).toHaveTextContent('资料与文件保存服务商');
-    expect(container).toHaveTextContent('互动、统计和滥用防护服务商');
-    expect(container).toHaveTextContent('邮件与用户支持服务商');
-    expect(container).toHaveTextContent('不得仅因提供技术或支持服务而自行决定');
-    expect(container).toHaveTextContent('询问当前涉及的具体服务商、主要处理地点和保护方式');
+    expect(container).toHaveTextContent("Website operation, content delivery and security providers");
+    expect(container).toHaveTextContent("Data and file storage providers");
+    expect(container).toHaveTextContent("Interaction, statistics and abuse prevention providers");
+    expect(container).toHaveTextContent("Email and user support providers");
+    expect(container).toHaveTextContent("Providing technical or support services alone does not allow them to independently use");
+    expect(container).toHaveTextContent("ask about the specific current providers, principal processing locations and safeguards");
     expect(screen.getAllByRole('link', {
       name: DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail,
     })[0]).toHaveAttribute(
       'href',
       `mailto:${DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}`,
     );
-    expect(container).not.toHaveTextContent('用户协议');
-    expect(container).not.toHaveTextContent('隐私政策');
-    expect(container).not.toHaveTextContent('中华人民共和国大陆地区法律');
-    expect(container).not.toHaveTextContent('不满十四周岁');
-    expect(screen.getByRole('link', { name: 'Discord 个人信息说明' })).toHaveAttribute(
+    expect(container).not.toHaveTextContent("User agreement");
+    expect(container).not.toHaveTextContent("Privacy policy");
+    expect(container).not.toHaveTextContent("laws of the mainland People's Republic of China");
+    expect(container).not.toHaveTextContent("under fourteen years old");
+    expect(screen.getByRole('link', { name: "Discord personal information notice" })).toHaveAttribute(
       'href',
       'https://discord.com/privacy',
     );
@@ -60,7 +66,7 @@ describe('disclaimer legal page', () => {
       'HttpOnly',
       'localStorage',
       'sessionStorage',
-      'identify',
+      'identify scope',
       'OAuth',
       'Registry',
       'CDN',
@@ -68,23 +74,34 @@ describe('disclaimer legal page', () => {
       'Neon',
       'Databricks',
       'Upstash',
-      '10 分钟',
-      '48 小时',
+      "10 minutes",
+      "48 hours",
     ]) {
       expect(container).not.toHaveTextContent(internalDetail);
     }
-    expect(container.textContent).not.toContain('《道渊》');
+    expect(container.textContent).not.toContain("DaoYuan (game)");
+  });
+
+  it('switches the complete document to Chinese while retaining its consent version and links', () => {
+    const { container } = render(<LocaleProvider><DisclaimerPage /></LocaleProvider>);
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByRole('heading', { level: 1, name: getDaoyuanWikiLegalDocument('zh').title })).toBeInTheDocument();
+    for (const key of ['serviceRegion', 'licenseLimits', 'securityRetention', 'privacyRights', 'mandatoryLiability', 'law'] as const) {
+      expect(container).toHaveTextContent(translate(disclaimerMessages, 'zh', key));
+    }
+    expect(screen.getAllByText(DAOYUAN_WIKI_LEGAL_VERSION)).toHaveLength(2);
+    expect(screen.getByRole('link', { name: translate(disclaimerMessages, 'zh', 'discordPrivacyLink') })).toHaveAttribute('href', 'https://discord.com/privacy');
   });
 
   it('shows one concise legal document title in the header', () => {
     render(<LegalLayout><div>content</div></LegalLayout>);
 
-    const navigation = screen.getByRole('navigation', { name: '法律文件' });
+    const navigation = screen.getByRole('navigation', { name: "Legal documents" });
     expect(within(navigation).getAllByRole('link')).toHaveLength(1);
-    expect(within(navigation).getByRole('link', { name: '协议与声明' })).toHaveAttribute(
+    expect(within(navigation).getByRole('link', { name: "Terms and notices" })).toHaveAttribute(
       'href',
       '/legal/disclaimer',
     );
-    expect(navigation).not.toHaveTextContent('道渊 WIKI');
+    expect(navigation).not.toHaveTextContent("DaoYuan WIKI");
   });
 });

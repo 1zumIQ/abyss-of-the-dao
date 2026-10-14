@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '@/app/composition/route-messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect } from 'react';
 import {
@@ -13,6 +15,7 @@ export default function EmbedError({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  const t = useTranslations(messages);
   useEffect(() => {
     console.error(error);
     postEmbedError('Wiki embed failed', '/embed/error');
@@ -21,8 +24,8 @@ export default function EmbedError({
   return (
     <EmbedModalBridge canonicalPath="/embed/error">
       <EmbedCloseSurface
-        title="嵌入内容暂时无法打开"
-        description="宿主页面仍可继续浏览。"
+        title={t('embedUnavailable')}
+        description={t('hostPageAvailable')}
       />
     </EmbedModalBridge>
   );

@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '@/app/composition/lore/messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import type { CharacterLinkEntry } from '@daoyuan/catalog/character/domain';
 import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
@@ -26,6 +30,7 @@ export function LoreEntryPage({
   previousEntry,
   nextEntry,
 }: LoreEntryPageProps) {
+  const t = useTranslations(messages);
   const loreLinks = buildLoreTermLinks(version, entries);
   const characterMarkdownLinks = buildCharacterTermLinks(version, characterLinks);
 
@@ -33,7 +38,7 @@ export function LoreEntryPage({
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label="词条属性">
+          <div className="c-character-detail__meta-badges" aria-label={t('entryProperties')}>
             <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
             <Badge variant="outline">
               <SearchHighlightedText text={entry.category} />
@@ -42,19 +47,19 @@ export function LoreEntryPage({
           <div className="c-character-detail__title-row">
             <h1 id="lore-entry-title"><SearchHighlightedText text={entry.title} /></h1>
           </div>
-          <p>《道渊》设定词条</p>
+          <p>{t('daoyuanLoreEntry')}</p>
         </div>
       </div>
 
       <dl className="c-info-grid c-lore-info-grid">
         <div>
-          <dt>词条编号</dt>
+          <dt>{t('entryId')}</dt>
           <dd>#{entry.id}</dd>
         </div>
         <div className="c-info-grid__alias">
-          <dt>关键词</dt>
+          <dt>{t('keywords')}</dt>
           <dd>
-            <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '暂无资料'} />
+            <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : t('noInformation')} />
           </dd>
         </div>
       </dl>

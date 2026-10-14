@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Gender } from '@daoyuan/catalog/character/domain';
 
 type DisplayGender = Gender | '双性' | (string & {});
@@ -20,11 +24,15 @@ interface CharacterGenderSymbolProps {
 }
 
 export function CharacterGenderSymbol({ gender, supportsFemalePortrait = false, className }: CharacterGenderSymbolProps) {
-  const normalizedGender = genderSymbols[gender] ? gender : '未知';
+  const t = useTranslations(messages);
+  const genderLabels: Record<string, 'male' | 'female' | 'intersex' | 'unknown'> = {
+    男: 'male', 女: 'female', 双性: 'intersex', 未知: 'unknown',
+  };
+  const normalizedGender = t(genderLabels[gender] ?? 'unknown');
   const showsPortraitVariant = gender === '男' && supportsFemalePortrait;
   const label = showsPortraitVariant
-    ? '性别：男，可切换女性画像'
-    : `性别：${normalizedGender}`;
+    ? t('malePortraitVariant')
+    : t('genderValue', { p0: normalizedGender });
 
   return (
     <span

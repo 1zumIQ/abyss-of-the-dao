@@ -68,7 +68,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-toast {
   box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }

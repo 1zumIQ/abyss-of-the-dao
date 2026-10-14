@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import * as React from 'react';
 import { XIcon } from 'lucide-react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
@@ -57,12 +60,13 @@ function SheetContent({
   className,
   children,
   closeButtonClassName,
-  closeLabel = '关闭',
+  closeLabel,
   overlayClassName,
   side = 'right',
   showCloseButton = true,
   ...props
 }: SheetContentProps) {
+  const t = useTranslations(uiMessages);
   return (
     <SheetPortal>
       <SheetOverlay className={overlayClassName} />
@@ -82,7 +86,7 @@ function SheetContent({
               variant="ghost"
               className={cn('absolute top-3 right-3', closeButtonClassName)}
               size="icon-sm"
-              aria-label={closeLabel}
+              aria-label={closeLabel ?? t('close')}
             >
               <XIcon aria-hidden="true" />
             </Button>

@@ -123,7 +123,7 @@ describe('preview diagnostics view', () => {
     });
     panel.querySelector<HTMLButtonElement>('[data-action="copy"]')?.click();
     expect(execCommand).toHaveBeenCalledWith('copy');
-    expect(panel.querySelector('[data-action="copy"]')?.textContent).toBe('已复制');
+    expect(panel.querySelector('[data-action="copy"]')?.textContent).toBe('Copied');
 
     dispatchDrag(bubble, { x: 10, y: 20 }, { x: 110, y: 140 });
     // Dragging repositions the bubble; exact offsets are fixture arithmetic.

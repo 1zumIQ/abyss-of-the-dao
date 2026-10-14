@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
 
 export function ConsumerReleaseInventoryPager({
@@ -19,11 +22,12 @@ export function ConsumerReleaseInventoryPager({
   previousAvailable: boolean;
   totalCount: number;
 }>) {
+  const t = useTranslations(registryMessages);
   if (!previousAvailable && nextOffset === null) return null;
   return (
     <WorkshopListPager
-      ariaLabel="清单分页"
-      caption={`已显示至 ${currentEnd} / ${totalCount}`}
+      ariaLabel={t("inventory_pages")}
+      caption={t("showing_through_value_value", { value1: currentEnd, value2: totalCount })}
       nextAvailable={nextOffset !== null}
       onNext={onNext}
       onPrevious={onPrevious}

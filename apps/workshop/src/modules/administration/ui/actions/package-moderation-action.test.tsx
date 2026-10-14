@@ -73,14 +73,14 @@ function renderAction() {
 }
 
 function openAndFill(reason = 'Policy violation') {
-  fireEvent.click(screen.getByRole('button', { name: `下架 ${packageId}` }));
-  const textarea = screen.getByRole('textbox', { name: '下架原因' });
+  fireEvent.click(screen.getByRole('button', { name: `Unlist ${packageId}` }));
+  const textarea = screen.getByRole('textbox', { name: "Unlisting reason" });
   fireEvent.change(textarea, { target: { value: reason } });
   return textarea;
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole('button', { name: `确认下架 ${packageId}` }));
+  fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${packageId}` }));
 }
 
 beforeEach(() => {
@@ -109,7 +109,7 @@ describe('PackageModerationAction', () => {
     );
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: `Unlist ${packageId}` })).toBeDisabled();
     view.rerender(
       <PackageModerationAction
         availability="available"
@@ -121,19 +121,19 @@ describe('PackageModerationAction', () => {
       />,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeEnabled();
+    expect(screen.getByRole('button', { name: `Unlist ${packageId}` })).toBeEnabled();
   });
 
   it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new WorkshopMutationError(
-        '网络连接失败，操作结果尚未确认，请使用相同内容重试',
+        "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
         null,
         null,
         true,
       ))
       .mockRejectedValueOnce(new WorkshopMutationError(
-        '服务器返回的状态不完整，请重新读取状态',
+        "The server returned incomplete state. Reload the state.",
         200,
         null,
         true,
@@ -143,9 +143,9 @@ describe('PackageModerationAction', () => {
     const textarea = openAndFill();
 
     submit();
-    await screen.findByText('网络连接失败，操作结果尚未确认，请使用相同内容重试');
+    await screen.findByText("The network connection failed and the outcome is unconfirmed. Retry with the same content.");
     submit();
-    await screen.findByText('服务器返回的状态不完整，请重新读取状态');
+    await screen.findByText("The server returned incomplete state. Reload the state.");
 
     const firstBody = mocks.sendMutation.mock.calls[0]?.[0].body;
     const secondBody = mocks.sendMutation.mock.calls[1]?.[0].body;
@@ -162,7 +162,7 @@ describe('PackageModerationAction', () => {
 
     fireEvent.change(textarea, { target: { value: 'Different reason' } });
     submit();
-    await screen.findByText('状态已登记，公开目录待同步。');
+    await screen.findByText("Status registered; public directory sync pending.");
     expect(mocks.sendMutation.mock.calls[2]?.[0].body).toMatchObject({
       data: { mutationId: mutationIds[1], reason: 'Different reason' },
     });
@@ -185,7 +185,7 @@ describe('PackageModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('内容包状态已变化，请读取最新状态后重新确认。');
+    await screen.findByText("The package state changed. Load the latest state and confirm again.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
@@ -200,12 +200,12 @@ describe('PackageModerationAction', () => {
         packageRecordId={packageRecordId}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: `恢复 ${packageId}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: '恢复原因' }), {
+    fireEvent.click(screen.getByRole('button', { name: `Restore ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
       target: { value: 'Appeal accepted' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `确认恢复 ${packageId}` }));
-    await screen.findByText('状态已登记，公开目录待同步。');
+    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${packageId}` }));
+    await screen.findByText("Status registered; public directory sync pending.");
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
@@ -228,7 +228,7 @@ describe('PackageModerationAction', () => {
 
     submit();
 
-    expect(await screen.findByText('状态已登记，公开目录待同步。')).toHaveAttribute(
+    expect(await screen.findByText("Status registered; public directory sync pending.")).toHaveAttribute(
       'aria-live',
       'polite',
     );
@@ -250,10 +250,10 @@ describe('PackageModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      '状态已登记，但最新管理数据读取失败。请重新读取后确认同步状态。',
+      "Status registered, but the latest administration data could not be loaded. Reload to confirm sync status.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText('内容状态修改失败，请检查原因后重试。'))
+    expect(screen.queryByText("Content status could not be changed. Check the reason and retry."))
       .not.toBeInTheDocument();
   });
 
@@ -264,12 +264,12 @@ describe('PackageModerationAction', () => {
     }));
     renderAction();
     const textarea = openAndFill();
-    const submitButton = screen.getByRole('button', { name: `确认下架 ${packageId}` });
+    const submitButton = screen.getByRole('button', { name: `Confirm unlisting ${packageId}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /不会删除.*版本.*文件/u,
+      /does not delete versions or files/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/核对.*内容状态/u);
+    expect(textarea).toHaveAccessibleDescription(/checks the content state shown on this page/u);
     expect(textarea).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(submitButton);
@@ -292,7 +292,7 @@ describe('PackageModerationAction', () => {
 
     submit();
     const error = await screen.findByText(
-      '请求标识已被其他操作使用，请重新确认后再次提交。',
+      "This request identifier was used by another action. Confirm again before submitting.",
     );
     expect(error).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -307,13 +307,13 @@ describe('PackageModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
+    await screen.findByText("The returned state differs from the current request. Reloading the state.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 
     openAndFill();
     submit();
-    await screen.findByText('状态已登记，公开目录待同步。');
+    await screen.findByText("Status registered; public directory sync pending.");
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

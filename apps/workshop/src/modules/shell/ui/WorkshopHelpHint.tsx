@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import {
   Popover,
@@ -11,22 +14,23 @@ import styles from './workshop-help-hint.module.css';
 
 export interface WorkshopHelpHintProps {
   children: ReactNode;
-  /** 用于触发按钮的无障碍名称：「查看{label}说明」。 */
+  /** Accessible trigger name describes help for the supplied label. */
   label: string;
-  /** 在紧凑标题或浮层控件中缩小触发按钮。 */
+  /** Use a smaller trigger in compact titles or overlays. */
   size?: 'default' | 'compact';
 }
 
-/** 将稳定的辅助说明收进支持触摸与键盘的按需浮层。 */
+/** Keep supporting information in an on-demand overlay with touch and keyboard support. */
 export function WorkshopHelpHint({
   children,
   label,
   size = 'default',
 }: WorkshopHelpHintProps) {
+  const translateCopy = useTranslations(messages);
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`查看${label}说明`}
+        aria-label={translateCopy("workshophelphint.viewHelpFor", { value1: String(label) })}
         className={styles.trigger}
         data-size={size}
         type="button"
@@ -34,7 +38,7 @@ export function WorkshopHelpHint({
         <span aria-hidden="true">?</span>
       </PopoverTrigger>
       <PopoverContent
-        aria-label={`${label}说明`}
+        aria-label={translateCopy("workshophelphint.helpFor", { value1: String(label) })}
         className={styles.content}
         sideOffset={8}
       >

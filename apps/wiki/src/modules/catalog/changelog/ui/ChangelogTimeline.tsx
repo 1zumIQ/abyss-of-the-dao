@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import {
   useEffect,
@@ -59,14 +61,14 @@ type RowMeasureOptions = {
   forceSingleColumnBelowRem?: number;
 };
 
-const TEXT_FIELD_LABELS: Record<string, string> = {
-  description: '基本描述',
-  identity: '身份设定',
-  position: '所处位置',
-  appearance: '容貌外表',
-  personality: '性格特点',
-  ability: '功法能力',
-  deeds: '生平事迹',
+const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
+  description: 'description',
+  identity: 'identity',
+  position: 'location',
+  appearance: 'appearance',
+  personality: 'personality',
+  ability: 'abilities',
+  deeds: 'biography',
 };
 
 const INITIAL_STATIC_CHARACTER_COUNT = 12;
@@ -281,7 +283,7 @@ function AddedCharacterCard({
           {...route}
           scroll={false}
           portrait={character.portrait}
-          label={`正在打开 ${character.name} 详情`}
+          targetName={character.name}
           className="block w-full h-full"
         >
           <ThumbnailImage
@@ -305,7 +307,7 @@ function AddedCharacterCard({
             {...route}
             scroll={false}
             portrait={character.portrait}
-            label={`正在打开 ${character.name} 详情`}
+            targetName={character.name}
             className="hover:text-primary transition-colors"
           >
             {character.name}
@@ -402,6 +404,7 @@ function UpdatedCharacterCard({
   previousVersion?: VersionKey;
   virtualized?: boolean;
 }) {
+  const t = useTranslations(messages);
   const oldVersionLink = previousVersion ? characterPathWithModal(previousVersion, character.name) : undefined;
   const newVersionLink = characterPathWithModal(version, character.name);
   const oldComparisonPortrait = character.image?.oldPortrait;
@@ -417,7 +420,7 @@ function UpdatedCharacterCard({
           {...newVersionLink}
           scroll={false}
           portrait={character.portrait}
-          label={`正在打开 ${character.name} 详情`}
+          targetName={character.name}
           className="block w-full h-full"
         >
           <ThumbnailImage
@@ -441,7 +444,7 @@ function UpdatedCharacterCard({
             {...newVersionLink}
             scroll={false}
             portrait={character.portrait}
-            label={`正在打开 ${character.name} 详情`}
+            targetName={character.name}
             className="hover:text-primary transition-colors"
           >
             {character.name}
@@ -467,12 +470,12 @@ function UpdatedCharacterCard({
             {character.textUpdatedFields.length > 0 && (
               <div className="c-changelog__text-updated">
                 <span className="c-changelog__setting-label">
-                  人物设定更新{character.textUpdatedFields.some((field) => field !== 'rawText') ? ':' : ''}
+                  {t('characterLoreUpdated')}{character.textUpdatedFields.some((field) => field !== 'rawText') ? ':' : ''}
                 </span>
                 <div className="flex flex-wrap gap-1">
                   {character.textUpdatedFields.filter((field) => field !== 'rawText').map((field) => (
                     <span className="c-changelog__text-tag" key={field}>
-                      {TEXT_FIELD_LABELS[field] || field}
+                      {TEXT_FIELD_LABELS[field] ? t(TEXT_FIELD_LABELS[field]) : field}
                     </span>
                   ))}
                 </div>
@@ -482,7 +485,7 @@ function UpdatedCharacterCard({
 
           {character.image && oldComparisonPortrait && newComparisonPortrait && (
             <div className="c-changelog__img-change">
-              <span className="c-changelog__img-label">人物原画更新:</span>
+              <span className="c-changelog__img-label">{t('characterArtworkUpdated')}</span>
               <div className="c-changelog__img-comparison">
                 <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old hover:opacity-100 transition-all">
                   {oldVersionLink ? (
@@ -490,17 +493,17 @@ function UpdatedCharacterCard({
                       {...oldVersionLink}
                       scroll={false}
                       portrait={oldComparisonPortrait}
-                      label={`正在打开 ${character.name} 详情`}
-                      title={`在 ${previousVersion ? VERSION_LABELS[previousVersion] : ''} 版本中查看`}
+                      targetName={character.name}
+                      title={t('viewInVersion', { p0: previousVersion ? VERSION_LABELS[previousVersion] : '' })}
                       className="block w-full h-full"
                     >
                       <ThumbnailImage
                         source={oldComparisonPortrait}
                         sizes="2.5rem"
-                        alt="旧版原画"
+                        alt={t('previousArtwork')}
                         className="c-changelog__compare-img"
                         fallback={(
-                          <TextAvatar alt="旧版原画" className="c-changelog__compare-img" />
+                          <TextAvatar alt={t('previousArtwork')} className="c-changelog__compare-img" />
                         )}
                         loading="lazy"
                       />
@@ -509,10 +512,10 @@ function UpdatedCharacterCard({
                     <ThumbnailImage
                       source={oldComparisonPortrait}
                       sizes="2.5rem"
-                      alt="旧版原画"
+                      alt={t('previousArtwork')}
                       className="c-changelog__compare-img"
                       fallback={(
-                        <TextAvatar alt="旧版原画" className="c-changelog__compare-img" />
+                        <TextAvatar alt={t('previousArtwork')} className="c-changelog__compare-img" />
                       )}
                       loading="lazy"
                     />
@@ -524,17 +527,17 @@ function UpdatedCharacterCard({
                     {...newVersionLink}
                     scroll={false}
                     portrait={newComparisonPortrait}
-                    label={`正在打开 ${character.name} 详情`}
-                    title={`在 ${VERSION_LABELS[version]} 版本中查看`}
+                    targetName={character.name}
+                    title={t('viewInVersion', { p0: VERSION_LABELS[version] })}
                     className="block w-full h-full"
                   >
                     <ThumbnailImage
                       source={newComparisonPortrait}
                       sizes="2.5rem"
-                      alt="新版原画"
+                      alt={t('newArtwork')}
                       className="c-changelog__compare-img"
                       fallback={(
-                        <TextAvatar alt="新版原画" className="c-changelog__compare-img" />
+                        <TextAvatar alt={t('newArtwork')} className="c-changelog__compare-img" />
                       )}
                       loading="lazy"
                     />
@@ -633,6 +636,7 @@ function RemovedCharacterList({
   characters: ChangelogItem['removed'];
   previousVersion?: VersionKey;
 }) {
+  const t = useTranslations(messages);
   return (
     <div className="c-changelog__removed-list">
       {characters.map((character) => (
@@ -641,8 +645,8 @@ function RemovedCharacterList({
             key={character.name}
             {...characterPathWithModal(previousVersion, character.name)}
             scroll={false}
-            label={`正在打开 ${character.name} 详情`}
-            title={`在下线前的 ${VERSION_LABELS[previousVersion]} 版本中查看详情`}
+            targetName={character.name}
+            title={t('viewBeforeRetirement', { p0: VERSION_LABELS[previousVersion] })}
             className="c-changelog__removed-item hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition-colors"
           >
             {character.name}
@@ -658,6 +662,7 @@ function RemovedCharacterList({
 }
 
 export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
+  const t = useTranslations(messages);
   return (
     <div className="c-changelog__timeline">
       <ChangelogModalNavigationState items={items} />
@@ -671,21 +676,21 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
         return (
           <div className="c-changelog__item" id={`version-${item.version}`} key={item.version}>
             <div className="c-changelog__header">
-              <h2 className="c-changelog__version">{item.label} 版本</h2>
+              <h2 className="c-changelog__version">{item.label} {t('version')}</h2>
               <div className="c-changelog__stats">
                 {addedCount > 0 && (
                   <span className="c-changelog__badge c-changelog__badge--added">
-                    新增 {addedCount}
+                    {t('added')}{' '}{addedCount}
                   </span>
                 )}
                 {removedCount > 0 && (
                   <span className="c-changelog__badge c-changelog__badge--removed">
-                    下线 {removedCount}
+                    {t('retired')}{' '}{removedCount}
                   </span>
                 )}
                 {updatedCount > 0 && (
                   <span className="c-changelog__badge c-changelog__badge--updated">
-                    更新 {updatedCount}
+                    {t('updated')}{' '}{updatedCount}
                   </span>
                 )}
               </div>
@@ -693,14 +698,14 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
 
             {addedCount > 0 && (
               <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">新增人物</h3>
+                <h3 className="c-changelog__section-title">{t('addedCharacters')}</h3>
                 <VirtualizedAddedGrid characters={item.added} version={version} />
               </div>
             )}
 
             {removedCount > 0 && (
               <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">隐藏/下线人物</h3>
+                <h3 className="c-changelog__section-title">{t('hiddenRetiredCharacters')}</h3>
                 <RemovedCharacterList
                   characters={item.removed}
                   previousVersion={previousVersion}
@@ -710,7 +715,7 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
 
             {updatedCount > 0 && (
               <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">设定与图片更迭</h3>
+                <h3 className="c-changelog__section-title">{t('loreArtworkChanges')}</h3>
                 <VirtualizedUpdatedList
                   characters={item.updated}
                   version={version}

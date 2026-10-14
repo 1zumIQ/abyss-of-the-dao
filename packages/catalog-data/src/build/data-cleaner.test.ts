@@ -1030,7 +1030,7 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '妖族' }, defaultTestConfig)).toBe('种族');
   });
 
-  it('routes 妖族 sects filed under 势力详情 to 妖族势力', () => {
+  it('routes demon sects from faction details to demon factions', () => {
     expect(classifyLoreEntry({ comment: '势力详情:五色孔雀族' }, defaultTestConfig)).toBe('妖族势力');
     expect(classifyLoreEntry({ comment: '势力详情:柳蛇族' }, defaultTestConfig)).toBe('妖族势力');
   });

@@ -26,7 +26,7 @@ type ModerationMutationOutcome = Readonly<{
 
 function mismatch(): never {
   throw new WorkshopMutationError(
-    '服务器返回的状态与当前请求不一致，正在重新读取状态。',
+    "The returned state differs from the current request. Reloading the state.",
     200,
     WORKSHOP_MUTATION_OUTCOME_MISMATCH,
     true,

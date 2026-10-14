@@ -1,5 +1,4 @@
 'use client';
-
 export type RovingFocusAxis = 'horizontal' | 'vertical' | 'both';
 
 /**

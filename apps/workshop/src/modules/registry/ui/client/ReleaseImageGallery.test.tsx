@@ -49,7 +49,7 @@ describe('ReleaseImageGallery', () => {
     expect(initialDocument.body.textContent).toContain('图片 1');
     expect(initialDocument.body.textContent).not.toContain('图片 1000');
 
-    // 零尺寸的隐藏视口也不能回退到挂载全集图片。
+    // A hidden zero-size viewport must not mount the full image collection.
     const { container } = render(<ReleaseImageGallery images={largeGallery} />);
     expect(container.querySelectorAll('img').length).toBeLessThan(25);
   });
@@ -65,12 +65,12 @@ describe('ReleaseImageGallery', () => {
     expect(screen.getByText('800 × 600')).toBeInTheDocument();
     expect(screen.getByText('2 / 3')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('封底');
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '下一张图片' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Next image" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Previous image" }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('插图');
     expect(screen.getByText('2 / 3')).toBeInTheDocument();
   });
@@ -80,7 +80,7 @@ describe('ReleaseImageGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
     const dialog = screen.getByRole('dialog');
-    expect(screen.getByRole('button', { name: '上一张图片' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Previous image" })).toBeDisabled();
 
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
     expect(screen.getByRole('dialog')).toHaveAccessibleName('插图');
@@ -118,7 +118,7 @@ describe('ReleaseImageGallery', () => {
     render(<ReleaseImageGallery images={[...images]} />);
 
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
     expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(2);
 
     reducedMotion = true;
@@ -128,13 +128,13 @@ describe('ReleaseImageGallery', () => {
     });
     expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('封底');
     expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
   });
 
   it('keeps lightbox navigation off while a neighbouring slot is not loaded', () => {
-    // 全集三个槽位,中间槽位尚未读取:灯箱不能跨过未就绪的槽位导航。
+    // With three slots and an unread middle slot, the lightbox cannot navigate across the missing slot.
     render(<ReleaseImageGallery images={[images[0], null, images[2]]} />);
 
     expect(screen.getByRole('button', { name: '封面' })).toBeInTheDocument();
@@ -143,15 +143,15 @@ describe('ReleaseImageGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
     expect(screen.getByText('1 / 3')).toBeInTheDocument();
-    // 相邻槽位未就绪,不能向前导航。
-    expect(screen.getByRole('button', { name: '下一张图片' })).toBeDisabled();
+    // An unread adjacent slot prevents forward navigation.
+    expect(screen.getByRole('button', { name: "Next image" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭图片预览' }));
+    fireEvent.click(screen.getByRole('button', { name: "Close image preview" }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '封底' }));
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '上一张图片' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Previous image" })).toBeDisabled();
   });
 
   it('omits browsing controls for a single image', () => {
@@ -159,7 +159,7 @@ describe('ReleaseImageGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('封面');
-    expect(screen.queryByRole('button', { name: '下一张图片' }))
+    expect(screen.queryByRole('button', { name: "Next image" }))
       .not.toBeInTheDocument();
   });
 });

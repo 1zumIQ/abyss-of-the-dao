@@ -753,7 +753,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
 [data-theme='light'] .c-changelog {
   --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 30%, transparent);

@@ -147,7 +147,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
 @media (max-width: 45rem) {
   [data-theme='light'] .c-character-detail__portrait-panel {

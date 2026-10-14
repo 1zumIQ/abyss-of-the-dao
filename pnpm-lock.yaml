@@ -497,6 +497,9 @@ importers:
 
   apps/check-ip:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@vercel/functions':
         specifier: 'catalog:'
         version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
@@ -576,6 +579,9 @@ importers:
 
   apps/scripts:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -691,6 +697,9 @@ importers:
 
   apps/wiki:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -914,6 +923,9 @@ importers:
 
   apps/workshop:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@codemirror/lang-css':
         specifier: 'catalog:'
         version: 6.3.1
@@ -1278,6 +1290,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1315,6 +1330,9 @@ importers:
 
   packages/catalog:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@daoyuan/rule-engine':
         specifier: workspace:*
         version: link:../rule-engine
@@ -1418,6 +1436,9 @@ importers:
 
   packages/catalog-data:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.0.1
@@ -1551,6 +1572,49 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  packages/i18n:
+    dependencies:
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      react:
+        specifier: 'catalog:'
+        version: 19.2.8
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 29.1.1(@noble/hashes@2.4.0)
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.2.8(react@19.2.8)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.1(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+
   packages/monitoring:
     dependencies:
       '@daoyuan/schema':
@@ -1650,6 +1714,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

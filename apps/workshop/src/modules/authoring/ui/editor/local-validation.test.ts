@@ -17,7 +17,7 @@ function worldbookEntry(
         id: 0,
         keys: [],
         secondary_keys: [],
-        comment: '条目',
+        comment: "Entries",
         content: '内容',
         constant: false,
         selective: false,
@@ -75,7 +75,7 @@ describe('localEntryIssues', () => {
 
     expect(issues).toEqual([{
       pointer: '/content/displayName',
-      message: expect.stringContaining('冒号'),
+      message: expect.stringContaining("colon"),
       code: 'character_name_contains_forbidden_character',
       severity: 'error',
     }]);
@@ -113,8 +113,8 @@ describe('localEntryIssues', () => {
     });
 
     expect(issues).toEqual(expect.arrayContaining([
-      { pointer: '/content/scriptName', message: '脚本名称不能为空，首尾不能包含空格。', code: 'entry_content_schema_invalid', severity: 'error' },
-      { pointer: '/content/findRegex', message: '匹配表达式不能为空。', code: 'entry_content_schema_invalid', severity: 'error' },
+      { pointer: '/content/scriptName', message: "The script name must not be empty or have leading or trailing spaces.", code: 'entry_content_schema_invalid', severity: 'error' },
+      { pointer: '/content/findRegex', message: "The match expression must not be empty.", code: 'entry_content_schema_invalid', severity: 'error' },
     ]));
   });
 
@@ -131,7 +131,7 @@ describe('localEntryIssues', () => {
     const issues = localEntryIssues(worldbookEntry({ probability: 500 }));
 
     expect(issues).toEqual([
-      { pointer: '/content/worldbook/extensions/probability', message: '输入值超出此字段的有效范围。', code: 'entry_content_schema_invalid', severity: 'error' },
+      { pointer: '/content/worldbook/extensions/probability', message: "The value is outside this field's valid range.", code: 'entry_content_schema_invalid', severity: 'error' },
     ]);
   });
 
@@ -142,7 +142,7 @@ describe('localEntryIssues', () => {
     expect(localEntryIssues(entry)).toEqual([
       {
         pointer: '/content/displayName',
-        message: '实体名称不能为空，首尾不能包含空格。',
+        message: "The entity name must not be empty or have leading or trailing spaces.",
         code: 'entry_content_schema_invalid',
         severity: 'error',
       },
@@ -161,7 +161,7 @@ describe('localEntryIssues', () => {
     expect(localEntryIssues(entry)).toEqual([
       {
         pointer: '/content/images/0/comment',
-        message: '图片说明需要使用有效文本，首尾不能包含空格。',
+        message: "The image description must be valid text without leading or trailing spaces.",
         code: 'entry_content_schema_invalid',
         severity: 'error',
       },
@@ -181,7 +181,7 @@ describe('localEntryIssues', () => {
 
     expect(issues).toContainEqual({
       pointer: '/content/displayName',
-      message: expect.stringContaining('冒号'),
+      message: expect.stringContaining("colon"),
       code: 'character_name_contains_forbidden_character',
       severity: 'error',
     });
@@ -208,7 +208,7 @@ describe('localEntryIssues', () => {
       keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
     }))).toEqual([{
       pointer: '/content/worldbook/keys',
-      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
+      message: 'Worldbook primary keywords are limited to 256 items and 4096 characters per item.',
       code: 'worldbook_primary_keywords_out_of_range',
       severity: 'error',
     }]);
@@ -222,7 +222,7 @@ describe('localEntryIssues', () => {
       },
     ))).toEqual([{
       pointer: '/content/worldbook/extensions/vectorized',
-      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+      message: 'Semantic matching and nonempty secondary-keyword filtering cannot both be represented by the current Tavern installation contract.',
       code: 'worldbook_vectorized_secondary_filter_incompatible',
       severity: 'error',
     }]);
@@ -233,7 +233,7 @@ describe('localEntryIssues', () => {
     expect(localEntryIssues(entry)).toEqual([
       {
         pointer: '/content/worldbook/extensions/prevent_recursion',
-        message: '该条目开启了递归激活，请检查并确认。',
+        message: 'Recursive activation is enabled for this entry. Review and confirm it.',
         code: 'entry_recursion_activation_enabled',
         severity: 'warning',
       },

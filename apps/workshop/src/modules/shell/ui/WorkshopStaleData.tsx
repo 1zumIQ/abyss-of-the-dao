@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { useId, type ReactNode } from 'react';
 
@@ -12,8 +15,8 @@ export function WorkshopStaleData({
   active = true,
   children,
   error,
-  description = '本次刷新失败。为避免基于过期状态操作，相关表单已暂停。',
-  legend = '过期数据；相关操作已暂停',
+  description,
+  legend,
   onRetry,
 }: Readonly<{
   active?: boolean;
@@ -23,6 +26,9 @@ export function WorkshopStaleData({
   legend?: string;
   onRetry: () => void | Promise<unknown>;
 }>) {
+  const translateCopy = useTranslations(messages);
+  description ??= translateCopy("workshopstaledata.thisRefreshFailedRelatedFormsArePausedToAvoid");
+  legend ??= translateCopy("workshopstaledata.outdatedDataRelatedActionsArePaused");
   const descriptionId = useId();
 
   return (
@@ -30,16 +36,16 @@ export function WorkshopStaleData({
       <div className="c-workshop-stale-data__status">
         <FeedbackStatus
           className="gap-1"
-          label="过期数据"
+          label={translateCopy("workshopstaledata.outdatedData")}
           message={active ? description : null}
-          summary="已暂停"
+          summary={translateCopy("workshopstaledata.paused")}
           tone="warning"
           descriptionId={descriptionId}
         >
           {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
         </FeedbackStatus>
         <div className="c-workshop-stale-data__retry">
-          {active ? <RefreshActionButton label="重新读取最新状态" size="icon-sm" variant="ghost" onClick={onRetry} /> : null}
+          {active ? <RefreshActionButton label={translateCopy("workshopstaledata.reloadLatestState")} size="icon-sm" variant="ghost" onClick={onRetry} /> : null}
         </div>
       </div>
       <fieldset

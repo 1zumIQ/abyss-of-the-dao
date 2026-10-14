@@ -109,8 +109,8 @@ describe('version app routes', () => {
       },
     );
 
-    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    expect(screen.getByText('146/146 位')).toBeInTheDocument();
+    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(screen.getByText("146/146 characters")).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
   });
 

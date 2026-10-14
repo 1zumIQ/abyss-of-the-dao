@@ -92,7 +92,7 @@ function graph(
       blocked: availability === 'withdrawn',
       diagnosticCodes: [],
       statusTokens: ['actual', 'proposed'],
-      statusLabels: ['已安装'],
+      statusLabels: ["Installed"],
       accessibleText: '交互测试包，已安装',
     }],
     edges: [],
@@ -251,7 +251,7 @@ function componentGraph(
       componentRole: ownerId === 'daoyuan.ordinary_component'
         ? 'ordinary'
         : 'role-pool',
-      title: 'Workshop 角色池注入',
+      title: "Workshop Character Pool Injection",
       canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,
@@ -266,7 +266,7 @@ function componentGraph(
       change: runtimeStatus.actual === runtimeStatus.proposed
         ? 'preserved'
         : 'settings-changed',
-      statusLabels: ['已调整'],
+      statusLabels: ["Adjusted"],
       accessibleText: 'Workshop 角色池注入，已调整',
     }],
   };
@@ -290,7 +290,7 @@ describe('local preview interaction projection', () => {
     });
 
     expect(projection.nodes[0]?.notice).toBe(
-      '交互测试包为自动安装，但是当前没有其它内容依赖 交互测试包',
+      "交互测试包 is automatically installed, but no other content currently depends on 交互测试包",
     );
   });
 
@@ -323,7 +323,7 @@ describe('local preview interaction projection', () => {
         satisfaction: { actual: 'absent', proposed: 'satisfied' },
         verification: 'verified',
         attention: 'none',
-        statusLabels: ['新增依赖'],
+        statusLabels: ["Added dependency"],
         accessibleText: 'consumer 依赖交互测试包',
       }],
     };
@@ -536,7 +536,7 @@ describe('local preview interaction projection', () => {
           nextStatus: 'exact',
           changedFromInstalled: true,
         },
-        accessibleText: expect.stringContaining('调整后与原版一致'),
+        accessibleText: expect.stringContaining('after adjustment Matches original'),
       }],
     });
   });
@@ -629,7 +629,7 @@ describe('local preview interaction projection', () => {
           nextStatus: 'unverified',
           changedFromInstalled: false,
         },
-        accessibleText: expect.stringContaining('内容无法确认'),
+        accessibleText: expect.stringMatching(/content.*cannot verify/i),
       }],
     });
   });

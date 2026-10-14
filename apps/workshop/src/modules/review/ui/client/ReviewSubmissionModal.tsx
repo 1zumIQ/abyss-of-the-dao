@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
 import {
@@ -47,7 +50,7 @@ type ReviewStyleSection = Extract<
   { kind: 'style' }
 >;
 
-/** 模态承载的详情;由取数所有者解析后传入,模态自身不发请求。 */
+/** Modal details are parsed by the data owner and passed in. The modal performs no requests. */
 export type ReviewSubmissionModalDetail =
   | Readonly<{
       kind: 'entry';
@@ -62,14 +65,14 @@ export type ReviewSubmissionModalDetail =
   | Readonly<{ kind: 'style'; section: ReviewStyleSection }>;
 
 export interface ReviewSubmissionModalProps {
-  /** assetId → 审核预览图尺寸;来自图片分区摘要,缺失时允许无尺寸。 */
+  /** assetId → review preview dimensions from the asset section summary. Missing dimensions are allowed. */
   assetPreviewById: ReadonlyMap<string, { width: number; height: number }>;
   detail: ReviewSubmissionModalDetail | null;
   failed: boolean;
   onClose(): void;
   onRetry(): void;
   submissionId: string;
-  /** 行清单标签;加载中与解析回退时的标题兜底。 */
+  /** List-row label used as the title fallback during loading or parse fallback. */
   title: string;
 }
 
@@ -119,58 +122,60 @@ function ModalSummaryHead({
 }
 
 function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
+  const translateCopy = useTranslations(messages);
   const { worldbook } = entity;
   const recursionSafe = worldbook.extensions.exclude_recursion === true
     && worldbook.extensions.prevent_recursion === true;
   return (
     <div className="c-pub-entry-modal__badges">
       <Badge variant={worldbook.enabled ? 'secondary' : 'destructive'}>
-        {worldbook.enabled ? '启用' : '停用'}
+        {worldbook.enabled ? translateCopy("entrysummarybadges.enable") : translateCopy("entrysummarybadges.disable")}
       </Badge>
-      {worldbook.constant ? <Badge variant="outline">常驻</Badge> : null}
-      {worldbook.selective ? <Badge variant="outline">选择性</Badge> : null}
+      {worldbook.constant ? <Badge variant="outline">{translateCopy("entrysummarybadges.alwaysActive")}</Badge> : null}
+      {worldbook.selective ? <Badge variant="outline">{translateCopy("entrysummarybadges.selective")}</Badge> : null}
       {recursionSafe ? (
-        <Badge variant="outline">递归已禁用</Badge>
+        <Badge variant="outline">{translateCopy("entrysummarybadges.recursionDisabled")}</Badge>
       ) : (
-        <Badge variant="destructive">开启递归激活</Badge>
+        <Badge variant="destructive">{translateCopy("entrysummarybadges.enableRecursiveActivation")}</Badge>
       )}
     </div>
   );
 }
 
 function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
+  const translateCopy = useTranslations(messages);
   const { worldbook } = entity;
   return (
     <details className="c-pub-entry-detail__settings">
-      <summary>详细设置</summary>
+      <summary>{translateCopy("entrysettings.detailedSettings")}</summary>
       <dl className="c-facts">
         {worldbook.secondary_keys.length > 0 ? (
           <div className="c-facts__row">
-            <dt>次要关键词</dt>
+            <dt>{translateCopy("entrysettings.secondaryKeywords")}</dt>
             <dd>{worldbook.secondary_keys.join('、')}</dd>
           </div>
         ) : null}
         {worldbook.comment === '' ? null : (
           <div className="c-facts__row">
-            <dt>备注</dt>
+            <dt>{translateCopy("entrysettings.note")}</dt>
             <dd>{worldbook.comment}</dd>
           </div>
         )}
         <div className="c-facts__row">
-          <dt>插入顺序</dt>
+          <dt>{translateCopy("entrysettings.insertionOrder")}</dt>
           <dd>{worldbook.insertion_order}</dd>
         </div>
         <div className="c-facts__row">
-          <dt>排除递归扫描</dt>
-          <dd>{worldbook.extensions.exclude_recursion ? '开启' : '关闭'}</dd>
+          <dt>{translateCopy("entrysettings.excludeRecursiveScan")}</dt>
+          <dd>{worldbook.extensions.exclude_recursion ? translateCopy("entrysettings.on") : translateCopy("entrysettings.off")}</dd>
         </div>
         <div className="c-facts__row">
-          <dt>阻止递归触发</dt>
-          <dd>{worldbook.extensions.prevent_recursion ? '开启' : '关闭'}</dd>
+          <dt>{translateCopy("entrysettings.preventRecursiveTriggering")}</dt>
+          <dd>{worldbook.extensions.prevent_recursion ? translateCopy("entrysettings.on") : translateCopy("entrysettings.off")}</dd>
         </div>
         {worldbook.extensions.useProbability ? (
           <div className="c-facts__row">
-            <dt>触发概率</dt>
+            <dt>{translateCopy("entrysettings.activationProbability")}</dt>
             <dd>{worldbook.extensions.probability}%</dd>
           </div>
         ) : null}
@@ -180,26 +185,27 @@ function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
 }
 
 function RegexSettings({ regex }: Readonly<{ regex: RegexEntryV1 }>) {
+  const translateCopy = useTranslations(messages);
   const regexPlacementLabels: Readonly<
     Record<RegexEntryV1['placement'][number], string>
   > = {
-    1: '用户输入',
-    2: 'AI 输出',
-    3: '快捷指令',
-    5: '世界书',
-    6: '推理内容',
+    1: translateCopy("regexsettings.userInput"),
+    2: translateCopy("regexsettings.aiOutput"),
+    3: translateCopy("regexsettings.quickCommand"),
+    5: translateCopy("regexsettings.worldbook"),
+    6: translateCopy("regexsettings.reasoningContent"),
   };
   const min = regex.minDepth === null || regex.minDepth < 0
-    ? '不限'
+    ? translateCopy("regexsettings.unlimited")
     : String(regex.minDepth);
-  const max = regex.maxDepth === null ? '不限' : String(regex.maxDepth);
+  const max = regex.maxDepth === null ? translateCopy("regexsettings.unlimited") : String(regex.maxDepth);
 
   return (
     <details className="c-pub-entry-detail__settings">
-      <summary>详细设置</summary>
+      <summary>{translateCopy("entrysettings.detailedSettings")}</summary>
       <dl className="c-facts">
         <div className="c-facts__row">
-          <dt>作用于</dt>
+          <dt>{translateCopy("regexsettings.appliesTo")}</dt>
           <dd>
             {regex.placement
               .map((placement) => regexPlacementLabels[placement] ?? String(placement))
@@ -207,7 +213,7 @@ function RegexSettings({ regex }: Readonly<{ regex: RegexEntryV1 }>) {
           </dd>
         </div>
         <div className="c-facts__row">
-          <dt>深度范围</dt>
+          <dt>{translateCopy("regexsettings.depthRange")}</dt>
           <dd>{min} ~ {max}</dd>
         </div>
       </dl>
@@ -216,15 +222,16 @@ function RegexSettings({ regex }: Readonly<{ regex: RegexEntryV1 }>) {
 }
 
 function RegexModalContent({ regex }: Readonly<{ regex: RegexEntryV1 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <div className="c-pub-entry-detail">
       <div className="c-pub-entry-detail__field">
-        <h2>查找正则</h2>
+        <h2>{translateCopy("regexmodalcontent.findRegex")}</h2>
         <pre className="c-pub-content__source"><code>{regex.findRegex}</code></pre>
       </div>
       {regex.replaceString.length > 0 ? (
         <div className="c-pub-entry-detail__field">
-          <h2>替换为</h2>
+          <h2>{translateCopy("regexmodalcontent.replaceWith")}</h2>
           <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
         </div>
       ) : null}
@@ -242,6 +249,7 @@ function EntryModalBody({
   raw: ReviewSubmissionEntryRawTransportV1;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { worldbook } = entity;
   return (
     <>
@@ -253,7 +261,7 @@ function EntryModalBody({
           source={worldbook.content}
         />
       ) : (
-        <p className="c-workshop-modal__empty" role="status">此词条暂无正文。</p>
+        <p className="c-workshop-modal__empty" role="status">{translateCopy("entrymodalbody.thisEntryHasNoContent")}</p>
       )}
       <EntrySettings entity={entity} />
       <div>
@@ -262,19 +270,13 @@ function EntryModalBody({
           rel="noopener"
           target="_blank"
         >
-          打开完整条目 JSON
-        </a>
+          {translateCopy("entrymodalbody.openCompleteEntryJson")}</a>
       </div>
     </>
   );
 }
 
-/**
- * 审核"提交内容"的条目/预设/样式详情模态:与 package 页的条目模态同构
- * (ModalEntryLayout 骨架 + c-workshop-modal 视觉)。角色/世界书带媒体画廊
- * 与 Markdown 正文,图片指向审核私有预览路由;正则/解析失败回退结构化与
- * 原文视图。模态自身不发请求,数据由取数所有者解析注入。
- */
+/** Review content modals share the package entry layout and styling. Characters and worldbooks include a media gallery and Markdown, using private review image routes. Regex and invalid content use structured/raw views. The modal performs no requests; its data owner supplies parsed content. */
 export function ReviewSubmissionModal({
   assetPreviewById,
   detail,
@@ -284,6 +286,8 @@ export function ReviewSubmissionModal({
   submissionId,
   title,
 }: ReviewSubmissionModalProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const parsed = useMemo(() => {
     if (detail?.kind !== 'entry') return null;
     return {
@@ -293,7 +297,7 @@ export function ReviewSubmissionModal({
   }, [detail]);
 
   if (detail === null) {
-    const label = failed ? title : '正在读取详情…';
+    const label = failed ? title : translateCopy("reviewsubmissionmodal.loadingDetails");
     return (
       <ModalEntryLayout
         ariaLabel={label}
@@ -301,17 +305,16 @@ export function ReviewSubmissionModal({
         onRequestClose={onClose}
         resetKey={`review-modal:${title}`}
         summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge="提交内容" title={label} />}
+        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.submittedContent")} title={label} />}
       >
         {failed ? (
           <div className="c-review-failure" role="alert">
-            <p>详情暂时无法读取。</p>
-            <RefreshActionButton label="重新读取" onClick={onRetry} />
+            <p>{translateCopy("reviewsubmissionmodal.detailsCouldNotBeLoaded")}</p>
+            <RefreshActionButton label={translateCopy("reviewsubmissionmodal.reload")} onClick={onRetry} />
           </div>
         ) : (
           <p className="c-review-message" aria-live="polite" role="status">
-            正在读取详情…
-          </p>
+            {translateCopy("reviewsubmissionmodal.loadingDetails")}</p>
         )}
       </ModalEntryLayout>
     );
@@ -327,11 +330,11 @@ export function ReviewSubmissionModal({
         resetKey={`review-modal:preset:${detail.entryId}`}
         summaryClassName="c-workshop-modal__summary"
         summary={(
-          <ModalSummaryHead badge="开局预设" title={preset.displayName}>
+          <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.openingPresets")} title={preset.displayName}>
             <Badge variant="outline">
               {preset.scope === 'complete'
-                ? `完整开局 · ${OPENING_MODE_LABELS[preset.values.mode]}模式`
-                : '局部组合'}
+                ? translateCopy("reviewsubmissionmodal.completeOpeningMode", { value1: String(OPENING_MODE_LABELS[preset.values.mode]) })
+                : translateCopy("reviewsubmissionmodal.partialCombination")}
             </Badge>
           </ModalSummaryHead>
         )}
@@ -350,10 +353,10 @@ export function ReviewSubmissionModal({
         onRequestClose={onClose}
         resetKey={`review-modal:style:${section.path}`}
         summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge="样式" title={section.path} />}
+        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.style")} title={section.path} />}
       >
         <ConsumerReleaseTextFragment
-          caption={`样式原文，${section.sourceByteLength} 字节`}
+          caption={translateCopy("reviewsubmissionmodal.styleSourceBytes", { value1: String(section.sourceByteLength) })}
           nextOffset={null}
           onNext={() => {}}
           onPrevious={() => {}}
@@ -362,7 +365,7 @@ export function ReviewSubmissionModal({
           source={section.preview}
         />
         {section.truncated ? (
-          <p className="c-review-note">这里只显示部分样式，请打开完整原文查看。</p>
+          <p className="c-review-note">{translateCopy("reviewsubmissionmodal.onlyPartOfThisStyleIsShownOpenThe")}</p>
         ) : null}
         <div>
           <a
@@ -370,8 +373,7 @@ export function ReviewSubmissionModal({
             rel="noopener"
             target="_blank"
           >
-            打开完整样式原文
-          </a>
+            {translateCopy("reviewsubmissionmodal.openCompleteStyleSource")}</a>
         </div>
       </ModalEntryLayout>
     );
@@ -395,8 +397,8 @@ export function ReviewSubmissionModal({
       label: entity.displayName,
       placement: raw.type === 'worldbook' ? ('top' as const) : ('side' as const),
       groups: raw.type === 'character'
-        ? projectCharacterModalImageGroups(images)
-        : projectDefaultModalImageGroups(images),
+        ? projectCharacterModalImageGroups(images, locale)
+        : projectDefaultModalImageGroups(images, locale),
       renderImage: renderWorkshopModalImage,
       renderControls: (
         controls: Parameters<typeof ModalPortraitControls>[0]['controls'],
@@ -410,7 +412,7 @@ export function ReviewSubmissionModal({
       ),
       fallback: (
         <span
-          aria-label={`${entity.displayName} 图片不可用`}
+          aria-label={translateCopy("reviewsubmissionmodal.imageUnavailable", { value1: String(entity.displayName) })}
           className="c-workshop-modal__image-fallback"
           role="img"
         >
@@ -431,15 +433,15 @@ export function ReviewSubmissionModal({
         summary={({ canRevealContent, revealContent }) => (
           <>
             <ModalSummaryHead
-              badge={raw.type === 'character' ? '角色' : '世界书'}
+              badge={raw.type === 'character' ? translateCopy("reviewsubmissionmodal.character") : translateCopy("regexsettings.worldbook")}
               title={entity.displayName}
             >
               <EntrySummaryBadges entity={entity} />
               {canRevealContent ? (
                 <button
-                  aria-label="展开词条正文"
+                  aria-label={translateCopy("reviewsubmissionmodal.expandEntryContent")}
                   className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action`}
-                  title="展开词条正文"
+                  title={translateCopy("reviewsubmissionmodal.expandEntryContent")}
                   type="button"
                   onClick={revealContent}
                 >
@@ -472,14 +474,14 @@ export function ReviewSubmissionModal({
         resetKey={`review-modal:entry:${raw.entryId}`}
         summaryClassName="c-workshop-modal__summary"
         summary={(
-          <ModalSummaryHead badge="正则脚本" title={regex.scriptName}>
+          <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.regexScript")} title={regex.scriptName}>
             <div className="c-pub-entry-modal__badges">
               <Badge variant={regex.disabled ? 'destructive' : 'secondary'}>
-                {regex.disabled ? '停用' : '启用'}
+                {regex.disabled ? translateCopy("entrysummarybadges.disable") : translateCopy("entrysummarybadges.enable")}
               </Badge>
-              {regex.runOnEdit ? <Badge variant="outline">编辑时运行</Badge> : null}
-              {regex.markdownOnly ? <Badge variant="outline">仅 Markdown</Badge> : null}
-              {regex.promptOnly ? <Badge variant="outline">仅提示词</Badge> : null}
+              {regex.runOnEdit ? <Badge variant="outline">{translateCopy("reviewsubmissionmodal.runWhileEditing")}</Badge> : null}
+              {regex.markdownOnly ? <Badge variant="outline">{translateCopy("reviewsubmissionmodal.markdownOnly")}</Badge> : null}
+              {regex.promptOnly ? <Badge variant="outline">{translateCopy("reviewsubmissionmodal.promptOnly")}</Badge> : null}
             </div>
           </ModalSummaryHead>
         )}
@@ -489,7 +491,7 @@ export function ReviewSubmissionModal({
     );
   }
 
-  // 结构解析失败:回退到既有的结构化/原始 JSON 只读视图。
+  // If parsing fails, use the existing structured/raw JSON read-only view.
   return (
     <ModalEntryLayout
       ariaLabel={title}
@@ -497,7 +499,7 @@ export function ReviewSubmissionModal({
       onRequestClose={onClose}
       resetKey={`review-modal:entry:${raw.entryId}`}
       summaryClassName="c-workshop-modal__summary"
-      summary={<ModalSummaryHead badge="条目" title={title} />}
+      summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.entry")} title={title} />}
     >
       <ReviewEntryView entry={raw} submissionId={submissionId} />
     </ModalEntryLayout>

@@ -29,7 +29,7 @@ vi.mock('./useWorkshopBrowserAuth', () => ({
 }));
 
 vi.mock('./WorkshopLoginAction', () => ({
-  WorkshopLoginAction: ({ children = '使用 Discord 登录' }: { children?: string }) => (
+  WorkshopLoginAction: ({ children = 'Sign in with Discord' }: { children?: string }) => (
     <button type="button">{children}</button>
   ),
 }));
@@ -56,21 +56,21 @@ describe('WorkshopDataFailure', () => {
     const view = render(
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'unauthorized', 401)}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={retry}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '正在确认登录状态' }))
+    expect(screen.getByRole('heading', { name: "Checking sign-in state" }))
       .toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: '登录状态未同步' }))
+    expect(await screen.findByRole('heading', { name: "Sign-in state is out of sync" }))
       .toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' }))
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重新登录' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in again" })).toBeInTheDocument();
     expect(auth.loadSession).toHaveBeenCalledOnce();
     expect(auth.loadSession).toHaveBeenCalledWith({ force: true });
     expect(retry).toHaveBeenCalledOnce();
@@ -78,11 +78,11 @@ describe('WorkshopDataFailure', () => {
     view.rerender(
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'unauthorized again', 401)}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={retry}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
     auth.snapshot = {
@@ -93,11 +93,11 @@ describe('WorkshopDataFailure', () => {
     view.rerender(
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'unauthorized after refresh', 401)}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={retry}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
     await waitFor(() => expect(auth.loadSession).toHaveBeenCalledOnce());
@@ -110,17 +110,17 @@ describe('WorkshopDataFailure', () => {
     render(
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'unauthorized', 401)}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={vi.fn()}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '登录后继续访问审核工作台' }))
+    expect(screen.getByRole('heading', { name: 'Sign in to continue to Review desk' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
+    expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument();
     expect(auth.loadSession).not.toHaveBeenCalled();
   });
@@ -129,18 +129,18 @@ describe('WorkshopDataFailure', () => {
     render(
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'forbidden', 403)}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={vi.fn()}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '当前账号没有审核权限' }))
+    expect(screen.getByRole('heading', { name: "This account does not have review permissions" }))
       .toBeInTheDocument();
-    expect(screen.getByText('当前账号不能审核。')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' }))
+    expect(screen.getByText('This account cannot review content.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();
   });
 
@@ -149,15 +149,15 @@ describe('WorkshopDataFailure', () => {
     render(
       <WorkshopDataFailure
         error={new WorkshopDataError('network', 'offline')}
-        forbiddenDescription="当前账号不能审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
         onRetry={retry}
         returnTo="/workshop/review"
-        scopeLabel="审核工作台"
+        scopeLabel="Review desk"
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
 
     expect(retry).toHaveBeenCalledOnce();
   });

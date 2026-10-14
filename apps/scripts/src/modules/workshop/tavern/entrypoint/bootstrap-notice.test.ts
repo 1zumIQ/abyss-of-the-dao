@@ -15,8 +15,8 @@ function notice(failure: unknown) {
 describe('Workshop bootstrap failure notice', () => {
   it('offers an escalation for unknown errors without exposing arbitrary payloads', () => {
     const [message, title, options] = notice(new TypeError('<private error payload>'));
-    expect(title).toContain('启动异常');
-    expect(message).toContain('若无效');
+    expect(title).toContain('startup error');
+    expect(message).toContain('If it continues');
     expect(message).toContain('[DaoYuan Workshop]');
     expect(message).not.toContain('private error payload');
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
@@ -24,43 +24,43 @@ describe('Workshop bootstrap failure notice', () => {
 
   it('asks for a whole-page upgrade only for a recognized legacy runtime', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('legacy'));
-    expect(title).toContain('更新页面');
-    expect(message).toContain('保存');
-    expect(message).toContain('刷新整个酒馆页面');
+    expect(title).toContain('page refresh');
+    expect(message).toContain('Save');
+    expect(message).toContain('refresh the Tavern page');
   });
 
   it('explains persistent release conflicts and asks to check both script scopes', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('different-release'));
-    expect(title).toContain('版本冲突');
-    expect(message).toContain('全局脚本和角色卡脚本');
-    expect(message).toContain('同一版本与渠道');
+    expect(title).toContain('version conflict');
+    expect(message).toContain('global and character scripts');
+    expect(message).toContain('version and channel');
   });
 
   it.each([
-    ['foreign', '接口被占用'],
-    ['incompatible', '不兼容'],
-    ['disposing', '正在关闭'],
-    ['disposed', '已停止运行'],
-    ['incomplete', '初始化未完成'],
+    ['foreign', 'API is occupied'],
+    ['incompatible', 'Incompatible'],
+    ['disposing', 'is closing'],
+    ['disposed', 'stopped'],
+    ['incomplete', 'initialization is incomplete'],
   ] as const)('explains the runtime state for %s', (reason, titleFragment) => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError(reason));
     expect(title).toContain(titleFragment);
-    expect(message).toContain('错误详情');
+    expect(message).toContain('error details');
   });
 
   it.each([
-    ['helper-api-missing', '酒馆助手'],
-    ['host-api-missing', '酒馆助手'],
-    ['host-unavailable', '酒馆助手中运行'],
-    ['context-unavailable', '上下文'],
-    ['character-refresh-unavailable', '角色刷新'],
-    ['character-refresh-timeout', '20 秒'],
-    ['controller-timeout', '脚本资源'],
-    ['public-api-conflict', '占用'],
-    ['public-api-publication-failed', '注册'],
+    ['helper-api-missing', 'Tavern Helper'],
+    ['host-api-missing', 'Tavern Helper'],
+    ['host-unavailable', 'in Tavern Helper'],
+    ['context-unavailable', 'context'],
+    ['character-refresh-unavailable', 'character refresh'],
+    ['character-refresh-timeout', '20 seconds'],
+    ['controller-timeout', 'script loading'],
+    ['public-api-conflict', 'owns'],
+    ['public-api-publication-failed', 'register'],
     ['button-api-missing', '/dymod'],
-    ['slash-command-unavailable', '道渊工坊'],
-    ['slash-command-registration-failed', '同名命令'],
+    ['slash-command-unavailable', 'Workshop button'],
+    ['slash-command-registration-failed', 'that name'],
   ] as const)('provides actionable guidance for %s', (reason, guidance) => {
     const [message] = notice(new WorkshopBootstrapError(reason, 'private details'));
     expect(message).toContain(guidance);
@@ -69,7 +69,7 @@ describe('Workshop bootstrap failure notice', () => {
 
   it('does not infer a known diagnosis from an arbitrary error message', () => {
     const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
-    expect(title).toContain('启动异常');
+    expect(title).toContain('startup error');
   });
 
   it('names the missing interface and its restore path for capability failures', () => {
@@ -78,9 +78,9 @@ describe('Workshop bootstrap failure notice', () => {
       'JS-Slash-Runner capability is missing: getCurrentCharacterId',
       'getCurrentCharacterId',
     ));
-    expect(title).toContain('接口不完整');
+    expect(title).toContain('Incomplete');
     expect(message).toContain('getCurrentCharacterId');
-    expect(message).toContain('酒馆助手');
+    expect(message).toContain('Tavern Helper');
     expect(message).toContain('[DaoYuan Workshop]');
   });
 
@@ -93,15 +93,15 @@ describe('Workshop bootstrap failure notice', () => {
     const foreignRealmError = new Error('Workshop runtime has been disposed');
     brandWorkshopTavernFailure(foreignRealmError, 'disposed');
     const [message, title] = notice(foreignRealmError);
-    expect(title).toContain('已停止运行');
-    expect(message).toContain('错误详情');
+    expect(title).toContain('stopped');
+    expect(message).toContain('error details');
   });
 
   it('escalates a reason this release does not recognize instead of guessing', () => {
     const futureReleaseError = new Error('Workshop runtime requires a newer loader');
     brandWorkshopTavernFailure(futureReleaseError, 'future-reason');
     const [message, title] = notice(futureReleaseError);
-    expect(title).toContain('启动异常');
+    expect(title).toContain('startup error');
     expect(message).not.toContain('future-reason');
   });
 

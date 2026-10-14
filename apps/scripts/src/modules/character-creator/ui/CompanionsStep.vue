@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { ref } from 'vue';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
@@ -18,7 +19,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
 <template>
   <div class="cc-section-heading">
     <h2>
-      道侣 <span
+      {{ ccText('Companions') }} <span
         v-if="draft.mode === 'simple'"
         class="cc-count"
       >{{ draft.companions.length }}</span>
@@ -26,7 +27,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
     <div class="cc-item-actions">
       <PresetButton
         :disabled="disabled"
-        label="道侣预设"
+        :label="ccText('Companion presets')"
         @click="emit('field', 'companions')"
       />
       <button
@@ -34,10 +35,10 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         type="button"
         class="cc-text-button"
         :disabled="disabled"
-        aria-label="添加道侣"
+        :aria-label="ccText('Add companion')"
         @click="adding = true; editing = false"
       >
-        <CcIcon name="plus" />添加
+        <CcIcon name="plus" />{{ ccText('Add') }}
       </button>
     </div>
   </div>
@@ -46,9 +47,9 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
     class="cc-note cc-note--inline"
   >
     <CcIcon name="alert" />
-    <span>当前模式不启用道侣。</span>
-    <HelpHint label="道侣限制">
-      普通与困难模式不能添加道侣，切回简单模式后可添加。仍可浏览道侣预设，但选用的内容会被跳过。
+    <span>{{ ccText('Companions are unavailable in this mode.') }}</span>
+    <HelpHint :label="ccText('Companion limits')">
+      {{ ccText('Normal and Hard modes do not allow companions. Switch to Easy to add them. You can still browse presets, but companion selections are skipped.') }}
     </HelpHint>
   </div>
   <template v-if="draft.mode === 'simple'">
@@ -56,7 +57,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       v-if="draft.companions.length"
       class="cc-companion-tabs"
       role="group"
-      aria-label="道侣列表"
+      :aria-label="ccText('Companion list')"
     >
       <button
         v-for="(item, index) in draft.companions"
@@ -69,7 +70,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       </button>
     </div>
     <div v-if="adding">
-      <h3>添加道侣</h3>
+      <h3>{{ ccText('Add companion') }}</h3>
       <NamedItemEditor
         kind="companion"
         :disabled="disabled"
@@ -84,26 +85,26 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         <div class="cc-item-actions">
           <PresetButton
             :disabled="disabled"
-            label="道侣资料预设"
+            :label="ccText('Companion profile presets')"
             @click="emit('field', 'companion')"
           />
           <button
             type="button"
             class="cc-text-button"
             :disabled="disabled"
-            :aria-label="editing ? '收起编辑' : `编辑${draft.companions[selected]!.name}`"
+            :aria-label="editing ? ccText('Collapse editor') : `${ccText('Edit ')}${draft.companions[selected]!.name}`"
             @click="editing = !editing"
           >
-            <CcIcon :name="editing ? 'chevron' : 'edit'" />{{ editing ? '收起' : '编辑' }}
+            <CcIcon :name="editing ? 'chevron' : 'edit'" />{{ editing ? ccText('Collapse') : ccText('Edit ') }}
           </button>
           <button
             type="button"
             class="cc-text-button"
             :disabled="disabled"
-            :aria-label="`删除${draft.companions[selected]!.name}`"
+            :aria-label="`${ccText('Delete ')}${draft.companions[selected]!.name}`"
             @click="emit('remove', selected)"
           >
-            <CcIcon name="trash" />删除
+            <CcIcon name="trash" />{{ ccText('Delete ') }}
           </button>
         </div>
       </div>
@@ -129,9 +130,9 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       class="cc-empty cc-empty--compact"
     >
       <span aria-hidden="true">◇</span>
-      <p>还没有道侣。</p>
+      <p>{{ ccText('No companions yet.') }}</p>
       <p class="cc-muted">
-        手动添加，或从道侣预设中选用。
+        {{ ccText('Add a companion manually or select a companion preset.') }}
       </p>
     </div>
   </template>

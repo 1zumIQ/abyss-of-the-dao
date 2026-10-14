@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } from '@daoyuan/ui/grid-reflow';
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
@@ -22,9 +25,8 @@ import {
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
- * 网格还没有真实盒子时(揭示遮罩期间、首帧尚未测量)能画出的静态窗口大小。骨架在水合帧
- * 之前沿用这个数,量到几何后换成按首屏覆盖算出的瓦片数
- * (见 directory-order-skeleton-tiles)。
+ * Static window capacity before the grid has measurable geometry, including hydration. The skeleton later
+ * derives tile count from measured viewport coverage.
  */
 export const INITIAL_VISIBLE_ITEMS = 12;
 
@@ -50,6 +52,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   renderAction,
   renderStatus,
 }: PackageGridProps<Item>) {
+  const t = useTranslations(registryMessages);
   const gridRef = useRef<HTMLElement>(null);
   const measureGridRef = useRef<() => void>(() => undefined);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
@@ -59,8 +62,8 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const [metrics, setMetrics] = useState<MasonryMetrics>({
     columns: 1, columnWidth: 280, gap: 12, scrollMargin: 0, textHeight: 128,
   });
-  // 网格是否有真实盒子。被揭示遮罩隐藏时读数是零,此时必须让虚拟化停用:零尺寸下
-  // TanStack 的窗口会塌成全量,整份列表都会被挂载(实测 120 项 620px 画布)。
+  // Disable virtualization while the reveal hides the grid and geometry is zero;
+  // TanStack otherwise expands its window to mount the complete list.
   const [measurable, setMeasurable] = useState(false);
 
   useBrowserLayoutEffect(() => {
@@ -189,9 +192,9 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     previousFrames.current = null;
   }, [entries, itemTargets, reflowing]);
 
-  // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位。侧栏列宽变化由
-  // observeGridResize 的 FLIP 负责,它在 RO 回调里同步置位 `reflowing`(早于度量提交),
-  // 因此两条路径不会同时驱动同一批元素。
+  // Use one FLIP transition when sorting or filtering changes item order. Column-width
+  // changes use observeGridResize, which sets reflowing before measurements commit,
+  // so the two paths never animate the same elements together.
   useGridReorderFlip({
     grid: gridRef,
     items,
@@ -209,7 +212,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   );
 
   return (
-    <section ref={gridRef} className="c-directory-masonry" aria-label="公开内容">
+    <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}>
       {isActive ? (
         <div className="c-directory-masonry__canvas" style={{ height: virtualizer.getTotalSize() }}>
           {entries.map((entry) => items[entry.index] ? (

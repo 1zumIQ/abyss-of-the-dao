@@ -132,7 +132,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 
 function TestMobileShell({ children }: { children?: ReactNode }) {
   return (
-    <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
+    <MobileShell tabs={[]} title="Lore" linkComponent={TestLink}>
       {children}
     </MobileShell>
   );
@@ -145,8 +145,8 @@ function getMobileTopbar(): HTMLElement {
 }
 
 function openMobileLoreSearch(): HTMLElement {
-  fireEvent.click(within(getMobileTopbar()).getByRole('button', { name: '搜索设定' }));
-  return within(getMobileTopbar()).getByRole('searchbox', { name: '搜索设定' });
+  fireEvent.click(within(getMobileTopbar()).getByRole('button', { name: "Search lore" }));
+  return within(getMobileTopbar()).getByRole('searchbox', { name: "Search lore" });
 }
 
 describe('MarkdownSection detail route prefetching', () => {
@@ -398,10 +398,10 @@ describe('StandaloneCharacterPage detail route navigation', () => {
   it('preserves the section navigation and canonical workshop link', async () => {
     mockUsePathname.mockReturnValue('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     render(<WikiRouteHeader version="v51" section="character" />);
-    fireEvent.click(screen.getByRole('button', { name: '切换栏目：人物列表' }));
-    expect(screen.getByRole('link', { name: '人物列表' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v51/lore');
-    expect(screen.getByRole('link', { name: '道渊工坊' })).toHaveAttribute('href', '/workshop');
+    fireEvent.click(screen.getByRole('button', { name: "Switch section: Characters" }));
+    expect(screen.getByRole('link', { name: "Characters", current: "page" })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
+    expect(screen.getByRole('link', { name: "Workshop" })).toHaveAttribute('href', '/workshop');
     await flushPendingUpdates();
   });
 
@@ -417,9 +417,9 @@ describe('StandaloneCharacterPage detail route navigation', () => {
       />,
     );
 
-    const bottomNav = screen.getByRole('navigation', { name: '人物导航' });
-    expect(within(bottomNav).getByRole('link', { name: /上一位\s*乔梦玉/u })).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
-    expect(within(bottomNav).getByRole('link', { name: /下一位\s*苏明月/u })).toHaveAttribute('href', '/v51/characters/%E8%8B%8F%E6%98%8E%E6%9C%88');
+    const bottomNav = screen.getByRole('navigation', { name: "Character navigation" });
+    expect(within(bottomNav).getByRole('link', { name: /Previous character\s*乔梦玉/u })).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(within(bottomNav).getByRole('link', { name: /Next character\s*苏明月/u })).toHaveAttribute('href', '/v51/characters/%E8%8B%8F%E6%98%8E%E6%9C%88');
 
   });
 
@@ -522,7 +522,7 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('keeps dense directory entry links on demand-driven client navigation', () => {
     render(<LoreDirectory version="v51" groups={loreGroups} />);
 
-    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
     const directoryEntryLink = within(directory).getByRole('link', { name: '炼气期' });
     expect(directoryEntryLink).toHaveAttribute(
       'href',
@@ -536,10 +536,10 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('filters a standalone directory by its local index fields', () => {
     render(<LoreDirectory version="v51" groups={loreGroups} />);
 
-    const searchBox = screen.getAllByRole('searchbox', { name: '搜索设定' })[0];
+    const searchBox = screen.getAllByRole('searchbox', { name: "Search lore" })[0];
     fireEvent.change(searchBox, { target: { value: '炼气' } });
 
-    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
     expect(within(directory).getByRole('link', { name: /境界体系\s*1/u })).toBeInTheDocument();
     expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
@@ -564,19 +564,19 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     expect(within(reader).queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
 
     const topbar = getMobileTopbar();
-    expect(within(topbar).getByRole('button', { name: '搜索设定' })).toBeInTheDocument();
-    // 顶栏只呈现当前位置,版本与数量留在页面内容中
+    expect(within(topbar).getByRole('button', { name: "Search lore" })).toBeInTheDocument();
+    // The top bar shows the current location; page content owns version and counts.
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
 
-    fireEvent.pointerDown(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: '设定筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
-    const directorySheet = await screen.findByRole('dialog', { name: '设定目录' });
-    expect(within(directorySheet).getByRole('navigation', { name: '设定目录' })).toBeInTheDocument();
+    fireEvent.pointerDown(within(topbar).getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
+    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
+    expect(within(directorySheet).getByRole('navigation', { name: "Lore directory" })).toBeInTheDocument();
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {
@@ -604,18 +604,18 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     expect(within(reader).getByRole('heading', { name: '境界体系' })).toBeInTheDocument();
 
     const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
     await waitFor(() => {
-      expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+      expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
     });
     expect(within(reader).queryByRole('heading', { name: '境界体系' })).not.toBeInTheDocument();
 
-    const results = within(reader).getByLabelText('设定搜索结果');
+    const results = within(reader).getByLabelText("Lore search results");
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
 
@@ -646,10 +646,10 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('淬体'));
-    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
 
@@ -677,7 +677,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     const categorySearchBox = openMobileLoreSearch();
     await waitFor(() => expect(categorySearchBox).toHaveValue('淬体'));
 
@@ -687,7 +687,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
     );
 
-    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
     expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
@@ -722,10 +722,10 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const entrySearchBox = within(getMobileTopbar()).getByRole('searchbox', { name: '搜索设定' });
+    const entrySearchBox = within(getMobileTopbar()).getByRole('searchbox', { name: "Search lore" });
     await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
-    expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: "Search results" })).not.toBeInTheDocument();
     expect(reader.querySelector('mark')).toHaveTextContent('淬体');
   });
 
@@ -809,18 +809,18 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
-    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
+    const bottomNav = within(reader).getByRole('navigation', { name: "Lore entry navigation" });
     await waitFor(() => {
-      expect(within(bottomNav).getByRole('link', { name: /上一条\s*玄天界灵石体系/u })).toHaveAttribute(
+      expect(within(bottomNav).getByRole('link', { name: /Previous entry\s*玄天界灵石体系/u })).toHaveAttribute(
         'href',
         '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
       );
     });
-    expect(within(bottomNav).getByRole('link', { name: /下一条\s*报名规则/u })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /Next entry\s*报名规则/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',
     );
@@ -899,16 +899,16 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
+    const reader = screen.getByLabelText("Lore content");
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
-    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
-    expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
+    const bottomNav = within(reader).getByRole('navigation', { name: "Lore entry navigation" });
+    expect(within(bottomNav).getByRole('link', { name: /Previous entry\s*突破丹药/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
     );
-    expect(within(bottomNav).getByRole('link', { name: /下一条\s*玄天界灵石体系/u })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /Next entry\s*玄天界灵石体系/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
     );
@@ -956,9 +956,9 @@ describe('LoreEntryPage detail route prefetching', () => {
       />,
     );
 
-    const bottomNav = screen.getByRole('navigation', { name: '词条导航' });
-    const previousLink = within(bottomNav).getByRole('link', { name: /上一条\s*境界/u });
-    const nextLink = within(bottomNav).getByRole('link', { name: /下一条\s*炼气期/u });
+    const bottomNav = screen.getByRole('navigation', { name: "Lore entry navigation" });
+    const previousLink = within(bottomNav).getByRole('link', { name: /Previous entry\s*境界/u });
+    const nextLink = within(bottomNav).getByRole('link', { name: /Next entry\s*炼气期/u });
     expect(previousLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
     expect(nextLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
 
@@ -1033,7 +1033,7 @@ describe('Lore catalog page detail route navigation', () => {
       />,
     );
 
-    const entryList = screen.getByLabelText('境界体系 词条');
+    const entryList = screen.getByLabelText("境界体系 entries");
     const entryLink = within(entryList).getByRole('link', { name: '炼气期' });
     expect(entryLink).toHaveAttribute(
       'href',

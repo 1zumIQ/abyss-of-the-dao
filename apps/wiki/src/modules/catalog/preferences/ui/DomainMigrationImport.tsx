@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { AlertCircle, ArrowRight, ClipboardPaste } from 'lucide-react';
@@ -42,6 +44,7 @@ function writeImportMarker() {
 }
 
 export function DomainMigrationImport() {
+  const t = useTranslations(messages);
   const router = useRouter();
   const {
     isFavoriteListHydrated,
@@ -77,7 +80,7 @@ export function DomainMigrationImport() {
   const importCode = useCallback((code: string) => {
     const normalizedCode = code.trim();
     if (!normalizedCode) {
-      setError('请输入迁移码。');
+      setError(t('enterMigrationCode'));
       setSuccess(null);
       return;
     }
@@ -130,7 +133,7 @@ export function DomainMigrationImport() {
       clearSuccessTimers();
       navigateToReturnPath(returnTo);
     }, MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_MS);
-  }, [clearSuccessTimers, mergeImportedPreferences, navigateToReturnPath]);
+  }, [clearSuccessTimers, mergeImportedPreferences, navigateToReturnPath, t]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -161,11 +164,10 @@ export function DomainMigrationImport() {
     <main className={success ? 'c-domain-migration-import c-domain-migration-import--has-success' : 'c-domain-migration-import'}>
       <section className="c-domain-migration-import__panel" aria-labelledby="domain-migration-title">
         <div className="c-domain-migration-import__header">
-          <p className="c-domain-migration-import__eyebrow">迁移控制台</p>
-          <h1 id="domain-migration-title">导入旧域名收藏</h1>
+          <p className="c-domain-migration-import__eyebrow">{t('migrationConsole')}</p>
+          <h1 id="domain-migration-title">{t('importOldDomainFavorites')}</h1>
           <p className="c-domain-migration-import__intro">
-            自动导入会在打开迁移链接后立即执行。
-          </p>
+            {t('automaticMigrationDescription')}</p>
         </div>
 
         {error ? (
@@ -180,24 +182,23 @@ export function DomainMigrationImport() {
             <div className="c-domain-migration-import__section-head">
               <ClipboardPaste aria-hidden />
               <div>
-                <h2 id="domain-migration-manual-title">手动导入</h2>
-                <p>如果迁移链接没有自动导入，请粘贴旧域名提示里的迁移码。</p>
+                <h2 id="domain-migration-manual-title">{t('manualImport')}</h2>
+                <p>{t('manualMigrationHelp')}</p>
               </div>
             </div>
             <form className="c-domain-migration-import__form" onSubmit={handleSubmit}>
               <label className="c-domain-migration-import__label" htmlFor="domain-migration-code">
-                迁移码
-              </label>
+                {t('migrationCode')}</label>
               <Textarea
                 id="domain-migration-code"
                 value={manualCode}
                 onChange={(event) => setManualCode(event.target.value)}
-                placeholder="粘贴旧域名迁移提示中的迁移码"
+                placeholder={t('migrationCodePlaceholder')}
                 className="c-domain-migration-import__code"
               />
               <div className="c-domain-migration-import__actions">
                 <Button type="submit" disabled={!isHydrated || isImporting}>
-                  {isImporting ? '正在导入' : '导入迁移码'}
+                  {isImporting ? t('importing') : t('importMigrationCode')}
                 </Button>
               </div>
             </form>
@@ -206,30 +207,28 @@ export function DomainMigrationImport() {
       </section>
 
       {success ? (
-        <aside className="c-domain-migration-banner c-domain-migration-banner--success" aria-label="迁移成功提示">
+        <aside className="c-domain-migration-banner c-domain-migration-banner--success" aria-label={t('migrationSuccessNotice')}>
           <div className="c-domain-migration-banner__content">
             <div className="c-domain-migration-banner__copy">
               <div className="c-domain-migration-banner__meta">
-                <span className="c-domain-migration-banner__eyebrow">新域名</span>
-                <span className="c-domain-migration-banner__metric">迁移完成</span>
+                <span className="c-domain-migration-banner__eyebrow">{t('newDomain')}</span>
+                <span className="c-domain-migration-banner__metric">{t('migrationComplete')}</span>
               </div>
               <p className="c-domain-migration-banner__title" role="status">
-                已迁移 {success.favoriteCount} 个收藏
-              </p>
+                {t('migratedFavorites', { count: success.favoriteCount })}</p>
               {success.defaultVersionImported ? (
-                <p className="c-domain-migration-banner__body">默认版本已同步。建议将浏览器书签更新为新域名。</p>
+                <p className="c-domain-migration-banner__body">{t('versionMigrationComplete')}</p>
               ) : (
-                <p className="c-domain-migration-banner__body">建议将浏览器书签更新为新域名。</p>
+                <p className="c-domain-migration-banner__body">{t('updateBookmark')}</p>
               )}
             </div>
-            <div className="c-domain-migration-banner__actions" role="group" aria-label="完成迁移操作">
-              <div className="c-domain-migration-banner__countdown" aria-label="自动跳转倒计时">
+            <div className="c-domain-migration-banner__actions" role="group" aria-label={t('finishMigrationActions')}>
+              <div className="c-domain-migration-banner__countdown" aria-label={t('redirectCountdown')}>
                 <span className="c-domain-migration-banner__countdown-mark" aria-hidden />
-                <span className="c-domain-migration-banner__countdown-text">{remainingSeconds} 秒后进入</span>
+                <span className="c-domain-migration-banner__countdown-text">{remainingSeconds} {t('redirectSecondsSuffix')}</span>
               </div>
               <Button type="button" onClick={enterNow}>
-                立即进入
-                <ArrowRight aria-hidden data-icon="inline-end" />
+                {t('enterNow')}<ArrowRight aria-hidden data-icon="inline-end" />
               </Button>
             </div>
           </div>

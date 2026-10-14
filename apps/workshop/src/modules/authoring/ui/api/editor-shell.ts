@@ -1,5 +1,4 @@
 'use client';
-
 import {
   workshopAuthoringEditorReadModelSchemaV1,
   type WorkshopAuthoringEditorReadModelV1,

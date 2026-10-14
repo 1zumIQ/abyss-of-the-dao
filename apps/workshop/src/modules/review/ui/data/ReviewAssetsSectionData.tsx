@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import { ReleaseImageGallery } from '@/modules/registry/ui/client/ReleaseImageGallery';
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
@@ -12,25 +15,23 @@ import {
 
 import { useReviewSectionPage } from './use-review-section-page';
 
-/**
- * 图片资源分区:横向虚拟画廊直览;缩略图锚点 review-asset-{id}
- * 供校验定位深链使用,点开进入灯箱。
- */
+/** The image asset section uses a horizontal virtual gallery. review-asset-{id} thumbnail anchors support validation deep links; selection opens a lightbox. */
 export function ReviewAssetsSectionData({
   submissionId,
 }: Readonly<{ submissionId: string }>) {
+  const translateCopy = useTranslations(messages);
   const section = useReviewSectionPage(submissionId, 'assets');
   const items = section.page?.items ?? [];
 
   return (
-    <ReviewShowcaseSection anchorId="review-section-assets" title="图片资源">
+    <ReviewShowcaseSection anchorId="review-section-assets" title={translateCopy("reviewassetssectiondata.imageAsset")}>
       {section.isLoading ? <ReviewShowcaseSkeleton /> : null}
       {section.error && !section.page ? (
         <ReviewShowcaseErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ReviewShowcaseEmptyNote note="本次提交没有图片资源。" />
+          <ReviewShowcaseEmptyNote note={translateCopy("reviewassetssectiondata.thisSubmissionHasNoImageAssets")} />
         ) : (
           <ReleaseImageGallery
             images={items.map(({ asset, assetId }) => ({

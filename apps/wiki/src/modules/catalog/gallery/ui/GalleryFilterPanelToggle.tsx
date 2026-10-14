@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 
 export interface GalleryFilterPanelToggleProps {
@@ -9,7 +13,8 @@ export function GalleryFilterPanelToggle({
   isCollapsed,
   onCollapsedChange,
 }: GalleryFilterPanelToggleProps) {
-  const label = isCollapsed ? '展开筛选栏' : '收起筛选栏';
+  const t = useTranslations(messages);
+  const label = isCollapsed ? t('expandFilterPanel') : t('collapseFilterPanel');
 
   return (
     <Button

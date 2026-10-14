@@ -80,7 +80,7 @@ describe('PackageCardMedia', () => {
     expect(view.queryByTestId('mock-image')).toBeNull();
     const placeholder = view.container.querySelector('svg');
     expect(placeholder).not.toBeNull();
-    // 完整标题由卡片正文标题呈现,占位图只保留首字母 monogram。
+    // The card heading carries the full title; the image placeholder shows only its monogram.
     expect(placeholder?.textContent).toBe('一');
   });
 });

@@ -285,7 +285,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* ---- Light theme(data-theme="light") ---- */
 [data-theme='light'] .c-auth-dialog__content--prompt {
   --auth-prompt-shadow: color-mix(in srgb, var(--shadow-color) 18%, transparent);
 }

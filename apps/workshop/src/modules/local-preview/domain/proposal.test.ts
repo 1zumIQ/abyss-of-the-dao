@@ -1530,7 +1530,7 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
     const withoutNoopFrame = discardLastLocalPreviewProposalUndoFrameV1(committed);
     expect(withoutNoopFrame.undoStack).toHaveLength(0);
     expect(withoutNoopFrame.packages).toEqual(committed.packages);
-    // 帧已丢弃后再次撤销保持状态原样(栈空),而不是恢复混合状态。
+    // Undo after frame disposal keeps the state unchanged with an empty stack, without restoring mixed state.
     expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
       .toEqual(committed.packages);
   });

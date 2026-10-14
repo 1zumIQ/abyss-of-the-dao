@@ -1,11 +1,13 @@
 'use client';
 
 import {
-  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDiscordLoginDisclosure,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   type AuthPromptState,
 } from '@daoyuan/auth/contracts';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { authUiMessages } from './messages';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import {
@@ -45,10 +47,11 @@ export type AuthDialogPrimitives = {
 };
 
 function DiscordDisclosure() {
+  const { locale } = useLocale();
   return (
     <div className="c-auth-disclosure">
       <ShieldCheck aria-hidden="true" />
-      <p>{DAOYUAN_DISCORD_LOGIN_DISCLOSURE}</p>
+      <p>{getDiscordLoginDisclosure(locale)}</p>
     </div>
   );
 }
@@ -60,6 +63,7 @@ function DiscordLoginButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  const t = useTranslations(authUiMessages);
   return (
     <button
       type="button"
@@ -68,20 +72,21 @@ function DiscordLoginButton({
       onClick={onClick}
     >
       <LogIn aria-hidden="true" />
-      使用 Discord 登录
+      {t('loginDiscord')}
       <ExternalLink aria-hidden="true" />
     </button>
   );
 }
 
 function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
+  const { locale } = useLocale();
   const [legalAccepted, setLegalAccepted] = useState(false);
 
   return (
     <>
       <LegalConsent
         checked={legalAccepted}
-        document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+        document={getDaoyuanWikiLegalDocument(locale)}
         version={DAOYUAN_WIKI_LEGAL_VERSION}
         onCheckedChange={setLegalAccepted}
       />
@@ -116,6 +121,7 @@ export function AuthPromptDialog({
   onOpenChange: (open: boolean) => void;
   onLogin: () => void;
 }) {
+  const t = useTranslations(authUiMessages);
   const { Dialog, DialogContent, DialogTitle } = primitives;
   return (
     <Dialog open={state.open} onOpenChange={onOpenChange}>
@@ -132,7 +138,7 @@ export function AuthPromptDialog({
         <DiscordDisclosure />
         <FeedbackStatus
           className="c-auth-prompt__feedback"
-          label="登录"
+          label={t('login')}
           message={state.error || state.notice}
           tone={state.error ? 'error' : 'info'}
         >
@@ -145,7 +151,7 @@ export function AuthPromptDialog({
             onClick={onContinueLogin}
           >
             <LogIn aria-hidden="true" />
-            {continuation === 'authorize' ? '继续 Discord 登录' : '已完成授权，继续'}
+            {continuation === 'authorize' ? t('continueDiscord') : t('authorizationComplete')}
           </button>
         ) : null}
         {state.open && !continuation && !loginPending ? (

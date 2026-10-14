@@ -136,14 +136,14 @@ export function getApplauseSuccessCachePolicy(
 }
 
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
-  INVALID_REQUEST: '请求格式无效',
-  METHOD_NOT_ALLOWED: '请求方法不受支持',
-  UNAUTHORIZED: '请先使用 Discord 登录',
-  FORBIDDEN: '请求来源不受支持',
-  PAYLOAD_TOO_LARGE: '请求体过大',
-  UNSUPPORTED_MEDIA_TYPE: '仅支持 UTF-8 JSON',
-  RATE_LIMITED: '请求过于频繁',
-  SERVICE_UNAVAILABLE: '服务暂时不可用',
+  INVALID_REQUEST: "Invalid request format",
+  METHOD_NOT_ALLOWED: "Request method is not supported",
+  UNAUTHORIZED: "Sign in with Discord first",
+  FORBIDDEN: "Request origin is not supported",
+  PAYLOAD_TOO_LARGE: "Request body is too large",
+  UNSUPPORTED_MEDIA_TYPE: "Only UTF-8 JSON is supported",
+  RATE_LIMITED: "Too many requests",
+  SERVICE_UNAVAILABLE: "Service is temporarily unavailable",
 };
 
 function bodyResponse(

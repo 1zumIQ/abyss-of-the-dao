@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '@daoyuan/catalog-data/opening';
@@ -32,13 +33,13 @@ function select(candidate: OpeningFortuneCandidate) {
   <section
     v-if="kind === 'root'"
     class="cc-random-root"
-    aria-label="原版灵根抽取"
+    :aria-label="ccText('Original spirit root rolls')"
   >
     <div>
-      <span class="cc-muted">本次灵根</span>
-      <strong>{{ draft.random.spiritRootResult || '尚未抽取' }}</strong>
+      <span class="cc-muted">{{ ccText('Current spirit root') }}</span>
+      <strong>{{ draft.random.spiritRootResult || ccText('Not rolled yet') }}</strong>
       <p class="cc-muted">
-        已抽 {{ draft.random.spiritRootRolls }} / {{ rules.spiritRootRolls }} 次
+        {{ ccText('Rolled') }} {{ draft.random.spiritRootRolls }} / {{ rules.spiritRootRolls }} {{ ccText('times') }}
       </p>
     </div>
     <button
@@ -47,7 +48,7 @@ function select(candidate: OpeningFortuneCandidate) {
       :disabled="disabled || draft.random.spiritRootRolls >= rules.spiritRootRolls"
       @click="draw"
     >
-      {{ draft.random.spiritRootRolls ? '重抽灵根' : '抽取灵根' }}
+      {{ draft.random.spiritRootRolls ? ccText('Reroll spirit root') : ccText('Roll spirit root') }}
     </button>
   </section>
   <section
@@ -58,13 +59,13 @@ function select(candidate: OpeningFortuneCandidate) {
     <div class="cc-section-heading">
       <div>
         <h2 id="cc-random-heading">
-          原版气运抽取
+          {{ ccText('Original fortune rolls') }}
         </h2>
       </div>
-      <span class="cc-muted">{{ rules.fortuneRolls === null ? `已抽 ${draft.random.fortuneRolls} 次 · 次数不限` : `已抽 ${draft.random.fortuneRolls} / ${rules.fortuneRolls} 次` }}</span>
+      <span class="cc-muted">{{ rules.fortuneRolls === null ? `${ccText('Rolled ')}${draft.random.fortuneRolls}${ccText(' times · unlimited')}` : `${ccText('Rolled ')}${draft.random.fortuneRolls} / ${rules.fortuneRolls}${ccText(' times')}` }}</span>
     </div>
     <p class="cc-muted">
-      {{ draft.random.customSelection ? '可自由选择多项。' : draft.random.ero ? '普通与合欢各选一项，再次点击可取消。' : '从本次候选中选择一项，再次点击可取消。' }}
+      {{ draft.random.customSelection ? ccText('Select as many as you like.') : draft.random.ero ? ccText('Select one standard fortune and one intimacy fortune. Click again to deselect.') : ccText('Select one current candidate. Click again to deselect.') }}
     </p>
     <div class="cc-inline-options">
       <label v-if="rules.cheat">
@@ -73,28 +74,28 @@ function select(candidate: OpeningFortuneCandidate) {
           :checked="draft.random.cheat"
           :disabled="disabled"
           @change="setOption('cheat', $event)"
-        >逆天改命</label>
+        >{{ ccText('Defy fate') }}</label>
       <label>
         <input
           type="checkbox"
           :checked="draft.random.ero"
           :disabled="disabled"
           @change="setOption('ero', $event)"
-        >合欢气运</label>
+        >{{ ccText('Intimacy fortune') }}</label>
       <label v-if="draft.random.ero">
         <input
           type="checkbox"
           :checked="draft.random.heavy"
           :disabled="disabled"
           @change="setOption('heavy', $event)"
-        >重口扩展</label>
+        >{{ ccText('Extreme content expansion') }}</label>
       <label v-if="rules.customSelection">
         <input
           type="checkbox"
           :checked="draft.random.customSelection"
           :disabled="disabled"
           @change="setOption('customSelection', $event)"
-        >自由选择</label>
+        >{{ ccText('Free selection') }}</label>
     </div>
     <button
       v-if="!draft.random.customSelection"
@@ -103,7 +104,7 @@ function select(candidate: OpeningFortuneCandidate) {
       :disabled="disabled || (rules.fortuneRolls !== null && draft.random.fortuneRolls >= rules.fortuneRolls)"
       @click="draw"
     >
-      {{ draft.random.fortuneRolls ? '重抽气运' : '抽取气运' }}
+      {{ draft.random.fortuneRolls ? ccText('Reroll fortunes') : ccText('Roll fortunes') }}
     </button>
     <label
       v-if="draft.random.customSelection"
@@ -113,8 +114,8 @@ function select(candidate: OpeningFortuneCandidate) {
       <input
         v-model="search"
         type="search"
-        aria-label="搜索原版气运"
-        placeholder="搜索原版气运"
+        :aria-label="ccText('Search original fortunes')"
+        :placeholder="ccText('Search original fortunes')"
       >
     </label>
     <div class="cc-fortune-grid">
@@ -131,19 +132,19 @@ function select(candidate: OpeningFortuneCandidate) {
       v-if="draft.random.customSelection && !filtered.length"
       class="cc-muted"
     >
-      没有匹配的原版气运。
+      {{ ccText('No matching original fortunes.') }}
     </p>
     <div
       v-if="filtered.length > 15 && !showAll"
       class="cc-item-actions"
     >
-      <span class="cc-muted">共 {{ filtered.length }} 项气运</span>
+      <span class="cc-muted">{{ ccText('Total:') }} {{ filtered.length }} {{ ccText('fortunes') }}</span>
       <button
         type="button"
         class="cc-text-button"
         @click="showAll = true"
       >
-        展开全部
+        {{ ccText('Show all') }}
       </button>
     </div>
   </section>

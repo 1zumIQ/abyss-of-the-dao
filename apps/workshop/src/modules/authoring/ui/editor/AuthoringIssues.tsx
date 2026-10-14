@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import {
   createContext,
@@ -132,6 +137,8 @@ export function AuthoringIssuesProvider({
   children,
   editor,
 }: AuthoringIssuesProviderProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
     observedEditorValidation: editor.validation,
@@ -166,7 +173,7 @@ export function AuthoringIssuesProvider({
   const pollFailure = validationPoll.stopped
     ? presentWorkshopAuthoringFailure(
         validationPoll.error,
-        '无法刷新校验状态',
+        translateCopy("authoringissuesprovider.validationStatusCouldNotBeRefreshed"), locale,
       )
     : null;
   const findingsState = useSWRInfinite<
@@ -194,13 +201,13 @@ export function AuthoringIssuesProvider({
     async (key) => {
       const offset = key[5];
       if (typeof offset !== 'number') {
-        throw new WorkshopDataError('decode', '校验分页标识无效');
+        throw new WorkshopDataError('decode', translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"));
       }
       const page = await getValidationFindings(editor.draft.draftId, offset);
       if (page.validationRunId !== validationRunId) {
         throw new WorkshopDataError(
           'decode',
-          '校验报告已变化，请查看最新问题',
+          translate(messages, 'en', "authoringissuesprovider.theValidationReportHasChangedViewTheLatestIssues"),
           200,
         );
       }
@@ -227,7 +234,7 @@ export function AuthoringIssuesProvider({
   const loadingMore = findingsState.isLoading || findingsState.isValidating;
   const setFindingsPageCount = findingsState.setSize;
   const loadError = findingsState.error
-    ? presentWorkshopAuthoringFailure(findingsState.error, '无法载入校验问题')
+    ? presentWorkshopAuthoringFailure(findingsState.error, translateCopy("authoringissuesprovider.validationIssuesCouldNotBeLoaded"), locale)
     : null;
   const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
@@ -238,7 +245,7 @@ export function AuthoringIssuesProvider({
       id: `validation:${validationRunId ?? 'unknown'}:${finding.ruleId}:${finding.code}:${index}`,
       source: 'validation' as const,
       severity: finding.severity,
-      message: validationFindingMessage(finding),
+      message: validationFindingMessage(finding, locale),
       code: `${finding.ruleId} · ${finding.code}`,
       locator: finding.locator,
       currentForFields: validationCurrent,
@@ -256,7 +263,7 @@ export function AuthoringIssuesProvider({
     editor.rejection?.feedback,
     findings,
     validationRunId,
-    validationCurrent,
+    validationCurrent, locale,
   ]);
 
   const loadMoreFindings = useCallback(async () => {

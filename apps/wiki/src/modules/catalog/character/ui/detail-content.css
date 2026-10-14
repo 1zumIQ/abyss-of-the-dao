@@ -111,7 +111,7 @@
   outline-offset: 0.0625rem;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-collapsible-text__toggle:hover {
   color: #5f4b1d;
 }

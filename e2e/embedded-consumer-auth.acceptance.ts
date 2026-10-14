@@ -44,7 +44,7 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       await page.goto(`${fixture.hostOrigin}/host`);
       await expect(page).toHaveTitle('Cross-site auth host');
       const embed = page.frameLocator('iframe[title="Wiki login"]');
-      await expect(embed.getByRole('heading', { name: 'Wiki 登录' })).toBeVisible();
+      await expect(embed.getByRole('heading', { name: 'Wiki sign-in' })).toBeVisible();
       const frame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
       expect(new URL(frame.url()).hostname).not.toBe(new URL(page.url()).hostname);
       expect(await frame.evaluate(() => window.self !== window.top)).toBe(true);
@@ -53,9 +53,9 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       ));
       expect(initialStorageAccess).not.toBe(true);
       const originalUrl = frame.url();
-      await embed.getByRole('checkbox', { name: '我已阅读并同意当前协议' }).check();
-      await embed.getByRole('button', { name: '登录 Discord', exact: true }).click();
-      await expect(embed.getByRole('button', { name: '继续 Discord 登录', exact: true })).toBeVisible();
+      await embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
+      await embed.getByRole('button', { name: 'Sign in with Discord', exact: true }).click();
+      await expect(embed.getByRole('button', { name: 'Continue Discord sign-in', exact: true })).toBeVisible();
       await expect.poll(() => fixture.evidence.some((entry) => entry.path === '/api/auth/dpop/attempt')).toBe(true);
       expect(context.pages()).toHaveLength(1);
       expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(0);
@@ -75,7 +75,7 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       expect(attempt!.attempt.data.consumerPolicyId).toBe(policyId);
 
       const opened = context.waitForEvent('page');
-      await embed.getByRole('button', { name: '继续 Discord 登录', exact: true }).click();
+      await embed.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();
       const popup = await opened;
       await expect(popup).toHaveTitle('Discord provider fixture');
       expect(await popup.evaluate(() => window.opener === null)).toBe(true);
@@ -90,16 +90,16 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       expect(nativeStarts[0]!.frame()).toBe(popup.mainFrame());
       const authorize = new URL(starts[0]!.location!);
       expect(fixture.providerNavigations).toEqual([{ referer: null }]);
-      await expect(embed.getByRole('status')).not.toContainText('已连接：');
+      await expect(embed.getByRole('status')).not.toContainText('Connected: ');
       await expect.poll(() => fixture.evidence.some((entry) => (
         entry.path === '/api/auth/dpop/attempt/result'
         && decodeDpopAttemptResultResponse(JSON.parse(entry.responseBody))?.status === 'pending'
       ))).toBe(true);
 
-      await popup.getByRole('link', { name: '授权 Discord' }).click();
-      await expect(popup.getByRole('heading', { name: 'Discord 已连接' })).toBeVisible();
-      await expect(embed.getByRole('status')).toContainText('已连接：Discord');
-      await expect(embed.getByRole('button', { name: '登录 Discord', exact: true })).toBeHidden();
+      await popup.getByRole('link', { name: 'Authorize Discord' }).click();
+      await expect(popup.getByRole('heading', { name: "Discord connected" })).toBeVisible();
+      await expect(embed.getByRole('status')).toContainText('Connected: Discord');
+      await expect(embed.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeHidden();
       const connected = await frame.evaluate(() => window.readEmbeddedDpopEvidence!());
       expect(connected).toMatchObject({
         embedded: true, broadcastChannelUnavailable: true, fullSessionAuthenticated: false,
@@ -111,8 +111,8 @@ for (const scenario of ['wiki', 'workshop'] as const) {
         .toBe(authorize.searchParams.get('code_challenge'));
       expect(fixture.evidence.some((entry) => entry.path === '/api/auth/discord/callback' && entry.status === 200)).toBe(true);
 
-      await embed.getByRole('button', { name: '请求受保护资源' }).click();
-      await expect(embed.getByText('资源响应：204', { exact: true })).toBeVisible();
+      await embed.getByRole('button', { name: 'Request protected resource' }).click();
+      await expect(embed.getByText('Resource response: 204', { exact: true })).toBeVisible();
       const resourcePath = scenario === 'wiki'
         ? '/api/v1/characters/applause/quota'
         : '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact';
@@ -132,28 +132,28 @@ for (const scenario of ['wiki', 'workshop'] as const) {
 
       await popup.close();
       await page.reload();
-      await expect(embed.getByRole('status')).toContainText('已连接：Discord');
+      await expect(embed.getByRole('status')).toContainText('Connected: Discord');
       const restoredFrame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
       expect(await restoredFrame.evaluate(() => window.readEmbeddedDpopEvidence!())).toMatchObject({
         generation: connected.generation, credentialPresent: true, keyExtractable: false,
         fullSessionAuthenticated: false,
       });
-      await embed.getByRole('button', { name: '请求受保护资源' }).click();
-      await expect(embed.getByText('资源响应：204', { exact: true })).toBeVisible();
+      await embed.getByRole('button', { name: 'Request protected resource' }).click();
+      await expect(embed.getByText('Resource response: 204', { exact: true })).toBeVisible();
       expect(fixture.evidence.filter((entry) => entry.path === resourcePath && entry.status === 204)).toHaveLength(2);
       expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/dpop/token' && entry.status === 200)).toHaveLength(2);
       expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(1);
 
-      await embed.getByRole('button', { name: '退出登录', exact: true }).click();
-      await expect(embed.getByRole('button', { name: '退出登录', exact: true })).toBeHidden();
-      await expect(embed.getByRole('button', { name: '登录 Discord', exact: true })).toBeVisible();
+      await embed.getByRole('button', { name: 'Sign out', exact: true }).click();
+      await expect(embed.getByRole('button', { name: 'Sign out', exact: true })).toBeHidden();
+      await expect(embed.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeVisible();
       expect(await restoredFrame.evaluate(() => window.readEmbeddedDpopEvidence!())).toMatchObject({
         credentialPresent: false, authorizationCount: 0, fullSessionAuthenticated: false,
       });
-      await embed.getByRole('button', { name: '请求受保护资源' }).click();
-      await expect(embed.getByText('资源响应：401', { exact: true })).toBeVisible();
+      await embed.getByRole('button', { name: 'Request protected resource' }).click();
+      await expect(embed.getByText('Resource response: 401', { exact: true })).toBeVisible();
       await page.reload();
-      await expect(embed.getByRole('status')).toHaveText('尚未登录');
+      await expect(embed.getByRole('status')).toHaveText('Not signed in');
       expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/session').every((entry) => (
         decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === false
       ))).toBe(true);

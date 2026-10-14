@@ -1,10 +1,11 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { useSharingClient } from '@/modules/catalog/sharing/client';
-import { DEFAULT_SHARE_MESSAGE } from '@/modules/catalog/sharing/domain';
 
 export function SharedFragmentHighlight({
   children,
@@ -17,6 +18,7 @@ export function SharedFragmentHighlight({
   dismissSignal?: number;
   withCommentButton: boolean;
 }) {
+  const t = useTranslations(messages);
   const { ButtonComponent: Button } = useSharingClient();
   const [isMessageOpen, setIsMessageOpen] = useState(false);
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>();
@@ -99,7 +101,7 @@ export function SharedFragmentHighlight({
             visibility: popoverStyle ? 'visible' : 'hidden',
           }}
         >
-          {message ?? DEFAULT_SHARE_MESSAGE}
+          {message ?? t('defaultShareMessage')}
         </span>,
         document.body,
       )
@@ -116,7 +118,7 @@ export function SharedFragmentHighlight({
             variant="ghost"
             size="icon"
             className="c-icon-button c-shared-message-button"
-            aria-label="查看分享评论"
+            aria-label={t('viewShareComment')}
             aria-expanded={isMessageOpen}
             onClick={(event) => {
               event.preventDefault();

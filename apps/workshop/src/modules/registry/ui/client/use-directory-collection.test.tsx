@@ -46,7 +46,7 @@ function directoryPage(
   };
 }
 
-/** 每个用例用不同的 tag 取一个独立查询范围:续读缓存按会话共享,范围即隔离。 */
+/** Each case uses a distinct tag query scope to isolate the session-shared collection cache. */
 function directoryQuery(tag: 'story' | 'character' | 'gameplay' | null) {
   return {
     kind: 'directory' as const,
@@ -57,7 +57,7 @@ function directoryQuery(tag: 'story' | 'character' | 'gameplay' | null) {
 const firstPage = directoryPage(['dlc:daoyuan.alpha', 'dlc:daoyuan.beta'], 'page-2');
 const secondPage = directoryPage(['dlc:daoyuan.gamma'], null);
 
-/** 一个用例内的 registry 客户端保持同一身份:完成态记忆按会话共享。 */
+/** Preserve Registry client identity within each case for session-shared completion state. */
 let client: { query: typeof mockedRegistry.query };
 
 function useStatus(status: 'loading' | 'ready' | 'failed' | 'expired') {
@@ -92,7 +92,7 @@ describe('directory collection walk', () => {
     ]);
     expect(mockedRegistry.query).toHaveBeenCalledTimes(1);
 
-    // 路由返回后的重挂载:首帧就是完整集合,既不闪骨架也不重走本地游标链。
+    // Remounting after route return uses the complete collection immediately without replaying skeleton or cursors.
     view.unmount();
     const remounted = renderHook(() => useDirectoryCollection(firstPage, query));
     expect(remounted.result.current.loading).toBe(false);
@@ -128,14 +128,14 @@ describe('directory collection walk', () => {
       'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
     ]);
 
-    // 壳陈旧时快照的第一页是内容权威:同一范围换了起始页就必须重走,而不是沿用旧集合。
+    // A snapshot first page supersedes a stale shell; changing it must reread the same query scope.
     view.rerender({ page: registryFirstPage });
     await waitFor(() => expect(view.result.current.items.map((item) => item.packageId)).toEqual([
       'dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta',
     ]));
     expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
 
-    // 新起始页自己重复出现(重挂载)时才命中:游标相同。
+    // Reusing the new first page on remount hits the cache only with matching cursors.
     view.unmount();
     const remounted = renderHook(() => useDirectoryCollection(registryFirstPage, query));
     expect(remounted.result.current.items.map((item) => item.packageId)).toEqual([
@@ -150,7 +150,7 @@ describe('directory collection walk', () => {
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     view.unmount();
 
-    // 快照过期重试:快照将被替换,完成的续读不再代表当前快照。
+    // Expiry retry replaces the snapshot, so completed collection state cannot represent the new snapshot.
     useStatus('loading');
     const expired = renderHook(() => useDirectoryCollection(firstPage, query));
     expect(expired.result.current.loading).toBe(true);
@@ -185,7 +185,7 @@ describe('directory collection walk', () => {
     ]);
     view.unmount();
 
-    // 失败不被记忆:重挂载必须真的重走(游标链被读第二次),而不是复用失败结果。
+    // Do not cache failure; remount reads the cursor chain again instead of reusing the failed result.
     const remounted = renderHook(() => useDirectoryCollection(firstPage, query));
     await waitFor(() => expect(remounted.result.current.failed).toBe(true));
     expect(mockedRegistry.query).toHaveBeenCalledTimes(2);

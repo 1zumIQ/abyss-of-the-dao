@@ -1,3 +1,4 @@
+import { scriptText } from '@/modules/catalog/embed/locale';
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
@@ -133,7 +134,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         }
       </style>
       <button class="c-daoyuan-applause__surface" part="surface" type="button">
-        <span class="c-daoyuan-applause__visual" part="visual"><slot>点赞</slot></span>
+        <span class="c-daoyuan-applause__visual" part="visual"><slot>${scriptText("Applaud")}</slot></span>
       </button>`;
       const button = shadow.querySelector<HTMLButtonElement>('button');
       if (!button) throw new Error('Failed to create applause button.');
@@ -262,14 +263,14 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       this.removeAttribute('data-busy');
       this.removeAttribute('data-disabled');
       this.button.disabled = this.hasAttribute('disabled');
-      this.button.setAttribute('aria-label', this.getAttribute('aria-label')?.trim() || '点赞');
+      this.button.setAttribute('aria-label', this.getAttribute('aria-label')?.trim() || scriptText("Applaud"));
       this.dataset.surface = 'closed';
       this.dataset.holdState = 'idle';
 
       const characterId = this.getAttribute('character-id')?.trim();
       if (!characterId) {
         this.config = undefined;
-        this.reportError('instance', 'missing-character-id', '缺少 character-id。', false);
+        this.reportError('instance', 'missing-character-id', 'Missing character-id.', false);
         return;
       }
       if (
@@ -278,7 +279,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         || Number(characterId) > Number.MAX_SAFE_INTEGER
       ) {
         this.config = undefined;
-        this.reportError('instance', 'invalid-character-id', 'character-id 必须是安全的正整数。', false);
+        this.reportError('instance', 'invalid-character-id', 'character-id must be a safe positive integer.', false);
         return;
       }
       const rawVersion = this.getAttribute('version');
@@ -287,12 +288,12 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         : versionPolicy.normalizeVersion(rawVersion);
       if (!version) {
         this.config = undefined;
-        this.reportError('instance', 'invalid-version', 'version 不受支持。', false);
+        this.reportError('instance', 'invalid-version', 'Unsupported version.', false);
         return;
       }
       this.config = {
         characterId: Number(characterId),
-        label: this.getAttribute('aria-label')?.trim() || '点赞',
+        label: this.getAttribute('aria-label')?.trim() || scriptText("Applaud"),
         version,
       };
       this.clearError();
@@ -332,7 +333,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     private eventConfig(): ApplauseElementConfig {
       return this.config ?? {
         characterId: Number(this.getAttribute('character-id')) || 0,
-        label: this.getAttribute('aria-label')?.trim() || '点赞',
+        label: this.getAttribute('aria-label')?.trim() || scriptText("Applaud"),
         version: versionPolicy.normalizeVersion(this.getAttribute('version') ?? '')
           ?? versionPolicy.defaultVersion,
       };

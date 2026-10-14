@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { onBeforeUnmount, ref, useId, watch } from 'vue';
 import CcIcon from './CcIcon.vue';
 defineProps<{ label: string; align?: 'start' | 'end' }>();
@@ -34,7 +35,7 @@ function onKeydown(event: KeyboardEvent) {
       class="cc-help__trigger"
       :aria-expanded="open"
       :aria-controls="panelId"
-      :aria-label="`查看${label}说明`"
+      :aria-label="`${ccText('View ')}${label}${ccText(' details')}`"
       @click="open = !open"
     >
       <CcIcon name="help" />

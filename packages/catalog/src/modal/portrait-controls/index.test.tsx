@@ -123,32 +123,32 @@ describe('ModalPortraitControls', () => {
   it('selects indices and resets to the first image across male, female, and special variants', () => {
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
 
-    const indexSwitch = screen.getByRole('group', { name: '切换立绘' });
+    const indexSwitch = screen.getByRole('group', { name: 'Switch portrait' });
     expect(within(indexSwitch).getAllByRole('button')).toHaveLength(4);
 
-    fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 3 张立绘' }));
+    fireEvent.click(within(indexSwitch).getByRole('button', { name: 'portrait 3' }));
     expect(screen.getByRole('img', { name: '婚服立绘' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use female portrait' }));
     expect(screen.getByRole('img', { name: '女版立绘' })).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: '使用女版立绘' })).toBeChecked();
-    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Use female portrait' })).toBeChecked();
+    expect(screen.queryByRole('group', { name: 'Switch portrait' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use female portrait' }));
     expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use special portrait' }));
     expect(screen.getByRole('img', { name: '特殊立绘' })).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: '使用特殊立绘' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Use special portrait' })).toBeChecked();
 
-    fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use special portrait' }));
     expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
   });
 
   it('shows the target variant preview on desktop hover', () => {
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
 
-    fireEvent.pointerEnter(screen.getByRole('switch', { name: '使用女版立绘' }), {
+    fireEvent.pointerEnter(screen.getByRole('switch', { name: 'Use female portrait' }), {
       pointerType: 'mouse',
     });
 
@@ -159,7 +159,7 @@ describe('ModalPortraitControls', () => {
     vi.useFakeTimers();
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages), true);
 
-    fireEvent.click(screen.getByRole('button', { name: '第 2 张立绘' }));
+    fireEvent.click(screen.getByRole('button', { name: 'portrait 2' }));
     expect(screen.getByRole('img', { name: 'NAI 立绘' })).toBeInTheDocument();
     expect(screen.queryByLabelText('NAI 立绘预览缩略图')).not.toBeInTheDocument();
 
@@ -175,7 +175,7 @@ describe('ModalPortraitControls', () => {
       projectCharacterModalImageGroups(characterImages.slice(0, 2)),
     );
 
-    expect(screen.getByRole('group', { name: '切换立绘' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Switch portrait' })).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     unmount();
@@ -183,8 +183,8 @@ describe('ModalPortraitControls', () => {
       projectCharacterModalImageGroups(characterImages.slice(4)),
     );
 
-    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
-    const specialSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
+    expect(screen.queryByRole('switch', { name: 'Use female portrait' })).not.toBeInTheDocument();
+    const specialSwitch = screen.getByRole('switch', { name: 'Use special portrait' });
     fireEvent.click(specialSwitch);
     expect(screen.getByRole('img', { name: '特殊立绘' })).toBeInTheDocument();
     fireEvent.click(specialSwitch);
@@ -195,7 +195,7 @@ describe('ModalPortraitControls', () => {
       projectCharacterModalImageGroups(characterImages.slice(0, 1)),
     );
 
-    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Switch portrait' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     singleCharacter.unmount();
@@ -203,16 +203,26 @@ describe('ModalPortraitControls', () => {
       projectDefaultModalImageGroups(characterImages.slice(0, 2)),
     );
 
-    const indexSwitch = screen.getByRole('group', { name: '切换图片' });
+    const indexSwitch = screen.getByRole('group', { name: 'Switch image' });
     expect(within(indexSwitch).getAllByRole('button')).toHaveLength(2);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '上一张图片' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '下一张图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Previous image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument();
 
     defaultOnly.unmount();
     renderPortraitMedia(projectDefaultModalImageGroups(characterImages.slice(0, 1)));
 
-    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Switch image' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
+});
+
+
+it('localizes image group labels while preserving image identities and order', () => {
+  const english = projectCharacterModalImageGroups(characterImages, 'en');
+  const chinese = projectCharacterModalImageGroups(characterImages, 'zh');
+  expect(english.map((group) => group.label)).toEqual(['Default', 'Female', 'Special']);
+  expect(chinese.map((group) => group.label)).toEqual(['默认', '女版', '特殊']);
+  expect(chinese.map((group) => group.images)).toEqual(english.map((group) => group.images));
+  expect(chinese[0]?.images[0]).toBe(characterImages[0]);
 });

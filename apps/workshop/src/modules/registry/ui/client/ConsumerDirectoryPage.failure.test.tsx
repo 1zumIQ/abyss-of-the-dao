@@ -92,18 +92,18 @@ it.each([
     status: 'failed', failureId: displayedId, failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE', readOnly: true,
   });
   if (content === 'server') {
-    expect(screen.getByRole('heading', { name: '公开目录', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('安装调整已暂停');
+    expect(screen.getByRole('heading', { name: "Public directory", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Installation adjustments paused");
     expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
-    await waitFor(() => expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument());
-    expect(screen.queryByText('正在加载更多内容…')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '重试加载' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument());
+    expect(screen.queryByText("Loading more content…")).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Retry loading" })).not.toBeInTheDocument();
   } else {
-    expect(screen.getByRole('alert')).toHaveTextContent('公开目录');
+    expect(screen.getByRole('alert')).toHaveTextContent(/public directory/i);
   }
-  fireEvent.click(screen.getByText('诊断信息'));
-  fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
+  fireEvent.click(screen.getByText("Diagnostics"));
+  fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(displayedId!)));
   expect(writeText.mock.calls[0]?.[0]).not.toContain('https://');
   expect(log).toHaveBeenCalledTimes(serverReported ? 0 : 1);

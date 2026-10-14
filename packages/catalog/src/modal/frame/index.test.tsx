@@ -18,10 +18,10 @@ describe('ModalFrame', () => {
       </ModalFrame>,
     );
 
-    expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Close details' })).toHaveFocus();
     screen.getByRole('button', { name: '最后一项' }).focus();
     fireEvent.keyDown(document, { key: 'Tab' });
-    expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Close details' })).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ describe('ModalFrame', () => {
     );
 
     const appAction = screen.getByRole('button', { name: '在应用中查看' });
-    const close = screen.getByRole('button', { name: '关闭详情' });
+    const close = screen.getByRole('button', { name: 'Close details' });
     expect(close).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Tab' });

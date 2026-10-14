@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed, useId } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
@@ -9,11 +10,11 @@ const emit = defineEmits<{ edit: [step: number, field?: string] }>();
 const issueId = useId();
 const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
 const profile = computed(() => ({
-  gender: props.draft.protagonist.gender || '未设定',
-  realm: props.draft.protagonist.realm || '未设定',
-  spiritRoot: getOpeningEffectiveSpiritRoot(props.draft) || '未设定',
-  identity: props.draft.protagonist.identity || '未设定',
-  appearance: props.draft.protagonist.appearance || '未设定',
+  gender: props.draft.protagonist.gender || ccText('Not set'),
+  realm: props.draft.protagonist.realm || ccText('Not set'),
+  spiritRoot: getOpeningEffectiveSpiritRoot(props.draft) || ccText('Not set'),
+  identity: props.draft.protagonist.identity || ccText('Not set'),
+  appearance: props.draft.protagonist.appearance || ccText('Not set'),
 }));
 </script>
 
@@ -24,7 +25,7 @@ const profile = computed(() => ({
       class="cc-validation"
       role="status"
     >
-      <h2>还有内容需要完善</h2>
+      <h2>{{ ccText('Some details are still missing') }}</h2>
       <ul>
         <li
           v-for="(issue, index) in issues"
@@ -34,11 +35,11 @@ const profile = computed(() => ({
           <button
             type="button"
             class="cc-text-button"
-            :aria-label="`去完善${steps[fieldStep(issue.field)]!.title}`"
+            :aria-label="`${ccText('Complete ')}${steps[fieldStep(issue.field)]!.title}`"
             :aria-describedby="`${issueId}-${index}`"
             @click="emit('edit', fieldStep(issue.field), issue.field)"
           >
-            去完善 <CcIcon name="forward" />
+            {{ ccText('Complete ') }} <CcIcon name="forward" />
           </button>
         </li>
       </ul>
@@ -47,43 +48,43 @@ const profile = computed(() => ({
       v-else
       class="cc-ready"
     >
-      <CcIcon name="check" /> 设置已完成，可以开始游戏。
+      <CcIcon name="check" /> {{ ccText('Setup is complete. You can start the game.') }}
     </p>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>{{ draft.protagonist.name || '未填写姓名' }}</h2>
+        <h2>{{ draft.protagonist.name || ccText('Name not entered') }}</h2>
         <button
           type="button"
           class="cc-text-button"
-          aria-label="编辑人物"
+          :aria-label="ccText('Edit character')"
           @click="emit('edit', 0)"
         >
-          <CcIcon name="edit" />编辑
+          <CcIcon name="edit" />{{ ccText('Edit ') }}
         </button>
       </div>
       <p class="cc-eyebrow">
-        {{ modeLabels[draft.mode] }}模式 · {{ draft.protagonist.race || '种族未设定' }}
+        {{ modeLabels[draft.mode] }}{{ ccText('mode ·') }} {{ draft.protagonist.race || ccText('Race not set') }}
       </p>
       <PresetValueDetails :value="profile" />
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>修行与气运</h2>
+        <h2>{{ ccText('Training and fortune') }}</h2>
         <button
           type="button"
           class="cc-text-button"
-          aria-label="编辑修行"
+          :aria-label="ccText('Edit training')"
           @click="emit('edit', 1)"
         >
-          <CcIcon name="edit" />编辑
+          <CcIcon name="edit" />{{ ccText('Edit ') }}
         </button>
       </div>
-      <h3>功法 · {{ draft.protagonist.techniques.length }}</h3>
+      <h3>{{ ccText('Techniques ·') }} {{ draft.protagonist.techniques.length }}</h3>
       <p
         v-if="!draft.protagonist.techniques.length"
         class="cc-muted"
       >
-        还没有功法
+        {{ ccText('No techniques yet') }}
       </p>
       <p
         v-for="item in draft.protagonist.techniques"
@@ -91,14 +92,14 @@ const profile = computed(() => ({
         class="cc-prose"
       >
         <strong>{{ item.name }}</strong> · {{ item.description }}<br>
-        <span class="cc-muted">{{ item.type || '未知类型' }} · {{ item.realm || '未入门' }} · 熟练度 {{ item.proficiency ?? 0 }}%</span>
+        <span class="cc-muted">{{ item.type || ccText('Unknown type') }} · {{ item.realm || ccText('Untrained') }} {{ ccText('· Proficiency') }} {{ item.proficiency ?? 0 }}%</span>
       </p>
-      <h3>气运 · {{ fortunes.length }}</h3>
+      <h3>{{ ccText('Fortunes ·') }} {{ fortunes.length }}</h3>
       <p
         v-if="!fortunes.length"
         class="cc-muted"
       >
-        还没有气运
+        {{ ccText('No fortunes yet') }}
       </p>
       <p
         v-for="item in fortunes"
@@ -110,21 +111,21 @@ const profile = computed(() => ({
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>道侣 · {{ draft.companions.length }}</h2>
+        <h2>{{ ccText('Companions ·') }} {{ draft.companions.length }}</h2>
         <button
           type="button"
           class="cc-text-button"
-          aria-label="编辑道侣"
+          :aria-label="ccText('Edit companions')"
           @click="emit('edit', 2)"
         >
-          <CcIcon name="edit" />编辑
+          <CcIcon name="edit" />{{ ccText('Edit ') }}
         </button>
       </div>
       <p
         v-if="!draft.companions.length"
         class="cc-muted"
       >
-        {{ draft.mode === 'simple' ? '没有道侣。' : '当前模式不启用道侣。' }}
+        {{ draft.mode === 'simple' ? ccText('No companions.') : ccText('Companions are unavailable in this mode.') }}
       </p>
       <section
         v-for="item in draft.companions"
@@ -139,18 +140,18 @@ const profile = computed(() => ({
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>{{ draft.opening.kind === 'fixed' ? '固定开场' : '情景生成' }}</h2>
+        <h2>{{ draft.opening.kind === 'fixed' ? ccText('Fixed opening') : ccText('Generated opening') }}</h2>
         <button
           type="button"
           class="cc-text-button"
-          aria-label="编辑开场"
+          :aria-label="ccText('Edit opening')"
           @click="emit('edit', 3)"
         >
-          <CcIcon name="edit" />编辑
+          <CcIcon name="edit" />{{ ccText('Edit ') }}
         </button>
       </div>
       <p class="cc-prose">
-        {{ draft.opening.kind === 'fixed' ? draft.opening.text || '还没有填写开场正文。' : draft.opening.scene || '将根据人物与修行设定生成首轮。' }}
+        {{ draft.opening.kind === 'fixed' ? draft.opening.text || ccText('Opening text has not been entered.') : draft.opening.scene || ccText('The first turn will use your character and training settings.') }}
       </p>
     </section>
   </section>

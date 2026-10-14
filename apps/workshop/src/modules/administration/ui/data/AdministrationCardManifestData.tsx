@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import {
   cardManifestAdministrationRoute,
@@ -17,14 +20,15 @@ import { useAdministrationCardManifest } from './hooks';
 export function AdministrationCardManifestData({
   coreVersion,
 }: Readonly<{ coreVersion?: string }>) {
+  const translateCopy = useTranslations(messages);
   const state = useAdministrationCardManifest(coreVersion);
   const returnTo = cardManifestAdministrationRoute(coreVersion);
 
   return (
     <AdministrationPage
-      lead="检查已发布的卡片清单、组件、条目对应关系和内容校验值；此页面不提供修改功能。"
+      lead={translateCopy("administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent")}
       section="card-manifests"
-      title="卡片清单检查"
+      title={translateCopy("administrationcardmanifestdata.cardManifestChecks")}
     >
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
@@ -47,8 +51,8 @@ export function AdministrationCardManifestData({
         />
       ) : (
         <AdministrationDataLoading
-          title="正在读取卡片清单…"
-          description="正在加载核心版本、组件关系与校验值。"
+          title={translateCopy("administrationcardmanifestdata.loadingCardManifests")}
+          description={translateCopy("administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums")}
         />
       )}
     </AdministrationPage>

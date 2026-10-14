@@ -102,16 +102,16 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   });
 
   await page.goto('/v51');
-  await expect(page.getByRole('heading', { name: '道渊 WIKI 人物小全' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Daoyuan character catalog' })).toBeVisible();
 
   const targetName = '龙傲飞';
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
+  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('searchbox', { name: "Search characters" }).fill(targetName);
   await page.waitForURL(`**/v51?q=${encodeURIComponent(targetName)}`);
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) });
   await expect(card).toBeVisible();
 
-  await card.getByRole('link', { name: `查看 ${targetName} 详情` }).click();
+  await card.getByRole('link', { name: `View ${targetName} details` }).click();
 
   const loadingDialog = page.locator('.c-character-modal--loading');
   await expect(loadingDialog).toBeVisible();

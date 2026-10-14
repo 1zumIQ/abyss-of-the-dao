@@ -288,9 +288,8 @@ export const materializedReleaseDocumentProjectionSchemaV1 = z.strictObject({
 export const ConsumerReleaseContentSchemaVersion = 1 as const;
 
 /**
- * 消费投影的条目项:公开条目字段之外附带从已验签内容提取的展示名
- * (worldbook/character 的 displayName、regex 的 scriptName),供条目清单
- * 直接呈现有意义的标题。发布 Index 与 SSR materialized 投影不受影响。
+ * Consumer entry projections include the display name extracted from verified content so inventory lists show
+ * meaningful titles. Published Index and SSR materialized projections remain unchanged.
  */
 export const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
   label: labelSchema.max(256),
@@ -300,7 +299,7 @@ function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): strin
   return entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
 }
 
-/** 为消费投影的条目页附加展示名;条目必然存在于已验签文档中。 */
+/** Attach display names to consumer entry pages; each entry exists in the verified document. */
 function withEntryLabels(
   document: ReleaseDocumentWire,
   items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],

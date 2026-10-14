@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -48,18 +49,18 @@ vi.mock(
       WorkshopPreviewProvider: ({
         children,
       }: Readonly<{ children: ReactNode }>) => {
-        const [cardName, setCardName] = useReactState('未加载');
+        const [cardName, setCardName] = useReactState('Not loaded');
         useReactEffect(() => {
           lifecycle.previewMounted();
           return () => lifecycle.previewUnmounted();
         }, []);
         return (
-          <section aria-label="Tavern 角色预览">
+          <section aria-label="Tavern character preview">
             <button
               type="button"
               onClick={() => setCardName('《道渊》v5.2')}
             >
-              读取 Tavern 角色
+              Read Tavern character
             </button>
             <output data-testid="card-name">{cardName}</output>
             {children}
@@ -126,16 +127,16 @@ describe('Workshop root layout lifecycle', () => {
 
     expect(screen.getByTestId('auth-revision')).toHaveTextContent('0');
     fireEvent.click(screen.getByRole('button', {
-      name: '读取 Tavern 角色',
+      name: 'Read Tavern character',
     }));
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
 
-    fireEvent.click(screen.getByRole('button', {
-      name: '设置',
-    }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    });
 
     expect(await screen.findByRole('button', {
-      name: '使用 Discord 登录',
+      name: 'Sign in with Discord',
     })).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/session',
@@ -151,7 +152,9 @@ describe('Workshop root layout lifecycle', () => {
     expect(lifecycle.previewMounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.previewUnmounted).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    });
     await waitFor(() => expect(screen.queryByRole('dialog'))
       .not.toBeInTheDocument());
 

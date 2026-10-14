@@ -267,7 +267,7 @@ export function buildCharacterData(
 // Lore entries have no field grammar like characters, so they are classified by
 // comment via a positive allowlist (first match wins) and kept as raw markdown.
 // Any entry not matched by a rule below stays excluded (safe failure mode):
-// engine / gameplay directives (状态栏, 变量, 生成规则, 判定, 审查, …) are never
+// Engine/gameplay directives (status bars, variables, generation rules and audits) are never
 // emitted. Character entries are short-circuited before classification.
 // ---------------------------------------------------------------------------
 
@@ -1041,11 +1041,11 @@ const keyPersonCommentPattern = /(仙界关键人物|玄天界关键人物)/;
 const factionListCommentPattern = /玄天界主要势力/;
 
 /**
- * Parse 仙界关键人物 / 玄天界关键人物 entries to build a character→faction map.
+ * Parse the two worlds' key-character entries into a character-to-faction map.
  * Format example:
- *   ## 广寒宫（女修圣地）
- *   - 宫主·瑶汐：大乘后期…
- *   - 圣女·萧曦月：…
+ *   ## Faction (description)
+ *   - Leader·Character: realm and public details
+ *   - Disciple·Character: public details
  */
 export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
   const map: AffiliationMap = {};
@@ -1059,14 +1059,14 @@ export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
     for (const line of content.split(/\n/)) {
       const trimmed = line.trim();
 
-      // Match section headers like: ## 广寒宫（女修圣地）  or  ## 散修天骄关键人物
+      // Match faction headings, including unaffiliated key-character groups.
       const headerMatch = trimmed.match(/^#{1,3}\s*(.+?)\s*$/);
       if (headerMatch) {
         currentFaction = normalizeKeyPersonHeaderFaction(headerMatch[1], knownFactions);
         continue;
       }
 
-      // Match character lines like: - 宫主·瑶汐：…  or  - 瑶汐（女）：…
+      // Match character bullets with an optional title prefix or gender annotation.
       const charMatch = trimmed.match(
         /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(][^）)]*[）)])?\s*[：:]/,
       );
@@ -1107,8 +1107,8 @@ export function extractGenderMap(entries: RawEntry[]): GenderMap {
 }
 
 /**
- * Extract known faction names from 玄天界主要势力与组织 plus static faction names.
- * Format: - [广寒宫: 北冥雪原宗门…]
+ * Extract known faction names from the primary-world faction list and static names.
+ * Format: - [Faction: description]
  */
 export function extractKnownFactions(entries: RawEntry[]): string[] {
   const factions = new Set<string>(KNOWN_FACTIONS_STATIC);
@@ -1162,13 +1162,13 @@ export function cleanupAffiliations(raw: string, knownFactions: string[]): strin
     }
   }
 
-  // 3. Try broader suffix stripping (e.g., 最高领袖, 现任宫主)
+  // 3. Strip broader leadership and current-position suffixes.
   const broadStripped = firstSegment.replace(broadPositionSuffixes, '');
   if (broadStripped !== firstSegment && broadStripped.length >= 2 && broadStripped.length <= 8) {
     return [broadStripped];
   }
 
-  // 4. Check if it contains 散修
+  // 4. Recognize the source data's unaffiliated-cultivator label.
   if (/散修/.test(raw)) {
     return ['散修'];
   }

@@ -143,11 +143,11 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/配置/u);
+  await expect(page).toHaveTitle(/Configuration/u);
   await expect(
-    page.getByRole('heading', { level: 1, name: '配置', exact: true }),
+    page.getByRole('heading', { level: 1, name: "Configuration", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('请选择角色卡', { exact: true }).first())
+  await expect(page.getByText("Select a character card", { exact: true }).first())
     .toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
@@ -184,7 +184,7 @@ test('fresh Cloudflare dist loads the private Authoring dashboard route', async 
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+  await expect(page.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
 });
@@ -203,7 +203,7 @@ test('fresh Cloudflare dist loads the private Authoring creation route', async (
   expect(response?.status()).toBe(200);
   expect(response?.headers()['cache-control']).toContain('no-store');
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1, name: /没有可公开的内容/u })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Public content not found/u })).toBeVisible();
   expect(browserErrors).toEqual([]);
 });
 
@@ -226,7 +226,7 @@ test('fresh Cloudflare dist loads the private Review route', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   expect((await reviewApiResponses).map((apiResponse) => apiResponse.status()))
     .toEqual([401, 401]);
-  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+  await expect(page.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
 });
@@ -248,7 +248,7 @@ for (const embedded of [false, true]) {
   test(`modal scroll locking preserves page geometry (${embedded ? 'embedded canvas' : 'page'})`, async ({ page }) => {
     await routeMissingPrimarySession(page);
     await page.goto('/workshop/configurations');
-    await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: "Settings", exact: true })).toBeVisible();
     await page.evaluate((embed) => {
       if (embed) document.documentElement.setAttribute('data-embed', '');
     }, embedded);
@@ -284,7 +284,7 @@ for (const embedded of [false, true]) {
 
     for (const open of [true, false]) {
       if (open) {
-        await page.getByRole('button', { name: '设置', exact: true }).click();
+        await page.getByRole('button', { name: "Settings", exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
       } else {
         await page.keyboard.press('Escape');

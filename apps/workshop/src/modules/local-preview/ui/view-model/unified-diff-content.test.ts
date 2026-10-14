@@ -171,10 +171,10 @@ describe('local preview unified content diff', () => {
       groupId: 'settings-changed',
       items: [{
         ownerId: PACKAGE_ID,
-        statusLabel: '条目设置已调整',
+        statusLabel: "Entry settings adjusted",
         entryGroups: [{
           groupId: 'enabled-changed',
-          label: '条目调整',
+          label: "Entry adjusted",
           items: [{
             entryId: ENTRY_ID,
             beforeEnabled: true,

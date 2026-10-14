@@ -1,9 +1,4 @@
-/* ==========================================================================
-   站点主题切换按钮。
-   与项目圆形图标按钮(.c-icon-button)同一视觉语言:
-   圆形剪影、细边框、半透明深底,按 --icon-button-* 变量缩放,
-   可在使用处用上下文变量统一尺寸(如页面头部与相邻操作按钮一致)。
-   ========================================================================== */
+/* Site theme toggle. Uses the same visual vocabulary as .c-icon-button: a circular outline, thin border and translucent dark fill. Scale through --icon-button-* variables so surrounding controls can share the same size. */
 .c-theme-toggle {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;

@@ -49,11 +49,11 @@ describe('LoreMobileControls', () => {
     );
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: '设定筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
 
     expect(onQueryChange).toHaveBeenCalledWith('');
     expect(replace).toHaveBeenCalledWith('/v52/lore');

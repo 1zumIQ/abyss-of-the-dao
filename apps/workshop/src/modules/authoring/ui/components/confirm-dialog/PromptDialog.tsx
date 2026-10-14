@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { InputFeedback } from '@daoyuan/ui/feedback';
@@ -39,8 +42,8 @@ type PromptDialogContentProps = Omit<PromptDialogProps, 'open' | 'onOpenChange'>
 function PromptDialogContent({
   title,
   description,
-  confirmLabel = '确认',
-  cancelLabel = '取消',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   busy = false,
   label,
@@ -50,6 +53,9 @@ function PromptDialogContent({
   validate,
   onConfirm,
 }: PromptDialogContentProps) {
+  const translateCopy = useTranslations(messages);
+  confirmLabel ??= translateCopy("promptdialogcontent.confirm");
+  cancelLabel ??= translateCopy("promptdialogcontent.cancel");
   const inputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);

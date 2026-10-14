@@ -1,15 +1,19 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import {
   WorkshopEmbedStatus,
 } from '@/modules/registry/ui/client/WorkshopEmbedStatus';
 
 export default function WorkshopModalEntryEmbedNotFound() {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopEmbedStatus
       canonicalPath="/workshop/embed/not-found"
-      title="未找到 Workshop 词条"
-      description="这个发布版本或词条不存在，也可能不支持嵌入预览。"
+      title={translateCopy("workshopmodalentryembednotfound.workshopEntryNotFound")}
+      description={translateCopy("workshopmodalentryembednotfound.thisReleaseOrEntryDoesNotExistOrDoes")}
     />
   );
 }

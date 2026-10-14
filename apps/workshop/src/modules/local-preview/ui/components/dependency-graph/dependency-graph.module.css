@@ -1,5 +1,7 @@
-/* 依赖图画布:正交路由 + 邻域聚焦的紧凑设计。
-   常驻文字标签全部移除,语义由线型/颜色/图例/悬停浮层承担。 */
+/*
+ * Compact dependency canvas with orthogonal routing and neighborhood focus. Line styles, colors, legend, and
+ * tooltips replace permanent text labels.
+ */
 
 .dependencyGraph__canvas {
   position: relative;
@@ -105,7 +107,7 @@
   cursor: default;
 }
 
-/* 定位选中项:准星为描边式图标(lucide),需放开 xyflow base 的图标尺寸上限。 */
+/* The selected-item crosshair is a stroked Lucide icon and exceeds xyflow's base icon size limit. */
 .dependencyGraph__canvas :global(.react-flow__controls-button) .dependencyGraph__locateIcon {
   width: 1rem;
   height: 1rem;
@@ -134,7 +136,7 @@
   fill: color-mix(in srgb, var(--panel-soft) 62%, transparent);
 }
 
-/* ---- 图例 ---- */
+/* Legend. */
 
 .dependencyGraphLegendShell {
   position: relative;
@@ -206,7 +208,7 @@
   }
 }
 
-/* ---- 边 ---- */
+/* Edges. */
 
 .dependencyGraphEdge {
   fill: none;
@@ -266,7 +268,7 @@
   opacity: 0.09;
 }
 
-/* ---- 悬停浮层 ---- */
+/* Hover tooltip. */
 
 .dependencyGraphTooltip {
   position: absolute;
@@ -305,7 +307,7 @@
   list-style: none;
 }
 
-/* ---- 节点 ---- */
+/* Nodes. */
 
 .dependencyGraphNode {
   position: relative;

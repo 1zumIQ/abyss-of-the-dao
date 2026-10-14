@@ -1,37 +1,38 @@
+import { ccText } from '../i18n';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 
 export const steps = [
-  { title: '人物与模式' },
-  { title: '修行与气运' },
-  { title: '道侣' },
-  { title: '情景与开场' },
-  { title: '开局总览' },
+  { get title() { return ccText('Character and mode'); }, get shortTitle() { return ccText('Profile'); } },
+  { get title() { return ccText('Training and fortune'); }, get shortTitle() { return ccText('Training'); } },
+  { get title() { return ccText('Companions'); }, get shortTitle() { return ccText('Partners'); } },
+  { get title() { return ccText('Scene and opening'); }, get shortTitle() { return ccText('Opening'); } },
+  { get title() { return ccText('Opening overview'); }, get shortTitle() { return ccText('Review'); } },
 ] as const;
-export const modeLabels = { simple: '简单', normal: '普通', hard: '困难' } as const;
+export const modeLabels = { get simple() { return ccText('Easy'); }, get normal() { return ccText('Normal'); }, get hard() { return ccText('Hard'); } } as const;
 export const modeDescriptions = {
-  simple: '所有内容均可自由设定，包括灵根、气运与道侣。',
-  normal: '灵根与气运通过原版抽取获得，不能添加道侣。',
-  hard: '从凡人起步：灵根最多抽取 3 次、气运最多 5 次，不能添加道侣。',
+  get simple() { return ccText('Customize everything, including spirit roots, fortunes, and companions.'); },
+  get normal() { return ccText('Roll spirit roots and fortunes using the original rules. Companions are unavailable.'); },
+  get hard() { return ccText('Start as a mortal: up to 3 spirit root rolls and 5 fortune rolls. Companions are unavailable.'); },
 } as const;
 export const companionFields = [
-  { key: 'name', label: '姓名', max: 128 }, { key: 'gender', label: '性别', max: 512 },
-  { key: 'race', label: '种族', max: 512 }, { key: 'realm', label: '境界', max: 512 },
-  { key: 'age', label: '年龄', max: 512 }, { key: 'personality', label: '性格', max: 8192, multiline: true },
-  { key: 'appearance', label: '容貌', max: 8192, multiline: true },
-  { key: 'clothing', label: '衣着', max: 8192, multiline: true },
-  { key: 'abilities', label: '能力', max: 8192, multiline: true },
-  { key: 'backstory', label: '背景', max: 8192, multiline: true },
+  { key: 'name', get label() { return ccText('Name'); }, max: 128 }, { key: 'gender', get label() { return ccText('Gender'); }, max: 512 },
+  { key: 'race', get label() { return ccText('Race'); }, max: 512 }, { key: 'realm', get label() { return ccText('Realm'); }, max: 512 },
+  { key: 'age', get label() { return ccText('Age'); }, max: 512 }, { key: 'personality', get label() { return ccText('Personality'); }, max: 8192, multiline: true },
+  { key: 'appearance', get label() { return ccText('Appearance'); }, max: 8192, multiline: true },
+  { key: 'clothing', get label() { return ccText('Clothing'); }, max: 8192, multiline: true },
+  { key: 'abilities', get label() { return ccText('Abilities'); }, max: 8192, multiline: true },
+  { key: 'backstory', get label() { return ccText('Backstory'); }, max: 8192, multiline: true },
 ] as const;
 export const atomicLabels: Partial<Record<AtomicField, string>> = {
-  protagonist: '人物资料', 'protagonist.name': '姓名', 'protagonist.gender': '性别',
-  'protagonist.race': '种族', 'protagonist.appearance': '容貌', 'protagonist.identity': '身份',
-  'protagonist.realm': '境界', 'protagonist.spiritRoot': '灵根',
-  'protagonist.techniques': '功法', 'protagonist.fortunes': '气运',
-  companions: '完整道侣', companion: '道侣资料', opening: '情景与开场',
+  get protagonist() { return ccText('Character profile'); }, get ['protagonist.name']() { return ccText('Name'); }, get ['protagonist.gender']() { return ccText('Gender'); },
+  get ['protagonist.race']() { return ccText('Race'); }, get ['protagonist.appearance']() { return ccText('Appearance'); }, get ['protagonist.identity']() { return ccText('Identity'); },
+  get ['protagonist.realm']() { return ccText('Realm'); }, get ['protagonist.spiritRoot']() { return ccText('Spirit root'); },
+  get ['protagonist.techniques']() { return ccText('Techniques'); }, get ['protagonist.fortunes']() { return ccText('Fortunes'); },
+  get companions() { return ccText('Complete companions'); }, get companion() { return ccText('Companion profile'); }, get opening() { return ccText('Scene and opening'); },
 };
 for (const field of companionFields) {
-  atomicLabels[`companion.${field.key}`] = field.label;
-  atomicLabels[`companions.${field.key}`] = field.label;
+  Object.defineProperty(atomicLabels, `companion.${field.key}`, { get: () => field.label });
+  Object.defineProperty(atomicLabels, `companions.${field.key}`, { get: () => field.label });
 }
 export function fieldStep(field: string): number {
   if (field.startsWith('compan')) return 2;
@@ -42,8 +43,8 @@ export function fieldStep(field: string): number {
 export function summarizeValue(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return '';
-  if ('kind' in value && value.kind === 'fixed' && 'text' in value) return `固定开场 · ${String(value.text)}`;
-  if ('kind' in value && value.kind === 'generated' && 'scene' in value) return `情景生成 · ${String(value.scene)}`;
+  if ('kind' in value && value.kind === 'fixed' && 'text' in value) return `${ccText('Fixed opening · ')}${String(value.text)}`;
+  if ('kind' in value && value.kind === 'generated' && 'scene' in value) return `${ccText('Generated opening ·')}${String(value.scene)}`;
   const parts: string[] = [];
   for (const key of ['name', 'race', 'gender', 'realm', 'identity', 'description', 'appearance', 'clothing', 'personality', 'age', 'abilities', 'backstory']) {
     if (key in value) { const field: unknown = Reflect.get(value, key); if (typeof field === 'string' && field.trim()) parts.push(field); }
@@ -52,24 +53,24 @@ export function summarizeValue(value: unknown): string {
 }
 
 const presetValueFields = [
-  { key: 'name', label: '姓名' }, { key: 'race', label: '种族' },
-  { key: 'gender', label: '性别' }, { key: 'realm', label: '境界' },
-  { key: 'age', label: '年龄' }, { key: 'type', label: '类型' },
-  { key: 'proficiency', label: '熟练度' },
-  { key: 'spiritRoot', label: '灵根' },
-  { key: 'identity', label: '身份' },
-  { key: 'appearance', label: '容貌' },
-  { key: 'clothing', label: '衣着' },
-  { key: 'personality', label: '性格' },
-  { key: 'description', label: '说明' },
-  { key: 'abilities', label: '能力' },
-  { key: 'backstory', label: '背景' },
-  { key: 'text', label: '开场正文' },
-  { key: 'scene', label: '情景描述' },
+  { key: 'name', get label() { return ccText('Name'); } }, { key: 'race', get label() { return ccText('Race'); } },
+  { key: 'gender', get label() { return ccText('Gender'); } }, { key: 'realm', get label() { return ccText('Realm'); } },
+  { key: 'age', get label() { return ccText('Age'); } }, { key: 'type', get label() { return ccText('Type'); } },
+  { key: 'proficiency', get label() { return ccText('Proficiency'); } },
+  { key: 'spiritRoot', get label() { return ccText('Spirit root'); } },
+  { key: 'identity', get label() { return ccText('Identity'); } },
+  { key: 'appearance', get label() { return ccText('Appearance'); } },
+  { key: 'clothing', get label() { return ccText('Clothing'); } },
+  { key: 'personality', get label() { return ccText('Personality'); } },
+  { key: 'description', get label() { return ccText('Description'); } },
+  { key: 'abilities', get label() { return ccText('Abilities'); } },
+  { key: 'backstory', get label() { return ccText('Backstory'); } },
+  { key: 'text', get label() { return ccText('Opening text'); } },
+  { key: 'scene', get label() { return ccText('Scene description'); } },
 ] as const;
 
 /** Label each field without flattening paragraphs into a single summary. */
-export function describePresetValue(value: unknown, label = '内容') {
+export function describePresetValue(value: unknown, label = ccText('Content')) {
   if (typeof value === 'string') return [{ key: 'text', label, text: value, multiline: value.length > 48 || value.includes('\n') }];
   if (!value || typeof value !== 'object') return [];
   return presetValueFields.flatMap((field) => {

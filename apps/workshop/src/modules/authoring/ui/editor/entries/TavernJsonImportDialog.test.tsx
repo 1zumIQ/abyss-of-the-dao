@@ -38,16 +38,16 @@ describe('TavernJsonImportDialog', () => {
     renderDialog();
     const file = new File(['invalid bytes'], 'invalid.json', { type: 'application/json' });
     Object.defineProperty(file, 'arrayBuffer', { value: async () => { throw new Error('read failed'); } });
-    const input = screen.getByLabelText('选择 Tavern JSON 文件');
+    const input = screen.getByLabelText("Select Tavern JSON file");
     await user.upload(input, file);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription('无法按 UTF-8 读取所选 JSON 文件。');
-    await user.click(screen.getByRole('button', { name: '查看Tavern JSON 文件错误' }));
-    expect(screen.getByRole('dialog', { name: 'Tavern JSON 文件错误' })).toHaveTextContent('UTF-8');
+    expect(input).toHaveAccessibleDescription("The selected JSON file could not be read as UTF-8.");
+    await user.click(screen.getByRole('button', { name: "View Tavern JSON file error" }));
+    expect(screen.getByRole('dialog', { name: "Tavern JSON file error" })).toHaveTextContent('UTF-8');
     await user.keyboard('{Escape}');
-    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), { target: { value: '{}' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), { target: { value: '{}' } });
     expect(input).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name: '预览转换结果' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Preview conversion results" })).toBeEnabled();
   });
 
   it('uses a selected JSON file in the shared preview and appends only after confirmation', async () => {
@@ -68,21 +68,18 @@ describe('TavernJsonImportDialog', () => {
       value: async () => new TextEncoder().encode(source).buffer,
     });
 
-    await user.upload(screen.getByLabelText('选择 Tavern JSON 文件'), file);
+    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
 
-    expect(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' })).toHaveValue(source);
-    expect((screen.getByLabelText('选择 Tavern JSON 文件') as HTMLInputElement).files?.[0]).toBe(file);
-    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
+    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(source);
+    expect((screen.getByLabelText("Select Tavern JSON file") as HTMLInputElement).files?.[0]).toBe(file);
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
-    expect(screen.getByText('完整世界书')).toBeInTheDocument();
-    expect(screen.getByText((_content, element) => (
-      element?.tagName === 'DD'
-      && element.textContent === '世界书 1 个 · Regex 0 个'
-    ))).toBeInTheDocument();
+    expect(screen.getByText("Complete worldbook")).toBeInTheDocument();
+    expect(screen.getByText(/Worldbook\s*1\s*· Regex\s*0\s*items/u)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('/entries/7/extra');
     expect(onImport).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: '追加 1 个条目' }));
+    await user.click(screen.getByRole('button', { name: "Append 1 entries" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'append',
@@ -113,14 +110,14 @@ describe('TavernJsonImportDialog', () => {
       }),
     });
 
-    await user.upload(screen.getByLabelText('选择 Tavern JSON 文件'), file);
-    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: { value: pastedSource },
     });
     finishFileRead?.(new TextEncoder().encode(staleSource).buffer);
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' })).toHaveValue(pastedSource);
+      expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(pastedSource);
     });
     expect(screen.queryByText('stale.json')).not.toBeInTheDocument();
   });
@@ -128,15 +125,15 @@ describe('TavernJsonImportDialog', () => {
   it('shows a located JSON error and allows cancellation without a write', async () => {
     const user = userEvent.setup();
     const { onImport, onOpenChange } = renderDialog();
-    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: { value: '{\n  "entries": {' },
     });
 
-    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('第 2 行');
-    expect(screen.queryByRole('button', { name: /追加 \d+ 个条目/u })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '取消导入' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('line 2');
+    expect(screen.queryByRole('button', { name: /Append \d+ entries/ui })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Cancel import" }));
     expect(onImport).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -148,7 +145,7 @@ describe('TavernJsonImportDialog', () => {
       { length: 125 },
       (_, index) => [`unknown${index}`, true],
     ));
-    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: {
         value: JSON.stringify({
           scriptName: 'Many fields',
@@ -159,17 +156,17 @@ describe('TavernJsonImportDialog', () => {
       },
     });
 
-    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
-    const warningSummary = screen.getByRole('status', { name: '需要检查的转换' });
-    expect(warningSummary).toHaveTextContent('另有');
+    const warningSummary = screen.getByRole('status', { name: "Conversions to check" });
+    expect(warningSummary).toHaveTextContent("additional conversion warnings are not shown");
     expect(within(warningSummary).getAllByRole('listitem').length).toBeLessThanOrEqual(101);
   });
 
   it('requires a second destructive confirmation before replacing existing entries', async () => {
     const user = userEvent.setup();
     const { onImport } = renderDialog();
-    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: {
         value: JSON.stringify({
           id: '123e4567-e89b-42d3-a456-426614174001',
@@ -179,18 +176,18 @@ describe('TavernJsonImportDialog', () => {
         }),
       },
     });
-    await user.selectOptions(screen.getByRole('combobox', { name: '导入模式' }), 'replace');
-    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
-    await user.click(screen.getByRole('button', { name: '继续覆盖' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: "Import mode" }), 'replace');
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Continue replacement" }));
 
-    let confirmation = screen.getByRole('dialog', { name: '覆盖现有条目？' });
-    expect(confirmation).toHaveTextContent('移除 2 个现有条目');
-    await user.click(within(confirmation).getByRole('button', { name: '取消' }));
+    let confirmation = screen.getByRole('dialog', { name: "Replace existing entries?" });
+    expect(confirmation).toHaveTextContent("removes 2 existing entries");
+    await user.click(within(confirmation).getByRole('button', { name: "Cancel" }));
     expect(onImport).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: '继续覆盖' }));
-    confirmation = screen.getByRole('dialog', { name: '覆盖现有条目？' });
-    await user.click(within(confirmation).getByRole('button', { name: '确认覆盖' }));
+    await user.click(screen.getByRole('button', { name: "Continue replacement" }));
+    confirmation = screen.getByRole('dialog', { name: "Replace existing entries?" });
+    await user.click(within(confirmation).getByRole('button', { name: "Confirm replacement" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'replace',

@@ -111,7 +111,7 @@ describe('Opening directory client', () => {
     const second = harness.client.load();
     const refreshWhileLoading = harness.client.refresh();
     expect(harness.sent).toHaveLength(0);
-    expect(harness.iframe.title).toBe('工坊预设访问');
+    expect(harness.iframe.title).toBe('Workshop preset access');
     expect(harness.iframe.hidden).toBe(true);
     harness.ready();
     expect(harness.sent).toHaveLength(1);
@@ -151,7 +151,7 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     harness.ready(); harness.result(directory()); await initial;
     const refresh = harness.client.refresh();
-    const rejection = expect(refresh).rejects.toThrow(/校验未通过/u);
+    const rejection = expect(refresh).rejects.toThrow(/validation failed/u);
     const request = harness.latestLoad();
     const invalid = directory('损坏目录');
     invalid.data.atoms.protagonist = [99];
@@ -171,7 +171,7 @@ describe('Opening directory client', () => {
     harness.result(directory('更新后的开局'));
     await expect(refreshed).resolves.toEqual(directory('更新后的开局'));
     const failed = harness.client.refresh();
-    const rejection = expect(failed).rejects.toThrow(/暂时无法读取/u);
+    const rejection = expect(failed).rejects.toThrow(/unavailable/u);
     harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
     await rejection;
     expect(harness.client.getSnapshot().directory).toEqual(directory('更新后的开局'));
@@ -181,7 +181,7 @@ describe('Opening directory client', () => {
   it('reveals the existing gate frame and resumes with a new nonce after login readiness', async () => {
     const harness = createHarness();
     const initial = harness.client.load();
-    const rejected = expect(initial).rejects.toThrow(/登录工坊/u);
+    const rejected = expect(initial).rejects.toThrow(/Sign in to Workshop/u);
     harness.ready();
     const beforeLogin = harness.latestLoad();
     harness.message({ ...beforeLogin, type: 'error', code: 'unauthenticated' });
@@ -220,7 +220,7 @@ describe('Opening directory client', () => {
   it('times out an unanswered request and releases its timer', async () => {
     const harness = createHarness();
     const request = harness.client.load();
-    const rejected = expect(request).rejects.toThrow(/暂时无法读取/u);
+    const rejected = expect(request).rejects.toThrow(/unavailable/u);
     await vi.advanceTimersByTimeAsync(45_000);
     await rejected;
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'unavailable' } });
@@ -232,7 +232,7 @@ describe('Opening directory client', () => {
     const updates = vi.fn();
     const unsubscribe = harness.client.subscribe(updates);
     const request = harness.client.load();
-    const rejected = expect(request).rejects.toThrow(/读取已关闭/u);
+    const rejected = expect(request).rejects.toThrow(/reader is closed/u);
     harness.ready();
     const correlation = harness.latestLoad();
     const source = harness.iframe.contentWindow;
@@ -247,6 +247,6 @@ describe('Opening directory client', () => {
     expect(updates.mock.calls).toHaveLength(count);
     expect(harness.client.getSnapshot().directory).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
-    await expect(harness.client.load()).rejects.toThrow(/读取已关闭/u);
+    await expect(harness.client.load()).rejects.toThrow(/reader is closed/u);
   });
 });

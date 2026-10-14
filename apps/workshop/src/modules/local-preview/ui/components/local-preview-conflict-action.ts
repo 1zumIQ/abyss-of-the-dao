@@ -1,6 +1,13 @@
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
+
 import type {
   LocalPreviewGraphNodeViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
+
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
 
 export type LocalPreviewConflictNodeAction =
   | Readonly<{
@@ -40,8 +47,9 @@ export function localPreviewConflictNodeAction(
 export function localPreviewConflictNodeActionLabel(
   action: LocalPreviewConflictNodeAction,
   title: string,
+  t: MessageTranslator = englishTranslation,
 ): string {
-  if (action.kind === 'deactivate-component') return `停用 ${title}`;
-  if (action.kind === 'remove-package') return `移除 ${title}`;
-  return `取消安装 ${title}`;
+  if (action.kind === 'deactivate-component') return t("deactivate_value", { value1: title });
+  if (action.kind === 'remove-package') return t("remove_value", { value1: title });
+  return t("cancel_installation_of_value", { value1: title });
 }

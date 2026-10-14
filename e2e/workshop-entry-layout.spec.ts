@@ -12,14 +12,14 @@ test.afterAll(async () => { await fixture?.close(); });
 
 async function openWorkspace(page: Page, listOnly = false) {
   await page.goto(`${fixture.origin}/workshop/drafts/layout/entries${listOnly ? '?list' : ''}`);
-  await expect(page.getByRole('heading', { name: '内容条目', exact: true })).toBeVisible();
-  if (!listOnly) await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue('条目 1');
+  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
+  if (!listOnly) await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 1');
   await page.evaluate(() => document.fonts.ready);
 }
 
 function entryButton(page: Page, number: number) {
-  return page.getByRole('region', { name: '世界书与角色顺序', exact: true })
-    .getByRole('button', { name: `世界书 条目 ${number}`, exact: true });
+  return page.getByRole('region', { name: "Worldbook and character order", exact: true })
+    .getByRole('button', { name: `Worldbook 条目 ${number}`, exact: true });
 }
 
 async function scrollEntryListToEnd(page: Page) {
@@ -117,13 +117,13 @@ async function inspectFinalEntryGeometry(page: Page) {
     }
     return { button: rect(element), pane, clips, texts, outerScrollY: scrollY, viewportHeight: innerHeight };
   });
-  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: '世界书 条目 36', exact: true }) }).boundingBox();
-  const controls = await Promise.all(['拖动排序 条目 36', '上移 条目 36', '下移 条目 36'].map(async (name) => ({
+  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Worldbook 条目 36', exact: true }) }).boundingBox();
+  const controls = await Promise.all(["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down'].map(async (name) => ({
     name,
     bounds: await page.getByRole('button', { name, exact: true }).boundingBox(),
   })));
-  const header = await page.getByRole('banner', { name: '工坊导航', exact: true }).boundingBox();
-  const title = await page.getByRole('heading', { name: '内容条目', exact: true }).boundingBox();
+  const header = await page.getByRole('banner', { name: 'Workshop navigation', exact: true }).boundingBox();
+  const title = await page.getByRole('heading', { name: 'Content entries', exact: true }).boundingBox();
   return { ...detail, row, controls, header, title };
 }
 
@@ -131,7 +131,7 @@ async function expectFinalEntryVisible(page: Page) {
   const last = entryButton(page, 36);
   await waitForStableEntryGeometry(last);
   await expectFullyReachable(last);
-  for (const name of ['拖动排序 条目 36', '上移 条目 36', '下移 条目 36']) {
+  for (const name of ["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down']) {
     await expectFullyReachable(page.getByRole('button', { name, exact: true }));
   }
   const geometry = await inspectFinalEntryGeometry(page);
@@ -158,9 +158,9 @@ async function interceptEntryReads(page: Page) {
 }
 
 async function expectHeaderAlignment(page: Page) {
-  const workspace = page.getByRole('region', { name: '内容条目', exact: true });
-  const title = page.getByRole('heading', { name: '内容条目', exact: true });
-  const action = page.getByRole('button', { name: '导入 Tavern JSON', exact: true });
+  const workspace = page.getByRole('region', { name: 'Content entries', exact: true });
+  const title = page.getByRole('heading', { name: 'Content entries', exact: true });
+  const action = page.getByRole('button', { name: "Import Tavern JSON", exact: true });
   const [workspaceBox, titleBox, actionBox] = await Promise.all([
     workspace.boundingBox(), title.boundingBox(), action.boundingBox(),
   ]);
@@ -175,9 +175,9 @@ test('entry header keeps the import action at the right edge and centered with t
   await openWorkspace(page);
   await expectHeaderAlignment(page);
   await page.screenshot({ path: test.info().outputPath('desktop-header.png') });
-  await page.getByRole('button', { name: '批量选择', exact: true }).click();
-  await expect(page.getByRole('button', { name: '导入 Tavern JSON', exact: true })).toBeHidden();
-  await page.getByRole('button', { name: '退出批量选择', exact: true }).click();
+  await page.getByRole('button', { name: "Bulk selection", exact: true }).click();
+  await expect(page.getByRole('button', { name: "Import Tavern JSON", exact: true })).toBeHidden();
+  await page.getByRole('button', { name: "Exit bulk selection", exact: true }).click();
   await expectHeaderAlignment(page);
 });
 
@@ -190,11 +190,11 @@ test('the final entry remains reachable with long details, loading skeletons, sc
     await expectFinalEntryVisible(page);
     await page.screenshot({ path: test.info().outputPath(index === 0 ? 'desktop-initial.png' : 'desktop-sticky.png') });
     await entryButton(page, number).click();
-    await expect(page.getByRole('status').filter({ hasText: '正在读取条目…' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
     await finishRead();
-    await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue(`条目 ${number}`);
+    await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue(`条目 ${number}`);
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
   }
@@ -217,13 +217,13 @@ test('narrow screens can reach the final entry and return from its detail to the
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();
-  await expect(page.getByRole('status').filter({ hasText: '正在读取条目…' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
   await finishRead();
-  await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue('条目 36');
+  await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 36');
   await expect(last).toBeHidden();
   await page.screenshot({ path: test.info().outputPath('mobile-detail.png') });
-  await page.getByRole('button', { name: '返回', exact: true }).click();
+  await page.getByRole('button', { name: "Back", exact: true }).click();
   await last.scrollIntoViewIfNeeded();
   await expectFullyReachable(last);
-  await expect(page.getByLabel('世界书名称', { exact: true })).toBeHidden();
+  await expect(page.getByLabel("Worldbook name", { exact: true })).toBeHidden();
 });

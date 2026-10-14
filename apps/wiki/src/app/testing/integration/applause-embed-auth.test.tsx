@@ -374,11 +374,11 @@ describe('ApplauseEmbedClient', () => {
       ), parent);
     });
 
-    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
+    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
     fireEvent.click(login);
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
     });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
@@ -472,12 +472,12 @@ describe('ApplauseEmbedClient', () => {
       ), parent);
     });
 
-    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
     const overlay = document.querySelector('.c-dialog__overlay');
     fireEvent.pointerDown(overlay as Element);
 
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
       expect(postedEmbedMessages(postMessage).some((message) => (
         message.type === 'surface' && message.payload.surface === 'closed'
       ))).toBe(true);

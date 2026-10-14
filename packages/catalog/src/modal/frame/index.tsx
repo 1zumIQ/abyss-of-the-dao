@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/catalog/modal/messages';
+
 import {
   createContext,
   useCallback,
@@ -95,7 +98,7 @@ export function ModalFrame({
   beforeContent,
   outsideDialog,
   dialogAriaOwns,
-  closeLabel = '关闭详情',
+  closeLabel,
   closeIcon,
   backdropClassName,
   wrapperClassName,
@@ -111,6 +114,7 @@ export function ModalFrame({
   closeButtonRef: externalCloseButtonRef,
   overlay,
 }: ModalFrameProps) {
+  const t = useTranslations(modalMessages);
   const scopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -185,7 +189,7 @@ export function ModalFrame({
                   'c-modal-frame__close',
                   closeButtonClassName,
                 )}
-                aria-label={closeLabel}
+                aria-label={closeLabel ?? t('closeDetails')}
                 onClick={onRequestClose}
               >
                 {closeIcon ?? <CloseIcon />}

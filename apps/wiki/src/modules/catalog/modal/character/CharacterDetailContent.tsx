@@ -1,5 +1,7 @@
 'use client';
 
+import { useLocale } from '@daoyuan/i18n/react';
+
 import {
   type ReactNode,
   type Ref,
@@ -118,14 +120,15 @@ function CharacterPortraitMedia({
   openingImage,
   version,
 }: CharacterPortraitMediaProps) {
+  const { locale } = useLocale();
   const effectivePortraitVariant = activePortraitVariant ?? initialPortraitVariant ?? 'male';
   const portraits = useMemo(() => character.images.filter((image) => (
     image.url.trim().length > 0
     && !excludedPortraitThemes?.has(image.theme)
   )), [character.images, excludedPortraitThemes]);
   const groups = useMemo(
-    () => projectCharacterModalImageGroups(portraits),
-    [portraits],
+    () => projectCharacterModalImageGroups(portraits, locale),
+    [portraits, locale],
   );
 
   const renderPortrait = useCallback((request: ModalMediaRenderRequest<PortraitAsset>) => (

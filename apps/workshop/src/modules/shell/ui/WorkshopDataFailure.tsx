@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -40,6 +44,7 @@ function WorkshopAuthenticationFailure({
   returnTo,
   scopeLabel,
 }: Pick<WorkshopDataFailureProps, 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+  const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
   const attemptedRef = useRef(false);
@@ -85,8 +90,8 @@ function WorkshopAuthenticationFailure({
   let action: ReactNode;
 
   if (unauthenticated) {
-    title = `登录后继续访问${scopeLabel}`;
-    description = `${scopeLabel}使用与 Wiki 相同的 Discord 登录会话。`;
+    title = translateCopy("workshopauthenticationfailure.signInToContinueTo", { value1: String(scopeLabel) });
+    description = translateCopy("workshopauthenticationfailure.usesTheSameDiscordSessionAsTheWiki", { value1: String(scopeLabel) });
     action = (
       <WorkshopLoginAction
         className="c-button c-button--outline c-button--lg"
@@ -94,12 +99,12 @@ function WorkshopAuthenticationFailure({
       />
     );
   } else if (reconciliation === 'mismatch') {
-    title = '登录状态未同步';
-    description = '浏览器仍显示已连接，但服务端没有接受这次会话。请重新读取；若问题持续存在，请重新登录。';
+    title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
+    description = translateCopy("workshopauthenticationfailure.theBrowserShowsAConnectionButTheServerDid");
     action = (
       <>
         <RefreshActionButton
-          label="重新读取"
+          label={translateCopy("workshopauthenticationfailure.reload")}
           onClick={onRetry}
           presentation="label"
         />
@@ -107,26 +112,25 @@ function WorkshopAuthenticationFailure({
           className="c-button c-button--outline"
           returnTo={returnTo}
         >
-          重新登录
-        </WorkshopLoginAction>
+          {translateCopy("workshopauthenticationfailure.signInAgain")}</WorkshopLoginAction>
       </>
     );
   } else if (
     snapshot.status === 'error'
     || reconciliation === 'session-unavailable'
   ) {
-    title = '暂时无法确认登录状态';
-    description = '登录服务暂时没有返回可用结果，请稍后重新核验。';
+    title = translateCopy("workshopauthenticationfailure.signInStateCouldNotBeConfirmed");
+    description = translateCopy("workshopauthenticationfailure.theSignInServiceDidNotReturnAUsable");
     action = (
       <RefreshActionButton
-        label="重新读取"
+        label={translateCopy("workshopauthenticationfailure.reload")}
         onClick={onRetry}
         presentation="label"
       />
     );
   } else {
-    title = '正在确认登录状态';
-    description = '正在核对浏览器会话与私有数据权限。';
+    title = translateCopy("workshopauthenticationfailure.checkingSignInState");
+    description = translateCopy("workshopauthenticationfailure.checkingTheBrowserSessionAndPermissionsForPrivateData");
     action = null;
   }
 
@@ -143,32 +147,32 @@ function WorkshopAuthenticationFailure({
 function copyFor(kind: Exclude<
   WorkshopDataFailureKind,
   'authentication' | 'forbidden' | 'not_found'
->, scopeLabel: string): FailureCopy {
+>, scopeLabel: string, locale: Locale = DEFAULT_LOCALE): FailureCopy {
   switch (kind) {
     case 'network':
       return {
-        title: `暂时无法连接${scopeLabel}`,
-        description: '请检查网络连接后重新读取。尚未对服务器数据执行任何修改。',
+        title: translate(messages, locale, "copyfor.couldNotConnectTo", { value1: String(scopeLabel) }),
+        description: translate(messages, locale, "copyfor.checkYourNetworkConnectionAndReloadServerDataHas"),
       };
     case 'rate_limited':
       return {
-        title: '请求过于频繁',
-        description: '请稍等片刻再重新读取。',
+        title: translate(messages, locale, "copyfor.tooManyRequests"),
+        description: translate(messages, locale, "copyfor.waitAMomentBeforeReloading"),
       };
     case 'contract':
       return {
-        title: `${scopeLabel}需要刷新`,
-        description: '当前页面无法识别服务器返回的数据，请刷新页面后重试。',
+        title: translate(messages, locale, "copyfor.needsToRefresh", { value1: String(scopeLabel) }),
+        description: translate(messages, locale, "copyfor.thisPageCannotRecognizeTheServerResponseRefreshThe"),
       };
     case 'unavailable':
       return {
-        title: `${scopeLabel}暂时不可用`,
-        description: '服务暂时没有返回可用数据，请稍后重新读取。',
+        title: translate(messages, locale, "copyfor.isTemporarilyUnavailable", { value1: String(scopeLabel) }),
+        description: translate(messages, locale, "copyfor.theServiceDidNotReturnUsableDataReloadLater"),
       };
     case 'unexpected':
       return {
-        title: `${scopeLabel}暂时不可用`,
-        description: '页面遇到了意外问题，请重新读取。',
+        title: translate(messages, locale, "copyfor.isTemporarilyUnavailable", { value1: String(scopeLabel) }),
+        description: translate(messages, locale, "copyfor.thePageEncounteredAnUnexpectedProblemReloadToTry"),
       };
   }
 }
@@ -182,6 +186,8 @@ export function WorkshopDataFailure({
   returnTo,
   scopeLabel,
 }: WorkshopDataFailureProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const kind = workshopDataFailureKind(error);
   let title: string;
   let description: string;
@@ -205,13 +211,13 @@ export function WorkshopDataFailure({
   } else {
     const copy = copyFor(
       kind === 'not_found' ? 'unexpected' : kind,
-      scopeLabel,
+      scopeLabel, locale,
     );
     title = copy.title;
     description = copy.description;
     action = (
       <RefreshActionButton
-        label="重新读取"
+        label={translateCopy("workshopauthenticationfailure.reload")}
         onClick={onRetry}
         presentation="label"
       />

@@ -1,6 +1,6 @@
 .c-icon-segment {
   --sort-control-height: 1.75rem;
-  /* 选项格比高度更宽,金色指示块保持横长胶囊,不会挤成正圆。 */
+  /* Options are wider than they are tall, keeping the gold indicator pill-shaped. */
   --sort-control-option-width: calc(var(--sort-control-height) + 0.625rem);
   --sort-control-count: 3;
   --sort-control-index: 0;

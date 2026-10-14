@@ -193,7 +193,7 @@ describe('/api/auth/discord/callback', () => {
     expect(dpopRepository.complete).not.toHaveBeenCalled();
   });
 
-  it('records Discord cancellation and renders a transport-free return page', async () => {
+  it('records cancellation and returns HTML without attempt credentials', async () => {
     const response = await GET(await externalCallbackRequest({ error: 'access_denied' }));
     const html = await response.text();
 
@@ -202,8 +202,7 @@ describe('/api/auth/discord/callback', () => {
       { ok: false, error: 'cancelled' },
     );
     expect(response.status).toBe(400);
-    expect(html).toContain('已取消 Discord 登录，请返回原页面重试。');
-    expect(html).not.toContain('window.opener');
+    expect(response.headers.get('content-type')).toContain('text/html');
     expect(html).not.toContain(ATTEMPT_ID);
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
   });

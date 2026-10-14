@@ -31,10 +31,10 @@ describe('actionable local preview diagnostics', () => {
       code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED', effect: 'warning',
     }]).items[0]!;
     expect(item.severity).toBe('warning');
-    expect(item.title).toContain('安装内容不完整');
-    expect(item.description).toContain('确认');
-    expect(item.description).toContain('补齐缺失');
-    expect(item.description).not.toContain('上次未完成');
+    expect(item.title).toContain("installation content incomplete");
+    expect(item.description).toContain("confirmation");
+    expect(item.description).toContain("restore missing");
+    expect(item.description).not.toMatch(/previous.*unfinished/i);
   });
 
   it('uses first-line worldbook matching when presenting a located content change', () => {
@@ -46,9 +46,9 @@ describe('actionable local preview diagnostics', () => {
     }]);
     const details = (result.items[0]!.details ?? []).join('\n');
     expect(details).toContain('附加信息');
-    expect(details).toContain('第 3 项');
-    expect(details).not.toContain('不匹配');
-    expect(details).not.toContain('候选');
+    expect(details).toContain("read position 3");
+    expect(details).not.toContain("Does not match");
+    expect(details).not.toMatch(/candidate/i);
   });
 
   it('shows a single partial match and its evidence even without a graph node', () => {
@@ -59,14 +59,14 @@ describe('actionable local preview diagnostics', () => {
     }]));
     const item = result.items[0]!;
     expect(item.severity).toBe('warning');
-    expect(item.title).toContain('ID 与名称不一致');
+    expect(item.title).toContain("ID and name differ");
     expect(item.details.join('\n')).toContain('世界设定');
     expect(item.details.join('\n')).toContain('改名后的设定');
-    expect(item.details.join('\n')).toContain('第 3 项');
-    expect(item.details.join('\n')).toContain('ID 匹配、名称不匹配');
+    expect(item.details.join('\n')).toContain("read position 3");
+    expect(item.details.join('\n')).toContain("ID Matches, name Does not match");
     expect(item.nodeIds).toEqual([]);
-    expect(item.description).toContain('重新读取');
-    expect(item.description).not.toContain('手动确认');
+    expect(item.description).toMatch(/read again/i);
+    expect(item.description).not.toContain("manual confirmation");
   });
 
   it('distinguishes multiple candidates without declaring one safe to edit', () => {
@@ -77,9 +77,9 @@ describe('actionable local preview diagnostics', () => {
         { sourceIndex: 4, sourceId: 8, sourceName: '世界设定' },
       ] }],
     }]);
-    expect(result.items[0]!.title).toContain('多个候选');
-    expect(result.items[0]!.details?.join('\n')).toContain('2 个候选');
-    expect(result.items[0]!.details?.join('\n')).toContain('ID 不匹配、名称匹配');
+    expect(result.items[0]!.title).toContain("Multiple candidate");
+    expect(result.items[0]!.details?.join('\n')).toContain("2 candidates");
+    expect(result.items[0]!.details?.join('\n')).toContain("ID Does not match, name Matches");
   });
 
   it('retains each plugin and both sides of a regex collision through decoding', () => {
@@ -96,7 +96,7 @@ describe('actionable local preview diagnostics', () => {
     }]));
     const text = result.items.flatMap(({ details }) => details).join('\n');
     for (const value of ['plugin-a', '1.0.0', '>=2.0.0', 'plugin-b', '^3.0.0',
-      'same-id', '角色过滤', '预设过滤', '预设']) expect(text).toContain(value);
+      'same-id', '角色过滤', '预设过滤', "Preset"]) expect(text).toContain(value);
   });
 
   it('shows ownership candidates, refusal reasons and omitted evidence', () => {
@@ -111,7 +111,7 @@ describe('actionable local preview diagnostics', () => {
     }]));
     const item = result.items[0]!;
     const text = item.details.join('\n');
-    for (const fragment of ['备份世界书', '已截短', '未绑定', '2', '角色不匹配', '安装编号不一致']) {
+    for (const fragment of ['备份世界书', "truncated", "Unbound", '2', "Character mismatch", "Installation ID mismatch"]) {
       expect(text).toContain(fragment);
     }
     expect(item.omittedDetailCount).toBe(4);
@@ -130,9 +130,9 @@ describe('actionable local preview diagnostics', () => {
     }]);
     const text = (result.items[0]?.details ?? []).join('\n');
     expect(text).toContain('我的扩展备份');
-    expect(text).toContain('已绑定');
-    expect(text).toContain('多个世界书');
-    expect(text).not.toContain('书名不匹配');
+    expect(text).toContain("Bound");
+    expect(text).toContain("Multiple worldbooks");
+    expect(text).not.toContain("name mismatch");
   });
 
   it('bounds long and numerous evidence with explicit omission counts', () => {
@@ -147,7 +147,7 @@ describe('actionable local preview diagnostics', () => {
     expect(item.details.length).toBeGreaterThan(0);
     expect(item.details.length).toBeLessThan(100);
     expect(item.omittedDetailCount + item.details.length).toBe(100);
-    expect(item.details[0]).toContain('已截短');
+    expect(item.details[0]).toContain("truncated");
   });
 
   it('normalizes older overlays without evidence fields', () => {
@@ -167,10 +167,10 @@ describe('actionable local preview diagnostics', () => {
     '%s explains complete host recovery while remaining blocked', (code) => {
       const item = overlay([{ code, effect: 'blocking' }]).items[0]!;
       expect(item.severity).toBe('blocked');
-      expect(item.description).toContain('完整备份');
-      expect(item.description).toContain('附加绑定');
-      expect(item.description).toContain('重新读取');
-      expect(item.description).not.toMatch(/重新.*应用/u);
+      expect(item.description).toContain("complete backup");
+      expect(item.description).toContain("additional binding");
+      expect(item.description).toMatch(/read again/i);
+      expect(item.description).not.toMatch(/reapply|apply again/iu);
     },
   );
 
@@ -178,8 +178,8 @@ describe('actionable local preview diagnostics', () => {
     const item = overlay([{
       code: 'TAVERN_RUNTIME_VERSION_UNVERIFIED', effect: 'blocking',
     }]).items[0]!;
-    expect(item.description).toContain('酒馆助手');
-    expect(item.description).toContain('重新读取');
-    expect(item.description).not.toContain('更新 SillyTavern');
+    expect(item.description).toContain("Tavern Helper");
+    expect(item.description).toMatch(/read again/i);
+    expect(item.description).not.toContain("Update SillyTavern");
   });
 });

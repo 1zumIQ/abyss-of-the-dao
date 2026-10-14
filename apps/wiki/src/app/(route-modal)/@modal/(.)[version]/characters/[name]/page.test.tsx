@@ -82,6 +82,6 @@ describe('intercepted character modal route', () => {
     expect(notFoundMock).not.toHaveBeenCalled();
     expect(await screen.findByRole('dialog', { name: '璃宫花火' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+    expect(screen.getByRole('combobox', { name: "Detail version" })).toHaveTextContent('4.9');
   });
 });

@@ -16,8 +16,8 @@ describe('WorkshopPreviewSessionBoundary server rendering', () => {
 
     expect(renderToString(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <p>配置预览</p>
+        <p>Configuration preview</p>
       </WorkshopPreviewSessionBoundary>,
-    )).toContain('配置预览');
+    )).toContain("Configuration preview");
   });
 });

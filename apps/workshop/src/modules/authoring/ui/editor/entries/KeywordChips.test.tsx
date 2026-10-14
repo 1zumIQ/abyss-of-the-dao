@@ -33,7 +33,7 @@ describe('KeywordChips', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(screen.getByText('雪山')).toBeInTheDocument();
-    expect(screen.getByText('1 个关键词')).toBeInTheDocument();
+    expect(screen.getByText("1 keywords")).toBeInTheDocument();
     expect(input).toHaveValue('');
   });
 
@@ -56,7 +56,7 @@ describe('KeywordChips', () => {
     fireEvent.change(input, { target: { value: '雪' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onValues).not.toHaveBeenCalled();
-    expect(screen.getByText('1 个关键词')).toBeInTheDocument();
+    expect(screen.getByText("1 keywords")).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -66,11 +66,11 @@ describe('KeywordChips', () => {
   it('removes a chip from its delete button', () => {
     render(<Harness initial={['风', '雪']} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '删除关键词 风' }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete Keyword 风" }));
 
     expect(screen.queryByText('风')).not.toBeInTheDocument();
     expect(screen.getByText('雪')).toBeInTheDocument();
-    expect(screen.getByText('1 个关键词')).toBeInTheDocument();
+    expect(screen.getByText("1 keywords")).toBeInTheDocument();
   });
 
   it('removes the last chip with Backspace on an empty input', () => {
@@ -87,7 +87,7 @@ describe('KeywordChips', () => {
     render(<Harness />);
     const input = screen.getByRole('textbox');
 
-    expect(input).toHaveAttribute('placeholder', '回车添加关键词');
+    expect(input).toHaveAttribute('placeholder', "Press Enter to add a keyword");
 
     fireEvent.change(input, { target: { value: '冰' } });
     fireEvent.blur(input);

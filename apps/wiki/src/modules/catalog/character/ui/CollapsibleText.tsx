@@ -1,4 +1,6 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from './messages';
 
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
@@ -29,9 +31,12 @@ function resolveLineHeight(element: HTMLElement): number {
 export function CollapsibleText({
   text,
   collapsedLines = 2,
-  expandLabel = '展开',
-  collapseLabel = '收起',
+  expandLabel: providedExpandLabel,
+  collapseLabel: providedCollapseLabel,
 }: CollapsibleTextProps) {
+  const t = useTranslations(messages);
+  const collapseLabel = providedCollapseLabel ?? t('collapse');
+  const expandLabel = providedExpandLabel ?? t('expand');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const measurementRef = useRef<HTMLSpanElement>(null);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
@@ -15,7 +16,7 @@ const error = ref('');
 function save(item: Technique | Fortune | Companion) {
   if (!editor.value || !('description' in item)) return;
   const { kind, index } = editor.value;
-  if (index !== undefined && props.draft.protagonist[kind].some((other, otherIndex) => otherIndex !== index && other.name === item.name)) { error.value = '已存在同名条目，请换一个名称，或编辑原有条目。'; return; }
+  if (index !== undefined && props.draft.protagonist[kind].some((other, otherIndex) => otherIndex !== index && other.name === item.name)) { error.value = ccText('An item with this name exists. Choose another name or edit the existing item.'); return; }
   if (index === undefined) emit('add', kind, item); else emit('replace', kind, index, item);
   editor.value = null; error.value = '';
 }
@@ -30,18 +31,18 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
   >
     <div class="cc-section-heading">
       <h2>
-        {{ kind === 'techniques' ? '功法' : '自选气运' }} <span class="cc-count">{{ draft.protagonist[kind].length }}</span>
+        {{ kind === 'techniques' ? ccText('Techniques') : ccText('Custom fortunes') }} <span class="cc-count">{{ draft.protagonist[kind].length }}</span>
         <HelpHint
           v-if="kind === 'fortunes' && draft.mode !== 'simple'"
-          label="自选气运"
+          :label="ccText('Custom fortunes')"
         >
-          当前模式的气运通过下方原版抽取获得。仍可浏览气运预设，但添加时会被跳过。
+          {{ ccText('This mode uses the original fortune rolls below. You can browse fortune presets, but additions are skipped.') }}
         </HelpHint>
       </h2>
       <div class="cc-item-actions">
         <PresetButton
           :disabled="disabled"
-          :label="`${kind === 'techniques' ? '功法' : '气运'}预设`"
+          :label="`${kind === 'techniques' ? ccText('Techniques') : ccText('Fortunes')}${ccText(' presets')}`"
           @click="emit('field', `protagonist.${kind}`)"
         />
         <button
@@ -49,10 +50,10 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           type="button"
           class="cc-text-button"
           :disabled="disabled"
-          :aria-label="`添加${kind === 'techniques' ? '功法' : '气运'}`"
+          :aria-label="ccText('Add {kind}', { kind: kind === 'techniques' ? ccText('Techniques') : ccText('Fortunes') })"
           @click="open(kind)"
         >
-          <CcIcon name="plus" />添加
+          <CcIcon name="plus" />{{ ccText('Add') }}
         </button>
       </div>
     </div>
@@ -60,7 +61,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
       v-if="!draft.protagonist[kind].length && editor?.kind !== kind"
       class="cc-muted cc-list-empty"
     >
-      {{ kind === 'techniques' ? '暂无功法' : '暂无自选气运，可使用原版抽取。' }}
+      {{ kind === 'techniques' ? ccText('No techniques yet') : ccText('No custom fortunes. Use the original rolls.') }}
     </p>
     <article
       v-for="(item, index) in draft.protagonist[kind]"
@@ -76,7 +77,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           v-if="'proficiency' in item && item.proficiency !== undefined"
           class="cc-muted"
         >
-          熟练度 {{ item.proficiency }}%
+          {{ ccText('Proficiency') }} {{ item.proficiency }}%
         </p>
       </div>
       <div class="cc-item-actions">
@@ -84,19 +85,19 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           type="button"
           class="cc-text-button"
           :disabled="disabled"
-          :aria-label="`编辑${item.name}`"
+          :aria-label="`${ccText('Edit ')}${item.name}`"
           @click="open(kind, index)"
         >
-          <CcIcon name="edit" />编辑
+          <CcIcon name="edit" />{{ ccText('Edit ') }}
         </button>
         <button
           type="button"
           class="cc-text-button"
           :disabled="disabled"
-          :aria-label="`删除${item.name}`"
+          :aria-label="`${ccText('Delete ')}${item.name}`"
           @click="emit('remove', kind, index)"
         >
-          <CcIcon name="trash" />删除
+          <CcIcon name="trash" />{{ ccText('Delete ') }}
         </button>
       </div>
     </article>

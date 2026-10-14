@@ -6,11 +6,11 @@ import { administrationConflictPresentation } from './administration-conflict-pr
 
 describe('administrationConflictPresentation', () => {
   it.each([
-    ['ADMIN_STATE_CONFLICT', '发布者状态已变化'],
-    ['LAST_ACTIVE_ADMIN', '最后一名有效管理员'],
-    ['MUTATION_ID_CONFLICT', '请求标识已被其他操作使用'],
-    ['PACKAGE_STATE_CONFLICT', '内容包状态已变化'],
-    ['RELEASE_STATE_CONFLICT', '版本状态已变化'],
+    ['ADMIN_STATE_CONFLICT', 'publisher state changed'],
+    ['LAST_ACTIVE_ADMIN', 'last active administrator'],
+    ['MUTATION_ID_CONFLICT', 'request identifier was used by another action'],
+    ['PACKAGE_STATE_CONFLICT', 'package state changed'],
+    ['RELEASE_STATE_CONFLICT', 'version state changed'],
   ] as const)('branches stable 409 code %s', (code, message) => {
     expect(administrationConflictPresentation(
       new WorkshopMutationError('server message', 409, code),

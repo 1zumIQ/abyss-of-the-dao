@@ -40,13 +40,13 @@ describe('GalleryFilterControls', () => {
       </Sheet>,
     );
 
-    const footer = screen.getByRole('button', { name: '完成' }).parentElement;
-    expect(footer).toContainElement(screen.getByRole('button', { name: '重置条件' }));
-    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    const footer = screen.getByRole('button', { name: "Done" }).parentElement;
+    expect(footer).toContainElement(screen.getByRole('button', { name: "Reset conditions" }));
+    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '完成' }));
+    await user.click(screen.getByRole('button', { name: "Done" }));
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '人物筛选' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: "Character filters" })).not.toBeInTheDocument();
     });
   });
 });

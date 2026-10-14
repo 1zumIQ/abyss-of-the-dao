@@ -12,7 +12,7 @@ import {
   loadEditorPageBundle,
 } from '../../../../_lib/authoring-editor-page';
 
-export const metadata: Metadata = { title: '版本与提交 · Workshop 编辑器' };
+export const metadata: Metadata = { title: "Versions and submission · Workshop editor" };
 
 export default async function DraftReleasePage({ params }: { params: Promise<{ draftId: string }> }) {
   const { draftId } = await params;

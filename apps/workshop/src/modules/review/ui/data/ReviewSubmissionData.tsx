@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import { useEffect, useRef } from 'react';
 
@@ -54,7 +57,7 @@ import {
 import { ReviewValidationData } from './ReviewValidationData';
 import { useReviewSectionSelection } from './use-review-section-selection';
 
-/** 旧版分区查询到平铺分区锚点的映射;深链落点退化为首屏滚动定位。 */
+/** Map historical section queries to flat section anchors; deep links scroll on the initial page. */
 const SECTION_ANCHOR_IDS: Readonly<
   Record<ReviewSubmissionSectionQueryV2['kind'], string>
 > = {
@@ -72,11 +75,7 @@ const SECTION_ANCHOR_IDS: Readonly<
   feedback: 'review-section-decision',
 };
 
-/**
- * 审核提交详情:对齐 package release 页的展示结构 —— hero + 内容索引 +
- * 主栏平铺(校验/差异/提交内容/审核决定) + 侧栏(关系/解析/发布)。
- * 首屏分区复用详情预读;后续分页与条目、预设、样式原文按需读取。
- */
+/** Review details match the release page: hero, content index, flat validation/diff/content/decision sections, and a relations/resolution/publication sidebar. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
 export function ReviewSubmissionData({
   initialSectionQuery,
   submissionId,
@@ -84,6 +83,7 @@ export function ReviewSubmissionData({
   initialSectionQuery: ReviewSubmissionSectionQueryV2 | null;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const [sectionQuery, selectSection] = useReviewSectionSelection(
     submissionId,
     initialSectionQuery,
@@ -94,7 +94,7 @@ export function ReviewSubmissionData({
     ? detail.decision.releasePublication.releasePublicationId
     : null;
   const publicationState = useReviewPublication(publicationId);
-  // 驳回时精确反馈随决定直接读取,不再要求逐页点开。
+  // Rejected submissions load precise feedback with the decision instead of requiring page-by-page navigation.
   const feedbackState = useReviewSubmissionSection(
     submissionId,
     detail?.decision?.outcome === 'rejected'
@@ -104,8 +104,8 @@ export function ReviewSubmissionData({
 
   const modalTarget = isModalTarget(sectionQuery) ? sectionQuery : null;
 
-  // 平铺后分区常驻;非模态的分区深链退化为一次性滚动定位,
-  // 同一查询只滚一次,后台刷新不把用户拉回锚点。
+  // Flat sections remain mounted; non-modal deep links perform one scroll to their anchor.
+  // Scroll each query only once so background refreshes do not move the reader.
   const scrolledQueryRef = useRef('');
   useEffect(() => {
     if (modalTarget || sectionQuery === null || !detail) return;
@@ -144,13 +144,13 @@ export function ReviewSubmissionData({
     return (
       <ReviewPage
         busy
-        lead="核对本次提交内容、校验报告与版本差异。"
-        title="审核提交"
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title={translateCopy("reviewsubmissiondata.reviewSubmission")}
       >
         <StatePanel
-          eyebrow="审核详情"
-          title="正在读取本次提交内容…"
-          description="正在加载校验、依赖检查、差异与本次提交内容。"
+          eyebrow={translateCopy("reviewsubmissiondata.reviewDetails")}
+          title={translateCopy("reviewsubmissiondata.loadingSubmittedContent")}
+          description={translateCopy("reviewsubmissiondata.loadingValidationDependencyChecksDiffsAndSubmittedContent")}
         />
       </ReviewPage>
     );
@@ -197,7 +197,7 @@ export function ReviewSubmissionData({
   return (
     <ReviewPage
       busy={busy}
-      lead="核对本次提交内容、校验报告与版本差异。"
+      lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
       title={`${submission.displayName} v${submission.version}`}
     >
       <div className="c-review-detail l-stack l-stack--lg">
@@ -263,9 +263,7 @@ export function ReviewSubmissionData({
                   locatorOptions={detail.locatorOptions}
                   mutationToken={detail.mutationToken}
                   submissionId={submission.submissionId}
-                  targetLabel={`${submission.displayName} v${submission.version}（${
-                    submission.packageId
-                  }；提交 ${submission.submissionId}）`}
+                  targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}
                 />
               ) : (
                 <ReviewDecision
@@ -291,9 +289,7 @@ export function ReviewSubmissionData({
                         key={publication.attempts.at(-1)?.attemptId
                           ?? 'unattempted'}
                         releasePublicationId={publication.releasePublicationId}
-                        targetLabel={`${publication.packageId}@${
-                          publication.version
-                        }（发布 ${publication.releasePublicationId}）`}
+                        targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
                       />
                     ) : null}
                   </PublicationStatus>
@@ -303,8 +299,7 @@ export function ReviewSubmissionData({
                         publication.releasePublicationId,
                       )}
                     >
-                      打开独立发布记录
-                    </WorkshopNavigationLink>
+                      {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}</WorkshopNavigationLink>
                   </ReviewNotice>
                 </>
               ) : publicationId !== null ? (

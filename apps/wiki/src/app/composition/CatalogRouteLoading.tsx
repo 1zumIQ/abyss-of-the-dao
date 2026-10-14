@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '@/app/composition/route-messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 type CatalogSection = 'lore' | 'fortune';
@@ -8,8 +12,8 @@ type CatalogLoadingProps = {
 
 const SECTION_CONFIG = {
   lore: {
-    label: '设定集',
-    message: '正在加载设定内容',
+    label: 'lore',
+    message: 'loadingLoreContent',
     pageClassName: 'c-lore-page',
     shellClassName: 'c-lore-page__shell',
     readerClassName: 'c-lore-page__reader',
@@ -17,8 +21,8 @@ const SECTION_CONFIG = {
     tileCount: 4,
   },
   fortune: {
-    label: '气运库',
-    message: '正在加载气运内容',
+    label: 'fortuneLibrary',
+    message: 'loadingFortuneContent',
     pageClassName: 'c-fortune-page',
     shellClassName: 'c-fortune-page__shell',
     readerClassName: 'c-fortune-page__reader',
@@ -38,12 +42,13 @@ const SECTION_CONFIG = {
 const DIRECTORY_ROWS = Array.from({ length: 6 }, (_, index) => index);
 
 export function CatalogRouteLoadingState({ section }: CatalogLoadingProps) {
+  const t = useTranslations(messages);
   const config = SECTION_CONFIG[section];
 
   return (
     <main
       className={`l-app-shell c-character-detail ${config.pageClassName}`}
-      aria-label={config.label}
+      aria-label={t(config.label)}
     >
       <div className="c-character-detail__stage">
         <CatalogShellLoadingState section={section} />
@@ -53,6 +58,7 @@ export function CatalogRouteLoadingState({ section }: CatalogLoadingProps) {
 }
 
 export function CatalogShellLoadingState({ section }: CatalogLoadingProps) {
+  const t = useTranslations(messages);
   const config = SECTION_CONFIG[section];
 
   return (
@@ -97,13 +103,13 @@ export function CatalogShellLoadingState({ section }: CatalogLoadingProps) {
             config.readerClassName,
             'c-catalog-loading__reader',
           ].join(' ')}
-          aria-label={`${config.label}内容加载中`}
+          aria-label={t('loadingContent', { p0: t(config.label) })}
         >
           <CatalogReaderLoadingState section={section} />
         </section>
       </article>
       <p className="sr-only" role="status" aria-live="polite">
-        {config.message}
+        {t(config.message)}
       </p>
     </>
   );

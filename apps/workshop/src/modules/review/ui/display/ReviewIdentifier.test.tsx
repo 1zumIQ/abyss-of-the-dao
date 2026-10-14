@@ -46,26 +46,26 @@ describe('ReviewIdentifier', () => {
 
   it('only offers disclosure when the identifier is visually truncated', () => {
     const { rerender } = render(<ReviewIdentifier value="short-id" />);
-    expect(screen.queryByRole('button', { name: '展开完整标识符' }))
+    expect(screen.queryByRole('button', { name: "Expand full identifier" }))
       .not.toBeInTheDocument();
 
     rerender(<ReviewIdentifier value="near-boundary-value" />);
-    expect(screen.queryByRole('button', { name: '展开完整标识符' }))
+    expect(screen.queryByRole('button', { name: "Expand full identifier" }))
       .not.toBeInTheDocument();
 
     rerender(<ReviewIdentifier value="one-pixel-overflow" />);
     act(() => resize?.());
-    expect(screen.getByRole('button', { name: '展开完整标识符' }))
+    expect(screen.getByRole('button', { name: "Expand full identifier" }))
       .toBeInTheDocument();
 
     rerender(<ReviewIdentifier value={`mod:${'a'.repeat(80)}`} />);
     act(() => resize?.());
 
-    const toggle = screen.getByRole('button', { name: '展开完整标识符' });
+    const toggle = screen.getByRole('button', { name: "Expand full identifier" });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: '收起完整标识符' }))
+    expect(screen.getByRole('button', { name: "Collapse full identifier" }))
       .toBeInTheDocument();
   });
 });

@@ -158,7 +158,7 @@ async function main(): Promise<void> {
   }) : null;
   const gateJavascript = gate?.outputFiles[0]?.contents;
   if (authMode && !gateJavascript) throw new Error('Access gate compilation did not produce JavaScript');
-  const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>本地开局目录桥</title></head><body><p>本地签名目录 fixture · 非 CDN 部署</p><script src="/__fixture/opening-bridge.js"></script><script>OpeningDirectoryFixtureBridge.installOpeningDirectoryBridge(window);</script></body></html>';
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Local opening directory bridge</title></head><body><p>Local signed directory fixture; no CDN deployment</p><script src="/__fixture/opening-bridge.js"></script><script>OpeningDirectoryFixtureBridge.installOpeningDirectoryBridge(window);</script></body></html>';
   const send = (response: ServerResponse, status: number, contentType: string, body: string | Uint8Array) => {
     response.writeHead(status, {'Content-Type': contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow'});
     response.end(body);
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
         const broadcast = JSON.stringify(encodeAuthSessionBroadcast());
         // A same-origin fixture document signals the existing public session
         // channel. No host global, auth facade or fetch implementation is replaced.
-        send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>本地认证返回 fixture</title><p>仅切换本地签名会话；未执行 Discord OAuth。</p><button>通知会话变更</button><script>document.querySelector('button').addEventListener('click', () => {const channel = new BroadcastChannel('${AUTH_SESSION_CHANNEL_NAME}'); channel.postMessage(${broadcast}); channel.close();});</script></html>`); return;
+        send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="en"><meta charset="utf-8"><title>Local authentication return fixture</title><p>Only the local signed session changes; Discord OAuth is not performed.</p><button>Notify session change</button><script>document.querySelector('button').addEventListener('click', () => {const channel = new BroadcastChannel('${AUTH_SESSION_CHANNEL_NAME}'); channel.postMessage(${broadcast}); channel.close();});</script></html>`); return;
       }
       if (authMode && ['/api/auth/session', '/workshop/api/auth/session'].includes(url.pathname)) {
         metrics.sessionReads += 1;
@@ -224,7 +224,7 @@ async function main(): Promise<void> {
           if (rewrite) {
             metrics.gateDocuments += 1;
             const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(new URL(rewrite).pathname.split('/').at(-1));
-            send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Workshop 访问验证 · 本地 fixture</title><div id="gate" data-state="${state}"></div><script src="/__fixture/access-gate.js"></script></html>`); return;
+            send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="en"><meta charset="utf-8"><title>Workshop access verification; local fixture</title><div id="gate" data-state="${state}"></div><script src="/__fixture/access-gate.js"></script></html>`); return;
           }
           if (decision.headers.get('x-middleware-next') !== '1') { await sendResponse(outgoing, decision); return; }
         }

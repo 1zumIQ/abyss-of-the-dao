@@ -25,14 +25,14 @@ function Fixture() {
   const [saved, setSaved] = useState(0);
   const kind = location.pathname.slice(1);
   return <main className="c-create-page" style={{ maxWidth: '58rem', marginInline: 'auto', padding: '1rem' }}>
-    <h1>稳定布局反馈 · {kind === 'package' ? '作品创建' : kind === 'long-help' ? '完整帮助' : kind === 'character' ? '角色创建' : kind === 'dialog' ? '名称输入' : kind === 'stale' ? '异步状态' : '开局预设'}</h1>
-    {kind === 'package' ? <PackageCreateForm type="mod" /> : kind === 'long-help' ? <WorkshopHelpHint label="完整帮助">{Array.from({ length: 80 }, (_, index) => <p key={index}>第 {index + 1} 段：完整帮助内容用于检查有限视口中的阅读和内部滚动。</p>)}</WorkshopHelpHint> : kind === 'character' ? <CharacterCreateForm /> : kind === 'dialog' ? <PromptDialog open={open} onOpenChange={setOpen} title="修改名称" description="输入角色名称后确认。" label="名称" onConfirm={() => setOpen(false)} validate={(value) => value === '林青' ? null : `名称格式无效，请填写林青。${'完整错误信息用于检查手机换行与可访问阅读。'.repeat(4)}${'longtoken'.repeat(20)}`} /> : kind === 'stale' ? <>
-      <Button onClick={() => setStale(!stale)}>模拟刷新失败</Button>
+    <h1>Stable layout feedback · {kind === 'package' ? "Work creation" : kind === 'long-help' ? 'Full help' : kind === 'character' ? "Character creation" : kind === 'dialog' ? 'Name input' : kind === 'stale' ? 'Asynchronous state' : 'Opening presets'}</h1>
+    {kind === 'package' ? <PackageCreateForm type="mod" /> : kind === 'long-help' ? <WorkshopHelpHint label="Full help">{Array.from({ length: 80 }, (_, index) => <p key={index}>Paragraph {index + 1}: Complete help content tests reading and internal scrolling in a bounded viewport.</p>)}</WorkshopHelpHint> : kind === 'character' ? <CharacterCreateForm /> : kind === 'dialog' ? <PromptDialog open={open} onOpenChange={setOpen} title="Change name" description="Enter a character name and confirm." label="Name" onConfirm={() => setOpen(false)} validate={(value) => value === '林青' ? null : `Invalid name. Enter 林青. ${'Complete error details test mobile wrapping and accessible reading. '.repeat(4)}${'longtoken'.repeat(20)}`} /> : kind === 'stale' ? <>
+      <Button onClick={() => setStale(!stale)}>Fail refresh</Button>
       <WorkshopStaleData active={stale} onRetry={() => setStale(false)}>
-        <label htmlFor="retained-name">正在编辑的名称</label>
-        <Input id="retained-name" defaultValue="未保存的名称" />
-        <Button onClick={() => setSaved(saved + 1)}>保存内容</Button>
-        <p role="status">保存次数：{saved}</p>
+        <label htmlFor="retained-name">Name being edited</label>
+        <Input id="retained-name" defaultValue="Unsaved name" />
+        <Button onClick={() => setSaved(saved + 1)}>Save content</Button>
+        <p role="status">Save count: {saved}</p>
       </WorkshopStaleData>
     </> : <DraftEditorProvider draftId={draftId} revision={7}>
       <OpeningPresetsWorkspace initial={initial} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '仙缘合集' }} selectedPresetId={first} />

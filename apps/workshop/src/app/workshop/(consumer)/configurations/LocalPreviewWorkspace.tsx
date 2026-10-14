@@ -1,4 +1,9 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
+
 
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -38,6 +43,7 @@ function LocalPreviewPageHeader({
 }: Readonly<{
   action?: ReactNode;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <header
       className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}
@@ -48,11 +54,9 @@ function LocalPreviewPageHeader({
             className={`c-page-head__title ${styles.pageTitle}`}
             id="local-preview-page-title"
           >
-            配置
-          </h1>
-          <WorkshopHelpHint label="配置">
-            选择角色卡，查看已安装内容和可以进行的调整。
-          </WorkshopHelpHint>
+            {translateCopy("localpreviewpageheader.configuration")}</h1>
+          <WorkshopHelpHint label={translateCopy("localpreviewpageheader.configuration")}>
+            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</WorkshopHelpHint>
         </div>
       </div>
       {action ? (
@@ -84,6 +88,8 @@ function LocalPreviewWorkspaceLayout({
   selection: EphemeralWorkshopPreviewFileSelection;
   setup?: ReactNode;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const translatePreview = useTranslations(localPreviewMessages);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
@@ -106,7 +112,7 @@ function LocalPreviewWorkspaceLayout({
       {previewFeedback}
       <MobileShellChrome
         leadingActions={mobileAction}
-        title="配置"
+        title={translateCopy("localpreviewpageheader.configuration")}
       />
       <LocalPreviewPageHeader
         action={(
@@ -128,25 +134,25 @@ function LocalPreviewWorkspaceLayout({
       >
         {hasSetupContent || repairFeedback.message !== null ? (
           <div className={styles.setupBar}>
-            {/* 状态行时分复用:自动处理反馈短暂替换 picker 的 detail/filestrip,
-                反馈消失后原内容恢复,不叠加也不延伸文档流。 */}
+            {/* Auto-resolve feedback temporarily replaces the picker detail/file strip.
+                Restore the original content afterward without adding layout height. */}
             {setupBarContent}
           </div>
         ) : null}
-        {/* 诊断卡收进抽屉后,主区以隐藏 live 区继续播报检查结论变化。 */}
+        {/* Keep announcing verdict changes while the diagnostic card is in the drawer. */}
         <p
           aria-live={projection.overlay.ariaLive}
           className={styles.visuallyHidden}
           role="status"
         >
-          {projection.overlay.title}
+          {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translatePreview).title}
         </p>
         <div className={styles.projections}>
           <div className={styles.mainColumn}>
             <WorkshopPreviewGraphSurface
               active
               conflictActions={preview.actions}
-              headerStats={workshopPreviewHeaderStats(preview.state)}
+              headerStats={workshopPreviewHeaderStats(preview.state, translatePreview)}
               selectComponent={preview.actions.selectComponent}
               onSelectedNodeIdChange={setSelectedNodeId}
               projection={projection}
@@ -172,6 +178,7 @@ function LocalPreviewWorkspaceLayout({
         diff={projection.diff}
         nodes={projection.graph.nodes}
         overlay={projection.overlay}
+        verdict={projection.graph.verdict}
       />
     </div>
   );

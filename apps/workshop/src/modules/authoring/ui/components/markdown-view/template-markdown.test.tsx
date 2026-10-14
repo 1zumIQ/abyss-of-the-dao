@@ -8,7 +8,7 @@ import { SafeMarkdown } from '@/modules/registry/ui/SafeMarkdown';
 afterEach(cleanup);
 
 const previews = {
-  authoring: (source: string) => <AuthoringMarkdownPreview assets={[]} value={source} label="预览" className="preview" emptyClassName="empty" emptyMessage="空" />,
+  authoring: (source: string) => <AuthoringMarkdownPreview assets={[]} value={source} label="Preview" className="preview" emptyClassName="empty" emptyMessage="空" />,
   published: (source: string) => <SafeMarkdown source={source} allowedImageUrls={[]} />,
 };
 
@@ -18,8 +18,8 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
     expect(screen.getByRole('heading', { name: '妞妞寻友' })).toBeInTheDocument();
     expect(screen.getByRole('list')).toHaveTextContent('收集线索');
     expect(screen.getByText('继续调查')).toBeInTheDocument();
-    expect(screen.getAllByText('EJS 模板代码')).toHaveLength(4);
-    expect(screen.getAllByText('酒馆模板指令')).toHaveLength(2);
+    expect(screen.getAllByText("EJS template code")).toHaveLength(4);
+    expect(screen.getAllByText("Tavern template directives")).toHaveLength(2);
   });
 
   it('keeps pipes and Markdown punctuation inside inline expressions out of table layout', () => {
@@ -35,7 +35,7 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
     const example = '<% const example = `value`; %>';
     const { container } = render(preview(`\`\`\`ejs\n${example}\n\`\`\`\n\n\`@@private\` and \`${example.replaceAll('`', '')}\``));
     expect(container.querySelector('pre')).toHaveTextContent(example);
-    expect(screen.queryByText('酒馆模板指令')).not.toBeInTheDocument();
+    expect(screen.queryByText("Tavern template directives")).not.toBeInTheDocument();
     expect(screen.getByText('@@private', { selector: 'code' })).toBeInTheDocument();
   });
 

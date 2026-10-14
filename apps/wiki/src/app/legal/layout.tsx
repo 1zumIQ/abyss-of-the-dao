@@ -1,4 +1,4 @@
-import { DAOYUAN_WIKI_LEGAL_DOCUMENT } from '@daoyuan/auth/contracts';
+import { LegalHeader } from './_components/LegalHeader';
 import type { ReactNode } from 'react';
 
 import './legal.css';
@@ -9,17 +9,7 @@ export const revalidate = false;
 export default function LegalLayout({ children }: { children: ReactNode }) {
   return (
     <div className="c-legal-site">
-      <header className="c-legal-site__header">
-        <div className="c-legal-site__header-inner">
-          <a className="c-legal-site__brand" href="/">道渊 WIKI</a>
-          <nav aria-label="法律文件">
-            <a href={DAOYUAN_WIKI_LEGAL_DOCUMENT.href}>
-              {DAOYUAN_WIKI_LEGAL_DOCUMENT.title}
-            </a>
-          </nav>
-          <a className="c-legal-site__workshop" href="/workshop">进入 Workshop</a>
-        </div>
-      </header>
+      <LegalHeader />
       <main className="c-legal-site__main">{children}</main>
     </div>
   );

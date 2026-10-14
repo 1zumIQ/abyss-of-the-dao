@@ -1,3 +1,5 @@
+import { messages } from '@/modules/review/ui/display/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationLocatorV1 } from '@/modules/content/domain';
 
 export function reviewLocatorTargetId(locator: ValidationLocatorV1): string {
@@ -18,32 +20,32 @@ export function reviewLocatorTargetId(locator: ValidationLocatorV1): string {
   }
 }
 
-function formatTextRange(locator: ValidationLocatorV1): string | null {
+function formatTextRange(locator: ValidationLocatorV1, locale: Locale = DEFAULT_LOCALE): string | null {
   if (!('textRange' in locator) || locator.textRange === undefined) return null;
   const { start, end } = locator.textRange;
-  return `第 ${start.line}:${start.column}–${end.line}:${end.column} 位`;
+  return translate(messages, locale, "formattextrange.position", { value1: String(start.line), value2: String(start.column), value3: String(end.line), value4: String(end.column) });
 }
 
-export function reviewLocatorLabel(locator: ValidationLocatorV1): string {
+export function reviewLocatorLabel(locator: ValidationLocatorV1, locale: Locale = DEFAULT_LOCALE): string {
   const pointer = 'pointer' in locator && locator.pointer
     ? ` · ${locator.pointer}`
     : '';
-  const range = formatTextRange(locator);
+  const range = formatTextRange(locator, locale);
   const suffix = `${pointer}${range ? ` · ${range}` : ''}`;
 
   switch (locator.area) {
     case 'package':
-      return `包信息${suffix}`;
+      return translate(messages, locale, "reviewlocatorlabel.packageInformation", { value1: String(suffix) });
     case 'version':
-      return `版本${suffix}`;
+      return translate(messages, locale, "reviewlocatorlabel.version", { value1: String(suffix) });
     case 'relations':
-      return `${locator.target.relation === 'dependency' ? '依赖' : '冲突'} · ${locator.target.targetId}${suffix}`;
+      return `${locator.target.relation === 'dependency' ? translate(messages, locale, "relationspanel.dependency") : translate(messages, locale, "relationspanel.conflict")} · ${locator.target.targetId}${suffix}`;
     case 'entries':
-      return `条目 · ${locator.target.entryId}${suffix}`;
+      return translate(messages, locale, "reviewlocatorlabel.entry", { value1: String(locator.target.entryId), value2: String(suffix) });
     case 'assets':
-      return `资源 · ${locator.target.assetId}${suffix}`;
+      return translate(messages, locale, "reviewlocatorlabel.asset", { value1: String(locator.target.assetId), value2: String(suffix) });
     case 'styles':
-      return `样式文件 · ${locator.target.path}${suffix}`;
+      return translate(messages, locale, "reviewlocatorlabel.styleFile", { value1: String(locator.target.path), value2: String(suffix) });
     case 'readme':
       return `README${suffix}`;
   }

@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import { portraitSwitchThumbTransform, usePortraitSwitchDrag } from './usePortraitSwitchDrag';
@@ -17,16 +19,16 @@ const ALTERNATE_OPTIONS = {
   female: {
     defaultSymbol: '♂',
     symbol: '♀',
-    switchTitle: '切换到女版立绘',
-    activeTitle: '切换到男版立绘',
-    ariaLabel: '使用女版立绘',
+    switchTitle: 'switchToFemalePortrait',
+    activeTitle: 'switchToMalePortrait',
+    ariaLabel: 'useFemalePortrait',
   },
   special: {
     defaultSymbol: '♀',
     symbol: '♥',
-    switchTitle: '切换到特殊立绘',
-    activeTitle: '切换到默认立绘',
-    ariaLabel: '使用特殊立绘',
+    switchTitle: 'switchToSpecialPortrait',
+    activeTitle: 'switchToDefaultPortrait',
+    ariaLabel: 'useSpecialPortrait',
   },
 } as const;
 
@@ -38,10 +40,11 @@ export function PortraitVariantToggle({
   className,
   alternateVariant = 'female',
 }: PortraitVariantToggleProps) {
+  const t = useTranslations(messages);
   const alternate = ALTERNATE_OPTIONS[alternateVariant];
   const isAlternateActive = activeVariant === alternateVariant;
   const nextVariant: PortraitVariant = isAlternateActive ? 'male' : alternateVariant;
-  const title = isAlternateActive ? alternate.activeTitle : alternate.switchTitle;
+  const title = t(isAlternateActive ? alternate.activeTitle : alternate.switchTitle);
   const options: Array<{ variant: PortraitVariant; symbol: string }> = [
     { variant: 'male', symbol: alternate.defaultSymbol },
     { variant: alternateVariant, symbol: alternate.symbol },
@@ -69,7 +72,7 @@ export function PortraitVariantToggle({
         className,
       ].filter(Boolean).join(' ')}
       role="switch"
-      aria-label={alternate.ariaLabel}
+      aria-label={t(alternate.ariaLabel)}
       aria-checked={isAlternateActive}
       title={title}
       onPointerEnter={(event) => {

@@ -9,8 +9,8 @@ export type DirectoryCardRect = Readonly<{
 }>;
 
 /**
- * 目录卡片的本地缩略图:按 index 生成不同比例的 SVG,既不依赖外部网络,也保留
- * "同一张图在多次重排之间不发生解码变化"这一前提。
+ * Local directory thumbnails use index-dependent SVG aspect ratios without
+ * network access, keeping decoded image geometry stable across reorders.
  */
 export async function stubDirectoryCardImages(page: Page, origin: string): Promise<void> {
   await page.route(`${origin}/card/*.svg`, async (route) => {
@@ -24,7 +24,7 @@ export async function stubDirectoryCardImages(page: Page, origin: string): Promi
   });
 }
 
-/** 瀑布流卡片之间不得重叠:水平区间相交的两张卡片,垂直区间也必须分离。 */
+/** Masonry cards whose horizontal ranges intersect must have separate vertical ranges. */
 export function expectNoOverlap(cards: readonly DirectoryCardRect[]): void {
   for (let index = 0; index < cards.length; index += 1) {
     for (const other of cards.slice(index + 1)) {

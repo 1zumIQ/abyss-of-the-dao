@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import { useSWRConfig } from 'swr';
 
@@ -46,6 +49,7 @@ export function AdministrationPublisherDetailData({
   publisherId: string;
   queries: PublisherAdministrationDetailQueries;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const pages = useCursorPages({
     initial: {
@@ -86,9 +90,9 @@ export function AdministrationPublisherDetailData({
 
   return (
     <AdministrationPage
-      lead="每次修改账号状态或权限时，系统都会重新检查当前管理员权限，并确认页面内容没有过期。"
+      lead={translateCopy("administrationpublisherdetaildata.eachAccountOrPermissionChangeRechecksCurrentAdministratorPermissions")}
       section="publishers"
-      title="发布者详情"
+      title={translateCopy("administrationpublisherdetaildata.publisherDetails")}
     >
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
@@ -123,8 +127,8 @@ export function AdministrationPublisherDetailData({
         />
       ) : (
         <AdministrationDataLoading
-          title="正在读取发布者详情…"
-          description="正在加载账号状态、发布记录与安全操作历史。"
+          title={translateCopy("administrationpublisherdetaildata.loadingPublisherDetails")}
+          description={translateCopy("administrationpublisherdetaildata.loadingAccountStateReleasesAndSecurityActionHistory")}
         />
       )}
     </AdministrationPage>

@@ -1,6 +1,6 @@
 /**
- * 应用一次测得的页容量变化。只有完整页可以扩容，部分页仍允许缩容，
- * 从而同时避免末页反馈振荡和视口变矮后的内容裁剪。
+ * Apply measured capacity changes. Only full pages can expand, while partial pages may shrink; this avoids
+ * final-page oscillation and clipping after the viewport shortens.
  */
 export function resolveLocalPreviewEntryPageSize({
   currentPageSize,
@@ -14,7 +14,7 @@ export function resolveLocalPreviewEntryPageSize({
   capacityDelta: number;
 }>): number {
   if (capacityDelta > 0) {
-    // 末页余量不参与扩容，避免页容量变化反过来改变末页余数。
+    // Ignore last-page slack when expanding, because capacity changes also change that remainder.
     if (visibleEntryCount !== currentPageSize) return currentPageSize;
     return Math.min(
       currentPageSize + capacityDelta,

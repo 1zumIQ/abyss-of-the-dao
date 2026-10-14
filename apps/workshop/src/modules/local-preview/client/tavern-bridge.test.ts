@@ -1941,9 +1941,9 @@ describe('Workshop Tavern iframe bridge', () => {
       dismissible: false,
     });
     const message = presentWorkshopTavernActionError('apply', error);
-    expect(message).toContain('可能已部分应用');
-    expect(message).toContain('重新打开工坊');
-    expect(message).toContain('确认结果后再操作');
+    expect(message).toContain('may have been partially applied');
+    expect(message).toContain('Reopen Workshop');
+    expect(message).toContain('Verify the result before continuing');
 
     channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

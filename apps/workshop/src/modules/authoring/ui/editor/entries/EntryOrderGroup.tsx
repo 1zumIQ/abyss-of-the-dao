@@ -1,3 +1,7 @@
+'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
@@ -13,11 +17,13 @@ import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '../local-validation';
 
 export type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
-export const ENTRY_TYPE_COPY: Readonly<Record<DraftEntryV1['type'], string>> = {
-  worldbook: '世界书',
-  character: '角色',
+export function getEntryTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DraftEntryV1['type'], string>> {
+  return {
+  worldbook: translate(messages, locale, "entryworkspace.worldbook"),
+  character: translate(messages, locale, "entryworkspace.character"),
   regex: 'Regex',
 };
+}
 
 export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;
@@ -52,6 +58,8 @@ export function EntryOrderGroup({
   onSelect,
   onToggle,
 }: EntryOrderGroupProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const entryPositions = useMemo(
     () => new Map(allEntries.map((entry, index) => [entry.entryId, index])),
     [allEntries],
@@ -59,8 +67,8 @@ export function EntryOrderGroup({
   const getEntrySortLabel = useCallback((entryId: string) => {
     const index = entryPositions.get(entryId);
     const entry = index === undefined ? undefined : allEntries[index];
-    return entry ? `${ENTRY_TYPE_COPY[entry.type]} ${entry.label}` : '条目';
-  }, [allEntries, entryPositions]);
+    return entry ? `${getEntryTypeCopy(locale)[entry.type]} ${entry.label}` : translateCopy("entryordergroup.entry");
+  }, [allEntries, entryPositions, locale, translateCopy]);
   const titleId = `${contextId}-title`;
 
   if (selection !== null) {
@@ -73,7 +81,7 @@ export function EntryOrderGroup({
               <Field orientation="horizontal" className="c-entries-item__selection">
                 <Checkbox
                   id={`entry-check-${entry.entryId}`}
-                  aria-label={`选择 ${entry.label}`}
+                  aria-label={translateCopy("entryordergroup.select", { value1: String(entry.label) })}
                   checked={selection.has(entry.entryId)}
                   disabled={disabled}
                   onCheckedChange={() => onToggle(entry.entryId)}
@@ -130,11 +138,11 @@ export function EntryOrderGroup({
                         className="c-entries-item__handle"
                         {...attributes}
                         {...listeners}
-                        aria-label={`拖动排序 ${entry.label}`}
+                        aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: String(entry.label) })}
                         disabled={disabled}
                       ><GripVertical aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${entry.label}`} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${entry.label}`} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: String(entry.label) })} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: String(entry.label) })} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
                     </div>
                   </>
                 )}
@@ -148,13 +156,15 @@ export function EntryOrderGroup({
 }
 
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
+  const { locale } = useLocale();
   const entry = useDraftSectionSnapshot<DraftEntryV1>(`entry:${entryId}`)?.value;
-  const localIssueCount = useMemo(() => entry ? localEntryIssues(entry).length : 0, [entry]);
+  const localIssueCount = useMemo(() => entry ? localEntryIssues(entry, locale).length : 0, [entry, locale]);
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
 
 function EntryIssueCount({ count }: Readonly<{ count: number }>) {
-  return count > 0 ? <span className="c-entries-item__issues" role="img" aria-label={`${count} 个待处理问题`} /> : null;
+  const translateCopy = useTranslations(messages);
+  return count > 0 ? <span className="c-entries-item__issues" role="img" aria-label={translateCopy("entryissuecount.pendingIssues", { value1: String(count) })} /> : null;
 }
 
 function EntrySummary({ entry, issueCount, selected }: Readonly<{
@@ -162,10 +172,11 @@ function EntrySummary({ entry, issueCount, selected }: Readonly<{
   issueCount: number;
   selected: boolean;
 }>) {
+  const { locale } = useLocale();
   return (
     <>
       <span className="c-entries-item__meta">
-        <Badge variant="outline" className="c-entries-item__type">{ENTRY_TYPE_COPY[entry.type]}</Badge>
+        <Badge variant="outline" className="c-entries-item__type">{getEntryTypeCopy(locale)[entry.type]}</Badge>
         {selected ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
       </span>
       <strong className="c-entries-item__label" title={entry.label}>{entry.label}</strong>

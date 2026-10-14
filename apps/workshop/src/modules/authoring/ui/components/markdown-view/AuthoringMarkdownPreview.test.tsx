@@ -77,7 +77,7 @@ describe('AuthoringMarkdownPreview', () => {
     expect(markup.match(new RegExp(previewPath, 'gu'))).toHaveLength(2);
     expect(markup).toContain(`href="${previewPath}"`);
     expect(markup).toContain('alt="雪景"');
-    expect(markup).toContain('未授权图片：越界');
+    expect(markup).toContain("Unauthorized image: 越界");
     expect(markup).not.toContain('src="../snow.webp"');
   });
 });

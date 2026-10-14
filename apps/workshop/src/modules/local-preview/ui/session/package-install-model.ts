@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 // Pure presentation model for the consumer install actions. The directory
 // card and the exact-release actions both derive their copy and intents here
 // so the whole surface shares one installation vocabulary.
@@ -47,67 +50,67 @@ export function packageInstallIntentNeedsSupportedCard(
   return intent.operation === 'add-unlocked' || intent.operation === 'pin';
 }
 
-function versionLabel(version: string | null): string {
-  return `v${version ?? '未知'}`;
+function versionLabel(version: string | null, locale: Locale): string {
+  return `v${version ?? translate(localPreviewMessages, locale, 'unknown')}`;
 }
 
 export function describePackageInstallState(
   selection: ConsumerPackageSelection,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (!selection.actual) {
-    if (!selection.proposed) return '未安装';
+    if (!selection.proposed) return translate(localPreviewMessages, locale, 'not_installed');
     if (selection.proposedVersion !== null) {
-      return `将安装 ${versionLabel(selection.proposedVersion)}`;
+      return translate(localPreviewMessages, locale, 'will_install_value', { value1: versionLabel(selection.proposedVersion, locale) });
     }
     return selection.intent?.operation === 'add-unlocked'
-      ? '将安装（自动选择版本）'
-      : '将安装，版本待确认';
+      ? translate(localPreviewMessages, locale, 'will_install_version_selected_automatically')
+      : translate(localPreviewMessages, locale, 'will_install_version_unconfirmed');
   }
-  const actual = `已安装 ${versionLabel(selection.actualVersion)}`;
-  if (!selection.proposed) return `${actual}，将卸载`;
+  const actual = translate(localPreviewMessages, locale, 'installed_value', { value1: versionLabel(selection.actualVersion, locale) });
+  if (!selection.proposed) return translate(localPreviewMessages, locale, 'value_will_uninstall', { value1: actual });
   if (
     selection.proposedVersion !== null
     && selection.proposedVersion !== selection.actualVersion
   ) {
-    return `${actual}，将切换到 ${versionLabel(selection.proposedVersion)}`;
+    return translate(localPreviewMessages, locale, 'value_will_switch_to_value', { value1: actual, value2: versionLabel(selection.proposedVersion, locale) });
   }
   return actual;
 }
 
 /** Status text for a package that is planned but not installed yet. */
-function pendingInstallLabel(selection: ConsumerPackageSelection): string {
+function pendingInstallLabel(selection: ConsumerPackageSelection, locale: Locale): string {
   return describePackageInstallState({
     ...selection,
     actual: false,
     actualVersion: null,
-  });
+  }, locale);
 }
 
-/** 状态行保留安装方案与失败反馈;进行中的反馈由操作按钮承担。 */
+/** The status row retains plan and failure feedback; actions carry pending feedback. */
 export function installStatusText(
   statusText: string,
   selection: Readonly<{ unsupportedCard?: boolean }>,
   commandStatus: 'idle' | 'pending' | 'failed',
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  if (commandStatus === 'failed') return '上次调整没有成功，可重试。';
+  if (commandStatus === 'failed') return translate(localPreviewMessages, locale, 'the_last_adjustment_failed_retry_it');
   const note = selection.unsupportedCard
-    ? '当前角色卡版本暂不支持安装扩展'
+    ? translate(localPreviewMessages, locale, 'this_character_card_version_does_not_support_installing_extensions')
     : null;
   return [statusText, note].filter(Boolean).join(' · ');
 }
 
-/**
- * 命令状态机编排:失败后主按钮位变为「重试」,重放上一意图;
- * 不再提供独立的重试按钮。
- */
+/** A failed command replaces the primary action with retry, replaying its last intent instead of adding a separate retry button. */
 export function primaryWithRetry(
   model: PackageInstallViewModel,
   lastIntent: WorkshopPreviewPackageIntent | null,
   commandStatus: 'idle' | 'pending' | 'failed',
+  locale: Locale = DEFAULT_LOCALE,
 ): PackageInstallPrimaryAction | null {
   if (commandStatus === 'failed' && lastIntent !== null) {
     return Object.freeze({
-      label: '重试',
+      label: translate(localPreviewMessages, locale, 'retry'),
       icon: null,
       intent: lastIntent,
       disabled: false,
@@ -125,8 +128,8 @@ function packageIntentKey(
 }
 
 /**
- * 「重试」占据主按钮位时,若失败前的自然主操作是另一个意图
- * (例如改用自动选版安装),以次操作形式保留直达入口。
+ * If retry replaces a different natural primary intent, retain that intent as a secondary action, such as
+ * automatic version selection.
  */
 export function retryAlternates(
   model: PackageInstallViewModel,
@@ -150,6 +153,7 @@ export function retryAlternates(
 export function presentDirectoryPackageInstall(
   selection: ConsumerPackageSelection,
   latestAvailableVersion: string | null = null,
+  locale: Locale = DEFAULT_LOCALE,
 ): PackageInstallViewModel {
   const updateVersion = availablePackageUpdateVersion({
     actualVersion: selection.actualVersion,
@@ -157,28 +161,28 @@ export function presentDirectoryPackageInstall(
     latestAvailableVersion,
   });
   const statusText = [
-    describePackageInstallState(selection),
-    ...(updateVersion ? [`可更新至 v${updateVersion}`] : []),
-  ].join('，');
+    describePackageInstallState(selection, locale),
+    ...(updateVersion ? [translate(localPreviewMessages, locale, 'update_available_vvalue', { value1: updateVersion })] : []),
+  ].join(locale === 'zh' ? '，' : ', ');
   const removed = selection.actual && !selection.proposed;
   let primary: PackageInstallPrimaryAction;
   if (removed) {
     primary = {
-      label: '撤销卸载',
+      label: translate(localPreviewMessages, locale, 'undo_uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       disabled: false,
     };
   } else if (updateVersion !== null) {
     primary = {
-      label: '更新',
+      label: translate(localPreviewMessages, locale, 'update'),
       icon: 'update',
       intent: Object.freeze({ operation: 'pin' as const, version: updateVersion }),
       disabled: false,
     };
   } else if (selection.hardPinned) {
     primary = {
-      label: '取消固定',
+      label: translate(localPreviewMessages, locale, 'unpin'),
       icon: 'pin-off',
       intent: Object.freeze(
         selection.actual
@@ -190,17 +194,17 @@ export function presentDirectoryPackageInstall(
   } else if (selection.actual || selection.proposed) {
     primary = {
       label: selection.actual
-        ? '已安装'
+        ? translate(localPreviewMessages, locale, 'installed')
         : selection.proposedVersion !== null
-          ? versionLabel(selection.proposedVersion)
-          : pendingInstallLabel(selection),
+          ? versionLabel(selection.proposedVersion, locale)
+          : pendingInstallLabel(selection, locale),
       icon: null,
       intent: null,
       disabled: true,
     };
   } else {
     primary = {
-      label: '安装',
+      label: translate(localPreviewMessages, locale, 'install'),
       icon: null,
       intent: Object.freeze({ operation: 'add-unlocked' as const }),
       disabled: false,
@@ -210,7 +214,7 @@ export function presentDirectoryPackageInstall(
   const secondary: PackageInstallSecondaryAction[] = [];
   if (updateVersion !== null && selection.hardPinned) {
     secondary.push({
-      label: '取消固定',
+      label: translate(localPreviewMessages, locale, 'unpin'),
       icon: 'pin-off',
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',
@@ -224,14 +228,14 @@ export function presentDirectoryPackageInstall(
     )
   ) {
     secondary.push({
-      label: '取消',
+      label: translate(localPreviewMessages, locale, 'cancel'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',
     });
   } else if (selection.actual && selection.proposed) {
     secondary.push({
-      label: '卸载',
+      label: translate(localPreviewMessages, locale, 'uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'remove' as const }),
       tone: 'ghost',
@@ -246,8 +250,9 @@ export function presentReleasePackageInstall(
     version: string;
     availability: 'available' | 'yanked';
   }>,
+  locale: Locale = DEFAULT_LOCALE,
 ): PackageInstallViewModel {
-  const statusText = describePackageInstallState(selection);
+  const statusText = describePackageInstallState(selection, locale);
   const selected = selection.proposed && selection.proposedVersion === context.version;
   const installed = selection.actual && selection.actualVersion === context.version;
   const removing = selection.intent?.operation === 'remove';
@@ -255,7 +260,7 @@ export function presentReleasePackageInstall(
 
   let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease
     ? {
-      label: '撤销卸载',
+      label: translate(localPreviewMessages, locale, 'undo_uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       disabled: false,
@@ -264,7 +269,7 @@ export function presentReleasePackageInstall(
   if (!retainingInstalledRelease && context.availability === 'available') {
     if (selection.hardPinned && selected) {
       primary = {
-        label: '取消固定',
+        label: translate(localPreviewMessages, locale, 'unpin'),
         icon: 'pin-off',
         intent: Object.freeze(
           selection.actual
@@ -276,8 +281,8 @@ export function presentReleasePackageInstall(
     } else if (selected) {
       primary = {
         label: installed
-          ? `已安装 ${versionLabel(context.version)}`
-          : `将安装 ${versionLabel(context.version)}`,
+          ? translate(localPreviewMessages, locale, 'installed_value', { value1: versionLabel(context.version, locale) })
+          : translate(localPreviewMessages, locale, 'will_install_value', { value1: versionLabel(context.version, locale) }),
         icon: null,
         intent: null,
         disabled: true,
@@ -285,8 +290,8 @@ export function presentReleasePackageInstall(
     } else {
       primary = {
         label: selection.actual || selection.proposed
-          ? '切换版本'
-          : '安装',
+          ? translate(localPreviewMessages, locale, 'switch_version')
+          : translate(localPreviewMessages, locale, 'install'),
         icon: null,
         intent: Object.freeze({ operation: 'pin' as const, version: context.version }),
         disabled: false,
@@ -297,7 +302,7 @@ export function presentReleasePackageInstall(
   const secondary: PackageInstallSecondaryAction[] = [];
   if (context.availability === 'available' && selected && !selection.hardPinned) {
     secondary.push({
-      label: '固定此版本',
+      label: translate(localPreviewMessages, locale, 'pin_this_version'),
       icon: 'pin',
       intent: Object.freeze({ operation: 'pin' as const, version: context.version }),
       tone: 'outline',
@@ -305,7 +310,7 @@ export function presentReleasePackageInstall(
   }
   if (selection.actual && !retainingInstalledRelease) {
     secondary.push({
-      label: removing ? '撤销卸载' : '卸载',
+      label: removing ? translate(localPreviewMessages, locale, 'undo_uninstall') : translate(localPreviewMessages, locale, 'uninstall'),
       icon: null,
       intent: Object.freeze(removing
         ? { operation: 'clear' as const }
@@ -314,7 +319,7 @@ export function presentReleasePackageInstall(
     });
   } else if (selection.proposed) {
     secondary.push({
-      label: '取消安装',
+      label: translate(localPreviewMessages, locale, 'cancel_installation'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',

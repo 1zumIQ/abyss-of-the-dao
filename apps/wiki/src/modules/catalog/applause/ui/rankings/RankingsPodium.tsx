@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 
@@ -18,9 +22,10 @@ export function RankingsPodium({
 }: {
   entries: RankingsBoardPresentationEntry[];
 }) {
+  const t = useTranslations(messages);
   if (entries.length === 0) return null;
   return (
-    <ol className="c-rankings-board__podium" aria-label="本期前三名">
+    <ol className="c-rankings-board__podium" aria-label={t('topThreeThisPeriod')}>
       {entries.map((entry) => (
         <li
           key={entry.characterId}
@@ -63,8 +68,7 @@ export function RankingsPodium({
             ) : null}
             <span className="c-rankings-board__podium-count">
               <strong>{entry.formattedCount}</strong>
-              次点赞
-            </span>
+              {t('applauseCountUnit')}</span>
           </Link>
         </li>
       ))}

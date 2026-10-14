@@ -7,7 +7,7 @@ import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-envir
 export const dynamic = 'force-static';
 export const revalidate = 31_536_000;
 export const metadata: Metadata = {
-  title: 'Workshop 词条预览',
+  title: "Workshop entry preview",
   robots: { index: false, follow: false, nocache: true },
 };
 

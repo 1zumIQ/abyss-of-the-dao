@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '@/modules/authoring/ui/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
 import { WorkshopDataError } from '@/modules/client-data';
 
@@ -10,10 +12,10 @@ export type DraftMutationObservationErrorCode =
 export class DraftMutationObservationError extends Error {
   constructor(readonly code: DraftMutationObservationErrorCode) {
     super(code === 'CURRENT_SECTION_CHANGED'
-      ? '当前编辑分区已经变化，请重新读取后再试。'
+      ? "The current editor section has changed. Reload and retry."
       : code === 'DRAFT_REVISION_CHANGED'
-        ? '草稿版本已经变化，请重新读取后再试。'
-        : '上次更新尚未保存，请重新读取当前分区后再保存。');
+        ? "The draft version has changed. Reload and retry."
+        : "The previous update has not been saved. Reload the current section before saving again.");
     this.name = 'DraftMutationObservationError';
   }
 }
@@ -23,13 +25,13 @@ export class DraftStructuralReloadError extends Error {
   readonly committed = true as const;
 
   constructor() {
-    super('操作已经完成，但无法刷新本地内容；请重新载入最新草稿。');
+    super("The action completed, but local content could not be refreshed. Reload the latest draft.");
     this.name = 'DraftStructuralReloadError';
   }
 }
 
 export class DraftRevisionConflictError extends Error {
-  constructor(message = '草稿已在其它页面更新', readonly failureId: string | null = null) {
+  constructor(message = "The draft was updated on another page", readonly failureId: string | null = null) {
     super(message);
     this.name = 'DraftRevisionConflictError';
   }
@@ -68,74 +70,88 @@ export class WorkshopAuthoringValidationError extends Error {
 }
 
 /** Converts authoring transport failures into safe, actionable UI copy. */
-export const ASSET_PATH_CONFLICT_MESSAGE = '该文件路径已被草稿中的其他图片使用，请更换文件路径后重新上传，或改用“替换已有图片”。';
+export const ASSET_PATH_CONFLICT_MESSAGE = assetPathConflictMessage();
+
+export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
+  return translate(messages, locale, 'failure.assetPathConflict');
+}
 
 export function presentWorkshopAuthoringFailure(
   error: unknown,
-  fallback = '草稿操作未完成。',
+  fallback?: string, locale: Locale = DEFAULT_LOCALE,
 ): string {
-  if (error instanceof DraftMutationObservationError) return error.message;
-  if (error instanceof DraftStructuralReloadError) return error.message;
+  fallback ??= translate(messages, locale, "presentworkshopauthoringfailure.theDraftActionDidNotComplete");
+  if (error instanceof DraftMutationObservationError) {
+    const keyByCode = {
+      CURRENT_SECTION_CHANGED: 'failure.currentSectionChanged',
+      DRAFT_REVISION_CHANGED: 'failure.draftRevisionChanged',
+      DRAFT_SAVE_PENDING: 'failure.savePending',
+    } as const;
+    return translate(messages, locale, keyByCode[error.code]);
+  }
+  if (error instanceof DraftStructuralReloadError) {
+    return translate(messages, locale, 'failure.reloadAfterCommit');
+  }
   if (error instanceof DraftRevisionConflictError) {
-    return '草稿已在其它页面更新，请重新读取最新版本。';
+    return translate(messages, locale, "presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe");
   }
   if (error instanceof DraftMutationRequestError && error.uncertain) {
-    return '操作结果尚未确认，请重新读取最新状态后再继续。';
+    return translate(messages, locale, "presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState");
   }
   if (error instanceof WorkshopAuthoringValidationError) return error.message;
   if (error instanceof WorkshopDataError) {
     if (error.kind === 'network') {
-      return '网络连接中断，未能读取最新草稿，请稍后重新读取。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theNetworkConnectionWasInterruptedAndTheLatestDraft");
     }
     if (error.kind === 'decode') {
-      return '读取草稿时收到无法识别的数据，请稍后重新读取；若仍失败，请复制诊断信息反馈问题。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theDraftResponseWasUnrecognizedReloadLaterIfIt");
     }
   }
   if (!(error instanceof WorkshopAuthoringApiError || error instanceof WorkshopDataError)) return fallback;
   switch (error.code) {
     case 'SOURCE_BINDING_INVALID':
-      return '无法确认草稿内容及引用资源是否完整，本次操作未完成。请保留当前输入，稍后重试；若仍失败，请复制诊断信息反馈问题。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.draftContentAndReferencedAssetsCouldNotBeVerified");
     case 'PACKAGE_SLUG_CONFLICT':
-      return '这个作品 ID 已被占用，请换一个后重试。';
+      return translate(messages, locale, "packagecreateform.thisPackageIdIsAlreadyInUseChooseAnother");
     case 'CREATE_REQUEST_CONFLICT':
-      return '创建请求与当前输入不一致；请修改输入后重试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theCreationRequestDiffersFromTheCurrentInputChange");
     case 'VALIDATION_RATE_LIMITED':
-      return '校验请求过于频繁，请稍后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.tooManyValidationRequestsTryAgainLater");
     case 'VALIDATION_CAPACITY_EXCEEDED':
-      return '账号已有校验任务正在排队或运行，请等待任务完成后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountAlreadyHasQueuedOrRunningValidationWait");
     case 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED':
-      return '账号当前可编辑草稿的校验额度不足，本次操作未完成。请缩减内容，或先提交已通过校验的草稿、删除不再需要的未发布作品；仍无法校验时，请复制诊断信息反馈。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountHasInsufficientValidationQuotaForEditableDrafts");
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
-      return '账号的未发布内容额度不足；请缩减内容，或先发布或删除其他未发布作品。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountHasInsufficientUnpublishedContentQuotaShortenContent");
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':
-      return '账号的图片空间已用尽，请移除未使用的图片，或稍后重试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountSImageStorageIsFullRemoveUnused");
     case 'SOURCE_SIZE_EXCEEDED':
-      return '原始图片文件超过上传大小限制，请压缩后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theOriginalImageExceedsTheUploadSizeLimitCompress");
     case 'NORMALIZED_SIZE_EXCEEDED':
-      return '处理后的图片仍然过大，请降低图片分辨率后重试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theProcessedImageIsStillTooLargeReduceIts");
     case 'NORMALIZATION_FAILED':
-      return '图片处理未完成，请稍后重试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.imageProcessingDidNotCompleteRetryLater");
     case 'NORMALIZATION_PROVIDER_UNAVAILABLE':
-      return '图片处理服务暂时不可用，请稍后重新上传。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theImageProcessingServiceIsTemporarilyUnavailableUploadAgain");
     case 'ASSET_PATH_CONFLICT':
-      return ASSET_PATH_CONFLICT_MESSAGE;
+      return assetPathConflictMessage(locale);
   }
   switch (error.status) {
     case 401:
-      return '登录状态已失效，请重新登录后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.yourSessionHasExpiredSignInAgainAndRetry");
     case 403:
-      return '当前账号没有执行这项操作的权限。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountDoesNotHavePermissionToPerformThis");
     case 409:
-      return '服务器状态已经变化，请重新读取后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theServerStateHasChangedReloadAndRetry");
     case 413:
-      return '提交的内容过大，请调整后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theSubmittedContentIsTooLargeAdjustItAnd");
     case 415:
     case 422:
-      return '提交的内容不符合当前要求，请检查后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theSubmittedContentDoesNotMeetTheCurrentRequirements");
     case 429:
-      return '请求过于频繁，请稍后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.tooManyRequestsTryAgainLater");
     case 503:
-      return '服务暂时不可用，请稍后再试。';
+      return translate(messages, locale, "presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater");
     default:
       return fallback;
   }

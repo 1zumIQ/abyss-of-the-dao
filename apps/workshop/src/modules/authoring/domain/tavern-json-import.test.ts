@@ -117,7 +117,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'warning',
       code: 'compatibility-conversion',
       path: '/entries/51/comment',
-      message: expect.stringContaining('条目名称'),
+      message: expect.stringContaining('entry names'),
     }));
   });
 
@@ -283,7 +283,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/8/key',
-      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
+      message: 'Worldbook primary keywords are limited to 256 items and 4096 characters per item.',
     });
 
     const incompatibleStrategy = parseTavernJsonImport(JSON.stringify({
@@ -304,7 +304,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/9/vectorized',
-      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+      message: 'Semantic matching and nonempty secondary-keyword filtering cannot both be represented by the current Tavern installation contract.',
     });
 
     const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
@@ -324,7 +324,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'installation-incompatible',
       path: '/trimStrings',
-      message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
+      message: 'Regex trimStrings are limited to 256 items and 4096 characters per item.',
     });
   });
 
@@ -367,7 +367,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'json-syntax',
     }));
-    expect(malformed.issues[0]?.message).toContain('第 2 行');
+    expect(malformed.issues[0]?.message).toContain('line 2');
 
     const unsupported = parseTavernJsonImport('{"hello":"world"}', {
       mode: 'append',
@@ -455,7 +455,7 @@ describe('parseTavernJsonImport', () => {
     expect(preview.issues).toContainEqual(expect.objectContaining({
       severity: 'warning',
       code: 'resource-limit',
-      message: expect.stringContaining('另有'),
+      message: expect.stringContaining('additional'),
     }));
     expect(preview.issues.every(({ path }) => path.length <= 300)).toBe(true);
   });

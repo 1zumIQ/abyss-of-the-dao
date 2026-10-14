@@ -659,7 +659,7 @@
   outline-offset: 0.125rem;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-portrait-switch {
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
 }

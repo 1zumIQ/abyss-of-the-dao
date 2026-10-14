@@ -349,7 +349,7 @@ describe('UserPreferencesProvider', () => {
 
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
 
-    expect(screen.getByTestId('import-result')).toHaveTextContent('浏览器没有保存迁移数据');
+    expect(screen.getByTestId('import-result')).toHaveTextContent('The browser did not save migration data');
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
@@ -379,8 +379,8 @@ describe('UserPreferencesProvider', () => {
 
     const toggle = await screen.findByRole('button');
     await user.click(toggle);
-    // 收藏列表一变,context value 就会重建;这个回调是 memo 卡片的 props,标识必须
-    // 保持同一个,否则一次收藏就把整张人物网格重渲染一遍。
+    // Favorite changes rebuild the context value, but memoized card callbacks must
+    // keep their identity to avoid rerendering the entire character grid.
     await waitFor(() => expect(toggle).toHaveTextContent('1'));
     await user.click(toggle);
     await waitFor(() => expect(toggle).toHaveTextContent('0'));

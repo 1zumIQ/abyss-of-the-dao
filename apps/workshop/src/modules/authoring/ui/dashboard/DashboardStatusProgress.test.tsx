@@ -30,12 +30,12 @@ describe('DashboardStatusProgress', () => {
   it('renders a labelled, numbered and semantically current failed stage', () => {
     render(<DashboardStatusProgress stage="rejected" />);
 
-    const progress = screen.getByRole('list', { name: '发布进度：已驳回' });
+    const progress = screen.getByRole('list', { name: "Publication progress: Rejected" });
     const steps = within(progress).getAllByRole('listitem');
 
-    expect(progress).toHaveTextContent('编辑草稿');
-    expect(progress).toHaveTextContent('提交审核');
-    expect(progress).toHaveTextContent('发布上线');
+    expect(progress).toHaveTextContent("Edit draft");
+    expect(progress).toHaveTextContent("Submit for review");
+    expect(progress).toHaveTextContent("Publish");
     expect(steps).toHaveLength(3);
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
   });

@@ -20,7 +20,7 @@
   margin: 0;
 }
 
-/* 页头动作组:文件选择/读取当前角色 + 裸预览操作,右对齐、可换行。 */
+/* Header actions group file selection/current-character reads and standalone preview actions; align right and wrap. */
 .pageActions {
   display: flex;
   flex: 0 0 auto;
@@ -42,7 +42,7 @@
   min-width: 0;
 }
 
-/* setupBar 内的自动处理反馈:与 fileStrip 同款式,时分复用同一行。 */
+/* Setup feedback uses the fileStrip styling and shares that row while active. */
 .setupBarMessage {
   margin: 0;
   color: var(--text-muted);
@@ -81,8 +81,8 @@
   border: 0;
 }
 
-/* 「检查与调整」抽屉把手:小箭头贴浏览器下边缘,固定定位不占文档流;
-   抽屉打开时被抽屉面板与遮罩覆盖。 */
+/* The adjustment-drawer handle sits against the browser's bottom edge. Fixed
+   positioning keeps it out of document flow; the open drawer and backdrop cover it. */
 .drawerHandle {
   position: fixed;
   z-index: 20;
@@ -119,7 +119,7 @@
 }
 
 @media (max-width: 40rem) {
-  /* 对齐移动端底部标签栏顶边(--mobile-shell-tabbar-size,见 mobile-shell.css)。 */
+  /* Align with the mobile tab bar's top edge (--mobile-shell-tabbar-size; see mobile-shell.css). */
   .drawerHandle {
     inset-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
@@ -127,12 +127,14 @@
   }
 }
 
-/* 桌面(≥64rem):工作台面板占满视口余高,页面本身不滚动;
-   依赖图与节点检查器并排双列且占满列高;检查器列内无滚动区域
-   (内容按列高适配,超出裁剪);无 notice 时不产生空行。 */
+/* Desktop (>=64rem): the workbench fills the remaining viewport height without
+   page scrolling. Graph and inspector columns fill their height side by side.
+   The inspector has no internal scroll area: content fits the column and overflow
+   is clipped. An absent notice leaves no empty row. */
 @media (min-width: 64rem) {
-  /* 固定视口页面接管 main 的纵向空间:移除 shell 为常规文档页保留的底部留白,
-     并把后续内容变化约束在工作台内部,避免根文档产生滚动条。 */
+  /* This fixed-viewport page owns main's vertical space. Remove the shell's
+   document-page bottom spacing and contain later changes inside the workbench,
+   keeping scrollbars off the root document. */
   :global(.c-workshop-main):has(.viewport) {
     display: flex;
     flex: 0 0 auto;
@@ -143,7 +145,7 @@
     padding-block-end: 0;
   }
 
-  /* 页面容器位于 main 与 viewport 之间，必须接续剩余高度的分配。 */
+  /* The page container sits between main and the viewport and must pass through the remaining-height allocation. */
   :global(.c-workshop-main) > :global(.l-container):has(> .viewport) {
     flex: 1;
     min-block-size: 0;

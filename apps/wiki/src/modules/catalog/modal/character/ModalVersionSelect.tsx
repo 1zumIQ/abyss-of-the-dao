@@ -1,3 +1,5 @@
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '../messages';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
 
@@ -12,8 +14,10 @@ export function ModalVersionSelect({
   version,
   onVersionChange,
   availableVersions,
-  label = '详情版本',
+  label: providedLabel,
 }: ModalVersionSelectProps) {
+  const t = useTranslations(messages);
+  const label = providedLabel ?? t('detailVersion');
   const availableVersionSet = availableVersions ? new Set(availableVersions) : null;
 
   return (

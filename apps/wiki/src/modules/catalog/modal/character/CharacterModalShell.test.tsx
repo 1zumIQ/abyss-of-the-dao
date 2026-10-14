@@ -450,7 +450,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+    await user.click(screen.getByRole('button', { name: "Close details" }));
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -464,7 +464,7 @@ describe('CharacterModalShell', () => {
       renderShell({ closeToPath: '/v51' });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(replaceMock).toHaveBeenCalledWith('/v51');
       expect(backMock).not.toHaveBeenCalled();
@@ -481,7 +481,7 @@ describe('CharacterModalShell', () => {
     try {
       const markup = renderToString(renderShellElement({ characterSequenceVersion: 'v51' }));
 
-      expect(markup).not.toContain('返回上一项');
+      expect(markup).not.toContain("Return to the previous item");
       expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     } finally {
       getItemSpy.mockRestore();
@@ -493,11 +493,11 @@ describe('CharacterModalShell', () => {
     renderShell();
     await waitForPreferenceHydration();
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    await user.click(within(dialog).getByRole('button', { name: '收藏 林若悠' }));
-    expect(within(dialog).getByRole('button', { name: '取消收藏 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(dialog).getByRole('button', { name: "Add 林若悠 to favorites" }));
+    expect(within(dialog).getByRole('button', { name: "Remove 林若悠 from favorites" })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['林若悠']));
-    await user.click(within(dialog).getByRole('button', { name: '分享' }));
-    expect(await screen.findByRole('heading', { name: '分享 林若悠' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: "Share" }));
+    expect(await screen.findByRole('heading', { name: "Share 林若悠" })).toBeInTheDocument();
   });
 
   it.each(['default', 'embed'] as const)('keeps mobile actions usable and returns menu focus in %s', async (surface) => {
@@ -505,15 +505,15 @@ describe('CharacterModalShell', () => {
     renderShell({ surface });
     await waitForPreferenceHydration();
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const more = within(dialog).getByRole('button', { name: '更多操作' });
-    expect(within(dialog).getByRole('button', { name: '为 林若悠 点赞' })).toBeInTheDocument();
+    const more = within(dialog).getByRole('button', { name: "More actions" });
+    expect(within(dialog).getByRole('button', { name: "Applaud 林若悠" })).toBeInTheDocument();
     if (surface === 'embed') {
-      expect(within(dialog).getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('href', linPath());
+      expect(within(dialog).getByRole('link', { name: "Open in Daoyuan WIKI" })).toHaveAttribute('href', linPath());
     }
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(within(dialog).getByRole('button', { name: '收藏 林若悠' }));
-    expect(within(dialog).getByRole('button', { name: '取消收藏 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(dialog).getByRole('button', { name: "Add 林若悠 to favorites" }));
+    expect(within(dialog).getByRole('button', { name: "Remove 林若悠 from favorites" })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(more).toHaveFocus();
@@ -538,16 +538,16 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
 
     await user.click(screen.getByRole('img', { name: '韩立' }));
-    const preview = screen.getByRole('dialog', { name: '韩立 图片预览' });
+    const preview = screen.getByRole('dialog', { name: "韩立 image preview" });
     expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
 
-    await user.click(screen.getByRole('button', { name: '关闭预览' }));
+    await user.click(screen.getByRole('button', { name: "Close preview" }));
     // The overlay stays mounted for its exit animation before unmounting.
-    expect(screen.getByRole('dialog', { name: '韩立 图片预览' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "韩立 image preview" })).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '韩立 图片预览' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: "韩立 image preview" })).not.toBeInTheDocument();
     });
-    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    await user.click(screen.getByRole('switch', { name: "Use female portrait" }));
 
     await waitFor(() => {
       expect(window.location.search).toBe('?portrait=male');
@@ -656,7 +656,7 @@ describe('CharacterModalShell', () => {
       });
       expect(prefetchedImages[2]?.src).toContain('handoff-prefetch-special.image.23456789ab.webp');
       vi.useFakeTimers();
-      fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+      fireEvent.click(screen.getByRole('switch', { name: "Use female portrait" }));
 
       const backing = screen.getByRole('img', {
         name: character.name,
@@ -688,10 +688,10 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+    fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
     content.scrollTop = 28;
 
-    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    await user.click(screen.getByRole('switch', { name: "Use female portrait" }));
 
     expect(content.scrollTop).toBe(28);
     expect(window.location.search).toBe('?portrait=female');
@@ -712,7 +712,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration('v52');
 
-    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    await user.click(screen.getByRole('switch', { name: "Use female portrait" }));
 
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
   });
@@ -724,7 +724,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('img', { name: '林若悠' }));
 
-    expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "林若悠 image preview" })).toBeInTheDocument();
   });
 
   it('snaps the mobile modal to the compact details anchor', async () => {
@@ -747,7 +747,7 @@ describe('CharacterModalShell', () => {
 
     expect(touchMoveResult).toBe(false);
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Expand details" })).not.toBeInTheDocument();
       expect(content.scrollTop).toBe(20);
     });
   });
@@ -763,7 +763,7 @@ describe('CharacterModalShell', () => {
 
     vi.useFakeTimers();
     try {
-      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
       act(() => {
         vi.advanceTimersByTime(840);
       });
@@ -777,7 +777,7 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Expand details" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -802,7 +802,7 @@ describe('CharacterModalShell', () => {
 
     vi.useFakeTimers();
     try {
-      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
       act(() => {
         vi.advanceTimersByTime(840);
       });
@@ -812,7 +812,7 @@ describe('CharacterModalShell', () => {
         throw new Error('Expected shared fragment highlight');
       }
 
-      fireEvent.click(within(highlight).getByRole('button', { name: '查看分享评论' }));
+      fireEvent.click(within(highlight).getByRole('button', { name: "View share comment" }));
       expect(document.body.querySelector('.c-shared-message-popover')).toHaveTextContent('这段很关键');
 
       content.scrollTop = 1;
@@ -839,7 +839,7 @@ describe('CharacterModalShell', () => {
 
     vi.useFakeTimers();
     try {
-      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
       act(() => {
         vi.advanceTimersByTime(840);
       });
@@ -853,11 +853,11 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(true);
       expect(content.scrollTop).toBe(188);
-      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Expand details" })).not.toBeInTheDocument();
 
       content.scrollTop = 0;
       fireEvent.scroll(content);
-      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Expand details" })).not.toBeInTheDocument();
       fireEvent.touchEnd(dialog);
 
       fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
@@ -868,7 +868,7 @@ describe('CharacterModalShell', () => {
 
       expect(boundaryPullResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Expand details" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -961,7 +961,7 @@ describe('CharacterModalShell', () => {
       renderShell({ version: 'v49', initialVersion: 'v51' });
       await waitForPreferenceHydration('v51');
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(backMock).not.toHaveBeenCalled();
       expect(replaceMock).toHaveBeenCalledWith('/v49');
@@ -980,7 +980,7 @@ describe('CharacterModalShell', () => {
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: "Next character" })[0]);
     expect(replaceMock).toHaveBeenLastCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
@@ -994,7 +994,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: "Previous character" })[0]);
     expect(replaceMock).toHaveBeenLastCalledWith(linPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
@@ -1008,7 +1008,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [lin, qiao], modalRouteScope: 'changelog' });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: "Next character" })[0]);
 
     expect(replaceMock).toHaveBeenLastCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
@@ -1020,11 +1020,11 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).not.toHaveBeenCalled();
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '上一个角色' }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: "Previous character" }));
     expect(prefetchMock).toHaveBeenCalledWith(huoPath(), { kind: 'full', onInvalidate: expect.any(Function) });
     expect(prefetchMock).not.toHaveBeenCalledWith(qiaoPath(), expect.anything());
 
-    fireEvent.touchStart(screen.getByRole('button', { name: '下一个角色' }));
+    fireEvent.touchStart(screen.getByRole('button', { name: "Next character" }));
     expect(prefetchMock).toHaveBeenCalledWith(qiaoPath(), { kind: 'full', onInvalidate: expect.any(Function) });
     expect(prefetchMock).not.toHaveBeenCalledWith(linPath(), expect.anything());
     expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
@@ -1040,15 +1040,15 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).not.toHaveBeenCalled();
     expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
-    expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '下一个角色' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Previous character" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Next character" })).not.toBeInTheDocument();
   });
 
   it('renders a WIKI hyperlink to the canonical character path in embed mode', async () => {
     renderShell({ character: lin, surface: 'embed' });
     await waitForPreferenceHydration();
 
-    const wikiLinks = screen.getAllByRole('link', { name: '在道渊 WIKI 中打开' });
+    const wikiLinks = screen.getAllByRole('link', { name: "Open in Daoyuan WIKI" });
     expect(wikiLinks.length).toBeGreaterThanOrEqual(1);
     for (const link of wikiLinks) {
       expect(link).toHaveAttribute('href', linPath());
@@ -1061,7 +1061,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin });
     await waitForPreferenceHydration();
 
-    expect(screen.queryByRole('link', { name: '在道渊 WIKI 中打开' })).toBeNull();
+    expect(screen.queryByRole('link', { name: "Open in Daoyuan WIKI" })).toBeNull();
   });
 
   it('cleans all query parameters from modal route paths', () => {
@@ -1075,10 +1075,10 @@ describe('CharacterModalShell', () => {
     renderShell({ navigationCharacters: [lin] });
     await waitForPreferenceHydration();
 
-    for (const button of screen.getAllByRole('button', { name: '上一个角色' })) {
+    for (const button of screen.getAllByRole('button', { name: "Previous character" })) {
       expect(button).toBeDisabled();
     }
-    for (const button of screen.getAllByRole('button', { name: '下一个角色' })) {
+    for (const button of screen.getAllByRole('button', { name: "Next character" })) {
       expect(button).toBeDisabled();
     }
   });
@@ -1088,14 +1088,14 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [qiao, { ...qiao, id: 3, name: '苏媚', aliases: [] }] });
     await waitForPreferenceHydration();
 
-    for (const button of screen.getAllByRole('button', { name: '上一个角色' })) {
+    for (const button of screen.getAllByRole('button', { name: "Previous character" })) {
       expect(button).not.toBeDisabled();
     }
-    for (const button of screen.getAllByRole('button', { name: '下一个角色' })) {
+    for (const button of screen.getAllByRole('button', { name: "Next character" })) {
       expect(button).not.toBeDisabled();
     }
 
-    const nextButtons = screen.getAllByRole('button', { name: '下一个角色' });
+    const nextButtons = screen.getAllByRole('button', { name: "Next character" });
     await user.click(nextButtons[0]);
     expect(replaceMock).toHaveBeenLastCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
   });
@@ -1105,7 +1105,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: "Close details" })).toHaveFocus();
     });
   });
 
@@ -1122,7 +1122,7 @@ describe('CharacterModalShell', () => {
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab' });
 
-      expect(screen.getByRole('button', { name: '分享' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: "Share" })).toHaveFocus();
     } finally {
       outside.remove();
     }
@@ -1135,19 +1135,19 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     getFocusableElements(dialog).at(-1)!.focus();
     await user.tab();
-    expect(screen.getByRole('button', { name: '上一个角色' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: "Previous character" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: '下一个角色' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: "Next character" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: '分享' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: "Share" })).toHaveFocus();
   });
 
   it('keeps desktop navigation controls out of the mobile accessibility tree', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
-    expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '下一个角色' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Previous character" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Next character" })).not.toBeInTheDocument();
   });
 
   it('returns focus to the last dialog control when Shift+Tab starts outside the modal', async () => {
@@ -1160,7 +1160,7 @@ describe('CharacterModalShell', () => {
       renderShell();
       await waitForPreferenceHydration();
 
-      const last = screen.getByRole('button', { name: '下一个角色' });
+      const last = screen.getByRole('button', { name: "Next character" });
 
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
@@ -1269,7 +1269,7 @@ describe('CharacterModalShell', () => {
       const { unmount } = renderMissingShell();
       await waitForPreferenceHydration('v49');
 
-      expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: "Close details" })).toHaveFocus();
 
       unmount();
 
@@ -1294,12 +1294,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '返回上一项' }));
+      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(goSpy).not.toHaveBeenCalled();
@@ -1319,7 +1319,7 @@ describe('CharacterModalShell', () => {
     renderMissingShell({ version: 'v49', surface: 'embed' });
     await waitForPreferenceHydration('v49');
 
-    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+    await user.click(screen.getByRole('button', { name: "Close details" }));
 
     expect(postMessage).toHaveBeenCalledWith(
       encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
@@ -1342,7 +1342,7 @@ describe('CharacterModalShell', () => {
       renderShell({ version: 'v51', initialVersion: 'v51' });
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: "Close details" })).toHaveFocus();
       });
       await waitForPreferenceHydration('v49');
 
@@ -1374,7 +1374,7 @@ describe('CharacterModalShell', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: "Close details" })).toHaveFocus();
       });
       await waitForPreferenceHydration();
 
@@ -1455,7 +1455,7 @@ describe('CharacterModalShell', () => {
     renderShell();
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
@@ -1478,7 +1478,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(
@@ -1526,7 +1526,7 @@ describe('CharacterModalShell', () => {
 
     expect(screen.getByTestId('modal-interaction-snapshot')).toHaveTextContent('shareLanding');
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
@@ -1552,7 +1552,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: "Next character" })[0]);
 
     expect(replaceMock).toHaveBeenCalledWith('/v51');
     expect(consumeShareModalPendingTarget()).toBe('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
@@ -1571,7 +1571,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenLastCalledWith('/modal/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
@@ -1586,7 +1586,7 @@ describe('CharacterModalShell', () => {
     const rendered = renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v51' });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
     expect(replaceMock).toHaveBeenLastCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
@@ -1596,7 +1596,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v49', characterSequenceVersion: 'v51' });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: "Next character" })[0]);
 
     expect(replaceMock).toHaveBeenCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion=v49');
@@ -1619,7 +1619,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
     expect(replaceMock).toHaveBeenLastCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
@@ -1658,7 +1658,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration('v50');
 
-    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
     const missingVersionOption = await screen.findByRole('option', { name: '4.9' });
 
     await user.click(missingVersionOption);
@@ -1692,7 +1692,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    const previewTrigger = screen.getByRole('button', { name: '预览 林若悠 大图' });
+    const previewTrigger = screen.getByRole('button', { name: "Preview 林若悠 at full size" });
     fireEvent.touchStart(previewTrigger, { touches: [{ clientX: 320, clientY: 260 }] });
     fireEvent.touchMove(previewTrigger, { touches: [{ clientX: 100, clientY: 266 }] });
     fireEvent.touchEnd(previewTrigger, {
@@ -1721,7 +1721,7 @@ describe('CharacterModalShell', () => {
       fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
       fireEvent.touchEnd(dialog);
 
-      fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+      fireEvent.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(replaceMock).not.toHaveBeenCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
@@ -1791,13 +1791,13 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).toHaveBeenCalledWith(-2);
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -1830,7 +1830,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     });
@@ -1855,13 +1855,13 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
     });
 
-    await user.click(screen.getByRole('button', { name: '返回上一项' }));
+    await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
 
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -1879,7 +1879,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -1903,7 +1903,7 @@ describe('CharacterModalShell', () => {
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(qiaoPath());
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).not.toHaveBeenCalled();
       expect(backMock).not.toHaveBeenCalled();
@@ -2085,12 +2085,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).not.toHaveBeenCalled();
       expect(backMock).toHaveBeenCalledTimes(1);
@@ -2112,13 +2112,13 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).not.toHaveBeenCalled();
       expect(backMock).toHaveBeenCalledTimes(1);
@@ -2141,13 +2141,13 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).not.toHaveBeenCalled();
       expect(backMock).toHaveBeenCalledTimes(1);
@@ -2174,12 +2174,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+      await user.click(screen.getByRole('button', { name: "Close details" }));
 
       expect(goSpy).toHaveBeenCalledWith(-2);
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -2211,7 +2211,7 @@ describe('CharacterModalShell', () => {
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '返回上一项' }));
+      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -2236,12 +2236,12 @@ describe('CharacterModalShell', () => {
     const linkedRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, huo] });
     await waitForPreferenceHydration();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     });
 
-    expect(screen.getAllByRole('button', { name: '下一个角色' })[0]).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: '上一个角色' })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: "Next character" })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: "Previous character" })[0]).toBeDisabled();
 
     linkedRender.unmount();
   });

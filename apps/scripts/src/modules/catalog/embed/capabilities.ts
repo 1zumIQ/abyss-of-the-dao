@@ -1,6 +1,6 @@
 /**
- * 脚本侧共享的浏览器能力事实。只回答"这个引擎有什么"，不决定任何策略：
- * 各脚本自己的需求集与缺失后的行为（通知、静默降级或回退）留在各自模块内。
+ * Browser capability facts shared by scripts. This module reports engine features;
+ * each script owns its requirements and behavior when a feature is missing.
  */
 
 export type EmbedCapabilities = Readonly<{
@@ -36,10 +36,9 @@ type CapabilityWindow = Window & {
 };
 
 /**
- * 单点事实:crypto 随机数。随机 ID 这类热路径(每个 widget 实例一次)只需要
- * 这一项,不必物化整份快照;完整快照的 cryptoRandomValues 由它给出,事实仍只有
- * 一处定义。不缓存整份探测结果:能力探测必须如实反映调用时刻的 window(测试与
- * 宿主页面都可能改写全局),用缓存换来的省几个属性读取不值得这个语义代价。
+ * Single source for cryptographic randomness. Random IDs need only this fact,
+ * without constructing a full snapshot. Capability probes reflect the current
+ * window because tests and hosts can replace globals; results are not cached.
  */
 export function embedHasRandomValues(targetWindow: Window | undefined): boolean {
   const source = targetWindow as (Window & { crypto?: Crypto }) | undefined;

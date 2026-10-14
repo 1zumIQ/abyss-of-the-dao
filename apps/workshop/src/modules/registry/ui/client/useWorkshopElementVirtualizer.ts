@@ -13,12 +13,9 @@ type ElementVirtualizerOptions<TScrollElement extends HTMLElement, TItemElement 
 >;
 
 /**
- * 元素滚动的 TanStack 虚拟器(如横向图片画廊)。与
- * useAppRouterWindowVirtualizer 一样,把第三方 API 形状隔离在
- * 独立 hook 内,组件只消费返回的读取函数。
- *
- * react-hooks/incompatible-library 提示的是 React Compiler 记忆化互操作
- * (本仓库未启用 Compiler),在此隔离层统一豁免。
+ * Isolate TanStack element scrolling behind this hook, as with window virtualization. Components consume only
+ * readers. The incompatible-library exemption concerns React Compiler interoperability; this repository does not
+ * enable the Compiler.
  */
 export function useWorkshopElementVirtualizer<
   TScrollElement extends HTMLElement,

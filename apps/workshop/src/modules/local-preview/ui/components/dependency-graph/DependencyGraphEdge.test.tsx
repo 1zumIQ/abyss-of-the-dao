@@ -27,7 +27,7 @@ function edgeViewModel(
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: ['依赖关系'],
+    statusLabels: ["Dependencies"],
     accessibleText: 'a 依赖 b',
     ...overrides,
   };
@@ -77,7 +77,7 @@ describe('DependencyGraphEdge', () => {
       edgeId: 'conflict:a<->b',
       kind: 'conflict',
       attention: 'conflict',
-      statusLabels: ['存在冲突'],
+      statusLabels: ["Conflicting"],
       satisfaction: { actual: 'absent', proposed: 'conflicting' },
     }));
     expect(conflicted.container.textContent).toBe('');
@@ -89,7 +89,7 @@ describe('dependencyGraphEdgeTooltip', () => {
     const tooltip = dependencyGraphEdgeTooltip(edgeData());
 
     expect(tooltip.title).toBe('甲 → 乙');
-    expect(tooltip.lines).toEqual(['依赖 ^1.0.0', '已满足']);
+    expect(tooltip.lines).toEqual(["Dependency ^1.0.0", "Satisfied"]);
   });
 
   it('surfaces attention labels for relations that need action', () => {
@@ -97,11 +97,11 @@ describe('dependencyGraphEdgeTooltip', () => {
       edgeId: 'conflict:a<->b',
       kind: 'conflict',
       attention: 'conflict',
-      statusLabels: ['存在冲突'],
+      statusLabels: ["Conflicting"],
       satisfaction: { actual: 'absent', proposed: 'conflicting' },
       change: 'added',
     }));
 
-    expect(tooltip.lines).toEqual(['冲突 ^1.0.0', '存在冲突', '新增关系']);
+    expect(tooltip.lines).toEqual(["Conflict ^1.0.0", "Conflicting", "Added relation"]);
   });
 });

@@ -34,16 +34,16 @@ export type WorkshopFailureDetailsData = Readonly<{
 export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData): string {
   const lines: string[] = [];
   const id = workshopFailureIdSchema.safeParse(input.failureId);
-  if (id.success) lines.push(`诊断编号：${id.data}`);
+  if (id.success) lines.push(`Diagnostic ID: ${id.data}`);
   for (const [label, value] of [
-    ['操作编号', input.actionId], ['错误代码', input.code], ['操作', input.operation], ['阶段', input.stage],
-    ['字段', input.field], ['原因', input.reason],
+    ['Action ID', input.actionId], ['Error code', input.code], ['Operation', input.operation], ['Stage', input.stage],
+    ['Field', input.field], ['Reason', input.reason],
   ] as const) {
     const parsed = diagnosticLabelSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data}`);
   }
   for (const [label, value] of [
-    ['耗时', input.durationMs], ['超时预算', input.budgetMs],
+    ['Duration', input.durationMs], ['Timeout budget', input.budgetMs],
   ] as const) {
     const parsed = diagnosticMillisecondsSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data} ms`);
@@ -55,12 +55,12 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     const actual = counter.safeParse(violation.actual);
     const limit = counter.safeParse(violation.limit);
     if (budget.success && actual.success && limit.success) {
-      lines.push(`预算：${budget.data}`);
-      lines.push(`上限：${limit.data}`);
-      lines.push(`本次检测到：${actual.data}`);
+      lines.push(`Budget: ${budget.data}`);
+      lines.push(`Limit: ${limit.data}`);
+      lines.push(`Detected: ${actual.data}`);
     }
   }
   const status = z.number().int().min(100).max(599).safeParse(input.providerStatus);
-  if (status.success) lines.push(`宿主 HTTP 状态：${status.data}`);
+  if (status.success) lines.push(`Host HTTP status: ${status.data}`);
   return lines.join('\n');
 }

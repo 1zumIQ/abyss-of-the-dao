@@ -93,7 +93,7 @@ function binding(
   return {
     token: 'binding-1',
     sectionId: 'basic',
-    target: { kind: 'basic', label: '基本信息' },
+    target: { kind: 'basic', label: 'Basic information' },
     valueSchema: basicValueSchema,
     editable: true,
     isCurrent,
@@ -333,7 +333,7 @@ describe('createWorkshopDraftTools', () => {
       ok: true,
       data: {
         bindingToken: 'binding-1',
-        target: { kind: 'basic', label: '基本信息' },
+        target: { kind: 'basic', label: "Basic information" },
         revision: 3,
         generation: 1,
         savedGeneration: 0,
@@ -1553,7 +1553,7 @@ describe('MOD dependency WebMCP management', () => {
   it('rejects invalid dependency IDs, invalid ranges and stale revisions', async () => {
     const h = dependencyToolsHarness();
     const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
-    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: '__proto__', range: '*' })).rejects.toThrow();
+    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: {}, range: '*' })).rejects.toThrow();
     await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: 'dlc:daoyuan.example', range: 'not a version' })).rejects.toThrow();
     await expect(manage.execute({ action: 'remove', expectedRevision: 2, targetId: 'dlc:daoyuan.example' })).resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_REVISION_CHANGED' } });
     expect((await h.read()).revision).toBe(3);

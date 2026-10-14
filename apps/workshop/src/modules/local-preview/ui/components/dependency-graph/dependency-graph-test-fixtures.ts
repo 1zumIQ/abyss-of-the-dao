@@ -8,7 +8,7 @@ export function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
-  const membershipLabel = kind === 'component' ? '已激活' : '已安装';
+  const membershipLabel = kind === 'component' ? 'Activated' : 'Installed';
   return {
     nodeId,
     kind,
@@ -60,12 +60,12 @@ export function dependencyGraphEdgeFixture(
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: ['依赖关系'],
-    accessibleText: `${sourceNodeId} 依赖 ${targetNodeId}`,
+    statusLabels: ['Dependencies'],
+    accessibleText: `${sourceNodeId} depends on ${targetNodeId}`,
   };
 }
 
-/** 两个包共同依赖同一个核心组件:共享依赖高扇入的最小代表。 */
+/** Two packages sharing one core component form the minimal high-fan-in dependency fixture. */
 export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
   const nodes = [
     dependencyGraphNodeFixture('package:dlc:daoyuan.alpha', 'package'),
@@ -99,7 +99,7 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       change: 'added',
       verification: 'verified',
       attention: 'blocked',
-      accessibleText: '依赖关系指向未识别的依赖目标；需要处理',
+      accessibleText: 'Dependency targets unrecognized content; action required',
     }],
     componentChoices: [],
     verdict: {
@@ -117,7 +117,7 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       conflictNodes: 2,
       blockedNodes: 2,
       unresolvedRelations: 1,
-      accessibleText: '依赖图共 4 个节点、2 条关系',
+      accessibleText: 'Dependency graph: 4 nodes and 2 relations',
     },
   };
 }

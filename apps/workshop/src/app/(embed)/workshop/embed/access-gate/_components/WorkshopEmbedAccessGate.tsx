@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';
 
@@ -25,6 +28,7 @@ export function WorkshopEmbedAccessGate({
   state,
   returnTo,
 }: WorkshopEmbedAccessGateProps) {
+  const translateCopy = useTranslations(messages);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
   const canonicalPath = new URL(
     safeReturnTo,
@@ -33,21 +37,21 @@ export function WorkshopEmbedAccessGate({
   const openingDirectory = canonicalPath === '/workshop/embed/opening-presets';
   const content = state === 'unauthenticated'
     ? {
-        title: openingDirectory ? '登录后继续浏览开局预设' : '登录后继续查看 Workshop 词条',
+        title: openingDirectory ? translateCopy("workshopembedaccessgate.signInToBrowseOpeningPresets") : translateCopy("workshopembedaccessgate.signInToViewWorkshopEntries"),
         description: openingDirectory
-          ? '使用 Discord 登录工坊后即可选用预设，已填写的开局内容会保留。'
-          : '请在当前窗口登录工坊后继续查看。',
-        loginLabel: '使用 Discord 登录',
+          ? translateCopy("workshopembedaccessgate.signInToWorkshopWithDiscordToSelectA")
+          : translateCopy("workshopembedaccessgate.signInToWorkshopInThisWindowToContinue"),
+        loginLabel: translateCopy("workshopembedaccessgate.signInWithDiscord"),
       }
     : state === 'denied'
       ? {
-          title: '当前账户暂无 Workshop 访问权限',
-          description: '可以切换到已加入测试名单的 Discord 账户后继续查看。',
-          loginLabel: '切换 Discord 账户',
+          title: translateCopy("workshopembedaccessgate.thisAccountDoesNotHaveWorkshopAccess"),
+          description: translateCopy("workshopembedaccessgate.switchToADiscordAccountOnTheTestAccess"),
+          loginLabel: translateCopy("workshopembedaccessgate.switchDiscordAccount"),
         }
       : {
-          title: '暂时无法确认 Workshop 访问状态',
-          description: 'Workshop 访问服务暂时不可用，请稍后重试。',
+          title: translateCopy("workshopembedaccessgate.workshopAccessCouldNotBeConfirmed"),
+          description: translateCopy("workshopembedaccessgate.theWorkshopAccessServiceIsTemporarilyUnavailableTryAgain"),
           loginLabel: null,
         };
 
@@ -68,8 +72,7 @@ export function WorkshopEmbedAccessGate({
                     className="c-settings-account__action c-settings-account__action--primary"
                     href={safeReturnTo}
                   >
-                    重新尝试
-                  </a>
+                    {translateCopy("workshopembedaccessgate.tryAgain")}</a>
                 )
               : (
                   <WorkshopLoginAction

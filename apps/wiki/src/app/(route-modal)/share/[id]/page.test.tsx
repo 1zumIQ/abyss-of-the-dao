@@ -103,7 +103,7 @@ describe('/share/[id] page', () => {
       openGraph: {
         type: 'website',
         url: '/share/frag123xyz',
-        siteName: '《道渊》WIKI',
+        siteName: "Daoyuan WIKI",
         title: readyResult.title,
         description: readyResult.description,
         images: [
@@ -134,7 +134,7 @@ describe('/share/[id] page', () => {
       params: Promise.resolve({ id: 'frag123xyz' }),
     }));
 
-    await screen.findByText('《道渊》人物小全');
+    await screen.findByText("Daoyuan character catalog");
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/share/frag123xyz');
@@ -147,9 +147,9 @@ describe('/share/[id] page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: '分享链接已过期',
+      toastMessage: 'This share link has expired',
       title: '分享已过期 - 《道渊》WIKI',
-      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
+      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 
@@ -157,8 +157,8 @@ describe('/share/[id] page', () => {
       params: Promise.resolve({ id: 'expired1' }),
     }));
 
-    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('分享链接已过期');
+    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent("This share link has expired");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

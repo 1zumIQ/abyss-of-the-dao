@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { memo } from 'react';
 import {
@@ -9,15 +11,16 @@ import { CollapsibleText } from './CollapsibleText';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
 export const InfoGrid = memo(function InfoGrid({ character }: { character: CharacterRecord }) {
+  const t = useTranslations(messages);
   const aliases = character.aliases;
-  const aliasText = aliases.join('、') || '暂无资料';
+  const aliasText = aliases.join('、') || t('noInformation');
 
   const rows = [
-    { label: '别名', value: aliases, isAlias: true, isGender: false },
-    { label: '世界', value: character.world, isAlias: false, isGender: false },
-    { label: '宗门/势力', value: character.affiliation || '未知', isAlias: false, isGender: false },
-    { label: '境界', value: displayRealmLabel(character.realm, character.realmTier), isAlias: false, isGender: false },
-    { label: '性别', value: character.gender, isAlias: false, isGender: true },
+    { label: t('aliases'), value: aliases, isAlias: true, isGender: false },
+    { label: t('world'), value: character.world, isAlias: false, isGender: false },
+    { label: t('affiliation'), value: character.affiliation || t('unknown'), isAlias: false, isGender: false },
+    { label: t('realm'), value: displayRealmLabel(character.realm, character.realmTier), isAlias: false, isGender: false },
+    { label: t('gender'), value: character.gender, isAlias: false, isGender: true },
   ];
 
   return (

@@ -1,3 +1,6 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -15,8 +18,8 @@ import {
 } from '@/modules/catalog/applause/ui/rankings';
 
 export const metadata: Metadata = {
-  title: formatWikiTitle('热度年榜'),
-  description: '《道渊》人物点赞热度的历史年榜排行。',
+  title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'yearlyPopularityRankings')),
+  description: translate(messages, DEFAULT_LOCALE, 'yearlyPopularityHistory'),
 };
 
 // The yearly board is a year-to-date cumulative view while the year is open.
@@ -45,12 +48,12 @@ export default async function YearlyRankingsBoardPage({
     return (
       <RankingsBoardUnavailable
         titleId="rankings-yearly-unavailable"
-        title={`年榜 · ${yearId}`}
+        title={<LocalizedMessage messages={messages} messageKey="yearlyRankingsPeriod" params={{ p0: yearId }} />}
       />
     );
   }
   if (presentation.entries.length === 0) {
-    return <p className="c-rankings-board__empty">该周期暂无点赞数据</p>;
+    return <p className="c-rankings-board__empty"><LocalizedMessage messages={messages} messageKey="noApplauseInPeriod" /></p>;
   }
   return (
     <>

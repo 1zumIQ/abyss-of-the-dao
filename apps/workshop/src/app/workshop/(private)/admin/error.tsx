@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui';
 
@@ -6,11 +9,12 @@ export default function WorkshopAdministrationError({
   error,
   reset,
 }: Readonly<{ error: Error & { digest?: string }; reset: () => void }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="管理区暂时不可用"
-      description="管理数据暂时不可用；没有向浏览器返回数据库、身份或配置细节。"
-      actionLabel="重新读取"
+      title={translateCopy("workshopadministrationerror.theAdministrationAreaIsTemporarilyUnavailable")}
+      description={translateCopy("workshopadministrationerror.administrationDataIsTemporarilyUnavailableDatabaseIdentityAndConfiguration")}
+      actionLabel={translateCopy("workshopadministrationerror.reload")}
       retry={reset}
       error={error}
       subsystem="administration"

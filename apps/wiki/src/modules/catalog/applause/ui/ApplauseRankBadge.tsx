@@ -1,3 +1,5 @@
+import { messages } from './messages';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 /* eslint-disable @next/next/no-img-element -- These pre-sized transparent lossless WebPs are tiny UI glyphs served directly from public/. */
 
 import type { ApplauseReadState } from '@/modules/catalog/applause/client/client-store-contract';
@@ -49,14 +51,14 @@ export function resolveApplauseRankBadgeVisual(
     : { state: 'failed' };
 }
 
-export function applauseRankBadgeLabel(visual: ApplauseRankBadgeVisual): string {
-  if (visual.state === 'loading') return '排名加载中';
-  if (visual.state === 'failed') return '排名暂不可用';
-  if (visual.state === 'unranked') return '未上榜';
-  if (visual.tier === 'rank-10') return '前十';
-  if (visual.tier === 'rank-100') return '前百';
-  if (visual.tier === 'rank-100-plus') return '百名以后';
-  return `第 ${visual.rank} 名`;
+export function applauseRankBadgeLabel(visual: ApplauseRankBadgeVisual, locale: Locale = DEFAULT_LOCALE): string {
+  if (visual.state === 'loading') return translate(messages, locale, 'loadingRank');
+  if (visual.state === 'failed') return translate(messages, locale, 'rankUnavailable');
+  if (visual.state === 'unranked') return translate(messages, locale, 'unranked');
+  if (visual.tier === 'rank-10') return translate(messages, locale, 'topTen');
+  if (visual.tier === 'rank-100') return translate(messages, locale, 'topHundred');
+  if (visual.tier === 'rank-100-plus') return translate(messages, locale, 'beyondTopHundred');
+  return translate(messages, locale, 'rankNumber', { p0: visual.rank });
 }
 
 export function ApplauseRankBadge({

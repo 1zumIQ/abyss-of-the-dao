@@ -29,10 +29,10 @@ const openingPendingSchemaV1 = z.object({
   values: openingDraftSchema,
   firstText: z.string().min(1).max(16384), worldbookName: z.string().min(1).max(1024),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`,
-  '待提交世界书身份不一致').refine((value) => value.baseline.worldbookName === null
+  'Pending worldbook identity mismatch').refine((value) => value.baseline.worldbookName === null
   ? value.baseline.worldbook === null && value.baseline.worldbookHash === null
   : value.baseline.worldbook !== null && value.baseline.worldbookHash !== null,
-  '原世界书快照不完整');
+  'Original worldbook snapshot is incomplete');
 export const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
 export type OpeningSettingEntry = z.infer<typeof openingSettingEntrySchema>;
 const openingPendingSchemaV2 = z.object({
@@ -40,7 +40,7 @@ const openingPendingSchemaV2 = z.object({
   target: openingTargetSchema,
   baseline: z.object({ message: openingMessageSchema, worldbookName: z.string().nullable() }),
   settingEntries: z.array(openingSettingEntrySchema).min(1),
-}).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, '待提交世界书身份不一致');
+}).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, 'Pending worldbook identity mismatch');
 export const openingMvuResultSchema = z.object({ statData: jsonObjectSchema, skipped: z.array(z.string()) });
 export const openingPendingSchema = openingPendingSchemaV2.extend({
   // null retains the shipped v1/v2 replacement semantics when recovering old attempts.

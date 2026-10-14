@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui';
 
@@ -9,11 +12,12 @@ export default function ConfigurationError({
   error: Error & { digest?: string };
   reset(): void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="本地预览暂时无法显示"
-      description="可以重新尝试加载，当前选择和调整会保留。"
-      actionLabel="重新尝试"
+      title={translateCopy("configurationerror.theLocalPreviewCouldNotBeDisplayed")}
+      description={translateCopy("configurationerror.tryLoadingAgainYourSelectionsAndAdjustmentsWillBe")}
+      actionLabel={translateCopy("workshopembedaccessgate.tryAgain")}
       retry={reset}
       error={error}
       subsystem="session"

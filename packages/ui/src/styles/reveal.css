@@ -1,15 +1,9 @@
 /*
- * 揭示原语:加载骨架退场后,内容错落上浮浮现。时长不写在这里——由
- * `@daoyuan/ui/reveal` 的常量推导成 `--reveal-*-ms` 内联注入,使用方
- * (wiki 的画廊网格、workshop 的目录瀑布流)只消费变量;回退默认值等于把
- * 毫秒数抄第二遍,因此这里刻意不写 `var(..., 420ms)`。
- *
- * `.c-reveal-completing` 是揭示窗口的状态类,放在任意祖先上即可(两侧的宿主
- * 容器结构不同:workshop 是叠层容器,wiki 是页面根),共享层不提供基类布局。
- * 上浮作用在「卡片根」而不是定位包装上:包装的 translate 是布局定位,动画会覆盖它。
+ * Reveal primitive: content rises with staggered timing after the loading skeleton exits. Constants from @daoyuan/ui/reveal supply inline --reveal-*-ms properties. Wiki gallery and Workshop catalog consumers use those variables without fallback durations that would duplicate the timing values.
+ * The .c-reveal-completing state belongs on the host ancestor: Workshop uses an overlay container, while Wiki uses the page root. This shared layer provides no base layout. Apply the rise animation to card roots; animating positioning wrappers would overwrite their layout translation.
  */
 
-/* 金色发丝进度线:等待时往复行进。 */
+/* Gold hairline progress indicator moves back and forth while waiting. */
 .c-reveal-progress {
   position: relative;
   height: 0.0625rem;
@@ -52,7 +46,7 @@
   }
 }
 
-/* 揭示窗口:进度线走满 + 内容错落上浮。 */
+/* Reveal window: complete the progress line and stagger the content rise. */
 .c-reveal-completing .c-reveal-progress::before {
   background: var(--gold-bright);
   animation: c-reveal-progress-fill var(--reveal-progress-ms) var(--ease-standard) forwards;

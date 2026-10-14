@@ -57,14 +57,14 @@ describe('fortune route page', () => {
       </MobileShell>,
     );
 
-    expect(screen.getByRole('main', { name: '气运库' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '搜索气运' })).toBeInTheDocument();
-    expect(screen.queryByText('正在加载气运内容')).not.toBeInTheDocument();
+    expect(screen.getByRole('main', { name: "Fortune library" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Search fortunes" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading fortune content")).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
-    expect(await screen.findByText('当前显示 1 / 1 条气运')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
+    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    expect(await screen.findByText("Showing 1 / 1 fortunes")).toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {
@@ -74,7 +74,7 @@ describe('fortune route page', () => {
   it('generates metadata for the fortune gallery', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v52' }) });
 
-    expect(metadata.title).toBe('气运库 - 5.2 - 《道渊》WIKI');
+    expect(metadata.title).toBe('Fortune library - 5.2 - Daoyuan WIKI');
     expect(metadata.alternates?.canonical).toBe('/v52/fortunes');
     expect(metadata.openGraph?.url).toBe('/v52/fortunes');
   });

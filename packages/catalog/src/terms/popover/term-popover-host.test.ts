@@ -12,7 +12,7 @@ function record(overrides: Partial<TermPopoverRecord> & Pick<TermPopoverRecord, 
   return {
     kind: 'character',
     href: '/v52/characters/x',
-    badgeLabel: '角色',
+    badgeLabel: 'Character',
     ...overrides,
   };
 }
@@ -29,7 +29,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     const popover = mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
         alternatives: [],
@@ -56,7 +56,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     const popover = mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       theme: 'light',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
@@ -78,7 +78,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
     const firstClose = vi.fn();
     mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
         alternatives: [],
@@ -88,7 +88,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:b', title: 'B' }),
         alternatives: [],

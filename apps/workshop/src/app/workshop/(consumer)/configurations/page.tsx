@@ -7,8 +7,8 @@ export const dynamic = 'force-static';
 export const revalidate = 31_536_000;
 
 export const metadata: Metadata = {
-  title: '配置 · DaoYuan Workshop',
-  description: '选择角色卡，查看已安装内容、依赖关系和调整结果。',
+  title: "Configuration · DaoYuan Workshop",
+  description: "Select a character card to view installed content, dependencies, and adjustment results.",
   robots: { index: false, follow: false, noarchive: true },
 };
 

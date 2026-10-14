@@ -10,7 +10,7 @@ describe('PortraitVariantToggle', () => {
 
     render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
 
-    const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+    const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
     expect(switchControl).toHaveAttribute('aria-checked', 'false');
     expect(switchControl).toHaveTextContent('♂');
     expect(switchControl).toHaveTextContent('♀');
@@ -26,7 +26,7 @@ describe('PortraitVariantToggle', () => {
 
     render(<PortraitVariantToggle activeVariant="female" onChange={onChange} />);
 
-    const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+    const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
     expect(switchControl).toHaveAttribute('aria-checked', 'true');
 
     await user.click(switchControl);
@@ -40,7 +40,7 @@ describe('PortraitVariantToggle', () => {
 
     render(<PortraitVariantToggle activeVariant="male" alternateVariant="special" onChange={onChange} />);
 
-    const switchControl = screen.getByRole('switch', { name: '使用特殊立绘' });
+    const switchControl = screen.getByRole('switch', { name: "Use special portrait" });
     expect(switchControl).toHaveAttribute('aria-checked', 'false');
     expect(switchControl).toHaveTextContent('♀');
     expect(switchControl).toHaveTextContent('♥');
@@ -56,7 +56,7 @@ describe('PortraitVariantToggle', () => {
 
     render(<PortraitVariantToggle activeVariant="special" alternateVariant="special" onChange={onChange} />);
 
-    const switchControl = screen.getByRole('switch', { name: '使用特殊立绘' });
+    const switchControl = screen.getByRole('switch', { name: "Use special portrait" });
     expect(switchControl).toHaveAttribute('aria-checked', 'true');
 
     await user.click(switchControl);
@@ -77,7 +77,7 @@ describe('PortraitVariantToggle', () => {
       />,
     );
 
-    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    await user.click(screen.getByRole('switch', { name: "Use female portrait" }));
 
     expect(onChange).toHaveBeenCalledWith('female');
     expect(onTapVariantChange).toHaveBeenCalledWith('female');
@@ -88,14 +88,14 @@ describe('PortraitVariantToggle', () => {
       label: 'female',
       activeVariant: 'male',
       alternateVariant: undefined,
-      accessibleName: '使用女版立绘',
+      accessibleName: 'Use female portrait',
       expectedVariant: 'female',
     },
     {
       label: 'special',
       activeVariant: 'special',
       alternateVariant: 'special',
-      accessibleName: '使用特殊立绘',
+      accessibleName: 'Use special portrait',
       expectedVariant: 'male',
     },
   ] as const)(
@@ -162,7 +162,7 @@ describe('PortraitVariantToggle', () => {
       const onChange = vi.fn();
       render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
 
-      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 12);
       fireTouch(switchControl, 'touchmove', 30);
@@ -184,7 +184,7 @@ describe('PortraitVariantToggle', () => {
         />,
       );
 
-      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 30);
       now = 200;
@@ -208,7 +208,7 @@ describe('PortraitVariantToggle', () => {
         />,
       );
 
-      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 12);
       await flushAnimationFrame();
@@ -242,7 +242,7 @@ describe('PortraitVariantToggle', () => {
         />,
       );
 
-      const switchControl = screen.getByRole('switch', { name: '使用特殊立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use special portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 30);
       await flushAnimationFrame();
@@ -257,7 +257,7 @@ describe('PortraitVariantToggle', () => {
       const onChange = vi.fn();
       render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
 
-      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 15);
       now = 200;
@@ -277,7 +277,7 @@ describe('PortraitVariantToggle', () => {
         />,
       );
 
-      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      const switchControl = screen.getByRole('switch', { name: "Use female portrait" });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 5);
       now = 200;

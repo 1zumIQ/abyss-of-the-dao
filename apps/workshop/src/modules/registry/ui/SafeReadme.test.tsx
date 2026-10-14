@@ -18,11 +18,11 @@ describe('SafeReadme', () => {
     expect(markup).not.toContain('<h1>');
     expect(markup).not.toContain('<script');
     expect(markup).not.toContain('<img');
-    expect(markup).toContain('图片：portrait');
+    expect(markup).toContain("Image: portrait");
     expect(markup).toContain('rel="noopener noreferrer"');
     expect(markup).toContain('target="_blank"');
     expect(markup).toContain(
-      '<span class="sr-only">（在新窗口打开）</span>',
+      "<span class=\"sr-only\">(opens in a new window)</span>",
     );
   });
 
@@ -59,7 +59,7 @@ describe('SafeReadme', () => {
     expect(markup).toContain('target="_blank"');
     expect(markup).toContain('rel="noopener noreferrer"');
     expect(markup).toContain(
-      '<span class="sr-only">（在新窗口打开）</span>',
+      "<span class=\"sr-only\">(opens in a new window)</span>",
     );
   });
 
@@ -170,7 +170,7 @@ describe('SafeReadme', () => {
     expect(markup).toContain('loading="lazy"');
     expect(markup).toContain('referrerPolicy="no-referrer"');
     expect(markup).not.toContain('src="https://assets.example/packages/other.webp"');
-    expect(markup).toContain('图片：other');
+    expect(markup).toContain("Image: other");
   });
 
   it.each([

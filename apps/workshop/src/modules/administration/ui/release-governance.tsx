@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type { ReactNode } from 'react';
@@ -22,6 +25,8 @@ export function ReleaseGovernance({
   pager?: ReactNode;
   releases: WorkshopPackageReleaseGovernanceReadModelV1;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const pkg = releases.package;
 
   return (
@@ -33,42 +38,39 @@ export function ReleaseGovernance({
               <h2 className="c-mono">{pkg.packageId}</h2>
               <p className="c-admin-row__id">
                 {pkg.ownerPublisherId === null
-                  ? '平台官方内容'
-                  : `发布者 ${pkg.ownerPublisherId}`}
+                  ? translateCopy("packagegovernance.officialPlatformContent")
+                  : translateCopy("cleanuprow.publisher", { value1: String(pkg.ownerPublisherId) })}
               </p>
             </div>
             <div className="c-admin-badges">
               <Badge variant="outline">
-                {pkg.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
+                {pkg.packageType === 'dlc' ? translateCopy("officialDlc") : translateCopy("communityMod")}
               </Badge>
               <Badge
                 variant={pkg.availability === 'available' ? 'secondary' : 'destructive'}
               >
-                {pkg.availability === 'available' ? '内容包可用' : '内容包已下架'}
+                {pkg.availability === 'available' ? translateCopy("releasegovernance.packageAvailable") : translateCopy("releasegovernance.packageUnlisted")}
               </Badge>
             </div>
           </div>
           <dl className="c-admin-fact-grid">
             <div className="c-admin-fact-grid__item">
-              <dt>首次发布</dt>
-              <dd>{formatAdministrationDateTime(pkg.firstPublishedAt)}</dd>
+              <dt>{translateCopy("firstPublication")}</dt>
+              <dd>{formatAdministrationDateTime(pkg.firstPublishedAt, locale)}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>内容包状态更新</dt>
-              <dd>{formatAdministrationDateTime(pkg.availabilityUpdatedAt)}</dd>
+              <dt>{translateCopy("packageStatusUpdated")}</dt>
+              <dd>{formatAdministrationDateTime(pkg.availabilityUpdatedAt, locale)}</dd>
             </div>
           </dl>
           {pkg.availability === 'withdrawn' ? (
             <p className="c-admin-note">
-              内容包当前已下架，但仍可单独调整每个正式版本是否公开。公开目录会继续
-              保留历史记录，不会恢复整个内容包。
-            </p>
+              {translateCopy("thisPackageIsUnlistedButEachPublishedVersionS")}</p>
           ) : null}
           <div>
             <Button asChild variant="ghost">
               <WorkshopNavigationLink href={packageGovernanceRoute()}>
-                返回内容管理
-              </WorkshopNavigationLink>
+                {translateCopy("returnToContentManagement")}</WorkshopNavigationLink>
             </Button>
           </div>
         </div>
@@ -77,13 +79,12 @@ export function ReleaseGovernance({
       <section aria-labelledby="package-release-governance-title" className="c-panel">
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="package-release-governance-title">
-            正式版本
-          </h2>
-          <span className="c-panel__meta">按发布时间倒序，可单独管理每个版本</span>
+            {translateCopy("publishedVersion")}</h2>
+          <span className="c-panel__meta">{translateCopy("newestPublicationFirstManageEachVersionSeparately")}</span>
         </div>
         <div className="c-panel__body l-stack">
           {releases.items.length === 0 ? (
-            <p className="c-admin-empty-note">该内容包没有正式版本。</p>
+            <p className="c-admin-empty-note">{translateCopy("thisPackageHasNoPublishedVersions")}</p>
           ) : (
             <div className="c-rowlist">
               {releases.items.map((release) => (
@@ -96,24 +97,24 @@ export function ReleaseGovernance({
                           ? 'secondary'
                           : 'destructive'}
                       >
-                        {release.availability === 'available' ? '可用' : '已撤下'}
+                        {release.availability === 'available' ? translateCopy("available") : translateCopy("releasegovernance.withdrawn")}
                       </Badge>
                     </div>
                     <p className="c-admin-row__id c-mono">{release.releaseId}</p>
                     <dl className="c-admin-facts">
                       <div className="c-admin-facts__item">
-                        <dt>发布时间</dt>
-                        <dd>{formatAdministrationDateTime(release.publishedAt)}</dd>
+                        <dt>{translateCopy("publicationTime")}</dt>
+                        <dd>{formatAdministrationDateTime(release.publishedAt, locale)}</dd>
                       </div>
                       <div className="c-admin-facts__item">
-                        <dt>状态更新</dt>
-                        <dd>{formatAdministrationDateTime(release.availabilityUpdatedAt)}</dd>
+                        <dt>{translateCopy("statusUpdated2")}</dt>
+                        <dd>{formatAdministrationDateTime(release.availabilityUpdatedAt, locale)}</dd>
                       </div>
                       <div className="c-admin-facts__item">
-                        <dt>撤下时间</dt>
+                        <dt>{translateCopy("withdrawnAt")}</dt>
                         <dd>
                           {release.yankedAt
-                            ? formatAdministrationDateTime(release.yankedAt)
+                            ? formatAdministrationDateTime(release.yankedAt, locale)
                             : '—'}
                         </dd>
                       </div>

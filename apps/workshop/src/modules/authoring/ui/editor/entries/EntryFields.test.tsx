@@ -28,12 +28,24 @@ import {
   type WorldbookFieldsProps,
 } from './EntryFields';
 import {
-  WORLDBOOK_ADVANCED_FIELD_METADATA,
+  getWorldbookAdvancedFieldMetadata,
   worldbookAdvancedControlId,
+  type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
 const idPrefix = 'entry-fields-test';
+
+const advancedFields = [
+  'useProbability', 'probability', 'depth', 'scanDepth',
+  'excludeRecursion', 'preventRecursion', 'delayUntilRecursion', 'delayRecursionCount',
+  'selectiveLogic', 'wholeWords', 'caseSensitive', 'group', 'groupWeight',
+  'groupOverride', 'groupScoring', 'vectorized', 'sticky', 'cooldown', 'delay',
+  'role', 'outlet', 'automation', 'ignoreBudget', 'matchPersona',
+  'matchCharacterDescription', 'matchCharacterPersonality', 'matchCharacterDepth',
+  'matchScenario', 'matchNotes', 'triggerNormal', 'triggerContinue',
+  'triggerImpersonate', 'triggerSwipe', 'triggerRegenerate', 'triggerQuiet',
+] as const satisfies readonly WorldbookAdvancedFieldKey[];
 
 function worldbookContent(): WorldbookFieldsProps['content'] {
   const created = createDraftEntry(
@@ -111,8 +123,8 @@ describe('WorldbookFields advanced group summaries', () => {
       />,
     );
 
-    // delay_until_recursion: 3 使「不延迟」与「递归次数 2」两项偏离默认。
-    expect(markup).toContain('2 项已调整');
+    // delay_until_recursion: 3 changes the no-delay and recursion-count-two options from their defaults.
+    expect(markup).toContain("2 settings changed");
   });
 
   it('hides the modified count when every advanced field stays at its default', () => {
@@ -126,14 +138,14 @@ describe('WorldbookFields advanced group summaries', () => {
       />,
     );
 
-    expect(markup).not.toContain('项已调整');
+    expect(markup).not.toContain("settings changed");
   });
 
   it('keeps the advanced area and each settings group collapsed until requested', () => {
     render(<WorldbookHarness />);
 
-    const advancedSummary = screen.getByText('高级设置').closest('summary');
-    const activationSummary = screen.getByText('激活与递归').closest('summary');
+    const advancedSummary = screen.getByText("Advanced settings").closest('summary');
+    const activationSummary = screen.getByText("Activation and recursion").closest('summary');
     expect(advancedSummary?.parentElement).not.toHaveAttribute('open');
     expect(activationSummary?.parentElement).not.toHaveAttribute('open');
 
@@ -157,38 +169,37 @@ describe('WorldbookFields advanced metadata', () => {
       />,
     );
 
-    for (const [field, metadata] of Object.entries(WORLDBOOK_ADVANCED_FIELD_METADATA)) {
-      const controlId = worldbookAdvancedControlId(
-        idPrefix,
-        field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
-      );
+    for (const field of advancedFields) {
+      const metadata = getWorldbookAdvancedFieldMetadata(field);
+      const controlId = worldbookAdvancedControlId(idPrefix, field);
 
       expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
       expect(markup).toContain(`id="${controlId}"`);
-      // 说明文案收进 ? popover,不再常驻静态标记。
+      // Help text lives in the question-mark popover instead of a persistent label.
       expect(markup).not.toContain(metadata.meaning);
       expect(markup).not.toContain(metadata.validRange);
     }
 
     expect(new Set(
-      Object.values(WORLDBOOK_ADVANCED_FIELD_METADATA).map(({ controlSuffix }) => controlSuffix),
-    ).size).toBe(Object.keys(WORLDBOOK_ADVANCED_FIELD_METADATA).length);
+      advancedFields.map((field) => getWorldbookAdvancedFieldMetadata(field).controlSuffix),
+    ).size).toBe(advancedFields.length);
   });
 
   it('reveals the meaning, valid range and default inside the help hint popover', async () => {
     vi.stubGlobal('ResizeObserver', class {
-      observe() { /* jsdom 无布局,空实现即可。 */ }
-      unobserve() { /* jsdom 无布局,空实现即可。 */ }
-      disconnect() { /* jsdom 无布局,空实现即可。 */ }
+      observe() { /* No layout is needed in jsdom. */ }
+      unobserve() { /* No layout is needed in jsdom. */ }
+      disconnect() { /* No layout is needed in jsdom. */ }
     });
     try {
       render(<WorldbookHarness />);
 
-      fireEvent.click(screen.getByRole('button', { name: '查看随机激活说明' }));
+      fireEvent.click(screen.getByRole('button', { name: "View help for Random activation" }));
 
-      expect(await screen.findByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.meaning)).toBeInTheDocument();
-      expect(screen.getByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.validRange)).toBeInTheDocument();
-      expect(screen.getByText(`默认：${WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.defaultValue}`)).toBeInTheDocument();
+      const metadata = getWorldbookAdvancedFieldMetadata('useProbability');
+      expect(await screen.findByText(metadata.meaning)).toBeInTheDocument();
+      expect(screen.getByText(metadata.validRange)).toBeInTheDocument();
+      expect(screen.getByText(`Default:${metadata.defaultValue}`)).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -197,19 +208,19 @@ describe('WorldbookFields advanced metadata', () => {
   it('switches injection content between one source view and one preview view', async () => {
     render(<WorldbookHarness />);
 
-    const viewSwitcher = screen.getByRole('group', { name: '注入内容视图' });
-    expect(viewSwitcher).toHaveTextContent('原文');
-    expect(viewSwitcher).toHaveTextContent('预览');
-    expect(viewSwitcher).not.toHaveTextContent('并排');
-    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('注入内容')).toBeInTheDocument();
+    const viewSwitcher = screen.getByRole('group', { name: "Injected content view" });
+    expect(viewSwitcher).toHaveTextContent("Source");
+    expect(viewSwitcher).toHaveTextContent("Preview");
+    expect(viewSwitcher).not.toHaveTextContent("Side by side");
+    expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText("Injected content")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
 
     await screen.findByText(/Line one/u);
-    expect(screen.getByLabelText('注入内容 Markdown 预览'))
+    expect(screen.getByLabelText("Injected content Markdown preview"))
       .toHaveTextContent(/Line one\s+Line two/u);
-    expect(screen.queryByLabelText('注入内容')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Injected content")).not.toBeInTheDocument();
   });
 
   it('returns from preview and focuses source through the owning field handle', async () => {
@@ -223,14 +234,14 @@ describe('WorldbookFields advanced metadata', () => {
         onChange={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '预览' }));
-    await screen.findByLabelText('注入内容 Markdown 预览');
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
+    await screen.findByLabelText("Injected content Markdown preview");
 
     act(() => ref.current?.focusContent({ line: 2, column: 3 }));
 
-    const source = await screen.findByLabelText('注入内容');
+    const source = await screen.findByLabelText("Injected content");
     await waitFor(() => expect(source).toHaveFocus());
-    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -239,19 +250,19 @@ describe('WorldbookFields insertion position', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const position = screen.getByRole('combobox', { name: '插入位置' });
-    expect(position).toHaveTextContent('角色定义之后');
+    const position = screen.getByRole('combobox', { name: "Insertion position" });
+    expect(position).toHaveTextContent("After character definition");
 
     fireEvent.pointerDown(position, {
       button: 0,
       ctrlKey: false,
       pointerType: 'mouse',
     });
-    fireEvent.click(await screen.findByRole('option', { name: '指定深度' }));
+    fireEvent.click(await screen.findByRole('option', { name: "At specified depth" }));
 
     expect(current.extensions.position).toBe(4);
     expect(current.position).toBe('after_char');
-    expect(position).toHaveTextContent('指定深度');
+    expect(position).toHaveTextContent("At specified depth");
   });
 });
 
@@ -266,10 +277,10 @@ describe('WorldbookFields Tavern activation semantics', () => {
       />,
     );
 
-    expect(markup).toContain('任一主要 + 任一次要');
-    expect(markup).toContain('任一主要，且不同时命中全部次要');
-    expect(markup).toContain('任一主要，且不命中任一次要');
-    expect(markup).toContain('任一主要 + 全部次要');
+    expect(markup).toContain("Any primary + any secondary");
+    expect(markup).toContain("Any primary, unless all secondary keywords match");
+    expect(markup).toContain("Any primary, unless any secondary keyword matches");
+    expect(markup).toContain("Any primary + all secondary");
   });
 
   it('keeps constant and vector activation mutually exclusive', () => {
@@ -283,11 +294,11 @@ describe('WorldbookFields Tavern activation semantics', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '始终激活' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Always active" }));
     expect(current.constant).toBe(true);
     expect(current.extensions.vectorized).toBe(false);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '启用语义匹配' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Enable semantic matching" }));
     expect(current.constant).toBe(false);
     expect(current.extensions.vectorized).toBe(true);
   });
@@ -298,7 +309,7 @@ describe('WorldbookFields Draft numeric input', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '插入顺序' });
+    const input = screen.getByRole('textbox', { name: "Insertion order" });
     fireEvent.change(input, { target: { value: '' } });
 
     expect(current.insertion_order).toBe('');
@@ -311,7 +322,7 @@ describe('WorldbookFields Draft numeric input', () => {
     initial.extensions = { ...initial.extensions, scan_depth: 12 };
     render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '检查最近几条消息' });
+    const input = screen.getByRole('textbox', { name: "Recent messages to scan" });
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.extensions.scan_depth).toBe('1e');
 
@@ -324,21 +335,21 @@ describe('WorldbookFields Draft numeric input', () => {
   it('preserves partial and invalid strings while deriving feedback after touch', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
-    const input = screen.getByRole('textbox', { name: '插入顺序' });
+    const input = screen.getByRole('textbox', { name: "Insertion order" });
 
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.insertion_order).toBe('1e');
-    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
+    expect(screen.queryByText("Enter an integer.")).not.toBeInTheDocument();
 
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription('请输入整数。');
-    fireEvent.click(screen.getByRole('button', { name: '查看插入顺序错误' }));
-    expect(screen.getByRole('dialog', { name: '插入顺序错误' })).toHaveTextContent('请输入整数。');
+    expect(input).toHaveAccessibleDescription("Enter an integer.");
+    fireEvent.click(screen.getByRole('button', { name: "View Insertion order error" }));
+    expect(screen.getByRole('dialog', { name: "Insertion order error" })).toHaveTextContent("Enter an integer.");
 
     fireEvent.change(input, { target: { value: '12' } });
     expect(current.insertion_order).toBe('12');
-    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
+    expect(screen.queryByText("Enter an integer.")).not.toBeInTheDocument();
   });
 
   it('keeps Draft decoding permissive while the release gate remains strict', () => {
@@ -357,14 +368,14 @@ describe('WorldbookFields Draft numeric input', () => {
   });
 
   it('validates canonical integers and configured bounds without mutating their text', () => {
-    expect(draftNumberInputError('', { min: 0 })).toBe('请输入整数。');
-    expect(draftNumberInputError('-', { min: -1 })).toBe('请输入整数。');
-    expect(draftNumberInputError('01', { min: 0 })).toBe('请输入整数。');
+    expect(draftNumberInputError('', { min: 0 })).toBe("Enter an integer.");
+    expect(draftNumberInputError('-', { min: -1 })).toBe("Enter an integer.");
+    expect(draftNumberInputError('01', { min: 0 })).toBe("Enter an integer.");
     expect(draftNumberInputError('-1', { min: -1, max: 9_999 })).toBeNull();
     expect(draftNumberInputError(10_000, { max: 9_999 }))
-      .toBe('请输入不大于 9999 的整数。');
+      .toBe("Enter an integer no greater than 9999.");
     expect(draftNumberInputError('10000', { max: 9_999 }))
-      .toBe('请输入不大于 9999 的整数。');
+      .toBe("Enter an integer no greater than 9999.");
   });
 
   it('autosaves and reloads an exact unfinished numeric string', async () => {

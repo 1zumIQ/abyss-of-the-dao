@@ -59,7 +59,7 @@ describe('character detail route', () => {
 
     expect(await screen.findByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: "Detail version" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '顾长枫' })).toHaveAttribute(
       'href',
@@ -83,7 +83,7 @@ describe('character detail route', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
 
-    expect(metadata.title).toBe('林若悠 - 5.1 - 《道渊》WIKI');
+    expect(metadata.title).toBe('林若悠 - 5.1 - Daoyuan WIKI');
     expect(metadata.description).toBe('玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。');
     expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.alternates?.types).toEqual({
@@ -95,7 +95,7 @@ describe('character detail route', () => {
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
         width: 1200,
         height: 630,
-        alt: '林若悠 - 《道渊》WIKI',
+        alt: '林若悠 - Daoyuan WIKI',
       },
     ]);
     expect(metadata.openGraph?.description).toBe(metadata.description);
@@ -126,14 +126,14 @@ describe('character detail route', () => {
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
-        alt: '林若悠 - 《道渊》WIKI',
+        alt: '林若悠 - Daoyuan WIKI',
       }),
     ]);
   });
 
   it('uses the metadata base helper for root metadata', () => {
     expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
-    expect(metadata.title).toBe('《道渊》WIKI');
+    expect(metadata.title).toBe("Daoyuan WIKI");
   });
 
   it('uses the generated ico favicon asset in root metadata', () => {

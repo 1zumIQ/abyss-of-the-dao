@@ -42,10 +42,10 @@ export function createWorkshopRootMetadata(
     // Override inherited iframe policy for native login without cross-site referrers.
     referrer: 'same-origin',
     title: {
-      default: '道渊工坊',
-      template: '%s · 道渊工坊',
+      default: 'Daoyuan Workshop',
+      template: '%s · Daoyuan Workshop',
     },
-    description: '发现、创作并验证按版本发布的《道渊》DLC 与社区 MOD。',
+    description: 'Discover, create and validate versioned Daoyuan DLC and community mods.',
     applicationName: 'DaoYuan Workshop',
     robots: indexable
       ? { index: true, follow: true }

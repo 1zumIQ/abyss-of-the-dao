@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { defineMessages } from '@daoyuan/i18n/core';
+
 import {
   CircleCheck,
   ExternalLink,
@@ -23,6 +26,35 @@ import {
   LegalConsent,
   LegalDocumentLink,
 } from '@daoyuan/ui/legal-consent';
+
+const accountSettingsMessages = defineMessages({
+  en: {
+    connectingDiscord: 'Connecting to Discord',
+    signIn: 'Sign in with {provider}',
+    settings: 'Settings',
+    account: 'Account',
+    connected: 'Connected',
+    loading: 'Loading account information',
+    logout: 'Sign out',
+    sections: 'Settings sections',
+    providerAccount: '{provider} account',
+    providerConnected: '{provider} connected',
+    loggingOut: 'Signing out',
+  },
+  zh: {
+    connectingDiscord: '正在连接 Discord',
+    signIn: '使用 {provider} 登录',
+    settings: '设置',
+    account: '账户',
+    connected: '已连接',
+    loading: '正在加载账户信息',
+    logout: '退出登录',
+    sections: '设置分区',
+    providerAccount: '{provider} 账户',
+    providerConnected: '{provider} 已连接',
+    loggingOut: '正在退出',
+  },
+});
 
 export type AccountSettingsIdentity = Readonly<{
   identityKey: string;
@@ -180,6 +212,7 @@ function DisconnectedAccount({
   privacyDescription: ReactNode;
   providerLabel: string;
 }>) {
+  const t = useTranslations(accountSettingsMessages);
   const [legalAccepted, setLegalAccepted] = useState(false);
 
   return (
@@ -208,7 +241,7 @@ function DisconnectedAccount({
             onLogin?.();
           }}
         >
-          {loginPending ? '正在连接 Discord' : loginLabel ?? `使用 ${providerLabel} 登录`}
+          {loginPending ? t('connectingDiscord') : loginLabel ?? t('signIn', { provider: providerLabel })}
         </LoginAction>
       )}
     </div>
@@ -236,16 +269,17 @@ export function AccountSettingsDialog({
   onLogout,
   onCloseAutoFocus,
   sections,
-  title = '设置',
-  sectionLabel = '账户',
-  connectedLabel = '已连接',
-  loadingLabel = '正在加载账户信息',
+  title,
+  sectionLabel,
+  connectedLabel,
+  loadingLabel,
   loginLabel,
-  logoutLabel = '退出登录',
+  logoutLabel,
   loginHref,
   onLogin,
   classNames,
 }: AccountSettingsDialogProps) {
+  const t = useTranslations(accountSettingsMessages);
   const accountTitleId = useId();
   const [activeSectionId, setActiveSectionId] = useState('account');
   const activeSection = sections?.find((section) => section.id === activeSectionId);
@@ -262,10 +296,10 @@ export function AccountSettingsDialog({
         overlayClassName={classNames?.overlay}
       >
         <div className={cn('c-settings-dialog__header', classNames?.header)}>
-          <DialogTitle className={classNames?.title}>{title}</DialogTitle>
+          <DialogTitle className={classNames?.title}>{title ?? t('settings')}</DialogTitle>
         </div>
         <div className="c-settings-dialog__layout">
-          <nav className="c-settings-dialog__navigation" aria-label="设置分区">
+          <nav className="c-settings-dialog__navigation" aria-label={t('sections')}>
             {hasNavigableSections ? (
               <button
                 type="button"
@@ -274,7 +308,7 @@ export function AccountSettingsDialog({
                 onClick={() => setActiveSectionId('account')}
               >
                 <UserRound aria-hidden="true" />
-                {sectionLabel}
+                {sectionLabel ?? t('account')}
               </button>
             ) : (
               <span
@@ -282,7 +316,7 @@ export function AccountSettingsDialog({
                 aria-current="page"
               >
                 <UserRound aria-hidden="true" />
-                {sectionLabel}
+                {sectionLabel ?? t('account')}
               </span>
             )}
             {sections?.map((section) => (
@@ -311,11 +345,11 @@ export function AccountSettingsDialog({
                 <div className="c-settings-dialog__section-title">
                   <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
                   <div className="c-settings-dialog__section-title-row">
-                    <h2 id={accountTitleId}>{providerLabel} 账户</h2>
+                    <h2 id={accountTitleId}>{t('providerAccount', { provider: providerLabel })}</h2>
                     {isConnected ? (
                       <span className="c-settings-account__status">
                         <CircleCheck aria-hidden="true" />
-                        {connectedLabel}
+                        {connectedLabel ?? t('connected')}
                       </span>
                     ) : null}
                   </div>
@@ -324,7 +358,7 @@ export function AccountSettingsDialog({
               {loading ? (
                 <div className="c-settings-account__loading" role="status">
                   <LoaderCircle aria-hidden="true" />
-                  {loadingLabel}
+                  {loadingLabel ?? t('loading')}
                 </div>
               ) : isConnected ? (
                 <div className="c-settings-account">
@@ -342,7 +376,7 @@ export function AccountSettingsDialog({
                         <span className="c-settings-account__avatar-frame" aria-hidden="true">
                           <UserRound />
                         </span>
-                        <strong>{providerLabel} 已连接</strong>
+                        <strong>{t('providerConnected', { provider: providerLabel })}</strong>
                       </>
                     )}
                   </div>
@@ -356,7 +390,7 @@ export function AccountSettingsDialog({
                     onClick={onLogout}
                   >
                     <LogOut aria-hidden="true" />
-                    {logoutPending ? '正在退出' : logoutLabel}
+                    {logoutPending ? t('loggingOut') : logoutLabel ?? t('logout')}
                   </button>
                 </div>
               ) : (
@@ -373,7 +407,7 @@ export function AccountSettingsDialog({
                   providerLabel={providerLabel}
                 />
               )}
-              <FeedbackStatus label="账户" message={error || notice} tone={error ? 'error' : 'info'}>
+              <FeedbackStatus label={t('account')} message={error || notice} tone={error ? 'error' : 'info'}>
                 {error && notice ? <p>{notice}</p> : null}
                 {errorAction}
               </FeedbackStatus>

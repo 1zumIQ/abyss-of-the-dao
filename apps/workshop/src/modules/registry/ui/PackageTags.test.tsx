@@ -9,9 +9,9 @@ describe('PackageTags', () => {
   it('shows controlled labels and omits an empty container', () => {
     const view = render(<PackageTags tags={['story', 'visual']} />);
 
-    expect(screen.getByRole('list', { name: '主题标签' })).toHaveTextContent('剧情美化');
+    expect(screen.getByRole('list', { name: "Theme tags" })).toHaveTextContent("StoryVisual");
 
     view.rerender(<PackageTags tags={[]} />);
-    expect(screen.queryByRole('list', { name: '主题标签' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: "Theme tags" })).not.toBeInTheDocument();
   });
 });

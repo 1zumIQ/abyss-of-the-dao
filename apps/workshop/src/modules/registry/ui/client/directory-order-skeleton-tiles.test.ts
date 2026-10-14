@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
 
-/** 1440px 宽、5 列:最矮的一档预览(4:3 横图,276.2px 宽)约 251px 高。 */
+/** At 1440px with five columns, the shortest 4:3 preview is 276.2px wide and about 251px high. */
 const DESKTOP = { columns: 5, minTileHeightPx: 251 };
 
 describe('directory skeleton tiles', () => {
   it('counts rows against the shortest tile so the first screen is covered', () => {
-    // 674px 首屏(900 高、骨架顶端 226)÷ 251 = 2.7 → 3 行,加一条余量 = 4 行 × 5 列。
+    // A 674px initial area (900 high, skeleton at 226) needs three 251px rows plus one buffer row: 4 x 5 tiles.
     expect(resolveDirectorySkeletonTiles({
       ...DESKTOP,
       firstScreenHeightPx: 674,
       itemCount: 120,
     })).toBe(20);
 
-    // 2174px 首屏:9 行 + 余量 = 10 行。
+    // A 2174px initial area needs nine rows plus a buffer, totaling ten.
     expect(resolveDirectorySkeletonTiles({
       ...DESKTOP,
       firstScreenHeightPx: 2_174,
@@ -29,14 +29,14 @@ describe('directory skeleton tiles', () => {
         firstScreenHeightPx,
         itemCount: 1_000,
       });
-      // 每一行至少和除数的瓦片一样高,所以行数 × 除数就是覆盖高度的下界。
+      // Every row is at least as tall as the divisor tile, so row count times divisor is the minimum covered height.
       const coveredHeight = Math.ceil(tiles / DESKTOP.columns) * DESKTOP.minTileHeightPx;
       expect(coveredHeight, `first screen ${firstScreenHeightPx}px`).toBeGreaterThanOrEqual(firstScreenHeightPx);
     }
   });
 
   it('scales with the column count instead of a fixed tile budget', () => {
-    // 移动端 390×844:2 列,列宽 190 → 最矮一档(4:3)约 186.5px;首屏 618 → 4 行 + 余量 = 5 行。
+    // At 390x844, two 190px columns have a shortest tile around 186.5px; a 618px area needs four rows plus one buffer.
     expect(resolveDirectorySkeletonTiles({
       columns: 2,
       minTileHeightPx: 186.5,

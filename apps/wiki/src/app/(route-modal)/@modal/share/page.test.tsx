@@ -94,7 +94,7 @@ describe('/(route-modal)/@modal/share page', () => {
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+    await user.click(screen.getByRole('button', { name: "Close details" }));
 
     expect(replaceMock).toHaveBeenCalledWith('/v51');
     expect(backMock).not.toHaveBeenCalled();
@@ -105,9 +105,9 @@ describe('/(route-modal)/@modal/share page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: '分享链接已过期',
+      toastMessage: 'This share link has expired',
       title: '分享已过期 - 《道渊》WIKI',
-      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
+      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 

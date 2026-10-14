@@ -1,3 +1,8 @@
+'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import type {
   WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardV1,
@@ -11,18 +16,19 @@ import { QuotaMeter } from './QuotaMeter';
 
 export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
 
-// 统计条与服务端 counts 的口径对应关系:
-// - owned / dlc 对应按类型计数。
-// - drafts 含草稿与校验中的草稿。
-// - review 只含已提交和等待人工审核。
-// - published 以存在正式版本为准。
-export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
+// Overview statistics match server counts:
+// owned / dlc count packages by type.
+// drafts includes drafts and validation in progress.
+// review includes submitted content awaiting manual review.
+// published requires an existing published release.
+export function getDashboardStatItems(locale: Locale = DEFAULT_LOCALE): ReadonlyArray<Readonly<{
   key: DashboardStatFilter;
   label: string;
   icon: DashboardStatIconName;
   count: (dashboard: WorkshopAuthoringDashboardV1) => number;
   matches: (item: WorkshopAuthoringDashboardPackageV1) => boolean;
-}>> = [
+}>> {
+  return [
   {
     key: 'owned',
     label: 'MOD',
@@ -39,26 +45,29 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
   },
   {
     key: 'drafts',
-    label: '草稿中',
+    label: translate(messages, locale, "dashboardStatItems.drafting"),
     icon: 'file',
     count: (dashboard) => dashboard.counts.mutableDraftCount,
     matches: (item) => item.stage === 'draft' || item.stage === 'validating',
   },
   {
     key: 'review',
-    label: '审核中',
+    label: translate(messages, locale, "dashboardStatItems.inReview"),
     icon: 'clock',
     count: (dashboard) => dashboard.counts.pendingReviewCount,
     matches: (item) => item.stage === 'awaiting_review',
   },
   {
     key: 'published',
-    label: '已发布',
+    label: translate(messages, locale, "dashboardStatItems.published"),
     icon: 'check',
     count: (dashboard) => dashboard.counts.publishedPackageCount,
     matches: (item) => item.latestRelease !== null,
   },
 ];
+}
+
+export const DASHBOARD_STAT_ITEMS = getDashboardStatItems();
 
 export interface DashboardOverviewProps {
   activeStat: DashboardStatFilter | null;
@@ -71,14 +80,16 @@ export function DashboardOverview({
   dashboard,
   onToggleStat,
 }: DashboardOverviewProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
-    <section className="c-dashboard-overview" aria-label="创作概览与用量">
+    <section className="c-dashboard-overview" aria-label={translateCopy("dashboardoverview.creationOverviewAndUsage")}>
       <div
         className="c-dashboard-overview__stats"
         role="group"
-        aria-label="点击统计项目过滤作品列表"
+        aria-label={translateCopy("dashboardoverview.selectAStatisticToFilterYourWorks")}
       >
-        {DASHBOARD_STAT_ITEMS.map((item) => (
+        {getDashboardStatItems(locale).map((item) => (
           <button
             key={item.key}
             type="button"
@@ -99,24 +110,24 @@ export function DashboardOverview({
         ))}
       </div>
       <div className="c-dashboard-overview__usage">
-        <h2 className="sr-only">创作用量</h2>
+        <h2 className="sr-only">{translateCopy("creationUsage")}</h2>
         <QuotaMeter
           compact
-          label="未发布内容"
+          label={translateCopy("dashboardoverview.unpublishedContent")}
           usedBytes={dashboard.usage.unpublishedContentBytes}
           quotaBytes={dashboard.usage.unpublishedContentQuotaBytes}
-          detail="草稿以及审核中、发布中、发布失败的内容都会计入。"
+          detail={translateCopy("dashboardoverview.includesDraftsAndContentInReviewPublishingOrFailed")}
         />
         <QuotaMeter
           compact
-          label="图片空间"
+          label={translateCopy("dashboardoverview.imageStorage")}
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
           breakdown={[
-            { label: '已保存图片', bytes: dashboard.usage.unpublishedPrivateBlobBytes },
-            { label: '上传暂占空间', bytes: dashboard.usage.privateBlobReservedBytes },
+            { label: translateCopy("dashboardoverview.savedImages"), bytes: dashboard.usage.unpublishedPrivateBlobBytes },
+            { label: translateCopy("dashboardoverview.reservedUploadSpace"), bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
-          detail="当前未发布内容在审核与发布期间仍占用图片额度。"
+          detail={translateCopy("dashboardoverview.unpublishedContentContinuesToCountTowardYourImageQuota")}
         />
       </div>
     </section>

@@ -387,12 +387,12 @@ function componentChoices(
         ? 'activate' as const
         : 'switch-role-pool' as const;
       const actionable = candidate.addressable;
-      const stateLabel = action === 'activate' ? '未激活' : '其他方案';
+      const stateLabel = action === 'activate' ? "Inactive" : "Other options";
       let capabilityLabel: string;
       if (action === 'activate') {
-        capabilityLabel = actionable ? '可以激活' : '当前无法激活';
+        capabilityLabel = actionable ? "Can activate" : "Cannot activate now";
       } else {
-        capabilityLabel = actionable ? '可以切换' : '当前无法切换';
+        capabilityLabel = actionable ? "Can switch" : "Cannot switch now";
       }
       return {
         nodeId: node.nodeId,
@@ -406,7 +406,7 @@ function componentChoices(
           node.ownerId,
           node.version,
           index,
-        )}，版本 ${candidate.version}，${stateLabel}，${capabilityLabel}`,
+        )}, version ${candidate.version}, ${stateLabel}, ${capabilityLabel}`,
       };
     });
 }
@@ -575,15 +575,15 @@ function edgeStatusLabels(
   dependencyCycle: boolean,
 ): readonly string[] {
   const labels: string[] = [];
-  if (change === 'added') labels.push(kind === 'dependency' ? '新增依赖' : '新增冲突声明');
-  if (change === 'removed') labels.push(kind === 'dependency' ? '移除依赖' : '移除冲突声明');
-  if (change === 'changed') labels.push('关系已调整');
-  if (verification === 'core-unverified') labels.push('角色卡关系待确认');
-  if (dependencyCycle) labels.push('依赖形成循环');
-  if (attention === 'conflict') labels.push('存在冲突');
-  if (attention === 'blocked') labels.push('需要处理');
-  if (attention === 'warning' && labels.length === 0) labels.push('关系待确认');
-  if (labels.length === 0) labels.push(kind === 'dependency' ? '依赖关系' : '冲突关系');
+  if (change === 'added') labels.push(kind === 'dependency' ? "Added dependency" : "Added conflict declaration");
+  if (change === 'removed') labels.push(kind === 'dependency' ? "Removed dependency" : "Removed conflict declaration");
+  if (change === 'changed') labels.push("Relation adjusted");
+  if (verification === 'core-unverified') labels.push("Character card relation unconfirmed");
+  if (dependencyCycle) labels.push("Dependency cycle");
+  if (attention === 'conflict') labels.push("Conflicting");
+  if (attention === 'blocked') labels.push("Action required");
+  if (attention === 'warning' && labels.length === 0) labels.push("Relation unconfirmed");
+  if (labels.length === 0) labels.push(kind === 'dependency' ? "Dependencies" : "Conflict relation");
   return Object.freeze(labels);
 }
 
@@ -643,7 +643,7 @@ function buildEdges(
         verification,
         attention,
         statusLabels: labels,
-        accessibleText: `${edge.kind === 'dependency' ? '依赖' : '冲突'}：${accessibleTitleByNodeId.get(edge.sourceNodeId) ?? '未识别的关系来源'} 与 ${accessibleTitleByNodeId.get(edge.targetNodeId) ?? '未识别的关系目标'}；${labels.join('；')}`,
+        accessibleText: `${edge.kind === 'dependency' ? "Dependency" : "Conflict"}: ${accessibleTitleByNodeId.get(edge.sourceNodeId) ?? "Unrecognized relation source"} and ${accessibleTitleByNodeId.get(edge.targetNodeId) ?? "Unrecognized relation target"}; ${labels.join('；')}`,
       };
     });
 }
@@ -705,10 +705,10 @@ function buildUnresolvedRelations(
           ? 'blocked' as const
           : 'none' as const;
       const sourceTitle = accessibleTitleByNodeId.get(relation.declaredByNodeId)
-        ?? '未识别的关系来源';
+        ?? "Unrecognized relation source";
       const targetTitle = relation.kind === 'dependency'
-        ? '未识别的依赖目标'
-        : '未识别的冲突目标';
+        ? "Unrecognized dependency target"
+        : "Unrecognized conflict target";
       return {
         relationId,
         kind: relation.kind,
@@ -726,7 +726,7 @@ function buildUnresolvedRelations(
         ),
         verification,
         attention,
-        accessibleText: `${sourceTitle} 的${relation.kind === 'dependency' ? '依赖' : '冲突'}关系指向${targetTitle}；${attention === 'blocked' ? '需要处理' : '关系待确认'}`,
+        accessibleText: `${sourceTitle}'s ${relation.kind === 'dependency' ? "Dependency" : "Conflict"} relation targets ${targetTitle}; ${attention === 'blocked' ? "Action required" : "Relation unconfirmed"}`,
       };
     });
 }
@@ -791,20 +791,20 @@ function nodeWarningLabel(
   const categories = new Set(diagnosticCodes.map(
     (code) => localPreviewDiagnosticPresentationV1[code].category,
   ));
-  if (categories.has('matching')) return '条目待确认';
-  if (categories.has('relation')) return '关系需留意';
-  if (categories.has('content')) return '内容需留意';
-  if (categories.has('environment')) return '环境需留意';
-  if (categories.has('coverage')) return '检查范围有限';
-  if (availability === 'unresolved') return '版本待确认';
-  return '关系待确认';
+  if (categories.has('matching')) return "Entry unconfirmed";
+  if (categories.has('relation')) return "Relation needs attention";
+  if (categories.has('content')) return "Content needs attention";
+  if (categories.has('environment')) return "Environment needs attention";
+  if (categories.has('coverage')) return "Limited check coverage";
+  if (availability === 'unresolved') return "Version unconfirmed";
+  return "Relation unconfirmed";
 }
 
 function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
-  if (status === 'enabled') return '运行已启用';
-  if (status === 'mixed') return '部分条目启用';
-  if (status === 'disabled') return '运行已停用';
-  return '运行状态待确认';
+  if (status === 'enabled') return "Runtime enabled";
+  if (status === 'mixed') return "Some entries enabled";
+  if (status === 'disabled') return "Runtime disabled";
+  return "Runtime status unconfirmed";
 }
 
 function nodeStatusLabels(
@@ -822,25 +822,25 @@ function nodeStatusLabels(
   const labels: string[] = [];
   if (kind === 'component' && componentRole === 'role-pool') {
     if (componentReplacement || !actualPresent || !proposedPresent) {
-      labels.push(proposedPresent ? '准备切换' : '将切换');
+      labels.push(proposedPresent ? "Switch prepared" : "Will switch");
     } else if (proposedRuntimeStatus !== null) {
-      labels.push(runtimeStatusLabel(proposedRuntimeStatus), '当前角色池方案');
+      labels.push(runtimeStatusLabel(proposedRuntimeStatus), "Current character pool option");
     }
   } else if (!proposedPresent) {
-    labels.push(kind === 'component' ? '将停用' : '将卸载');
+    labels.push(kind === 'component' ? "Will deactivate" : "Will uninstall");
   } else if (!actualPresent) {
-    labels.push(kind === 'component' ? '准备激活' : '准备安装');
+    labels.push(kind === 'component' ? "Activation prepared" : "Installation prepared");
   } else if (proposedRuntimeStatus !== null) {
     labels.push(
       runtimeStatusLabel(proposedRuntimeStatus),
-      kind === 'component' ? '已激活' : '已安装',
+      kind === 'component' ? "Activated" : "Installed",
     );
   }
-  if (change === 'version-changed') labels.push('将更换版本');
-  if (change === 'settings-changed' && !labels.includes('已调整')) labels.push('已调整');
-  if (hardPinned) labels.push('版本已锁定');
-  if (attention === 'conflict') labels.push('存在冲突');
-  if (attention === 'blocked') labels.push('需要处理');
+  if (change === 'version-changed') labels.push("Will change version");
+  if (change === 'settings-changed' && !labels.includes("Adjusted")) labels.push("Adjusted");
+  if (hardPinned) labels.push("Version locked");
+  if (attention === 'conflict') labels.push("Conflicting");
+  if (attention === 'blocked') labels.push("Action required");
   if (attention === 'warning') labels.push(warningLabel);
   return Object.freeze(labels);
 }
@@ -1112,7 +1112,7 @@ export function createLocalPreviewGraphViewModelV1(
         proposedVersion: proposed?.version ?? null,
         latestAvailableVersion,
       });
-    if (availableUpdateVersion !== null) labels.push(`可更新至 v${availableUpdateVersion}`);
+    if (availableUpdateVersion !== null) labels.push(`Update available: v${availableUpdateVersion}`);
     return {
       nodeId,
       kind: diff.kind,
@@ -1201,7 +1201,7 @@ export function createLocalPreviewGraphViewModelV1(
     conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
     blockedNodes: nodes.filter(({ blocked }) => blocked).length,
     unresolvedRelations: unresolvedRelations.length,
-    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备激活组件 ${activatingComponents} 项，准备切换角色池方案 ${switchingRolePool} 项，准备安装扩展 ${installingPackages} 项，将停用组件 ${stoppingComponents} 项，将卸载扩展 ${uninstallingPackages} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
+    accessibleText: `Dependency graph: ${nodes.length} nodes and ${edges.length} relations; ${activatingComponents} components to activate, ${switchingRolePool} character pool options to switch, ${installingPackages} extensions to install, ${stoppingComponents} components to deactivate, ${uninstallingPackages} extensions to uninstall, ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} adjustments, ${nodes.filter(({ blocked }) => blocked).length} items requiring action`,
   };
   return freezeLocalPreviewViewModel({
     nodes,

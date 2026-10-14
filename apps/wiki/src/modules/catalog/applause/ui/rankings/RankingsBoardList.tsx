@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
@@ -19,6 +23,7 @@ export function RankingsBoardList({
 }: {
   entries: RankingsBoardPresentationEntry[];
 }) {
+  const t = useTranslations(messages);
   if (entries.length === 0) return null;
   return (
     <ol className="c-rankings-board__list">
@@ -67,7 +72,7 @@ export function RankingsBoardList({
             </span>
             <span className="c-rankings-board__count">
               <strong>{entry.formattedCount}</strong>
-              <span className="c-rankings-board__count-unit">赞</span>
+              <span className="c-rankings-board__count-unit">{t('applauseUnit')}</span>
             </span>
           </Link>
         </li>

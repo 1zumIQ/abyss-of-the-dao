@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/application-messages';
+
 
 import { WorkshopRouteError } from '@/modules/shell/ui';
 
@@ -9,11 +12,12 @@ export default function CreatePackageError({
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopRouteError
-      title="无法打开创建表单"
-      description="还没有创建任何内容。可以重试，或稍后再回来。"
-      actionLabel="重试"
+      title={translateCopy("createpackageerror.theCreationFormCouldNotBeOpened")}
+      description={translateCopy("createpackageerror.noContentHasBeenCreatedTryAgainOrReturn")}
+      actionLabel={translateCopy("createpackageerror.retry")}
       retry={reset}
       error={error}
       subsystem="authoring"

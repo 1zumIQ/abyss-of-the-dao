@@ -77,8 +77,8 @@ async function navigateToGallery(
   { waitUntil = 'load' }: { waitUntil?: 'domcontentloaded' | 'load' } = {},
 ) {
   await page.goto('/v53', { waitUntil });
-  const searchButton = page.getByRole('button', { name: '搜索人物' });
-  const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
+  const searchButton = page.getByRole('button', { name: "Search characters" });
+  const searchbox = page.getByRole('searchbox', { name: "Search characters" });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   return { searchButton, searchbox };
 }
@@ -87,12 +87,12 @@ async function openingGalleryCharacterLink(
   page: Page,
   { decodeImages = true }: { decodeImages?: boolean } = {},
 ) {
-  const galleryLinks = page.getByRole('link', { name: /^查看 .+ 详情$/u });
+  const galleryLinks = page.getByRole('link', { name: /^View .+ details$/u });
   await expect(galleryLinks.first()).toBeVisible();
   expect(await galleryLinks.count()).toBeGreaterThan(2);
 
   const link = page.getByRole('link', {
-    name: `查看 ${OPENING_TARGET_NAME} 详情`,
+    name: `View ${OPENING_TARGET_NAME} details`,
   });
   await expect(link).toBeVisible();
 
@@ -120,7 +120,7 @@ async function targetCharacterLink(page: Page) {
 
   const link = page
     .getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` });
+    .getByRole('link', { name: `View ${TARGET_NAME} details` });
   await expect(link).toBeVisible({ timeout: 20_000 });
   return link;
 }
@@ -213,7 +213,7 @@ async function startGalleryVisibilityProbe(page: Page) {
 
     const sample = () => {
       const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[aria-label]'))
-        .filter((link) => /^查看 .+ 详情$/u.test(link.getAttribute('aria-label') ?? ''));
+        .filter((link) => /^View .+ details$/u.test(link.getAttribute('aria-label') ?? ''));
       const visibleLinks = links.filter((link) => link.checkVisibility()).length;
       const previous = samples.at(-1);
       if (!previous || previous.visibleLinks !== visibleLinks) {
@@ -474,7 +474,7 @@ async function expectResolvedPortraitPaint(
   attachmentName: string,
 ) {
   await expect(dialog).toBeVisible();
-  const surface = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+  const surface = dialog.getByRole('button', { name: `Preview ${name} at full size` });
   await expect(surface).toBeVisible();
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing resolved portrait bounds');
@@ -737,7 +737,7 @@ test('desktop route modal presents interactive media and restores preview focus'
 
   await link.click();
   const dialog = page.getByRole('dialog', { name, exact: true });
-  const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+  const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
   await expect(trigger).toBeVisible();
   const bounds = await trigger.boundingBox();
   if (!bounds) throw new Error('Missing desktop portrait preview bounds');
@@ -750,7 +750,7 @@ test('desktop route modal presents interactive media and restores preview focus'
   )).toBeGreaterThan(0.02);
 
   await trigger.click();
-  const preview = page.getByRole('dialog', { name: `${name} 图片预览` });
+  const preview = page.getByRole('dialog', { name: `${name} image preview` });
   await expect(preview).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(preview).toHaveCount(0, { timeout: 3_000 });
@@ -767,7 +767,7 @@ test('initial route media handoff has no selection animation', async ({ page }) 
     await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
     await link.click();
     const dialog = page.getByRole('dialog', { name, exact: true });
-    const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+    const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
     await expect(trigger).toBeVisible();
     expect(await trigger.evaluate((element) => (
       element.getAnimations({ subtree: true }).filter((animation) => (
@@ -865,7 +865,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     if (!assetPendingBounds) throw new Error('Missing static asset pending modal bounds');
     const assetPendingReference = await captureCurrentFrame(session);
     const galleryVisibleWhilePending = await page
-      .getByRole('link', { name: /^查看 .+ 详情$/u })
+      .getByRole('link', { name: /^View .+ details$/u })
       .first()
       .isVisible();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
@@ -1236,9 +1236,9 @@ test('portrait switching is measured from presented pixels instead of DOM readin
   await link.click();
   const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
   await expect(dialog).toBeVisible();
-  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-  const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
-  const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
+  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+  const firstPortrait = portraitGroup.getByRole('button', { name: "portrait 1" });
+  const thirdPortrait = portraitGroup.getByRole('button', { name: "portrait 3" });
   const session = await page.context().newCDPSession(page);
 
   try {
@@ -1315,9 +1315,9 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
       body: galleryReference,
       contentType: 'image/png',
     });
-    const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-    const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
-    const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
+    const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+    const firstPortrait = portraitGroup.getByRole('button', { name: "portrait 1" });
+    const thirdPortrait = portraitGroup.getByRole('button', { name: "portrait 3" });
 
     // Warm both decoded endpoints so the sequence isolates paint/compositing.
     await thirdPortrait.click();

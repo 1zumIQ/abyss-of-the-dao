@@ -1,19 +1,18 @@
-/* ==========================================================================
-   Mobile shell — iOS 风格移动端框架(顶栏 + 分段控件标签栏 + 折叠菜单)
-   默认隐藏;各 app 在自己的移动端断点内启用:
-     @media (max-width: <app-breakpoint>) {
-       .c-mobile-topbar { display: flex; }
-       .c-mobile-navigation { display: flex; }
-     }
-   配色仅引用宿主 app 已有的同名 token(--bg/--panel/--text/--gold 等)。
-   ========================================================================== */
+/*
+ * Mobile shell: an iOS-style topbar, segmented navigation and collapsible menu. Hidden by default; each app enables it at its own mobile breakpoint:
+ * @media (max-width: <app-breakpoint>) {
+ *   .c-mobile-topbar { display: flex; }
+ *   .c-mobile-navigation { display: flex; }
+ * }
+ * Colors use the host app's existing tokens such as --bg, --panel, --text and --gold.
+ */
 
 :root {
   --mobile-shell-safe-area-top: env(safe-area-inset-top, 0rem);
   --mobile-shell-safe-area-bottom: env(safe-area-inset-bottom, 0rem);
   --mobile-shell-z: 40;
   --mobile-shell-topbar-size: 4rem;
-  /* 浮动标签栏顶边到视口底部的距离（不含 safe area）。 */
+  /* Distance from the floating navigation's top edge to the viewport bottom, excluding the safe area. */
   --mobile-shell-tabbar-size: 4.125rem;
   --mobile-shell-topbar-surface: color-mix(
     in srgb,
@@ -33,7 +32,7 @@
   display: none;
 }
 
-/* ---- 顶栏 ---- */
+/* Topbar */
 
 .c-mobile-topbar {
   position: fixed;
@@ -221,7 +220,7 @@
   border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
 }
 
-/* 顶栏主行动(如创建入口、依赖预览触发器):金色实底高亮,与常规图标 action 区分 */
+/* Primary topbar actions, such as create or dependency preview, use a solid gold fill distinct from ordinary icon actions. */
 .c-mobile-topbar__action--highlight {
   color: var(--primary-foreground);
   border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
@@ -272,7 +271,7 @@
   box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color, #000) 34%, transparent);
 }
 
-/* 顶栏搜索模式:点搜索按钮后原地展开 */
+/* Topbar search mode expands in place after selecting search. */
 
 .c-mobile-topbar__search {
   display: flex;
@@ -375,7 +374,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 320px 视口只收紧非交互留白;所有控件仍保留至少 2.75rem 命中区。 */
+/* At 320px, reduce only non-interactive space; every control retains a hit area of at least 2.75rem. */
 
 @media (max-width: 20rem) {
   .c-mobile-topbar {
@@ -398,7 +397,7 @@
   }
 }
 
-/* ---- 底部分段控件标签栏(iOS Segmented Control) ---- */
+/* Bottom segmented navigation (iOS Segmented Control) */
 
 .c-mobile-navigation {
   position: fixed;
@@ -501,7 +500,7 @@
 }
 
 
-/* ---- 折叠菜单(iOS 局部 popover 菜单) ---- */
+/* Collapsible menu (iOS-style local popover) */
 
 .c-mobile-menu {
   z-index: calc(var(--mobile-shell-z, 40) + 10);
@@ -549,7 +548,7 @@
   background: var(--mobile-shell-line);
 }
 
-/* 菜单行(action / toggle 共用) */
+/* Menu rows shared by actions and toggles */
 
 .c-mobile-menu__item {
   display: flex;
@@ -608,7 +607,7 @@
   color: var(--gold-bright, #e4c878);
 }
 
-/* 二级菜单(版本等互斥选项) */
+/* Submenus for mutually exclusive choices such as versions */
 
 .c-mobile-menu--sub {
   z-index: calc(var(--mobile-shell-z, 40) + 11);
@@ -631,7 +630,7 @@
   margin-inline-start: auto;
 }
 
-/* iOS 风格开关(toggle 行) */
+/* iOS-style switch for toggle rows */
 
 .c-mobile-menu__switch {
   position: relative;
@@ -664,7 +663,7 @@
   transform: translateX(0.9375rem);
 }
 
-/* 自定义内容块(分段控件等) */
+/* Custom content blocks, including segmented controls */
 
 .c-mobile-menu__custom {
   padding: 0.125rem 0.25rem;

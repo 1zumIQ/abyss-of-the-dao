@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import { ReviewBadge as Badge } from './ReviewBadge';
 
@@ -11,6 +14,7 @@ export interface ResolutionEvidenceProps {
 }
 
 export function ResolutionEvidence({ evidence }: ResolutionEvidenceProps) {
+  const translateCopy = useTranslations(messages);
   return (
     <section
       aria-labelledby="review-resolution-title"
@@ -18,36 +22,35 @@ export function ResolutionEvidence({ evidence }: ResolutionEvidenceProps) {
       id="review-section-resolution"
     >
       <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-resolution-title">解析证据</h2>
+        <h2 className="c-panel__title" id="review-resolution-title">{translateCopy("resolutionevidence.resolutionEvidence")}</h2>
         <Badge variant={evidence.resolvable ? 'secondary' : 'destructive'}>
-          {evidence.resolvable ? '可解析' : '不可解析'}
+          {evidence.resolvable ? translateCopy("resolutionevidence.resolvable") : translateCopy("resolutionevidence.notResolvable")}
         </Badge>
       </div>
 
       <div className="c-panel__body c-review-section__body">
         <p className="c-review-note">
-          提交时按当时目录记录的解析结果,仅作审核参考;批准时会按当前目录重新校验。
-        </p>
+          {translateCopy("resolutionevidence.theRecordedResolutionReflectsTheDirectoryAtSubmissionTime")}</p>
 
         <dl className="c-facts">
           <div className="c-facts__row">
-            <dt>解析器版本</dt>
+            <dt>{translateCopy("resolutionevidence.resolverVersion")}</dt>
             <dd><code className="c-mono">v{evidence.resolverVersion}</code></dd>
           </div>
           <div className="c-facts__row">
-            <dt>兼容 Core</dt>
+            <dt>{translateCopy("resolutionevidence.compatibleCore")}</dt>
             <dd>
               {evidence.compatibleCoreVersions.length > 0
                 ? evidence.compatibleCoreVersions.join('、')
-                : '无'}
+                : translateCopy("relationspanel.none")}
             </dd>
           </div>
           <div className="c-facts__row">
-            <dt>尝试次数</dt>
+            <dt>{translateCopy("resolutionevidence.attemptCount")}</dt>
             <dd>{evidence.attemptCount}</dd>
           </div>
           <div className="c-facts__row">
-            <dt>失败次数</dt>
+            <dt>{translateCopy("resolutionevidence.failureCount")}</dt>
             <dd>{evidence.failedAttemptCount}</dd>
           </div>
         </dl>

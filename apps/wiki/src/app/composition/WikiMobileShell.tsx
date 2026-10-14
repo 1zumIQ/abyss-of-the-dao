@@ -1,5 +1,9 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+import { LanguageSelect } from '@daoyuan/ui/language-select';
+
 import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
@@ -30,19 +34,13 @@ function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) 
 
 type WikiMobileSection = 'character' | 'lore' | 'fortune' | 'changelog';
 
-const SECTION_TITLES: Record<WikiMobileSection, string> = {
-  character: '人物小全',
-  lore: '设定集',
-  fortune: '气运库',
-  changelog: '更新日志',
-};
 
 function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefined {
   const segments = pathname.split('/').filter(Boolean);
   const [first, second] = segments;
 
   if (first === 'changelog') return 'changelog';
-  // 排行榜作为人物小全的一部分,共享人物区段的移动端 chrome 与标签高亮
+  // Rankings share the character section chrome and active tab.
   if (first === 'applause') return 'character';
   if (first !== undefined && !normalizeVersionKey(first)) return undefined;
   if (second === 'lore') return 'lore';
@@ -51,12 +49,13 @@ function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefin
 }
 
 export function WikiMobileShell({ children }: { children?: ReactNode }) {
+  const t = useTranslations(chromeMessages);
   const pathname = usePathname() ?? '';
   const { defaultVersion } = useUserPreferences();
   const { openSettings } = useAuth();
   const themeMenuItem = useMobileShellThemeMenuItem();
 
-  // 路由模态以 /modal/* 内部路径渲染,按底层 wiki 路由解析区段与版本
+  // Resolve section and version from the underlying Wiki route for modals.
   const wikiPathname = pathname.startsWith('/modal/')
     ? pathname.slice('/modal'.length)
     : pathname;
@@ -69,28 +68,28 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const tabs = useMemo<readonly MobileShellTab[]>(() => [
     {
       key: 'characters',
-      label: '人物',
+      label: t('characters'),
       icon: Users,
       href: versionPath(version),
       active: section === 'character',
     },
     {
       key: 'lore',
-      label: '设定',
+      label: t('lore'),
       icon: BookOpen,
       href: loreIndexPath(version),
       active: section === 'lore',
     },
     {
       key: 'fortunes',
-      label: '气运',
+      label: t('fortunes'),
       icon: Sparkles,
       href: fortuneIndexPath(version),
       active: section === 'fortune',
     },
     {
       key: 'changelog',
-      label: '变更',
+      label: t('changelog'),
       icon: History,
       href: '/changelog',
       active: section === 'changelog',
@@ -98,35 +97,36 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     {
       key: 'workshop',
       standalone: true,
-      label: '工坊',
+      label: t('workshop'),
       icon: Store,
       href: '/workshop',
       external: true,
     },
-  ], [section, version]);
+  ], [section, version, t]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     themeMenuItem,
+    { kind: 'custom', key: 'language', content: <LanguageSelect /> },
     {
       kind: 'action',
       key: 'settings',
-      label: '设置',
+      label: t('settings'),
       icon: Settings,
       onSelect: () => openSettings(),
     },
-  ], [openSettings, themeMenuItem]);
+  ], [openSettings, themeMenuItem, t]);
 
   return (
     <MobileShell
       tabs={tabs}
-      brand="道渊 WIKI"
+      brand="Daoyuan WIKI"
       brandMarkSrc="/daoyuan-logo.png"
-      title={section ? SECTION_TITLES[section] : '目录'}
+      title={section ? t(section === 'character' ? 'characters' : section === 'fortune' ? 'fortunes' : section) : t('catalog')}
       scrollToTop={section !== undefined}
       menuFooterItems={menuFooterItems}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}
-      navigationLabel="道渊 WIKI 移动端标签导航"
+      navigationLabel={t('mobileNavigation')}
     >
       {children}
     </MobileShell>

@@ -10,7 +10,7 @@ export type EmbedFrameCopy = {
   statusFrameTitle: string;
 };
 
-const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
+const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   frameLabel: '道渊内容窗口',
   closeFrameLabel: '关闭道渊内容窗口',
   loadingLabel: '正在加载道渊内容…',
@@ -22,7 +22,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   statusFrameTitle: 'DaoYuan 服务状态',
 };
 
-const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
+const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   frameLabel: 'DaoYuan content frame',
   closeFrameLabel: 'Close DaoYuan content frame',
   loadingLabel: 'Loading DaoYuan…',
@@ -36,11 +36,10 @@ const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
 
 /**
  * Resolve one internally consistent copy set for the frame chrome.
- * Chinese remains the product default; public frame consumers may opt into
- * English with `lang="en"` without introducing mixed-language states.
+ * English is the default; public consumers may opt into Chinese with `lang="zh"`.
  */
 export function resolveEmbedFrameCopy(language: string | null | undefined): EmbedFrameCopy {
-  return language?.trim().toLowerCase().startsWith('en')
-    ? ENGLISH_EMBED_FRAME_COPY
+  return language?.trim().toLowerCase().startsWith('zh')
+    ? CHINESE_EMBED_FRAME_COPY
     : DEFAULT_EMBED_FRAME_COPY;
 }

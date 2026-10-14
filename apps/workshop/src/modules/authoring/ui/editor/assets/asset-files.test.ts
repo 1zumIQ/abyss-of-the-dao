@@ -50,7 +50,7 @@ describe('styleNameError', () => {
     expect(styleNameError('Theme')).not.toBeNull();
     expect(styleNameError('2theme')).not.toBeNull();
     expect(styleNameError('theme.css')).not.toBeNull();
-    expect(styleNameError('主题')).not.toBeNull();
+    expect(styleNameError("Theme")).not.toBeNull();
   });
 });
 

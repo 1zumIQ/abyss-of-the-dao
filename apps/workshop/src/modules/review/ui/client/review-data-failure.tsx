@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
@@ -24,6 +27,7 @@ export function ReviewDataFailure({
   onRetry: () => void | Promise<unknown>;
   returnTo: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   if (
     notFoundWhenMissing
     && workshopDataAccessKind(error) === 'not_found'
@@ -34,14 +38,14 @@ export function ReviewDataFailure({
         error={error}
         forbiddenActions={(
           <Button asChild variant="outline">
-            <Link href="/workshop">返回 Workshop</Link>
+            <Link href="/workshop">{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
           </Button>
         )}
-        forbiddenDescription="社区 MOD 需要审核员或管理员权限；官方 DLC 仅限管理员审核。"
-        forbiddenTitle="当前账号没有审核权限"
+        forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}
+        forbiddenTitle={translateCopy("reviewdatafailure.thisAccountDoesNotHaveReviewPermissions")}
         onRetry={onRetry}
         returnTo={returnTo}
-        scopeLabel="审核工作台"
+        scopeLabel={translateCopy("reviewdatafailure.reviewDesk")}
       />
     </div>
   );
@@ -58,12 +62,13 @@ export function ReviewStaleData({
   error?: unknown;
   onRetry: () => void | Promise<unknown>;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <WorkshopStaleData
       error={error}
       active={active}
-      description="本次刷新失败。为避免基于过期审核状态操作，领取、决定与发布重试已暂停。"
-      legend="过期审核数据；操作已暂停"
+      description={translateCopy("reviewstaledata.thisRefreshFailedClaimingDecisionsAndPublicationRetriesAre")}
+      legend={translateCopy("reviewstaledata.outdatedReviewDataActionsPaused")}
       onRetry={onRetry}
     >
       {children}

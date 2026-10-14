@@ -31,7 +31,7 @@ function SortMenuHarness() {
   return <DirectorySortMenuProvider>
     <DirectoryMobileChrome />
     <ConsumerPackageDirectory items={[]} sort={sort} onSortChange={setSort}
-      title="公开内容" titleId="sort-test-title" />
+      title="Public content" titleId="sort-test-title" />
   </DirectorySortMenuProvider>;
 }
 
@@ -42,7 +42,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 function renderChrome(searchParams: string, onUrlUpdate = vi.fn()) {
   return render(
     <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+      <MobileShell tabs={[]} title="Public directory" linkComponent={TestLink}>
         <DirectoryMobileChrome />
       </MobileShell>
     </NuqsTestingAdapter>,
@@ -55,17 +55,17 @@ describe('DirectoryMobileChrome', () => {
   });
 
   it('keeps the segmented sort inside the menu and retains selection when reopening it', async () => {
-    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="Public directory" linkComponent={TestLink}>
       <SortMenuHarness />
     </MobileShell></NuqsTestingAdapter>);
-    expect(within(screen.getByRole('banner')).queryByRole('group', { name: '目录排序' })).not.toBeInTheDocument();
-    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    expect(within(screen.getByRole('banner')).queryByRole('group', { name: "Directory sort" })).not.toBeInTheDocument();
+    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     openMenu();
     const menu = await screen.findByRole('menu');
-    const random = within(menu).getByRole('radio', { name: '随机排序' });
+    const random = within(menu).getByRole('radio', { name: "Random sort" });
     fireEvent.click(random);
     expect(random).toHaveAttribute('aria-checked', 'true');
-    const downloads = within(menu).getByRole('radio', { name: '按下载量排序' });
+    const downloads = within(menu).getByRole('radio', { name: "Sort by downloads" });
     expect(downloads).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(downloads);
     expect(downloads).toHaveAttribute('aria-checked', 'true');
@@ -73,7 +73,7 @@ describe('DirectoryMobileChrome', () => {
     fireEvent.keyDown(downloads, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     openMenu();
-    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '按下载量排序' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: "Sort by downloads" })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('offers installed scope in the menu, preserves it on reopen, and leaves favorites disabled', async () => {
@@ -81,20 +81,20 @@ describe('DirectoryMobileChrome', () => {
       const [scope, setScope] = useState<'all' | 'installed'>('all');
       return <DirectoryMobileChrome scope={scope} onScopeChange={setScope} />;
     }
-    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="Public directory" linkComponent={TestLink}>
       <ScopeMenuHarness />
     </MobileShell></NuqsTestingAdapter>);
-    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     openMenu();
     const menu = await screen.findByRole('menu');
-    const installed = within(menu).getByRole('radio', { name: '已安装' });
-    expect(within(menu).getByRole('radio', { name: '已收藏' })).toBeDisabled();
+    const installed = within(menu).getByRole('radio', { name: "Installed" });
+    expect(within(menu).getByRole('radio', { name: "Favorited" })).toBeDisabled();
     fireEvent.click(installed);
     expect(installed).toHaveAttribute('aria-checked', 'true');
     fireEvent.keyDown(installed, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     openMenu();
-    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '已安装' }))
+    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: "Installed" }))
       .toHaveAttribute('aria-checked', 'true');
   });
 
@@ -103,11 +103,11 @@ describe('DirectoryMobileChrome', () => {
     renderChrome('?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod&tag=character', onUrlUpdate);
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
 
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -115,8 +115,8 @@ describe('DirectoryMobileChrome', () => {
       });
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
+    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveValue('');
   });
 
   it('selects a controlled tag within its own keyboard group', async () => {
@@ -124,18 +124,18 @@ describe('DirectoryMobileChrome', () => {
     renderChrome('', onUrlUpdate);
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: '公开目录筛选' });
-    expect(within(sheet).getByRole('radiogroup', { name: '内容类型' }))
+    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    expect(within(sheet).getByRole('radiogroup', { name: "Content type" }))
       .toBeInTheDocument();
-    const themes = within(sheet).getByRole('radiogroup', { name: '主题标签' });
-    const allThemes = within(themes).getByRole('radio', { name: '全部主题' });
-    const other = within(themes).getByRole('radio', { name: '其它' });
+    const themes = within(sheet).getByRole('radiogroup', { name: "Theme tags" });
+    const allThemes = within(themes).getByRole('radio', { name: "All themes" });
+    const other = within(themes).getByRole('radio', { name: 'Other' });
 
     fireEvent.keyDown(allThemes, { key: 'End' });
     expect(other).toHaveFocus();
@@ -146,7 +146,7 @@ describe('DirectoryMobileChrome', () => {
       });
     });
 
-    fireEvent.click(within(themes).getByRole('radio', { name: '角色' }));
+    fireEvent.click(within(themes).getByRole('radio', { name: "Character" }));
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
         searchParams: new URLSearchParams('tag=character'),
@@ -159,16 +159,16 @@ describe('DirectoryMobileChrome', () => {
     renderChrome('', onUrlUpdate);
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: '公开目录筛选' });
-    const all = within(sheet).getByRole('radio', { name: '全部类型' });
-    const dlc = within(sheet).getByRole('radio', { name: '官方 DLC' });
-    const mod = within(sheet).getByRole('radio', { name: '社区 MOD' });
+    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    const all = within(sheet).getByRole('radio', { name: "All types" });
+    const dlc = within(sheet).getByRole('radio', { name: "Official DLC" });
+    const mod = within(sheet).getByRole('radio', { name: "Community MOD" });
     await waitFor(() => expect(all).toHaveFocus());
     expect(all).toHaveAttribute('tabindex', '0');
     expect(dlc).toHaveAttribute('tabindex', '-1');
@@ -198,20 +198,20 @@ describe('DirectoryMobileChrome', () => {
       });
     });
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: "Open filters and settings" })).toHaveFocus();
     });
   });
 
   it('restores focus to the persistent menu trigger after the drawer close button', async () => {
     renderChrome('');
 
-    const menuTrigger = screen.getByRole('button', { name: '打开筛选与设置菜单' });
+    const menuTrigger = screen.getByRole('button', { name: "Open filters and settings" });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: '公开目录筛选' });
-    fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
+    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    fireEvent.click(within(sheet).getByRole('button', { name: "Close" }));
 
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });

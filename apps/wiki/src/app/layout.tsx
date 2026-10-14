@@ -1,3 +1,4 @@
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -21,9 +22,9 @@ import './globals.css';
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
-// Modal 导航显式 scroll:false(背景滚动必须保持),跳过 /modal/* 两个方向
+// Preserve background scroll for both directions of modal navigation.
 const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;
-// 所有路由 modal(character/lore/share,含 loading 壳)都渲染 aria-modal dialog
+// Every route modal, including loading shells, renders an aria-modal dialog.
 const MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]';
 
 const notoSans = Noto_Sans_SC({
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
   // Keep native form Origin in WebKit embeds while suppressing cross-site referrers.
   referrer: 'same-origin',
   title: WIKI_SITE_NAME,
-  description: '《道渊》多版本人物设定、图片、筛选与分享工具。',
+  description: 'Explore Daoyuan characters, portraits and lore across game versions, with search, filters and sharing.',
   icons: {
     icon: '/favicon.ico',
     apple: '/apple-touch-icon.png',
@@ -72,35 +73,36 @@ export default function RootLayout({
 
   return (
     <html
-      lang="zh-CN"
+      lang="en"
       className={`${notoSans.variable} ${notoSerif.variable}`}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <body>
-        <ThemeProvider>
-          <ToastProvider>
-            <NuqsAdapter>
-              <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
-                <CatalogClientComposition>
-                  <ModalInteractionProvider>
-                    <RouteModalCoordinatorProvider>
-                      <WikiMobileShell>
-                        {children}
-                      </WikiMobileShell>
-                      <RuntimeChrome />
-                    </RouteModalCoordinatorProvider>
-                  </ModalInteractionProvider>
-                </CatalogClientComposition>
-              </UserPreferencesProvider>
-            </NuqsAdapter>
-          </ToastProvider>
-        </ThemeProvider>
+        <LocaleProvider>
+          <ThemeProvider>
+            <ToastProvider>
+              <NuqsAdapter>
+                <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
+                  <CatalogClientComposition>
+                    <ModalInteractionProvider>
+                      <RouteModalCoordinatorProvider>
+                        <WikiMobileShell>
+                          {children}
+                        </WikiMobileShell>
+                        <RuntimeChrome />
+                      </RouteModalCoordinatorProvider>
+                    </ModalInteractionProvider>
+                  </CatalogClientComposition>
+                </UserPreferencesProvider>
+              </NuqsAdapter>
+            </ToastProvider>
+          </ThemeProvider>
+        </LocaleProvider>
         <WikiPlatformAnalytics />
         <WikiAgentKnowledgeWebMcp enabled={agentKnowledgeEnabled} />
         <WikiScrollbarCompatibility />
-        {/* 路由 modal(拦截路由)打开时 URL 与 history.length 都变化,但背景滚动必须
-            保持:浮层存在(role=dialog)即视为 modal 打开,跳过滚顶 */}
+        {/* Modal navigation changes history while retaining background scroll. */}
         <ScrollToTopOnNavigation
           skipPathnamePrefixes={MODAL_ROUTE_PREFIXES}
           skipWhenSelector={MODAL_DIALOG_SELECTOR}

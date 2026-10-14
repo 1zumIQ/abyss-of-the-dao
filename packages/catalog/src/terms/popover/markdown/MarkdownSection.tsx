@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import type { Locale } from '@daoyuan/i18n/core';
+import { markdownMessages } from './messages';
 import { type ClipboardEvent, type ComponentPropsWithoutRef, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Markdown,
@@ -193,7 +196,7 @@ function selectionWithinElement(selection: Selection, element: HTMLElement): boo
   return Boolean(start && end && element.contains(start) && element.contains(end));
 }
 
-function useTermPopoverOwner(): TermPopoverOwner | null {
+function useTermPopoverOwner(locale: Locale): TermPopoverOwner | null {
   const owner = useMemo(
     () => (typeof document !== 'undefined' ? createTermPopoverOwner(document) : null),
     [],
@@ -203,7 +206,7 @@ function useTermPopoverOwner(): TermPopoverOwner | null {
     () => {
       owner?.remove();
     }
-  ), [owner]);
+  ), [locale, owner]);
 
   return owner;
 }
@@ -232,8 +235,10 @@ export function MarkdownSection({
   SharedFragmentHighlightComponent,
   LinkComponent = DocumentLink,
 }: MarkdownSectionProps) {
+  const { locale } = useLocale();
+  const t = useTranslations(markdownMessages);
   const sectionRef = useRef<HTMLElement>(null);
-  const termPopoverOwner = useTermPopoverOwner();
+  const termPopoverOwner = useTermPopoverOwner(locale);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
   const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
@@ -248,12 +253,13 @@ export function MarkdownSection({
   );
   const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
   const markdownTermCandidates = useMemo(() => buildMarkdownTermCandidates({
+    locale,
     characterNames: linkCharacters ? characterTermNames : [],
     characterLinks: linkCharacters ? characterLinks : undefined,
     loreLinks,
     excludeCharacterTerms: characterExcludeNames,
     excludeLoreTerms: loreExcludeNames,
-  }), [characterExcludeNames, characterLinks, characterTermNames, linkCharacters, loreExcludeNames, loreLinks]);
+  }), [characterExcludeNames, characterLinks, characterTermNames, linkCharacters, locale, loreExcludeNames, loreLinks]);
   const markdownTermCandidateById = useMemo(
     () => new Map(markdownTermCandidates.map((candidate) => [candidate.id, candidate])),
     [markdownTermCandidates],
@@ -334,7 +340,8 @@ export function MarkdownSection({
 
     activeOwner.mount({
       anchor,
-      actionLabel: '打开词条',
+      actionLabel: t('openEntry'),
+      locale,
       records: {
         primary: termPopoverRecord(resolution.primary),
         alternatives: resolution.alternatives.map(termPopoverRecord),
@@ -350,6 +357,8 @@ export function MarkdownSection({
     activateTermCandidate,
     markdownTermCandidateById,
     markdownTermCandidates,
+    locale,
+    t,
     termPopoverOwner,
   ]);
 

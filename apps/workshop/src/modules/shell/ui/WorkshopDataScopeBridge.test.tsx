@@ -64,7 +64,7 @@ function WorkspaceInteractionProbe({
   }, [onMount, onUnmount]);
   return (
     <label>
-      私有工作区输入
+      Private workspace input
       <input
         value={value}
         onChange={(event) => setValue(event.currentTarget.value)}
@@ -194,7 +194,7 @@ describe('WorkshopDataScopeBridge', () => {
         />
       </WorkshopDataScopeBridge>,
     );
-    const input = screen.getByRole('textbox', { name: '私有工作区输入' });
+    const input = screen.getByRole('textbox', { name: 'Private workspace input' });
     fireEvent.change(input, { target: { value: '尚未提交的内容' } });
     input.focus();
 

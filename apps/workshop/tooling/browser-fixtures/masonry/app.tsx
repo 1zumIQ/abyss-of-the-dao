@@ -31,17 +31,17 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [query, setQuery] = useState<PublicDirectoryQuery>({ query: null, type: 'all', tag: null, cursor: null, limit: 24 });
   return <div className={`c-workshop-shell c-workshop-shell--directory${sidebarOpen ? '' : ' c-workshop-shell--sidebar-collapsed'}`}>
-    <Topbar><button type="button" className="c-topbar__icon" aria-label="切换目录侧栏"
+    <Topbar><button type="button" className="c-topbar__icon" aria-label="Toggle directory sidebar"
       aria-controls="workshop-directory-sidebar" aria-expanded={sidebarOpen}
       onClick={() => setSidebarOpen((open) => !open)}><Menu aria-hidden="true" /></button>
-      <span>道渊工坊 · 多卡片动画测试</span></Topbar>
+      <span>DaoYuan Workshop · Card animation fixture</span></Topbar>
     <div className="c-directory">
       <DirectoryFilters query={query}
         setQuery={(value) => setQuery((current) => ({ ...current, query: value }))}
         setTag={(tag) => setQuery((current) => ({ ...current, tag }))}
         setType={(type) => setQuery((current) => ({ ...current, type }))} />
       <main className="c-directory__main">
-        <div className="c-directory__banner"><h1>120 项公开内容</h1></div>
+        <div className="c-directory__banner"><h1>120 public items</h1></div>
         <VirtualizedPackageMasonry items={items} downloadCounts={null} />
       </main>
     </div>

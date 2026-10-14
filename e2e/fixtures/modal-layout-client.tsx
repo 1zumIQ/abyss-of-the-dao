@@ -36,14 +36,14 @@ function Fixture() {
     asset={asset}
     onRequestClose={() => setOpen(false)}
     renderSummaryMeta={params.has('metadata') ? () => (
-      <dl aria-label="人物资料">
-        <div><dt>身份</dt><dd>巡行山川、记录各地风土的访客</dd></div>
-        <div><dt>宗门</dt><dd>隐于云海深处的问道书院</dd></div>
-        <div><dt>经历</dt><dd>行过北境雪山与南方海岸，仍在寻找归途</dd></div>
+      <dl aria-label="Character profile">
+        <div><dt>Identity</dt><dd>巡行山川、记录各地风土的访客</dd></div>
+        <div><dt>Sect</dt><dd>隐于云海深处的问道书院</dd></div>
+        <div><dt>History</dt><dd>行过北境雪山与南方海岸，仍在寻找归途</dd></div>
       </dl>
     ) : undefined}
   />
-    : <p role="status">已关闭词条</p>;
+    : <p role="status">Entry closed</p>;
 }
 
 createRoot(window.document.getElementById('root')!).render(<Fixture />);

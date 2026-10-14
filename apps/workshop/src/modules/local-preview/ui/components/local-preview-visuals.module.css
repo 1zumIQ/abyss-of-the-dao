@@ -305,8 +305,10 @@
   overflow-wrap: anywhere;
 }
 
-/* 桌面(≥64rem)非 compact 图卡(配置预览页左列):卡片占满列高,
-   画布(dependency-graph 模块)吸收剩余高度;compact(dock)不受影响。 */
+/*
+ * On wide screens, noncompact configuration graphs fill the column and the canvas absorbs remaining height.
+ * Compact dock graphs retain their existing sizing.
+ */
 @media (min-width: 64rem) {
   .previewGraph:not([data-compact="true"]) {
     display: flex;
@@ -486,8 +488,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 条目分页(检查器与调整结果差异视图共用):
-   上一页 / 计数居中 / 下一页 三段 grid,两侧按钮对齐两端。 */
+/* Shared entry pagination uses a three-column grid with outer buttons aligned to opposite ends. */
 .entryPager {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -546,8 +547,7 @@
 
   .diagnosticOverlay__toggle {
     justify-self: end;
-    /* 检查面板的主交互控件,不受紧凑按钮触控豁免影响;与
-       primitives 的移动端触控规则保持同一尺寸。 */
+    /* These primary inspector controls retain the standard mobile touch size instead of the compact-button exemption. */
     min-block-size: 2.75rem;
   }
 

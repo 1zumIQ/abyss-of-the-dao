@@ -1,3 +1,8 @@
+'use client';
+
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   workshopPackageTagLabel,
   type WorkshopPackageTagId,
@@ -10,12 +15,14 @@ export function PackageTags({
 }: Readonly<{
   tags: readonly WorkshopPackageTagId[];
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   if (tags.length === 0) return null;
   return (
-    <ul aria-label="主题标签" className="c-pub-tags">
+    <ul aria-label={t("theme_tags")} className="c-pub-tags">
       {tags.map((tag) => (
         <li key={tag}>
-          <RegistryBadge tone="outline">{workshopPackageTagLabel(tag)}</RegistryBadge>
+          <RegistryBadge tone="outline">{workshopPackageTagLabel(tag, locale)}</RegistryBadge>
         </li>
       ))}
     </ul>

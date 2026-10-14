@@ -2,9 +2,9 @@ export type SampleFrame = Readonly<{
   /** Milliseconds since the sample started. */
   time: number;
   scrollY: number;
-  /** 作用在瀑布流包装节点上的 WAAPI 动画(重排 FLIP 与入场淡入)。 */
+  /** WAAPI animations on masonry wrappers: reorder FLIP and entry fade-in. */
   itemAnimations: number;
-  /** 作用在卡片根上的 CSS 动画(揭示的 c-reveal-rise)。 */
+  /** CSS reveal animations on card roots. */
   cardAnimations: number;
   /** Position of every mounted card, keyed by its view-transition name. */
   cards: readonly Readonly<{ key: string; x: number; y: number; width: number; height: number }>[];
@@ -14,7 +14,7 @@ export type SampleReport = Readonly<{
   label: string;
   frames: readonly SampleFrame[];
   longTasks: readonly Readonly<{ start: number; duration: number }>[];
-  /** 采样窗口内的 React 提交耗时(Profiler),用于区分"渲染"与"布局/绘制"。 */
+  /** Profiler commit time separates React rendering from layout/paint in the capture window. */
   commitTotal: number;
   commitMax: number;
 }>;
@@ -28,7 +28,7 @@ declare global {
 let directoryCommitTotal = 0;
 let directoryCommitMax = 0;
 
-/** 由夹具里的 Profiler 调用;采样开始时归零。 */
+/** Called by the fixture Profiler and reset when capture begins. */
 export function recordDirectoryCommit(actualDuration: number): void {
   directoryCommitTotal += actualDuration;
   directoryCommitMax = Math.max(directoryCommitMax, actualDuration);

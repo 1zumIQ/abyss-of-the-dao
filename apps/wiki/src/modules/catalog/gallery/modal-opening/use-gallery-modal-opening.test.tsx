@@ -98,8 +98,8 @@ describe('useGalleryModalOpening', () => {
   it('keeps the open callback stable while the gallery list changes', async () => {
     const view = render(<Harness filteredCharacters={characters} />);
 
-    // 列表变了(新数组,同一个人换了顺序)而回调标识不变:memo 卡片才不会因为
-    // 一次重排被整张重渲染。
+    // Reordering the array preserves callback identity so memoized cards avoid
+    // rerendering the entire mounted grid for one reorder.
     view.rerender(<Harness filteredCharacters={[...characters]} />);
     view.rerender(<Harness filteredCharacters={[...characters].reverse()} />);
     view.rerender(<Harness filteredCharacters={characters.slice(0, 1)} />);
@@ -119,7 +119,7 @@ describe('useGalleryModalOpening', () => {
     );
     await user.click(screen.getByRole('button', { name: '打开第一位' }));
 
-    // 稳定的标识不能变成"读旧值":打开用的仍是刚刚生效的偏好。
+    // A stable callback still reads the latest committed preferences.
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
     expect(router.push.mock.calls[0]?.[0]).toContain('portrait=female');
   });

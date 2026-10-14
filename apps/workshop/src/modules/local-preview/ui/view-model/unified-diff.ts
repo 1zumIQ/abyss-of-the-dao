@@ -103,17 +103,17 @@ export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
 }>;
 
 const nodeGroupLabels = {
-  added: '准备激活或安装',
-  'version-changed': '将更换版本',
-  removed: '将停用或卸载',
-  'settings-changed': '设置调整',
+  added: "Activation or installation prepared",
+  'version-changed': "Will change version",
+  removed: "Will deactivate or uninstall",
+  'settings-changed': "Settings adjusted",
 } as const satisfies Readonly<Record<LocalPreviewUnifiedDiffGroupIdV1, string>>;
 
 const entryGroupLabels = {
-  added: '新增条目',
-  removed: '移除条目',
-  'enabled-changed': '条目调整',
-  'content-changed': '组件正文替换',
+  added: "Entry added",
+  removed: "Entry removed",
+  'enabled-changed': "Entry adjusted",
+  'content-changed': "Component content replaced",
 } as const satisfies Readonly<Record<LocalPreviewUnifiedEntryDiffGroupIdV1, string>>;
 
 function nodeGroupId(
@@ -131,10 +131,10 @@ function nodeGroupId(
 }
 
 function entryAccessibleTitle(entry: LocalPreviewEntryDiffV1): string {
-  if (entry.kind === 'worldbook') return '世界书条目';
-  if (entry.kind === 'character') return '角色条目';
-  if (entry.kind === 'regex') return '正则条目';
-  return '内容条目';
+  if (entry.kind === 'worldbook') return "Worldbook entry";
+  if (entry.kind === 'character') return "Character entry";
+  if (entry.kind === 'regex') return "Regex entry";
+  return "Content entry";
 }
 
 function entryAccessibleText(
@@ -144,20 +144,20 @@ function entryAccessibleText(
 ): string {
   const title = entryAccessibleTitle(entry);
   if (entry.change === 'added') {
-    return `新增${title}，${localPreviewEnabledLabel(entry.afterEnabled)}`;
+    return `Add ${title}, ${localPreviewEnabledLabel(entry.afterEnabled)}`;
   }
   if (entry.change === 'removed') {
     return ownerKind === 'component'
-      ? `停用${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`
-      : `移除${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`;
+      ? `Deactivate ${title}, previously ${localPreviewEnabledLabel(entry.beforeEnabled)}`
+      : `Remove ${title}, previously ${localPreviewEnabledLabel(entry.beforeEnabled)}`;
   }
   const switchDescription = entry.beforeEnabled === entry.afterEnabled
     ? null
-    : `${title}从${localPreviewEnabledLabel(entry.beforeEnabled)}调整为${localPreviewEnabledLabel(entry.afterEnabled)}`;
+    : `Change ${title} from ${localPreviewEnabledLabel(entry.beforeEnabled)} to ${localPreviewEnabledLabel(entry.afterEnabled)}`;
   const contentDescription = contentChangedFromInstalled
-    ? `${title}正文已在本次预览中还原为原版`
+    ? `${title} content was restored to the original in this preview`
     : entry.change === 'content-changed'
-      ? `${title}正文将切换到所选组件实现`
+      ? `${title} content will switch to the selected component implementation`
     : null;
   return [switchDescription, contentDescription].filter(Boolean).join('，');
 }
@@ -219,7 +219,7 @@ function entryGroups(
       ? [{
           groupId,
           label: groupId === 'removed' && ownerKind === 'component'
-            ? '停用条目'
+            ? "Deactivate entry"
             : entryGroupLabels[groupId],
           items,
         }]
@@ -232,39 +232,39 @@ function statusLabel(
   node: LocalPreviewNodeDiffV1,
 ): string {
   if (node.replacementFromId) {
-    return `将从 ${node.replacementFromId} 切换到当前组件`;
+    return `Will switch from ${node.replacementFromId} to the current component`;
   }
   if (groupId === 'added') {
-    const action = node.kind === 'component' ? '准备激活' : '准备安装';
+    const action = node.kind === 'component' ? "Activation prepared" : "Installation prepared";
     return node.afterVersion ? `${action} v${node.afterVersion}` : action;
   }
   if (groupId === 'removed') {
-    if (node.kind === 'component') return '将停用组件';
-    return node.beforeVersion ? `将卸载 v${node.beforeVersion}` : '将卸载';
+    if (node.kind === 'component') return "Will deactivate the component";
+    return node.beforeVersion ? `Will uninstall v${node.beforeVersion}` : "Will uninstall";
   }
   if (groupId === 'version-changed') {
-    return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
+    return `Will replace v${node.beforeVersion ?? "Unknown"} with v${node.afterVersion ?? "Unknown"}`;
   }
   if (node.runtimeStatusChanged) {
-    return `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)}调整为${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`;
+    return `Runtime status will change from ${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)} to ${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`;
   }
   if (node.installationOwnershipChanged) {
     return node.afterInstallationOwnership === 'manual'
-      ? '将改为手动安装'
-      : '将改为自动安装';
+      ? "Will change to manual installation"
+      : "Will change to automatic installation";
   }
-  return '条目设置已调整';
+  return "Entry settings adjusted";
 }
 
 function runtimeStatusLabel(
   status: LocalPreviewRuntimeStatusV1 | null,
   kind: LocalPreviewNodeDiffV1['kind'],
 ): string {
-  if (status === 'enabled') return '已启用';
-  if (status === 'mixed') return '部分启用';
-  if (status === 'disabled') return '全部停用';
-  if (status === 'unknown') return '待确认';
-  return kind === 'component' ? '未激活' : '未安装';
+  if (status === 'enabled') return "Enabled";
+  if (status === 'mixed') return "Partly enabled";
+  if (status === 'disabled') return "All disabled";
+  if (status === 'unknown') return "Unconfirmed";
+  return kind === 'component' ? "Inactive" : "Not installed";
 }
 
 function nodeAccessibleText(
@@ -274,18 +274,18 @@ function nodeAccessibleText(
   changedEntries: number,
 ): string {
   const details = [status];
-  if (node.hardPinned) details.push('版本已锁定');
+  if (node.hardPinned) details.push("Version locked");
   if (node.hardExcluded) {
-    details.push(node.kind === 'component' ? '已明确停用' : '已明确移除');
+    details.push(node.kind === 'component' ? "Explicitly deactivated" : "Explicitly removed");
   }
   if (node.installationOwnershipChanged) {
     details.push(
       node.afterInstallationOwnership === 'manual'
-        ? '改为手动安装'
-        : '改为自动安装',
+        ? "Change to manual installation"
+        : "Change to automatic installation",
     );
   }
-  if (changedEntries > 0) details.push(`${changedEntries} 个条目变化`);
+  if (changedEntries > 0) details.push(`${changedEntries} entry changes`);
   return `${title}，${details.join('，')}`;
 }
 
@@ -371,8 +371,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     changedEntries,
     unchangedNodes,
     accessibleText: items.length === 0
-      ? '当前没有准备中的调整'
-      : `共 ${items.length} 项调整，其中 ${changedEntries} 个条目发生变化`,
+      ? "No pending adjustments"
+      : `${items.length} adjustments in total, affecting ${changedEntries} entries`,
   };
   return freezeLocalPreviewViewModel({ groups, summary }) as LocalPreviewUnifiedDiffViewModelV1;
 }

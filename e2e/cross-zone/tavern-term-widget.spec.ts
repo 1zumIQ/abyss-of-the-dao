@@ -10,7 +10,7 @@ const workshopEntryIndexStateEvent =
   'daoyuan:workshop-entry-index-state' as const;
 
 const embedResponse = `<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <title>Daoyuan embed fixture</title>
@@ -57,7 +57,7 @@ async function startCrossOriginParentServer(childSrc: string): Promise<{ close()
 
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html>
-      <html lang="zh-CN">
+      <html lang="en">
         <head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -382,7 +382,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(popover).toHaveCount(1);
   const dialog = popover.getByRole('dialog', { name: '林雪' });
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · 角色', { exact: true }))
+  await expect(dialog.getByText('Workshop · Character', { exact: true }))
     .toHaveCount(0);
 
   await page.evaluate(() => {
@@ -398,12 +398,12 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · 角色');
+  await expect(dialog).toContainText('Workshop · Character');
   await expect(dialog).toContainText('——「雪境奇谭」');
-  await expect(dialog.getByRole('button', { name: /林雪\s*角色$/u }))
+  await expect(dialog.getByRole('button', { name: /林雪\s*Character$/u }))
     .toBeVisible();
 
-  await dialog.getByRole('button', { name: '窥探天道' }).click();
+  await dialog.getByRole('button', { name: 'Open' }).click();
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveCount(1);
   const exactEmbedPath =
@@ -427,7 +427,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(page.locator('#stream-mes dao-term')).toHaveCount(2);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · 角色');
+  await expect(dialog).toContainText('Workshop · Character');
 
   await page.evaluate(() => {
     const fixture = (window as typeof window & {
@@ -441,7 +441,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · 角色', { exact: true }))
+  await expect(dialog.getByText('Workshop · Character', { exact: true }))
     .toHaveCount(0);
 
   await page.evaluate(() => {
@@ -455,7 +455,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · 角色');
+  await expect(dialog).toContainText('Workshop · Character');
 
   await page.evaluate(() => {
     const fixture = (window as typeof window & {
@@ -470,7 +470,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · 角色', { exact: true }))
+  await expect(dialog.getByText('Workshop · Character', { exact: true }))
     .toHaveCount(0);
 });
 
@@ -525,7 +525,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   await expect(term).toHaveCount(1);
   await term.click();
   const popover = page.locator('dao-term-popover');
-  await popover.getByRole('button', { name: '窥探天道' }).click();
+  await popover.getByRole('button', { name: 'Open' }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveAttribute('data-frame-ready', 'true');
@@ -542,11 +542,11 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   if (!embedFrame) throw new Error('Missing exact Workshop access-gate frame');
 
   await expect(embedFrame.getByRole('heading', {
-    name: '登录后继续查看 Workshop 词条',
+    name: "Sign in to view Workshop entries",
   })).toBeVisible();
-  await expect(embedFrame.getByRole('button', { name: '使用 Discord 登录' }))
+  await expect(embedFrame.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
-  await embedFrame.getByRole('button', { name: '关闭详情' }).click();
+  await embedFrame.getByRole('button', { name: "Close details" }).click();
   await expect(modalFrame).toHaveCount(0);
 });
 
@@ -627,7 +627,7 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     await expect(modalFrame).toHaveCount(1);
 
     const closeButton = page.frameLocator('dao-modal-frame iframe')
-      .getByRole('button', { name: '关闭详情', exact: true });
+      .getByRole('button', { name: "Close details", exact: true });
     await expect(closeButton).toBeVisible();
     await closeButton.click();
     await expect(modalFrame).toHaveCount(0);
@@ -642,14 +642,14 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     const modalFrame = page.locator('dao-modal-frame');
     await expect(page.frameLocator('dao-modal-frame iframe').locator('body'))
       .toContainText(/\S/, { useInnerText: true });
-    await modalFrame.getByRole('button', { name: '关闭道渊内容窗口', exact: true }).click();
+    await modalFrame.getByRole('button', { name: 'Close DaoYuan content window', exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
   await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
   const failedFrame = page.locator('dao-modal-frame');
-  await expect(failedFrame.getByText(/加载失败/)).toBeVisible();
-  await failedFrame.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(failedFrame.getByText(/failed to load/i)).toBeVisible();
+  await failedFrame.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(failedFrame).toHaveCount(0);
 
   for (const buttonName of [
@@ -658,8 +658,8 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const hardFailureFrame = page.locator('dao-modal-frame');
-    await expect(hardFailureFrame.getByText(/加载失败/)).toBeVisible();
-    await hardFailureFrame.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(hardFailureFrame.getByText(/failed to load/i)).toBeVisible();
+    await hardFailureFrame.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(hardFailureFrame).toHaveCount(0);
   }
 });
@@ -775,7 +775,7 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
       throw new Error('Unexpected mid-token highlight before DOM write');
     }
 
-    // Incomplete cross-token alias (广寒 → 广寒宫圣女) must stay uncommitted.
+    // An incomplete prefix of the cross-token domain alias must stay uncommitted.
     body.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
     bridge.emit('stream_token_received');
     await settle();
@@ -1111,11 +1111,11 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
     const helperBubble = document.createElement('button');
     helperBubble.id = 'bp-switch-bubble';
     helperBubble.type = 'button';
-    helperBubble.textContent = '配';
-    helperBubble.setAttribute('aria-label', '道渊配置小助手');
+    helperBubble.textContent = 'C';
+    helperBubble.setAttribute('aria-label', 'DaoYuan configuration helper');
     const helperPanel = document.createElement('aside');
     helperPanel.id = 'bp-switch-panel';
-    helperPanel.textContent = '配置小助手面板';
+    helperPanel.textContent = 'Configuration helper panel';
     helperBubble.addEventListener('click', (event) => {
       event.stopPropagation();
       helperPanel.style.display = helperPanel.style.display === 'block' ? 'none' : 'block';
@@ -1147,13 +1147,13 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   });
 
   const diagnosticBubble = page.getByRole('button', {
-    name: '打开 DaoYuan Preview 诊断',
+    name: 'Open DaoYuan Preview diagnostics',
     exact: true,
   });
   await expect(diagnosticBubble).toBeVisible();
   await expect(page.locator('#assistant dao-term').first()).toBeVisible();
 
-  const helperBubble = page.getByRole('button', { name: '道渊配置小助手', exact: true });
+  const helperBubble = page.getByRole('button', { name: 'DaoYuan configuration helper', exact: true });
   await helperBubble.click();
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 
@@ -1173,10 +1173,10 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   await diagnosticBubble.click();
   const diagnosticPanel = page.locator('#dao-term-preview-diagnostics-panel');
   await expect(diagnosticPanel).toBeVisible();
-  await expect(diagnosticPanel.getByRole('textbox', { name: '诊断结果' }))
-    .toHaveValue(/DaoYuan Term Widget Preview 诊断结果/u);
-  await expect(diagnosticPanel.getByRole('textbox', { name: '诊断结果' }))
-    .toHaveValue(/道渊配置小助手: 已检测到/u);
+  await expect(diagnosticPanel.getByRole('textbox', { name: 'Diagnostic results' }))
+    .toHaveValue(/DaoYuan Term Widget Preview Diagnostic results/u);
+  await expect(diagnosticPanel.getByRole('textbox', { name: 'Diagnostic results' }))
+    .toHaveValue(/DaoYuan configuration helper: Detected/u);
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 
   const layers = await page.evaluate(() => ({
@@ -1193,7 +1193,7 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   expect(layers.diagnosticPanel).toBeLessThan(layers.helperPanel);
   expect(layers.helperPanel).toBeLessThan(layers.helperBubble);
 
-  await diagnosticPanel.getByRole('button', { name: '关闭诊断面板', exact: true }).click();
+  await diagnosticPanel.getByRole('button', { name: 'Close diagnostics panel', exact: true }).click();
   await expect(diagnosticBubble).toBeVisible();
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 });

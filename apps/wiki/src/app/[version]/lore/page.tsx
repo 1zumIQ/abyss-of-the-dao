@@ -1,3 +1,5 @@
+import { messages } from '@/app/composition/route-messages';
+import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -30,14 +32,14 @@ export async function generateMetadata({ params }: { params: Promise<LoreIndexPa
 
   const url = loreIndexPath(version);
   return {
-    title: formatWikiTitle('设定集', VERSION_LABELS[version]),
-    description: `《道渊》${VERSION_LABELS[version]} 版本世界观、势力、地点、功法与叙事机制设定集。`,
+    title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'lore'), VERSION_LABELS[version]),
+    description: translate(messages, DEFAULT_LOCALE, 'loreDescription', { p0: VERSION_LABELS[version] }),
     alternates: {
       canonical: url,
     },
     openGraph: {
-      title: formatWikiTitle('设定集'),
-      description: `浏览《道渊》${VERSION_LABELS[version]} 版本设定集。`,
+      title: formatWikiTitle(translate(messages, DEFAULT_LOCALE, 'lore')),
+      description: translate(messages, DEFAULT_LOCALE, 'browseLore', { p0: VERSION_LABELS[version] }),
       url,
     },
   };

@@ -1,3 +1,6 @@
+'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
 import type { Opening, OpeningPresetContent, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
 import { Badge } from '@daoyuan/ui/badge';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -19,7 +22,7 @@ import {
 } from './OpeningListFields';
 import { OpeningCompanionFields, OpeningProtagonistFields } from './OpeningTextFields';
 
-import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { OPENING_MODE_LABELS, openingModeLabel } from '@/modules/content/domain/opening-preset-fields';
 
 function openingFieldId(entryId: string, pointer: string | null): string | null {
   if (!pointer) return null;
@@ -45,6 +48,8 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
   onChange: (value: OpeningPresetContent) => void;
   focusPointer?: string | null;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const partial = value.scope === 'partial';
   const protagonist = value.values.protagonist ?? {};
   const opening = value.values.opening;
@@ -89,60 +94,58 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
   }
 
   return (
-    <article className="c-opening-form c-panel" aria-label="编辑开局预设">
+    <article className="c-opening-form c-panel" aria-label={translateCopy("openingpresetform.editOpeningPreset")}>
       <header className="c-opening-form__head">
-        <h3>{value.displayName || '未命名预设'}</h3>
+        <h3>{value.displayName || translateCopy("openingpresetsworkspace.untitledPreset")}</h3>
         <div className="c-opening-form__kind">
-          <Badge variant="outline">{partial ? '局部组合' : '完整开局'}</Badge>
+          <Badge variant="outline">{partial ? translateCopy("openingpresetsworkspace.partialCombination") : translateCopy("openingpresetsworkspace.completeOpening")}</Badge>
           {partial ? (
-            <WorkshopHelpHint label="局部组合" size="compact">
-              未勾选的字段保留玩家原值，勾选后留空会清空该字段。
-              “当前道侣的局部资料”只修改玩家选中的道侣，未选择时不生效。
-            </WorkshopHelpHint>
+            <WorkshopHelpHint label={translateCopy("openingpresetsworkspace.partialCombination")} size="compact">
+              {translateCopy("unselectedFieldsKeepThePlayerSExistingValuesSelecting")}</WorkshopHelpHint>
           ) : null}
         </div>
       </header>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-title`}>预设名称</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-title`}>{translateCopy("presetName")}</FieldLabel>
         <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
       </Field>
       {value.scope === 'complete' ? (
         <Field>
-          <FieldLabel htmlFor={`${idPrefix}-mode`}>开局模式</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-mode`}>{translateCopy("openingMode")}</FieldLabel>
           <NativeSelect id={`${idPrefix}-mode`} disabled={disabled} value={value.values.mode} onChange={(event) => {
             const mode = event.currentTarget.value;
             if (mode === 'simple' || mode === 'normal' || mode === 'hard') onChange({ ...value, values: { ...value.values, mode } });
           }}>
-            {Object.entries(OPENING_MODE_LABELS).map(([mode, label]) => <NativeSelectOption value={mode} key={mode}>{label}</NativeSelectOption>)}
+            {Object.keys(OPENING_MODE_LABELS).map((mode) => <NativeSelectOption value={mode} key={mode}>{openingModeLabel(mode as keyof typeof OPENING_MODE_LABELS, locale)}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
       ) : null}
 
-      <details className="c-opening-group" aria-label="人物资料" open>
-        <summary>人物资料</summary>
+      <details className="c-opening-group" aria-label={translateCopy("characterDetails")} open>
+        <summary>{translateCopy("characterDetails")}</summary>
         <div className="c-opening-group__body">
           <OpeningProtagonistFields value={protagonist} partial={partial} disabled={disabled} idPrefix={`${idPrefix}-protagonist`} onChange={updateProtagonist} />
         </div>
       </details>
 
       <details className="c-opening-group">
-        <summary>功法与气运 <span>{(protagonist.techniques?.length ?? 0) + (protagonist.fortunes?.length ?? 0)} 项</span></summary>
+        <summary>{translateCopy("techniquesAndFortunes")}<span>{(protagonist.techniques?.length ?? 0) + (protagonist.fortunes?.length ?? 0)} {translateCopy("entryworkspace.items")}</span></summary>
         <div className="c-opening-group__body">
-          <section className="c-opening-subgroup" aria-label="功法列表">
-            <div className="c-opening-subgroup__head"><h4>功法</h4>{partial ? <OpeningListPresence title="功法" included={protagonist.techniques !== undefined} disabled={disabled} onChange={(included) => toggleProtagonistList('techniques', included)} /> : null}</div>
+          <section className="c-opening-subgroup" aria-label={translateCopy("openingpresetform.techniqueList")}>
+            <div className="c-opening-subgroup__head"><h4>{translateCopy("technique")}</h4>{partial ? <OpeningListPresence title={translateCopy("technique")} included={protagonist.techniques !== undefined} disabled={disabled} onChange={(included) => toggleProtagonistList('techniques', included)} /> : null}</div>
             <OpeningTechniqueFields value={protagonist.techniques ?? []} disabled={disabled || (partial && protagonist.techniques === undefined)} idPrefix={`${idPrefix}-techniques`} onChange={(techniques) => updateProtagonist({ ...protagonist, techniques })} />
           </section>
-          <section className="c-opening-subgroup" aria-label="气运列表">
-            <div className="c-opening-subgroup__head"><h4>气运</h4>{partial ? <OpeningListPresence title="气运" included={protagonist.fortunes !== undefined} disabled={disabled} onChange={(included) => toggleProtagonistList('fortunes', included)} /> : null}</div>
+          <section className="c-opening-subgroup" aria-label={translateCopy("openingpresetform.fortuneList")}>
+            <div className="c-opening-subgroup__head"><h4>{translateCopy("fortune")}</h4>{partial ? <OpeningListPresence title={translateCopy("fortune")} included={protagonist.fortunes !== undefined} disabled={disabled} onChange={(included) => toggleProtagonistList('fortunes', included)} /> : null}</div>
             <OpeningFortuneFields value={protagonist.fortunes ?? []} disabled={disabled || (partial && protagonist.fortunes === undefined)} idPrefix={`${idPrefix}-fortunes`} onChange={(fortunes) => updateProtagonist({ ...protagonist, fortunes })} />
           </section>
         </div>
       </details>
 
       <details className="c-opening-group">
-        <summary>同行道侣 <span>{value.values.companions?.length ?? 0} 人</span></summary>
+        <summary>{translateCopy("travellingCompanions")}<span>{value.values.companions?.length ?? 0} {translateCopy("people")}</span></summary>
         <div className="c-opening-group__body">
-          {partial ? <OpeningListPresence title="道侣列表" included={value.values.companions !== undefined} disabled={disabled} onChange={(included) => {
+          {partial ? <OpeningListPresence title={translateCopy("openingpresetform.companionList")} included={value.values.companions !== undefined} disabled={disabled} onChange={(included) => {
             const values = { ...value.values };
             if (included) values.companions = [];
             else delete values.companions;
@@ -155,8 +158,8 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </details>
 
       {value.scope === 'partial' ? (
-        <details className="c-opening-group" aria-label="当前道侣的局部资料">
-          <summary>当前道侣的局部资料</summary>
+        <details className="c-opening-group" aria-label={translateCopy("partialCurrentCompanionDetails")}>
+          <summary>{translateCopy("partialCurrentCompanionDetails")}</summary>
           <div className="c-opening-group__body">
             <OpeningCompanionFields value={value.values.companion ?? {}} disabled={disabled} partial idPrefix={`${idPrefix}-companion`} onChange={(companion) => {
               const values = { ...value.values };
@@ -169,34 +172,34 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       ) : null}
 
       <details className="c-opening-group">
-        <summary>情景与开场</summary>
+        <summary>{translateCopy("scenarioAndOpening")}</summary>
         <div className="c-opening-group__body">
-          <OpeningListPresence title="开场" included={opening !== undefined} disabled={disabled} onChange={(included) => {
+          <OpeningListPresence title={translateCopy("openingpresetform.opening")} included={opening !== undefined} disabled={disabled} onChange={(included) => {
             updateOpening(included ? { kind: 'generated', scene: '' } : undefined);
           }} />
           {opening ? (
             <>
               <Field>
-                <FieldLabel htmlFor={`${idPrefix}-opening-kind`}>开场方式</FieldLabel>
+                <FieldLabel htmlFor={`${idPrefix}-opening-kind`}>{translateCopy("openingMethod")}</FieldLabel>
                 <NativeSelect id={`${idPrefix}-opening-kind`} disabled={disabled} value={opening.kind} onChange={(event) => {
                   const next = event.currentTarget.value === 'fixed'
                     ? { kind: 'fixed' as const, text: opening.kind === 'generated' ? opening.scene : opening.text }
                     : { kind: 'generated' as const, scene: opening.kind === 'fixed' ? opening.text : opening.scene };
                   updateOpening(next);
                 }}>
-                  <NativeSelectOption value="generated">情景生成</NativeSelectOption>
-                  <NativeSelectOption value="fixed">固定开场</NativeSelectOption>
+                  <NativeSelectOption value="generated">{translateCopy("generateScenario")}</NativeSelectOption>
+                  <NativeSelectOption value="fixed">{translateCopy("fixedOpening")}</NativeSelectOption>
                 </NativeSelect>
               </Field>
               <Field>
-                <FieldLabel htmlFor={`${idPrefix}-opening-text`}>{opening.kind === 'fixed' ? '开场正文' : '情景描述'}</FieldLabel>
+                <FieldLabel htmlFor={`${idPrefix}-opening-text`}>{opening.kind === 'fixed' ? translateCopy("openingpresetform.openingContent") : translateCopy("openingpresetform.scenarioDescription")}</FieldLabel>
                 <Textarea id={`${idPrefix}-opening-text`} disabled={disabled} rows={6} maxLength={16384} value={opening.kind === 'fixed' ? opening.text : opening.scene} onChange={(event) => {
                   const next = opening.kind === 'fixed' ? { ...opening, text: event.currentTarget.value } : { ...opening, scene: event.currentTarget.value };
                   updateOpening(next);
                 }} />
               </Field>
             </>
-          ) : <p className="c-opening-note">{partial ? '不修改玩家当前的开场。' : '默认根据人物配置生成开场。'}</p>}
+          ) : <p className="c-opening-note">{partial ? translateCopy("openingpresetform.keepThePlayerSCurrentOpening") : translateCopy("openingpresetform.generateAnOpeningFromCharacterSettingsByDefault")}</p>}
         </div>
       </details>
     </article>

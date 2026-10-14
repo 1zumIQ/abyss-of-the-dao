@@ -147,7 +147,7 @@ async function renderFortunePage(
     </WikiCatalogDataProvider>,
   );
   await waitFor(() => {
-    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0])
+    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0])
       .toHaveValue(new URLSearchParams(initialSearch).get('q') ?? '');
   });
   return result;
@@ -183,15 +183,15 @@ describe('FortuneGallery', () => {
     const fetchMock = vi.fn(async () => descriptionResponse());
     await renderFortunePage(fetchMock);
 
-    expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /全部\s*3/u })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '真气运' })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /All\s*3/u })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'True fortunes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    const searchBoxes = screen.getAllByRole('searchbox', { name: '搜索气运' });
+    const searchBoxes = screen.getAllByRole('searchbox', { name: "Search fortunes" });
     fireEvent.change(searchBoxes[0], { target: { value: '稳定' } });
     expect(new URLSearchParams(window.location.search).get('q')).toBe('稳定');
 
@@ -201,10 +201,10 @@ describe('FortuneGallery', () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
-    expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
+    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    expect(await screen.findByText("Showing 1 / 3 fortunes")).toBeInTheDocument();
   });
 
   it('keeps the full fortune grid visible while the first search loads', async () => {
@@ -215,9 +215,9 @@ describe('FortuneGallery', () => {
       '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
     );
 
-    const progress = screen.getByText('正在加载气运搜索数据');
+    const progress = screen.getByText("Loading fortune search data");
     expect(progress).toHaveAttribute('role', 'status');
-    expect(screen.getByText('搜索数据加载中')).toBeInTheDocument();
+    expect(screen.getByText("Loading search data")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
@@ -242,9 +242,9 @@ describe('FortuneGallery', () => {
       '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
     );
 
-    const progress = screen.getByText('气运搜索结果更新中');
+    const progress = screen.getByText("Updating fortune search results");
     expect(progress).toHaveAttribute('role', 'status');
-    expect(screen.getByText('结果更新中')).toBeInTheDocument();
+    expect(screen.getByText("Updating results")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '桃花照命' })).not.toBeInTheDocument();
@@ -256,38 +256,38 @@ describe('FortuneGallery', () => {
       '?q=%E7%A8%B3%E5%AE%9A',
     );
 
-    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('稳定');
+    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0]).toHaveValue('稳定');
     expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '稳扎稳打' }));
 
     expect(await screen.findByText('稳定')).toBeInTheDocument();
-    expect(screen.getByLabelText('气运详情').querySelector('mark')).toHaveTextContent('稳定');
+    expect(screen.getByLabelText("Fortune details").querySelector('mark')).toHaveTextContent('稳定');
   });
 
   it('filters by category via the sidebar directory', async () => {
     const { container } = await renderFortunePage();
     const directory = within(container).getByRole('navigation', {
-      name: '气运分类目录',
+      name: "Fortune category directory",
     });
 
-    fireEvent.click(within(directory).getByRole('button', { name: /女性向\s*1/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /Female-oriented\s*1/u }));
 
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '真气运' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'True fortunes' })).not.toBeInTheDocument();
   });
 
   it('resets the filter by clicking the all entry', async () => {
     const { container } = await renderFortunePage();
     const directory = within(container).getByRole('navigation', {
-      name: '气运分类目录',
+      name: "Fortune category directory",
     });
 
-    fireEvent.click(within(directory).getByRole('button', { name: /女性向\s*1/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /Female-oriented\s*1/u }));
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(directory).getByRole('button', { name: /全部\s*3/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /All\s*3/u }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
@@ -299,14 +299,14 @@ describe('FortuneGallery', () => {
   it('shows fortune details in the bottom panel when an item is clicked', async () => {
     await renderFortunePage();
 
-    expect(screen.getByText('选择或悬停气运条目查看详情')).toBeInTheDocument();
+    expect(screen.getByText("Select or hover over a fortune to view its details")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
     expect(screen.getByRole('heading', { name: '机缘' })).toBeInTheDocument();
     expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
-    const detailPanel = screen.getByLabelText('气运详情');
-    expect(detailPanel).toHaveTextContent('真气运');
+    const detailPanel = screen.getByLabelText("Fortune details");
+    expect(detailPanel).toHaveTextContent('True fortunes');
     expect(detailPanel).toHaveTextContent('#1');
   });
 
@@ -333,9 +333,9 @@ describe('FortuneGallery', () => {
 
     expect(screen.getByRole('heading', { name: '机缘' })).toBeInTheDocument();
     const loadingState = screen.getByRole('status');
-    expect(loadingState).toHaveTextContent('正在加载效果描述…');
+    expect(loadingState).toHaveTextContent("Loading the effect description…");
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.getByLabelText('气运详情')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByLabelText("Fortune details")).toHaveAttribute('aria-live', 'polite');
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: '稳扎稳打' }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -348,7 +348,7 @@ describe('FortuneGallery', () => {
     const fetchMock = vi.fn(async () => descriptionResponse());
     await renderFortunePage(fetchMock);
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '稳定' },
     });
 
@@ -367,8 +367,8 @@ describe('FortuneGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
-    expect(await screen.findByText('效果描述加载失败。')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重新加载气运详情' }));
+    expect(await screen.findByText("The effect description could not be loaded.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Reload fortune details" }));
 
     expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -385,10 +385,10 @@ describe('FortuneGallery', () => {
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
     expect(
-      await screen.findByText('效果描述与当前页面不一致，请刷新页面后再试。'),
+      await screen.findByText("The effect description does not match this page. Refresh and try again."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /重新加载/u }),
+      screen.queryByRole('button', { name: /Reload/u }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
   });
@@ -400,9 +400,9 @@ describe('FortuneGallery', () => {
     await renderFortunePage(fetchMock);
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
-    expect(await screen.findByText('效果描述加载失败。')).toBeInTheDocument();
+    expect(await screen.findByText("The effect description could not be loaded.")).toBeInTheDocument();
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '稳定' },
     });
 
@@ -410,41 +410,41 @@ describe('FortuneGallery', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
     expect(screen.getByRole('button', {
-      name: '重新加载气运详情',
+      name: "Reload fortune details",
     })).toBeInTheDocument();
     expect(screen.queryByRole('button', {
-      name: '重新加载搜索数据',
+      name: "Reload search data",
     })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', {
-      name: '气运筛选操作',
+      name: "Fortune filter actions",
     });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
     expect(
-      await screen.findByText('当前显示 1 / 3 条气运'),
+      await screen.findByText("Showing 1 / 3 fortunes"),
     ).toBeInTheDocument();
   });
 
   it('shows the empty results message when no fortune matches', async () => {
     await renderFortunePage();
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '不存在的气运' },
     });
 
-    await screen.findByText('没有匹配的气运');
+    await screen.findByText("No matching fortunes");
   });
 
   it('does not load descriptions for a blank query', async () => {
     const fetchMock = vi.fn(async () => descriptionResponse());
     await renderFortunePage(fetchMock);
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '   ' },
     });
 
@@ -455,38 +455,38 @@ describe('FortuneGallery', () => {
   it('exposes mobile search and filter through the shell chrome', async () => {
     await renderFortunePage();
 
-    fireEvent.click(screen.getByRole('button', { name: '搜索气运' }));
-    expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: "Search fortunes" }));
+    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole('menu')).toBeInTheDocument();
-    const filterActions = screen.getByRole('group', { name: '气运筛选操作' });
-    expect(within(filterActions).getByRole('button', { name: '重置筛选' })).toBeInTheDocument();
+    const filterActions = screen.getByRole('group', { name: "Fortune filter actions" });
+    expect(within(filterActions).getByRole('button', { name: "Reset filters" })).toBeInTheDocument();
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
-    expect(await screen.findByRole('dialog', { name: '气运分类' })).toBeInTheDocument();
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    expect(await screen.findByRole('dialog', { name: "Fortune categories" })).toBeInTheDocument();
   });
 
   it('resets mobile search and category through the shared menu action', async () => {
     await renderFortunePage();
 
-    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
-    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+    fireEvent.click(screen.getByRole('button', { name: /Female-oriented\s*1/u }));
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '桃花' },
     });
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
-    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
-    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('');
+    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0]).toHaveValue('');
 
     await flushPendingUpdates();
   });

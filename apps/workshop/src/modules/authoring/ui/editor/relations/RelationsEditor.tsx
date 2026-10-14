@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { FeedbackStatus, InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
@@ -103,7 +106,7 @@ function latestVersion(target: RegistryTargetV1): string {
   return target.availableVersions[0];
 }
 
-/** 组件目标没有公开包页;只有正式 package 才能生成公开页链接。 */
+/** Components have no public package page; links require a published package. */
 function publicPackagePath(targetId: string): Route | null {
   try {
     return workshopPackagePagePath(targetId) as Route;
@@ -115,11 +118,12 @@ function publicPackagePath(targetId: string): Route | null {
 export function RegistryTargetCoreDependencyPath({
   target,
 }: Readonly<{ target: RegistryTargetV1 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <div className="c-relations-add__core-path">
-      <strong>道渊基础组件依赖关系</strong>
+      <strong>{translateCopy("registrytargetcoredependencypath.daoyuanBaseComponentDependencies")}</strong>
       {target.knownCoreDependencyPath.length === 0 ? (
-        <p><code>{target.targetId}</code> 已是道渊基础组件（daoyuan.core）。</p>
+        <p><code>{target.targetId}</code> {translateCopy("registrytargetcoredependencypath.thisIsAlreadyTheDaoyuanBaseComponentDaoyuanCore")}</p>
       ) : (
         <DependencyPathList path={target.knownCoreDependencyPath} />
       )}
@@ -169,7 +173,8 @@ export function relationsEqual(left: RelationsValue, right: RelationsValue): boo
 }
 
 function RelationTargetName({ targetId }: Readonly<{ targetId: string }>) {
-  const name = commonRelationName(targetId);
+  const { locale } = useLocale();
+  const name = commonRelationName(targetId, locale);
   const path = publicPackagePath(targetId);
   if (!path) {
     return (
@@ -201,6 +206,8 @@ export function RelationsEditor({
   initial,
   packageId,
 }: RelationsEditorProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getRelationsSection(initial.draftId);
@@ -221,7 +228,7 @@ export function RelationsEditor({
   useAutosave(controller);
   useDraftWebMcpSectionPort({
     sectionId: 'relations',
-    target: { kind: 'relations', label: '依赖与冲突' },
+    target: { kind: 'relations', label: translateCopy("relationseditor.dependenciesAndConflicts") },
     valueSchema: workshopDraftWebMcpValueSchemas.relations,
     editable,
   });
@@ -257,7 +264,7 @@ export function RelationsEditor({
     && (normalizedQuery !== searchState.normalizedQuery
       || searchState.isLoading || searchState.isValidating);
   const searchMessage = searchState.error
-    ? presentWorkshopAuthoringFailure(searchState.error, '无法搜索正式发布目标')
+    ? presentWorkshopAuthoringFailure(searchState.error, translateCopy("relationseditor.publishedTargetsCouldNotBeSearched"), locale)
     : null;
 
   useEffect(() => {
@@ -290,9 +297,9 @@ export function RelationsEditor({
     : '';
   const candidateBlock = selected && addingKind
     ? Object.hasOwn(value[addingKind], selected.targetId)
-      ? '已在此列表中声明，可直接修改下方的版本范围。'
+      ? translateCopy("relationseditor.alreadyDeclaredInThisListEditTheVersionRange")
       : Object.hasOwn(value[addingKind === 'dependencies' ? 'conflicts' : 'dependencies'], selected.targetId)
-        ? '已在另一列表中声明；请先移除原声明，再调整关系。'
+        ? translateCopy("relationseditor.alreadyDeclaredInTheOtherListRemoveTheOriginal")
         : null
     : null;
   const validCandidate = selected !== null && !candidateBlock && isValidRelationRange(candidateRange);
@@ -419,17 +426,16 @@ export function RelationsEditor({
   }
 
   const customRangeError = customRange.length > 0 && !isValidRelationRange(customRange)
-    ? '请输入 semver 可以解析的范围。'
+    ? translateCopy("relationseditor.enterARangeThatSemverCanParse")
     : null;
 
   const addForm = addingKind === null ? null : (
     <div className="c-relations-add" id={`relation-add-${addingKind}`}>
       <Field className="c-relations-add__search">
         <div className="c-relations__label-row">
-          <FieldLabel htmlFor="relation-search">搜索公开目录</FieldLabel>
-          <WorkshopHelpHint label="搜索公开目录" size="compact">
-            至少输入两个字符；草稿与待审内容不会出现在结果里。
-          </WorkshopHelpHint>
+          <FieldLabel htmlFor="relation-search">{translateCopy("relationseditor.searchPublicDirectory")}</FieldLabel>
+          <WorkshopHelpHint label={translateCopy("relationseditor.searchPublicDirectory")} size="compact">
+            {translateCopy("relationseditor.enterAtLeastTwoCharactersDraftsAndContentAwaiting")}</WorkshopHelpHint>
         </div>
         <div
           className="c-relations-add__search-control"
@@ -441,13 +447,12 @@ export function RelationsEditor({
           }}
         >
           <InputFeedback
-            label="公开目录搜索"
+            label={translateCopy("relationseditor.publicDirectorySearch")}
             message={searchMessage}
             descriptionId="relation-search-error"
             details={(
               <Button onClick={() => { void searchState.mutate().catch(() => undefined); }} size="sm" type="button" variant="ghost">
-                重试搜索
-              </Button>
+                {translateCopy("relationseditor.retrySearch")}</Button>
             )}
           >
             <InputGroupInput
@@ -469,7 +474,7 @@ export function RelationsEditor({
                 if (results.length > 0) setResultsOpen(true);
               }}
               onKeyDown={handleSearchKeyDown}
-              placeholder="作品名称或编号"
+              placeholder={translateCopy("relationseditor.workNameOrIdentifier")}
               ref={searchInputRef}
               role="combobox"
               value={query}
@@ -477,7 +482,7 @@ export function RelationsEditor({
           </InputFeedback>
           {searchResultsVisible ? (
             <div
-              aria-label="公开目录搜索结果"
+              aria-label={translateCopy("relationseditor.publicDirectorySearchResults")}
               className="c-relations-add__results"
               id={RELATION_SEARCH_RESULTS_ID}
               ref={searchResultsRef}
@@ -495,8 +500,8 @@ export function RelationsEditor({
                   <strong>{targetLabel(target)}</strong>
                   <span>
                     {target.kind === 'component'
-                      ? '内置组件'
-                      : `${target.type.toUpperCase()} · ${target.publisher?.currentDisplayName ?? '平台发布者'}`}
+                      ? translateCopy("relationseditor.builtInComponent")
+                      : `${target.type.toUpperCase()} · ${target.publisher?.currentDisplayName ?? translateCopy("relationseditor.platformPublisher")}`}
                     {' · '}{latestVersion(target)}
                   </span>
                 </button>
@@ -505,12 +510,12 @@ export function RelationsEditor({
           ) : null}
         </div>
         <FeedbackStatus
-          label="公开目录搜索"
+          label={translateCopy("relationseditor.publicDirectorySearch")}
           tone="info"
           message={searching
-            ? '正在搜索…'
+            ? translateCopy("relationseditor.searching")
             : !searchMessage && normalizedQuery.length >= 2 && results.length === 0
-              ? '没有找到匹配的已发布作品或组件，请尝试其他名称或编号。'
+              ? translateCopy("relationseditor.noMatchingPublishedWorkOrComponentTryAnotherName")
               : null}
         />
       </Field>
@@ -521,16 +526,16 @@ export function RelationsEditor({
             <span className="c-mono">{selected.targetId}</span>
           </div>
           <details className="c-relations-add__details">
-            <summary>查看道渊核心依赖路径</summary>
+            <summary>{translateCopy("relationseditor.viewDaoyuanCoreDependencyPath")}</summary>
             <RegistryTargetCoreDependencyPath target={selected} />
           </details>
           {candidateBlock ? <p className="c-relations-error" role="status">{candidateBlock}</p> : null}
           {mode !== 'custom' ? (
             <Field>
               <div className="c-relations__label-row">
-                <FieldLabel htmlFor="relation-version">适用版本</FieldLabel>
-                <WorkshopHelpHint label="适用版本" size="compact">
-                  {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
+                <FieldLabel htmlFor="relation-version">{translateCopy("relationseditor.applicableVersions")}</FieldLabel>
+                <WorkshopHelpHint label={translateCopy("relationseditor.applicableVersions")} size="compact">
+                  {mode === 'fixed' ? translateCopy("relationseditor.pinToThisVersion") : translateCopy("relationseditor.generateARangeCompatibleWithThisMajorVersion")}
                 </WorkshopHelpHint>
               </div>
               <NativeSelect
@@ -545,23 +550,21 @@ export function RelationsEditor({
               </NativeSelect>
               {selected.availableVersionsTruncated ? (
                 <FieldDescription>
-                  此处只列出最新一页适用版本；更早版本可用自定义范围声明。
-                </FieldDescription>
+                  {translateCopy("relationseditor.onlyTheLatestPageOfApplicableVersionsIsListed")}</FieldDescription>
               ) : null}
               {selected.kind === 'package' ? (
                 <p className="c-relations-add__all-versions">
                   <Link href={workshopPackagePagePath(selected.targetId) as Route}>
-                    在公开页查看全部版本
-                  </Link>
+                    {translateCopy("relationseditor.viewAllVersionsOnThePublicPage")}</Link>
                 </p>
               ) : null}
             </Field>
           ) : null}
           {mode === 'custom' ? (
             <Field data-invalid={customRangeError !== null}>
-              <FieldLabel htmlFor="relation-range">适用版本范围</FieldLabel>
+              <FieldLabel htmlFor="relation-range">{translateCopy("relationseditor.applicableVersionRange")}</FieldLabel>
               <InputFeedback
-                label="适用版本范围"
+                label={translateCopy("relationseditor.applicableVersionRange")}
                 message={customRangeError}
                 descriptionId="relation-range-error"
               >
@@ -580,27 +583,27 @@ export function RelationsEditor({
             </Field>
           ) : (
             <p className="c-relations-add__candidate">
-              将保存为 <code>{candidateRange}</code>
+              {translateCopy("relationseditor.willSaveAs")}<code>{candidateRange}</code>
             </p>
           )}
         </div>
       ) : null}
       <div className="c-relations-add__actions">
         <NativeSelect
-          aria-label="适用版本方式"
+          aria-label={translateCopy("relationseditor.versionSelectionMethod")}
           className="c-relations-add__mode"
           disabled={!editable}
           onChange={(event) => setMode(event.currentTarget.value as RangeMode)}
           value={mode}
         >
-          <NativeSelectOption value="fixed">固定版本</NativeSelectOption>
-          <NativeSelectOption value="compatible">兼容当前主版本</NativeSelectOption>
-          <NativeSelectOption value="custom">自定义范围</NativeSelectOption>
+          <NativeSelectOption value="fixed">{translateCopy("relationseditor.fixedVersion")}</NativeSelectOption>
+          <NativeSelectOption value="compatible">{translateCopy("relationseditor.compatibleWithCurrentMajorVersion")}</NativeSelectOption>
+          <NativeSelectOption value="custom">{translateCopy("relationseditor.customRange")}</NativeSelectOption>
         </NativeSelect>
         <Button disabled={!editable || !validCandidate} onClick={addSelectedRelation} type="button">
-          {addingKind === 'dependencies' ? '添加依赖' : '添加冲突'}
+          {addingKind === 'dependencies' ? translateCopy("relationseditor.addDependency") : translateCopy("relationseditor.addConflict")}
         </Button>
-        <Button onClick={closeAddForm} type="button" variant="ghost">取消</Button>
+        <Button onClick={closeAddForm} type="button" variant="ghost">{translateCopy("relationseditor.cancel")}</Button>
       </div>
     </div>
   );
@@ -609,14 +612,11 @@ export function RelationsEditor({
     <div className="c-relations">
       <header className="c-relations__head">
         <div className="c-relations__title-row">
-          <h2 id="relations-title">依赖与冲突</h2>
-          <WorkshopHelpHint label="依赖与冲突">
-            依赖是本作品需要同时启用的作品或组件；冲突是不能同时启用的内容。
-            常用依赖默认允许兼容的新版；“自带 MVU 状态栏”冲突适用于全部版本。
-            保存后会自动检查依赖和版本是否兼容。
-          </WorkshopHelpHint>
+          <h2 id="relations-title">{translateCopy("relationseditor.dependenciesAndConflicts")}</h2>
+          <WorkshopHelpHint label={translateCopy("relationseditor.dependenciesAndConflicts")}>
+            {translateCopy("relationseditor.dependenciesAreWorksOrComponentsThisWorkRequiresConflicts")}</WorkshopHelpHint>
         </div>
-        {!editable ? <p className="c-relations__description">当前草稿为只读，无法编辑。</p> : null}
+        {!editable ? <p className="c-relations__description">{translateCopy("relationseditor.theCurrentDraftIsReadOnlyAndCannotBe")}</p> : null}
       </header>
 
       <div className="c-relations__layout">
@@ -633,13 +633,13 @@ export function RelationsEditor({
               >
                 <div className="c-panel__head">
                   <h3 className="c-panel__title" id={`relation-list-${relationKind}-title`}>
-                    {relationKind === 'dependencies' ? '依赖' : '冲突'}
+                    {relationKind === 'dependencies' ? translateCopy("commonrelationshortcuts.dependency") : translateCopy("commonrelationshortcuts.conflict")}
                   </h3>
                   <div className="c-relations-list__head-actions">
                     <Badge variant="outline">{entries.length}</Badge>
                     <Button
                       aria-expanded={addingKind === relationKind}
-                      aria-label={`添加${relationKind === 'dependencies' ? '依赖' : '冲突'}`}
+                      aria-label={translateCopy(relationKind === 'dependencies' ? "relationseditor.addDependency" : "relationseditor.addConflict")}
                       className="c-relations-list__add"
                       disabled={!editable}
                       id={`relation-add-toggle-${relationKind}`}
@@ -649,7 +649,7 @@ export function RelationsEditor({
                       variant={addingKind === relationKind ? 'outline' : 'default'}
                     >
                       <span aria-hidden="true">+</span>
-                      {relationKind === 'dependencies' ? '添加依赖' : '添加冲突'}
+                      {relationKind === 'dependencies' ? translateCopy("relationseditor.addDependency") : translateCopy("relationseditor.addConflict")}
                     </Button>
                   </div>
                 </div>
@@ -658,8 +658,8 @@ export function RelationsEditor({
                 {entries.length === 0 ? (
                   <p className="c-relations-list__empty">
                     {relationKind === 'dependencies'
-                      ? '尚未添加依赖。'
-                      : '未添加冲突。'}
+                      ? translateCopy("relationseditor.noDependenciesAdded")
+                      : translateCopy("relationseditor.noConflictsAdded")}
                   </p>
                 ) : (
                   <ul className="c-relations-list__rows">
@@ -687,7 +687,7 @@ export function RelationsEditor({
                             <Input
                               aria-describedby={invalid ? relationRangeErrorId(locator) : undefined}
                               aria-invalid={invalid}
-                              aria-label={`${commonRelationName(targetId) ?? targetId} 的适用版本范围`}
+                              aria-label={translateCopy("relationseditor.applicableVersionRangeFor", { value1: String(commonRelationName(targetId, locale) ?? targetId) })}
                               autoCapitalize="none"
                               disabled={!editable}
                               id={relationFieldId(locator)}
@@ -706,8 +706,7 @@ export function RelationsEditor({
                                 id={relationRangeErrorId(locator)}
                                 role="alert"
                               >
-                                无法解析的版本范围；草稿会保留此输入，提交前必须修正。
-                              </p>
+                                {translateCopy("relationseditor.theVersionRangeCannotBeParsedTheDraftKeeps")}</p>
                             ) : null}
                           </div>
                           <Button
@@ -723,8 +722,7 @@ export function RelationsEditor({
                             type="button"
                             variant="ghost"
                           >
-                            移除
-                          </Button>
+                            {translateCopy("packagecovercontrol.remove")}</Button>
                         </li>
                       );
                     })}

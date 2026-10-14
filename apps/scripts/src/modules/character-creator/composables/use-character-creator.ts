@@ -38,12 +38,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function reportError(error: unknown) { status.value = error instanceof Error ? error.message : '操作未完成，请重试。'; }
+  function reportError(error: unknown) { status.value = error instanceof Error ? error.message : 'The operation did not complete. Retry.'; }
   function flush() {
     clearTimeout(timer);
     if (!host.target || blockingError.value || externalChange.value || targetChanged.value || pending.value) return;
     try { host.saveDraft(draft.value, step.value); saved.value = true; saveError.value = null; }
-    catch (error) { saved.value = false; saveError.value = error instanceof Error ? error.message : '草稿尚未保存，请导出备份。'; }
+    catch (error) { saved.value = false; saveError.value = error instanceof Error ? error.message : 'The draft is not saved. Export a backup.'; }
   }
   function edit(update: (next: OpeningDraft) => void, remember = false) {
     if (!canEdit.value) return;
@@ -60,9 +60,9 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       if (result.previous) history.value = rememberOpeningUndo(history.value, result.previous);
       draft.value = result.draft;
       selectedCompanion.value = draft.value.companions.length ? Math.min(selectedCompanion.value ?? 0, draft.value.companions.length - 1) : undefined;
-      status.value = `${label}，可撤销。`;
+      status.value = `${label}. You can undo this change.`;
       flush();
-    } else status.value = result.skipped.length ? '所选内容不适用于当前模式或人物，草稿未改动。' : '已保留当前内容，未做改动。';
+    } else status.value = result.skipped.length ? 'The selected content does not apply to this mode or character. The draft is unchanged.' : 'Current content was kept. No changes were made.';
     return result.changed || result.skipped.length === 0;
   }
   function propose(proposal: Proposal, label: string) {
@@ -76,12 +76,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   function applyPreset(preset: OpeningPresetData) {
     const current = draft.value;
     const companionIndex = selectedCompanion.value;
-    return propose((resolutions) => applyOpeningPreset(current, preset, { companionIndex, resolutions }), preset.scope === 'complete' ? '已载入开局' : '已应用组合');
+    return propose((resolutions) => applyOpeningPreset(current, preset, { companionIndex, resolutions }), preset.scope === 'complete' ? 'Opening loaded' : 'Combination applied');
   }
   function applyAtom(field: AtomicField, value: unknown, target: 'protagonist' | 'companion' = 'protagonist') {
     const current = draft.value;
     const companionIndex = selectedCompanion.value;
-    return propose((resolutions) => applyOpeningAtom(current, field, value, { companionIndex, target, resolutions }), '已选用预设内容');
+    return propose((resolutions) => applyOpeningAtom(current, field, value, { companionIndex, target, resolutions }), 'Preset content selected');
   }
   function resolveConflicts(resolutions: Readonly<Record<string, 'keep' | 'replace'>>) {
     const active = conflict.value;
@@ -91,7 +91,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   function changeMode(mode: Mode) {
     if (!canEdit.value) return;
-    try { commit(switchOpeningMode(draft.value, mode), '已切换模式'); }
+    try { commit(switchOpeningMode(draft.value, mode), 'Mode changed'); }
     catch (error) { reportError(error); }
   }
   function undo() {
@@ -100,7 +100,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (!result.draft) return;
     draft.value = result.draft;
     history.value = result.history;
-    status.value = '已撤销上一次更改。';
+    status.value = 'The last change was undone.';
     skipped.value = [];
     flush();
   }
@@ -108,7 +108,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
     if (action === 'start') {
       step.value = 4;
-      if (issues.value.length) { status.value = '请先在总览中完善缺少的内容。'; return; }
+      if (issues.value.length) { status.value = 'Complete the missing details in the overview first.'; return; }
     }
     flush();
     if (saveError.value) { status.value = saveError.value; return; }
@@ -117,7 +117,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       if (action === 'start') await host.start(draft.value, step.value);
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
-      status.value = '开局已完成，可以继续故事了。';
+      status.value = 'Opening completed. You can continue the story.';
     } catch (error) { reportError(error); }
     finally { pending.value = host.pending(); busy.value = false; }
   }
@@ -129,7 +129,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       pending.value = host.pending();
       history.value = [];
       externalChange.value = false; blockingError.value = null; saveError.value = null;
-      saved.value = Boolean(restored); status.value = '已重新载入此聊天的草稿。';
+      saved.value = Boolean(restored); status.value = 'This chat’s draft was reloaded.';
     } catch (error) { reportError(error); }
   }
   function reset() {
@@ -137,7 +137,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       host.resetDraft();
       blockingError.value = null; saveError.value = null; externalChange.value = false;
       draft.value = createOpeningDraft(); step.value = 0; history.value = []; pending.value = null;
-      status.value = '已重置当前聊天草稿。'; flush();
+      status.value = 'The current chat draft was reset.'; flush();
     } catch (error) { reportError(error); }
   }
   watch([draft, step], () => { saved.value = false; clearTimeout(timer); timer = setTimeout(flush, 400); }, { flush: 'sync' });

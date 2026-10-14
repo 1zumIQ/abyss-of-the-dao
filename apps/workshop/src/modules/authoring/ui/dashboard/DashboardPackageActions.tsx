@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
 
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { Button } from '@daoyuan/ui/button';
@@ -43,6 +46,9 @@ import {
 } from './DashboardActionMenu';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
 
 function actionHref(
@@ -63,15 +69,7 @@ function actionHref(
   }
 }
 
-const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'], string>> = {
-  edit: '继续编辑',
-  validation: '查看校验进度',
-  review: '查看审核状态',
-  revise: '处理驳回',
-  publication: '查看发布状态',
-  release: '查看正式版本',
-  next_version: '编辑',
-};
+
 
 export interface DashboardPackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
@@ -79,17 +77,38 @@ export interface DashboardPackageActionsProps {
 }
 
 export function DashboardPackageActions({ item, disabled = false }: DashboardPackageActionsProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'], string>> = {
+  edit: translateCopy("actionLabels.continueEditing"),
+  validation: translateCopy("actionLabels.viewValidationProgress"),
+  review: translateCopy("actionLabels.viewReviewStatus"),
+  revise: translateCopy("actionLabels.addressRejection"),
+  publication: translateCopy("actionLabels.viewPublicationStatus"),
+  release: translateCopy("actionLabels.viewPublishedVersion"),
+  next_version: translateCopy("dashboardpackageactions.edit"),
+};
   const { mutate } = useSWRConfig();
   const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
     if (disabled && deleteOpen) setDeleteOpen(false);
   }
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<FailureMessage | null>(null);
+  const renderedDeleteError = deleteError === null
+    ? null
+    : 'messageKey' in deleteError
+      ? translateCopy(deleteError.messageKey)
+      : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
   const [copied, setCopied] = useState(false);
   const [showProfileId, setShowProfileId] = useState(false);
 
@@ -101,9 +120,9 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
   );
   const rejection = item.stage === 'rejected' ? item.latestRejection : null;
   const createdByProfileId = item.createdByProfileId;
-  // 删除与服务端前置条件对齐:从未发布(latestRelease 为空)且可变更的草稿。
+  // Deletion matches server preconditions: never published (latestRelease is null) and a mutable draft.
   const deletable = item.stage === 'draft' && item.latestRelease === null && !item.isReadOnly;
-  // 驳回行把「处理驳回」收进摘要区，操作区不再重复同一主操作。
+  // Rejected rows place the revision action in the summary instead of repeating it in the action area.
   const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
 
   async function nextVersion(packageRecordId: string) {
@@ -116,7 +135,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
         (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
       );
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法打开编辑器'));
+      setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened" });
     } finally {
       setPending(null);
     }
@@ -133,7 +152,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
         rejectionDetails.revisionCasToken,
       ));
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建修订草稿'));
+      setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated" });
     } finally {
       setPending(null);
     }
@@ -151,11 +170,11 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
           .map((key) => mutate(key)),
       ));
       if (!refreshed) {
-        setMessage('草稿已删除，但作品列表刷新失败。请重新读取页面确认最新状态。');
+        setMessage({ messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould" });
       }
       setPending(null);
     } catch (error) {
-      setDeleteError(presentWorkshopAuthoringFailure(error, '暂时无法删除草稿'));
+      setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted" });
       setPending(null);
     }
   }
@@ -167,7 +186,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
       setCopied(true);
       setShowProfileId(false);
     } catch {
-      // 剪贴板不可用（非安全上下文等）时改为直接展示，便于手动选择复制。
+      // If clipboard access is unavailable, show the value for manual selection and copying.
       setShowProfileId(true);
     }
   }
@@ -181,7 +200,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
           size="sm"
           className="c-action-button"
           aria-busy={isPending}
-          title={isPending ? '正在打开…' : undefined}
+          title={isPending ? translateCopy("dashboardpackageactions.opening") : undefined}
           disabled={disabled || pending !== null}
           onClick={() => {
             if (action.kind === 'next_version') {
@@ -209,17 +228,15 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
     <>
       <div className="c-dashboard-row__actions">
         {primaryAction && !primaryInRejection ? renderPrimary(primaryAction) : null}
-        <DashboardActionMenu disabled={disabled} label={`${item.displayName || item.slug} 的更多操作`}>
+        <DashboardActionMenu disabled={disabled} label={translateCopy("dashboardpackageactions.moreActionsFor", { value1: String(item.displayName || item.slug) })}>
           {item.latestRelease ? (
             <DashboardActionMenuItem asChild>
               <WorkshopNavigationLink href={packagePageRoute(item.packageId)}>
-                查看公开页
-              </WorkshopNavigationLink>
+                {translateCopy("dashboardpackageactions.viewPublicPage")}</WorkshopNavigationLink>
             </DashboardActionMenuItem>
           ) : (
             <DashboardActionMenuItem disabled>
-              查看公开页（尚未发布）
-            </DashboardActionMenuItem>
+              {translateCopy("dashboardpackageactions.viewPublicPageNotYetPublished")}</DashboardActionMenuItem>
           )}
           {nextVersionAction && item.stage === 'published' ? (
             <DashboardActionMenuItem
@@ -228,7 +245,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
                 void nextVersion(nextVersionAction.packageRecordId);
               }}
             >
-              {pending === 'next_version' ? '正在打开…' : '编辑'}
+              {pending === 'next_version' ? translateCopy("dashboardpackageactions.opening") : translateCopy("dashboardpackageactions.edit")}
             </DashboardActionMenuItem>
           ) : null}
           {createdByProfileId ? (
@@ -238,10 +255,9 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
                 void copyProfileId(createdByProfileId);
               }}
             >
-              复制创建者档案 ID
-            </DashboardActionMenuItem>
+              {translateCopy("dashboardpackageactions.copyCreatorProfileId")}</DashboardActionMenuItem>
           ) : null}
-          {copied ? <p className="c-menu__note">已复制到剪贴板。</p> : null}
+          {copied ? <p className="c-menu__note">{translateCopy("dashboardpackageactions.copiedToClipboard")}</p> : null}
           {showProfileId && createdByProfileId ? (
             <p className="c-menu__note c-mono">{createdByProfileId}</p>
           ) : null}
@@ -255,21 +271,20 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
                   setDeleteOpen(true);
                 }}
               >
-                删除作品
-              </DashboardActionMenuItem>
+                {translateCopy("dashboardpackageactions.deleteWork")}</DashboardActionMenuItem>
             </>
           ) : null}
         </DashboardActionMenu>
         {message ? (
-          <p className="c-dashboard-message c-dashboard-message--error" role="alert">{message}</p>
+          <p className="c-dashboard-message c-dashboard-message--error" role="alert">{renderedMessage}</p>
         ) : null}
       </div>
       {rejection ? (
         <div className="c-dashboard-rejection">
           <div className="c-dashboard-rejection__head">
             <span className="c-dashboard-rejection__meta">
-              驳回于 {formatRelativeTime(rejection.decidedAt)}
-              <span className="c-faint">（{formatAbsoluteTime(rejection.decidedAt)}）</span>
+              {translateCopy("dashboardpackageactions.rejectedAt")}{formatRelativeTime(rejection.decidedAt, undefined, locale)}
+              <span className="c-faint">（{formatAbsoluteTime(rejection.decidedAt, locale)}）</span>
             </span>
             {primaryAction?.kind === 'revise' ? renderPrimary(primaryAction) : null}
           </div>
@@ -279,22 +294,21 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
       <WorkshopModal open={!disabled && deleteOpen} onOpenChange={setDeleteOpen}>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>删除作品？</WorkshopModalTitle>
+            <WorkshopModalTitle>{translateCopy("deleteWork2")}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              「{item.displayName || item.slug}」从未发布。删除后无法恢复，其作品ID会被释放，之后可以再次使用。
-            </WorkshopModalDescription>
+              「{item.displayName || item.slug}{translateCopy("dashboardpackageactions.hasNeverBeenPublishedDeletionCannotBeUndoneIts")}</WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <p className="c-dashboard-dialog__id c-mono c-faint">作品编号：{item.packageId}</p>
+            <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{item.packageId}</p>
             {deleteError ? (
               <p className="c-dashboard-message c-dashboard-message--error" role="alert">
-                {deleteError}
+                {renderedDeleteError}
               </p>
             ) : null}
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild>
-              <Button type="button" variant="outline">取消</Button>
+              <Button type="button" variant="outline">{translateCopy("dashboardpackageactions.cancel")}</Button>
             </WorkshopModalClose>
             <Button
               type="button"
@@ -302,7 +316,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
               disabled={disabled || pending === 'delete'}
               onClick={() => void removePackage()}
             >
-              {pending === 'delete' ? '正在删除…' : '确认删除'}
+              {pending === 'delete' ? translateCopy("dashboardpackageactions.deleting") : translateCopy("dashboardpackageactions.confirmDeletion")}
             </Button>
           </WorkshopOverlayFooter>
         </WorkshopModalContent>

@@ -29,7 +29,7 @@ createRoot(document.getElementById('root')!).render(
     <AppRouterContext.Provider value={router}>
       <PathnameContext.Provider value={window.location.pathname}>
         <div className="c-workshop-shell">
-          <header className="c-workshop-header fixture-header" aria-label="工坊导航">工坊</header>
+          <header className="c-workshop-header fixture-header" aria-label="Workshop navigation">Workshop</header>
           <main className="c-workshop-main">
             <DraftEditorShell editor={editor}>
               <EntryWorkspace

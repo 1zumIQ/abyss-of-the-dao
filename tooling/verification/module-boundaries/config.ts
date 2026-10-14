@@ -1002,6 +1002,7 @@ const {
   'catalog-data': catalogDataEntries,
   ui: uiEntries,
   schema: schemaEntries,
+  i18n: i18nEntries,
   'rule-engine': ruleEngineEntries,
   search: searchEntries,
   webmcp: webmcpEntries,
@@ -1054,6 +1055,9 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
     additionalEntries: [{
       entryFile: 'apps/scripts/src/modules/catalog/embed/host-theme.ts',
       importPath: '@/modules/catalog/embed/host-theme',
+    }, {
+      entryFile: 'apps/scripts/src/modules/catalog/embed/locale.ts',
+      importPath: '@/modules/catalog/embed/locale',
     }],
     runtimeKind: 'browser-safe'
   }
@@ -1113,6 +1117,35 @@ const checkIpEntries: PublicEntryDefinition[] = [
 
 
 const workshopEntries: PublicEntryDefinition[] = [
+  {
+    id: 'workshop.registry.action-slots',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
+    entryFile: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
+    importPath: '@/modules/registry/ui/ConsumerRegistryActionSlots',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.shell.application-messages',
+    sourceRoot: 'apps/workshop/src/modules/shell/application-messages.ts',
+    entryFile: 'apps/workshop/src/modules/shell/application-messages.ts',
+    importPath: '@/modules/shell/application-messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.local-preview.messages',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
+    importPath: '@/modules/local-preview/ui/messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.registry.messages',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/messages.ts',
+    entryFile: 'apps/workshop/src/modules/registry/ui/messages.ts',
+    importPath: '@/modules/registry/ui/messages',
+    runtimeKind: 'browser-safe',
+  },
+
   {
     id: 'workshop.local-preview.resolver-wasm',
     sourceRoot: 'apps/workshop/generated/resolver',
@@ -2752,12 +2785,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
-        importPath:
-          '@/modules/registry/ui/ConsumerRegistryActionSlots',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
         importPath: '@/modules/registry/ui/registry.css',
       },
@@ -2812,7 +2839,7 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/ui/template-markdown',
       },
     ],
-    runtimeKind: 'browser-safe',
+    runtimeKind: 'client',
   },
   {
     id: 'workshop.registry.ui.client',
@@ -4768,6 +4795,7 @@ const uiEntryFamilySourceIds = [
 ] as const;
 
 const uiEntryFamilyTargetIds = [
+  'ui.language-select',
   'ui.account-settings-dialog',
   'ui.badge',
   'ui.breadcrumb',
@@ -5447,6 +5475,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.popover' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
   { from: 'workshop.shell.ui', to: 'ui.theme' },
+  { from: 'workshop.shell.ui', to: 'ui.language-select' },
   { from: 'workshop.shell.ui', to: 'workshop.client-data' },
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },
@@ -5859,8 +5888,125 @@ const schemaEntryFamilyTargetIds = [
 
 const allowedEntryFamilies: AllowedEntryFamily[] = [
   {
+    id: 'i18n-core-entry-family',
+    sourceIds: [
+      'auth.discord-oauth.server',
+      'auth.ui',
+      'catalog-data.term-summaries.prompt',
+      'catalog.applause.client',
+      'catalog.applause.ui',
+      'catalog.changelog.ui',
+      'catalog.character-detail.ui',
+      'catalog.character.ui',
+      'catalog.embed',
+      'catalog.fortune.ui',
+      'catalog.gallery.client',
+      'catalog.gallery.ui',
+      'catalog.lore.ui',
+      'catalog.modal.client',
+      'catalog.modal.embed.client',
+      'catalog.modal.loading',
+      'catalog.modal.messages',
+      'catalog.modal.portrait-controls',
+      'catalog.modal.ui',
+      'catalog.preferences.client',
+      'catalog.preferences.ui',
+      'catalog.sharing.ui',
+      'catalog.terms.popover',
+      'catalog.terms.popover.markdown',
+      'check-ip.badge.server',
+      'i18n.browser',
+      'i18n.react',
+      'scripts.character-creator',
+      'shared-auth.browser',
+      'shared-auth.contracts',
+      'ui.account-settings-dialog',
+      'ui.language-select',
+      'ui.legal-consent',
+      'ui.messages',
+      'workshop.access.ui',
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.content.domain',
+      'workshop.local-preview.components',
+      'workshop.local-preview.messages',
+      'workshop.local-preview.panel',
+      'workshop.local-preview.session',
+      'workshop.registry.domain',
+      'workshop.registry.messages',
+      'workshop.registry.ui.client',
+      'workshop.review.ui',
+      'workshop.review.ui.client',
+      'workshop.review.ui.data',
+      'workshop.shell.application-messages',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['i18n.core'],
+  },
+  {
+    id: 'i18n-browser-entry-family',
+    sourceIds: [
+      'catalog.embed',
+      'i18n.react',
+      'scripts.character-creator',
+    ],
+    targetIds: ['i18n.browser'],
+  },
+  {
+    id: 'i18n-react-entry-family',
+    sourceIds: [
+      'auth.client',
+      'auth.ui',
+      'catalog.applause.client',
+      'catalog.applause.ui',
+      'catalog.changelog.ui',
+      'catalog.character-detail.ui',
+      'catalog.character.ui',
+      'catalog.fortune.ui',
+      'catalog.gallery.client',
+      'catalog.gallery.ui',
+      'catalog.lore.ui',
+      'catalog.modal.client',
+      'catalog.modal.embed.client',
+      'catalog.modal.entry',
+      'catalog.modal.frame',
+      'catalog.modal.loading',
+      'catalog.modal.media',
+      'catalog.modal.portrait-controls',
+      'catalog.modal.ui',
+      'catalog.preferences.ui',
+      'catalog.sharing.ui',
+      'catalog.terms.popover.markdown',
+      'ui.account-settings-dialog',
+      'ui.dialog',
+      'ui.feedback',
+      'ui.language-select',
+      'ui.legal-consent',
+      'ui.mobile-shell',
+      'ui.page-scroll-progress',
+      'ui.search-mode',
+      'ui.sheet',
+      'ui.theme',
+      'ui.topbar',
+      'workshop.access.ui',
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.local-preview.components',
+      'workshop.local-preview.panel',
+      'workshop.local-preview.session',
+      'workshop.registry.session',
+      'workshop.registry.ui',
+      'workshop.registry.ui.client',
+      'workshop.review.ui',
+      'workshop.review.ui.client',
+      'workshop.review.ui.data',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['i18n.react'],
+  },
+  {
     id: 'ui-entry-family',
-    sourceIds: uiEntryFamilySourceIds,
+    sourceIds: [...uiEntryFamilySourceIds, 'ui.language-select'],
     targetIds: uiEntryFamilyTargetIds,
   },
   {
@@ -5871,7 +6017,15 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
 ];
 
 const schemaAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'workshop.registry.action-slots', to: 'workshop.registry.domain' },
+  ...['workshop.registry.ui', 'workshop.registry.ui.client', 'workshop.authoring.ui', 'workshop.local-preview.components', 'workshop.local-preview.panel', 'workshop.local-preview.session'].map((from) => ({ from, to: 'workshop.registry.action-slots' })),
+  ...['workshop.local-preview.components', 'workshop.local-preview.session', 'workshop.local-preview.panel', 'workshop.local-preview.view-model'].map((from) => ({ from, to: 'workshop.local-preview.messages' })),
+  ...['workshop.registry.ui', 'workshop.registry.ui.client', 'workshop.registry.session'].map((from) => ({ from, to: 'workshop.registry.messages' })),
+
+  ...uiEntries.filter((entry) => entry.id !== 'ui.messages').map((entry) => ({ from: entry.id, to: 'ui.messages' })),
+  ...['catalog.modal.media', 'catalog.modal.frame', 'catalog.modal.entry', 'catalog.modal.portrait-controls'].map((from) => ({ from, to: 'catalog.modal.messages' })),
   { from: 'schema.canonical-json', to: 'schema.text' },
+  { from: 'i18n.browser', to: 'schema.versioned-envelope' },
 ];
 
 
@@ -5898,6 +6052,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/i18n/src',
     'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
@@ -5923,6 +6078,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/i18n/src',
     'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
@@ -5936,6 +6092,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...scriptsPackageEntries,
     ...catalogDataEntries,
     ...schemaEntries,
+    ...i18nEntries,
     ...ruleEngineEntries,
     ...searchEntries,
     ...webmcpEntries,
