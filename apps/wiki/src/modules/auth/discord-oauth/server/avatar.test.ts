@@ -8,33 +8,36 @@ const IDENTITY = {
 
 describe('Discord avatar proxy', () => {
   it('returns a bounded private image response', async () => {
-    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(new Uint8Array([1, 2, 3]), {
       status: 200,
       headers: {
         'Content-Type': 'image/webp',
         'Content-Length': '3',
       },
-    })) as unknown as typeof fetch;
+    }));
 
     const response = await fetchDiscordAvatar(IDENTITY, fetchImpl);
 
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(
+      `https://cdn.discordapp.com/avatars/${IDENTITY.id}/${IDENTITY.avatarHash}.webp?size=128`,
+      expect.objectContaining({ cache: 'no-store' }),
+    );
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(response.headers.get('Content-Type')).toBe('image/webp');
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    await expect(response.arrayBuffer()).resolves.toHaveProperty('byteLength', 3);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('fails closed for invalid or oversized provider responses', async () => {
-    const fetchImpl = vi.fn(async () => new Response(null, {
+  it('rejects an oversized provider response', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, {
       status: 200,
       headers: {
         'Content-Type': 'image/webp',
         'Content-Length': String(1024 * 1024 + 1),
       },
-    })) as unknown as typeof fetch;
+    }));
 
     await expect(fetchDiscordAvatar(IDENTITY, fetchImpl)).resolves.toMatchObject({ status: 502 });
   });

@@ -1295,17 +1295,16 @@ describe('Workshop Tavern parent host', () => {
     const diagnostics = modal.querySelector<HTMLElement>(
       '[aria-label="Service and network status"]',
     )!;
-    const diagnosticsSlot = diagnostics.parentElement as HTMLElement;
-    expect(diagnosticsSlot.hidden).toBe(false);
+    expect(diagnostics).toBeVisible();
 
     const reload = [...modal.querySelectorAll('button')]
       .find((button) => button.textContent === 'Reload')!;
     reload.click();
-    expect(diagnosticsSlot.hidden).toBe(true);
+    expect(diagnostics).not.toBeVisible();
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(diagnosticsSlot.hidden).toBe(false);
+    expect(diagnostics).toBeVisible();
     expect(modal.querySelectorAll('[aria-label="Service and network status"]'))
       .toHaveLength(1);
     expect(consoleError.mock.calls.filter(

@@ -241,9 +241,8 @@ async function installAndOpenModal(): Promise<{
 
   const term = document.querySelector<HTMLElement>('dao-term')!;
   term.click();
-  document.querySelector<HTMLElement>('dao-term-popover')!
-    .shadowRoot!
-    .querySelector<HTMLButtonElement>('[data-open-embed]')!
+  shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+    .getByRole('button', { name: 'Explore lore' })
     .click();
 
   const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
@@ -922,7 +921,8 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .queryByRole('button', { name: 'Explore lore' })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
 
     const frame = document.createElement('dao-modal-frame') as HTMLElement;
@@ -961,7 +961,8 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .queryByRole('button', { name: 'Explore lore' })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
 
     // Forged attribute src on a frame must not load under sealed allowlist.
@@ -1166,9 +1167,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const nextInstance = await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' })
       .click();
 
     expect(document.querySelector('dao-modal-frame')).not.toBeNull();
@@ -1226,9 +1226,8 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     document.querySelector<HTMLElement>('#first dao-term')!.click();
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' })
       .click();
 
     expect(document.querySelector('dao-modal-frame')!.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
@@ -1241,9 +1240,8 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
 
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' })
       .click();
 
     const frame = document.querySelector('dao-modal-frame')!;
@@ -1353,7 +1351,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
 
-    popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]')!.click();
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' }).click();
 
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
@@ -1683,9 +1682,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(iframe.hasAttribute('inert')).toBe(true);
     expect(iframe.hidden).toBe(false);
 
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' })
       .click();
 
     expect(iframe.getAttribute('aria-hidden')).toBeNull();
@@ -1731,9 +1729,8 @@ describe('DaoYuanTermWidget browser API', () => {
     // Force a src mismatch so consume fails; open must discard the orphan warm frame
     // instead of leaving an opacity-0 iframe in document.body.
     warmed!.setAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/stale');
-    document.querySelector<HTMLElement>('dao-term-popover')!
-      .shadowRoot!
-      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .getByRole('button', { name: 'Explore lore' })
       .click();
 
     expect(document.querySelectorAll('dao-modal-frame[inert]')).toHaveLength(0);
@@ -1757,7 +1754,8 @@ describe('DaoYuanTermWidget browser API', () => {
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
-    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .queryByRole('button', { name: 'Explore lore' })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
   });
 
@@ -1790,7 +1788,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
 
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(popoverRoot.querySelector('[data-open-embed]')).toBeNull();
+    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
+      .queryByRole('button', { name: 'Explore lore' })).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
@@ -1801,7 +1800,7 @@ describe('DaoYuanTermWidget browser API', () => {
     term.click();
 
     const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
-    popover.shadowRoot!.querySelector<HTMLButtonElement>('[data-open-embed]')!.focus();
+    shadowView(popover).getByRole('button', { name: 'Explore lore' }).focus();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 

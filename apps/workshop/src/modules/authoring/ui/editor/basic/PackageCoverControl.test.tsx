@@ -19,10 +19,6 @@ const mockedController = vi.hoisted(() => ({
   structural: vi.fn(),
   message: null as string | null,
 }));
-const mockedImage = vi.hoisted(() => ({
-  props: null as Readonly<Record<string, unknown>> | null,
-}));
-
 vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
 }));
@@ -46,13 +42,6 @@ vi.mock('../use-draft-assets', () => ({
     },
     structural: mockedController.structural,
   }),
-}));
-
-vi.mock('#workshop/image-components', () => ({
-  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
-    mockedImage.props = props;
-    return <span data-testid="image" />;
-  },
 }));
 
 vi.mock('@daoyuan/ui/button', () => ({
@@ -109,7 +98,6 @@ describe('PackageCoverControl', () => {
   afterEach(() => { act(() => setClientLocale('en')); });
 
   beforeEach(() => {
-    mockedImage.props = null;
     mockedController.message = null;
     mockedController.structural.mockReset();
     mockedController.structural.mockImplementation(async (
@@ -210,16 +198,11 @@ describe('PackageCoverControl', () => {
   it('previews privately without optimization and replaces or removes the same asset', async () => {
     render(<PackageCoverControl editable initial={assets(true)} />);
 
-    expect(screen.getByTestId('image')).toBeTruthy();
-    expect(mockedImage.props).toMatchObject({
-      source: {
-        url: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
-        width: 1_600,
-        height: 900,
-      },
-      alt: '',
-      unoptimized: true,
-    });
+    const image = screen.getByAltText('');
+    const expected = `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`;
+    expect(new URL(image.getAttribute('src')!, window.location.href).href)
+      .toBe(new URL(expected, window.location.href).href);
+    expect(image).not.toHaveAttribute('srcset');
 
     uploadCover();
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(

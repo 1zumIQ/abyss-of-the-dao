@@ -412,7 +412,7 @@ describe('Notification center', () => {
   });
 
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
-    let item = details({ body: '[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
+    let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
     const votes: number[] = [];
     const fetcher = vi.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
@@ -430,8 +430,9 @@ describe('Notification center', () => {
     render(<Center />);
     await connectFeeds();
     await openDetail();
+    expect(screen.getByText('Notification body stays visible')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Unsafe' })).toBeNull();
-    expect(screen.queryByText('Hidden script')).toBeNull();
+    expect(screen.queryByText('Hidden script', { ignore: false })).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);

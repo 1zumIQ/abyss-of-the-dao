@@ -27,13 +27,17 @@ describe('CardManifest administration projector', () => {
     );
 
     expect(projected.selected.coreVersion).toBe('5.1.0');
-    expect(projected.selected.components.length).toBeGreaterThan(0);
-    for (const component of projected.selected.components) {
-      for (const entry of component.entries) {
-        if (entry.provenance === 'source-backed') {
-          expect(entry.sourceBinding).not.toHaveProperty('tavernObservableHash');
-        }
-      }
+    const sourceEntries = projected.selected.components
+      .flatMap(({ entries }) => entries)
+      .filter((entry) => entry.provenance === 'source-backed');
+    expect(sourceEntries.map(({ entryId }) => entryId).sort()).toEqual(
+      selected.manifest.entries
+        .filter((entry) => entry.provenance === 'source-backed')
+        .map(({ entryId }) => entryId)
+        .sort(),
+    );
+    for (const entry of sourceEntries) {
+      expect(entry.sourceBinding).not.toHaveProperty('tavernObservableHash');
     }
   });
 

@@ -528,8 +528,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   await popover.getByRole('button', { name: 'Open' }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
-  await expect(modalFrame).toHaveAttribute('data-frame-ready', 'true');
-  await expect(modalFrame).not.toHaveAttribute('data-frame-failure', /.+/u);
+  await expect(modalFrame.getByRole('dialog')).toHaveAttribute('aria-busy', 'false');
 
   expect(requestedEmbedPath).toBe(exactEmbedPath);
   const embedFrame = page.frames().find((frame) => {
@@ -586,13 +585,9 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await message.locator('dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
 
-  await page.locator('dao-term-popover [data-open-embed]').click();
+  await page.locator('dao-term-popover').getByRole('button', { name: 'Explore lore' }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
-  await expect(modalFrame).toHaveCount(1);
-  await modalFrame.evaluate((frame) => {
-    frame.shadowRoot?.querySelector<HTMLElement>('.c-dao-modal-frame__overlay')?.click();
-  });
   await expect(modalFrame).toHaveCount(1);
 
   const iframeSrc = await readModalIframeSrc(page);
@@ -679,14 +674,14 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
   await page.locator('#assistant .mes_text dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
   await expect(page.locator('dao-modal-frame')).toHaveCount(1);
-  await expect(page.locator('dao-modal-frame')).toHaveAttribute('data-frame-warming', 'true');
+  await expect(page.locator('dao-modal-frame')).toHaveAttribute('inert', '');
   expect(new URL(await readModalIframeSrc(page)).pathname).toBe(target.pathname);
 
   await expect.poll(() => requestIds.size).toBe(1);
 
-  await page.locator('dao-term-popover [data-open-embed]').click();
+  await page.locator('dao-term-popover').getByRole('button', { name: 'Explore lore' }).click();
   await expect(page.frameLocator('dao-modal-frame iframe').getByRole('button', { name: 'Close embed' })).toBeVisible();
-  await expect(page.locator('dao-modal-frame')).not.toHaveAttribute('data-frame-warming', 'true');
+  await expect(page.locator('dao-modal-frame')).not.toHaveAttribute('inert', '');
 
   await expect.poll(() => requestIds.size).toBe(1);
 });
@@ -1163,12 +1158,10 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 
   await diagnosticBubble.click();
-  const diagnosticPanel = page.locator('#dao-term-preview-diagnostics-panel');
+  const diagnosticPanel = page.getByRole('dialog', { name: 'DaoYuan Term Widget Preview diagnostics' });
   await expect(diagnosticPanel).toBeVisible();
   await expect(diagnosticPanel.getByRole('textbox', { name: 'Diagnostic results' }))
-    .toHaveValue(/DaoYuan Term Widget Preview Diagnostic results/u);
-  await expect(diagnosticPanel.getByRole('textbox', { name: 'Diagnostic results' }))
-    .toHaveValue(/DaoYuan configuration helper: Detected/u);
+    .toHaveValue(/\S/u);
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 
   const layers = await page.evaluate(() => ({

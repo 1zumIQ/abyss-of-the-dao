@@ -34,21 +34,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-const mockedImage = vi.hoisted(() => ({
-  props: null as Readonly<Record<string, unknown>> | null,
-}));
-
-vi.mock('#workshop/image-components', () => ({
-  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
-    mockedImage.props = props;
-    const source = props.source as { url: string };
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={source.url} alt={String(props.alt ?? '')} />
-    );
-  },
-}));
-
 vi.mock('../api/packages', () => packageApi);
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
@@ -97,7 +82,6 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
-  mockedImage.props = null;
   navigation.push.mockReset();
   navigation.refresh.mockReset();
   packageApi.createNextVersionDraft.mockReset();
@@ -206,14 +190,11 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    expect(screen.getByAltText('')).toHaveAttribute(
-      'src',
-      `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${'f'.repeat(64)}`,
-    );
-    expect(mockedImage.props).toMatchObject({
-      alt: '',
-      unoptimized: true,
-    });
+    const image = screen.getByAltText('');
+    const expected = `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${'f'.repeat(64)}`;
+    expect(new URL(image.getAttribute('src')!, window.location.href).href)
+      .toBe(new URL(expected, window.location.href).href);
+    expect(image).not.toHaveAttribute('srcset');
   });
 
   it('hides removed packages by default', () => {
