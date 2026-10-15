@@ -9,12 +9,15 @@ export function WikiNotificationProvider({ children }: { children: ReactNode }) 
   const { session, status, requireSession, expireSession } = useAuth();
   const scope = session?.sessionKey ?? null;
   return (
-    <NotificationProvider auth={{
-      loading: scope === null && status === 'unknown',
-      scope,
-      onRequireLogin: () => { void requireSession(); },
-      onSessionExpired: () => expireSession(),
-    }}>
+    <NotificationProvider
+      mobileMediaQuery="(max-width: 45rem)"
+      auth={{
+        loading: scope === null && status === 'unknown',
+        scope,
+        onRequireLogin: () => { void requireSession(); },
+        onSessionExpired: () => expireSession(),
+      }}
+    >
       {children}
     </NotificationProvider>
   );

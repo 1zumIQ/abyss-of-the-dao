@@ -9,7 +9,7 @@ import {
 import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
 import { useWorkshopSafeAreaOwner } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import {
-  WorkshopDrawer, WorkshopDrawerTrigger, WorkshopDrawerContent,
+  WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
   WorkshopDrawerTitle, WorkshopDrawerDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody,
 } from '@/modules/shell/ui/WorkshopOverlay';
@@ -67,11 +67,11 @@ function ViewportClient() {
           <button type="button" onClick={() => bridge.dismissModal()}>Return to Tavern</button>
           <p aria-live="polite">{action}</p>
           <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
-          <WorkshopDrawer>
+          <WorkshopBottomDrawer>
             <WorkshopDrawerTrigger asChild>
               <button type="button" className="drawerHandle" aria-label="Open checks and adjustments">Checks and adjustments</button>
             </WorkshopDrawerTrigger>
-            <WorkshopDrawerContent side="bottom" aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
+            <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
                 <WorkshopDrawerTitle>Checks and adjustments</WorkshopDrawerTitle>
                 <WorkshopDrawerDescription>View configuration check results.</WorkshopDrawerDescription>
@@ -82,8 +82,8 @@ function ViewportClient() {
                 <button type="button" onClick={() => setAction('Final drawer action completed')}>Final drawer action</button>
                 <p aria-live="polite">{action}</p>
               </WorkshopOverlayBody>
-            </WorkshopDrawerContent>
-          </WorkshopDrawer>
+            </WorkshopBottomDrawerContent>
+          </WorkshopBottomDrawer>
         </main>
       </MobileShell>
     </div>

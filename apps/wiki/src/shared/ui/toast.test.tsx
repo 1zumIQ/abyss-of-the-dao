@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ToastProvider, useToast } from './ToastProvider';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 
 function ToastProbe() {
   const { showToast } = useToast();
@@ -23,7 +23,7 @@ function ToastProbe() {
 }
 
 describe('ToastProvider', () => {
-  it('uses one viewport and owns toast expiration', () => {
+  it('shows a toast message and expires it after its duration', () => {
     vi.useFakeTimers();
     try {
       render(
@@ -33,22 +33,19 @@ describe('ToastProvider', () => {
       );
 
       fireEvent.click(screen.getByRole('button', { name: 'show toast' }));
-
-      const toast = screen.getByRole('status');
-      expect(toast).toHaveAttribute('data-tone', 'success');
-      expect(toast).toHaveTextContent('保存成功');
+      expect(screen.getByText('保存成功')).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(999));
-      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(screen.getByText('保存成功')).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('announces error toasts assertively via role="alert"', () => {
+  it('announces error toasts assertively', () => {
     render(
       <ToastProvider>
         <ToastProbe />
@@ -57,9 +54,6 @@ describe('ToastProvider', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'show error toast' }));
 
-    const toast = screen.getByRole('alert');
-    expect(toast).toHaveAttribute('data-tone', 'error');
-    expect(toast).toHaveTextContent('保存失败');
-    expect(toast).not.toHaveAttribute('aria-live');
+    expect(screen.getByRole('alert')).toHaveTextContent('保存失败');
   });
 });

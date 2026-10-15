@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ShareButton } from './ShareButton';
 import { Button } from '@daoyuan/ui/button';
-import { ToastProvider, useToast } from '@/shared/ui';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import { SharingClientProvider } from '@/modules/catalog/sharing/client';
 
 const mockCreateShareAction = vi.fn();
@@ -59,7 +59,7 @@ describe('ShareButton', () => {
     await user.click(screen.getByRole('button', { name: "Share to Discord and copy link" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)'));
-    expect(screen.getByRole('status')).toHaveTextContent("Link copied to clipboard");
+    expect(screen.getByText("Link copied to clipboard")).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',
       version: 'v50',

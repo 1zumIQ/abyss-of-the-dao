@@ -3,7 +3,7 @@ import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { ToastProvider } from '@/shared/ui';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';

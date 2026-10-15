@@ -1020,10 +1020,18 @@
   max-height: min(88vh, 47.5rem);
   max-height: min(88dvh, 47.5rem);
   margin-inline: auto;
+  gap: 1rem;
   border-color: var(--line);
   border-radius: 0.875rem 0.875rem 0 0;
   background: var(--panel);
   color: var(--text);
+}
+
+/* Shared drawer headers lay out in a row; the filter title and description stack. */
+.c-filter-sheet__header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
 }
 
 .c-filter-sheet__body {

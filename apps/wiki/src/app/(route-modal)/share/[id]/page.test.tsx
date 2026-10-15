@@ -6,7 +6,7 @@ import { GalleryClientProvider } from '@/modules/catalog/gallery/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
-import { ToastProvider } from '@/shared/ui';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';

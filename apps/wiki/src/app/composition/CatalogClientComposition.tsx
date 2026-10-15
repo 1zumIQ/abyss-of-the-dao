@@ -5,7 +5,7 @@ import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProv
 import type { ApplauseActionButtonComponent } from '@/modules/catalog/applause/client/ui-dependencies';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client/provider';
 import { CharacterActionButton } from '@/modules/catalog/preferences/ui/CharacterActionButton';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
 import { AuthClientComposition } from './AuthClientComposition';
 import { GalleryClientComposition } from './GalleryClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';

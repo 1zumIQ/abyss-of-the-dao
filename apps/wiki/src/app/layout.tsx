@@ -8,7 +8,7 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalIn
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
-import { ToastProvider } from '@/shared/ui/ToastProvider';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';

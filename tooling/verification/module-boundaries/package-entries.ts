@@ -94,10 +94,12 @@ const sources: ExportSource[] = [
     idMap: {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
+      './drawer.css': 'ui.drawer-styles',
       './legal-consent.css': 'ui.legal-consent-styles',
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
+      './toast.css': 'ui.toast-styles',
       './topbar.css': 'ui.topbar-styles',
       './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
       './reveal.css': 'ui.reveal-styles',

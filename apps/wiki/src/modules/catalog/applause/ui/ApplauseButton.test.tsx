@@ -16,7 +16,7 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '../client/ApplauseProvider';
-import { ToastProvider, useToast } from '@/shared/ui';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type { ApplauseGestureController } from './useApplauseLongPress';
 
 function feedback(): HTMLElement | null {

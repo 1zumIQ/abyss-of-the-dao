@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
-import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
+import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
 
 import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
 import type { Route } from 'next';
@@ -17,7 +17,6 @@ import {
 import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   MobileShell,
-  MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
@@ -55,6 +54,8 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const { defaultVersion } = useUserPreferences();
   const { openSettings } = useAuth();
   const themeMenuItem = useMobileShellThemeMenuItem();
+  const notificationMenuItem = useNotificationMenuItem();
+  const notificationUnreadCount = useNotificationUnreadCount();
 
   // Resolve section and version from the underlying Wiki route for modals.
   const wikiPathname = pathname.startsWith('/modal/')
@@ -106,6 +107,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   ], [section, version, t]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    notificationMenuItem,
     themeMenuItem,
     {
       kind: 'action',
@@ -114,7 +116,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       icon: Settings,
       onSelect: () => openSettings(),
     },
-  ], [openSettings, themeMenuItem, t]);
+  ], [notificationMenuItem, openSettings, themeMenuItem, t]);
 
   return (
     <MobileShell
@@ -124,13 +126,11 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       title={section ? t(section === 'character' ? 'characters' : section === 'fortune' ? 'fortunes' : section) : t('catalog')}
       scrollToTop={section !== undefined}
       menuFooterItems={menuFooterItems}
+      menuBadgeCount={notificationUnreadCount}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}
       navigationLabel={t('mobileNavigation')}
     >
-      <MobileShellTopBarActions>
-        <NotificationBell className="c-mobile-topbar__icon" />
-      </MobileShellTopBarActions>
       {children}
     </MobileShell>
   );

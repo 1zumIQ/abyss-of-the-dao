@@ -34,7 +34,7 @@ import {
 import { useApplauseStore } from '@/modules/catalog/applause/client/ApplauseProvider';
 import type { ApplauseAuthorizationBinding } from '@/modules/catalog/applause/client/client-store-contract';
 import { Dialog } from '@daoyuan/ui/dialog';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
 import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (

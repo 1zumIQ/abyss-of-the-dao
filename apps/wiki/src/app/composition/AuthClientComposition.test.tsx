@@ -19,7 +19,7 @@ import {
 import { ApplauseButton } from '@/modules/catalog/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
-import { ToastProvider } from '@/shared/ui';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_RESULT_CHANNEL_NAME,

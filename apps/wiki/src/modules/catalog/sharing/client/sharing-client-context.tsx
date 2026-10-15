@@ -18,7 +18,7 @@ export type SharingButtonProps = ComponentPropsWithRef<'button'> & {
 export type SharingClientDependencies = {
   ButtonComponent: ComponentType<SharingButtonProps>;
   createShare: CreateShare;
-  showToast(input: { message: ReactNode; tone?: 'info' | 'success' | 'error'; duration?: number }): number | undefined;
+  showToast(input: { message: ReactNode; tone?: 'info' | 'success' | 'error'; duration?: number }): string | undefined;
 };
 
 function UnconfiguredButton({

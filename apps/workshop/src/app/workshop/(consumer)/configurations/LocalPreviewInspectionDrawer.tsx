@@ -19,8 +19,8 @@ import type {
   LocalPreviewUnifiedDiffViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
-  WorkshopDrawer,
-  WorkshopDrawerContent,
+  WorkshopBottomDrawer,
+  WorkshopBottomDrawerContent,
   WorkshopDrawerDescription,
   WorkshopDrawerTitle,
   WorkshopDrawerTrigger,
@@ -53,7 +53,7 @@ export function LocalPreviewInspectionDrawer({
     ? translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustmentsAdjustments", { value1: String(summary.changedNodes) })
     : translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustments");
   return (
-    <WorkshopDrawer>
+    <WorkshopBottomDrawer>
       <WorkshopDrawerTrigger asChild>
         <Button
           aria-label={handleLabel}
@@ -72,10 +72,9 @@ export function LocalPreviewInspectionDrawer({
           ) : null}
         </Button>
       </WorkshopDrawerTrigger>
-      <WorkshopDrawerContent
+      <WorkshopBottomDrawerContent
         aria-label={translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
         closeLabel={translateCopy("localpreviewinspectiondrawer.closeChecksAndAdjustments")}
-        side="bottom"
       >
         <WorkshopOverlayHeader>
           <WorkshopDrawerTitle>{translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}</WorkshopDrawerTitle>
@@ -89,7 +88,7 @@ export function LocalPreviewInspectionDrawer({
           <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} verdict={verdict} />
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
-      </WorkshopDrawerContent>
-    </WorkshopDrawer>
+      </WorkshopBottomDrawerContent>
+    </WorkshopBottomDrawer>
   );
 }

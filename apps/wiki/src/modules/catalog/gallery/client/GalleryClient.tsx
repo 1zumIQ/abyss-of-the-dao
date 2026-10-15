@@ -26,19 +26,19 @@ import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import { useHydrated } from '@/shared/ui/useHydrated';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import {
   FavoritesOnlyButton,
   FilterPanel,
@@ -380,16 +380,16 @@ function GalleryClientContent({
           ],
         }}
       />
-      <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label={t('characterFilters')}>
-          <SheetHeader>
-            <SheetTitle>{t('characterFilters')}</SheetTitle>
-            <SheetDescription>
+      <Drawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+        <DrawerContent showCloseButton={false} className="c-filter-sheet" aria-label={t('characterFilters')}>
+          <DrawerHeader className="c-filter-sheet__header">
+            <DrawerTitle>{t('characterFilters')}</DrawerTitle>
+            <DrawerDescription>
               {searchStatusLabel
                 ?? t('visibleCharacterCount', { p0: candidates.length, p1: data.characters.length })}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="c-filter-sheet__body c-scroll-region">
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
             <GalleryFilterControls
               genders={genders}
               onGendersChange={setGenders}
@@ -405,8 +405,8 @@ function GalleryClientContent({
             canReset={canResetFilters}
             onReset={resetFilters}
           />
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
       <header className="c-gallery-topbar">
         <Topbar>
           <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}

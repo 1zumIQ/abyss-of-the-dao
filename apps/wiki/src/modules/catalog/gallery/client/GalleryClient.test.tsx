@@ -21,7 +21,7 @@ import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
-import { ToastProvider, useToast } from '@/shared/ui';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type {
   GalleryCharacter,
   GalleryData,

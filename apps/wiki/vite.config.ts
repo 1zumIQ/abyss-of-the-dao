@@ -25,6 +25,18 @@ export default defineConfig({
   server: {
     strictPort: true,
   },
+  environments: {
+    // The server-side dep optimizer externalizes these packages' transitive
+    // deps into bare imports that pnpm's layout cannot resolve from the chunk
+    // location. Server environments load them from source instead; the client
+    // keeps the default pre-bundling (its CJS interop is required).
+    rsc: {
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+    },
+    ssr: {
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+    },
+  },
   resolve: {
     alias: cloudflareProviderAliases,
     conditions: ['cloudflare', 'workerd', 'module', 'browser'],

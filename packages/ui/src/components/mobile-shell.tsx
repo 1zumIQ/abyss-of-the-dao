@@ -204,6 +204,8 @@ export type MobileShellProps = {
   scrollToTop?: boolean;
   /** Items appended below a separator in the collapse menu, e.g. Settings. */
   menuFooterItems?: readonly MobileShellMenuItem[];
+  /** Badge on the collapse-menu trigger when the page registered no badge of its own. */
+  menuBadgeCount?: number;
   linkComponent: MobileShellLinkComponent;
   /** Hide top bar and tab bar (e.g. embed or focused-editor routes). */
   hideChrome?: boolean;
@@ -224,6 +226,7 @@ export function MobileShell({
   title,
   scrollToTop = false,
   menuFooterItems = [],
+  menuBadgeCount,
   linkComponent,
   hideChrome = false,
   navigationLabel,
@@ -300,6 +303,7 @@ export function MobileShell({
               title={title}
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
+              menuBadgeCount={menuBadgeCount}
               menuLabel={menuLabel ?? t('openSettings')}
               menuTriggerRef={setMenuTriggerNode}
               menuTitle={menuTitle ?? t('settings')}
@@ -401,6 +405,7 @@ type MobileTopBarProps = {
   title: ReactNode;
   scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
+  menuBadgeCount?: number;
   menuLabel: string;
   menuTriggerRef?: Ref<HTMLButtonElement>;
   menuTitle: string;
@@ -414,6 +419,7 @@ function MobileTopBar({
   title,
   scrollToTop,
   menuFooterItems,
+  menuBadgeCount,
   menuLabel,
   menuTriggerRef,
   menuTitle,
@@ -509,7 +515,7 @@ function MobileTopBar({
             onOpenChange={(open) => dispatch?.setMenuOpen(open)}
             label={menu?.label ?? menuTitle}
             triggerLabel={menuLabel}
-            badgeCount={menu?.badgeCount}
+            badgeCount={menu?.badgeCount ?? menuBadgeCount}
             items={menu?.items ?? []}
             footerItems={menuFooterItems}
             triggerRef={menuTriggerRef}
@@ -660,7 +666,7 @@ function MobileMenu({
           <Ellipsis aria-hidden="true" />
           {badgeCount ? (
             <Badge variant="secondary" className="c-mobile-topbar__action-badge">
-              {badgeCount}
+              {badgeCount > 99 ? '99+' : badgeCount}
             </Badge>
           ) : null}
         </button>

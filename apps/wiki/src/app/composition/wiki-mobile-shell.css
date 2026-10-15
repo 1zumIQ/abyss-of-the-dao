@@ -161,6 +161,12 @@
   border-start-end-radius: 1.25rem;
 }
 
+.c-mobile-sheet .c-mobile-sheet__header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
+}
+
 .c-mobile-sheet__body {
   flex: 1 1 auto;
   min-block-size: 0;

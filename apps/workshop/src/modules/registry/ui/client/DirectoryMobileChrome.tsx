@@ -22,8 +22,8 @@ import {
   type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
 import {
-  WorkshopDrawer,
-  WorkshopDrawerContent,
+  WorkshopBottomDrawer,
+  WorkshopBottomDrawerContent,
   WorkshopDrawerDescription,
   WorkshopDrawerTitle,
   WorkshopOverlayBody,
@@ -252,9 +252,8 @@ export function DirectoryMobileChrome({
           ],
         }}
       />
-      <WorkshopDrawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <WorkshopDrawerContent
-          side="bottom"
+      <WorkshopBottomDrawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+        <WorkshopBottomDrawerContent
           className="c-pub-filter-sheet"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -289,8 +288,8 @@ export function DirectoryMobileChrome({
               value={tagFilterValue(filterTagDraft)}
             />
           </WorkshopOverlayBody>
-        </WorkshopDrawerContent>
-      </WorkshopDrawer>
+        </WorkshopBottomDrawerContent>
+      </WorkshopBottomDrawer>
     </>
   );
 }

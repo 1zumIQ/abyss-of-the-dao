@@ -145,7 +145,7 @@ describe('WikiMobileShell', () => {
     const actions = document.querySelector('.c-mobile-topbar__actions');
     expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
       button.getAttribute('aria-label')
-    ))).toEqual(["Notifications", "Back to top", "Search characters", "Open filters and settings"]);
+    ))).toEqual(["Back to top", "Search characters", "Open filters and settings"]);
 
     const searchButton = screen.getByRole('button', { name: "Search characters" });
 
