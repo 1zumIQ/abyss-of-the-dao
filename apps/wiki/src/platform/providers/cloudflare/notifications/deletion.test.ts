@@ -6,6 +6,7 @@ import {
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
+  dismissNotificationResultCodec,
   editNotificationCommandCodec,
   notificationErrorCodec,
   voteNotificationCommandCodec,
@@ -13,6 +14,7 @@ import {
 } from '@daoyuan/notifications/contracts';
 import {
   accountRequestCodec,
+  inboxReadStateCodec,
   notificationDiscoveryMetadataCodec,
   participatedPollsCodec,
   referenceExistsCodec,
@@ -286,5 +288,40 @@ describe('notification deletion', () => {
     await inbox.upsert(metadata);
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(referenceExistsCodec.decode(await inbox.contains(lookup)).data).toBe(false);
+  });
+});
+
+describe('notification dismissal', () => {
+  it('authorizes dismissals, rejects open polls and acknowledges closed results before hiding', async () => {
+    const { owner, inbox, create } = setup('personal', { closesAt: Date.now() + 60_000 });
+    await owner.create(create);
+    expect(notificationErrorCodec.decode(await owner.dismiss(accountRequestCodec.encode({ accountKey: 'another-account' }))).data.code).toBe('FORBIDDEN');
+    expect(notificationErrorCodec.decode(await owner.dismiss(account)).data.code).toBe('POLL_OPEN');
+    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({ reads: [], dismissals: [] });
+
+    vi.spyOn(Date, 'now').mockReturnValue(create.data.closesAt! + 1);
+    expect(dismissNotificationResultCodec.decode(await owner.dismiss(account)).data).toEqual({ id, dismissed: true });
+    await inbox.setDismissed(id, false);
+    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
+      reads: [{ notificationId: id, stage: 2 }], dismissals: [],
+    });
+  });
+
+  it('keeps a saved acknowledgement when a later dismissal fails, and retries safely', async () => {
+    const { owner, inbox, create } = setup('global', { polls: [], closesAt: null });
+    await owner.create(create);
+    vi.spyOn(inbox, 'acknowledge').mockRejectedValueOnce(new Error('Read unavailable'));
+    await expect(owner.dismiss(account)).rejects.toThrow('Read unavailable');
+    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({ reads: [], dismissals: [] });
+
+    vi.spyOn(inbox, 'setDismissed').mockRejectedValueOnce(new Error('Dismiss unavailable'));
+    await expect(owner.dismiss(account)).rejects.toThrow('Dismiss unavailable');
+    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
+      reads: [{ notificationId: id, stage: 1 }], dismissals: [],
+    });
+    await owner.dismiss(account);
+    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
+      reads: [{ notificationId: id, stage: 1 }], dismissals: [id],
+    });
   });
 });

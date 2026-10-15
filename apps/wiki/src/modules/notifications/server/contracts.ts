@@ -92,15 +92,15 @@ export const discoveryPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({ items: z.array(notificationDiscoveryMetadataSchema) }),
 });
-export const readRecordsCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.array(readRecordSchema),
+const inboxReadStateSchema = z.object({
+  reads: z.array(readRecordSchema),
+  dismissals: z.array(notificationIdSchema).optional(),
 });
+export const inboxReadStateCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: inboxReadStateSchema });
 export const inboxListViewCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
-  dataSchema: z.object({
+  dataSchema: inboxReadStateSchema.extend({
     items: z.array(notificationDiscoveryMetadataSchema),
-    reads: z.array(readRecordSchema),
   }),
 });
 export const acknowledgeCodec = createCurrentVersionedEnvelopeCodec({
@@ -113,7 +113,11 @@ export const readStageCodec = createCurrentVersionedEnvelopeCodec({
 });
 export const unreadCountQueryCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
-  dataSchema: z.object({ now: notificationTimestampSchema, reads: z.array(readRecordSchema) }),
+  dataSchema: z.object({
+    now: notificationTimestampSchema,
+    reads: z.array(readRecordSchema),
+    dismissedIds: z.array(notificationIdSchema).optional(),
+  }),
 });
 export const unreadCountCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
@@ -135,15 +139,17 @@ export interface FeedRpc {
 }
 export interface InboxRpc {
   listView(input: unknown): Promise<unknown>;
-  readRecords(): Promise<unknown>;
+  readState(): Promise<unknown>;
   unreadCount(input: unknown): Promise<unknown>;
   contains(input: unknown): Promise<unknown>;
+  setDismissed(notificationId: string, dismissed: boolean): Promise<void>;
 }
 export interface NotificationRpc {
   details(account: unknown): Promise<unknown>;
   participation(account: unknown): Promise<unknown>;
   vote(account: unknown, command: unknown): Promise<unknown>;
   acknowledge(account: unknown, command: unknown): Promise<unknown>;
+  dismiss(account: unknown): Promise<unknown>;
 }
 export type NotificationNamespace<Stub> = Readonly<{
   getByName(name: string): Stub;

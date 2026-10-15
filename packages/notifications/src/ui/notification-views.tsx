@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, X } from 'lucide-react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
@@ -15,6 +15,7 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
+import { useToast } from '@daoyuan/ui/toast';
 
 import {
   NotificationRequestError,
@@ -102,14 +103,104 @@ function NotificationListSkeleton() {
   );
 }
 
+function NotificationListEntry({ item, index, itemButtons, onOpenDetail, onDismiss }: {
+  item: NotificationSummary;
+  index: number;
+  itemButtons: RefObject<Map<string, HTMLButtonElement>>;
+  onOpenDetail(id: string): void;
+  onDismiss(moveFocus: boolean): void;
+}) {
+  const t = useTranslations(notificationMessages);
+  const entry = useRef<HTMLLIElement>(null);
+  const closed = useClosedDeadline(item.closesAt);
+  const activePoll = item.pollCount > 0 && item.currentStage === 1 && !closed;
+  const votingProgress = activePoll && item.closesAt !== null && item.closesAt > item.publishedAt
+    ? Math.min(1, Math.max(0, (Date.now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
+    : null;
+  return (
+    <li
+      ref={entry}
+      className="c-notifications__entry"
+      style={{ '--notification-stagger': Math.min(index, 8) } as CSSProperties}
+    >
+      <button
+        type="button"
+        className="c-notifications__item"
+        data-unread={item.unread || undefined}
+        data-active-poll={activePoll || undefined}
+        ref={(element) => {
+          if (element) itemButtons.current.set(item.id, element);
+          else itemButtons.current.delete(item.id);
+        }}
+        onClick={() => onOpenDetail(item.id)}
+      >
+        <span className="c-notifications__dot" aria-hidden="true" />
+        <span className="c-notifications__item-body">
+          <span className="c-notifications__item-title">{item.title}</span>
+          <NotificationChips item={item} />
+          {votingProgress !== null ? (
+            <span
+              className="c-notifications__item-progress"
+              role="progressbar"
+              aria-label={t('votingProgress')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(votingProgress * 100)}
+            >
+              <span style={{ '--voting-progress': votingProgress } as CSSProperties} />
+            </span>
+          ) : null}
+        </span>
+        <ChevronRight aria-hidden="true" className="c-notifications__item-chevron" />
+      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="c-notifications__nav c-notifications__dismiss"
+        aria-label={t('dismiss', { title: item.title })}
+        title={activePoll ? t('pollOpen') : undefined}
+        disabled={activePoll}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss(entry.current?.contains(document.activeElement) ?? false);
+        }}
+      >
+        <X aria-hidden="true" />
+      </Button>
+    </li>
+  );
+}
+
 export function NotificationListView({ client, itemButtons, onOpenDetail }: {
   client: NotificationsClient;
   itemButtons: RefObject<Map<string, HTMLButtonElement>>;
   onOpenDetail(id: string): void;
 }) {
   const t = useTranslations(notificationMessages);
+  const { showToast } = useToast();
+  const content = useRef<HTMLDivElement>(null);
+
+  function dismiss(item: NotificationSummary, index: number, moveFocus: boolean) {
+    if (moveFocus) {
+      const adjacent = client.items[index + 1] ?? client.items[index - 1];
+      (adjacent ? itemButtons.current.get(adjacent.id) : content.current)?.focus();
+    }
+    void client.dismiss(item).catch(() => showToast({ message: t('dismissFailed'), tone: 'error' }));
+    showToast({
+      message: t('dismissed'),
+      duration: 5_000,
+      action: {
+        label: t('undo'),
+        onClick: () => {
+          void client.restore(item).catch(() => showToast({ message: t('restoreFailed'), tone: 'error' }));
+        },
+      },
+    });
+  }
+
   return (
-    <>
+    <div ref={content} tabIndex={-1} role="region" aria-label={t('notifications')}>
       {client.loading ? <NotificationListSkeleton /> : null}
       {client.error ? <RequestFeedback error={client.error} onRetry={() => { void client.refresh(); }} /> : null}
       {!client.loading && !client.error && client.items.length === 0 ? (
@@ -120,54 +211,16 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
       ) : null}
       {client.items.length > 0 ? (
         <ul className="c-notifications__list">
-          {client.items.map((item, index) => {
-            // A notification with voting still open keeps attention: a thin bar shows how much
-            // of the voting window has elapsed; a read one also keeps dot and full-strength title.
-            const activePoll = item.pollCount > 0 && item.currentStage === 1;
-            const votingProgress = activePoll
-                && item.closesAt !== null
-                && item.closesAt > item.publishedAt
-              ? Math.min(1, Math.max(0, (Date.now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
-              : null;
-            return (
-              <li
-                key={item.id}
-                className="c-notifications__entry"
-                style={{ '--notification-stagger': Math.min(index, 8) } as CSSProperties}
-              >
-                <button
-                  type="button"
-                  className="c-notifications__item"
-                  data-unread={item.unread || undefined}
-                  data-active-poll={activePoll || undefined}
-                  ref={(element) => {
-                    if (element) itemButtons.current?.set(item.id, element);
-                    else itemButtons.current?.delete(item.id);
-                  }}
-                  onClick={() => onOpenDetail(item.id)}
-                >
-                  <span className="c-notifications__dot" aria-hidden="true" />
-                  <span className="c-notifications__item-body">
-                    <span className="c-notifications__item-title">{item.title}</span>
-                    <NotificationChips item={item} />
-                    {votingProgress !== null ? (
-                      <span
-                        className="c-notifications__item-progress"
-                        role="progressbar"
-                        aria-label={t('votingProgress')}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.round(votingProgress * 100)}
-                      >
-                        <span style={{ '--voting-progress': votingProgress } as CSSProperties} />
-                      </span>
-                    ) : null}
-                  </span>
-                  <ChevronRight aria-hidden="true" className="c-notifications__item-chevron" />
-                </button>
-              </li>
-            );
-          })}
+          {client.items.map((item, index) => (
+            <NotificationListEntry
+              key={item.id}
+              item={item}
+              index={index}
+              itemButtons={itemButtons}
+              onOpenDetail={onOpenDetail}
+              onDismiss={(moveFocus) => dismiss(item, index, moveFocus)}
+            />
+          ))}
         </ul>
       ) : null}
       {client.hasMore ? (
@@ -178,7 +231,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
           </Button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
 

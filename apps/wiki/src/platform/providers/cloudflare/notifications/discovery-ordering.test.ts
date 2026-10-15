@@ -8,6 +8,9 @@ import {
   notificationDiscoveryMetadataCodec,
   acknowledgeCodec,
   inboxListViewCodec,
+  inboxReadStateCodec,
+  unreadCountCodec,
+  unreadCountQueryCodec,
   type NotificationDiscoveryMetadata,
 } from '@/modules/notifications/server/contracts';
 import { SharedFeedActor, InboxActor } from './discovery-actors';
@@ -103,4 +106,66 @@ it('ranks personal reminders by their local read stages before pagination', asyn
   expect(inboxListViewCodec.decode(await inbox.listView(query)).data.items.map((item) => item.id)).toEqual([resultReminder]);
   await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: resultReminder, stage: 2 }));
   expect(inboxListViewCodec.decode(await inbox.listView(query)).data.items.map((item) => item.id)).toEqual([openVote]);
+});
+
+const environment = {} as CloudflareEnv;
+const query = discoveryQueryCodec.encode({ now: 10_000, offset: 0, limit: 10 });
+async function listView(inbox: InboxActor) {
+  return inboxListViewCodec.decode(await inbox.listView(query)).data;
+}
+
+it('persists account dismissals across wakeups and restores without changing read stages', async () => {
+  using database = new DatabaseSync(':memory:');
+  using otherDatabase = new DatabaseSync(':memory:');
+  // A previously initialized inbox gains the new table on its next wakeup.
+  database.exec('CREATE TABLE notification_reads (notification_id TEXT PRIMARY KEY, stage INTEGER NOT NULL)');
+  const actorState = state(database);
+  const inbox = new InboxActor(actorState, environment);
+  const otherInbox = new InboxActor(state(otherDatabase), environment);
+  await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: openVote, stage: 2 }));
+  await inbox.setDismissed(openVote, true);
+  await inbox.setDismissed(openVote, true);
+
+  const restored = new InboxActor(actorState, environment);
+  expect(await listView(restored)).toMatchObject({
+    dismissals: [openVote],
+    reads: [{ notificationId: openVote, stage: 2 }],
+  });
+  expect((await listView(otherInbox)).dismissals).toEqual([]);
+
+  await restored.setDismissed(openVote, false);
+  await restored.setDismissed(openVote, false);
+  expect(await listView(new InboxActor(actorState, environment))).toMatchObject({
+    dismissals: [],
+    reads: [{ notificationId: openVote, stage: 2 }],
+  });
+});
+
+it.each(['global', 'personal'] as const)('excludes dismissed %s notices from unread counts and ignores orphan dismissals', async (audience) => {
+  using inboxDatabase = new DatabaseSync(':memory:');
+  using feedDatabase = new DatabaseSync(':memory:');
+  const inbox = new InboxActor(state(inboxDatabase), environment);
+  const actor = audience === 'global' ? new SharedFeedActor(state(feedDatabase), environment) : inbox;
+  for (const id of [openVote, freshNotice]) {
+    await actor.upsert(notificationDiscoveryMetadataCodec.encode({
+      id, title: 'Site update', audience, publishedAt: 1_000, closesAt: null,
+      pollCount: 0, contentRevision: 1,
+    }));
+  }
+  async function count() {
+    const { reads, dismissals } = inboxReadStateCodec.decode(await inbox.readState()).data;
+    return unreadCountCodec.decode(await actor.unreadCount(unreadCountQueryCodec.encode({
+      now: 10_000, reads, dismissedIds: dismissals,
+    }))).data;
+  }
+
+  // Calls from an older reader omit the additive dismissals query field.
+  expect(unreadCountCodec.decode(await actor.unreadCount(unreadCountQueryCodec.encode({ now: 10_000, reads: [] }))).data).toBe(2);
+  await inbox.setDismissed(openVote, true);
+  expect(await count()).toBe(1);
+  await inbox.setDismissed(openVote, false);
+  expect(await count()).toBe(2);
+
+  await inbox.setDismissed(resultReminder, true);
+  expect(await count()).toBe(2);
 });

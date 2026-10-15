@@ -112,6 +112,8 @@ export const voteNotificationCommandSchema = notificationBallotSchema.safeExtend
   contentRevision: notificationContentRevisionSchema,
 });
 const readNotificationCommandSchema = z.object({ stage: notificationReadStageSchema });
+const dismissNotificationCommandSchema = z.object({ dismissed: z.boolean() });
+const dismissNotificationResultSchema = z.object({ id: notificationIdSchema, dismissed: z.boolean() });
 
 const countSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const notificationRankedOptionSchema = notificationOptionSchema.extend({
@@ -152,6 +154,7 @@ export const notificationListSchema = z.object({
   items: z.array(notificationSummarySchema).max(NOTIFICATION_PAGE_SIZE),
   page: z.number().int().min(0).max(1_000_000),
   hasMore: z.boolean(),
+  dismissedIds: z.array(notificationIdSchema).optional(),
 });
 const notificationUnreadCountSchema = z.object({ unreadCount: countSchema });
 
@@ -176,6 +179,7 @@ export const notificationErrorCodeSchema = z.enum([
   'CONTENT_REVISION_CONFLICT',
   'CREATE_INTENT_CONFLICT',
   'POLL_CLOSED',
+  'POLL_OPEN',
   'INVALID_SELECTION',
   'INVALID_POLL_STRUCTURE',
   'DEADLINE_CHANGE_NOT_ALLOWED',
@@ -194,6 +198,8 @@ export const deleteNotificationCommandCodec = createCurrentVersionedEnvelopeCode
 export const deleteNotificationResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: deleteNotificationResultSchema });
 export const voteNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: voteNotificationCommandSchema });
 export const readNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: readNotificationCommandSchema });
+export const dismissNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: dismissNotificationCommandSchema });
+export const dismissNotificationResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: dismissNotificationResultSchema });
 export const notificationDetailsCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationDetailsSchema });
 export const notificationListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationListSchema });
 export const notificationUnreadCountCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationUnreadCountSchema });

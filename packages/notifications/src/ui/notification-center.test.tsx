@@ -10,6 +10,8 @@ import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mob
 import { ToastProvider } from '@daoyuan/ui/toast';
 
 import {
+  dismissNotificationCommandCodec,
+  dismissNotificationResultCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
   notificationListCodec,
@@ -101,7 +103,7 @@ async function connectFeeds() {
 
 async function openDetail(name: RegExp = /Weekly vote/) {
   fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-  fireEvent.click(await screen.findByRole('button', { name }));
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name.source}`, name.flags) }));
   await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
   await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
   await screen.findByRole('heading', { name });
@@ -123,6 +125,80 @@ afterEach(() => {
 });
 
 describe('Notification center', () => {
+  it('dismisses an unread row immediately, moves focus to its neighbor and restores it as read with Undo', async () => {
+    const target = details({ title: 'Dismissible notice', polls: [], closesAt: null });
+    const neighbor = details({ id: '88888888-8888-4888-8888-888888888888', title: 'Neighbor notice', polls: [], closesAt: null, unread: false });
+    let hidden = false;
+    let unread = true;
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (url.endsWith('/dismiss')) {
+        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
+        hidden = dismissed;
+        unread = false;
+        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: target.id, dismissed })));
+      }
+      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: Number(unread) })));
+      return Promise.resolve(json(notificationListCodec.encode({
+        page: 0, hasMore: false, dismissedIds: hidden ? [target.id] : [],
+        items: [...(hidden ? [] : list({ ...target, unread }).items), ...list(neighbor).items],
+      })));
+    }));
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    const dismissButton = await screen.findByRole('button', { name: 'Dismiss notification: Dismissible notice' });
+    dismissButton.focus();
+    fireEvent.click(dismissButton);
+    expect(screen.queryByRole('button', { name: /^Dismissible notice/ })).toBeNull();
+    await screen.findByRole('button', { name: 'Notifications' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Neighbor notice/ }));
+    expect(screen.queryByRole('button', { name: 'Back to notifications' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-expanded')).toBe('false'));
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    const restored = await screen.findByRole('button', { name: /^Dismissible notice/ });
+    expect(within(restored).getByText('Read')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+  });
+
+  it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
+    const item = details({ closesAt: Date.now() + 60_000 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const dismiss = screen.getByRole('button', { name: /^Dismiss notification:/ });
+    expect(dismiss).toHaveProperty('disabled', true);
+    fireEvent.click(dismiss);
+    expect(screen.getByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(dismiss).toHaveProperty('disabled', false);
+  });
+
+  it('restores a failed dismissal and reports its error without announcing a new arrival', async () => {
+    const item = details({ title: 'Rollback notice', polls: [], closesAt: null });
+    let finishDismiss: (() => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/dismiss')) return new Promise<Response>((resolve) => { finishDismiss = () => resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503)); });
+      return Promise.resolve(json(snapshot(url, item)));
+    }));
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Rollback notice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+    await waitFor(() => expect(finishDismiss).toBeDefined());
+    await act(() => finishDismiss?.());
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect((await screen.findAllByText(/Could not dismiss/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(screen.queryByText(item.title)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    expect(await screen.findByRole('button', { name: /^Rollback notice/ })).toBeTruthy();
+  });
+
   it('disables the mobile menu entry while the session resolves, then opens the drawer on first selection', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url)))));
     const pending: NotificationAuth = { loading: true, scope: null, onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
@@ -192,7 +268,7 @@ describe('Notification center', () => {
     await act(() => finishOld?.(json(notificationUnreadCountCodec.encode({ unreadCount: 99 }))));
     expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
-    await screen.findByRole('button', { name: /New account notice/ });
+    await screen.findByRole('button', { name: /^New account notice/ });
   });
 
   it('does not lose a changed signal received while the first count snapshot is still in flight', async () => {
@@ -238,7 +314,7 @@ describe('Notification center', () => {
     await connectFeeds();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
-    expect(await screen.findByRole('button', { name: /Reauthenticated notice/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Reauthenticated notice/ })).toBeTruthy();
     expect(fetcher.mock.calls.every(([url]) => !url.endsWith('/read'))).toBe(true);
   });
 
@@ -261,7 +337,7 @@ describe('Notification center', () => {
     await connectFeeds();
     await screen.findByRole('button', { name: /1 unread/ });
     fireEvent.click(screen.getByRole('button', { name: /1 unread/ }));
-    await screen.findByRole('button', { name: /Weekly vote/ });
+    await screen.findByRole('button', { name: /^Weekly vote/ });
     vi.useFakeTimers();
     await act(async () => {
       TestSocket.connections[0].closed = true;
@@ -278,7 +354,7 @@ describe('Notification center', () => {
     });
     expect(expired).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Weekly vote/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
     expect(TestSocket.connections.every((socket) => socket.closed)).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
     expect(TestSocket.connections).toHaveLength(3);
@@ -334,9 +410,9 @@ describe('Notification center', () => {
     render(<Center />);
     await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    const entry = await screen.findByRole('button', { name: /Older unread notice/ });
+    const entry = await screen.findByRole('button', { name: /^Older unread notice/ });
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    await screen.findByRole('button', { name: /Already read notice/ });
+    await screen.findByRole('button', { name: /^Already read notice/ });
     fireEvent.click(entry);
     await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
     await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
@@ -349,10 +425,10 @@ describe('Notification center', () => {
       return pendingFrames.length;
     });
     fireEvent.click(screen.getByRole('button', { name: 'Back to notifications' }));
-    await screen.findByRole('button', { name: /Refreshed read notice/ });
+    await screen.findByRole('button', { name: /^Refreshed read notice/ });
     await act(() => pendingFrames.splice(0).forEach((frame) => frame(0)));
-    expect(screen.getAllByRole('button', { name: /notice/ })).toHaveLength(21);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Older unread notice/ })));
+    expect(screen.getAllByRole('listitem')).toHaveLength(21);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Older unread notice/ })));
     expect(fetcher.mock.calls.filter(([url]) => url.includes('?page=')).map(([url]) => url))
       .toEqual(['/api/notifications?page=0', '/api/notifications?page=1', '/api/notifications?page=0']);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -657,9 +733,9 @@ describe('Notification center', () => {
     await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     for (const [title, state] of [['Read vote', 'Read'], ['Unread vote', 'Unread']]) {
-      const entry = await screen.findByRole('button', { name: new RegExp(`${title}.*${state}`) });
+      const entry = await screen.findByRole('button', { name: new RegExp(`^${title}.*${state}`) });
       expect(within(entry).getByRole('progressbar', { name: 'Voting time elapsed' }).getAttribute('aria-valuenow')).toBe('50');
     }
-    expect(within(screen.getByRole('button', { name: /Closed vote/ })).queryByRole('progressbar')).toBeNull();
+    expect(within(screen.getByRole('button', { name: /^Closed vote/ })).queryByRole('progressbar')).toBeNull();
   });
 });
