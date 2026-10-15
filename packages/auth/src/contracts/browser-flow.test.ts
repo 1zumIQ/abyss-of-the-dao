@@ -180,11 +180,29 @@ describe('browser-safe auth session responses', () => {
       data: authenticated,
     });
     expect(decodeAuthSessionResponse(encoded)).toEqual(authenticated);
-    expect(decodeAuthSessionResponse({ authenticated: false })).toEqual({
+    expect(decodeAuthSessionResponse({ authenticated: false, ignored: true })).toEqual({
       authenticated: false,
       reason: 'unknown',
     });
+    expect(decodeAuthSessionResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { authenticated: false },
+    })).toEqual({ authenticated: false, reason: 'unknown' });
   });
+
+  it.each(['cookie-missing', 'session-invalid', 'unknown'] as const)(
+    'round-trips the unauthenticated reason %s through the codec',
+    (reason) => {
+      const response = { authenticated: false as const, reason };
+      const encoded = encodeAuthSessionResponse(response);
+
+      expect(encoded).toEqual({
+        schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+        data: response,
+      });
+      expect(decodeAuthSessionResponse(encoded)).toEqual(response);
+    },
+  );
 
   it('strips unknown identity fields at decode and encode boundaries', () => {
     const unsafeSession = {

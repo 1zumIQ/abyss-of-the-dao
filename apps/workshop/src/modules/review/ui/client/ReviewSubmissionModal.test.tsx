@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   ReviewSubmissionEntryRawTransportV1,
@@ -165,20 +165,23 @@ describe('ReviewSubmissionModal', () => {
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
   });
 
-  it('shows a loading and a failure state without losing the dialog shell', () => {
+  it('keeps the loading dialog usable and lets a failed read be retried', () => {
+    const onRetry = vi.fn();
     const { rerender } = render(
       <ReviewSubmissionModal
         assetPreviewById={new Map()}
         detail={null}
         failed={false}
         onClose={() => {}}
-        onRetry={() => {}}
+        onRetry={onRetry}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
         title="entry_worldbook_1"
       />,
     );
 
-    expect(screen.getByRole('dialog')).toHaveTextContent("Loading details…");
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('status'));
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
 
     rerender(
       <ReviewSubmissionModal
@@ -186,12 +189,14 @@ describe('ReviewSubmissionModal', () => {
         detail={null}
         failed
         onClose={() => {}}
-        onRetry={() => {}}
+        onRetry={onRetry}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
         title="entry_worldbook_1"
       />,
     );
 
-    expect(screen.getByRole('button', { name: "Reload" })).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

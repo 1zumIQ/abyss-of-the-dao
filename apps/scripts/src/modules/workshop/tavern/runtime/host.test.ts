@@ -2228,11 +2228,21 @@ describe('Workshop Tavern parent host', () => {
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
     const keys = [WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY];
+    const descriptors = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(window, key)]));
     try {
       for (const key of keys) {
         Object.defineProperty(window, key, { configurable: true, get: getter });
-        expect(() => runtime.registerBridge(registration('release-1')))
-          .toThrow(expect.objectContaining({ reason: 'foreign' }));
+        try {
+          expect(() => runtime.registerBridge(registration('release-1')))
+            .toThrow(expect.objectContaining({ reason: 'foreign' }));
+        } finally {
+          const descriptor = descriptors.get(key);
+          if (descriptor) Object.defineProperty(window, key, descriptor);
+          else Reflect.deleteProperty(window, key);
+        }
+      }
+      for (const key of keys) {
+        Object.defineProperty(window, key, { configurable: true, get: getter });
       }
       expect(() => runtime.uninstall()).not.toThrow();
       for (const key of keys) expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);

@@ -10,6 +10,8 @@ vi.mock('../api/create-character', () => api);
 
 import { CharacterCreateForm } from './CharacterCreateForm';
 
+const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -32,7 +34,7 @@ describe('quick character creation', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Character name" }), { target: { value: '小雪' } });
     fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/workshop/drafts/01890d57-02d8-7cc1-98a1-123456789a01/basic'));
-    expect(api.createWorkshopCharacter).toHaveBeenCalledWith({ characterName: '小雪', clientRequestId: expect.any(String) });
+    expect(api.createWorkshopCharacter).toHaveBeenCalledWith({ characterName: '小雪', clientRequestId: expect.stringMatching(uuidV7Pattern) });
   });
 
   it('keeps the same creation intent after a lost response', async () => {
@@ -43,7 +45,12 @@ describe('quick character creation', () => {
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
     await waitFor(() => expect(api.createWorkshopCharacter).toHaveBeenCalledTimes(2));
-    expect(api.createWorkshopCharacter.mock.calls[1]?.[0]).toEqual(api.createWorkshopCharacter.mock.calls[0]?.[0]);
+    const original = api.createWorkshopCharacter.mock.calls[0]![0];
+    expect(original).toEqual({
+      characterName: '小雪',
+      clientRequestId: expect.stringMatching(uuidV7Pattern),
+    });
+    expect(api.createWorkshopCharacter.mock.calls[1]![0]).toEqual(original);
   });
 
   it('blocks creation when the required character name is empty', () => {

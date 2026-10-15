@@ -175,16 +175,18 @@ describe('OAuth state and PKCE', () => {
     await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
   });
 
-  it('rejects unknown future state instead of downgrading its legacy-looking fields', async () => {
-    const issuedAt = Math.floor(NOW.getTime() / 1000);
-    const token = await new EncryptJWT({
-      schemaVersion: 99,
-      data: {},
-      state: 's'.repeat(32),
+  it('rejects a future envelope version around otherwise valid current state', async () => {
+    const current = await createOAuthState({
       verifier: 'v'.repeat(48),
       surface: 'settings',
       mode: 'redirect',
       returnTo: '/v52',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }, config, NOW);
+    const issuedAt = Math.floor(NOW.getTime() / 1000);
+    const token = await new EncryptJWT({
+      schemaVersion: OAUTH_STATE_SCHEMA_VERSION + 1,
+      data: current.value,
     })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
       .setIssuer('daoyuan:development')
@@ -193,6 +195,7 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
+    await expect(decryptOAuthState(current.token, config, NOW)).resolves.toEqual(current.value);
     await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
   });
 

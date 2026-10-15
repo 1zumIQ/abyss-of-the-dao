@@ -15,6 +15,14 @@ describe('Workshop deployment selection', () => {
     const directory = await mkdtemp(join(tmpdir(), 'workshop-manifest-'));
     const path = join(directory, 'workshop-deployment.json');
     const fingerprint = 'a'.repeat(64);
+    const manifest = {
+      schemaVersion: 1,
+      data: {
+        provider: 'cloudflare',
+        target: 'preview',
+        buildConfigurationSha256: fingerprint,
+      },
+    };
     try {
       await writeWorkshopDeploymentManifest(
         path,
@@ -22,14 +30,7 @@ describe('Workshop deployment selection', () => {
         'preview',
         fingerprint,
       );
-      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
-        schemaVersion: 1,
-        data: {
-          provider: 'cloudflare',
-          target: 'preview',
-          buildConfigurationSha256: fingerprint,
-        },
-      });
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
       await expect(assertWorkshopDeploymentManifest(
         path,
         'cloudflare',
@@ -56,11 +57,9 @@ describe('Workshop deployment selection', () => {
       )).rejects.toThrow('does not match');
 
       await writeFile(path, JSON.stringify({
-        schemaVersion: 1,
+        ...manifest,
         data: {
-          provider: 'cloudflare',
-          target: 'preview',
-          buildConfigurationSha256: fingerprint,
+          ...manifest.data,
           futureField: true,
         },
       }));
@@ -71,7 +70,7 @@ describe('Workshop deployment selection', () => {
         fingerprint,
       )).rejects.toThrow('does not match');
 
-      await writeFile(path, JSON.stringify({ schemaVersion: 2, data: {} }));
+      await writeFile(path, JSON.stringify({ ...manifest, schemaVersion: 2 }));
       await expect(assertWorkshopDeploymentManifest(
         path,
         'cloudflare',

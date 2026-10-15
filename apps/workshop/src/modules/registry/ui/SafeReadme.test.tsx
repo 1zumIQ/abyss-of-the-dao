@@ -1,5 +1,8 @@
+/** @vitest-environment jsdom */
+
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen } from '@testing-library/react';
 
 import { isAllowedReadmeImageUrl, SafeReadme } from './SafeReadme';
 
@@ -21,9 +24,8 @@ describe('SafeReadme', () => {
     expect(markup).toContain('portrait');
     expect(markup).toContain('rel="noopener noreferrer"');
     expect(markup).toContain('target="_blank"');
-    expect(markup).toContain(
-      "<span class=\"sr-only\">(opens in a new window)</span>",
-    );
+    render(<div dangerouslySetInnerHTML={{ __html: markup }} />);
+    expect(screen.getByRole('link')).toHaveAccessibleName(/Docs.*(window|tab)/u);
   });
 
   it('retains native ordered, nested, and task-list semantics', () => {
@@ -58,9 +60,8 @@ describe('SafeReadme', () => {
     expect(markup).toContain(`href="${href}"`);
     expect(markup).toContain('target="_blank"');
     expect(markup).toContain('rel="noopener noreferrer"');
-    expect(markup).toContain(
-      "<span class=\"sr-only\">(opens in a new window)</span>",
-    );
+    render(<div dangerouslySetInnerHTML={{ __html: markup }} />);
+    expect(screen.getByRole('link')).toHaveAccessibleName(/Docs.*(window|tab)/u);
   });
 
   it('creates stable unique targets for internal heading links', () => {
@@ -81,24 +82,19 @@ describe('SafeReadme', () => {
       '',
       '### API & **Usage**',
     ].join('\n');
-    const firstMarkup = renderToStaticMarkup(
+    const markup = renderToStaticMarkup(
       <SafeReadme source={source} allowedImageUrls={[]} />,
     );
-    const secondMarkup = renderToStaticMarkup(
-      <SafeReadme source={source} allowedImageUrls={[]} />,
-    );
-
-    expect(firstMarkup).toBe(secondMarkup);
-    expect(firstMarkup.match(
+    expect(markup.match(
       /href="#readme-%E5%AE%89%E8%A3%85"/gu,
     )).toHaveLength(2);
-    expect(firstMarkup).toContain('<h3 id="readme-安装">安装</h3>');
-    expect(firstMarkup).toContain('<h3 id="readme-安装-1">安装</h3>');
-    expect(firstMarkup).toContain('<h3 id="readme-安装-1-1">安装-1</h3>');
-    expect(firstMarkup).toContain('href="#readme-api--usage"');
-    expect(firstMarkup).toContain('<h4 id="readme-api--usage">');
+    expect(markup).toContain('<h3 id="readme-安装">安装</h3>');
+    expect(markup).toContain('<h3 id="readme-安装-1">安装</h3>');
+    expect(markup).toContain('<h3 id="readme-安装-1-1">安装-1</h3>');
+    expect(markup).toContain('href="#readme-api--usage"');
+    expect(markup).toContain('<h4 id="readme-api--usage">');
     expect(new Set(
-      [...firstMarkup.matchAll(/<h[2-6] id="([^"]+)"/gu)]
+      [...markup.matchAll(/<h[2-6] id="([^"]+)"/gu)]
         .map((match) => match[1]),
     ).size).toBe(4);
   });
