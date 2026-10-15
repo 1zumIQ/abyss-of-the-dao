@@ -151,6 +151,18 @@ export interface NotificationRpc {
   acknowledge(account: unknown, command: unknown): Promise<unknown>;
   dismiss(account: unknown): Promise<unknown>;
 }
+/** Durable Object name of an account inbox; its ID string is the persisted account key. */
+export function notificationInboxName(discordId: string): string {
+  return `discord:${discordId}`;
+}
+
+/** A notification is visible through the site feed or the account's own inbox. */
+export async function hasVisibleNotificationReference(feed: FeedRpc, inbox: InboxRpc, id: string): Promise<boolean> {
+  const lookup = referenceLookupCodec.encode({ id });
+  const [global, personal] = await Promise.all([feed.contains(lookup), inbox.contains(lookup)]);
+  return referenceExistsCodec.decode(global).data || referenceExistsCodec.decode(personal).data;
+}
+
 export type NotificationNamespace<Stub> = Readonly<{
   getByName(name: string): Stub;
 }>;

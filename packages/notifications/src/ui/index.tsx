@@ -182,6 +182,10 @@ function AccountNotificationSession({ auth, open, detailId, surface, anchor, onC
 export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-width: 40rem)' }: NotificationProviderProps) {
   const scope = auth.scope;
   const [view, setView] = useState<CenterView>(() => closedView(scope));
+  // Apps pass a fresh auth object per render; reading it through a ref keeps
+  // openCenter and the context value stable for shell consumers.
+  const authRef = useRef(auth);
+  useLayoutEffect(() => { authRef.current = auth; });
 
   useEffect(() => {
     setView((previous) => previous.scope === scope ? previous : closedView(scope, previous.surface));
@@ -209,7 +213,7 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
   }, []);
 
   const openCenter = useCallback((options: OpenNotificationCenterOptions) => {
-    if (!scope) { auth.onRequireLogin(); return; }
+    if (!scope) { authRef.current.onRequireLogin(); return; }
     setView((previous) => ({
       scope,
       open: true,
@@ -218,7 +222,7 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
       surface: options.surface,
       anchor: options.anchor ?? (previous.scope === scope ? previous.anchor : null),
     }));
-  }, [scope, auth]);
+  }, [scope]);
 
   const closeCenter = useCallback(() => updateOpen(false), [updateOpen]);
 
@@ -227,14 +231,16 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
     openCenter({ surface: mobile ? 'mobile' : 'desktop', detailId });
   }, [mobileMediaQuery, openCenter]);
 
+  const context = useMemo<NotificationContextValue>(() => ({
+    loading: auth.loading,
+    unreadCount: current.unreadCount,
+    open: current.open,
+    openCenter,
+    closeCenter,
+  }), [auth.loading, current.unreadCount, current.open, openCenter, closeCenter]);
+
   return (
-    <NotificationContext value={{
-      loading: auth.loading,
-      unreadCount: current.unreadCount,
-      open: current.open,
-      openCenter,
-      closeCenter,
-    }}>
+    <NotificationContext value={context}>
       {children}
       {scope ? (
         <AccountNotifications

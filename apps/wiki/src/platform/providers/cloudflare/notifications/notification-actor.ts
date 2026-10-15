@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
+  NOTIFICATION_SHARED_FEED_NAME,
   adminNotificationCodec,
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
@@ -33,16 +34,24 @@ import {
   acknowledgeCodec,
   notificationDiscoveryMetadataCodec,
   notificationDeletionCodec,
+  notificationInboxName,
   notificationOwnerCodec,
   participatedPollsCodec,
   readStageCodec,
   referenceLookupCodec,
   storedNotificationBallotCodec,
   type StoredNotification,
+  type StoredNotificationBallot,
 } from '@/modules/notifications/server/contracts';
 import { NotificationSocketActor } from './socket-actor';
 
 const DISCOVERY_RETRY_DELAY_MS = 30_000;
+
+function audienceAuthorizer(audience: StoredNotification['audience']): (accountKey: string) => boolean {
+  return audience.type === 'global'
+    ? () => true
+    : (accountKey) => audience.recipientAccountKey === accountKey;
+}
 
 function errorResult(error: unknown) {
   if (error instanceof NotificationDomainError) return notificationErrorCodec.encode({ code: error.code });
@@ -51,6 +60,9 @@ function errorResult(error: unknown) {
 }
 
 export class NotificationActor extends NotificationSocketActor {
+  // Ballots change only through this single-threaded instance; writes clear it.
+  private decodedBallots: StoredNotificationBallot[] | null = null;
+
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_owner (
@@ -90,23 +102,14 @@ export class NotificationActor extends NotificationSocketActor {
 
   protected override socketAuthorizer(): (accountKey: string) => boolean {
     const owner = this.owner();
-    if (!owner) return () => false;
-    const { audience } = owner.notification;
-    return audience.type === 'global'
-      ? () => true
-      : (accountKey) => audience.recipientAccountKey === accountKey;
-  }
-
-  private authorizedAccount(accountKey: string) {
-    const notification = this.notification();
-    if (notification.audience.type === 'personal' && notification.audience.recipientAccountKey !== accountKey) {
-      throw new NotificationDomainError('FORBIDDEN');
-    }
-    return { accountKey, notification };
+    return owner ? audienceAuthorizer(owner.notification.audience) : () => false;
   }
 
   private authorized(account: unknown) {
-    return this.authorizedAccount(accountRequestCodec.decode(account).data.accountKey);
+    const { accountKey } = accountRequestCodec.decode(account).data;
+    const notification = this.notification();
+    if (!audienceAuthorizer(notification.audience)(accountKey)) throw new NotificationDomainError('FORBIDDEN');
+    return { accountKey, notification };
   }
 
   private inbox(accountKey: string) {
@@ -119,8 +122,9 @@ export class NotificationActor extends NotificationSocketActor {
   }
 
   private ballots() {
-    const rows = this.ctx.storage.sql.exec<{ ballot: string }>('SELECT ballot FROM notification_ballots').toArray();
-    return rows.map((row) => storedNotificationBallotCodec.decodeJson(row.ballot).data);
+    this.decodedBallots ??= this.ctx.storage.sql.exec<{ ballot: string }>('SELECT ballot FROM notification_ballots')
+      .toArray().map((row) => storedNotificationBallotCodec.decodeJson(row.ballot).data);
+    return this.decodedBallots;
   }
 
   private adminProjection(notification: StoredNotification) {
@@ -139,7 +143,7 @@ export class NotificationActor extends NotificationSocketActor {
     const notification = this.notification();
     await this.scheduleRecovery(notification.closesAt);
     const metadata = notificationDiscoveryMetadataCodec.encode(createNotificationDiscoveryMetadata(notification));
-    await this.env.SharedFeedActor.getByName('site').upsert(metadata);
+    await this.env.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).upsert(metadata);
     if (notification.audience.type === 'personal') {
       await this.inbox(notification.audience.recipientAccountKey).upsert(metadata);
     }
@@ -148,7 +152,7 @@ export class NotificationActor extends NotificationSocketActor {
 
   private async signalAudience(notification: Pick<StoredNotification, 'audience'>) {
     if (notification.audience.type === 'global') {
-      await this.env.SharedFeedActor.getByName('site').changed();
+      await this.env.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).changed();
     } else {
       await this.inbox(notification.audience.recipientAccountKey).changed();
     }
@@ -192,7 +196,7 @@ export class NotificationActor extends NotificationSocketActor {
       }
       const audience: StoredNotification['audience'] = command.audience.type === 'global' ? { type: 'global' } : {
         type: 'personal',
-        recipientAccountKey: this.env.InboxActor.idFromName(`discord:${command.audience.recipientDiscordId}`).toString(),
+        recipientAccountKey: this.env.InboxActor.idFromName(notificationInboxName(command.audience.recipientDiscordId)).toString(),
       };
       const fingerprint = createHash('sha256').update(canonicalizeJson({
         notificationId: command.notificationId,
@@ -269,6 +273,7 @@ export class NotificationActor extends NotificationSocketActor {
         const deletion = { id, audience, contentRevision };
         this.ctx.storage.sql.exec('INSERT INTO notification_deletion (singleton, document) VALUES (1, ?)', notificationDeletionCodec.encodeJson(deletion));
         this.ctx.storage.sql.exec('DELETE FROM notification_owner; DELETE FROM notification_ballots');
+        this.decodedBallots = null;
         return deletion;
       });
       if (!await this.finishDeletion(deleted)) return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
@@ -277,12 +282,10 @@ export class NotificationActor extends NotificationSocketActor {
   }
 
   private async finishDeletion(deleted: ReturnType<typeof notificationDeletionCodec.decode>['data']): Promise<boolean> {
-    this.notifyConnections(deleted.audience.type === 'global'
-      ? () => true
-      : (accountKey) => deleted.audience.type === 'personal' && deleted.audience.recipientAccountKey === accountKey);
+    this.notifyConnections(audienceAuthorizer(deleted.audience));
     try {
       const lookup = referenceLookupCodec.encode({ id: deleted.id });
-      await this.env.SharedFeedActor.getByName('site').remove(lookup);
+      await this.env.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).remove(lookup);
       if (deleted.audience.type === 'personal') await this.inbox(deleted.audience.recipientAccountKey).remove(lookup);
     } catch { return false; }
     await this.ctx.storage.deleteAlarm();
@@ -326,6 +329,7 @@ export class NotificationActor extends NotificationSocketActor {
         this.ctx.storage.sql.exec(`INSERT INTO notification_ballots (account_key, poll_id, ballot) VALUES (?, ?, ?)
           ON CONFLICT(account_key, poll_id) DO UPDATE SET ballot=excluded.ballot`,
         accountKey, command.pollId, storedNotificationBallotCodec.encodeJson(ballot));
+        this.decodedBallots = null;
         return current;
       });
       const details = notificationDetailsCodec.encode(createNotificationDetails(

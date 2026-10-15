@@ -23,11 +23,15 @@ import {
 } from './use-notifications';
 import { notificationErrorMessage, notificationMessages } from './messages';
 
-export function RequestFeedback({ error, onRetry }: { error: unknown; onRetry(): void }) {
+function requestErrorMessage(error: unknown) {
+  return notificationErrorMessage(error instanceof NotificationRequestError ? error.code : undefined);
+}
+
+function RequestFeedback({ error, onRetry }: { error: unknown; onRetry(): void }) {
   const t = useTranslations(notificationMessages);
   return (
     <div className="c-notifications__feedback" role="alert">
-      <p>{t(notificationErrorMessage(error instanceof NotificationRequestError ? error.code : undefined))}</p>
+      <p>{t(requestErrorMessage(error))}</p>
       <Button type="button" variant="outline" onClick={onRetry}>{t('retry')}</Button>
     </div>
   );
@@ -221,7 +225,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
            empty and error keep the same content height. */
         <div className="c-notifications__empty c-notifications__empty--error" role="alert">
           <CircleAlert aria-hidden="true" className="c-notifications__empty-icon" />
-          <p>{t(notificationErrorMessage(client.error instanceof NotificationRequestError ? client.error.code : undefined))}</p>
+          <p>{t(requestErrorMessage(client.error))}</p>
           <Button
             type="button"
             variant="outline"
@@ -618,7 +622,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       <div className="c-notifications__detail-body">
         <Markdown source={item.body} skipHtml={true} />
       </div>
-      {voteError ? <p role="alert" className="c-notifications__vote-error">{t(notificationErrorMessage(voteError instanceof NotificationRequestError ? voteError.code : undefined))}</p> : null}
+      {voteError ? <p role="alert" className="c-notifications__vote-error">{t(requestErrorMessage(voteError))}</p> : null}
       {item.polls.map((poll) => (
         <Poll
           key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}`}

@@ -53,12 +53,9 @@ export function useChangedSocket(
         changed();
       };
       socket.onmessage = (event: MessageEvent<unknown>) => {
-        if (disposed || typeof event.data !== 'string') return;
-        try {
-          notificationChangedSignalCodec.decode(JSON.parse(event.data));
+        // A malformed advisory message never becomes application data.
+        if (!disposed && typeof event.data === 'string' && notificationChangedSignalCodec.safeDecodeJson(event.data).success) {
           changed();
-        } catch {
-          // A malformed advisory message never becomes application data.
         }
       };
       socket.onerror = () => {
@@ -76,7 +73,8 @@ export function useChangedSocket(
         // Failed browser upgrades hide their HTTP status. A recovery read can
         // distinguish an expired session from a temporarily disconnected socket.
         recoverSnapshot();
-        retry = setTimeout(connect, Math.min(1000 * 2 ** attempts++, 30000));
+        // Jitter keeps clients dropped by one deployment from reconnecting in lockstep.
+        retry = setTimeout(connect, Math.min(1000 * 2 ** attempts++, 30000) * (0.5 + Math.random() / 2));
       };
     }
 

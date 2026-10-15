@@ -187,6 +187,12 @@ export const notificationErrorCodeSchema = z.enum([
   'DISCOVERY_UPDATE_FAILED',
   'UNAVAILABLE',
 ]);
+export const NOTIFICATION_ERROR_HTTP_STATUS = Object.freeze({
+  INVALID_REQUEST: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
+  CONTENT_REVISION_CONFLICT: 409, CREATE_INTENT_CONFLICT: 409, POLL_CLOSED: 409, POLL_OPEN: 409,
+  INVALID_SELECTION: 400, INVALID_POLL_STRUCTURE: 400, DEADLINE_CHANGE_NOT_ALLOWED: 400,
+  INVALID_READ_STAGE: 400, DISCOVERY_UPDATE_FAILED: 503, UNAVAILABLE: 503,
+} satisfies Record<z.infer<typeof notificationErrorCodeSchema>, number>);
 export const notificationErrorSchema = z.object({ code: notificationErrorCodeSchema });
 const notificationChangedSignalSchema = z.object({ type: z.literal('changed') });
 
@@ -222,6 +228,9 @@ export type AdminNotification = z.infer<typeof adminNotificationSchema>;
 export type AdminNotificationList = z.infer<typeof adminNotificationListSchema>;
 export type NotificationErrorCode = z.infer<typeof notificationErrorCodeSchema>;
 export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;
+
+/** Durable Object name of the site-wide feed; Wiki owns it and Workshop binds it externally. */
+export const NOTIFICATION_SHARED_FEED_NAME = 'site';
 
 /** Native provider adapters add their platform's stub branding, without app-source imports. */
 export interface AdminNotificationActorRpc {

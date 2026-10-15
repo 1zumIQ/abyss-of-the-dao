@@ -176,18 +176,14 @@ export function createNotificationDetails(
   lastReadStage: NotificationLastReadStage,
   now: number,
 ): NotificationDetails {
-  const ballotsByPoll = notification.polls.length > 1 ? new Map<string, StoredNotificationBallot[]>() : null;
-  if (ballotsByPoll) {
-    for (const ballot of ballots) {
-      const group = ballotsByPoll.get(ballot.pollId);
-      if (group) group.push(ballot);
-      else ballotsByPoll.set(ballot.pollId, [ballot]);
-    }
+  const ballotsByPoll = new Map<string, StoredNotificationBallot[]>();
+  for (const ballot of ballots) {
+    const group = ballotsByPoll.get(ballot.pollId);
+    if (group) group.push(ballot);
+    else ballotsByPoll.set(ballot.pollId, [ballot]);
   }
   const polls: NotificationPollDetails[] = notification.polls.map((poll) => {
-    const pollBallots = ballotsByPoll
-      ? ballotsByPoll.get(poll.id) ?? []
-      : ballots.filter((ballot) => ballot.pollId === poll.id);
+    const pollBallots = ballotsByPoll.get(poll.id) ?? [];
     const own = pollBallots.find((ballot) => ballot.accountKey === accountKey);
     return {
       ...poll,
@@ -218,14 +214,15 @@ export function compareNotificationReminders(
   now: number,
   readStages: ReadonlyMap<string, NotificationLastReadStage>,
 ): number {
-  const leftClosesAt = left.closesAt;
-  const rightClosesAt = right.closesAt;
-  const leftClosed = leftClosesAt !== null && now >= leftClosesAt;
-  const rightClosed = rightClosesAt !== null && now >= rightClosesAt;
-  // Validated notification content gives a deadline only to voting notices.
-  const leftTier = leftClosesAt !== null && !leftClosed ? 0 : (readStages.get(left.id) ?? 0) < (leftClosed ? 2 : 1) ? 1 : 2;
-  const rightTier = rightClosesAt !== null && !rightClosed ? 0 : (readStages.get(right.id) ?? 0) < (rightClosed ? 2 : 1) ? 1 : 2;
-  return leftTier - rightTier
-    || (rightClosed ? rightClosesAt : right.publishedAt) - (leftClosed ? leftClosesAt : left.publishedAt)
+  const rank = (metadata: ReminderMetadata) => {
+    const stage = getNotificationStage(metadata, now);
+    // Validated notification content gives a deadline only to voting notices.
+    const tier = metadata.closesAt !== null && stage === 1 ? 0 : (readStages.get(metadata.id) ?? 0) < stage ? 1 : 2;
+    return { tier, reminderAt: stage === 2 ? metadata.closesAt ?? metadata.publishedAt : metadata.publishedAt };
+  };
+  const leftRank = rank(left);
+  const rightRank = rank(right);
+  return leftRank.tier - rightRank.tier
+    || rightRank.reminderAt - leftRank.reminderAt
     || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }

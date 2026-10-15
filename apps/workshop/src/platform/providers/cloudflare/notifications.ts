@@ -1,7 +1,7 @@
 import 'server-only';
 import { env } from 'cloudflare:workers';
 import type { NotificationAdministrationBackend } from '@/modules/notifications/server/handlers';
-import type { AdminNotificationActorRpc, AdminNotificationFeedRpc } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_SHARED_FEED_NAME, type AdminNotificationActorRpc, type AdminNotificationFeedRpc } from '@daoyuan/notifications/contracts';
 
 function notification(id: string) {
   if (!env.NotificationActor) throw new Error('Notification storage is unavailable');
@@ -13,7 +13,7 @@ function notification(id: string) {
 
 function feed() {
   if (!env.SharedFeedActor) throw new Error('Notification storage is unavailable');
-  const stub = env.SharedFeedActor.getByName('site');
+  const stub = env.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
   return stub as typeof stub & AdminNotificationFeedRpc;
 }
 
