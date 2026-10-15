@@ -305,14 +305,43 @@ describe('Notification center', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('returns focus to the opened item and then the topbar trigger', async () => {
-    const item = details({ unread: false });
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(
-      snapshot(url, item),
-    ))));
+  it('retains a read item displaced from the homepage and returns focus to it, then the topbar trigger', async () => {
+    const item = details({ title: 'Older unread notice', polls: [], closesAt: null });
+    const summary = list(item).items[0];
+    const notices = Array.from({ length: 21 }, (_, index) => ({
+      ...summary,
+      id: index === 19 ? item.id : `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      title: index === 19 ? item.title : index === 20 ? 'Already read notice' : `Unread notice ${index + 1}`,
+      publishedAt: index === 19 ? 100 : index === 20 ? 500 : 1_000 - index,
+      unread: index < 20,
+    }));
+    let acknowledged = false;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) {
+        acknowledged = true;
+        return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      }
+      if (url.includes('?page=')) {
+        const page = url.endsWith('?page=1') ? 1 : 0;
+        const timeline = acknowledged
+          ? [...notices.slice(0, 19), { ...notices[20], title: 'Refreshed read notice' }, { ...notices[19], unread: false }]
+          : notices;
+        return Promise.resolve(json(notificationListCodec.encode({ page, hasMore: page === 0, items: timeline.slice(page * 20, (page + 1) * 20) })));
+      }
+      return Promise.resolve(json(snapshot(url, item)));
+    });
+    vi.stubGlobal('fetch', fetcher);
     render(<Center />);
     await connectFeeds();
-    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const entry = await screen.findByRole('button', { name: /Older unread notice/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await screen.findByRole('button', { name: /Already read notice/ });
+    fireEvent.click(entry);
+    await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
+    await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
+    await screen.findByRole('heading', { name: item.title });
+    await within(screen.getByRole('dialog')).findByText('Read');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to notifications' }));
     const pendingFrames: FrameRequestCallback[] = [];
     vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => {
@@ -320,10 +349,14 @@ describe('Notification center', () => {
       return pendingFrames.length;
     });
     fireEvent.click(screen.getByRole('button', { name: 'Back to notifications' }));
+    await screen.findByRole('button', { name: /Refreshed read notice/ });
     await act(() => pendingFrames.splice(0).forEach((frame) => frame(0)));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Weekly vote/ })));
+    expect(screen.getAllByRole('button', { name: /notice/ })).toHaveLength(21);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Older unread notice/ })));
+    expect(fetcher.mock.calls.filter(([url]) => url.includes('?page=')).map(([url]) => url))
+      .toEqual(['/api/notifications?page=0', '/api/notifications?page=1', '/api/notifications?page=0']);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notifications' })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Notifications/ })));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.closed).toBe(true);
   });
@@ -445,31 +478,70 @@ describe('Notification center', () => {
     await waitFor(() => expect(votes).toEqual([1, 2]));
   });
 
-  it('submits each independent single/multiple poll separately and retains result ranks', async () => {
-    const item = details();
+  it.each(['read', 'vote'] as const)('saves independent single/multiple votes before a delayed %s response resolves', async (firstOperation) => {
+    let item = details();
     item.polls.push({ ...item.polls[0], id: pollTwo, question: 'Choose places', type: 'multiple' });
     const ballots: Array<{ pollId: string; selectedOptionIds: string[] }> = [];
+    let finishFirst: (() => void) | undefined;
     vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/vote')) ballots.push(voteNotificationCommandCodec.decodeJson(init.body as string).data);
-      if (url.includes('?page=') || url.endsWith('/unread-count')) return Promise.resolve(json(snapshot(url, item)));
-      return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      const operation = url.endsWith('/read') ? 'read' : url.endsWith('/vote') ? 'vote' : null;
+      if (operation === 'read') item = { ...item, unread: false };
+      if (operation === 'vote') {
+        const ballot = voteNotificationCommandCodec.decodeJson(init.body as string).data;
+        ballots.push(ballot);
+        const polls = item.polls.map((poll) => poll.id === ballot.pollId
+          ? { ...poll, selectedOptionIds: ballot.selectedOptionIds } : poll);
+        item = { ...item, polls, participatedPolls: polls.filter((poll) => poll.selectedOptionIds.length > 0).length };
+      }
+      const response = json(snapshot(url, item));
+      if (operation === firstOperation && !finishFirst) {
+        return new Promise<Response>((resolve) => { finishFirst = () => resolve(response); });
+      }
+      return Promise.resolve(response);
     }));
     render(<Center />);
     await connectFeeds();
     await openDetail();
+    if (firstOperation === 'read') await waitFor(() => expect(finishFirst).toBeTypeOf('function'));
     const single = within(screen.getByRole('region', { name: 'Choose a theme' }));
     const multiple = within(screen.getByRole('region', { name: 'Choose places' }));
     fireEvent.click(single.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(single.getByRole('radio', { name: 'Ocean' }));
-    fireEvent.click(single.getByRole('button', { name: 'Submit vote' }));
-    await waitFor(() => expect(ballots).toHaveLength(1));
-    expect(ballots[0]).toMatchObject({ pollId, selectedOptionIds: [optionB] });
+    await act(async () => { fireEvent.click(single.getByRole('button', { name: 'Submit vote' })); });
+    if (firstOperation === 'vote') {
+      await waitFor(() => expect(finishFirst).toBeTypeOf('function'));
+      expect(single.getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
+    }
+    expect(multiple.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('disabled', false);
+    expect(multiple.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('disabled', false);
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Forest' }));
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Ocean' }));
-    fireEvent.click(multiple.getByRole('button', { name: 'Submit vote' }));
+    expect(multiple.getByRole('button', { name: 'Submit vote' })).toHaveProperty('disabled', false);
+    await act(async () => { fireEvent.click(multiple.getByRole('button', { name: 'Submit vote' })); });
     await waitFor(() => expect(ballots).toHaveLength(2));
+    expect(ballots[0]).toMatchObject({ pollId, selectedOptionIds: [optionB] });
     expect(ballots[1]).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
-    expect(single.getAllByText('Rank 1')).toHaveLength(2);
+    for (const question of firstOperation === 'read' ? ['Choose a theme', 'Choose places'] : ['Choose places']) {
+      const poll = within(screen.getByRole('region', { name: question }));
+      await poll.findByRole('button', { name: 'Update vote' });
+      expect(poll.getByText(/Vote submitted/)).toBeTruthy();
+    }
+    if (firstOperation === 'vote') {
+      expect(within(screen.getByRole('region', { name: 'Choose a theme' }))
+        .getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
+    }
+    await act(() => finishFirst?.());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Update vote' })).toHaveLength(2));
+    for (const question of ['Choose a theme', 'Choose places']) {
+      const poll = within(screen.getByRole('region', { name: question }));
+      expect(poll.getByRole('button', { name: 'Update vote' })).toBeTruthy();
+      expect(poll.getByText(/Vote submitted/)).toBeTruthy();
+      expect(poll.getAllByText('Rank 1')).toHaveLength(2);
+    }
+    expect(screen.getByRole('radio', { name: 'Ocean' })).toHaveProperty('checked', true);
+    expect(screen.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('checked', true);
+    expect(screen.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('checked', true);
+    expect(screen.getByText(/Participated in 2\/2 polls/)).toBeTruthy();
   });
 
   it('shows each option’s example images with its choice, without changing the choice name', async () => {
@@ -567,5 +639,27 @@ describe('Notification center', () => {
     expect(within(poll).queryByRole('button', { name: 'Submit vote' })).toBeNull();
     fireEvent.click(within(poll).getByRole('button', { name: 'Theme 4, image 5' }));
     expect(await screen.findByRole('dialog', { name: 'Theme 4, image 5' })).toBeTruthy();
+  });
+
+  it('shows voting progress for read and unread open polls, and omits it once closed', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(10_000_000);
+    const page = list();
+    const summary = page.items[0];
+    page.items = [
+      { ...summary, title: 'Read vote', unread: false },
+      { ...summary, title: 'Unread vote' },
+      { ...summary, title: 'Closed vote', currentStage: 2 as const, closesAt: Date.now() },
+    ].map((item, index) => ({ ...item, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}` }));
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(
+      url.includes('?page=') ? notificationListCodec.encode(page) : snapshot(url),
+    ))));
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    for (const [title, state] of [['Read vote', 'Read'], ['Unread vote', 'Unread']]) {
+      const entry = await screen.findByRole('button', { name: new RegExp(`${title}.*${state}`) });
+      expect(within(entry).getByRole('progressbar', { name: 'Voting time elapsed' }).getAttribute('aria-valuenow')).toBe('50');
+    }
+    expect(within(screen.getByRole('button', { name: /Closed vote/ })).queryByRole('progressbar')).toBeNull();
   });
 });

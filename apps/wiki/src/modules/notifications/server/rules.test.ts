@@ -124,8 +124,29 @@ describe('read stages and reminder ordering', () => {
   });
 
   it('orders by reminder time and uses stable identity for tied times', () => {
-    const rows = [{ id: 'b', reminderAt: 2_000 }, { id: 'a', reminderAt: 2_000 }, { id: 'c', reminderAt: 3_000 }];
-    expect(rows.sort(compareNotificationReminders).map((row) => row.id)).toEqual(['c', 'a', 'b']);
+    const rows = [
+      { id: 'b', publishedAt: 2_000, closesAt: null },
+      { id: 'a', publishedAt: 2_000, closesAt: null },
+      { id: 'A', publishedAt: 2_000, closesAt: null },
+      { id: 'c', publishedAt: 3_000, closesAt: null },
+    ];
+    const reads = new Map<string, 1 | 2>();
+    expect(rows.sort((left, right) => compareNotificationReminders(left, right, 10_000, reads)).map((row) => row.id)).toEqual(['c', 'A', 'a', 'b']);
+  });
+
+  it('orders open polls, other unread, then read, using reminder time within each tier', () => {
+    const now = 10_000;
+    const rows = [
+      { id: 'closed', publishedAt: 1_500, closesAt: now - 2_000 },
+      { id: 'notice', publishedAt: now - 500, closesAt: null },
+      { id: 'result', publishedAt: 2_000, closesAt: now - 1_000 },
+      { id: 'older-vote', publishedAt: 1_000, closesAt: now + 60_000 },
+      { id: 'newer-vote', publishedAt: 3_000, closesAt: now + 30_000 },
+      { id: 'cutoff', publishedAt: 500, closesAt: now },
+    ];
+    const reads = new Map<string, 1 | 2>([['older-vote', 1], ['notice', 1], ['result', 1], ['closed', 2]]);
+    expect(rows.sort((left, right) => compareNotificationReminders(left, right, now, reads)).map((row) => row.id))
+      .toEqual(['newer-vote', 'older-vote', 'cutoff', 'result', 'notice', 'closed']);
   });
 });
 

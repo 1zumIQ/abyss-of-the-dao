@@ -9,11 +9,12 @@ import {
   notificationUnreadCountCodec,
   voteNotificationCommandCodec,
 } from '@daoyuan/notifications/contracts';
-import { createNotificationDetails, createNotificationDiscoveryMetadata } from './rules';
+import { compareNotificationReminders, createNotificationDetails, createNotificationDiscoveryMetadata } from './rules';
 import {
   accountRequestCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
+  feedDiscoveryQueryCodec,
   inboxListViewCodec,
   readRecordsCodec,
   referenceExistsCodec,
@@ -83,16 +84,18 @@ function bindings({
   participated?: Map<string, number>;
   calls?: string[];
 } = {}): NotificationBindings {
-  const page = (notices: StoredNotification[], input: unknown) => {
-    const { offset, limit } = discoveryQueryCodec.decode(input).data;
-    return notices.map(createNotificationDiscoveryMetadata).slice(offset, offset + limit);
+  const page = (notices: StoredNotification[], query: ReturnType<typeof feedDiscoveryQueryCodec.decode>['data']) => {
+    const readStages = new Map(query.reads.map((read) => [read.notificationId, read.stage]));
+    return notices.map(createNotificationDiscoveryMetadata)
+      .sort((left, right) => compareNotificationReminders(left, right, query.now, readStages))
+      .slice(query.offset, query.offset + query.limit);
   };
   return {
     accountKey() { return accountKey; },
     SharedFeedActor: { getByName() { return {
       async discovery(input) {
         calls.push('SharedFeed.discovery');
-        return discoveryPageCodec.encode({ items: page(global, input) });
+        return discoveryPageCodec.encode({ items: page(global, feedDiscoveryQueryCodec.decode(input).data) });
       },
       async unreadCount() { return unreadCountCodec.encode(1); },
       async contains(input) { return referenceExistsCodec.encode(referenceLookupCodec.decode(input).data.id === globalNotice.id); },
@@ -100,7 +103,7 @@ function bindings({
     inbox() { return {
       async listView(input) {
         calls.push('Inbox.listView');
-        return inboxListViewCodec.encode({ items: page(personal, input), reads });
+        return inboxListViewCodec.encode({ items: page(personal, { ...discoveryQueryCodec.decode(input).data, reads }), reads });
       },
       async readRecords() { calls.push('Inbox.readRecords'); return readRecordsCodec.encode(reads); },
       async unreadCount() { return unreadCountCodec.encode(1); },
@@ -272,18 +275,19 @@ describe('notification consumer HTTP boundaries', () => {
     const response = await getNotifications(new Request(`${origin}/api/notifications`, { headers: { Cookie: auth } }));
     expect(response.status).toBe(200);
     const first = notificationListCodec.decode(await response.json()).data;
-    expect(first.items.map((notice) => notice.id)).toEqual([finished.id, active.id, ...older.slice(0, 18).map((notice) => notice.id)]);
+    // An open poll outranks even a fresher result reminder.
+    expect(first.items.map((notice) => notice.id)).toEqual([active.id, finished.id, ...older.slice(1).map((notice) => notice.id)]);
     expect(first.items.slice(0, 4)).toMatchObject([
-      { title: finished.title, audience: 'global', currentStage: 2, unread: true, pollCount: 2, participatedPolls: 1 },
       { audience: 'personal', currentStage: 1, unread: false, pollCount: 1, participatedPolls: 0 },
-      { currentStage: 1, unread: false, pollCount: 0, participatedPolls: 0 },
+      { title: finished.title, audience: 'global', currentStage: 2, unread: true, pollCount: 2, participatedPolls: 1 },
       { audience: 'personal', currentStage: 1, unread: true, pollCount: 0, participatedPolls: 0 },
+      { audience: 'global', currentStage: 1, unread: true, pollCount: 0, participatedPolls: 0 },
     ]);
     expect(first).toMatchObject({ page: 0, hasMore: true });
     const nextResponse = await getNotifications(new Request(`${origin}/api/notifications?page=1`, { headers: { Cookie: auth } }));
     expect(nextResponse.status).toBe(200);
     const next = notificationListCodec.decode(await nextResponse.json()).data;
-    expect(next.items.map((notice) => notice.id)).toEqual([older[18].id]);
+    expect(next.items.map((notice) => notice.id)).toEqual([older[0].id]);
     expect(next).toMatchObject({ page: 1, hasMore: false });
   });
 

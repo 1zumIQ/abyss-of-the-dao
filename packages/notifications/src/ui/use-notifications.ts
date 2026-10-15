@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 
 import {
@@ -38,7 +38,7 @@ const readOptions = {
 
 /** Mount within the keyed account-owned SWR provider. */
 export function useNotifications(detailId: string | null, listVisible: boolean) {
-  const { mutate: mutateCache } = useSWRConfig();
+  const { cache, mutate: mutateCache } = useSWRConfig();
   const [authRejected, setAuthRejected] = useState(false);
   const [rejectedDetailId, setRejectedDetailId] = useState<string | null>(null);
   const [history, setHistory] = useState<NotificationList[]>([]);
@@ -50,6 +50,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const activeDetailId = useRef(detailId);
   const activeListVisible = useRef(listVisible);
   const requests = useRef(new Set<AbortController>());
+  const mutations = useRef(new Map<string, Promise<void>>());
   const disposed = useRef(false);
 
   useEffect(() => {
@@ -121,7 +122,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     if (listVisible) void list.mutate().catch(() => undefined);
   });
   const refreshDetail = useEffectEvent(() => {
-    if (detailId) void detail.mutate().catch(() => undefined);
+    if (detailId) void refresh().catch(() => undefined);
   });
   const stopForAuth = useCallback(() => setAuthRejected(true), []);
   const globalReady = useChangedSocket(authRejected ? null : '/api/notifications/socket/global', refreshFeeds, stopForAuth);
@@ -158,8 +159,29 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   );
 
   const refresh = useCallback(async () => {
-    if (detailId) await detail.mutate();
-    else {
+    if (detailId) {
+      const key = `apply:${detailId}`;
+      const previous = mutations.current.get(key);
+      if (!previous) {
+        await detail.mutate();
+        return;
+      }
+      const refreshKey = `refresh:${detailId}`;
+      const queued = mutations.current.get(refreshKey);
+      if (queued) {
+        await queued;
+        return;
+      }
+      const refreshing = previous.catch(() => undefined).then(async () => {
+        mutations.current.delete(refreshKey);
+        if (!disposed.current && activeDetailId.current === detailId) await detail.mutate();
+      });
+      mutations.current.set(key, refreshing);
+      mutations.current.set(refreshKey, refreshing);
+      await refreshing.finally(() => {
+        if (mutations.current.get(key) === refreshing) mutations.current.delete(key);
+      });
+    } else {
       discardHistory();
       await Promise.all([count.mutate(), listVisible ? list.mutate() : undefined]);
     }
@@ -190,44 +212,95 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     };
   }, [authRejected]);
 
-  const mutateDetails = useCallback(async (id: string, operation: 'vote' | 'read', body: string) => {
-    try {
-      const updated = notificationDetailsCodec.decode(await request(
-        `/api/notifications/${encodeURIComponent(id)}/${operation}`, body,
-      )).data;
-      if (activeDetailId.current === id) await detail.mutate(updated, { revalidate: false });
+  const mutateDetails = useCallback(async (id: string, command: VoteNotificationCommand | { stage: NotificationReadStage }) => {
+    const homepage = cache.get('notification-list')?.data as NotificationList | undefined;
+    const previousSummary = homepage?.items.find((item) => item.id === id);
+    const operation = 'pollId' in command ? 'vote' : 'read';
+    const body = 'pollId' in command
+      ? voteNotificationCommandCodec.encodeJson(command)
+      : readNotificationCommandCodec.encodeJson(command);
+    const result = await request(`/api/notifications/${encodeURIComponent(id)}/${operation}`, body).then(
+      (data) => ({ updated: notificationDetailsCodec.decode(data).data }),
+      (error: unknown) => ({ error }),
+    );
+    // Only cache application waits for recovery; the POST has already settled.
+    const key = `apply:${id}`;
+    const application = (mutations.current.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+      if (disposed.current) throw new DOMException('Notification scope closed', 'AbortError');
+      if ('error' in result) {
+        const { error } = result;
+        if (error instanceof NotificationRequestError && (
+          error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'POLL_CLOSED'
+        )) {
+          if (activeDetailId.current === id) await detail.mutate().catch(() => undefined);
+        }
+        throw error;
+      }
+      const { updated } = result;
+      const readState = (current: Pick<NotificationDetails, 'currentStage' | 'unread'>) => {
+        const currentStage = current.currentStage > updated.currentStage ? current.currentStage : updated.currentStage;
+        return {
+          currentStage,
+          unread: !((!current.unread && current.currentStage === currentStage)
+            || (!updated.unread && updated.currentStage === currentStage)),
+        };
+      };
+      markHistoryStale();
+      if (activeDetailId.current === id) {
+        await detail.mutate((current) => {
+          if (!current) return updated;
+          if (updated.contentRevision > current.contentRevision) return { ...updated, ...readState(current) };
+          const savedPoll = 'pollId' in command && current.contentRevision === updated.contentRevision
+            ? updated.polls.find((poll) => poll.id === command.pollId)
+            : undefined;
+          const polls = savedPoll ? current.polls.map((poll) => poll.id === savedPoll.id ? savedPoll : poll) : current.polls;
+          return {
+            ...current,
+            ...readState(current),
+            polls,
+            participatedPolls: polls.filter((poll) => poll.selectedOptionIds.length > 0).length,
+          };
+        }, { revalidate: false });
+      }
       const updateSummary = (page: NotificationList): NotificationList => ({
         ...page,
         items: page.items.map((item) => item.id === id ? {
           ...item,
-          title: updated.title,
-          currentStage: updated.currentStage,
-          unread: updated.unread,
-          participatedPolls: updated.participatedPolls,
+          ...readState(item),
+          participatedPolls: 'pollId' in command ? Math.max(item.participatedPolls, updated.participatedPolls) : item.participatedPolls,
         } : item),
       });
-      setHistory((pages) => pages.map(updateSummary));
+      setHistory((pages) => {
+        // Keep the viewed row if read ordering moves it beyond the refreshed homepage.
+        const retained = homepage && previousSummary && !pages.some((page) => page.items.some((item) => item.id === id))
+          ? [{ ...homepage, items: [previousSummary] }, ...pages]
+          : pages;
+        return retained.map(updateSummary);
+      });
       // Replacing SWR's homepage data would cancel a newer in-flight snapshot.
       // A visible list reads its authoritative page; a hidden one waits for Back.
       if (activeListVisible.current) void mutateCache('notification-list').catch(() => undefined);
       // The POST is already committed. An unavailable count read cannot turn a
       // saved ballot/read acknowledgement into a mutation failure.
       void count.mutate().catch(() => undefined);
-    } catch (error) {
-      if (error instanceof NotificationRequestError && (
-        error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'POLL_CLOSED'
-      )) {
-        if (activeDetailId.current === id) await detail.mutate().catch(() => undefined);
-      }
-      throw error;
-    }
-  }, [request, detail.mutate, mutateCache, count.mutate]);
+    });
+    mutations.current.set(key, application);
+    return application.finally(() => {
+      if (mutations.current.get(key) === application) mutations.current.delete(key);
+    });
+  }, [cache, request, detail.mutate, mutateCache, count.mutate, markHistoryStale]);
 
-  const vote = useCallback((id: string, command: VoteNotificationCommand) => (
-    mutateDetails(id, 'vote', voteNotificationCommandCodec.encodeJson(command))
-  ), [mutateDetails]);
+  const vote = useCallback((id: string, command: VoteNotificationCommand) => {
+    // Replacement order belongs to one poll, not the whole notification.
+    const key = `vote:${id}:${command.pollId}`;
+    const mutation = (mutations.current.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => mutateDetails(id, command));
+    mutations.current.set(key, mutation);
+    return mutation.finally(() => {
+      if (mutations.current.get(key) === mutation) mutations.current.delete(key);
+    });
+  }, [mutateDetails]);
   const acknowledge = useCallback((id: string, stage: NotificationReadStage) => (
-    mutateDetails(id, 'read', readNotificationCommandCodec.encodeJson({ stage }))
+    mutateDetails(id, { stage })
   ), [mutateDetails]);
 
   // Imperative one-shot read for the arrival toast. Never touches SWR caches.
@@ -262,20 +335,30 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     }
   }, [request, listVisible, list.data, list.isValidating, history]);
 
-  const pages = list.data ? [list.data, ...history] : [];
-  const seen = new Set<string>();
-  const items = pages.flatMap((page) => page.items).filter((item) => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
-    return true;
-  });
+  const items = useMemo(() => {
+    const pages = list.data ? [list.data, ...history] : [];
+    const seen = new Set<string>();
+    return pages.flatMap((page) => page.items).filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    }).sort((left, right) => {
+      const leftGroup = left.pollCount > 0 && left.currentStage === 1 ? 0 : left.unread ? 1 : 2;
+      const rightGroup = right.pollCount > 0 && right.currentStage === 1 ? 0 : right.unread ? 1 : 2;
+      const leftReminder = left.currentStage === 2 ? left.closesAt ?? left.publishedAt : left.publishedAt;
+      const rightReminder = right.currentStage === 2 ? right.closesAt ?? right.publishedAt : right.publishedAt;
+      return leftGroup - rightGroup
+        || rightReminder - leftReminder
+        || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+    });
+  }, [list.data, history]);
   return {
     items: authRejected ? [] : items,
     unreadCount: authRejected ? 0 : count.data?.unreadCount ?? 0,
     // Distinguishes a resolved zero from the pre-resolution placeholder so the
     // arrival toast can treat the first resolved count as its silent baseline.
     countLoaded: !authRejected && count.data !== undefined,
-    hasMore: (historyStale.current ? list.data?.hasMore : pages.at(-1)?.hasMore) ?? false,
+    hasMore: (historyStale.current ? list.data?.hasMore : (history.at(-1) ?? list.data)?.hasMore) ?? false,
     loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
     loadingMore: loadingMore || list.isValidating,
     error: (list.error as unknown) ?? historyError,
