@@ -1,25 +1,24 @@
-import { PGlite } from '@electric-sql/pglite';
-import { beforeAll } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
 
 import { createWorkshopPGliteTestDatabase as createDatabase } from '../database/local-pglite';
 
 export * from '../database/local-pglite';
 
-let migratedData: Blob;
+let migratedData: Blob | undefined;
 
-beforeAll(async () => {
-  // Run the real migrations once per isolated test file, before any test seed.
-  const template = await createDatabase();
-  try {
-    migratedData = await template.database.dumpDataDir('none');
-  } finally {
-    await template.close();
+export async function createWorkshopPGliteTestDatabase() {
+  const database = await createDatabase(migratedData);
+  if (!migratedData) {
+    try {
+      // Capture the clean schema before the first caller can seed its engine.
+      // Later callers restore independent engines; only this Blob is shared.
+      migratedData = await database.database.dumpDataDir('none');
+    } catch (error) {
+      await database.close();
+      throw error;
+    }
   }
-});
-
-export function createWorkshopPGliteTestDatabase() {
-  // Each test owns a fresh engine and writable database; only the Blob is shared.
-  return createDatabase(new PGlite({ loadDataDir: migratedData }));
+  return database;
 }
 
 /** Use only when seeding or corrupting fixtures that must bypass triggers and foreign keys. */

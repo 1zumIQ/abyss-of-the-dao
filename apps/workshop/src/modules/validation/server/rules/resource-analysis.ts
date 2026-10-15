@@ -37,9 +37,18 @@ export type SnapshotResourceAnalysis = Readonly<{
   complete: boolean;
 }>;
 
+// The runner deep-freezes its detached snapshot once before rules and submission
+// projection. Reuse only that immutable identity; separately decoded or mutable
+// snapshots still receive their own complete analysis.
+const frozenSnapshotAnalyses = new WeakMap<ValidationSnapshotDataV2, SnapshotResourceAnalysis>();
+
 export function analyzeSnapshotResourceReferences(
   snapshot: ValidationSnapshotDataV2,
 ): SnapshotResourceAnalysis {
+  const reusable = Object.isFrozen(snapshot);
+  const cached = reusable ? frozenSnapshotAnalyses.get(snapshot) : undefined;
+  if (cached) return cached;
+
   const findings: ValidationRuleFindingV1[] = [];
   const referencedAssetIds = new Set<string>();
   const assetsByPath = new Map(Object.entries(snapshot.draft.data.assets).map(
@@ -231,9 +240,11 @@ export function analyzeSnapshotResourceReferences(
     }
   }
 
-  return Object.freeze({
+  const analysis: SnapshotResourceAnalysis = Object.freeze({
     findings: Object.freeze(findings),
-    referencedAssetIds: new Set(referencedAssetIds),
+    referencedAssetIds,
     complete,
   });
+  if (reusable) frozenSnapshotAnalyses.set(snapshot, analysis);
+  return analysis;
 }

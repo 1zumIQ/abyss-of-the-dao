@@ -443,6 +443,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G11',
     boundary: 'notification reads and management stay outside unrelated execution capabilities',
     entryFiles: [
+      'apps/workshop/src/app/workshop/(private)/admin/notifications/page.tsx',
       'apps/wiki/src/app/api/notifications/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/vote/route.ts',
@@ -476,16 +477,18 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
   },
 ] as const;
 
-describe('Workshop public initial runtime graph', () => {
-  let graph: ImportGraph;
+// Repository assertions share one source snapshot. Rule-engine fixtures still
+// build their own small graphs in module-boundaries.test.ts.
+let graph: ImportGraph;
+beforeAll(() => {
+  graph = buildImportGraph({
+    projectRoot: repositoryRoot,
+    tsconfigPath: 'tsconfig.json',
+    sourceRoots: moduleBoundaryProductionSourceRoots,
+  });
+}, 30_000);
 
-  beforeAll(() => {
-    graph = buildImportGraph({
-      projectRoot: repositoryRoot,
-      tsconfigPath: 'tsconfig.json',
-      sourceRoots: moduleBoundaryProductionSourceRoots,
-    });
-  }, 30_000);
+describe('Workshop public initial runtime graph', () => {
 
   it('keeps Preview, Tavern, private artifacts, WASM, and graph rendering lazy', () => {
     const closure = collectStaticRuntimeClosure(graph, publicEntryFiles);
@@ -500,7 +503,7 @@ describe('Workshop public initial runtime graph', () => {
     const runtimeFileViolations = collectRuntimeFileTargets(closure)
       .filter((file) => forbiddenRuntimeFiles.some((forbidden) => {
         const relativeFile = projectRelativePath(graph, file);
-        return relativeFile === forbidden || relativeFile.startsWith(forbidden);
+        return relativeFile.startsWith(forbidden);
       }))
       .map((file) => formatStaticImportChain(graph, closure, file))
       .sort();
@@ -532,7 +535,7 @@ describe('Workshop public initial runtime graph', () => {
     expect(collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
       .filter((file) => forbiddenFiles.some((forbidden) => (
-        file === forbidden || file.startsWith(forbidden)
+        file.startsWith(forbidden)
       )))
       .sort()).toEqual([]);
   });
@@ -566,7 +569,7 @@ describe('Workshop public initial runtime graph', () => {
     expect(collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
       .filter((file) => forbiddenFiles.some((forbidden) => (
-        file === forbidden || file.startsWith(forbidden)
+        file.startsWith(forbidden)
       )))
       .sort()).toEqual([]);
   });
@@ -597,7 +600,7 @@ describe('Workshop public initial runtime graph', () => {
     const forbiddenRuntimeFiles = collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
       .filter((file) => forbiddenFiles.some((forbidden) => (
-        file === forbidden || file.startsWith(forbidden)
+        file.startsWith(forbidden)
       )))
       .sort();
 
@@ -683,7 +686,7 @@ function collectCapabilityBoundaryViolations(
   for (const absoluteFile of collectRuntimeFileTargets(closure)) {
     const file = projectRelativePath(graph, absoluteFile);
     if (!boundaryCase.forbiddenFiles.some((forbidden) => (
-      file === forbidden || file.startsWith(forbidden)
+      file.startsWith(forbidden)
     ))) continue;
     violations.add(formatStaticImportChain(graph, closure, absoluteFile));
   }
@@ -735,3 +738,122 @@ function collectRuntimeFileTargets(
     ...closure.edges.flatMap(({ to }) => to === null ? [] : [to]),
   ])];
 }
+
+const rootLayout = 'apps/wiki/src/app/layout.tsx';
+const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
+const applauseServerRoot = 'apps/wiki/src/modules/catalog/applause/server/';
+const loreIndexRouteEntries = [
+  'apps/wiki/src/app/[version]/lore/layout.tsx',
+  'apps/wiki/src/app/[version]/lore/page.tsx',
+] as const;
+
+const markdownRuntimePackages = new Set([
+  '@daoyuan/catalog/terms/popover/markdown',
+  'react-markdown',
+]);
+
+const rootRouteOwnedRuntimeFiles = [
+  'apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
+  'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
+  'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
+  'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
+] as const;
+
+const loreIndexRouteOwnedRuntimeFiles = [
+  'apps/wiki/src/app/composition/lore/LoreEntryPage.tsx',
+  'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
+] as const;
+
+describe('Wiki route runtime boundaries', () => {
+  it('keeps route-owned modal, migration, and Markdown views out of the root layout', () => {
+    expectStaticClosureToExclude(
+      graph,
+      [rootLayout],
+      rootRouteOwnedRuntimeFiles,
+    );
+  });
+
+  it('keeps the Lore entry view and Markdown out of the Lore index route', () => {
+    expectStaticClosureToExclude(
+      graph,
+      loreIndexRouteEntries,
+      loreIndexRouteOwnedRuntimeFiles,
+    );
+  });
+
+  it('keeps the Discord login start route outside the Applause runtime', () => {
+    const closure = collectStaticRuntimeClosure(graph, [discordStartRoute]);
+    const violations = [...closure.files]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith(applauseServerRoot))
+      .sort();
+
+    expect(violations).toEqual([]);
+  });
+});
+
+function expectStaticClosureToExclude(
+  graph: ImportGraph,
+  entryFiles: readonly string[],
+  forbiddenFiles: readonly string[],
+): void {
+  const closure = collectStaticRuntimeClosure(graph, entryFiles);
+  const runtimeImportViolations = closure.edges
+    .filter(({ specifier }) => markdownRuntimePackages.has(specifier))
+    .map((edge) => (
+      `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
+    ));
+  const runtimeFileViolations = [...closure.files]
+    .map((file) => projectRelativePath(graph, file))
+    .filter((file) => forbiddenFiles.includes(file))
+    .sort();
+
+  expect(runtimeImportViolations).toEqual([]);
+  expect(runtimeFileViolations).toEqual([]);
+}
+
+const workshopAppRoot = 'apps/workshop/src/app/';
+
+describe('Workshop Route Handler imports', () => {
+  it('keeps App Router adapters off mixed server root barrels', () => {
+    const violations = [...graph.nodes.values()]
+      .filter(({ file }) => file.startsWith(path.resolve(repositoryRoot, workshopAppRoot)))
+      .flatMap(({ imports }) => imports)
+      .filter(({ typeOnly, specifier }) => (
+        !typeOnly && /^@\/(?:modules|platform)\/[^/]+\/server$/u.test(specifier)
+      ))
+      .map(({ from, specifier }) => `${projectRelativePath(graph, from)} -> ${specifier}`)
+      .sort();
+
+    expect(violations).toEqual([]);
+  });
+});
+
+function runtimeFiles(graph: ImportGraph, entry: string): string[] {
+  const visited = new Set<string>();
+  const pending = [path.join(repositoryRoot, entry)];
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const node = graph.nodes.get(file);
+    if (!node) throw new Error(`Missing graph node: ${file}`);
+    for (const edge of node.imports) {
+      if (!edge.typeOnly && edge.to) pending.push(edge.to);
+    }
+  }
+  return [...visited];
+}
+
+describe('game version metadata boundary', () => {
+  it('keeps the shared character Regex protocol independent of codecs and data loaders', () => {
+    const entry = 'packages/catalog/src/embed/protocol/workshop-character-regex-contract.ts';
+    const files = runtimeFiles(graph, entry);
+    expect(files.every((file) => file === path.join(repositoryRoot, entry)
+      || file.startsWith(path.join(repositoryRoot, 'packages/catalog/src/versioning/')))).toBe(true);
+    const externalImports = files.flatMap((file) => graph.nodes.get(file)!.imports)
+      .filter((edge) => !edge.typeOnly && !edge.to)
+      .map((edge) => edge.specifier);
+    expect(externalImports).toEqual([]);
+  });
+});
