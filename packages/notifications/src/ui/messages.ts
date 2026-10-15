@@ -12,6 +12,12 @@ export const notificationMessages = defineMessages({
     refresh: 'Refresh',
     loadMore: 'Load more',
     back: 'Back to notifications',
+    dismiss: 'Dismiss notification: {title}',
+    dismissed: 'Notification dismissed.',
+    undo: 'Undo',
+    dismissFailed: 'Could not dismiss this notification.',
+    restoreFailed: 'Could not restore this notification.',
+    pollOpen: 'Dismiss this notification after voting ends.',
     global: 'Site-wide',
     personal: 'Personal',
     unread: 'Unread',
@@ -55,6 +61,12 @@ export const notificationMessages = defineMessages({
     refresh: '刷新',
     loadMore: '加载更多',
     back: '返回通知列表',
+    dismiss: '隐藏通知：{title}',
+    dismissed: '已隐藏通知。',
+    undo: '撤销',
+    dismissFailed: '未能隐藏此通知。',
+    restoreFailed: '未能恢复此通知。',
+    pollOpen: '投票结束后可隐藏此通知。',
     global: '全站',
     personal: '个人',
     unread: '未读',
@@ -95,6 +107,7 @@ export function notificationErrorMessage(code: string | undefined) {
     case 'NOT_FOUND': return 'notFound';
     case 'CONTENT_REVISION_CONFLICT': return 'reviewRequired';
     case 'POLL_CLOSED': return 'expired';
+    case 'POLL_OPEN': return 'pollOpen';
     case 'INVALID_SELECTION': return 'invalidSelection';
     default: return 'unavailable';
   }

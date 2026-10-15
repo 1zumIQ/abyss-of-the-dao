@@ -8,6 +8,7 @@ import {
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
+  dismissNotificationResultCodec,
   editNotificationCommandCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
@@ -345,6 +346,20 @@ export class NotificationActor extends NotificationSocketActor {
       return notificationDetailsCodec.encode(createNotificationDetails(
         this.notification(), this.ballots(), accountKey, lastReadStage, Date.now(),
       ));
+    } catch (error) { return errorResult(error); }
+  }
+
+  async dismiss(account: unknown) {
+    try {
+      const { accountKey, notification } = this.authorized(account);
+      const now = Date.now();
+      if (notification.closesAt !== null && notification.closesAt > now) throw new NotificationDomainError('POLL_OPEN');
+      const inbox = this.inbox(accountKey);
+      await inbox.acknowledge(acknowledgeCodec.encode({
+        notificationId: notification.id, stage: getNotificationStage(notification, now),
+      }));
+      await inbox.setDismissed(notification.id, true);
+      return dismissNotificationResultCodec.encode({ id: notification.id, dismissed: true });
     } catch (error) { return errorResult(error); }
   }
 
