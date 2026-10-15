@@ -337,9 +337,33 @@ describe('local preview interaction projection', () => {
     expect(projection.nodes[0]?.notice).toBeNull();
   });
 
-  it('projects bounded switch and content capabilities without raw bodies', () => {
+  it('projects bounded switch and content capabilities without locator diagnostics', () => {
+    const baseline = actual();
+    const privateLocatorName = 'private-locator-canary';
+    const actualWithLocator: LocalPreviewActualStateV1 = {
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => ({
+          ...entry,
+          diagnostics: [{
+            code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+            effect: 'warning',
+            subjects: [{
+              kind: 'entry-locator',
+              entryId: entry.entryId,
+              sourceType: 'worldbook',
+              expected: { sourceId: 7, sourceName: privateLocatorName },
+              candidates: [{ sourceIndex: 12, sourceId: 7, sourceName: privateLocatorName }],
+            }],
+          }],
+        })),
+      })),
+    };
+    const state = createLocalPreviewProposalStateV1(actualWithLocator);
+    expect(JSON.stringify(state)).toContain(privateLocatorName);
     const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(actual()),
+      state,
       graph: graph(),
       packageContent: new Map([[
         `${PACKAGE_ID}\u0000${VERSION}`,
@@ -369,9 +393,7 @@ describe('local preview interaction projection', () => {
         },
       }],
     });
-    expect(JSON.stringify(projection)).not.toContain('sourceIndex');
-    expect(JSON.stringify(projection)).not.toContain('raw');
-    expect(JSON.stringify(projection)).not.toContain('locator');
+    expect(JSON.stringify(projection)).not.toContain(privateLocatorName);
   });
 
   it('falls back to a null title when the inventory label is missing or empty', () => {

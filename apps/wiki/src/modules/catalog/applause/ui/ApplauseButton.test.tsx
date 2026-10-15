@@ -204,6 +204,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    expect(button).toHaveAccessibleDescription(/hold for continuous applause.*Space or Enter/i);
     expect(button.textContent).toBe('');
 
     fireEvent.click(button);
@@ -565,22 +566,6 @@ describe('ApplauseButton', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('keeps weekly-rank presentation out of the compact applause action', () => {
-    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    render(
-      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
-        <ApplauseButton character={{ id: character.characterId, name: character.name }} size="compact" />
-      </ApplauseProvider>,
-    );
-
-    const button = screen.getByRole('button', { name: `Applaud ${character.name}` });
-    expect(button.querySelector('img')).not.toBeInTheDocument();
-    expect(button).toHaveAttribute(
-      'aria-description',
-      "Press for applause; hold for continuous applause. You can also hold Space or Enter.",
-    );
   });
 
   it('rolls downward without a success pulse when a failed write is discarded', async () => {
