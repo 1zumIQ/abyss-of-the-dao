@@ -96,19 +96,25 @@ describe('self-contained character creator Regex build', () => {
   });
 
   it('shows an actionable message before loading the implementation when host Vue is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), { runScripts: 'dangerously' });
-    try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Update Tavern Helper'); }
+    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), { runScripts: 'dangerously' });
+    try {
+      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Update Tavern Helper');
+      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
+    }
     finally { dom.window.close(); }
   });
 
   it('shows an actionable message before loading the implementation when host zod is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), {
+    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), {
       runScripts: 'dangerously',
       beforeParse(window) {
         Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
       },
     });
-    try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Zod'); }
+    try {
+      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Zod');
+      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
+    }
     finally { dom.window.close(); }
   });
 

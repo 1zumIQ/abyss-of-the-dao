@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { notFound, redirect } from 'next/navigation';
 
 type VersionLoreCatchAllPageModule = {
   default: (props: {
@@ -41,7 +40,6 @@ describe('version lore catch-all route', () => {
       'NEXT_REDIRECT:/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90',
     );
 
-    expect(redirect).toBeDefined();
     expect(redirectMock).toHaveBeenCalledWith(
       '/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90',
     );
@@ -59,7 +57,6 @@ describe('version lore catch-all route', () => {
       'NEXT_REDIRECT:/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90',
     );
 
-    expect(redirect).toBeDefined();
     expect(redirectMock).toHaveBeenCalledWith(
       '/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90',
     );
@@ -75,7 +72,6 @@ describe('version lore catch-all route', () => {
       }),
     })).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(notFound).toBeDefined();
     expect(notFoundMock).toHaveBeenCalled();
   });
 });
