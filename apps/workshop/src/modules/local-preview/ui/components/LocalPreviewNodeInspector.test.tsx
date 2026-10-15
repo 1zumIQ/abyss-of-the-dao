@@ -325,7 +325,7 @@ describe('LocalPreviewNodeInspector', () => {
     // A failed read may be a deterministic capacity fact, so the panel never
     // offers a retry; it names the recovery that does re-read the entry.
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Collapse and reopen this entry");
+    expect(alert).toHaveTextContent("Close and reopen this entry");
     expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
 
     fireEvent.click(toggle);

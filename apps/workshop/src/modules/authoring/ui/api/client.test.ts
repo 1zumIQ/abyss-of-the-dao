@@ -47,7 +47,7 @@ describe('Workshop authoring failure presentation', () => {
     expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
       "Action did not complete",
-    )).toBe("The action outcome is unconfirmed. Reload the latest state before continuing.");
+    )).toBe("We could not confirm whether this completed. Reload before continuing.");
     expect(presentWorkshopAuthoringFailure(
       new DraftRevisionConflictError('private server detail'),
       "Action did not complete",
@@ -70,7 +70,7 @@ describe('Workshop authoring failure presentation', () => {
   });
 
   it.each([
-    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content quota"],
+    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content"],
     ['PRIVATE_BLOB_QUOTA_EXCEEDED', "image storage"],
     ['SOURCE_SIZE_EXCEEDED', "original image"],
     ['NORMALIZED_SIZE_EXCEEDED', "Reduce its resolution"],

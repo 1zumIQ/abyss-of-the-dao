@@ -33,7 +33,7 @@ describe('LogoutControl', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out of this account' }));
 
     expect(logout).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: 'Sign-in cookie cleared' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Signed out' })).toBeDisabled();
   });
 
   it('updates the logout action and retry state when the locale changes', async () => {

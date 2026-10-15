@@ -233,7 +233,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '封面' },
     });
-    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
     const upload = screen.getByRole('button', { name: "Upload image" });
@@ -291,7 +291,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
   });
 
   function dropImage() {
-    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
   }

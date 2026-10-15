@@ -510,7 +510,7 @@ describe('consumer package intent actions', () => {
     );
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent("Public directory content validation failed");
+    expect(alert).toHaveTextContent("Directory content could not be verified");
     expect(alert).toHaveTextContent('e34c4d4a-44fe-4396-b124-946c000d6f26');
     expect(alert).toHaveTextContent("Installation adjustments paused");
     const retry = screen.getByRole('button', { name: "Retry public directory" });

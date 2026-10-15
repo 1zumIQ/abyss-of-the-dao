@@ -18,7 +18,7 @@ const generatedId = useId();
         >{{ ccText('Required') }}</span>
       </label>
       <PresetButton
-        :label="`${ccText('Select')}${label}${ccText(' presets')}`"
+        :label="ccText('Select {label} preset', { label })"
         icon-only
         :disabled="disabled"
         @click="emit('preset')"

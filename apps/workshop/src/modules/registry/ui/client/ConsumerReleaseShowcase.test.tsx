@@ -770,7 +770,7 @@ describe('ConsumerReleaseShowcase', () => {
     expect(screen.getByRole('heading', { name: 'Verified README' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('private query transport detail');
-    expect(screen.getByText(/This section is temporarily unavailable\. Other content can still be viewed/))
+    expect(screen.getByText(/This section could not be loaded/))
       .toBeInTheDocument();
   });
 

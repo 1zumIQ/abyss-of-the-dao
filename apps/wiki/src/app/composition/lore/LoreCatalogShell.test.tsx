@@ -145,7 +145,7 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = { status: 'loading' };
     renderShell();
     searchFor('淬体');
-    expect((await screen.findAllByText("Loading lore search data")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Preparing lore search/u)).length).toBeGreaterThan(0);
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
     const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
     expect(within(directory).getByRole('link', { name: '境界' })).toHaveAttribute(

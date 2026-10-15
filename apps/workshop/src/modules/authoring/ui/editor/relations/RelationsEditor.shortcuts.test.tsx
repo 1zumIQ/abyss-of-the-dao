@@ -119,9 +119,9 @@ describe('common relation shortcuts', () => {
     const character = screen.getByRole('button', { name: /Workshop Character Pool Injection/ui });
     const statusbar = screen.getByRole('button', { name: /Built-in MVU status bar/ui });
     expect(character).toBeDisabled();
-    expect(character).toHaveAccessibleDescription(/Already declared as Conflict/ui);
+    expect(character).toHaveAccessibleDescription(/Conflict.*Remove/ui);
     expect(statusbar).toBeDisabled();
-    expect(statusbar).toHaveAccessibleDescription(/Already declared as Dependency/i);
+    expect(statusbar).toHaveAccessibleDescription(/Dependency.*Remove/i);
     expect(screen.getByRole('textbox', { name: /Applicable version range.*Workshop Character Pool Injection/i })).toHaveValue('*');
   });
 
@@ -140,7 +140,7 @@ describe('common relation shortcuts', () => {
     const shortcut = screen.getByRole('button', { name: /DaoYuan Core/ui });
     await waitFor(() => expect(shortcut).toHaveTextContent(/Unavailable/ui));
     expect(shortcut).toBeDisabled();
-    expect(shortcut).toHaveAccessibleDescription(/Public directory/ui);
+    expect(shortcut).toHaveAccessibleDescription(/No component versions/ui);
   });
 
   it('keeps a target disabled while its published versions are loading', async () => {
@@ -183,9 +183,9 @@ describe('manual relation input', () => {
       target: { value: 'missing.target' },
     });
 
-    expect(within(dependencies).queryByText(/No matching published/i)).not.toBeInTheDocument();
+    expect(within(dependencies).queryByText(/No published works/i)).not.toBeInTheDocument();
     expect(within(dependencies).getByText(/Searching/i)).toBeVisible();
-    expect(await within(dependencies).findByText(/No matching published/i)).toBeVisible();
+    expect(await within(dependencies).findByText(/No published works/i)).toBeVisible();
     expect(within(dependencies).queryByText(/Searching/i)).not.toBeInTheDocument();
   });
 
@@ -246,12 +246,12 @@ describe('manual relation input', () => {
     const range = within(dependencies).getByRole('textbox', { name: "Applicable version range" });
     fireEvent.change(range, { target: { value: 'invalid-range' } });
     expect(range).toBeInvalid();
-    expect(range).toHaveAccessibleDescription("Enter a range that semver can parse.");
+    expect(range).toHaveAccessibleDescription(/valid version range/);
     fireEvent.click(screen.getByRole('button', { name: "View Applicable version range error" }));
-    expect(screen.getByRole('dialog', { name: "Applicable version range error" })).toHaveTextContent('semver');
+    expect(screen.getByRole('dialog', { name: "Applicable version range error" })).toHaveTextContent('valid version range');
     fireEvent.change(range, { target: { value: '>=5.2.0 <7.0.0' } });
     expect(range).not.toBeInvalid();
-    expect(within(dependencies).getByText(/Already declared in this list/u)).toBeVisible();
+    expect(within(dependencies).getByText(/Already added/u)).toBeVisible();
     expect(within(dependencies).getAllByRole('button', { name: /Add dependency/i })[1]).toBeDisabled();
   });
 });

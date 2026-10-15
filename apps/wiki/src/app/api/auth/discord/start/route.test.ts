@@ -131,7 +131,7 @@ describe('/api/auth/discord/start', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(page.querySelector('h1')?.textContent).toContain('sign-in');
-    expect(page.querySelector('p')?.textContent).toContain('retry');
+    expect(page.querySelector('p')?.textContent).toContain('start sign-in again');
   });
 
   it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {

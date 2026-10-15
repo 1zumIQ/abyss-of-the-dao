@@ -20,6 +20,7 @@ import {
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { localizeDraftSaveMessage } from '../../failures';
 import { useDraftAssets } from '../use-draft-assets';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
@@ -59,11 +60,14 @@ export function PackageCoverControl({
     (asset) => asset.path === WORKSHOP_COVER_ASSET_PATH,
   ) ?? null;
 
-  const statusMessage = controller.snapshot.message
-    ? renderedMessage && messageTone === 'success'
-      ? `${renderedMessage} ${controller.snapshot.message}`
-      : controller.snapshot.message
-    : renderedMessage;
+  const saveMessage = localizeDraftSaveMessage(controller.snapshot.message, locale);
+  const committedRefreshFailed = message !== null && 'messageKey' in message && (
+    message.messageKey === 'packagecovercontrol.coverUpdatedRefreshFailed'
+    || message.messageKey === 'packagecovercontrol.coverRemovedRefreshFailed'
+  );
+  const statusMessage = committedRefreshFailed
+    ? renderedMessage
+    : saveMessage ?? renderedMessage;
 
   async function uploadCover(
     file: File,
@@ -87,7 +91,9 @@ export function PackageCoverControl({
       return { revision: outcome.attached.revision };
     });
     setMessageTone('success');
-    setMessage({ messageKey: "packagecovercontrol.coverUpdated" });
+    setMessage({ messageKey: controller.snapshot.message
+      ? 'packagecovercontrol.coverUpdatedRefreshFailed'
+      : 'packagecovercontrol.coverUpdated' });
   }
 
   async function removeCurrentCover() {
@@ -105,7 +111,9 @@ export function PackageCoverControl({
       });
       setRemoveOpen(false);
       setMessageTone('success');
-      setMessage({ messageKey: "packagecovercontrol.coverRemoved" });
+      setMessage({ messageKey: controller.snapshot.message
+        ? 'packagecovercontrol.coverRemovedRefreshFailed'
+        : 'packagecovercontrol.coverRemoved' });
     } catch (error) {
       setMessageTone('error');
       setMessage({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
@@ -128,7 +136,7 @@ export function PackageCoverControl({
           className="w-0 flex-1"
           label={translateCopy("packagecovercontrol.workCoverActions")}
           message={statusMessage}
-          tone={controller.snapshot.message ? 'error' : messageTone}
+          tone={saveMessage || committedRefreshFailed ? 'error' : messageTone}
         />
       </div>
       <div className={`c-basic-cover__body${cover ? '' : ' c-basic-cover__body--empty'}`}>

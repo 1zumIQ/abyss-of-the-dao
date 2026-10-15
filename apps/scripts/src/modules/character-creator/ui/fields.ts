@@ -34,6 +34,18 @@ for (const field of companionFields) {
   Object.defineProperty(atomicLabels, `companion.${field.key}`, { get: () => field.label });
   Object.defineProperty(atomicLabels, `companions.${field.key}`, { get: () => field.label });
 }
+export function presetTitleFor(field: AtomicField): string {
+  switch (field) {
+    case 'protagonist.techniques': return ccText('Technique presets');
+    case 'protagonist.fortunes': return ccText('Fortune presets');
+    case 'protagonist': return ccText('Character profile presets');
+    case 'companions': return ccText('Companion presets');
+    case 'companion': return ccText('Companion profile presets');
+    case 'companion.abilities':
+    case 'companions.abilities': return ccText('Ability presets');
+    default: return ccText('{label} presets', { label: atomicLabels[field] ?? ccText('Field') });
+  }
+}
 export function fieldStep(field: string): number {
   if (field.startsWith('compan')) return 2;
   if (field === 'opening' || field.startsWith('opening.')) return 3;

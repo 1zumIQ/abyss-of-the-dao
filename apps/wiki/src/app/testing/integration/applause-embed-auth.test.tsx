@@ -375,7 +375,7 @@ describe('ApplauseEmbedClient', () => {
     });
 
     const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(login);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();

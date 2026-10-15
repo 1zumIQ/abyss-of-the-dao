@@ -16,7 +16,7 @@ describe('Workshop bootstrap failure notice', () => {
   it('offers an escalation for unknown errors without exposing arbitrary payloads', () => {
     const [message, title, options] = notice(new TypeError('<private error payload>'));
     expect(title).toContain('startup error');
-    expect(message).toContain('If it continues');
+    expect(message).toContain('still fails');
     expect(message).toContain('[DaoYuan Workshop]');
     expect(message).not.toContain('private error payload');
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
@@ -26,7 +26,7 @@ describe('Workshop bootstrap failure notice', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('legacy'));
     expect(title).toContain('page refresh');
     expect(message).toContain('Save');
-    expect(message).toContain('refresh the Tavern page');
+    expect(message).toContain('refresh Tavern');
   });
 
   it('explains persistent release conflicts and asks to check both script scopes', () => {
@@ -37,11 +37,11 @@ describe('Workshop bootstrap failure notice', () => {
   });
 
   it.each([
-    ['foreign', 'API is occupied'],
+    ['foreign', 'Conflicting Workshop scripts'],
     ['incompatible', 'Incompatible'],
     ['disposing', 'is closing'],
     ['disposed', 'stopped'],
-    ['incomplete', 'initialization is incomplete'],
+    ['incomplete', 'did not finish starting'],
   ] as const)('explains the runtime state for %s', (reason, titleFragment) => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError(reason));
     expect(title).toContain(titleFragment);
@@ -51,16 +51,16 @@ describe('Workshop bootstrap failure notice', () => {
   it.each([
     ['helper-api-missing', 'Tavern Helper'],
     ['host-api-missing', 'Tavern Helper'],
-    ['host-unavailable', 'in Tavern Helper'],
-    ['context-unavailable', 'context'],
-    ['character-refresh-unavailable', 'character refresh'],
-    ['character-refresh-timeout', '20 seconds'],
-    ['controller-timeout', 'script loading'],
-    ['public-api-conflict', 'owns'],
-    ['public-api-publication-failed', 'register'],
+    ['host-unavailable', 'through Tavern Helper'],
+    ['context-unavailable', 'Tavern information'],
+    ['character-refresh-unavailable', 'reload the character'],
+    ['character-refresh-timeout', 'refresh Tavern'],
+    ['controller-timeout', 'Check your connection'],
+    ['public-api-conflict', 'conflicting'],
+    ['public-api-publication-failed', 'Tavern Helper is enabled'],
     ['button-api-missing', '/dymod'],
     ['slash-command-unavailable', 'Workshop button'],
-    ['slash-command-registration-failed', 'that name'],
+    ['slash-command-registration-failed', 'same command'],
   ] as const)('provides actionable guidance for %s', (reason, guidance) => {
     const [message] = notice(new WorkshopBootstrapError(reason, 'private details'));
     expect(message).toContain(guidance);
@@ -78,7 +78,7 @@ describe('Workshop bootstrap failure notice', () => {
       'JS-Slash-Runner capability is missing: getCurrentCharacterId',
       'getCurrentCharacterId',
     ));
-    expect(title).toContain('Incomplete');
+    expect(title).toContain('Tavern features unavailable');
     expect(message).toContain('getCurrentCharacterId');
     expect(message).toContain('Tavern Helper');
     expect(message).toContain('[DaoYuan Workshop]');

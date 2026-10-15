@@ -8,7 +8,6 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
-  FieldDescription,
   FieldLabel,
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
@@ -258,8 +257,6 @@ export function ReviewDecisionForm({
     >
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-decision-title">{translateCopy("reviewdecisionform.reviewDecision")}</h2>
-        <p className="c-panel__meta">
-          {translateCopy("reviewdecisionform.submissionRechecksRolesModAuthorEligibilitySubmittedRevisionAnd")}</p>
       </div>
 
       <div className="c-panel__body c-review-section__body">
@@ -278,8 +275,6 @@ export function ReviewDecisionForm({
                 onChange={(event) => setNote(event.currentTarget.value)}
                 value={note}
               />
-              <FieldDescription>
-                {translateCopy("reviewdecisionform.approvalSavesTheDecisionBeforeStartingPublicationAutomatically")}</FieldDescription>
             </Field>
             <div className="c-review-actions">
               <Button
@@ -358,10 +353,7 @@ export function ReviewDecisionForm({
                     />
                   ))}
                 </ul>
-              ) : (
-                <p className="c-review-message">
-                  {translateCopy("reviewdecisionform.noPreciseLocationAddedAnOverallRejectionReasonIs")}</p>
-              )}
+              ) : null}
             </div>
 
             <div className="c-review-actions">

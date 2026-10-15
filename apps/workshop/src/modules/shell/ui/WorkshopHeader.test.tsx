@@ -72,7 +72,7 @@ const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 function acceptLegalConsent(): void {
-  fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
 }
 
 type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
@@ -474,10 +474,10 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: "Settings" }));
 
     expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(await screen.findByText(/download and apply Workshop content/))
+    expect(await screen.findByText(/download, apply, or create Workshop content/))
       .toBeInTheDocument();
     expect(screen.getByText(
-      /Sign-in only requests your Discord account ID, display name and avatar/u,
+      /Discord name and avatar will appear on works/u,
     )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Terms and notices" }))
       .toHaveAttribute('href', '/legal/disclaimer');
@@ -609,7 +609,7 @@ describe('WorkshopHeader', () => {
     await act(async () => {
       confirmProbe?.(probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
     });
-    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
+    expect(await screen.findByText(/return to TauriTavern/u)).toBeInTheDocument();
     const posted = externalAuthOpenCalls()[0];
     expect(posted?.[1]).toBe('tauri://localhost');
     expect(decodeExternalAuthOpenRequest(posted?.[0])).toMatchObject({
@@ -655,7 +655,7 @@ describe('WorkshopHeader', () => {
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely store sign-in credentials');
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot save your sign-in securely');
     expect(screen.queryByRole('link', {
       name: /Continue using Workshop in the browser|Open the current Workshop page at the top level/,
     })).not.toBeInTheDocument();
@@ -668,7 +668,7 @@ describe('WorkshopHeader', () => {
     cookieAvailable = true;
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
+    expect(await screen.findByText(/return to TauriTavern/u)).toBeInTheDocument();
     expect(confirmedProbes).toBe(2);
     expect(decodeExternalAuthOpenRequest(externalAuthOpenCalls()[0]?.[0]))
       .toMatchObject({ href: externalStartUrl() });

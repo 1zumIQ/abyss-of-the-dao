@@ -232,7 +232,7 @@ describe('Workshop account settings consumer authorization', () => {
       startDisconnected: true, cookieRelay: true,
     });
     await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     const continuation = await screen.findByRole('button', { name: "Continue Discord sign-in" });
     expect(fixture.navigatedUrls).toEqual([]);
@@ -257,12 +257,12 @@ describe('Workshop account settings consumer authorization', () => {
     });
 
     await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
 
     if (inline) {
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Discord is connected'));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Continue in your browser'));
       expect(screen.getByRole('link', { name: "Continue using Workshop in the browser" }))
         .toHaveAttribute('href', '/workshop/authoring');
     } else {
@@ -281,7 +281,7 @@ describe('Workshop account settings consumer authorization', () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       inline: true, nativeRecovery,
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Discord is connected');
+    expect(await screen.findByRole('status')).toHaveTextContent('Continue in your browser');
     expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
     const recovery = screen.getByRole('link', { name: "Continue using Workshop in the browser" });
     expect(recovery).toHaveAttribute('href', '/workshop/authoring');
@@ -321,7 +321,7 @@ describe('Workshop account settings consumer authorization', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/cannot safely store sign-in credentials/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/sign-in may still be active/);
     expect(fixture.readStoredCredential()).toBe(storedCredential);
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('Workshop account settings consumer authorization', () => {
     expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeEnabled();
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
   });
@@ -387,6 +387,9 @@ describe('Workshop account settings consumer authorization', () => {
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('combobox', { name: '语言' })).toHaveValue('zh');
+    fireEvent.click(screen.getByRole('button', { name: '账户' }));
+    expect(screen.getByRole('checkbox', { name: /我已阅读并同意\s*《协议与声明》/u })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: '《协议与声明》' })).toHaveAttribute('href', '/legal/disclaimer');
   });
 
   it('lets a signed-out user save and revisit their reporting choice', async () => {
@@ -396,7 +399,7 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
     const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/sends diagnostics to DaoYuan Wiki\/Workshop/)).toBeInTheDocument();
+    expect(screen.getByText(/Share error reports/)).toBeInTheDocument();
     expect(screen.getByText(/private character/)).toBeInTheDocument();
     expect(control).toHaveAccessibleDescription(/private character/);
 
@@ -422,7 +425,7 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(control);
 
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent(/Setting not saved/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Setting could not be saved/);
   });
 
   it('lets users turn off a saved choice even when reporting is unavailable', async () => {
@@ -452,6 +455,6 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
 
     expect(screen.getByRole('switch', { name: "Automatically send diagnostics" })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(/Diagnostic reporting is unavailable/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Reporting is unavailable/i);
   });
 });

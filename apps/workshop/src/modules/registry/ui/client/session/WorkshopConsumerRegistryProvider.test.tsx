@@ -112,7 +112,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       'false',
     );
     expect(screen.queryByText(
-      '暂时无法检查更新，正在使用上次成功读取的内容',
+      /directory could not be updated/u,
     )).not.toBeInTheDocument();
 
     act(() => {
@@ -124,8 +124,8 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       });
       listeners.forEach((listener) => listener());
     });
-    expect(screen.getByRole('alert')).toHaveTextContent("Using the last successfully loaded content");
-    expect(screen.getByText(/Directory updates cannot be checked right now/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
+    expect(screen.getByText(/directory could not be updated/)).toBeInTheDocument();
 
     view.unmount();
     await act(async () => Promise.resolve());

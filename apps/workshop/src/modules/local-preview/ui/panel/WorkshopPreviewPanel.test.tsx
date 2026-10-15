@@ -382,7 +382,7 @@ describe('WorkshopPreviewPanel', () => {
       name: "Resolve automatically",
     }));
 
-    expect(await screen.findByText("Automatic resolution attempted; no adjustable content found."))
+    expect(await screen.findByText("No automatic adjustments available."))
       .toBeInTheDocument();
   });
 

@@ -22,7 +22,7 @@ describe('Auth failure presenter', () => {
     const presentation = presentAuthFailure({
       kind: 'terminal', stage: 'credential-storage', reason: 'storage-unavailable',
     }, { ...context, operation: 'logout' });
-    expect(presentation.messageKey).toBe('credentialStorageUnavailable');
+    expect(presentation.messageKey).toBe('logoutStorageUnavailable');
     expect(presentation.actions).toEqual(['update-host', 'retry-current-stage']);
   });
 

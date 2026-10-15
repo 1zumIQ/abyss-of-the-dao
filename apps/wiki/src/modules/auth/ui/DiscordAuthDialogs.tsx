@@ -135,11 +135,11 @@ export function AuthPromptDialog({
           <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
           <DialogTitle>{title}</DialogTitle>
         </div>
-        <DiscordDisclosure />
+        {!loginPending && !continuation ? <DiscordDisclosure /> : null}
         <FeedbackStatus
           className="c-auth-prompt__feedback"
           label={t('login')}
-          message={state.error || state.notice}
+          message={state.error || state.notice || (loginPending ? t('signingIn') : undefined)}
           tone={state.error ? 'error' : 'info'}
         >
           {state.error && state.notice ? <p>{state.notice}</p> : null}

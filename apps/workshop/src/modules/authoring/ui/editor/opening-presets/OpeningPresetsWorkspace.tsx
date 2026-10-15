@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
@@ -19,6 +19,7 @@ import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { moveByOffset } from '../../components/sortable-list';
+import { localizeDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { OpeningPresetForm } from './OpeningPresetForm';
@@ -40,6 +41,7 @@ export interface OpeningPresetsWorkspaceProps {
 
 export function OpeningPresetsWorkspace({ initial, editable, source, selectedPresetId = null, focusPointer = null }: OpeningPresetsWorkspaceProps) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const adapter = useMemo(() => ({
     load: async () => {
       const read = await getOpeningPresets(initial.draftId);
@@ -129,7 +131,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
         <FeedbackStatus
           className="c-opening-workspace__feedback"
           label={translateCopy("openingpresetsworkspace.openingPresetActions")}
-          message={controller.snapshot.message || (atLimit ? translateCopy("openingpresetsworkspace.thePresetLimitForThisWorkHasBeenReached") : notice ? translateCopy(notice) : '')}
+          message={localizeDraftSaveMessage(controller.snapshot.message, locale) || (atLimit ? translateCopy("openingpresetsworkspace.thePresetLimitForThisWorkHasBeenReached") : notice ? translateCopy(notice) : '')}
           summary={controller.snapshot.message ? translateCopy("openingpresetsworkspace.saveFailed") : atLimit ? translateCopy("openingpresetsworkspace.limitReached") : translateCopy("openingpresetsworkspace.completed")}
           tone={controller.snapshot.message ? 'error' : atLimit ? 'info' : 'success'}
         />

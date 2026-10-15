@@ -76,6 +76,18 @@ export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): strin
   return translate(messages, locale, 'failure.assetPathConflict');
 }
 
+/** Coordinator snapshots retain English copy; localize it where the UI renders it. */
+export function localizeDraftSaveMessage(
+  message: string | null | undefined,
+  locale: Locale,
+): string | null | undefined {
+  if (!message || locale === DEFAULT_LOCALE) return message;
+  for (const key of Object.keys(messages.en) as Array<keyof typeof messages.en>) {
+    if (messages.en[key] === message) return translate(messages, locale, key);
+  }
+  return message;
+}
+
 export function presentWorkshopAuthoringFailure(
   error: unknown,
   fallback?: string, locale: Locale = DEFAULT_LOCALE,

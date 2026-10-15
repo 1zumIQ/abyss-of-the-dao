@@ -16,7 +16,15 @@ const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {k
 
 <template>
   <div class="cc-mode">
-    <span class="cc-mode__label">{{ ccText('Mode') }} <HelpHint :label="ccText('Opening mode')">{{ modeLabels.simple }}：{{ modeDescriptions.simple }} {{ modeLabels.normal }}：{{ modeDescriptions.normal }} {{ modeLabels.hard }}：{{ modeDescriptions.hard }}</HelpHint></span>
+    <span class="cc-mode__label">
+      {{ ccText('Mode') }}
+      <HelpHint :label="ccText('Opening mode')">
+        <template
+          v-for="(label, mode, index) in modeLabels"
+          :key="mode"
+        ><br v-if="index">{{ ccText('{mode}: {description}', { mode: label, description: modeDescriptions[mode] }) }}</template>
+      </HelpHint>
+    </span>
     <div
       class="cc-segmented"
       role="group"

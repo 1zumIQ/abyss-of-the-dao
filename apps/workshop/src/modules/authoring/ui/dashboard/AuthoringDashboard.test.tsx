@@ -360,9 +360,9 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Address rejection" }));
-    expect(screen.getByRole('button', { name: "Address rejection" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Address rejection" })).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(screen.getByRole('button', { name: "Revise work" }));
+    expect(screen.getByRole('button', { name: "Revise work" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Revise work" })).toHaveAttribute('aria-busy', 'true');
 
     created.resolve({ draftId: nextDraftId });
 
@@ -371,7 +371,7 @@ describe('AuthoringDashboard', () => {
         `/workshop/drafts/${nextDraftId}/basic`,
       );
     });
-    expect(screen.getByRole('button', { name: "Address rejection" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Revise work" })).toBeEnabled();
   });
 
   it('copies a package ID from its row', async () => {

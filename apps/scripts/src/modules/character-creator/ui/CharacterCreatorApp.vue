@@ -17,7 +17,7 @@ import PresetGallery from './PresetGallery.vue';
 import ProtagonistForm from './ProtagonistForm.vue';
 import SaveDialog from './SaveDialog.vue';
 import TrainingStep from './TrainingStep.vue';
-import { steps, atomicLabels } from './fields';
+import { steps, presetTitleFor } from './fields';
 import PresetField from './PresetField.vue';
 
 const props = defineProps<{ options: CharacterCreatorOptions }>();
@@ -31,7 +31,7 @@ type PresetPage = { kind: 'gallery' } | { kind: 'atomic'; field: AtomicField; ap
 const presetPage = shallowRef<PresetPage | null>(null);
 const presetHeading = ref<HTMLElement>();
 const presetTitleId = useId();
-const presetTitle = computed(() => presetPage.value?.kind === 'atomic' ? `${atomicLabels[presetPage.value.field] ?? ccText('Field')}${ccText(' presets')}` : ccText('Workshop presets'));
+const presetTitle = computed(() => presetPage.value?.kind === 'atomic' ? presetTitleFor(presetPage.value.field) : ccText('Workshop presets'));
 let returnFocus: HTMLElement | null = null;
 let returnScroll = 0;
 const saveDialog = ref(false);
@@ -215,7 +215,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <span
           v-else
           class="cc-header__status"
-        >v{{ formatCardCoreVersionLabel(version) }} · {{ saved ? ccText('Draft saved locally') : host.target ? ccText('Draft') : ccText('Free editing') }}</span>
+        >v{{ formatCardCoreVersionLabel(version) }}</span>
         <PresetButton
           v-show="!presetPage"
           :label="ccText('Workshop presets')"
@@ -238,10 +238,10 @@ function switchOpening(kind: 'fixed' | 'generated') {
       :class="{ 'cc-content--access': accessVisible }"
     >
       <div
-        v-if="!host.target"
+        v-if="!host.target && !host.initialError"
         class="cc-global-note"
       >
-        {{ host.initialError ? localizeCreatorStatus(host.initialError) : ccText('No target chat was detected. You can edit and export, but cannot save or start the game. Open the creator in the character card’s initial chat.') }}
+        {{ ccText('No target chat was detected. You can edit and export, but cannot save or start the game. Open the creator in the character card’s initial chat.') }}
       </div>
       <div
         v-if="targetChanged"
@@ -285,9 +285,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
         class="cc-pending"
         aria-labelledby="cc-pending-heading"
       >
-        <p class="cc-eyebrow">
-          {{ ccText('Unfinished opening') }}
-        </p>
         <h2 id="cc-pending-heading">
           {{ ccText('The previous opening is incomplete') }}
         </h2>
@@ -485,12 +482,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
               />
               <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / 16384</small>
             </PresetField>
-            <details class="cc-opening-preview">
-              <summary>{{ ccText('Preview text') }}</summary>
-              <p class="cc-prose">
-                {{ draft.opening.kind === 'fixed' ? draft.opening.text || ccText('Text has not been entered.') : draft.opening.scene || ccText('The first turn will use your character settings.') }}
-              </p>
-            </details>
           </template>
           <OpeningOverview
             v-else
@@ -512,7 +503,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
             v-for="(item, index) in skipped"
             :key="index"
           >
-            {{ item.reason }}
+            {{ localizeCreatorStatus(item.reason) }}
           </li>
         </ul>
         <button

@@ -120,7 +120,7 @@ export function CommonRelationShortcuts({
   const translateCopy = useTranslations(messages);
   return (
     <div aria-label={translateCopy("commonrelationshortcuts.commonRelations")} className="c-relations-shortcuts" role="group">
-      <p className="c-relations-shortcuts__label">{translateCopy("commonrelationshortcuts.common")}{kind === 'dependencies' ? translateCopy("commonrelationshortcuts.dependency") : translateCopy("commonrelationshortcuts.conflict")}</p>
+      <p className="c-relations-shortcuts__label">{translateCopy(kind === 'dependencies' ? 'commonrelationshortcuts.commonDependencies' : 'commonrelationshortcuts.commonConflicts')}</p>
       <div className="c-relations-shortcuts__items">
         {getCommonRelations(locale).filter((item) => item.kind === kind).map((item) => (
           <CommonRelationShortcut editable={editable} item={item} key={item.targetId} onAdd={onAdd} value={value} />

@@ -199,7 +199,7 @@ describe('WorldbookFields advanced metadata', () => {
       const metadata = getWorldbookAdvancedFieldMetadata('useProbability');
       expect(await screen.findByText(metadata.meaning)).toBeInTheDocument();
       expect(screen.getByText(metadata.validRange)).toBeInTheDocument();
-      expect(screen.getByText(`Default:${metadata.defaultValue}`)).toBeInTheDocument();
+      expect(screen.getByText(`Default: ${metadata.defaultValue}`)).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

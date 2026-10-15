@@ -795,7 +795,7 @@ describe('Workshop Tavern parent host', () => {
       'loopback-network',
     ]);
     expect((status as HTMLElement).hidden).toBe(false);
-    expect(status.textContent).toContain('Connecting to the local controller');
+    expect(status.textContent).toContain('Connecting to Tavern');
     expect(modal.querySelector('[aria-label="Service and network status"]')).toBeNull();
   });
 
@@ -1114,7 +1114,7 @@ describe('Workshop Tavern parent host', () => {
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(modal.textContent).toContain('Connecting to Tavern');
     expect(FakeMessageChannel.instances).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1_000);
@@ -1133,7 +1133,7 @@ describe('Workshop Tavern parent host', () => {
     expect(decodedOffer.channelId).not.toBe(firstOffer.channelId);
     expect(decodedOffer.sessionNonce).not.toBe(firstOffer.sessionNonce);
     expect(FakeMessageChannel.instances[0].port1.closed).toBe(true);
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(modal.textContent).toContain('Connecting to Tavern');
 
     const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
     await completeHandshake(childPort, decodedOffer);
@@ -1237,7 +1237,7 @@ describe('Workshop Tavern parent host', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
+    expect(modal.textContent).toContain('Could not connect to Workshop');
     expect(modal.textContent).toContain('Error code');
     expect(modal.textContent).toContain('connection-timeout');
     expect(modal.textContent).toContain('Failed stage');
@@ -1289,7 +1289,7 @@ describe('Workshop Tavern parent host', () => {
     iframe.dispatchEvent(frameError);
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
+    expect(modal.textContent).toContain('Could not connect to Workshop');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('frame loading');
     expect(modal.textContent).toContain('Event: error');
@@ -1348,7 +1348,7 @@ describe('Workshop Tavern parent host', () => {
     iframe.dispatchEvent(new Event('load'));
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
+    expect(modal.textContent).toContain('Could not connect to Workshop');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('session offer delivery');
     expect(modal.textContent).toContain('undefined');
@@ -1396,7 +1396,7 @@ describe('Workshop Tavern parent host', () => {
     await vi.waitFor(() => {
       expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
     });
-    expect(modal.textContent).toContain('The local controller connection failed');
+    expect(modal.textContent).toContain('Could not connect to Workshop');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('lifecycle subscription');
     expect(modal.textContent).toContain(
@@ -1441,7 +1441,7 @@ describe('Workshop Tavern parent host', () => {
     await vi.advanceTimersByTimeAsync(1_000);
 
     expect(FakeMessageChannel.instances).toHaveLength(1);
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(modal.textContent).toContain('Connecting to Tavern');
 
     resolveCharacter('character.png');
     await vi.runAllTimersAsync();
@@ -2350,7 +2350,7 @@ describe('Workshop Tavern parent host', () => {
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
-    expect(modal?.textContent).toContain('The controller reloaded');
+    expect(modal?.textContent).toContain('Workshop reloaded');
     const reload = [...(modal?.querySelectorAll('button') ?? [])]
       .find((button) => button.textContent === 'Reload');
     expect(reload?.hidden).toBe(false);

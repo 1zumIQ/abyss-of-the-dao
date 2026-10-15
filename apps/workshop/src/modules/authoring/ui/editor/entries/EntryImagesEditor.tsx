@@ -102,7 +102,7 @@ export function EntryImagesEditor({
             {translateCopy("entryimageseditor.theseImagesWillBePublishedWithTheEntryChange")}</WorkshopHelpHint>
         </div>
         {count > 0 ? (
-          <span className="c-entries-images__count">{translateCopy("entryimageseditor.total")}{count} {translateCopy("entryimagepicker.images")}</span>
+          <span className="c-entries-images__count">{translateCopy("entryimageseditor.total", { value1: String(count) })}</span>
         ) : null}
       </div>
       {image === null ? (
@@ -200,7 +200,7 @@ export function EntryImagesEditor({
             />
             <div className="c-entries-image__body">
               <div className="c-entries-image__head">
-                <h5 aria-live="polite">{translateCopy("image2")}{currentPage + 1} / {count}</h5>
+                <h5 aria-live="polite">{translateCopy("entryimageseditor.imagePosition", { value1: String(currentPage + 1), value2: String(count) })}</h5>
                 <div className="c-entries-image__actions">
                   <Button
                     type="button"

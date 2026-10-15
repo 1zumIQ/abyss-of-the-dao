@@ -1123,7 +1123,7 @@ describe('Workshop preview React session boundary', () => {
       name: 'start unavailable registry',
     }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     ));
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewBootstrapError),
@@ -1143,14 +1143,14 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
     expect(screen.getByTestId('registry-error')).toBeInTheDocument();
     expect(screen.getByTestId('action-error')).toHaveTextContent(
-      "automatic check engine failed",
+      "Checks failed",
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
     await waitFor(() => expect(importCardFile).toHaveBeenCalledOnce());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
@@ -1190,7 +1190,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getByTestId('registry-status'))
       .toHaveTextContent('unavailable'));
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
   });
@@ -1259,21 +1259,21 @@ describe('Workshop preview React session boundary', () => {
       'WORKER_CONSTRUCTION_FAILED',
       true,
       'check-engine-unavailable',
-      "automatic check engine could not load",
+      "Checks could not start",
     ],
     [
       'worker-load',
       'WORKER_LOAD_FAILED',
       true,
       'check-engine-unavailable',
-      "automatic check engine could not load",
+      "Checks could not start",
     ],
     [
       'worker-communication',
       'WORKER_COMMUNICATION_FAILED',
       true,
       'check-engine-failed',
-      "automatic check engine failed",
+      "Checks failed",
     ],
     [
       'registry-load',
@@ -2470,7 +2470,7 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "automatic check engine could not load",
+      "Checks could not start",
     );
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewWorkerActionError),

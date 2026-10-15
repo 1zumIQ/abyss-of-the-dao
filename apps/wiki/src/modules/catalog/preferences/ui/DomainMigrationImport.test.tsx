@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { DomainMigrationImport } from './DomainMigrationImport';
 import {
@@ -29,9 +31,11 @@ function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string
 
 function renderImporter() {
   return render(
-    <UserPreferencesProvider initialVersion="v51">
-      <DomainMigrationImport />
-    </UserPreferencesProvider>,
+    <LocaleProvider>
+      <UserPreferencesProvider initialVersion="v51">
+        <DomainMigrationImport />
+      </UserPreferencesProvider>
+    </LocaleProvider>,
   );
 }
 
@@ -55,6 +59,7 @@ describe('DomainMigrationImport', () => {
   });
 
   afterEach(() => {
+    act(() => setClientLocale('en'));
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -77,8 +82,10 @@ describe('DomainMigrationImport', () => {
     });
 
     const successBanner = screen.getByLabelText("Migration success notice");
-    expect(successBanner).toHaveTextContent('Migrated 2 favorites');
-    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent('10 seconds until entry');
+    expect(successBanner).toHaveTextContent(/Favorites transferred: 2/);
+    expect(screen.getByRole('heading', { name: 'Migration complete' })).toBeInTheDocument();
+    expect(screen.queryByText(/import your favorites automatically/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/10 seconds/);
     expect(window.location.hash).toBe('');
     expect(readStoredFavorites()).toEqual(['韩立', '乔梦玉']);
     expect(readStoredVersion()).toBe('v52');
@@ -92,7 +99,7 @@ describe('DomainMigrationImport', () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
 
-    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent('9 seconds until entry');
+    expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/9 seconds/);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
@@ -110,9 +117,9 @@ describe('DomainMigrationImport', () => {
   it('shows the paste form when no hash import is present', async () => {
     renderImporter();
 
-    expect(await screen.findByText("Migration console")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Import favorites from the old domain" })).toBeInTheDocument();
     expect(screen.getByText("Manual import")).toBeInTheDocument();
-    expect(screen.getByText("Automatic import starts as soon as you open a migration link.")).toBeInTheDocument();
+    expect(screen.getByText(/import your favorites automatically/)).toBeInTheDocument();
     expect(screen.queryByLabelText('迁移说明')).not.toBeInTheDocument();
     expect(screen.queryByText('不经过服务器')).not.toBeInTheDocument();
     expect(screen.queryByText('合并收藏')).not.toBeInTheDocument();
@@ -128,9 +135,21 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid migration code format');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/migration code is invalid/);
     expect(readStoredFavorites()).toEqual(['乔梦玉']);
     expect(readStoredVersion()).toBe('v49');
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('shows migration errors in the active language and updates them when language changes', async () => {
+    act(() => setClientLocale('zh'));
+    const user = userEvent.setup();
+    renderImporter();
+    await user.type(await screen.findByRole('textbox', { name: '迁移码' }), 'invalid!');
+    await user.click(screen.getByRole('button', { name: '导入迁移码' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/请从旧站重新复制/);
+    act(() => setClientLocale('en'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Copy it again from the old site/);
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -148,7 +167,7 @@ describe('DomainMigrationImport', () => {
     await user.click(screen.getByRole('button', { name: "Import migration code" }));
 
     const successBanner = await screen.findByLabelText("Migration success notice");
-    expect(successBanner).toHaveTextContent('Migrated 1 favorites');
+    expect(successBanner).toHaveTextContent(/Favorites transferred: 1/);
     expect(readStoredFavorites()).toEqual(['韩立']);
   });
 
@@ -172,7 +191,7 @@ describe('DomainMigrationImport', () => {
     await user.type(screen.getByRole('textbox', { name: "Migration code" }), code);
     await user.click(screen.getByRole('button', { name: "Import migration code" }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The browser did not save migration data');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Favorites could not be saved/);
     expect(readStoredFavorites()).toEqual(['乔梦玉']);
     expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
@@ -195,7 +214,7 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    expect(await screen.findByLabelText("Migration success notice")).toHaveTextContent('Migrated 1 favorites');
+    expect(await screen.findByLabelText("Migration success notice")).toHaveTextContent(/Favorites transferred: 1/);
     expect(readStoredFavorites()).toEqual(['韩立']);
   });
 });
