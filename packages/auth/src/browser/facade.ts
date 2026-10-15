@@ -126,7 +126,6 @@ type DpopExchangeOutcome =
 
 export type BrowserAuthFacadeOptions = Readonly<{
   surface: AuthSurface;
-  /** Resolve the language for user-facing presentation copy at each event. */
   /** Passive startup may adopt primary storage only for the legacy Wiki flow. */
   adoptGrantedStorageAccessOnStart?: boolean;
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
