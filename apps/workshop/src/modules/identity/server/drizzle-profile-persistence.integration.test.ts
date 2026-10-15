@@ -297,6 +297,14 @@ describe('Drizzle Workshop profile persistence', () => {
       where profile_id = $1
     `, [profileId]);
     expect(afterRejectedWrite.rows).toEqual([{ status: 'active' }]);
+
+    const callbackError = Object.assign(new Error('private read query'), { code: '57014' });
+    await expect(service.withReadOnlyActor(updatedSession, config, async () => {
+      throw callbackError;
+    })).rejects.toBe(callbackError);
+    expect(readWorkshopFailurePhase(callbackError)).toMatchObject({
+      phase: 'profile_callback', classification: 'database_query_cancelled', code: '57014',
+    });
   });
 
   it('keeps the common readActor and existing-actor GET paths lock-free inside the touch window', async () => {
@@ -853,37 +861,50 @@ describe('Drizzle Workshop profile persistence', () => {
     await expect(tableCount('workshop_packages')).resolves.toBe(0);
   });
 
-  it('labels commit failures only after a successful transaction callback', async () => {
-    const commitFailure = Object.assign(new Error('private commit detail'), { code: '40001' });
-    const commitFailingExecutor: WorkshopDatabaseExecutor = (operation) => execute(
-      (database) => operation(new Proxy(database, {
-        get(target, property, receiver) {
-          if (property !== 'transaction') return Reflect.get(target, property, receiver);
-          return async (...args: Parameters<WorkshopDatabase['transaction']>) => {
-            await target.transaction(...args);
-            throw commitFailure;
-          };
-        },
-      })),
-    );
-    await expect(identityService([profileId], commitFailingExecutor).withMutationActor(
-      session, config, async () => commitWorkshopProfileMutation('written'),
-    )).rejects.toBe(commitFailure);
-    expect(readWorkshopFailurePhase(commitFailure)).toMatchObject({
-      phase: 'transaction_commit', classification: 'database_serialization',
-    });
+  it.each(['mutation', 'read-only'] as const)(
+    'labels %s commit failures only after a successful transaction callback', async (mode) => {
+      if (mode === 'read-only') {
+        await identityService().withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('created'),
+        );
+      }
+      const commitFailure = Object.assign(new Error('private commit detail'), { code: '40001' });
+      const commitFailingExecutor: WorkshopDatabaseExecutor = (operation) => execute(
+        (database) => operation(new Proxy(database, {
+          get(target, property, receiver) {
+            if (property !== 'transaction') return Reflect.get(target, property, receiver);
+            return async (...args: Parameters<WorkshopDatabase['transaction']>) => {
+              await target.transaction(...args);
+              throw commitFailure;
+            };
+          },
+        })),
+      );
+      const commitService = identityService([profileId], commitFailingExecutor);
+      await expect(mode === 'read-only'
+        ? commitService.withReadOnlyActor(session, config, async () => 'read')
+        : commitService.withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('written'),
+        )).rejects.toBe(commitFailure);
+      expect(readWorkshopFailurePhase(commitFailure)).toMatchObject({
+        phase: 'transaction_commit', classification: 'database_serialization',
+      });
 
-    const beginFailure = Object.assign(new Error('private BEGIN detail'), { code: '08006' });
-    const beginFailingExecutor: WorkshopDatabaseExecutor = (operation) => operation({
-      transaction: async () => { throw beginFailure; },
-    } as unknown as WorkshopDatabase);
-    await expect(identityService([secondProfileId], beginFailingExecutor).withMutationActor(
-      session, config, async () => commitWorkshopProfileMutation('must not run'),
-    )).rejects.toBe(beginFailure);
-    expect(readWorkshopFailurePhase(beginFailure)).toMatchObject({
-      phase: 'profile_prepare', classification: 'database_connection',
-    });
-  });
+      const beginFailure = Object.assign(new Error('private BEGIN detail'), { code: '08006' });
+      const beginFailingExecutor: WorkshopDatabaseExecutor = (operation) => operation({
+        transaction: async () => { throw beginFailure; },
+      } as unknown as WorkshopDatabase);
+      const beginService = identityService([secondProfileId], beginFailingExecutor);
+      await expect(mode === 'read-only'
+        ? beginService.withReadOnlyActor(session, config, async () => 'must not run')
+        : beginService.withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('must not run'),
+        )).rejects.toBe(beginFailure);
+      expect(readWorkshopFailurePhase(beginFailure)).toMatchObject({
+        phase: 'profile_prepare', classification: 'database_connection',
+      });
+    },
+  );
 
   it('records a failed metadata handoff after keeping the committed profile update', async () => {
     const handoffFailure = new Error('private Queue handoff detail');

@@ -225,7 +225,7 @@ function decodeSection(value: unknown, revision: number): ParsedAuthoringDraftSl
   if (source.slice) {
     if (source.slice.draftRevision > revision) throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
     if (source.slice.kind !== source.address.kind || source.slice.itemKey !== source.address.itemKey) {
-      throw new TypeError('Draft read projection slice address does not match its selected source');
+      throw new AuthoringDraftSliceIntegrityError('SLICE_ADDRESS_MISMATCH');
     }
     return decodeAuthoringDraftSliceFromStorage(source.address, source.slice.valueEnvelope, {
       contentHash: source.slice.valueHash, payloadBytes: source.slice.valueBytes,
@@ -249,7 +249,7 @@ function collectionItems(value: unknown, revision: number) {
 
 function requireExactOrder(order: readonly string[], items: ReadonlyMap<string, unknown>): void {
   if (order.length !== items.size || new Set(order).size !== order.length || order.some((key) => !items.has(key))) {
-    throw new TypeError('Draft read projection ordering is not an exact current-item permutation');
+    throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
   }
 }
 
@@ -325,9 +325,9 @@ export async function readAuthoringDraftProjections(
       result.entryList = order.map((entryId, index) => {
         const entry = entries.get(entryId)!;
         const regex = entry.type === 'regex';
-        if (regex !== (index >= ordering!.worldbookOrder.length)) throw new TypeError('Draft read projection entry type does not match its order group');
+        if (regex !== (index >= ordering!.worldbookOrder.length)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_TYPE_MISMATCH');
         const ids = regex ? localIds.regex : localIds.worldbook;
-        if (ids.has(entry.localId)) throw new TypeError('Draft read projection entry local identities are not unique');
+        if (ids.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
         ids.add(entry.localId);
         return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
       });

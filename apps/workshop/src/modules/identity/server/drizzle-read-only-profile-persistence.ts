@@ -16,6 +16,10 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 import {
+  runWorkshopFailurePhase,
+  runWorkshopFailurePhaseSync,
+} from '@/platform/observability/server/failure-phase';
+import {
   authIdentitySnapshotSchema,
   deriveDiscordPublicDisplayName,
   type AuthIdentitySnapshot,
@@ -32,6 +36,7 @@ import type {
   WorkshopReadOnlyProfileOutcome,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
+import { runProfileTransaction } from './profile-transaction';
 
 export type WorkshopActorProfileRow = Readonly<{
   profileId: string;
@@ -188,8 +193,11 @@ export function createDrizzleReadOnlyProfilePersistence(
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async findProfile(rawLookup) {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
-      const resolution = await execute((database) => database.transaction(
+      const lookup = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
+      const resolution = await execute((database) => runProfileTransaction(
+        database,
         (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
         {
           isolationLevel: 'repeatable read',
@@ -205,14 +213,19 @@ export function createDrizzleReadOnlyProfilePersistence(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
-      const outcome = await execute((database) => database.transaction(
+      const lookup = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
+      const outcome = await execute((database) => runProfileTransaction(
+        database,
         async (transaction) => {
           const resolution = await resolveWorkshopReadOnlyProfile(transaction, lookup);
           if (!resolution) return null;
           return Object.freeze({
             resolution: Object.freeze({ actor: resolution.actor }),
-            result: await callback(resolution.actor, transaction),
+            result: await runWorkshopFailurePhase(
+              'profile_callback', () => callback(resolution.actor, transaction),
+            ),
           });
         },
         {

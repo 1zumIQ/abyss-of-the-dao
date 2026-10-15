@@ -30,8 +30,9 @@ export class WorkshopAuthoringReadModelError extends Error {
   constructor(
     readonly code: WorkshopAuthoringReadModelErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopAuthoringReadModelError';
     workshopAuthoringReadModelErrorIdentities.add(this);
   }

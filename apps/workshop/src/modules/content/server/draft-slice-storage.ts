@@ -61,6 +61,11 @@ export class AuthoringDraftSliceIntegrityError extends Error {
   | 'SLICE_CONTENT_HASH_MISMATCH'
   | 'SLICE_PAYLOAD_BYTES_MISMATCH'
   | 'SLICE_REVISION_INVALID'
+  | 'SLICE_ADDRESS_MISMATCH'
+  | 'SLICE_VERSION_INVALID'
+  | 'PROJECTION_ORDER_INVALID'
+  | 'PROJECTION_ENTRY_TYPE_MISMATCH'
+  | 'PROJECTION_ENTRY_IDENTITY_DUPLICATE'
   | 'DUPLICATE_SLICE'
   | 'MATERIALIZED_CONTENT_HASH_MISMATCH'
   | 'MATERIALIZED_PAYLOAD_BYTES_MISMATCH') {
@@ -118,7 +123,7 @@ export function decodeAuthoringDraftSliceFromStorage(
   }
   const wire = authoringDraftSliceCodec.persistedSchema.parse(value);
   if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
-    throw new TypeError('Opening preset slices require schema version 2');
+    throw new AuthoringDraftSliceIntegrityError('SLICE_VERSION_INVALID');
   }
   // Both shipped slice versions have an identity migration. The owning value
   // schema below validates the body; parsing the same envelope again adds no gate.
