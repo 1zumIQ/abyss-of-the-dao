@@ -71,25 +71,30 @@ describe('/api/auth/dpop/token', () => {
     });
   });
 
-  it('rejects malformed or oversized boundary input with invalid-request', async () => {
-    const malformed = await POST(request({ schemaVersion: 99, data: {} }));
-    expect(malformed.status).toBe(400);
-    expect(decodeDpopTokenExchangeError(await malformed.json()))
+  it('rejects unsupported or oversized boundary input with invalid-request', async () => {
+    exchange.mockResolvedValue({ kind: 'error', error: 'reauth-required' });
+    const current = encodeDpopTokenExchangeRequest({
+      grant: 'grant.payload.signature',
+      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    });
+    const unsupported = await POST(request({ ...current, schemaVersion: 99 }));
+    expect(unsupported.status).toBe(400);
+    expect(decodeDpopTokenExchangeError(await unsupported.json()))
       .toEqual({ error: 'invalid-request' });
     expect(exchange).not.toHaveBeenCalled();
 
-    const oversized = await POST(new Request(
-      'https://wiki.internal/api/auth/dpop/token',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': '9000',
-        },
-        body: '{}',
-      },
-    ));
+    const oversizedRequest = request(current);
+    oversizedRequest.headers.set('Content-Length', '9000');
+    const oversized = await POST(oversizedRequest);
     expect(oversized.status).toBe(400);
+    expect(decodeDpopTokenExchangeError(await oversized.json()))
+      .toEqual({ error: 'invalid-request' });
+    expect(exchange).not.toHaveBeenCalled();
+
+    const accepted = await POST(request(current));
+    expect(accepted.status).toBe(401);
+    expect(decodeDpopTokenExchangeError(await accepted.json()))
+      .toEqual({ error: 'reauth-required' });
   });
 
   it.each([

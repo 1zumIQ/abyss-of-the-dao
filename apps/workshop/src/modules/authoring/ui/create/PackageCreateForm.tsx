@@ -144,7 +144,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             />
           </InputFeedback>
           <FieldDescription>
-            {translateCopy("packagecreateform.theTitleReadersSeeYouCanChangeItLater")}{WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} {translateCopy("packagecreateform.characters")}</FieldDescription>
+            {translateCopy("packagecreateform.theTitleReadersSeeYouCanChangeItLater", { value1: String(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH) })}</FieldDescription>
         </Field>
         <Field data-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}>
           <div className="flex items-center gap-2">
@@ -180,10 +180,9 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
-        <p>{translateCopy("packagecreateform.creationMakesADraftAndOpensTheEditor")}</p>
         <div className="c-package-create-form__actions">
           <Button type="submit" size="lg" disabled={pending}>
-            {pending ? translateCopy("charactercreateform.creating") : translateCopy("packagecreateform.create", { value1: String(type === 'dlc' ? translateCopy('packagecreateform.officialDlc') : ' MOD') })}
+            {pending ? translateCopy("charactercreateform.creating") : translateCopy(type === 'dlc' ? 'packagecreateform.createOfficialDlc' : 'packagecreateform.createMod')}
           </Button>
           <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
         </div>

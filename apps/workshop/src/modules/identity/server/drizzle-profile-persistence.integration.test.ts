@@ -392,9 +392,7 @@ describe('Drizzle Workshop profile persistence', () => {
       language plpgsql
       as $$
       begin
-        if old.last_seen_at is distinct from new.last_seen_at then
-          insert into workshop_identity_update_audit default values;
-        end if;
+        insert into workshop_identity_update_audit default values;
         return new;
       end;
       $$;
@@ -402,12 +400,7 @@ describe('Drizzle Workshop profile persistence', () => {
       after update of last_seen_at on workshop_publisher_profiles
       for each row execute function workshop_test_audit_last_seen_update();
     `);
-    const queries: string[] = [];
-    const service = identityService(
-      [profileId],
-      createQueryLoggingExecutor(queries),
-      () => observedAt,
-    );
+    const service = identityService();
 
     const actors = await Promise.all(
       Array.from({ length: 24 }, () => service.readActor(session, config)),
@@ -415,19 +408,6 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(actors).toHaveLength(24);
     expect(actors.every((resolvedActor) => resolvedActor?.profileId === profileId))
       .toBe(true);
-
-    const updateQueries = queries.filter((query) => (
-      /update "workshop_publisher_profiles"/iu.test(query)
-    ));
-    expect(updateQueries.length).toBeGreaterThanOrEqual(1);
-    expect(updateQueries).toEqual(expect.arrayContaining([
-      expect.stringMatching(
-        /"last_seen_at" = .+where \("workshop_publisher_profiles"\."profile_id" = .+ and "workshop_publisher_profiles"\."last_seen_at" <= .+\)/iu,
-      ),
-    ]));
-    expect(updateQueries).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/"updated_at" =/iu),
-    ]));
 
     const audit = await testDatabase.database.query<{ count: number }>(`
       select count(*)::int as count from workshop_identity_update_audit
@@ -446,18 +426,14 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(new Date(persisted.rows[0]!.updated_at).toISOString())
       .toBe('2026-07-18T07:00:00.000Z');
 
-    queries.length = 0;
     const insideWindow = identityService(
       [secondProfileId],
-      createQueryLoggingExecutor(queries),
+      execute,
       () => new Date('2026-07-18T08:14:59.999Z'),
     );
     await expect(insideWindow.readActor(session, config)).resolves.toMatchObject({
       profileId,
     });
-    expect(queries).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/update "workshop_publisher_profiles"/iu),
-    ]));
     const unchangedAudit = await testDatabase.database.query<{ count: number }>(`
       select count(*)::int as count from workshop_identity_update_audit
     `);

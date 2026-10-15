@@ -619,7 +619,9 @@ describe('consumer ReleaseDocument presentation', () => {
           entryId: entryId(99),
         },
       },
-    })).toThrow(/Modal asset identity must match/u);
+    })).toThrow(expect.objectContaining({
+      issues: [expect.objectContaining({ path: ['data', 'asset', 'data', 'entryId'] })],
+    }));
 
     const decodedSources = new Map<string, unknown>();
     const pageCounts = new Map<string, number>();

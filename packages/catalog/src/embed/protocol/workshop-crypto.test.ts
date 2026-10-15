@@ -20,8 +20,9 @@ describe('Workshop Web Crypto operations', () => {
   it('accepts authentic bytes and rejects a changed signature', async () => {
     const input = await signedMessage();
     expect(await verifyWorkshopEd25519Signature(input)).toBe(true);
-    input.signatureBytes[0] ^= 1;
-    expect(await verifyWorkshopEd25519Signature(input)).toBe(false);
+    const changedSignature = input.signatureBytes.slice();
+    changedSignature[0] ^= 1;
+    expect(await verifyWorkshopEd25519Signature({ ...input, signatureBytes: changedSignature })).toBe(false);
     expect(await verifyWorkshopEd25519Signature({ ...input, publicKeyBytes: new Uint8Array(0) })).toBe(false);
   });
 

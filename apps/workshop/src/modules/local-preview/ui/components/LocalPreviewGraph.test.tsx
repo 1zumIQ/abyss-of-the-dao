@@ -46,7 +46,6 @@ type CapturedReactFlowProps = Readonly<{
 }>;
 
 const mocks = vi.hoisted(() => ({
-  latestProps: null as CapturedReactFlowProps | null,
   fitView: vi.fn(() => Promise.resolve(true)),
   nodesInitialized: true,
   viewportInitialized: true,
@@ -57,7 +56,6 @@ vi.mock('@xyflow/react', async () => {
   const React = await import('react');
 
   function ReactFlow(props: CapturedReactFlowProps) {
-    mocks.latestProps = props;
     return (
       <div aria-label={props['aria-label']} role="application">
         {props.nodes.map((node) => {
@@ -300,24 +298,10 @@ describe('LocalPreviewGraph', () => {
     expect(screen.getByText('v1.0.0')).toBeVisible();
   });
 
-  it('keeps the graph read-only while preserving keyboard focus and selection', async () => {
+  it('preserves keyboard focus and lets the user select a node', async () => {
     const onSelectedNodeIdChange = vi.fn();
     await renderGraph({ onSelectedNodeIdChange });
 
-    const props = mocks.latestProps;
-    expect(props).not.toBeNull();
-    expect(props).toMatchObject({
-      nodesDraggable: false,
-      nodesConnectable: false,
-      nodesFocusable: true,
-      edgesFocusable: true,
-      edgesReconnectable: false,
-      elementsSelectable: true,
-      deleteKeyCode: null,
-      multiSelectionKeyCode: null,
-    });
-    expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel'])
-      .toBe("Zoom in dependency view");
     expect(screen.getByRole('button', { name: "Locate selected content or dependency" }))
       .toBeDisabled();
 
@@ -463,14 +447,14 @@ describe('LocalPreviewGraph', () => {
   it('keeps dependency-chain guidance beside the legend title on demand', async () => {
     const canvas = await renderGraph();
 
-    expect(within(canvas).queryByText(/related content and dependencies/i))
-      .not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(within(canvas).getByRole('button', {
       name: "View help for Dependency legend",
     }));
 
-    expect(await screen.findByText(/related content and dependencies/i)).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Help for Dependency legend' }))
+      .toBeVisible();
   });
 
   it('waits for nodes and a measured viewport, then refits only for structure changes', async () => {

@@ -1,60 +1,26 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
-import {
-  createSourceFile,
-  isImportDeclaration,
-  isStringLiteral,
-  ScriptKind,
-  ScriptTarget,
-} from 'typescript';
+import { buildImportGraph, projectRelativePath } from '@daoyuan/verification/module-boundaries/graph';
 import { describe, expect, it } from 'vitest';
 
 const repositoryRoot = process.cwd();
-const workshopAppRoot = resolve(
-  repositoryRoot,
-  'apps/workshop/src/app',
-);
-
-function collectFiles(
-  directory: string,
-  matches: (fileName: string) => boolean,
-): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = resolve(directory, entry.name);
-    if (entry.isDirectory()) return collectFiles(path, matches);
-    return entry.isFile() && matches(path) ? [path] : [];
-  });
-}
+const workshopAppRoot = 'apps/workshop/src/app/';
 
 describe('Workshop Route Handler imports', () => {
   it('keeps App Router adapters off mixed server root barrels', () => {
-    const sourceFiles = collectFiles(
-      workshopAppRoot,
-      (fileName) => (
-        /\.[cm]?[jt]sx?$/u.test(fileName)
-        && !/\.test\.[jt]sx?$/u.test(fileName)
-      ),
-    );
-    const violations = sourceFiles.flatMap((fileName) => {
-      const source = createSourceFile(
-        fileName,
-        readFileSync(fileName, 'utf8'),
-        ScriptTarget.Latest,
-        true,
-        fileName.endsWith('.tsx') ? ScriptKind.TSX : ScriptKind.TS,
-      );
-      return source.statements.flatMap((statement) => {
-        if (
-          !isImportDeclaration(statement)
-          || !isStringLiteral(statement.moduleSpecifier)
-        ) return [];
-        const specifier = statement.moduleSpecifier.text;
-        return /^@\/(?:modules|platform)\/[^/]+\/server$/u.test(specifier)
-          ? [`${relative(repositoryRoot, fileName)} -> ${specifier}`]
-          : [];
-      });
-    }).sort();
+    const graph = buildImportGraph({
+      projectRoot: repositoryRoot,
+      tsconfigPath: 'apps/workshop/tsconfig.json',
+      sourceRoots: [workshopAppRoot],
+    });
+    const violations = [...graph.nodes.values()]
+      .filter(({ file }) => file.startsWith(resolve(repositoryRoot, workshopAppRoot)))
+      .flatMap(({ imports }) => imports)
+      .filter(({ typeOnly, specifier }) => (
+        !typeOnly && /^@\/(?:modules|platform)\/[^/]+\/server$/u.test(specifier)
+      ))
+      .map(({ from, specifier }) => `${projectRelativePath(graph, from)} -> ${specifier}`)
+      .sort();
 
     expect(violations).toEqual([]);
   });

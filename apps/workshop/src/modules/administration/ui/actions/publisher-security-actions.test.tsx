@@ -77,13 +77,13 @@ describe('PublisherSecurityActions high-risk policy', () => {
       new RegExp(`Target: Snow（@snow，${publisherId}）`, 'u'),
     );
     expect(dialog).toHaveAccessibleDescription(
-      /Consequence: This account will no longer be able to perform Workshop writes/u,
+      /no longer be able to make changes in Workshop/u,
     );
     expect(dialog).toHaveAccessibleDescription(
-      /Irreversible: This security action is recorded permanently/u,
+      /ban is recorded permanently/u,
     );
     expect(dialog).toHaveAccessibleDescription(
-      /Self-action warning: This is your signed-in account/u,
+      /banning your own account/u,
     );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
 
@@ -98,7 +98,6 @@ describe('PublisherSecurityActions high-risk policy', () => {
 
     await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(1));
     expect(shell.sendWorkshopMutation).toHaveBeenCalledWith(expect.objectContaining({
-      operationLabel: "Publisher state or permission change",
       pathname: `/workshop/api/admin/publishers/${publisherId}/status`,
       body: expect.objectContaining({
         schemaVersion: 1,
@@ -116,7 +115,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
 
     expect(screen.getByRole('dialog', { name: "Revoke administrator role?" }))
       .toHaveAccessibleDescription(
-        /Self-action warning: This is your signed-in account\. Confirming may immediately remove administration access/u,
+        /removing your own administration access/u,
       );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
@@ -136,7 +135,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
     fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
 
     expect(await screen.findByText(
-      "Action recorded, but the latest account state could not be loaded. Reload to confirm.",
+      "Changes saved. Refresh to check the latest account status.",
     )).toBeInTheDocument();
     expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();
   });

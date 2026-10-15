@@ -32,8 +32,8 @@ describe('actionable local preview diagnostics', () => {
     }]).items[0]!;
     expect(item.severity).toBe('warning');
     expect(item.title).toContain("installation content incomplete");
-    expect(item.description).toContain("confirmation");
-    expect(item.description).toContain("restore missing");
+    expect(item.description).toContain("before applying");
+    expect(item.description).toContain("will be restored");
     expect(item.description).not.toMatch(/previous.*unfinished/i);
   });
 
@@ -65,7 +65,7 @@ describe('actionable local preview diagnostics', () => {
     expect(item.details.join('\n')).toContain("read position 3");
     expect(item.details.join('\n')).toContain("ID Matches, name Does not match");
     expect(item.nodeIds).toEqual([]);
-    expect(item.description).toMatch(/read again/i);
+    expect(item.description).toMatch(/read.*again/i);
     expect(item.description).not.toContain("manual confirmation");
   });
 
@@ -169,7 +169,7 @@ describe('actionable local preview diagnostics', () => {
       expect(item.severity).toBe('blocked');
       expect(item.description).toContain("complete backup");
       expect(item.description).toContain("additional binding");
-      expect(item.description).toMatch(/read again/i);
+      expect(item.description).toMatch(/read.*again/i);
       expect(item.description).not.toMatch(/reapply|apply again/iu);
     },
   );
@@ -179,7 +179,7 @@ describe('actionable local preview diagnostics', () => {
       code: 'TAVERN_RUNTIME_VERSION_UNVERIFIED', effect: 'blocking',
     }]).items[0]!;
     expect(item.description).toContain("Tavern Helper");
-    expect(item.description).toMatch(/read again/i);
+    expect(item.description).toMatch(/read.*again/i);
     expect(item.description).not.toContain("Update SillyTavern");
   });
 });

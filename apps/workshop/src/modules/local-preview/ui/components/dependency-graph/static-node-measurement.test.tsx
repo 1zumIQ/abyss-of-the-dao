@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import {
   Position,
   ReactFlow,
@@ -59,6 +59,7 @@ afterEach(() => {
 function node(id: string, skipMeasurement: boolean): StaticGeometryNode {
   return {
     id,
+    ariaLabel: id,
     type: 'default',
     position: { x: 0, y: 0 },
     width: 100,
@@ -89,13 +90,8 @@ describe('React Flow static node measurement boundary', () => {
     );
 
     await waitFor(() => {
-      expect(document.querySelector('[data-id="incomplete"]')).not.toBeNull();
+      expect(observedTargets.has(screen.getByRole('group', { name: 'incomplete' }))).toBe(true);
     });
-
-    const observedNodeIds = [...observedTargets]
-      .filter((target) => target.classList.contains('react-flow__node'))
-      .map((target) => target.getAttribute('data-id'));
-    expect(observedNodeIds).toContain('incomplete');
-    expect(observedNodeIds).not.toContain('static');
+    expect(observedTargets.has(screen.getByRole('group', { name: 'static' }))).toBe(false);
   });
 });

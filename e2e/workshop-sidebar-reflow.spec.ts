@@ -7,7 +7,7 @@ declare global {
   interface Window {
     masonryFrames: Frame[];
     masonryFramesDone: boolean;
-    sidebarClicks: number;
+    sidebarExpandedStates: string[];
   }
 }
 
@@ -103,8 +103,14 @@ for (const scrollY of [0, 2000]) {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
     const position = (await toggle.boundingBox())!;
     await toggle.evaluate((button) => {
-      window.sidebarClicks = 0;
-      button.addEventListener('click', () => { window.sidebarClicks += 1; });
+      window.sidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.sidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     // Deliberately bypass locator actionability waits: real users can click
     // again while layout/animations are in flight. Do not await each state.
@@ -112,12 +118,14 @@ for (const scrollY of [0, 2000]) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.sidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.sidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await sampleNextClick(page);
     await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.evaluate(() => window.sidebarClicks)).toBe(13);
+    expect(await page.evaluate(() => window.sidebarExpandedStates))
+      .toEqual(Array.from({ length: 13 }, (_, index) => String(index % 2 === 0)));
     await expect.poll(() => page.evaluate(() => window.masonryFramesDone)).toBe(true);
     const frames = await page.evaluate(() => window.masonryFrames);
     expect(frames.every((frame) => Math.abs(frame.scrollY - scrollY) < 1 && !frame.overflow)).toBe(true);

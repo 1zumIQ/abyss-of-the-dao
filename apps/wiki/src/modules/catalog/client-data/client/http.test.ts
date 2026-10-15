@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fortuneDescriptionsCodec,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+  WIKI_CATALOG_RESPONSE_MAX_BYTES,
 } from '../domain';
 import {
   isRetryableWikiCatalogDataError,
@@ -181,9 +182,26 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     )).resolves.toMatchObject({ sourceVersion: 'v52' });
   });
 
-  it('rejects declared and decoded responses over the browser budget', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response('{}', {
-      headers: { 'Content-Length': String(2 * 1_024 * 1_024 + 1) },
+  it('accepts the browser byte budget and rejects declared or actual overflow', async () => {
+    const data = {
+      ...DATA_IDENTITY,
+      descriptions: [{ id: 1, description: '大吉' }],
+    };
+    const source = JSON.stringify(fortuneDescriptionsCodec.encode(data));
+    const atLimit = source + ' '.repeat(
+      WIKI_CATALOG_RESPONSE_MAX_BYTES - new TextEncoder().encode(source).byteLength,
+    );
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(atLimit, {
+      headers: { 'Content-Length': String(WIKI_CATALOG_RESPONSE_MAX_BYTES) },
+    }))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      fortuneDescriptionsCodec,
+      IDENTITY,
+    )).resolves.toEqual(data);
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(source, {
+      headers: { 'Content-Length': String(WIKI_CATALOG_RESPONSE_MAX_BYTES + 1) },
     }))));
     await expect(requestWikiCatalogData(
       '/catalog',
@@ -192,7 +210,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     )).rejects.toMatchObject({ kind: 'decode', status: 200 });
 
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(
-      ' '.repeat(2 * 1_024 * 1_024 + 1),
+      `${atLimit} `,
     ))));
     await expect(requestWikiCatalogData(
       '/catalog',

@@ -219,18 +219,17 @@ describe('MarkdownSection detail route prefetching', () => {
 
     fireEvent.click(link);
 
-    const popover = document.querySelector<HTMLElement>('dao-term-popover');
-    expect(popover).not.toBeNull();
-    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+    const shadowRoot = document.querySelector('dao-term-popover')?.shadowRoot;
+    if (!shadowRoot) throw new Error('Expected the shared term dialog');
+    const popover = within(shadowRoot as unknown as HTMLElement);
+    expect(popover.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
     expect(onNavigateLoreLink).not.toHaveBeenCalled();
     expect(onNavigateCharacterLink).not.toHaveBeenCalled();
 
-    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
-      .find((button) => button.textContent?.includes('苏琉璃'))
-      ?.click();
-    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
+    fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
+    expect(popover.getByRole('dialog', { name: '苏琉璃' })).toBeInTheDocument();
 
-    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
 
     expect(onNavigateCharacterLink).toHaveBeenCalledWith(characterLink, '东极青木域');
     expect(onNavigateLoreLink).not.toHaveBeenCalled();
@@ -255,7 +254,7 @@ describe('MarkdownSection detail route prefetching', () => {
     expect(link).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
-  it('can render generated term links as document links for standalone detail pages', () => {
+  it('preserves canonical generated links in standalone document mode', () => {
     render(
       <MarkdownSection
         value="相关人物：乔梦玉。设定：境界"
@@ -325,13 +324,12 @@ describe('MarkdownSection detail route prefetching', () => {
 
     fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
 
-    const popover = document.querySelector<HTMLElement>('dao-term-popover');
-    expect(popover).not.toBeNull();
+    const shadowRoot = document.querySelector('dao-term-popover')?.shadowRoot;
+    if (!shadowRoot) throw new Error('Expected the shared term dialog');
+    const popover = within(shadowRoot as unknown as HTMLElement);
 
-    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
-      .find((button) => button.textContent?.includes('苏琉璃'))
-      ?.click();
-    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+    fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
+    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
 
     expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
   });
@@ -474,13 +472,12 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
 
-    const popover = document.querySelector<HTMLElement>('dao-term-popover');
-    expect(popover).not.toBeNull();
+    const shadowRoot = document.querySelector('dao-term-popover')?.shadowRoot;
+    if (!shadowRoot) throw new Error('Expected the shared term dialog');
+    const popover = within(shadowRoot as unknown as HTMLElement);
 
-    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
-      .find((button) => button.textContent?.includes('苏琉璃'))
-      ?.click();
-    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+    fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
+    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
 
     expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
   });
@@ -520,27 +517,17 @@ describe('LoreEntryPage detail route prefetching', () => {
     window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
-  it('keeps dense directory entry links on demand-driven client navigation', () => {
+  it('filters a standalone directory while retaining canonical entry links', () => {
     render(<LoreDirectory version="v51" groups={loreGroups} />);
 
     const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
-    const directoryEntryLink = within(directory).getByRole('link', { name: '炼气期' });
-    expect(directoryEntryLink).toHaveAttribute(
+    expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
     );
 
-    fireEvent.focus(directoryEntryLink);
-
-  });
-
-  it('filters a standalone directory by its local index fields', () => {
-    render(<LoreDirectory version="v51" groups={loreGroups} />);
-
     const searchBox = screen.getAllByRole('searchbox', { name: "Search lore" })[0];
     fireEvent.change(searchBox, { target: { value: '炼气' } });
-
-    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
     expect(within(directory).getByRole('link', { name: /境界体系\s*1/u })).toBeInTheDocument();
     expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
@@ -650,7 +637,9 @@ describe('LoreEntryPage detail route prefetching', () => {
     const reader = screen.getByLabelText("Lore content");
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('淬体'));
-    expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+    });
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
 
@@ -1025,7 +1014,7 @@ describe('Lore catalog page detail route navigation', () => {
 
   });
 
-  it('uses document navigation for lore entry cards from category pages', () => {
+  it('renders canonical lore entry links from category cards', () => {
     render(
       <LoreCategoryPage
         version="v51"

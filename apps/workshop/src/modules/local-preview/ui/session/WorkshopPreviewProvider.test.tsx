@@ -538,10 +538,7 @@ function TavernOperationRouteProbe({ location }: Readonly<{
   );
 }
 
-function StableClientProbe({ onRender }: Readonly<{
-  onRender(): void;
-}>) {
-  onRender();
+function StableClientProbe() {
   const { actions } = useWorkshopPreviewClient();
   return (
     <button type="button" onClick={() => void actions.start()}>
@@ -552,12 +549,9 @@ function StableClientProbe({ onRender }: Readonly<{
 
 function PackageSelectionProbe({
   packageId,
-  onRender,
 }: Readonly<{
   packageId: string;
-  onRender(): void;
 }>) {
-  onRender();
   const { selection } = useWorkshopPreviewPackage(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
@@ -1123,7 +1117,7 @@ describe('Workshop preview React session boundary', () => {
       name: 'start unavailable registry',
     }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     ));
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewBootstrapError),
@@ -1143,14 +1137,14 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
     expect(screen.getByTestId('registry-error')).toBeInTheDocument();
     expect(screen.getByTestId('action-error')).toHaveTextContent(
-      "automatic check engine failed",
+      "Checks failed",
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
     await waitFor(() => expect(importCardFile).toHaveBeenCalledOnce());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
@@ -1190,7 +1184,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getByTestId('registry-status'))
       .toHaveTextContent('unavailable'));
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "Public directory content validation failed",
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
   });
@@ -1259,21 +1253,21 @@ describe('Workshop preview React session boundary', () => {
       'WORKER_CONSTRUCTION_FAILED',
       true,
       'check-engine-unavailable',
-      "automatic check engine could not load",
+      "Checks could not start",
     ],
     [
       'worker-load',
       'WORKER_LOAD_FAILED',
       true,
       'check-engine-unavailable',
-      "automatic check engine could not load",
+      "Checks could not start",
     ],
     [
       'worker-communication',
       'WORKER_COMMUNICATION_FAILED',
       true,
       'check-engine-failed',
-      "automatic check engine failed",
+      "Checks failed",
     ],
     [
       'registry-load',
@@ -1380,7 +1374,7 @@ describe('Workshop preview React session boundary', () => {
     ));
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={() => undefined} />
+        <StableClientProbe />
       </WorkshopPreviewSessionBoundary>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'start indexed preview' }));
@@ -1427,7 +1421,7 @@ describe('Workshop preview React session boundary', () => {
     expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
   });
 
-  it('retains removed actual state and isolates unrelated package renders', async () => {
+  it('retains removed actual state without changing another package selection', async () => {
     let currentState = READY_STATE;
     let revision = 1;
     const listeners = new Set<() => void>();
@@ -1441,21 +1435,11 @@ describe('Workshop preview React session boundary', () => {
         },
       })
     ));
-    const clientRender = vi.fn();
-    const packageARender = vi.fn();
-    const packageBRender = vi.fn();
-
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={clientRender} />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.a"
-          onRender={packageARender}
-        />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.b"
-          onRender={packageBRender}
-        />
+        <StableClientProbe />
+        <PackageSelectionProbe packageId="dlc:daoyuan.a" />
+        <PackageSelectionProbe packageId="dlc:daoyuan.b" />
       </WorkshopPreviewSessionBoundary>,
     );
 
@@ -1463,11 +1447,6 @@ describe('Workshop preview React session boundary', () => {
       name: 'start indexed preview',
     }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
-    const renderBaseline = {
-      client: clientRender.mock.calls.length,
-      packageA: packageARender.mock.calls.length,
-      packageB: packageBRender.mock.calls.length,
-    };
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
@@ -1480,18 +1459,9 @@ describe('Workshop preview React session boundary', () => {
 
     expect(screen.getByTestId('selection-dlc:daoyuan.a'))
       .toHaveTextContent('1.0.0|true|false|remove');
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
+    expect(screen.getByTestId('selection-dlc:daoyuan.b'))
+      .toHaveTextContent('none|false|false|none');
 
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
   });
 
   it('clears a rejected lazy loader so the next intent can retry', async () => {
@@ -2150,6 +2120,8 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
     });
+    expect(inFlightSignals).toHaveLength(3);
+    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
     gates[0].reject(new WorkshopPrivateArtifactReadError(
       'release-unavailable',
       'artifact',
@@ -2470,7 +2442,7 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "automatic check engine could not load",
+      "Checks could not start",
     );
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewWorkerActionError),

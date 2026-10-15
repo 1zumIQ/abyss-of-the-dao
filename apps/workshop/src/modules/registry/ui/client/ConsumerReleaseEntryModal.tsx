@@ -22,7 +22,7 @@ import {
   regexPlacementLabelsForLocale,
   worldbookPositionLabelsForLocale,
 } from '@/modules/registry/domain/presentation';
-import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { openingModeLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 
@@ -297,7 +297,7 @@ export function ConsumerReleaseEntryModal({
         summary={(
           <EntryModalSummaryHead kindLabel={t("opening_presets")} title={preset.displayName}>
             <RegistryBadge tone="outline">
-              {preset.scope === 'complete' ? t("full_opening_value_mode", { value1: OPENING_MODE_LABELS[preset.values.mode] }) : t("partial_combination")}
+              {preset.scope === 'complete' ? t("full_opening_value_mode", { value1: openingModeLabel(preset.values.mode, locale) }) : t("partial_combination")}
             </RegistryBadge>
           </EntryModalSummaryHead>
         )}

@@ -168,7 +168,7 @@ describe('ConsumerReleaseView', () => {
     await screen.findByRole('heading', {name: 'Verified README'});
     const usePreset = screen.getByRole('link', {name: "View usage"});
     expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: "Opening presets"})).getByRole('status')).toHaveTextContent("Contains only presets and no installable content");
+    expect(within(screen.getByRole('region', {name: "Opening presets"})).getByRole('status')).toHaveTextContent("No installation needed");
     const openingSection = document.getElementById(usePreset.getAttribute('href')!.slice(1))!;
     expect(within(openingSection).getAllByRole('button')).toHaveLength(2);
   });
@@ -210,7 +210,7 @@ describe('ConsumerReleaseView', () => {
     renderReleaseView({ availability: 'yanked' });
 
     expect(screen.getByText(/This version was withdrawn/)).toBeInTheDocument();
-    expect(screen.getByText(/uninstalled at any time/i)).toBeInTheDocument();
+    expect(screen.getByText(/used or uninstalled/i)).toBeInTheDocument();
     expect(screen.queryByText(/remove.*local preview/i)).not.toBeInTheDocument();
   });
 
@@ -228,7 +228,7 @@ describe('ConsumerReleaseView', () => {
     );
 
     expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
-    expect(screen.getByText(/these versions cannot be installed or pinned/i)).toBeInTheDocument();
+    expect(screen.getByText(/no version can be installed or pinned/i)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: "Content breakdown" }))
       .not.toBeInTheDocument();
   });

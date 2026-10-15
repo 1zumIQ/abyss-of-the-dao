@@ -84,11 +84,8 @@ describe('AdministrationPackagesData stale revalidation state', () => {
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
     expect(screen.getByRole('button', { name: "Unlist package" })).toBeDisabled();
-    expect(mocks.governance).toHaveBeenCalledWith(expect.objectContaining({
-      actionsDisabled: true,
-    }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Reload latest state" }));
+    fireEvent.click(screen.getByRole('button', { name: /Reload latest/u }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 });

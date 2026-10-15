@@ -6,6 +6,7 @@ import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-htt
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
 import { openingMemoryJsonSchema } from './memory-json';
+import { ccText } from '../i18n';
 
 const functionSchema = z.custom<(...args: unknown[]) => unknown>((value) => typeof value === 'function');
 const recordSchema = z.record(z.string(), z.unknown());
@@ -146,8 +147,15 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     },
     notifySkippedMvu: (skipped: string[]): void => {
       if (!skipped.length) return;
+      console.warn('[DaoYuan Character Creator] Some opening fields were not written to MVU:', skipped);
+      const fields = [...new Set(skipped.map((notice) => {
+        const separator = notice.lastIndexOf(': ');
+        return separator < 0 ? notice : notice.slice(0, separator);
+      }))].join('\n');
       const toast = z.object({ warning: functionSchema }).parse(source.toastr);
-      toast.warning.call(source.toastr, skipped.join('\n'), 'Some opening fields were not written to MVU. The full settings are preserved in the opening guide.',
+      toast.warning.call(source.toastr,
+        ccText('Your full settings are saved in the opening guide.\n{fields}', { fields }),
+        ccText('Some character settings could not be applied'),
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
     stopGeneration: (attemptId: string) => { helper('stopGenerationById', attemptId); },

@@ -158,7 +158,9 @@ for (const width of [1440, 390]) {
       await input.fill('错误_名称');
       await input.press('Tab');
       await expect(input).toHaveAttribute('aria-invalid', 'true');
-      await expect(input).toHaveAccessibleDescription(/Enter a valid character name/);
+      const errorMessage = await page.getByRole('alert').innerText();
+      expect(errorMessage).toMatch(/\S/u);
+      await expect(input).toHaveAccessibleDescription(errorMessage);
       const hint = page.getByRole('button', { name: 'View Character name error', exact: true });
       await expect(hint).toBeVisible();
       // Blur creates the hint after the browser chooses its first Tab target.
@@ -172,7 +174,7 @@ for (const width of [1440, 390]) {
       await hint.press('Enter');
       const details = page.getByRole('dialog', { name: 'Character name error', exact: true });
       await expect(details).toBeVisible();
-      await expect(details).toContainText('without colons or underscores');
+      await expect(details).toContainText(errorMessage);
       await unchanged(submit, originalButton);
       await screenshot(page, 'input-open', width);
       await page.keyboard.press('Escape');
@@ -286,14 +288,14 @@ for (const width of [1440, 390]) {
       await unchanged(save, originalButton);
       await screenshot(page, 'stale', width);
       await page.getByRole('button', { name: 'View Outdated data warning', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toContainText(/forms are paused/i);
+      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeVisible();
       await expect(input).toBeDisabled();
       await unchanged(input, originalInput);
       await screenshot(page, 'stale-open', width);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeHidden();
       await expect(page.getByRole('button', { name: 'View Outdated data warning', exact: true })).toBeFocused();
-      const retry = page.getByRole('button', { name: "Reload latest state", exact: true });
+      const retry = page.getByRole('button', { name: "Reload latest data", exact: true });
       await expect(retry).toBeEnabled();
       await retry.focus();
       await expect(retry).toBeFocused();
@@ -330,7 +332,7 @@ test('compact stale feedback shares a narrow toolbar without clipping its action
   expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
   await unchanged(input, originalInput);
   const hint = await bounds(page.getByRole('button', { name: 'View Outdated data warning' }));
-  const retry = await bounds(page.getByRole('button', { name: "Reload latest state" }));
+  const retry = await bounds(page.getByRole('button', { name: "Reload latest data" }));
   expect(hint.x + hint.width).toBeLessThanOrEqual(retry.x);
   expect(retry.x + retry.width).toBeLessThanOrEqual(320);
   await noHorizontalOverflow(page);

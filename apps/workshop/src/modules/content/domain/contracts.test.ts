@@ -392,6 +392,10 @@ describe('Dymod V1 manifest contracts', () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
+      expect(result.findings).toContainEqual(expect.objectContaining({
+        code: 'manifest_invalid',
+        severity: 'error',
+      }));
       expect(result.findings.every((finding) => (
         validationFindingSchemaV1.safeParse(finding).success
       ))).toBe(true);

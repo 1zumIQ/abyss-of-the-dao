@@ -170,7 +170,6 @@ describe('/api/auth/discord/callback', () => {
     const setCookie = response.headers.get('set-cookie') ?? '';
 
     expect(response.status).toBe(200);
-    expect(html).toContain('Discord 已连接');
     expect(html).toContain('window.opener.postMessage');
     expect(html).toContain('"ok":true');
     expect(setCookie).toContain('__Host-daoyuan-session=');
@@ -235,7 +234,6 @@ describe('/api/auth/discord/callback', () => {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     expect(response.status).toBe(200);
-    expect(html).toContain('Discord 已连接，请返回原页面；当前页面可以关闭。');
     expect(html).not.toContain(completion?.sessionToken);
     expect(response.headers.get('set-cookie')).toContain('__Host-daoyuan-session=');
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
@@ -252,7 +250,6 @@ describe('/api/auth/discord/callback', () => {
       { ok: false, error: 'failed' },
     );
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('登录未能完成');
     expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
   });
 
@@ -264,7 +261,6 @@ describe('/api/auth/discord/callback', () => {
       { ok: false, error: 'cancelled' },
     );
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('已取消 Discord 登录，请返回原页面重试。');
     expect(response.headers.get('set-cookie')).not.toContain('__Host-daoyuan-session=');
     expect(repository.complete).not.toHaveBeenCalled();
   });
@@ -274,14 +270,10 @@ describe('/api/auth/discord/callback', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Discord unavailable'));
 
     const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }, attempt));
-    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
 
     expect(dpopRepository.complete).toHaveBeenCalledWith(attempt, { ok: false, error: 'failed' });
     expect(response.status).toBe(400);
     expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
-    expect(page.body.textContent).toContain('授权未能完成');
-    expect(page.body.textContent).toContain('返回原页面重试');
-    expect(page.body.textContent).not.toContain('点赞');
     expect(response.headers.get('set-cookie')).not.toContain('__Host-daoyuan-session=');
   });
 
@@ -325,10 +317,7 @@ describe('/api/auth/discord/callback', () => {
     });
     expect(claims.exp).toBe((claims.iat as number) + 30 * 24 * 60 * 60);
     expect(response.status).toBe(200);
-    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    expect(page.body.textContent).toContain('授权已完成');
-    expect(page.body.textContent).toContain('返回原页面继续');
-    expect(page.body.textContent).not.toContain('点赞');
+    expect(await response.text()).not.toContain(grant);
     const setCookie = response.headers.get('set-cookie') ?? '';
     expect(setCookie).not.toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('Max-Age=0');
@@ -353,7 +342,6 @@ describe('/api/auth/discord/callback', () => {
       const response = await GET(request);
       const html = await response.text();
       expect(response.status).toBe(400);
-      expect(html).not.toContain('没能连接 Discord');
       expect(html).not.toContain('secret');
       expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
       expect(response.headers.get('set-cookie')?.includes('__Host-daoyuan-session=')).toBe(stage === 'external-relay');

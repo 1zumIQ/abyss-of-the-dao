@@ -937,10 +937,13 @@ mod tests {
             ],
         );
 
-        assert_eq!(
-            selected(solve(&serde_json::to_string(&first).unwrap())),
-            selected(solve(&serde_json::to_string(&second).unwrap())),
-        );
+        let expected = BTreeMap::from([("a".to_owned(), 2), ("b".to_owned(), 1)]);
+        for request in [first, second] {
+            assert_eq!(
+                selected(solve(&serde_json::to_string(&request).unwrap())),
+                expected,
+            );
+        }
     }
 
     #[test]
@@ -990,7 +993,9 @@ mod tests {
             SolveOutput::Unsatisfiable { reasons, .. } => reasons,
             other => panic!("expected unsatisfiable result, got {other:?}"),
         };
-        assert_eq!(reasons(first), reasons(second));
+        let first_reasons = reasons(first);
+        assert!(!first_reasons.is_empty());
+        assert_eq!(first_reasons, reasons(second));
     }
 
     #[test]

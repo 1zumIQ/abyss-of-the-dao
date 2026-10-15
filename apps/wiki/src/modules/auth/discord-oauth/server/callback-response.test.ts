@@ -98,7 +98,7 @@ describe('OAuth callback response', () => {
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     expect(page.documentElement.lang).toBe('en');
-    expect(page.querySelector('p')?.textContent).toContain('authentication state has expired');
+    expect(page.querySelector('p')?.textContent).toContain('sign in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
@@ -135,7 +135,7 @@ describe('OAuth callback response', () => {
     expect(encoded.data).not.toHaveProperty('surface');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
-    expect(view.getByText(/认证状态已失效/)).toBeVisible();
+    expect(view.getByText(/重新登录/)).toBeVisible();
 
     view.getByRole('button', { name: '返回原页面' }).click();
     expect(opener.focus).toHaveBeenCalledOnce();
@@ -165,7 +165,7 @@ describe('OAuth callback response', () => {
     const { page, browser, runTimers } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
-    expect(page.querySelector('p')?.textContent).toContain('try');
+    expect(page.querySelector('p')?.textContent).toContain('sign-in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     page.querySelector('button')!.click();
@@ -231,7 +231,7 @@ describe('OAuth callback response', () => {
     expect(response.status).toBe(400);
     expect(page.querySelector('h1')?.textContent).toContain('failed');
     expect(browser.close).not.toHaveBeenCalled();
-    expect(page.querySelector('p')?.textContent).toContain('try');
+    expect(page.querySelector('p')?.textContent).toContain('try again');
   });
 
   it('retains redirect result storage and the verified return destination', async () => {

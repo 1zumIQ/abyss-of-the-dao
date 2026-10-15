@@ -34,8 +34,13 @@ describe('fallback search provider', () => {
     });
 
     const signal = new AbortController().signal;
-    expect((await provider.search('first', signal)).status).toBe('success');
-    expect((await provider.search('second', signal)).status).toBe('success');
+    for (const query of ['first', 'second']) {
+      await expect(provider.search(query, signal)).resolves.toEqual({
+        status: 'success',
+        provider: 'substring',
+        hits: [{ key: 'item:1', matchTier: 1, score: 1, provider: 'substring' }],
+      });
+    }
     expect(primarySearch).toHaveBeenCalledTimes(1);
     expect(fallbackSearch).toHaveBeenCalledTimes(2);
   });

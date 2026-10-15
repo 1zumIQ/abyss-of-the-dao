@@ -104,8 +104,10 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
             <>
               {publication.attemptCount > publication.attempts.length ? (
                 <p className="c-review-note">
-                  {translateCopy("publicationstatus.showingTheLatest")}{publication.attempts.length} {translateCopy("publicationstatus.attemptsTotalRecorded")}{' '}
-                  {publication.attemptCount} {translateCopy("attempts2")}</p>
+                  {translateCopy("publicationstatus.recentAttempts", {
+                    value1: publication.attempts.length,
+                    value2: publication.attemptCount,
+                  })}</p>
               ) : null}
               <ol className="c-review-attempts">
                 {publication.attempts.map((attempt) => {

@@ -140,7 +140,7 @@ function cookieRelayFixture() {
 
 async function acceptAndLogin() {
   await act(async () => {
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
   });
 }

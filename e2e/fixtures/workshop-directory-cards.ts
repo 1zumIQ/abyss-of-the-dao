@@ -26,6 +26,11 @@ export async function stubDirectoryCardImages(page: Page, origin: string): Promi
 
 /** Masonry cards whose horizontal ranges intersect must have separate vertical ranges. */
 export function expectNoOverlap(cards: readonly DirectoryCardRect[]): void {
+  expect(cards.length, 'Overlap checks require multiple mounted cards').toBeGreaterThan(1);
+  for (const card of cards) {
+    expect(card.width, `Card ${card.key} must have visible width`).toBeGreaterThan(0);
+    expect(card.height, `Card ${card.key} must have visible height`).toBeGreaterThan(0);
+  }
   for (let index = 0; index < cards.length; index += 1) {
     for (const other of cards.slice(index + 1)) {
       const card = cards[index];

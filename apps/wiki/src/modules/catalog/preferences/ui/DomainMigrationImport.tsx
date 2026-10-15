@@ -1,6 +1,6 @@
 'use client';
-import { messages } from './messages';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { localizeMigrationError, messages } from './messages';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { AlertCircle, ArrowRight, ClipboardPaste } from 'lucide-react';
@@ -45,6 +45,7 @@ function writeImportMarker() {
 
 export function DomainMigrationImport() {
   const t = useTranslations(messages);
+  const { locale } = useLocale();
   const router = useRouter();
   const {
     isFavoriteListHydrated,
@@ -80,7 +81,7 @@ export function DomainMigrationImport() {
   const importCode = useCallback((code: string) => {
     const normalizedCode = code.trim();
     if (!normalizedCode) {
-      setError(t('enterMigrationCode'));
+      setError(messages.en.enterMigrationCode);
       setSuccess(null);
       return;
     }
@@ -133,7 +134,7 @@ export function DomainMigrationImport() {
       clearSuccessTimers();
       navigateToReturnPath(returnTo);
     }, MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_MS);
-  }, [clearSuccessTimers, mergeImportedPreferences, navigateToReturnPath, t]);
+  }, [clearSuccessTimers, mergeImportedPreferences, navigateToReturnPath]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -164,16 +165,17 @@ export function DomainMigrationImport() {
     <main className={success ? 'c-domain-migration-import c-domain-migration-import--has-success' : 'c-domain-migration-import'}>
       <section className="c-domain-migration-import__panel" aria-labelledby="domain-migration-title">
         <div className="c-domain-migration-import__header">
-          <p className="c-domain-migration-import__eyebrow">{t('migrationConsole')}</p>
-          <h1 id="domain-migration-title">{t('importOldDomainFavorites')}</h1>
-          <p className="c-domain-migration-import__intro">
-            {t('automaticMigrationDescription')}</p>
+          <h1 id="domain-migration-title">{success ? t('migrationComplete') : t('importOldDomainFavorites')}</h1>
+          {!success ? (
+            <p className="c-domain-migration-import__intro">
+              {t('automaticMigrationDescription')}</p>
+          ) : null}
         </div>
 
         {error ? (
           <div className="c-domain-migration-import__error" role="alert">
             <AlertCircle aria-hidden />
-            <p>{error}</p>
+            <p>{localizeMigrationError(error, locale)}</p>
           </div>
         ) : null}
 
@@ -210,10 +212,6 @@ export function DomainMigrationImport() {
         <aside className="c-domain-migration-banner c-domain-migration-banner--success" aria-label={t('migrationSuccessNotice')}>
           <div className="c-domain-migration-banner__content">
             <div className="c-domain-migration-banner__copy">
-              <div className="c-domain-migration-banner__meta">
-                <span className="c-domain-migration-banner__eyebrow">{t('newDomain')}</span>
-                <span className="c-domain-migration-banner__metric">{t('migrationComplete')}</span>
-              </div>
               <p className="c-domain-migration-banner__title" role="status">
                 {t('migratedFavorites', { count: success.favoriteCount })}</p>
               {success.defaultVersionImported ? (
@@ -225,7 +223,7 @@ export function DomainMigrationImport() {
             <div className="c-domain-migration-banner__actions" role="group" aria-label={t('finishMigrationActions')}>
               <div className="c-domain-migration-banner__countdown" aria-label={t('redirectCountdown')}>
                 <span className="c-domain-migration-banner__countdown-mark" aria-hidden />
-                <span className="c-domain-migration-banner__countdown-text">{remainingSeconds} {t('redirectSecondsSuffix')}</span>
+                <span className="c-domain-migration-banner__countdown-text">{t('redirectInSeconds', { seconds: remainingSeconds })}</span>
               </div>
               <Button type="button" onClick={enterNow}>
                 {t('enterNow')}<ArrowRight aria-hidden data-icon="inline-end" />

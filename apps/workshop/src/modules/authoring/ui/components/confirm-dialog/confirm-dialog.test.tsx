@@ -27,9 +27,7 @@ describe('ConfirmDialog', () => {
     const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
-    expect(screen.getByText("Version conflict")).toBeInTheDocument();
-    expect(screen.getByText('这份草稿已在其他地方被修改。')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+    expect(screen.getByRole('dialog', { name: "Version conflict" })).toHaveAccessibleDescription(
       '这份草稿已在其他地方被修改。',
     );
 

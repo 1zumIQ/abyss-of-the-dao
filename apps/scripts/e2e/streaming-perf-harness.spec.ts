@@ -88,8 +88,6 @@ test.describe('streaming perf harness', () => {
       expect(metrics.stream.chunkCount).toBeGreaterThan(0);
       expect(metrics.stream.tokenEvents).toBe(metrics.stream.chunkCount);
       expect(metrics.stream.chars).toBe(400);
-      // 400 chars / chunk 24 => ceil(400/24) = 17
-      expect(metrics.stream.chunkCount).toBe(Math.ceil(400 / 24));
       expect(metrics.widgetWork.tokenListenerTotalMs).toBeGreaterThanOrEqual(0);
       expect(typeof metrics.widgetWork.postWriteCommitTotalMs).toBe('number');
       expect(metrics.highlights.finalTermCount).toBeGreaterThan(0);

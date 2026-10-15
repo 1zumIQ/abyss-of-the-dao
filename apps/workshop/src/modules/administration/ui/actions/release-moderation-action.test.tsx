@@ -100,11 +100,13 @@ describe('ReleaseModerationAction', () => {
       .mockResolvedValueOnce(releaseOutcome());
     renderAction();
     openAndFill();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Withdraw ${targetLabel}`);
+    expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}` })).toBeVisible();
 
     submit();
     await screen.findByText('结果未知');
     submit();
-    await screen.findByText("Version status saved; public directory sync pending.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
@@ -162,7 +164,7 @@ describe('ReleaseModerationAction', () => {
     fireEvent.click(screen.getByRole('button', {
       name: `Confirm restoration ${targetLabel}`,
     }));
-    await screen.findByText("Version status saved; public directory sync pending.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -191,9 +193,9 @@ describe('ReleaseModerationAction', () => {
     const button = screen.getByRole('button', { name: `Confirm withdrawal ${targetLabel}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /does not delete versions or files/u,
+      /files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/confirms that this version's state has not changed/u);
+    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -213,7 +215,7 @@ describe('ReleaseModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      "Version status saved, but the latest administration data could not be loaded. Reload to confirm sync status.",
+      "Version status saved. Refresh to check the latest result.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -232,7 +234,7 @@ describe('ReleaseModerationAction', () => {
 
     openAndFill();
     submit();
-    await screen.findByText("Version status saved; public directory sync pending.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

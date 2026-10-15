@@ -298,7 +298,7 @@ describe('consumer directory Registry takeover', () => {
     fireEvent.click(within(scope).getByRole('radio', { name: "Installed" }));
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
-    fireEvent.click(within(scope).getByRole('radio', { name: "All types" }));
+    fireEvent.click(within(scope).getByRole('radio', { name: "All works" }));
     expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -459,7 +459,7 @@ describe('consumer directory Registry takeover', () => {
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
     expect(screen.getByText("Public directory temporarily unavailable")).toBeInTheDocument();
     expect(screen.getByText(
-      "The directory status cannot be verified. Retry later; refreshing the page is unnecessary.",
+      "The directory could not be loaded. Try again later.",
     ))
       .toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Server Next/ }))
@@ -655,7 +655,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("It may be unpublished, withdrawn, or linked incompletely."))
+      expect(screen.getByText("Check the link, or browse the directory for other content."))
         .toBeInTheDocument();
     });
     expect(screen.getByText("Public content not found")).toBeInTheDocument();

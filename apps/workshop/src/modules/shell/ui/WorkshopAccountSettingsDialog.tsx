@@ -5,7 +5,6 @@ import { messages } from '@/modules/shell/ui/messages';
 
 import { getAuthMessage, isBrowserAuthLoginPending, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
-  getDiscordLoginDisclosure,
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -263,7 +262,7 @@ export function WorkshopAccountSettingsDialog({
       disconnectedDescription={consumerPolicyId
         ? translateCopy("workshopaccountsettingsdialog.signInWithDiscordAgainToDownloadAndApply")
         : translateCopy("workshopaccountsettingsdialog.signInWithDiscordToDownloadAndApplyWorkshop")}
-      privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd", { value1: String(getDiscordLoginDisclosure(locale)) })}
+      privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd")}
       error={error ? getAuthMessage(error, locale) : undefined}
       errorAction={logoutFailed && !session && !hasDownloadAuthorization ? (
         <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>

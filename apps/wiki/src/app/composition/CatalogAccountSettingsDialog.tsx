@@ -94,7 +94,7 @@ export function CatalogAccountSettingsDialog({
           </>
         )}
         disconnectedDescription={t('applauseLogin')}
-        privacyDescription={getDiscordLoginDisclosure(locale)}
+        privacyDescription={connected ? undefined : getDiscordLoginDisclosure(locale)}
         sections={[{
           id: 'image',
           label: t('images'),

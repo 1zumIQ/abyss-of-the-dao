@@ -22,9 +22,6 @@ const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
   code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/catalog/applause/domain/character-registry.json');\n`,
 }));
 
-const applauseDomainPublicEntryMessage =
-  'Use an exact public entry: @daoyuan/catalog/applause/domain, @daoyuan/catalog/applause/domain/contracts, @daoyuan/catalog/applause/domain/periods, @daoyuan/catalog/applause/domain/ranking, @daoyuan/catalog/applause/domain/registry.';
-
 const fixtures: LintFixture[] = [
   {
     name: 'external test deep import',
@@ -80,7 +77,8 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'exact public entry from e2e',
-    file: 'e2e/public-consumer.spec.ts',
+    // Type-aware fixture paths must already belong to the active TS project.
+    file: 'e2e/applause-quota.spec.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
@@ -100,35 +98,28 @@ const fixtures: LintFixture[] = [
   },
 ];
 
-const expectedViolations = new Map([
-  ['external test deep import', applauseDomainPublicEntryMessage],
-  [
-    'external test private import',
-    'External consumer imports private area catalog.applause.server.redis.scripts.',
-  ],
-  [
-    'external test app import',
-    'Only tests and composition code under apps/wiki/src/app may import app implementation files.',
-  ],
-  ['production deep import', applauseDomainPublicEntryMessage],
-  [
-    'external unowned package import',
-    'External consumer imports unowned source path packages/catalog-data/src/images/sync-r2-images.ts.',
-  ],
-  ...vitestDeepImportFixtures.map(({ name }) => [
-    name,
-    applauseDomainPublicEntryMessage,
-  ] as const),
+const rejectedFixtures = new Set([
+  'external test deep import',
+  'external test private import',
+  'external test app import',
+  'production deep import',
+  'external unowned package import',
+  ...vitestDeepImportFixtures.map(({ name }) => name),
 ]);
+
+type LintDiagnostic = { ruleId: string; severity: number };
 
 describe('ESLint module boundary integration', () => {
   const results = runLintFixtures(fixtures);
 
-  it.each([...expectedViolations])('rejects %s', (name, expectedMessage) => {
-    expect(results.get(name)).toEqual([expectedMessage]);
+  it.each([...rejectedFixtures])('rejects %s', (name) => {
+    expect(results.get(name)).toEqual([{
+      ruleId: 'daoyuan-boundaries/path-imports',
+      severity: 2,
+    }]);
   });
 
-  it.each(fixtures.filter(({ name }) => !expectedViolations.has(name)))(
+  it.each(fixtures.filter(({ name }) => !rejectedFixtures.has(name)))(
     'allows $name',
     ({ name }) => {
       expect(results.get(name)).toEqual([]);
@@ -136,7 +127,7 @@ describe('ESLint module boundary integration', () => {
   );
 });
 
-function runLintFixtures(cases: readonly LintFixture[]): Map<string, string[]> {
+function runLintFixtures(cases: readonly LintFixture[]): Map<string, LintDiagnostic[]> {
   const runner = `
     import { ESLint } from 'eslint';
     const eslint = new ESLint({ cwd: process.cwd() });
@@ -144,11 +135,15 @@ function runLintFixtures(cases: readonly LintFixture[]): Map<string, string[]> {
     const output = [];
     for (const fixture of fixtures) {
       const results = await eslint.lintText(fixture.code, { filePath: fixture.file });
+      const messages = results.flatMap((result) => result.messages);
+      if (messages.some((message) => message.fatal || message.ruleId === null)) {
+        throw new Error('Lint fixture could not be analyzed: ' + fixture.name);
+      }
       output.push({
         name: fixture.name,
-        messages: results.flatMap((result) => result.messages)
+        messages: messages
           .filter((message) => message.ruleId === 'daoyuan-boundaries/path-imports')
-          .map((message) => message.message),
+          .map(({ ruleId, severity }) => ({ ruleId, severity })),
       });
     }
     process.stdout.write(JSON.stringify(output));
@@ -164,6 +159,6 @@ function runLintFixtures(cases: readonly LintFixture[]): Map<string, string[]> {
   if (result.status !== 0) {
     throw new Error(`ESLint fixture runner failed:\n${result.stderr}`);
   }
-  const parsed = JSON.parse(result.stdout) as Array<{ name: string; messages: string[] }>;
+  const parsed = JSON.parse(result.stdout) as Array<{ name: string; messages: LintDiagnostic[] }>;
   return new Map(parsed.map(({ name, messages }) => [name, messages]));
 }

@@ -2,12 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownSection } from './MarkdownSection';
 
-function markdownSection(): HTMLElement {
-  const section = document.querySelector<HTMLElement>('.c-character-modal__markdown-section');
-  if (!section) throw new Error('Expected markdown section');
-  return section;
-}
-
 function findTextNode(root: ParentNode, text: string): { node: Text; matchOffset: number } {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
@@ -55,7 +49,9 @@ function copyFromMarkdownSection() {
     },
   });
 
-  markdownSection().dispatchEvent(event);
+  const target = window.getSelection()?.anchorNode?.parentElement;
+  if (!target) throw new Error('Expected a selection target');
+  target.dispatchEvent(event);
 
   return { clipboard, event };
 }
@@ -219,7 +215,7 @@ describe('MarkdownSection source copy', () => {
       />,
     );
 
-    const { node, matchOffset } = findTextNode(markdownSection(), '正文内容');
+    const { node, matchOffset } = findTextNode(document.body, '正文内容');
     const range = document.createRange();
     range.setStart(node, matchOffset + 1);
     range.collapse(true);

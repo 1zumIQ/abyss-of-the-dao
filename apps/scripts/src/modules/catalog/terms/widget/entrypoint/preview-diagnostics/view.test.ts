@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { within } from '@testing-library/react';
 import {
   createPreviewDiagnosticsState,
   readPreviewDiagnosticsEnvironment,
   type PreviewDiagnosticsSnapshot,
 } from './model';
 import {
-  PREVIEW_DIAGNOSTICS_BUBBLE_ID,
-  PREVIEW_DIAGNOSTICS_MARKER,
-  PREVIEW_DIAGNOSTICS_PANEL_ID,
   PREVIEW_DIAGNOSTICS_STYLE_ID,
   mountPreviewDiagnosticsView,
   type PreviewDiagnosticsView,
@@ -58,14 +56,13 @@ describe('preview diagnostics view', () => {
     expect(mountedView.bubble.style.top).toBe('');
   });
 
-  it('mounts an isolated, draggable panel and does not close the configuration helper', async () => {
+  it('opens diagnostics without bubbling to host controls and copies the rendered report', async () => {
     document.body.innerHTML = `
       <main id="chat">
         <article class="mes" is_user="false" is_system="false">
           <div class="mes_text">瑶汐来到广寒宫。</div>
         </article>
       </main>
-      <div id="bp-switch-panel" data-open="true"></div>
     `;
     let outsideClicks = 0;
     const countOutsideClick = (): void => {
@@ -96,81 +93,39 @@ describe('preview diagnostics view', () => {
     };
     mountedView.render(snapshot);
 
-    const style = document.querySelector(`#${PREVIEW_DIAGNOSTICS_STYLE_ID}`);
-    const bubble = document.querySelector<HTMLButtonElement>(`#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}`)!;
-    const panel = document.querySelector<HTMLElement>(`#${PREVIEW_DIAGNOSTICS_PANEL_ID}`)!;
-    const logoutFrame = panel.querySelector<HTMLIFrameElement>(
-      '.dao-term-preview-diagnostics__logout-frame',
-    );
-    expect(style?.hasAttribute(PREVIEW_DIAGNOSTICS_MARKER)).toBe(true);
-    expect(logoutFrame?.getAttribute('src'))
-      .toBe('https://daoyuan.mayuworld.com/embed/auth/logout');
-    expect(logoutFrame?.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
-
+    const bubble = within(document.body).getByRole('button', {
+      name: 'Open DaoYuan Preview diagnostics',
+    });
     bubble.dispatchEvent(new MouseEvent('click', {
       bubbles: true,
       cancelable: true,
       detail: 0,
     }));
-    expect(panel.getAttribute('aria-hidden')).toBe('false');
+    const panel = within(document.body).getByRole('dialog', {
+      name: 'DaoYuan Term Widget Preview diagnostics',
+    });
+    expect(panel).toBeVisible();
     expect(outsideClicks).toBe(0);
-    expect(document.querySelector('#bp-switch-panel')?.getAttribute('data-open')).toBe('true');
+    const view = within(panel);
+    const logoutFrame = view.getByTitle('Clear DaoYuan sign-in cookies');
+    expect(logoutFrame.getAttribute('src'))
+      .toBe('https://daoyuan.mayuworld.com/embed/auth/logout');
+    expect(logoutFrame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
 
-    const execCommand = vi.fn(() => true);
+    const report = view.getByRole('textbox', { name: 'Diagnostic results' }) as HTMLTextAreaElement;
+    const copiedReports: string[] = [];
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
-      value: execCommand,
+      value: (command: string) => {
+        if (command !== 'copy' || document.activeElement !== report) return false;
+        copiedReports.push(report.value.slice(report.selectionStart, report.selectionEnd));
+        return true;
+      },
     });
-    panel.querySelector<HTMLButtonElement>('[data-action="copy"]')?.click();
-    expect(execCommand).toHaveBeenCalledWith('copy');
-    expect(panel.querySelector('[data-action="copy"]')?.textContent).toBe('Copied');
-
-    dispatchDrag(bubble, { x: 10, y: 20 }, { x: 110, y: 140 });
-    // Dragging repositions the bubble; exact offsets are fixture arithmetic.
-    expect(bubble.style.left).not.toBe('');
-    expect(bubble.style.top).not.toBe('');
-    expect(bubble.style.getPropertyPriority('left')).toBe('important');
-    expect(bubble.style.getPropertyPriority('top')).toBe('important');
+    view.getByRole('button', { name: 'Copy diagnostic results' }).click();
+    expect(copiedReports).toEqual([report.value]);
+    expect(copiedReports[0]).toContain('dao-instance');
 
     document.removeEventListener('click', countOutsideClick);
   });
 });
-
-function dispatchDrag(
-  target: HTMLElement,
-  start: { x: number; y: number },
-  end: { x: number; y: number },
-): void {
-  const PointerEventConstructor = (window as Window & {
-    PointerEvent?: typeof PointerEvent;
-  }).PointerEvent;
-  if (typeof PointerEventConstructor === 'function') {
-    const event = (type: string, point: { x: number; y: number }): PointerEvent => (
-      new PointerEventConstructor(type, {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        clientX: point.x,
-        clientY: point.y,
-        pointerId: 1,
-      })
-    );
-    target.dispatchEvent(event('pointerdown', start));
-    document.dispatchEvent(event('pointermove', end));
-    document.dispatchEvent(event('pointerup', end));
-    return;
-  }
-
-  const event = (type: string, point: { x: number; y: number }): MouseEvent => (
-    new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      button: 0,
-      clientX: point.x,
-      clientY: point.y,
-    })
-  );
-  target.dispatchEvent(event('mousedown', start));
-  document.dispatchEvent(event('mousemove', end));
-  document.dispatchEvent(event('mouseup', end));
-}

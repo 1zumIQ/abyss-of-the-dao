@@ -42,7 +42,7 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
     <div className="c-relations-attempt__details">
       <details>
         <summary>
-          {translateCopy("resolvedattemptdetails.dependencyCheckDetails")}{attempt.loadOrder.length} {translateCopy("resolvedattemptdetails.items")}{attempt.dependencyDeclarations.length} {translateCopy("resolvedattemptdetails.dependencies")}</summary>
+          {translateCopy("resolvedattemptdetails.dependencyCheckDetails")}</summary>
         <strong>{translateCopy("resolvedattemptdetails.daoyuanCoreDependencyPath")}</strong>
         <DependencyPathList path={attempt.dependencyPath} />
         <div className="c-relations-graph">
@@ -136,15 +136,15 @@ export function RelationsPreview({
         {preview ? (
           <>
             <p className="c-relations-preview__cores">
-              {translateCopy("relationspreview.compatibleDaoyuanCoreVersions")}<code>{preview.compatibleCoreVersions.length > 0
-                ? preview.compatibleCoreVersions.join('、')
+              {translateCopy("relationspreview.compatibleDaoyuanCoreVersions")}{' '}<code>{preview.compatibleCoreVersions.length > 0
+                ? preview.compatibleCoreVersions.join(locale === 'zh' ? '、' : ', ')
                 : translateCopy("relationspreview.none")}</code>
             </p>
             <ol className="c-relations-attempts">
               {preview.attempts.map((attempt) => (
                 <li className="c-relations-attempt" data-status={attempt.status} key={attempt.coreVersion}>
                   <div className="c-relations-attempt__head">
-                    <strong>{translateCopy("relationspreview.daoyuanCore")}{attempt.coreVersion}</strong>
+                    <strong>{translateCopy("relationspreview.coreVersion", { value1: attempt.coreVersion })}</strong>
                     <Badge variant={attempt.status === 'resolved' ? 'default' : 'destructive'}>
                       {attempt.status === 'resolved' ? translateCopy("relationspreview.verified") : translateCopy("relationspreview.issues", { value1: String(attempt.issues.length) })}
                     </Badge>

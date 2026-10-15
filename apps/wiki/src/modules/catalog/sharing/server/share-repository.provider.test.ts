@@ -37,7 +37,6 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
   it('preserves SET NX EX, the share keyspace, and stored payload parsing', async () => {
     const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis));
     const first = {
-      schemaVersion: 1 as const,
       name: '林若悠',
       version: 'v51' as const,
       rev: 2 as const,
@@ -56,12 +55,14 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
     expect(ttlAfterCollision).toBeLessThanOrEqual(ttlBeforeCollision);
   });
 
-  it('keeps incompatible stored schemas unreadable', async () => {
+  it('does not serve unsupported stored schema versions', async () => {
     const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis));
     await redis.set(keys[1], {
-      schemaVersion: 2,
-      name: '林若悠',
-      createdAt: '2026-07-15T00:00:00.000Z',
+      schemaVersion: 99,
+      data: {
+        name: '林若悠',
+        createdAt: '2026-07-15T00:00:00.000Z',
+      },
     }, { ex: SHARE_TTL_SECONDS });
 
     await expect(store.get(ids[1])).resolves.toBeNull();

@@ -84,8 +84,8 @@ describe('dao-term-popover element', () => {
     })]);
   });
 
-  it('renders source attribution separately from an ordinary summary', () => {
-    const { popover, anchor } = configuredPopover();
+  it('renders the authored source attribution', () => {
+    const { popover, anchor, ui } = configuredPopover();
     popover.configure({
       anchor,
       actionLabel: 'Open entry',
@@ -103,29 +103,7 @@ describe('dao-term-popover element', () => {
       },
     });
 
-    const attribution = popover.shadowRoot?.querySelector('cite');
-    expect(attribution?.textContent).toBe('——「雪境奇谭」');
-  });
-
-  it('honors the configured theme', () => {
-    const { popover } = configuredPopover();
-    popover.configure({
-      anchor: document.createElement('button'),
-      actionLabel: 'Open entry',
-      theme: 'light',
-      records: {
-        primary: record({
-          id: 'character:苏琉璃',
-          kind: 'character',
-          title: '苏琉璃',
-          href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
-          badgeLabel: 'Character',
-        }),
-        alternatives: [],
-      },
-    });
-
-    expect(popover.getAttribute('data-theme')).toBe('light');
+    expect(ui.getByText('——「雪境奇谭」')).toBeVisible();
   });
 
   it('dispatches change and close events, then restores focus to the anchor', () => {

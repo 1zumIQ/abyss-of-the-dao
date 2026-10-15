@@ -1,18 +1,17 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+/** @vitest-environment jsdom */
+
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import DraftEditorSectionLoading from './loading';
 
 describe('DraftEditorSectionLoading', () => {
   it('renders a content-only fallback so the persistent editor shell stays visible', () => {
-    const markup = renderToStaticMarkup(<DraftEditorSectionLoading />);
+    render(<DraftEditorSectionLoading />);
 
-    expect(markup).toContain('class="c-ed-section-loading"');
-    expect(markup).toContain('class="c-ed-section-loading__content"');
-    expect(markup).toContain('aria-label="Opening editor section"');
-    expect(markup).toContain("Opening editor section…");
-    expect(markup).not.toContain('c-skeleton');
-    expect(markup).not.toContain('class="c-ed-shell');
-    expect(markup).not.toContain('class="l-container');
+    expect(screen.getByRole('status', { name: 'Opening editor section' }))
+      .toHaveAttribute('aria-live', 'polite');
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 });

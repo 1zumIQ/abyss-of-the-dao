@@ -57,7 +57,7 @@ export function ModerationReasonDialog({
     <WorkshopModal open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent>
         <WorkshopOverlayHeader>
-          <WorkshopModalTitle>{title}</WorkshopModalTitle>
+          <WorkshopModalTitle className="wrap-anywhere">{title}</WorkshopModalTitle>
           <WorkshopModalDescription>{description}</WorkshopModalDescription>
         </WorkshopOverlayHeader>
         <form

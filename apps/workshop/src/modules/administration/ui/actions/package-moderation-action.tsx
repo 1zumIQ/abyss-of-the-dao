@@ -183,7 +183,7 @@ export function PackageModerationAction({
         type="button"
         variant={action === 'soft-delete' ? 'destructive' : 'outline'}
       >
-        {action === 'soft-delete' ? translateCopy("packagemoderationaction.unlisting") : translateCopy("packagemoderationaction.restoring")}
+        {action === 'soft-delete' ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore")}
       </Button>
       <ModerationReasonDialog
         confirmLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.confirmUnlisting") : translateCopy("packagemoderationaction.confirmRestoration")}
@@ -199,7 +199,9 @@ export function PackageModerationAction({
         reasonId={reasonId}
         reasonLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}
         targetLabel={packageId}
-        title={action === 'soft-delete' ? translateCopy("packagemoderationaction.unlistPackage") : translateCopy("packagemoderationaction.restorePackage")}
+        title={action === 'soft-delete'
+          ? translateCopy("packagemoderationaction.unlistPackage", { value1: packageId })
+          : translateCopy("packagemoderationaction.restorePackage", { value1: packageId })}
       />
       <ModerationActionNotice notice={notice} />
     </>

@@ -340,7 +340,6 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   const response = await page.goto('/workshop?sort=downloads');
 
   expect(response?.status()).toBe(200);
-  await expect(page.getByText("13 directory results loaded", { exact: true })).toBeAttached();
   await expect(
     page.getByRole('region', { name: "Public content", exact: true }).getByRole('article').first(),
   ).toBeVisible();
@@ -365,7 +364,9 @@ test('the mobile directory keeps variable-height cards separated while scrolling
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Public directory/u);
-  await expect(page.getByText("13 directory results loaded", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: "Public content", exact: true }).getByRole('article').first(),
+  ).toBeVisible();
   await expectHealthyViewport(page);
   const expectedGap = await expectDirectoryCardsSeparated(page);
 

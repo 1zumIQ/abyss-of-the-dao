@@ -327,8 +327,8 @@ describe('WorkshopTavernSnapshotPicker', () => {
   });
 
   it.each([
-    ['mutating', 'Writing'],
-    ['verifying', 'Verifying'],
+    ['mutating', 'Applying changes'],
+    ['verifying', 'Checking applied changes'],
   ] as const)(
     'keeps the %s operation running when its feedback is dismissed',
     (state, statusText) => {

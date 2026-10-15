@@ -201,8 +201,10 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       // Activate the visible backing while the original is still pending. Its
       // interactive original layer must occupy the same visual position.
       const backing = preview.locator('img').filter({ visible: true }).first();
+      const fittedImage = await readBox(backing, 'fitted preview image');
       await activatePixels(backing);
-      await expect(preview.getByText(/Drag to move the image/)).toBeVisible();
+      await expect.poll(async () => (await readBox(backing, 'zoomed preview image')).width)
+        .toBeGreaterThan(fittedImage.width + 1);
       if (viewport.width !== MOBILE_VIEWPORT.width) {
         await image.evaluate(async (element) => {
           await Promise.all(element.getAnimations().map((animation) => animation.finished));
@@ -217,7 +219,9 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
         expect(afterPan.y).toBeGreaterThan(beforePan.y);
       }
       await activatePixels(backing);
-      await expect(preview.getByText(/Tap the image to zoom in/)).toBeVisible();
+      await expect.poll(async () => Math.abs(
+        (await readBox(backing, 'restored preview image')).width - fittedImage.width,
+      )).toBeLessThanOrEqual(1);
       await expectCenteredPixels();
       releaseOriginals();
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => (

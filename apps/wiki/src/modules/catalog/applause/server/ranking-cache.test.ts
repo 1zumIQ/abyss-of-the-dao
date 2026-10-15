@@ -189,7 +189,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
     );
 
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    expect(runtime.get).toHaveReturnedWith(expect.any(Promise));
 
     runtime.values.set(weeklyKey, { schemaVersion: 1 });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();

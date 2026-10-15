@@ -23,7 +23,7 @@ describe('AuthoringMarkdownPreview updates', () => {
     expect(await screen.findByRole('heading', { name: 'Latest' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Original' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Intermediate' })).not.toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('Unauthorized image');
+    expect(screen.getByRole('note')).toHaveTextContent('Private');
     expect(screen.queryByRole('img', { name: 'Private' })).not.toBeInTheDocument();
 
     view.rerender(<AuthoringMarkdownPreview {...props} value="" />);

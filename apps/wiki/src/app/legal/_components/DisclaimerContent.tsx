@@ -27,9 +27,6 @@ export function DisclaimerContent() {
       <section>
         <h2>{t('scopeHeading')}</h2>
         <p>
-          {t('scopeNature')}
-        </p>
-        <p>
           {t('scopeServices')}<strong>{operatorName}</strong>{t('contactPrefix')}<a href={`mailto:${contactEmail}`}>{contactEmail}</a>{t('sentencePeriod')}
         </p>
         <div className="c-legal-notice">
@@ -149,10 +146,11 @@ export function DisclaimerContent() {
         </p>
         <ul>
           <li>
-            <strong>Discord: </strong>
-            {t('discordProvider')}
+            <strong>{t('discordProviderLabel')}</strong>
+            {t('discordProvider')}{' '}
             <a href="https://discord.com/privacy" target="_blank" rel="noopener noreferrer">{t('discordPrivacyLink')}</a>
-            {t('discordContactPrefix')} <a href="mailto:privacy@discord.com">privacy@discord.com</a> {t('discordContactSuffix')}
+            {' · '}
+            <a href="mailto:privacy@discord.com">{t('discordContactLink')}</a>
           </li>
           <li>
             <strong>{t('hostingProviderLabel')}</strong>

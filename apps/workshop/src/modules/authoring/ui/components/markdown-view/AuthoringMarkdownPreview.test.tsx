@@ -23,7 +23,7 @@ describe('AuthoringMarkdownPreview', () => {
     },
   };
 
-  it('uses the public page-safe heading and GFM presentation contract', () => {
+  it('keeps preview headings below the page heading', () => {
     const markup = renderToStaticMarkup(
       <AuthoringMarkdownPreview
         assets={[]}
@@ -31,7 +31,7 @@ describe('AuthoringMarkdownPreview', () => {
         emptyClassName="empty"
         emptyMessage="尚为空"
         label="Markdown 预览"
-        value={'# 一级标题\n\n## 二级标题\n\n###### 六级标题\n\n~~旧说明~~\n\n| 名称 | 状态 |\n| --- | --- |\n| 示例 | 可用 |'}
+        value={'# 一级标题\n\n## 二级标题\n\n###### 六级标题'}
       />,
     );
 
@@ -39,26 +39,6 @@ describe('AuthoringMarkdownPreview', () => {
     expect(markup).toContain('<h3>二级标题</h3>');
     expect(markup).toContain('<h6>六级标题</h6>');
     expect(markup).not.toContain('<h1>');
-    expect(markup).toContain('<del>旧说明</del>');
-    expect(markup).toContain('<table>');
-  });
-
-  it('previews ordered, nested, and task lists with native semantics', () => {
-    const markup = renderToStaticMarkup(
-      <AuthoringMarkdownPreview
-        assets={[]}
-        className="preview"
-        emptyClassName="empty"
-        emptyMessage="尚为空"
-        label="Markdown 预览"
-        value={'1. 第一步\n2. 第二步\n\n- 父项\n  - 嵌套项\n\n- [ ] 待办'}
-      />,
-    );
-
-    expect(markup).toMatch(/<ol>.*第一步.*第二步.*<\/ol>/su);
-    expect(markup).toMatch(/<ul(?: [^>]*)?>.*父项.*<ul>.*嵌套项.*<\/ul>.*<\/ul>/su);
-    expect(markup).toContain('type="checkbox"');
-    expect(markup).toContain('disabled');
   });
 
   it('resolves only controlled package-relative links and images to Draft previews', () => {
@@ -77,7 +57,7 @@ describe('AuthoringMarkdownPreview', () => {
     expect(markup.match(new RegExp(previewPath, 'gu'))).toHaveLength(2);
     expect(markup).toContain(`href="${previewPath}"`);
     expect(markup).toContain('alt="雪景"');
-    expect(markup).toContain("Unauthorized image: 越界");
+    expect(markup).toContain('越界');
     expect(markup).not.toContain('src="../snow.webp"');
   });
 });

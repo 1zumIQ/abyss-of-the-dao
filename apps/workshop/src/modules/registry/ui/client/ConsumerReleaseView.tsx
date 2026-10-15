@@ -278,7 +278,6 @@ export function ConsumerPackageWithoutInstallableReleaseView({
           <div className="c-pub-hero__identity">
             <div className="c-pub-hero__badges">
               <PackageTypeBadge type={type} />
-              <RegistryBadge tone="secondary">{t("no_selectable_versions")}</RegistryBadge>
             </div>
             <p className="c-pub-hero__package-id">
               {t("package_id")}<code>{packageId}</code>

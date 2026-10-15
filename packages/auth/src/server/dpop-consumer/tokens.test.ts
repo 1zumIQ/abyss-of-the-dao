@@ -11,10 +11,8 @@ import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
 } from './policy';
 import {
-  DPOP_ACCESS_TOKEN_KEY_SALT,
   DPOP_ACCESS_TOKEN_TYPE,
   DPOP_GRANT_AUDIENCE,
-  DPOP_GRANT_KEY_SALT,
   DPOP_GRANT_TYPE,
   createDpopAccessTokenClaims,
   createDpopGrantClaims,
@@ -36,19 +34,12 @@ const CLOCK = { now: () => NOW };
 
 describe('shared DPoP token primitives', () => {
   it('derives purpose- and environment-isolated HS256 keys with the fixed HKDF inputs', () => {
-    const expectedGrant = new Uint8Array(hkdfSync(
-      'sha256',
-      CONFIG.sessionSecret,
-      Buffer.from(DPOP_GRANT_KEY_SALT, 'utf8'),
-      Buffer.from('environment:preview', 'utf8'),
-      32,
+    // Shipped v2 key lineage for the 0x01..0x20 secret in Preview.
+    const expectedGrant = new Uint8Array(Buffer.from(
+      '7fa6a819882f4fa5ee73cb4d00b7067712638cd0c752c775aee9110a58176f33', 'hex',
     ));
-    const expectedAccess = new Uint8Array(hkdfSync(
-      'sha256',
-      CONFIG.sessionSecret,
-      Buffer.from(DPOP_ACCESS_TOKEN_KEY_SALT, 'utf8'),
-      Buffer.from('environment:preview', 'utf8'),
-      32,
+    const expectedAccess = new Uint8Array(Buffer.from(
+      'f542e7124957c80bf45bfb46aee05b21a82913e12b17b8c31954e5ac6b00d65d', 'hex',
     ));
 
     expect(deriveDpopGrantKey(CONFIG)).toEqual(expectedGrant);

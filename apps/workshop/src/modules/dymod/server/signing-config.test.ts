@@ -203,14 +203,18 @@ describe('Workshop .dymod signing configuration', () => {
   it.each([
     ['future signing schema', {
       [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring]: JSON.stringify({
+        ...JSON.parse(validEnvironment()[
+          WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring
+        ] ?? '') as Record<string, unknown>,
         schemaVersion: 2,
-        data: { secretMarker: 'future-private-material' },
       }),
     }, WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring],
     ['future registry schema', {
       [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]: JSON.stringify({
+        ...JSON.parse(validEnvironment()[
+          WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry
+        ] ?? '') as Record<string, unknown>,
         schemaVersion: 2,
-        data: { secretMarker: 'future-public-material' },
       }),
     }, WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry],
     ['malformed private seed', {

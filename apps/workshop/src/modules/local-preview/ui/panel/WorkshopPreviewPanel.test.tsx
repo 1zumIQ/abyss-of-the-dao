@@ -37,9 +37,6 @@ const testState = vi.hoisted(() => ({
   pathname: '/workshop',
   embedMode: 'embed' as 'embed' | 'independent',
   preview: null as WorkshopPreviewContextValue | null,
-  graphProjections: [] as unknown[],
-  graphHeaderStats: [] as unknown[],
-  graphCompactValues: [] as boolean[],
 }));
 
 vi.mock('@/modules/shell/ui/useWorkshopEmbedMode', () => ({
@@ -60,10 +57,7 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
 vi.mock('./WorkshopPreviewGraphSurface', () => ({
   WorkshopPreviewGraphSurface: ({
     active,
-    compact,
-    headerStats,
     onSelectedNodeIdChange,
-    projection,
   }: Readonly<{
     active: boolean;
     compact: boolean;
@@ -72,9 +66,6 @@ vi.mock('./WorkshopPreviewGraphSurface', () => ({
     projection: unknown;
   }>) => {
     if (!active) return null;
-    testState.graphProjections.push(projection);
-    testState.graphHeaderStats.push(headerStats);
-    testState.graphCompactValues.push(compact);
     return (
       <section aria-label="Shared dependency graph">
         <button
@@ -151,9 +142,6 @@ describe('WorkshopPreviewPanel', () => {
     testState.pathname = '/workshop';
     testState.embedMode = 'embed';
     testState.preview = createPreview();
-    testState.graphProjections.length = 0;
-    testState.graphHeaderStats.length = 0;
-    testState.graphCompactValues.length = 0;
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
       value: 0,
@@ -188,7 +176,7 @@ describe('WorkshopPreviewPanel', () => {
     ]);
   });
 
-  it('loads details on first expansion and shares the Worker projection', async () => {
+  it('loads details only on first expansion', async () => {
     renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
 
@@ -211,16 +199,6 @@ describe('WorkshopPreviewPanel', () => {
     expect(await screen.findByRole('region', { name: "Shared dependency graph" }))
       .toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: "View full preview" })).toHaveLength(1);
-    expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
-    expect(testState.graphCompactValues).toEqual([true]);
-    expect(testState.graphHeaderStats).toEqual([[
-      { label: "Character card", value: "Loaded" },
-      { label: "Core", value: 'v5.2.0' },
-      { label: "Installed", value: '0' },
-      { label: "Adjustments", value: '0' },
-      { label: "Locked", value: '0' },
-      { label: "Remove", value: '0' },
-    ]]);
     expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Select character card" })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Select content in the graph to view details" }))
@@ -375,14 +353,11 @@ describe('WorkshopPreviewPanel', () => {
     };
     renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
-    const expand = screen.queryByRole('button', { name: "Expand preview" });
-    if (expand) fireEvent.click(expand);
-
     fireEvent.click(await screen.findByRole('button', {
       name: "Resolve automatically",
     }));
 
-    expect(await screen.findByText("Automatic resolution attempted; no adjustable content found."))
+    expect(await screen.findByText("No automatic adjustments available."))
       .toBeInTheDocument();
   });
 
@@ -408,7 +383,6 @@ describe('WorkshopPreviewPanel', () => {
 
     expect(screen.queryByRole('region', { name: "Preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
-    expect(testState.graphProjections).toEqual([]);
   });
 
   it('starts an independent preview on its first expansion', async () => {

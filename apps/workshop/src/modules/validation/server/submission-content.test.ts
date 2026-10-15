@@ -200,12 +200,26 @@ describe('validation snapshot submission normalization', () => {
   });
 
   it('keeps immutable submission display fields within every public consumer bound', () => {
+    const draft = createValidValidationDraft();
+    const source = privateAssetSource();
+    draft.assets[validationTestIds.assetId] = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      blobId: source.blobId,
+      source: {
+        kind: 'draft_private',
+        privateObjectId: validationTestIds.privateObjectId,
+        blobId: source.blobId,
+      },
+    };
     const projected = projectValidationSnapshotToSubmissionContent(
-      createValidValidationSnapshot(),
+      createValidValidationSnapshot({
+        draft,
+        assetSources: { [validationTestIds.assetId]: source },
+      }),
     );
     if (!projected.success) throw new Error('Expected valid projection');
     const data = projected.data;
-    const firstAssetId = Object.keys(data.assets)[0];
 
     expect(submissionContentEnvelopeSchemaV2.safeParse({
       schemaVersion: 2,
@@ -224,21 +238,19 @@ describe('validation snapshot submission normalization', () => {
         summary: 'x'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
-    if (firstAssetId) {
-      expect(submissionContentEnvelopeSchemaV2.safeParse({
-        schemaVersion: 2,
-        data: {
-          ...data,
-          assets: {
-            ...data.assets,
-            [firstAssetId]: {
-              ...data.assets[firstAssetId],
-              label: 'x'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
-            },
+    expect(submissionContentEnvelopeSchemaV2.safeParse({
+      schemaVersion: 2,
+      data: {
+        ...data,
+        assets: {
+          ...data.assets,
+          [validationTestIds.assetId]: {
+            ...data.assets[validationTestIds.assetId],
+            label: 'x'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
           },
         },
-      }).success).toBe(false);
-    }
+      },
+    }).success).toBe(false);
   });
 
   it('writes only the current bounded review queue summary envelope', () => {

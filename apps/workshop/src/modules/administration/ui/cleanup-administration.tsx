@@ -134,16 +134,14 @@ function CleanupSection({
   stateLabels: Readonly<Record<string, string>>;
   title: string;
 }>) {
-  const translateCopy = useTranslations(messages);
   return (
     <section aria-label={title} className="l-stack">
       <div className="l-stack l-stack--sm">
         <h2>{title}</h2>
-        <p className="c-muted">{description}</p>
+        {items.length > 0 ? <p className="c-muted">{description}</p> : null}
       </div>
       {items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">{translateCopy("cleanupsection.noExceptionalTasks")}</p>
           <p className="c-empty__description">{emptyDescription}</p>
         </div>
       ) : (

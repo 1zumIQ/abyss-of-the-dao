@@ -636,9 +636,7 @@ describe('Workshop Registry production readiness composition', () => {
 
     expect(outcome).toMatchObject({
       kind: 'rejected',
-      error: expect.objectContaining({
-        message: 'Workshop Registry readiness object is invalid: public Index',
-      }),
+      error: expect.any(TypeError),
     });
     expect(cancel).toHaveBeenCalledOnce();
   });

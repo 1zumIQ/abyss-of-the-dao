@@ -1,5 +1,5 @@
 'use client';
-import { translate } from '@daoyuan/i18n/core';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 import { openingPresetContentSchema, type Mode, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
@@ -22,7 +22,50 @@ import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modu
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
-function fieldLabel(field: AtomicField, locale: import('@daoyuan/i18n/core').Locale): string {
+const PREVIEW_ISSUE_MESSAGE_KEYS = new Map<string, keyof typeof messages.en>([
+  ['Spirit roots must be rolled for the current mode', 'openingpresetpreview.spiritRootRollRequired'],
+  ['Realm is not allowed in the current mode', 'openingpresetpreview.realmUnavailable'],
+  ['Manual fortunes are not allowed in the current mode', 'openingpresetpreview.customFortunesUnavailable'],
+  ['Adding companions is not allowed in the current mode', 'openingpresetpreview.addingCompanionsUnavailable'],
+  ['Editing companions is not allowed in the current mode', 'openingpresetpreview.editingCompanionsUnavailable'],
+  ['Select the current companion first', 'openingpresetpreview.selectedCompanionRequired'],
+  ['Text must be well-formed Unicode', 'openingpresetpreview.reenterText'],
+  ['The name cannot be used as an unsafe record key', 'openingpresetpreview.chooseAnotherName'],
+  ['Duplicate technique name', 'openingpresetpreview.uniqueTechniqueNames'],
+  ['Duplicate fortune name', 'openingpresetpreview.uniqueFortuneNames'],
+  ['Duplicate companion name', 'openingpresetpreview.uniqueCompanionNames'],
+  ['A fixed opening must use plain text or basic Markdown', 'openingpresetpreview.plainTextOpening'],
+  ['A partial preset must provide at least one field or item', 'openingpresetpreview.selectContent'],
+  ['Preset content exceeds 64 KiB', 'openingpresetpreview.presetTooLarge'],
+]);
+
+function previewIssueMessage(reason: string, locale: Locale, fallback: keyof typeof messages.en): string {
+  return translate(messages, locale, PREVIEW_ISSUE_MESSAGE_KEYS.get(reason) ?? fallback);
+}
+
+function validationFieldLabel(field: PropertyKey | undefined, locale: Locale): string | undefined {
+  if (typeof field !== 'string') return undefined;
+  const labels: Readonly<Record<string, keyof typeof messages.en>> = {
+    displayName: 'presetName',
+    values: 'openingpresetpreview.presetContent',
+    protagonist: 'characterDetails',
+    companion: 'partialCurrentCompanionDetails',
+    companions: 'travellingCompanions',
+    techniques: 'field.techniques',
+    fortunes: 'field.fortunes',
+    opening: 'scenarioAndOpening',
+    text: 'openingpresetform.openingContent',
+    scene: 'openingpresetform.scenarioDescription',
+    mode: 'openingMode',
+    kind: 'openingMethod',
+    scope: 'openingpresetpreview.presetType',
+  };
+  if (Object.hasOwn(labels, field)) return translate(messages, locale, labels[field]!);
+  const label = openingValueLabel(field, locale);
+  return label === field ? translate(messages, locale, 'openingpresetpreview.presetContent') : label;
+}
+
+function fieldLabel(field: AtomicField, locale: Locale): string {
   if (field === 'protagonist') return translate(messages, locale, 'field.protagonist');
   if (field === 'companion') return translate(messages, locale, 'field.companion');
   if (field === 'opening') return translate(messages, locale, 'field.opening');
@@ -71,19 +114,19 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             {Object.keys(OPENING_MODE_LABELS).map((mode) => <NativeSelectOption key={mode} value={mode}>{openingModeLabel(mode as keyof typeof OPENING_MODE_LABELS, locale)}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-      ) : <p className="c-opening-note">{translateCopy("openingMode2")}{openingModeLabel(value.values.mode, locale)}</p>}
+      ) : <p className="c-opening-note">{translateCopy("openingMode2", { value1: openingModeLabel(value.values.mode, locale) })}</p>}
 
       {preview.kind === 'invalid' ? (
         <div role="status" className="c-opening-preview__issues">
             <h4>{translateCopy("fixTheFollowingContent")}</h4>
           <ul>{preview.issues.map((issue, index) => {
             const field = issue.path.at(-1);
-            const label = typeof field === 'string' ? openingValueLabel(field, locale) : undefined;
-            const message = issue.code === 'custom' ? issue.message
+            const label = validationFieldLabel(field, locale);
+            const message = issue.code === 'custom' ? previewIssueMessage(issue.message, locale, 'openingpresetpreview.checkTheContentFormat')
               : issue.code === 'too_big' ? translateCopy("openingpresetpreview.contentExceedsALengthOrQuantityLimit")
                 : issue.code === 'too_small' ? translateCopy("openingpresetpreview.enterANonEmptyNameOrAtLeastOne")
                   : translateCopy("openingpresetpreview.checkTheContentFormat");
-            return <li key={index}>{label ? `${label}：` : ''}{message}</li>;
+            return <li key={index}>{label ? translateCopy('openingpresetpreview.fieldIssue', { value1: label, value2: message }) : message}</li>;
           })}</ul>
         </div>
       ) : preview.kind === 'unavailable' ? <p role="status">{translateCopy("completeTheWorkNameAndVersionBeforeViewingThe")}</p> : (
@@ -91,7 +134,7 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
           <section className="c-opening-preview__section" aria-label={translateCopy("openingpresetpreview.loadedResult")}>
             <h4>{value.scope === 'complete' ? translateCopy("openingpresetpreview.completeLoadedResult") : translateCopy("openingpresetpreview.applyToBlankDraft")}</h4>
             <OpeningValuePreview value={preview.result.draft.protagonist} />
-            <p className="c-opening-note">{preview.result.draft.protagonist.techniques.length} {translateCopy("techniques")}{preview.result.draft.protagonist.fortunes.length} {translateCopy("fortunes")}{preview.result.draft.companions.length} {translateCopy("companions")}</p>
+            <p className="c-opening-note">{translateCopy("openingpresetpreview.contentCounts", { value1: String(preview.result.draft.protagonist.techniques.length), value2: String(preview.result.draft.protagonist.fortunes.length), value3: String(preview.result.draft.companions.length) })}</p>
             {preview.result.draft.companions.length > 0 ? <OpeningValuePreview value={preview.result.draft.companions.map((companion) => companion.name).join('、')} /> : null}
             <OpeningValuePreview value={preview.result.draft.opening} />
           </section>
@@ -99,7 +142,7 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             <section className="c-opening-preview__section" aria-label={translateCopy("openingpresetpreview.itemsSkippedByMode")}>
               <h4>{translateCopy("applicationNotices")}</h4>
               {preview.result.skipped.length > 0 ? (
-                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{fieldLabel(issue.field as AtomicField, locale)}：{issue.reason}</li>)}</ul>
+                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{translateCopy('openingpresetpreview.fieldIssue', { value1: fieldLabel(issue.field as AtomicField, locale), value2: previewIssueMessage(issue.reason, locale, 'openingpresetpreview.settingSkipped') })}</li>)}</ul>
               ) : null}
               {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">{translateCopy("thePlayerMustStillDrawSpiritualRootsAndFortunes")}</p> : null}
             </section>

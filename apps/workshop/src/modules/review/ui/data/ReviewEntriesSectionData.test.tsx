@@ -113,14 +113,13 @@ describe('ReviewEntriesSectionData', () => {
       onNext,
     }));
 
-    render(
+    const view = render(
       <ReviewEntriesSectionData
         onSelectSection={vi.fn()}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
       />,
     );
 
-    expect(screen.getByText('Showing through 1 / 120')).toBeInTheDocument();
     const nextButton = screen.getByRole('button', { name: "Next page" });
     expect(nextButton).toBeEnabled();
     fireEvent.click(nextButton);
@@ -131,13 +130,13 @@ describe('ReviewEntriesSectionData', () => {
       error: new Error('boom'),
       reload,
     }));
-    render(
+    view.rerender(
       <ReviewEntriesSectionData
         onSelectSection={vi.fn()}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
       />,
     );
-    expect(screen.getAllByRole('button', { name: "Reload" }).length)
-      .toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

@@ -34,12 +34,12 @@ describe('ModalFrame', () => {
 
   it('dismisses only a complete backdrop press and keeps dialog presses open', () => {
     const onRequestClose = vi.fn();
-    const { container } = render(
+    render(
       <ModalFrame ariaLabel="云海访客" onRequestClose={onRequestClose}>
         <p>正文</p>
       </ModalFrame>,
     );
-    const backdrop = container.firstElementChild as HTMLElement;
+    const backdrop = screen.getByRole('presentation');
     const dialog = screen.getByRole('dialog', { name: '云海访客' });
 
     fireEvent.pointerDown(backdrop);

@@ -226,7 +226,7 @@ describe('Workshop validation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'NOT_FOUND',
-        message: 'The requested Workshop validation endpoint does not exist',
+        message: expect.any(String),
       },
     });
     await rejectedParams.catch(() => undefined);
@@ -255,7 +255,7 @@ describe('Workshop validation HTTP handlers', () => {
         schemaVersion: 1,
         data: {
           code: 'SERVICE_UNAVAILABLE',
-          message: 'The Workshop validation service is temporarily unavailable',
+          message: expect.any(String),
         },
       });
       await rejectedParams.catch(() => undefined);

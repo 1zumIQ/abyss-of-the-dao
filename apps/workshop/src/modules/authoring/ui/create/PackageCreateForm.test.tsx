@@ -10,7 +10,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
 vi.mock('../api/create-package', () => packageApi);
 
 import { PackageCreateForm } from './PackageCreateForm';
-import { WorkshopAuthoringApiError } from '../api/request';
 
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -75,9 +74,14 @@ describe('PackageCreateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
     await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
-    const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
-    const retryRequestId = packageApi.createWorkshopPackage.mock.calls[1]?.[0].clientRequestId;
-    expect(retryRequestId).toBe(firstRequestId);
+    const original = packageApi.createWorkshopPackage.mock.calls[0]![0];
+    expect(original).toEqual({
+      type: 'mod',
+      clientRequestId: expect.stringMatching(uuidV7Pattern),
+      displayName: '雪景增强',
+      slug: 'snowpack',
+    });
+    expect(packageApi.createWorkshopPackage.mock.calls[1]![0]).toEqual(original);
   });
 
   it('starts a new request identity after the creation input changes', async () => {
@@ -127,42 +131,33 @@ describe('PackageCreateForm', () => {
     const slugInput = screen.getByRole('textbox', { name: "Package ID" });
     expect(slugInput).toHaveValue('snowpack');
     if (code === 'PACKAGE_SLUG_CONFLICT') {
-      expect(slugInput).toHaveAccessibleDescription(/already in use/i);
+      expect(slugInput).toBeInvalid();
+      expect(slugInput).toHaveAccessibleDescription();
     }
     expect(navigation.push).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
+    const originalBody = fetchMock.mock.calls[0]![1]?.body;
+    expect(originalBody).toEqual(expect.any(String));
+    expect(JSON.parse(originalBody as string)).toEqual({
+      schemaVersion: 1,
+      data: {
+        clientRequestId: expect.stringMatching(uuidV7Pattern),
+        displayName: '雪景增强',
+        slug: 'snowpack',
+      },
+    });
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(originalBody);
     fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" }));
     await screen.findByText(new RegExp(failureId, 'u'));
 
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
     if (code === 'PACKAGE_SLUG_CONFLICT') {
       expect(screen.queryByText(new RegExp(failureId, 'u'))).not.toBeInTheDocument();
+      expect(slugInput).not.toBeInvalid();
+      expect(slugInput).not.toHaveAccessibleDescription();
     }
   });
 
-  it('binds a slug conflict to the Workshop ID field until it changes', async () => {
-    packageApi.createWorkshopPackage.mockRejectedValue(new WorkshopAuthoringApiError(
-      409,
-      'PACKAGE_SLUG_CONFLICT',
-      'private conflict detail',
-    ));
-    render(<PackageCreateForm type="mod" />);
-    fillCreateForm();
-
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-
-    const slugInput = screen.getByRole('textbox', { name: "Package ID" });
-    const conflict = await screen.findByText("This package ID is already in use. Choose another and retry.");
-    expect(slugInput).toHaveFocus();
-    expect(slugInput).toHaveAttribute('aria-invalid', 'true');
-    expect(slugInput).toHaveAttribute('aria-describedby', conflict.id);
-
-    fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
-    expect(screen.queryByText("This package ID is already in use. Choose another and retry."))
-      .not.toBeInTheDocument();
-    expect(slugInput).not.toHaveAttribute('aria-describedby');
-  });
 });

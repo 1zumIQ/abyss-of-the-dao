@@ -100,7 +100,7 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
         <WorkshopHelpHint label={label} size="compact">
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
-          <span className="c-entries-field-meta__range">{translateCopy("advancedfieldcopy.default")}{metadata.defaultValue}</span>
+          <span className="c-entries-field-meta__range">{translateCopy("advancedfieldcopy.default", { value1: metadata.defaultValue })}</span>
         </WorkshopHelpHint>
       </div>
     </div>
@@ -691,7 +691,7 @@ export const WorldbookFields = forwardRef<
             <span className="c-entries-advanced__title">{translateCopy("worldbookfields.advancedSettings")}</span>
           </span>
           {advancedModified > 0 ? (
-            <span className="c-entries-advanced__status is-modified">{advancedModified} {translateCopy("worldbookfields.settingsChanged")}</span>
+            <span className="c-entries-advanced__status is-modified">{translateCopy("advancedsettingsgroup.settingsChanged", { value1: String(advancedModified) })}</span>
           ) : null}
         </summary>
         <div className="c-entries-advanced__body">

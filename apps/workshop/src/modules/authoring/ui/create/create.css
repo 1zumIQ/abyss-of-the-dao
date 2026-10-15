@@ -56,6 +56,7 @@
 
 .c-package-create-form__actions {
   display: flex;
+  margin-inline-start: auto;
   min-width: 0;
   flex: 0 0 auto;
   align-items: center;

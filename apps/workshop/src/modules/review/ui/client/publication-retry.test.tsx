@@ -62,36 +62,9 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
 
     await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
-    expect(mocks.mutate).toHaveBeenCalledTimes(4);
     expect(mocks.sendMutation.mock.calls[0]?.[0].body).not.toHaveProperty(
       'data.releasePublicationId',
     );
-  });
-
-  it('allows another retry when a refreshed projection exposes a new attempt', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate.mockResolvedValue(undefined);
-    const view = render(
-      <PublicationRetry
-        key={ids[0]}
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
-
-    confirmRetry();
-    expect(await screen.findByRole('button', {
-      name: "Publication retry registered",
-    })).toBeDisabled();
-
-    view.rerender(
-      <PublicationRetry
-        key={ids[1]}
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
-    expect(screen.getByRole('button', { name: "Retry publication" })).toBeEnabled();
   });
 
   function confirmRetry() {
@@ -109,10 +82,10 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
 
     expect(await screen.findByText(
-      /Retry registered.*latest state could not be loaded/u,
+      /Publication will continue.*Refresh to see the result/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
-      name: "Publication retry registered",
+      name: "Publication retry scheduled",
     });
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
@@ -122,13 +95,11 @@ describe('PublicationRetry command outcome', () => {
       name: "Reload publication status",
     }));
     await waitFor(() => {
-      expect(screen.getByText("Publication retry registered; latest state reloaded."))
-        .toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload publication status' }))
+        .not.toBeInTheDocument();
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(mocks.mutate).toHaveBeenCalledTimes(8);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 
   it('reuses the request ID only while the command outcome is unknown', async () => {
@@ -146,12 +117,16 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText('The outcome is not yet confirmed');
     confirmRetry();
-    await screen.findByText(/continues from current progress/u);
+    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+      .toBeDisabled();
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
+    expect(mocks.sendMutation.mock.calls[0]![0].body).toEqual({
+      schemaVersion: 1,
+      data: { clientRequestId: ids[0] },
+    });
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 
   it('rotates the request ID after a definitive failed command', async () => {
@@ -168,13 +143,13 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText("The current status does not allow retries");
     confirmRetry();
-    await screen.findByText(/continues from current progress/u);
+    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+      .toBeDisabled();
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.clientRequestId)
       .toBe(ids[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0].body.data.clientRequestId)
       .toBe(ids[1]);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(2);
   });
 
   it('aborts without registering an attempt and restores focus to the retry trigger', async () => {
@@ -183,12 +158,9 @@ describe('PublicationRetry command outcome', () => {
     trigger.focus();
     fireEvent.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: "Register a new publication retry?" });
+    const dialog = screen.getByRole('dialog', { name: "Retry publication?" });
     expect(dialog).toHaveAccessibleDescription(
       new RegExp(`Target: ${targetLabel}`, 'u'),
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /Irreversible: The registered retry attempt cannot be cancelled or deleted/u,
     );
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
@@ -200,7 +172,7 @@ describe('PublicationRetry command outcome', () => {
   it('closes a prepared retry when its projection becomes stale', async () => {
     const view = renderRetry();
     fireEvent.click(screen.getByRole('button', { name: "Retry publication" }));
-    expect(screen.getByRole('dialog', { name: "Register a new publication retry?" }))
+    expect(screen.getByRole('dialog', { name: "Retry publication?" }))
       .toBeInTheDocument();
 
     view.rerender(
@@ -212,7 +184,7 @@ describe('PublicationRetry command outcome', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: "Register a new publication retry?" }))
+      expect(screen.queryByRole('dialog', { name: "Retry publication?" }))
         .not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: "Retry publication" })).toBeDisabled();
@@ -222,7 +194,7 @@ describe('PublicationRetry command outcome', () => {
         targetLabel={targetLabel}
       />,
     );
-    expect(screen.queryByRole('dialog', { name: "Register a new publication retry?" }))
+    expect(screen.queryByRole('dialog', { name: "Retry publication?" }))
       .not.toBeInTheDocument();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });

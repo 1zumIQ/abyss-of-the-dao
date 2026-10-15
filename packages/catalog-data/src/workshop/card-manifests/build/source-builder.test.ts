@@ -16,10 +16,6 @@ import { V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE } from './testing/v52-partial-sour
 function worldbookSource(
   overrides: Readonly<Record<string, unknown>> = {},
 ) {
-  const extensionOverrides = typeof overrides.extensions === 'object'
-    && overrides.extensions !== null
-    ? overrides.extensions as Readonly<Record<string, unknown>>
-    : {};
   return {
     id: 227,
     keys: [],
@@ -64,7 +60,6 @@ function worldbookSource(
       match_creator_notes: false,
       triggers: [],
       ignore_budget: false,
-      ...extensionOverrides,
     },
     legacyNull: null,
     ...overrides,

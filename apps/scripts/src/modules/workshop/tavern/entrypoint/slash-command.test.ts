@@ -14,16 +14,15 @@ type TestSlashCommand = Readonly<{
 function installSlashCommandApi(options?: Readonly<{
   existingCommand?: TestSlashCommand;
 }>): Readonly<{
-  addCommandObject: ReturnType<typeof vi.fn>;
   command(commandName: string): TestSlashCommand | undefined;
 }> {
   const commands: Record<string, TestSlashCommand> = {};
   if (options?.existingCommand) {
     commands[options.existingCommand.name] = options.existingCommand;
   }
-  const addCommandObject = vi.fn((command: TestSlashCommand) => {
+  const addCommandObject = (command: TestSlashCommand) => {
     commands[command.name] = command;
-  });
+  };
   Object.assign(window as unknown as Record<string, unknown>, {
     SillyTavern: {
       SlashCommandParser: {
@@ -36,7 +35,6 @@ function installSlashCommandApi(options?: Readonly<{
     },
   });
   return {
-    addCommandObject,
     command(commandName) {
       return commands[commandName];
     },
@@ -61,10 +59,7 @@ describe('Workshop Tavern slash command', () => {
 
     registerWorkshopSlashCommand(window, open);
 
-    const source = window as unknown as Record<string, unknown>;
     const command = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
-    expect(source.SlashCommandParser).toBeUndefined();
-    expect(source.SlashCommand).toBeUndefined();
     expect(command?.name).toBe('dymod');
     expect(open).not.toHaveBeenCalled();
     expect(command?.callback()).toBe('');
@@ -78,12 +73,9 @@ describe('Workshop Tavern slash command', () => {
     const currentOpen = vi.fn();
 
     registerWorkshopSlashCommand(window, firstOpen);
-    const previousCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
     registerWorkshopSlashCommand(window, currentOpen);
 
     const currentCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
-    expect(api.addCommandObject).toHaveBeenCalledTimes(2);
-    expect(currentCommand).not.toBe(previousCommand);
     expect(currentCommand?.callback()).toBe('');
     expect(firstOpen).not.toHaveBeenCalled();
     expect(currentOpen).toHaveBeenCalledOnce();
@@ -101,8 +93,6 @@ describe('Workshop Tavern slash command', () => {
     registerWorkshopSlashCommand(window, open);
 
     const currentCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
-    expect(api.addCommandObject).toHaveBeenCalledOnce();
-    expect(currentCommand).not.toBe(previousCommand);
     expect(currentCommand?.callback()).toBe('');
     expect(previousCallback).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledOnce();

@@ -51,7 +51,7 @@ describe('Workshop failure details', () => {
     view.rerender(<WorkshopStaleData active onRetry={retry}>{form}</WorkshopStaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: "Reload latest state" }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload latest data" }));
     expect(retry).toHaveBeenCalledOnce();
     view.rerender(<WorkshopStaleData active={false} onRetry={retry}>{form}</WorkshopStaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');

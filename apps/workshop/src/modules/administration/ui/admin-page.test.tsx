@@ -91,17 +91,6 @@ describe('AdministrationPage', () => {
     );
     await flushPendingUpdates();
     const menu = screen.getByRole('menu');
-    const menuLabels = within(menu).queryAllByRole('menuitem').map(
-      (item) => item.textContent,
-    );
-    expect(menuLabels).toEqual([
-      "Review desk",
-      "Content management",
-      "Publisher management",
-      "Cleanup issues",
-      "Card manifests",
-      "Notifications",
-    ]);
 
     mockPush.mockClear();
     fireEvent.click(within(menu).getByRole('menuitem', { name: "Publisher management" }));

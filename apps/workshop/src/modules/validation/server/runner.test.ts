@@ -62,7 +62,6 @@ describe('validation ruleset runner', () => {
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
-        message: 'The validation execution lease could not be renewed',
         retryable: true,
       },
     });
@@ -267,9 +266,8 @@ describe('validation ruleset runner', () => {
 
     expect(report.status).toBe('failed');
     if (report.status !== 'failed') return;
-    expect(report.failure).toEqual({
+    expect(report.failure).toMatchObject({
       code: 'rule_execution_failed',
-      message: 'A validation rule could not complete',
       retryable: false,
       failedRuleId: 'test.throws',
     });
@@ -373,20 +371,18 @@ describe('validation ruleset runner', () => {
   });
 
   it.each([
-    { code: 'INVALID', count: 1, message: 'A validation rule could not complete' },
+    { code: 'INVALID', count: 1 },
     {
       code: 'valid_issue',
       count: 1,
       findingMessage: ' private finding details ',
-      message: 'A validation rule could not complete',
     },
     {
       code: 'valid_issue',
       count: MAX_VALIDATION_REPORT_FINDINGS + 1,
-      message: 'A validation rule produced an invalid result',
     },
   ])('preserves failure classification for invalid rule results ($code)', async ({
-    code, count, message, findingMessage,
+    code, count, findingMessage,
   }) => {
     const rule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.invalid-result',
@@ -413,7 +409,6 @@ describe('validation ruleset runner', () => {
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
-        message,
         retryable: false,
         failedRuleId: 'test.invalid-result',
       },

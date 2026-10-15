@@ -66,7 +66,7 @@ describe('WorkshopDataFailure', () => {
 
     expect(screen.getByRole('heading', { name: "Checking sign-in state" }))
       .toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: "Sign-in state is out of sync" }))
+    expect(await screen.findByRole('heading', { name: /Sign-in needs to be refreshed/ }))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();

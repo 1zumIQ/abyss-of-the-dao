@@ -77,7 +77,7 @@ describe('WorkshopMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: "Directory" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', {
       level: 1,
-      name: "DaoYuan WorkshopPublic directory",
+      name: /Public directory/u,
     })).toBeInTheDocument();
   });
 
@@ -113,7 +113,7 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: `DaoYuan Workshop${title}` }))
+    expect(screen.getByRole('heading', { name: new RegExp(title, 'u') }))
       .toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe('WorkshopMobileShell', () => {
 
     expect(within(getTabBar()).getByRole('link', { name: "Create" }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: "DaoYuan WorkshopCreation center" }))
+    expect(screen.getByRole('heading', { name: /Creation center/u }))
       .toBeInTheDocument();
   });
 
@@ -227,14 +227,8 @@ describe('WorkshopMobileShell', () => {
     },
   );
 
-  it.each([
-    '/workshop',
-    '/workshop/configurations',
-    '/workshop/dashboard',
-    '/workshop/admin/packages',
-  ])('shows scroll-to-top on scroll on %s', async (pathname) => {
+  it('scrolls back to the top and hides the action at the top', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    mockUsePathname.mockReturnValue(pathname);
     render(<WorkshopMobileShell />);
 
     expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
