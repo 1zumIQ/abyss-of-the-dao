@@ -281,6 +281,14 @@ describe('daoyuan applause V2 web component', () => {
     });
 
     dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
+      `${channelId}-other`,
+      gesture.ownerId,
+      gesture.revision,
+      { busy: true, disabled: false, holdState: 'active' },
+    ));
+    expect(element.hasAttribute('data-busy')).toBe(false);
+
+    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
       channelId,
       gesture.ownerId,
       gesture.revision,
@@ -412,7 +420,9 @@ describe('daoyuan applause V2 web component', () => {
 
     try {
       runtime.register(owner);
+      runtime.register(contender);
       runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
+      expect(contender.hasAttribute('data-runtime-blocked')).toBe(true);
       ownerWindow = null;
 
       runtime.register(contender);

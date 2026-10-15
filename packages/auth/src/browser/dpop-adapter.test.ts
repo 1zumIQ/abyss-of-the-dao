@@ -58,6 +58,7 @@ describe('browser DPoP consumer adapter', () => {
         crv: 'P-256',
       },
     });
+    expect(header.jwk).toEqual(created.value.key.publicJwk);
     expect(header.jwk).not.toHaveProperty('d');
     expect(payload).toMatchObject({
       htm: 'GET',
@@ -67,7 +68,7 @@ describe('browser DPoP consumer adapter', () => {
     });
     expect(payload.jti).not.toBe(decodeJwt(second.value).jti);
 
-    const publicKey = await importJWK(header.jwk!, 'ES256');
+    const publicKey = await importJWK(created.value.key.publicJwk, 'ES256');
     await expect(jwtVerify(first.value, publicKey, {
       algorithms: ['ES256'],
     })).resolves.toBeDefined();

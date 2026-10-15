@@ -2120,6 +2120,8 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
     });
+    expect(inFlightSignals).toHaveLength(3);
+    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
     gates[0].reject(new WorkshopPrivateArtifactReadError(
       'release-unavailable',
       'artifact',

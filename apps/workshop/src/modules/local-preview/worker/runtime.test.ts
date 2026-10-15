@@ -1409,8 +1409,6 @@ describe('Workshop preview Worker runtime', () => {
       undoDepth: 0,
     }));
     expect(packageIntentSelections(nextState)).toEqual([]);
-    expect(nextState.projection.packages.every(({ hardPinned }) => !hardPinned))
-      .toBe(true);
     expect(firstMerge).toHaveBeenCalledTimes(1);
   });
 

@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   RegistrySnapshotFreshnessError,
+  registryIndexWireSchemaV4,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
@@ -750,8 +752,14 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       createdAt: '2026-07-10T00:00:00.000Z',
       expiresAt: '2026-07-17T00:00:00.000Z',
     });
+    const currentIndex = registryIndexWireSchemaV4.parse({
+      schemaVersion: 4,
+      cardManifests: [],
+      packages: [],
+      openingDirectory: { sha256: 'a'.repeat(64), byteLength: 128 },
+    });
     const unknownIndexSchema = await createSignedChain({}, utf8Encoder.encode(
-      '{"cardManifests":[],"packages":[],"schemaVersion":4}',
+      requireCanonicalJson({ ...currentIndex, schemaVersion: 99 }),
     ));
     const badSignatureBytes = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,

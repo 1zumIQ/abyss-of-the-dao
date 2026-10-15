@@ -74,9 +74,14 @@ describe('PackageCreateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
     await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
-    const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
-    const retryRequestId = packageApi.createWorkshopPackage.mock.calls[1]?.[0].clientRequestId;
-    expect(retryRequestId).toBe(firstRequestId);
+    const original = packageApi.createWorkshopPackage.mock.calls[0]![0];
+    expect(original).toEqual({
+      type: 'mod',
+      clientRequestId: expect.stringMatching(uuidV7Pattern),
+      displayName: '雪景增强',
+      slug: 'snowpack',
+    });
+    expect(packageApi.createWorkshopPackage.mock.calls[1]![0]).toEqual(original);
   });
 
   it('starts a new request identity after the creation input changes', async () => {
@@ -133,7 +138,17 @@ describe('PackageCreateForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
+    const originalBody = fetchMock.mock.calls[0]![1]?.body;
+    expect(originalBody).toEqual(expect.any(String));
+    expect(JSON.parse(originalBody as string)).toEqual({
+      schemaVersion: 1,
+      data: {
+        clientRequestId: expect.stringMatching(uuidV7Pattern),
+        displayName: '雪景增强',
+        slug: 'snowpack',
+      },
+    });
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(originalBody);
     fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" }));
     await screen.findByText(new RegExp(failureId, 'u'));
 

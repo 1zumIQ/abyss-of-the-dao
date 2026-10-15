@@ -43,6 +43,17 @@ const legacyClaims = {
   avatarHash: identity.avatarHash,
   sessionKey: 'legacy_session_key_1234',
 };
+const currentClaims = {
+  schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
+  data: {
+    discordUserId: identity.id,
+    username: identity.username,
+    displayName: identity.displayName,
+    avatarHash: identity.avatarHash,
+    sessionKey: 'current_session_key_1234',
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+  },
+};
 
 type SessionTokenOptions = Readonly<{
   alg?: string;
@@ -81,6 +92,12 @@ describe('shared encrypted Discord session', () => {
     expect(created.session.expiresAt - created.session.issuedAt).toBe(AUTH_SESSION_TTL_SECONDS);
     await expect(decryptDiscordSessionToken(created.token, config, NOW))
       .resolves.toEqual(created.session);
+    await expect(decryptDiscordSessionToken(
+      created.token, config, new Date(NOW.getTime() + 29 * 24 * 60 * 60 * 1_000),
+    )).resolves.toEqual(created.session);
+    await expect(decryptDiscordSessionToken(
+      created.token, config, new Date(NOW.getTime() + 31 * 24 * 60 * 60 * 1_000),
+    )).rejects.toThrow();
 
     const { payload } = await jwtDecrypt(created.token, config.sessionSecret, {
       issuer: 'daoyuan:development',
@@ -94,9 +111,11 @@ describe('shared encrypted Discord session', () => {
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       },
     });
+    expect(payload).not.toHaveProperty('version');
+    expect(payload).not.toHaveProperty('discordUserId');
   });
 
-  it('rejects sessions without current legal consent and unknown future envelopes', async () => {
+  it('rejects the pre-consent session lineages', async () => {
     const legacy = await encryptSessionClaims(legacyClaims, {
       audience: LEGACY_AUTH_SESSION_AUDIENCE,
     });
@@ -113,33 +132,33 @@ describe('shared encrypted Discord session', () => {
       },
     });
     await expect(decryptDiscordSessionToken(priorEnvelope, config, NOW)).rejects.toThrow();
+  });
 
-    const future = await encryptSessionClaims({ schemaVersion: 99, data: {}, ...legacyClaims });
-    await expect(decryptDiscordSessionToken(future, config, NOW)).rejects.toThrow();
+  it('requires current consent and rejects future versions of otherwise valid claims', async () => {
+    await expect(decryptDiscordSessionToken(
+      await encryptSessionClaims(currentClaims), config, NOW,
+    )).resolves.toMatchObject(identity);
+    for (const claims of [
+      { ...currentClaims, schemaVersion: AUTH_SESSION_SCHEMA_VERSION + 1 },
+      { ...currentClaims, data: { ...currentClaims.data, legalVersion: undefined } },
+    ]) {
+      await expect(decryptDiscordSessionToken(
+        await encryptSessionClaims(claims), config, NOW,
+      )).rejects.toThrow();
+    }
   });
 
   it('rejects tokens outside the fixed issuer, audience, and JWE algorithms', async () => {
-    const claims = {
-      schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
-      data: {
-        discordUserId: identity.id,
-        username: identity.username,
-        displayName: identity.displayName,
-        avatarHash: identity.avatarHash,
-        sessionKey: 'current_session_key_1234',
-        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      },
-    };
     await expect(decryptDiscordSessionToken(
-      await encryptSessionClaims(claims), config, NOW,
+      await encryptSessionClaims(currentClaims), config, NOW,
     )).resolves.toMatchObject(identity);
 
     const invalidTokens = await Promise.all([
-      encryptSessionClaims(claims, { issuer: 'daoyuan:preview' }),
-      encryptSessionClaims(claims, { audience: 'not-a-daoyuan-session' }),
-      encryptSessionClaims(claims, { typ: 'not-a-daoyuan-session+jwe' }),
-      encryptSessionClaims(claims, { alg: 'A256KW' }),
-      encryptSessionClaims(claims, { enc: 'A128CBC-HS256' }),
+      encryptSessionClaims(currentClaims, { issuer: 'daoyuan:preview' }),
+      encryptSessionClaims(currentClaims, { audience: 'not-a-daoyuan-session' }),
+      encryptSessionClaims(currentClaims, { typ: 'not-a-daoyuan-session+jwe' }),
+      encryptSessionClaims(currentClaims, { alg: 'A256KW' }),
+      encryptSessionClaims(currentClaims, { enc: 'A128CBC-HS256' }),
     ]);
 
     for (const token of invalidTokens) {

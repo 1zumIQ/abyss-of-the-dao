@@ -1521,14 +1521,15 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
-  it('updates fallback language without interrupting the close action', () => {
+  it('updates fallback controls when the frame language changes', () => {
     const frame = document.createElement('dao-modal-frame') as HTMLElement;
+    frame.setAttribute('lang', 'en-US');
     document.body.append(frame);
 
     const view = shadowView(frame);
-    frame.setAttribute('lang', 'en-US');
-    expect(view.getByRole('status')).toHaveTextContent('Content could not load');
-    view.getByRole('button', { name: 'Close' }).click();
+    expect(view.getByRole('button', { name: 'Close' })).toBeVisible();
+    frame.setAttribute('lang', 'zh-CN');
+    view.getByRole('button', { name: '关闭' }).click();
     expect(frame.isConnected).toBe(false);
   });
 
@@ -1849,6 +1850,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
   it('rejects install without mutating host DOM when custom elements are unavailable', async () => {
     vi.resetModules();
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
+    const hostMarkup = document.body.innerHTML;
     stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch);
@@ -1858,7 +1860,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
       await expect(import('./runtime')).resolves.toBeDefined();
       await expect(installWidget()).rejects.toThrow('DaoYuanTermWidget is not supported');
 
-      expect(document.querySelector('dao-term')).toBeNull();
+      expect(document.body.innerHTML).toBe(hostMarkup);
     } finally {
       vi.unstubAllGlobals();
     }

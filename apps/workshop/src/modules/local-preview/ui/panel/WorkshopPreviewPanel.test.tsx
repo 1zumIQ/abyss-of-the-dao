@@ -353,9 +353,6 @@ describe('WorkshopPreviewPanel', () => {
     };
     renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
-    const expand = screen.queryByRole('button', { name: "Expand preview" });
-    if (expand) fireEvent.click(expand);
-
     fireEvent.click(await screen.findByRole('button', {
       name: "Resolve automatically",
     }));

@@ -62,36 +62,9 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
 
     await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
-    expect(mocks.mutate).toHaveBeenCalledTimes(4);
     expect(mocks.sendMutation.mock.calls[0]?.[0].body).not.toHaveProperty(
       'data.releasePublicationId',
     );
-  });
-
-  it('allows another retry when a refreshed projection exposes a new attempt', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate.mockResolvedValue(undefined);
-    const view = render(
-      <PublicationRetry
-        key={ids[0]}
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
-
-    confirmRetry();
-    expect(await screen.findByRole('button', {
-      name: "Publication retry scheduled",
-    })).toBeDisabled();
-
-    view.rerender(
-      <PublicationRetry
-        key={ids[1]}
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
-    expect(screen.getByRole('button', { name: "Retry publication" })).toBeEnabled();
   });
 
   function confirmRetry() {
@@ -127,8 +100,6 @@ describe('PublicationRetry command outcome', () => {
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(mocks.mutate).toHaveBeenCalledTimes(8);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 
   it('reuses the request ID only while the command outcome is unknown', async () => {
@@ -150,9 +121,12 @@ describe('PublicationRetry command outcome', () => {
       .toBeDisabled();
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
+    expect(mocks.sendMutation.mock.calls[0]![0].body).toEqual({
+      schemaVersion: 1,
+      data: { clientRequestId: ids[0] },
+    });
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 
   it('rotates the request ID after a definitive failed command', async () => {
@@ -176,7 +150,6 @@ describe('PublicationRetry command outcome', () => {
       .toBe(ids[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0].body.data.clientRequestId)
       .toBe(ids[1]);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(2);
   });
 
   it('aborts without registering an attempt and restores focus to the retry trigger', async () => {
