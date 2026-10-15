@@ -808,8 +808,13 @@ describe('local preview proposal state', () => {
       },
     );
 
-    expect(changed.packages[0]?.entries.every(({ enabled }) => enabled === false))
-      .toBe(true);
+    expect(changed.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      entries: [
+        { entryId: ENTRY_A, enabled: false },
+        { entryId: ENTRY_B, enabled: false },
+      ],
+    });
     expect(changed.resolution.status).toBe('incomplete');
   });
 

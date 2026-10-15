@@ -1473,6 +1473,7 @@ describe('Workshop authoring private read models', () => {
       const result = await database.query(query.query, [...query.params]);
       statusWireBytes += Buffer.byteLength(JSON.stringify(result.rows));
     }
+    expect(statusWireBytes).toBeGreaterThan(0);
     expect(statusWireBytes).toBeLessThan(4096);
 
     const replaceReport = (data: unknown) => withReplicaFixtureWrites(database, () => database.query(`

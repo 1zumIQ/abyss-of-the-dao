@@ -23,16 +23,34 @@ function PermissionAwareForm({ editing = false }: Readonly<{ editing?: boolean }
 
 describe('notification authoring', () => {
   it('allows correcting a definitively rejected publication before creating a new intent', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }), { status: 400 })));
-    render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
+    const requests: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
+      const command = JSON.parse(options?.body as string) as unknown;
+      requests.push(command);
+      if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }), { status: 400 });
+      const parsed = createNotificationCommandCodec.decode(command).data;
+      return Response.json(adminNotificationCodec.encode({ ...parsed, id: parsed.notificationId, audience: 'global', publishedAt: 1, contentRevision: 1 }));
+    }));
+    const onSaved = vi.fn();
+    render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     expect(screen.getByRole('textbox', { name: /^Title$/ })).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rejected update' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Title')).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected update' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(requests).toHaveLength(2);
+    const original = createNotificationCommandCodec.decode(requests[0]).data;
+    const corrected = createNotificationCommandCodec.decode(requests[1]).data;
+    expect(original.title).toBe('Rejected update');
+    expect(corrected.title).toBe('Corrected update');
+    expect(corrected.notificationId).not.toBe(original.notificationId);
   });
   it('retries an uncertain publication with the same ID, content and recipient', async () => {
+    const user = userEvent.setup();
     const requests: unknown[] = [];
     const fetch = vi.fn(async (_path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
@@ -45,6 +63,8 @@ describe('notification authoring', () => {
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
+    await user.click(screen.getByRole('textbox', { name: 'Body (Markdown)' }));
+    await user.paste('Keep this message for the recipient.');
     fireEvent.change(screen.getByLabelText('Audience'), { target: { value: 'personal' } });
     fireEvent.change(screen.getByLabelText(/Discord user ID/), { target: { value: '123456789012345678' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
@@ -52,6 +72,12 @@ describe('notification authoring', () => {
     expect(screen.getByLabelText('Title')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(requests).toHaveLength(2);
+    expect(createNotificationCommandCodec.decode(requests[0]).data).toMatchObject({
+      title: 'Hello',
+      body: 'Keep this message for the recipient.',
+      audience: { type: 'personal', recipientDiscordId: '123456789012345678' },
+    });
     expect(requests[1]).toEqual(requests[0]);
     expect(fetch.mock.calls.every(([path]) => !path.includes('123456789012345678'))).toBe(true);
   });

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import {
   WorkshopRuntimeAdmissionError,
@@ -59,8 +60,12 @@ describe('Workshop bootstrap failure notice', () => {
   });
 
   it('recognizes a foreign realm copy of the classified errors through the reason brand', () => {
-    const foreignRealmError = new Error('Workshop runtime has been disposed');
-    brandWorkshopTavernFailure(foreignRealmError, 'disposed');
+    const foreignRealmError: unknown = runInNewContext(`Object.defineProperty(
+      new Error('Workshop runtime has been disposed'),
+      Symbol.for('@daoyuan/workshop/tavern/failure-reason'),
+      { value: 'disposed' },
+    )`);
+    expect(foreignRealmError).not.toBeInstanceOf(Error);
     expect(notice(foreignRealmError)).toEqual(notice(new WorkshopRuntimeAdmissionError('disposed')));
   });
 

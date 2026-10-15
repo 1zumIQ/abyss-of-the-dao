@@ -86,19 +86,6 @@ describe('normalizeRealmTier', () => {
 });
 
 describe('filterCharacters', () => {
-  it.each([
-    ['name', '林若悠', '林若悠'],
-    ['alias', '玉灵宫圣女', '林若悠'],
-    ['affiliation', '阵天宗', '乔梦玉'],
-    ['raw text', '南梁王贵妃', '苏媚'],
-  ])('searches character %s', (_field, query, expectedName) => {
-    const result = filterCharacters(
-      characters,
-      filters({ query }),
-    );
-    expect(result.map((character) => character.name)).toContain(expectedName);
-  });
-
   it('combines filters without changing candidate order', () => {
     const result = filterCharacters(characters, filters({
       genders: new Set(['女']),

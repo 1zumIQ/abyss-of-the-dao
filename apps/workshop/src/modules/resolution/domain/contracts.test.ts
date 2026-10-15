@@ -1,7 +1,3 @@
-import {
-  cardComponentIdSchema,
-  cardCoreVersionSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,7 +5,6 @@ import {
   ResolverResponseSchemaVersion,
   ResolverVersion,
   cardComponentIdSchemaV1,
-  cardCoreVersionSchemaV1,
   resolverIssueCodeSchemaV1,
   resolverIssueSchemaV1,
   resolverRequestCodec,
@@ -143,9 +138,7 @@ function createResolvedResponse(): ResolvedResponseDataV1 {
 }
 
 describe('resolver request contract', () => {
-  it('reuses the shared CardManifest identity contracts', () => {
-    expect(cardComponentIdSchemaV1).toBe(cardComponentIdSchema);
-    expect(cardCoreVersionSchemaV1).toBe(cardCoreVersionSchema);
+  it('keeps the core implicit while accepting extensible component IDs', () => {
     expect(cardComponentIdSchemaV1.safeParse('daoyuan.future.component').success).toBe(true);
     expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.future.component').success)
       .toBe(true);
@@ -176,7 +169,7 @@ describe('resolver request contract', () => {
     }
   });
 
-  it('has no owner activation or entry-policy fields', () => {
+  it('requires installation inputs and strips activation-only additions', () => {
     expect(resolverRequestDataSchemaV1.safeParse({
       coreVersion: '5.2.0',
       enabledComponentIds: ['daoyuan.worldbook.core'],
@@ -186,8 +179,17 @@ describe('resolver request contract', () => {
       disabledPackages: [],
       entryPolicies: [],
     }).success).toBe(false);
-    expect(createRequest()).not.toHaveProperty('enabledComponentIds');
-    expect(createRequest()).not.toHaveProperty('entryPolicies');
+    const request = createRequest();
+    expect(resolverRequestCodec.decode({
+      schemaVersion: ResolverRequestSchemaVersion,
+      data: {
+        ...request,
+        enabledComponentIds: ['daoyuan.worldbook.core'],
+        disabledComponentIds: [],
+        disabledPackages: [packageId],
+        entryPolicies: [{ entryId: packageEntryId, enabled: false }],
+      },
+    }).data).toEqual(request);
   });
 
   it('keeps hard roots, replaceable preferences and exclusions disjoint', () => {
@@ -282,9 +284,15 @@ describe('resolver response contract', () => {
     expect(resolverResponseCodec.decodeJson(
       resolverResponseCodec.encodeJson(response),
     )).toEqual({ schemaVersion: ResolverResponseSchemaVersion, data: response });
-    expect(response.components.every((component) => !('enabled' in component))).toBe(true);
-    expect(response).not.toHaveProperty('disabledPackages');
-    expect(response).not.toHaveProperty('entryStates');
+    expect(resolverResponseCodec.decode({
+      schemaVersion: ResolverResponseSchemaVersion,
+      data: {
+        ...response,
+        components: response.components.map((component) => ({ ...component, enabled: false })),
+        disabledPackages: [packageId],
+        entryStates: [{ entryId: packageEntryId, enabled: false }],
+      },
+    }).data).toEqual(response);
   });
 
   it('rejects old or unknown envelopes and malformed selected closure projections', () => {
