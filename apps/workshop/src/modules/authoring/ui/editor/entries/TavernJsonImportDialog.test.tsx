@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -88,8 +88,8 @@ describe('TavernJsonImportDialog', () => {
 
   it('keeps newer pasted content when an earlier file read finishes late', async () => {
     const user = userEvent.setup();
-    renderDialog();
-    let finishFileRead: ((value: ArrayBuffer) => void) | undefined;
+    const { onImport } = renderDialog();
+    let finishFileRead!: (value: ArrayBuffer) => void;
     const staleSource = JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174001',
       scriptName: 'Stale file',
@@ -113,12 +113,23 @@ describe('TavernJsonImportDialog', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: { value: pastedSource },
     });
-    finishFileRead?.(new TextEncoder().encode(staleSource).buffer);
-
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(pastedSource);
+    await act(async () => {
+      finishFileRead(new TextEncoder().encode(staleSource).buffer);
     });
-    expect(screen.queryByText('stale.json')).not.toBeInTheDocument();
+
+    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(pastedSource);
+
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Append (1)" }));
+
+    await waitFor(() => expect(onImport).toHaveBeenCalledWith({
+      mode: 'append',
+      entries: [expect.objectContaining({
+        type: 'regex',
+        sourceId: '123e4567-e89b-42d3-a456-426614174002',
+        content: expect.objectContaining({ scriptName: 'Pasted value', findRegex: 'current' }),
+      })],
+    }));
   });
 
   it('shows a located JSON error and allows cancellation without a write', async () => {

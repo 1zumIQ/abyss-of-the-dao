@@ -124,7 +124,7 @@ describe('DPoP consumer contracts', () => {
     expect(decodeDpopTokenExchangeSuccess(success)).toEqual(success.data);
     expect(decodeDpopTokenExchangeError(failure)).toEqual(failure.data);
     expect(decodeDpopTokenExchangeRequest({
-      schemaVersion: 1,
+      ...request,
       data: {
         ...request.data,
         audience: 'client-controlled',
