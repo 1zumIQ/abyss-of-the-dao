@@ -15,12 +15,13 @@ The voting capability is topic-independent. Weekly illustration-theme selection 
 | Voting eligibility | Every logged-in recipient, including Wiki users without a Workshop profile. |
 | Multiple polls | Independent polls, submitted separately; users can participate in any subset. |
 | Selection | Single choice requires one option; multiple choice permits one to all options. |
+| Option illustrations | An option may carry up to eight https or root-relative images (example shots plus the schematic), shown beneath its label in the choice list; each has optional alt text with a localized fallback. Selecting an illustration opens a fullscreen preview with prev/next controls, arrow-key and horizontal-swipe navigation across the poll's flattened image list, and it stays available after voting ends. |
 | Ballot changes | Replace one current ballot per account and poll while voting remains active. |
 | Deadline | One common deadline per voting notification. Change it only while active and only to a future time. No reopening ended voting. |
 | Results | Counts and automatic ranking are available during voting and after closure. Equal counts use competition ranks such as 1, 1, 3; ties display in published option order. |
 | Read trigger | Opening and successfully displaying details acknowledges the displayed reminder stage. |
 | Result reminder | Original notification becomes result-unread at the deadline and moves up by deadline time. Every original recipient is eligible, regardless of participation. |
-| Editing | Notification text, question text and option labels can change. Poll/option IDs, order, voting type and existing ballots remain intact. |
+| Editing | Notification text, question text, option labels and option illustrations can change. Poll/option IDs, order, voting type and existing ballots remain intact. |
 | Read state after edits | Editing does not reset read state. |
 | Body and UI | Markdown textarea/preview; on desktop an anchored popover lists notifications and a centered dialog shows the detail, with arrival toasts; on mobile a bottom drawer switches between list and detail views. |
 | Updating | No polling. Each Actor subscription has a fixed read scope: count and visible list homepage for feed/inbox, current detail for its notification owner. Initial connection/reconnection and surface opening read the corresponding snapshot. |
@@ -139,7 +140,7 @@ Closure re-alerts the original audience regardless of participation, using the s
 
 ## Editing and deadline enforcement
 
-Allow notification title/body, question text and option-label changes. Preserve IDs, order, voting types and existing ballots; label corrections retain their existing votes. Do not repurpose a counted option into a different choice. Audience and recipient are fixed after publication.
+Allow notification title/body, question text, option-label and option-image changes. Preserve IDs, order, voting types and existing ballots; label and image corrections retain their existing votes. Do not repurpose a counted option into a different choice. Audience and recipient are fixed after publication.
 
 Use one current `contentRevision` for editable voter-visible content and deadline changes. Return it with details and require a match for ballot submission; stale content must be refreshed and reviewed before submitting again, without changing the existing ballot. Use that same revision for admin edit conflict protection rather than silently overwriting a newer edit. Votes and read acknowledgements do not increment it. No revision-history ledger is needed.
 

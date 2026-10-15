@@ -25,6 +25,8 @@ import {
   notificationPollId as pollId,
   secondNotificationOptionId as optionB,
   TestNotificationSocket as TestSocket,
+  themeVoteImageCounts,
+  themeVoteNotificationFixture as themeVote,
 } from '../../testing/fixtures';
 
 import { NotificationBell, NotificationProvider, useNotificationMenuItem } from './index';
@@ -97,12 +99,12 @@ async function connectFeeds() {
   });
 }
 
-async function openDetail() {
+async function openDetail(name: RegExp = /Weekly vote/) {
   fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-  fireEvent.click(await screen.findByRole('button', { name: /Weekly vote/ }));
+  fireEvent.click(await screen.findByRole('button', { name }));
   await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
   await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
-  await screen.findByRole('heading', { name: 'Weekly vote' });
+  await screen.findByRole('heading', { name });
 }
 
 beforeEach(() => {
@@ -466,5 +468,102 @@ describe('Notification center', () => {
     await waitFor(() => expect(ballots).toHaveLength(2));
     expect(ballots[1]).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
     expect(single.getAllByText('Rank 1')).toHaveLength(2);
+  });
+
+  it('shows each option’s example images with its choice, without changing the choice name', async () => {
+    const item = themeVote();
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    await openDetail(/Next illustration theme/);
+    const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
+    expect(within(poll).getAllByRole('img')).toHaveLength(themeVoteImageCounts.reduce((total, count) => total + count, 0));
+    for (const [index, count] of themeVoteImageCounts.entries()) {
+      const theme = index + 1;
+      // The radio name stays the plain option label even though images join the label.
+      expect(within(poll).getByRole('radio', { name: `Theme ${theme}` })).toBeTruthy();
+      expect(within(poll).getAllByRole('img', { name: new RegExp(`^Theme ${theme}, image `) })).toHaveLength(count);
+    }
+    expect(within(poll).getByRole('img', { name: 'Theme 1, image 1' }).getAttribute('src'))
+      .toBe('https://media.example.com/notifications/theme-1/schematic-1.png');
+  });
+
+  it('opens a full-size preview from an option image without casting a vote', async () => {
+    const item = themeVote();
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    await openDetail(/Next illustration theme/);
+    const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
+    const trigger = within(poll).getByRole('button', { name: 'Theme 1, image 2' });
+    fireEvent.click(trigger);
+    const preview = await screen.findByRole('dialog', { name: 'Theme 1, image 2' });
+    expect(within(preview).getByRole('img', { name: 'Theme 1, image 2' }).getAttribute('src'))
+      .toBe('https://media.example.com/notifications/theme-1/schematic-2.png');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Theme 1, image 2' })).toBeNull());
+    // The preview click never casts a vote.
+    expect(within(poll).getByRole('radio', { name: 'Theme 1' })).toHaveProperty('checked', false);
+  });
+
+  it('navigates the preview gallery with buttons, arrow keys, and horizontal swipes', async () => {
+    const item = themeVote();
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    await openDetail(/Next illustration theme/);
+    const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
+    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 1, image 1' }));
+
+    const preview = await screen.findByRole('dialog', { name: 'Theme 1, image 1' });
+    expect(within(preview).getByText('1 / 14')).toBeTruthy();
+    expect(within(preview).getByRole('button', { name: 'Previous image' })).toHaveProperty('disabled', true);
+
+    fireEvent.keyDown(preview, { key: 'ArrowRight' });
+    expect(await screen.findByRole('dialog', { name: 'Theme 1, image 2' })).toBeTruthy();
+
+    // Button navigation crosses option boundaries within the flattened gallery
+    // (options are listed in ranked order: Theme 1, 3, 4, 2).
+    fireEvent.click(within(preview).getByRole('button', { name: 'Next image' }));
+    fireEvent.click(within(preview).getByRole('button', { name: 'Next image' }));
+    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    expect(within(preview).getByText('4 / 14')).toBeTruthy();
+
+    // Only clear horizontal swipes switch images. Fire complete touch lists because
+    // the dialog scroll-lock listener also observes document-level touch events.
+    const image = within(preview).getByRole('img', { name: 'Theme 3, image 1' });
+    const swipeStart = { clientX: 200, clientY: 300 };
+    fireEvent.touchStart(image, { touches: [swipeStart], targetTouches: [swipeStart], changedTouches: [swipeStart] });
+    fireEvent.touchEnd(image, { touches: [], targetTouches: [], changedTouches: [{ clientX: 170, clientY: 305 }] });
+    expect(screen.getByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    fireEvent.touchStart(image, { touches: [swipeStart], targetTouches: [swipeStart], changedTouches: [swipeStart] });
+    fireEvent.touchEnd(image, { touches: [], targetTouches: [], changedTouches: [{ clientX: 80, clientY: 300 }] });
+    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 2' })).toBeTruthy();
+    fireEvent.keyDown(preview, { key: 'ArrowLeft' });
+    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Theme 3, image 1' })).toBeNull());
+
+    // The last image disables forward navigation.
+    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 2, image 2' }));
+    const last = await screen.findByRole('dialog', { name: 'Theme 2, image 2' });
+    expect(within(last).getByText('14 / 14')).toBeTruthy();
+    expect(within(last).getByRole('button', { name: 'Next image' })).toHaveProperty('disabled', true);
+    fireEvent.click(within(last).getByRole('button', { name: 'Previous image' }));
+    expect(await screen.findByRole('dialog', { name: 'Theme 2, image 1' })).toBeTruthy();
+  });
+
+  it('keeps option images visible and enlargeable when voting has ended', async () => {
+    const item = themeVote({ currentStage: 2, closesAt: Date.now() - 60_000 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    await openDetail(/Next illustration theme/);
+    const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
+    expect(within(poll).getByRole('radio', { name: 'Theme 4' })).toHaveProperty('disabled', true);
+    expect(within(poll).getAllByRole('img', { name: /^Theme 4, image / })).toHaveLength(5);
+    expect(within(poll).queryByRole('button', { name: 'Submit vote' })).toBeNull();
+    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 4, image 5' }));
+    expect(await screen.findByRole('dialog', { name: 'Theme 4, image 5' })).toBeTruthy();
   });
 });

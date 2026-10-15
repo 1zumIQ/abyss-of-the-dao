@@ -116,6 +116,58 @@ describe('notification authoring', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('My correction');
     expect(screen.getByRole('button', { name: 'Refresh notification' })).toBeVisible();
   });
+  it('publishes per-option image lines with the new poll', async () => {
+    let submitted: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
+      submitted = JSON.parse(options?.body as string) as unknown;
+      const value = createNotificationCommandCodec.decode(submitted).data;
+      return Response.json(adminNotificationCodec.encode({ ...value, id: value.notificationId, audience: 'global', publishedAt: 1, contentRevision: 1 }));
+    }));
+    const onSaved = vi.fn();
+    render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Illustration themes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add poll' }));
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Which theme?' } });
+    fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Theme 1' } });
+    fireEvent.change(screen.getByLabelText('Option 2'), { target: { value: 'Theme 2' } });
+    fireEvent.change(screen.getByLabelText(/Option 1 images/), { target: { value: 'https://media.example.com/theme-1/a.png\n\nhttps://media.example.com/theme-1/b.png ' } });
+    fireEvent.change(screen.getByLabelText(/^Deadline/), { target: { value: '2030-01-01T00:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    const value = createNotificationCommandCodec.decode(submitted).data;
+    expect(value.polls[0]?.options[0]?.images).toEqual([
+      { src: 'https://media.example.com/theme-1/a.png', alt: '' },
+      { src: 'https://media.example.com/theme-1/b.png', alt: '' },
+    ]);
+    expect(value.polls[0]?.options[1]?.images).toBeUndefined();
+  });
+  it('keeps existing option images and their alt text when only wording changes', async () => {
+    const illustrated = {
+      ...notice,
+      polls: [{
+        ...notice.polls[0],
+        options: [
+          { id: first, label: 'Night', images: [{ src: 'https://media.example.com/night.png', alt: 'Night sketch' }] },
+          { id: second, label: 'Day' },
+        ],
+      }],
+    };
+    let submitted: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
+      submitted = JSON.parse(options?.body as string) as unknown;
+      return Response.json(adminNotificationCodec.encode(illustrated));
+    }));
+    render(<NotificationForm notification={illustrated} onSaved={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByLabelText(/Option 1 images/)).toHaveValue('https://media.example.com/night.png');
+    fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(submitted).toBeDefined());
+    const value = editNotificationCommandCodec.decode(submitted).data;
+    expect(value.polls[0]?.options).toEqual([
+      { id: first, label: 'Nighttime', images: [{ src: 'https://media.example.com/night.png', alt: 'Night sketch' }] },
+      { id: second, label: 'Day' },
+    ]);
+  });
   it('renders Markdown previews without raw HTML or executable URLs', () => {
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
     vi.stubGlobal('alert', vi.fn());

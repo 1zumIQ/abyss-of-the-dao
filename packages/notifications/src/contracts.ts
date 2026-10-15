@@ -8,6 +8,9 @@ export const NOTIFICATION_LIMITS = Object.freeze({
   body: 40_000,
   question: 500,
   optionLabel: 200,
+  optionImageSrc: 2_048,
+  optionImageAlt: 200,
+  optionImages: 8,
   polls: 10,
   options: 20,
 });
@@ -24,9 +27,35 @@ function requiredText(max: number) {
 
 export const notificationTitleSchema = requiredText(NOTIFICATION_LIMITS.title);
 
+/* Option illustrations render on every app surface, so sources are restricted to
+   https URLs or root-relative paths on the main-site origin. */
+const notificationOptionImageSrcSchema = wellFormedUnicodeTextSchema.trim()
+  .min(1)
+  .max(NOTIFICATION_LIMITS.optionImageSrc)
+  .refine((value) => {
+    if (/\s|\\/.test(value)) return false;
+    if (value.startsWith('/')) return !value.startsWith('//');
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, { message: 'Option images require an https URL or a root-relative path' });
+
+export const notificationOptionImageSchema = z.object({
+  src: notificationOptionImageSrcSchema,
+  alt: wellFormedUnicodeTextSchema.trim().max(NOTIFICATION_LIMITS.optionImageAlt).default(''),
+});
+
 const notificationOptionSchema = z.object({
   id: notificationIdSchema,
   label: requiredText(NOTIFICATION_LIMITS.optionLabel),
+  images: z.array(notificationOptionImageSchema).max(NOTIFICATION_LIMITS.optionImages).optional(),
+}).superRefine((option, context) => {
+  const images = option.images ?? [];
+  if (new Set(images.map((image) => image.src)).size !== images.length) {
+    context.addIssue({ code: 'custom', path: ['images'], message: 'Image URLs must be unique within an option' });
+  }
 });
 
 export const notificationPollSchema = z.object({
@@ -165,6 +194,7 @@ export const adminNotificationListCodec = createCurrentVersionedEnvelopeCodec({ 
 export const notificationErrorCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationErrorSchema });
 export const notificationChangedSignalCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationChangedSignalSchema });
 
+export type NotificationOptionImage = z.infer<typeof notificationOptionImageSchema>;
 export type NotificationPoll = z.infer<typeof notificationPollSchema>;
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 export type CreateNotificationCommand = z.infer<typeof createNotificationCommandSchema>;

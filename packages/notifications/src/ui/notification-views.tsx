@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { ArrowLeft, Bell, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
+import { ArrowLeft, Bell, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
   NotificationDetails,
+  NotificationOptionImage,
   NotificationPollDetails,
   NotificationSummary,
   VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
 
 import {
@@ -169,6 +171,16 @@ function useClosedDeadline(closesAt: number | null) {
   return closesAt !== null && closesAt <= Math.max(now, Date.now());
 }
 
+type PollGalleryEntry = {
+  key: string;
+  label: string;
+  number: number;
+  image: NotificationOptionImage;
+};
+
+/** Navigation direction: 1 forward, -1 backward, 0 initial opening with scale/fade only. */
+type PollPreviewDirection = -1 | 0 | 1;
+
 function Poll({
   poll,
   closed,
@@ -183,7 +195,86 @@ function Poll({
   const t = useTranslations(notificationMessages);
   const [selected, setSelected] = useState(poll.selectedOptionIds);
   const [pending, setPending] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [previewDirection, setPreviewDirection] = useState<PollPreviewDirection>(0);
+  const [previewLeaving, setPreviewLeaving] = useState<PollGalleryEntry | null>(null);
+  const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const maxVotes = Math.max(1, ...poll.options.map((option) => option.votes));
+
+  // All option illustrations form one gallery so the preview can move across options for comparison.
+  const { entries: gallery, offsets: galleryOffsets } = useMemo(() => {
+    const entries: PollGalleryEntry[] = [];
+    const offsets = new Map<string, number>();
+    for (const option of poll.options) {
+      offsets.set(option.id, entries.length);
+      for (const [imageIndex, image] of (option.images ?? []).entries()) {
+        entries.push({ key: `${option.id}:${image.src}`, label: option.label, number: imageIndex + 1, image });
+      }
+    }
+    return { entries, offsets };
+  }, [poll.options]);
+  const previewEntry = previewIndex === null ? undefined : gallery[previewIndex];
+
+  function openPreview(index: number) {
+    setPreviewDirection(0);
+    setPreviewIndex(index);
+  }
+
+  function closePreview() {
+    setPreviewLeaving(null);
+    setPreviewIndex(null);
+  }
+
+  function navigatePreview(target: number) {
+    if (previewIndex === null || target < 0 || target >= gallery.length) return;
+    setPreviewDirection(target > previewIndex ? 1 : -1);
+    setPreviewLeaving(gallery[previewIndex] ?? null);
+    setPreviewIndex(target);
+  }
+
+  // Prefetch adjacent images so navigation transitions are not interrupted by loading.
+  useEffect(() => {
+    if (previewIndex === null) return;
+    for (const slot of [previewIndex - 1, previewIndex + 1]) {
+      const entry = gallery[slot];
+      if (entry) {
+        const preload = new Image();
+        preload.src = entry.image.src;
+      }
+    }
+  }, [previewIndex, gallery]);
+
+  function handlePreviewKeyDown(event: KeyboardEvent) {
+    if (previewIndex === null) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      navigatePreview(event.key === 'ArrowRight' ? previewIndex + 1 : previewIndex - 1);
+    }
+  }
+
+  // The stage spans the viewport; clicking outside the media closes the preview.
+  function handlePreviewBackdropClick(event: MouseEvent) {
+    if (event.target === event.currentTarget) closePreview();
+  }
+
+  function handlePreviewTouchStart(event: TouchEvent) {
+    const touch = event.touches[0];
+    previewTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function handlePreviewTouchEnd(event: TouchEvent) {
+    const start = previewTouchStartRef.current;
+    previewTouchStartRef.current = null;
+    if (start === null || previewIndex === null) return;
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    // Handle only clear horizontal swipes to avoid confusing taps or vertical scrolling.
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) {
+      return;
+    }
+    navigatePreview(deltaX < 0 ? previewIndex + 1 : previewIndex - 1);
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,35 +292,128 @@ function Poll({
   return (
     <section className="c-notifications__poll" aria-label={poll.question}>
       <form onSubmit={(event) => { void submit(event); }}>
-        <fieldset disabled={closed || pending}>
+        {/* Inputs are disabled one by one so closed polls still allow enlarging illustrations. */}
+        <fieldset data-disabled={(closed || pending) || undefined}>
           <legend>{poll.question}</legend>
           <p className="c-notifications__hint">{t(poll.type === 'single' ? 'single' : 'multiple')}</p>
           <div className="c-notifications__choices">
             {poll.options.map((option) => (
-              <label key={option.id} className="c-notifications__choice">
-                <input
-                  type={poll.type === 'single' ? 'radio' : 'checkbox'}
-                  name={poll.id}
-                  value={option.id}
-                  checked={selected.includes(option.id)}
-                  onChange={(event) => {
-                    setSelected(poll.type === 'single' ? [option.id] : event.target.checked
-                      ? [...selected, option.id] : selected.filter((id) => id !== option.id));
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
+              <div key={option.id} className="c-notifications__choice">
+                <label className="c-notifications__choice-select">
+                  <input
+                    type={poll.type === 'single' ? 'radio' : 'checkbox'}
+                    name={poll.id}
+                    value={option.id}
+                    disabled={closed || pending}
+                    checked={selected.includes(option.id)}
+                    onChange={(event) => {
+                      setSelected(poll.type === 'single' ? [option.id] : event.target.checked
+                        ? [...selected, option.id] : selected.filter((id) => id !== option.id));
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+                {option.images?.length ? (
+                  <div className="c-notifications__choice-images">
+                    {option.images.map((image, imageIndex) => (
+                      <button
+                        key={image.src}
+                        type="button"
+                        className="c-notifications__choice-image-button"
+                        onClick={() => openPreview((galleryOffsets.get(option.id) ?? 0) + imageIndex)}
+                      >
+                        <img
+                          className="c-notifications__choice-image"
+                          src={image.src}
+                          alt={image.alt || t('optionImage', { label: option.label, number: imageIndex + 1 })}
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             ))}
           </div>
           {!closed ? (
             <div className="c-notifications__poll-actions">
-              <Button type="submit" disabled={pending || selected.length === 0}>
+              <Button type="submit" className="c-notifications__poll-submit" disabled={pending || selected.length === 0}>
                 {t(pending ? 'submitting' : poll.selectedOptionIds.length > 0 ? 'replace' : 'submit')}
               </Button>
             </div>
           ) : null}
         </fieldset>
       </form>
+      <Dialog open={previewEntry !== undefined} onOpenChange={(open) => { if (!open) closePreview(); }}>
+        {previewEntry !== undefined && previewIndex !== null ? (
+          <DialogContent
+            className="c-notifications__image-preview"
+            overlayClassName="c-notifications__image-preview-overlay"
+            closeLabel={t('closeImagePreview')}
+            aria-describedby={undefined}
+            onKeyDown={handlePreviewKeyDown}
+            style={{ '--notifications-preview-direction': previewDirection } as CSSProperties}
+          >
+            <div
+              className="c-notifications__image-preview-stage"
+              onClick={handlePreviewBackdropClick}
+              onTouchStart={handlePreviewTouchStart}
+              onTouchEnd={handlePreviewTouchEnd}
+            >
+              {previewLeaving !== null ? (
+                /* Outgoing media overlays the incoming media for transition. */
+                <img
+                  key={`leaving-${previewLeaving.key}`}
+                  className="c-notifications__image-preview-img c-notifications__image-preview-img--out"
+                  src={previewLeaving.image.src}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  onAnimationEnd={() => setPreviewLeaving(null)}
+                />
+              ) : null}
+              <img
+                key={previewEntry.key}
+                className="c-notifications__image-preview-img"
+                src={previewEntry.image.src}
+                alt={previewEntry.image.alt || t('optionImage', { label: previewEntry.label, number: previewEntry.number })}
+                decoding="async"
+                draggable={false}
+              />
+            </div>
+            <div className="c-notifications__image-preview-chrome">
+              <DialogTitle className="c-notifications__image-preview-title">
+                {t('optionImage', { label: previewEntry.label, number: previewEntry.number })}
+              </DialogTitle>
+              {gallery.length > 1 ? (
+                <div className="c-notifications__image-preview-controls">
+                  <button
+                    type="button"
+                    className="c-notifications__image-preview-nav"
+                    aria-label={t('previousImage')}
+                    disabled={previewIndex === 0}
+                    onClick={() => navigatePreview(previewIndex - 1)}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                  </button>
+                  <span className="c-notifications__image-preview-counter">
+                    {previewIndex + 1} / {gallery.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="c-notifications__image-preview-nav"
+                    aria-label={t('nextImage')}
+                    disabled={previewIndex === gallery.length - 1}
+                    onClick={() => navigatePreview(previewIndex + 1)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </DialogContent>
+        ) : null}
+      </Dialog>
       {poll.selectedOptionIds.length > 0 ? <p className="c-notifications__hint">{t('voted')}</p> : null}
       <div className="c-notifications__results" aria-label={t('result')}>
         <h3>{t('result')}</h3>

@@ -82,6 +82,22 @@ describe('voting and ranking', () => {
     expect(replacement.polls[0].voterCount).toBe(2);
     expect(replacement.polls[0].options.find((option) => option.id === sun)?.votes).toBe(1);
   });
+
+  it('keeps option illustrations attached to their option through ranking', () => {
+    const illustrated: NotificationPoll = {
+      ...poll,
+      options: poll.options.map((option, index) => ({
+        ...option,
+        images: [{ src: `https://media.example.com/notifications/${index}.png`, alt: '' }],
+      })),
+    };
+    const result = createNotificationDetails({ ...notice, polls: [illustrated] }, [ballot('first', [sun]), ballot('second', [sun])], 'viewer', 1, 1_500);
+    expect(result.polls[0].options.map((option) => [option.id, option.images?.[0]?.src])).toEqual([
+      [sun, 'https://media.example.com/notifications/1.png'],
+      [moon, 'https://media.example.com/notifications/0.png'],
+      [stars, 'https://media.example.com/notifications/2.png'],
+    ]);
+  });
 });
 
 describe('read stages and reminder ordering', () => {
@@ -111,6 +127,9 @@ describe('published edits', () => {
   it('allows wording corrections while retaining ballot structure, including after closure', () => {
     const wording = { ...content, title: 'Updated themes', polls: [{ ...poll, question: 'Pick a theme', options: poll.options.map((option) => ({ ...option, label: `${option.label}!` })) }] };
     expect(() => assertNotificationEdit(content, wording, 2_001)).not.toThrow();
+    const reillustrated = { ...content, polls: [{ ...poll, options: poll.options.map((option, index) => ({ ...option, images: [{ src: `https://media.example.com/notifications/${index}-v2.png`, alt: '' }] })) }] };
+    expect(() => assertNotificationEdit(content, reillustrated, 1_500)).not.toThrow();
+    expect(isSameNotificationContent(notice, reillustrated)).toBe(false);
     expect(isSameNotificationContent(notice, { ...content })).toBe(true);
     expect(isSameNotificationContent(notice, wording)).toBe(false);
     expect(() => assertNotificationEdit(content, { ...content, polls: [{ ...poll, type: 'single' }] }, 1_500)).toThrow('INVALID_POLL_STRUCTURE');
