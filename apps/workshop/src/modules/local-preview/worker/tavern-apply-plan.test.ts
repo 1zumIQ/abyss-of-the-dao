@@ -269,6 +269,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
     version: CHARACTER_VERSION,
     availability: 'available' as const,
     document,
+    canonicalByteLength: encoded.byteLength,
     canonicalBytes: encoded.bytes,
   };
   return { exactRelease, hydrated, indexPackage };
@@ -393,6 +394,7 @@ function bodyReleaseFixture() {
       version: BODY_VERSION,
       availability: 'available' as const,
       document,
+      canonicalByteLength: encoded.byteLength,
       canonicalBytes: encoded.bytes,
     },
     indexPackage,
@@ -1230,6 +1232,7 @@ async function unmanagedRegexRemovalScenario() {
     hydrated: {
       ...sourceRelease.hydrated,
       document,
+      canonicalByteLength: encoded.byteLength,
       canonicalBytes: encoded.bytes,
     },
     indexPackage: {

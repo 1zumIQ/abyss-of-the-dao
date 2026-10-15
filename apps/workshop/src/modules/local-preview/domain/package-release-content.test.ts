@@ -243,6 +243,7 @@ function hydratedRelease(): HydratedReleaseDocumentV1 {
     version: VERSION,
     availability: 'available',
     document: releaseDocument(),
+    canonicalByteLength: 2,
     canonicalBytes: new TextEncoder().encode('{}'),
   };
 }

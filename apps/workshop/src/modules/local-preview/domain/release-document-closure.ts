@@ -72,6 +72,8 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   version: string;
   availability: 'available' | 'yanked';
   document: ReleaseDocument;
+  /** Length of the exact Index-authenticated wire, available without copying it. */
+  canonicalByteLength: number;
   /** A defensive view of the exact Index-authenticated canonical wire bytes. */
   canonicalBytes: Uint8Array;
 }>;
@@ -307,6 +309,7 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
       version: selection.version,
       availability: selection.availability,
       document: verified.wire,
+      canonicalByteLength: canonicalIdentity.byteLength,
       get canonicalBytes() {
         return canonicalIdentity.bytes;
       },
@@ -335,8 +338,9 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
 
 /**
  * Builds the one plan-scoped evidence closure from already authenticated
- * release documents. Sources may contain overlapping releases; exact duplicate
- * bytes coalesce, while contradictory evidence fails closed. The result is
+ * release documents. The same pinned Index fixes each package/version's exact
+ * document identity, so overlapping releases coalesce without reading bytes.
+ * Contradictory release facts fail closed. The result is
  * immediately pruned to the current actual/target release union so proposal
  * history never becomes a second cache.
  */
@@ -369,10 +373,7 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
       const existing = releases.get(key);
       if (
         existing !== undefined
-        && (
-          existing.availability !== release.availability
-          || !stableBytesEqual(existing.canonicalBytes, release.canonicalBytes)
-        )
+        && existing.availability !== release.availability
       ) {
         fail('document-verification-failed');
       }
@@ -409,7 +410,7 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
     const gap = withdrawn.get(key);
     if ((release === undefined) === (gap === undefined)) fail('missing-document');
     if (release !== undefined) {
-      releaseDocumentBytes += release.canonicalBytes.byteLength;
+      releaseDocumentBytes += release.canonicalByteLength;
       entries += Object.keys(release.document.entries).length;
       assertRegistryPreviewClosureBudgetUsageV1({
         releases: stableSelections.length,
@@ -437,19 +438,11 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
   });
 }
 
-function stableBytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.byteLength !== right.byteLength) return false;
-  for (let index = 0; index < left.byteLength; index += 1) {
-    if (left[index] !== right[index]) return false;
-  }
-  return true;
-}
-
 /**
  * Content equivalence of two hydrated closures (either side may be null).
  * A re-hydration of the same selections produces a distinct frozen object, so
- * identity is not a usable proxy; the canonical bytes are the authenticated
- * contract and are compared byte-for-byte.
+ * object identity is not a usable proxy. The pinned Index identity and exact
+ * release selections already determine the authenticated document bytes.
  */
 export function hydratedReleaseDocumentClosuresEquivalentV1(
   left: HydratedReleaseDocumentClosureV1 | null,
@@ -494,7 +487,6 @@ export function hydratedReleaseDocumentClosuresEquivalentV1(
       leftRelease.packageId !== rightRelease.packageId
       || leftRelease.version !== rightRelease.version
       || leftRelease.availability !== rightRelease.availability
-      || !stableBytesEqual(leftRelease.canonicalBytes, rightRelease.canonicalBytes)
     ) {
       return false;
     }

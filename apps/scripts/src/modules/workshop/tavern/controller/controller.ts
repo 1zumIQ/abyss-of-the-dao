@@ -6,9 +6,6 @@ import {
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernApplyPlanSchemaV1,
-  workshopTavernArtifactTransferSchemaV1,
-  workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
@@ -2643,19 +2640,7 @@ export class WorkshopTavernController {
     try {
       const capture = this.#capture;
       if (!capture) throw new WorkshopTavernHostError('snapshot-unavailable', 'Snapshot is unavailable');
-      const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
-      failureDiagnostic = {
-        stage: 'action-input',
-        field: 'registry-snapshot',
-      };
-      const registrySnapshot =
-        workshopTavernRegistrySnapshotTransferSchemaV1.parse(
-          message.registrySnapshot,
-        );
-      failureDiagnostic = { stage: 'action-input', field: 'artifacts' };
-      const artifacts = message.artifacts.map((artifact) => (
-        workshopTavernArtifactTransferSchemaV1.parse(artifact)
-      ));
+      const { plan, registrySnapshot, artifacts } = message;
       failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
       assertPlanClosure(capture, plan);
       failureDiagnostic = {
