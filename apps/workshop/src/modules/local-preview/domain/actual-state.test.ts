@@ -331,7 +331,7 @@ describe('local preview actual state', () => {
         registryIndexIdentity: { sha256: HASH, byteLength: 1 },
         releases: [{
           packageId: PACKAGE_ID, version: '1.0.0', availability: 'available',
-          document, canonicalBytes: encoded.bytes,
+          document, canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
         }],
         withdrawn: [],
         usage: { releases: 1, releaseDocumentBytes: encoded.bytes.byteLength, entries: 2 },

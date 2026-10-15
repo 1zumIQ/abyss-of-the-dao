@@ -60,14 +60,17 @@ describe('Workshop current migration lineage verifier', () => {
     expect(evidence.catalogSummary).toEqual(reference.target.catalogSummary);
   });
 
-  it('fresh-applies the complete dynamic journal and keeps second apply a no-op', async () => {
+  it('fresh-applies the complete journal, keeps second apply a no-op, and matches deployment compatibility', async () => {
     const directory = await mkdtemp(
       join(tmpdir(), 'workshop-current-lineage-test-'),
     );
     temporaryDirectories.push(directory);
 
     const lineage = await freezeWorkshopMigrationLineage(directory);
-    const { evidence } = await verifyPGliteCurrentLineage(lineage);
+    const { evidence, catalog } = await verifyPGliteCurrentLineage(lineage);
+    const runtimeManifest = createWorkshopCatalogManifest(
+      normalizeWorkshopCatalogRuntimeOwnership(catalog),
+    );
 
     expect(evidence.migrationCount).toBe(lineage.plan.length);
     expect(evidence.firstApplyCount).toBe(lineage.plan.length);
@@ -81,21 +84,7 @@ describe('Workshop current migration lineage verifier', () => {
       .toBe(evidence.catalogSummary.indexes.count);
     expect(evidence.policy.enabledTriggerCount)
       .toBe(evidence.catalogSummary.triggers.count);
-  });
-
-  it('keeps deployment compatibility aligned with the current lineage', async () => {
-    const directory = await mkdtemp(
-      join(tmpdir(), 'workshop-current-lineage-compatibility-test-'),
-    );
-    temporaryDirectories.push(directory);
-
-    const lineage = await freezeWorkshopMigrationLineage(directory);
-    const verification = await verifyPGliteCurrentLineage(lineage);
-    const runtimeManifest = createWorkshopCatalogManifest(
-      normalizeWorkshopCatalogRuntimeOwnership(verification.catalog),
-    );
-
-    expect(verification.evidence.catalogManifestSha256)
+    expect(evidence.catalogManifestSha256)
       .toBe(workshopDatabaseCatalogManifestSha256);
     expect(sha256(JSON.stringify(runtimeManifest)))
       .toBe(workshopDatabaseRuntimeCatalogManifestSha256);

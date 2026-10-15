@@ -1302,7 +1302,7 @@ export function createWorkshopTavernApplyPlanDraft(
     evidence.push(requireAvailableEvidenceRelease(input, release));
     releaseDocuments.push({
       release: requireAvailableEvidenceRelease(input, release),
-      bytes: hydrated.canonicalBytes.slice(),
+      bytes: hydrated.canonicalBytes,
     });
   }
 

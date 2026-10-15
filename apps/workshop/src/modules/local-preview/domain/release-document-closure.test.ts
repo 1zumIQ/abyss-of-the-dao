@@ -25,6 +25,7 @@ import {
 import {
   LOCAL_PREVIEW_CLOSURE_BUDGET_V1,
   ReleaseDocumentClosureHydrationError,
+  composeHydratedReleaseDocumentEvidenceV1,
   hydrateExactReleaseDocumentClosureV1,
   hydratedReleaseDocumentClosuresEquivalentV1,
   localPreviewClosureWatermarksV1,
@@ -580,7 +581,7 @@ describe('exact ReleaseDocument closure hydration', () => {
 });
 
 describe('hydratedReleaseDocumentClosuresEquivalentV1', () => {
-  it('treats repeated hydration of the same selections as equivalent', async () => {
+  it('coalesces repeated hydration of the same selections as equivalent', async () => {
     const fixture = await createDeterministicFixture();
     const selections = [selectionOf(fixture.alpha), selectionOf(fixture.beta)];
     const documents = [documentOf(fixture.alpha), documentOf(fixture.beta)];
@@ -596,27 +597,41 @@ describe('hydratedReleaseDocumentClosuresEquivalentV1', () => {
     });
     expect(first).not.toBe(second);
     expect(hydratedReleaseDocumentClosuresEquivalentV1(first, second)).toBe(true);
+    const composed = composeHydratedReleaseDocumentEvidenceV1({
+      sources: [first, second],
+      selections,
+    });
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(first, composed)).toBe(true);
     expect(hydratedReleaseDocumentClosuresEquivalentV1(null, null)).toBe(true);
     expect(hydratedReleaseDocumentClosuresEquivalentV1(first, null)).toBe(false);
     expect(hydratedReleaseDocumentClosuresEquivalentV1(null, second)).toBe(false);
   });
 
-  it('detects canonical byte and selection differences', async () => {
+  it('detects different authenticated Index identities and selections', async () => {
     const fixture = await createDeterministicFixture();
     const base = await hydrateExactReleaseDocumentClosureV1({
       index: fixture.index,
       selections: [selectionOf(fixture.alpha)],
       documents: [documentOf(fixture.alpha)],
     });
-    const differentBytes = Object.freeze({
-      ...base,
-      releases: Object.freeze(base.releases.map((release) => Object.freeze({
-        ...release,
-        canonicalBytes: Uint8Array.from([0]),
-      }))),
+    const changedAlpha = await createEncodedRelease({
+      packageId: fixture.alpha.packageId,
+      seed: 1,
+      content: 'Changed authenticated content',
     });
-    expect(hydratedReleaseDocumentClosuresEquivalentV1(base, differentBytes))
+    const differentIndex = await hydrateExactReleaseDocumentClosureV1({
+      index: await createIndex([
+        createAvailablePackage(changedAlpha.packageId, [changedAlpha]),
+      ]),
+      selections: [selectionOf(changedAlpha)],
+      documents: [documentOf(changedAlpha)],
+    });
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(base, differentIndex))
       .toBe(false);
+    expect(() => composeHydratedReleaseDocumentEvidenceV1({
+      sources: [base, differentIndex],
+      selections: [selectionOf(fixture.alpha)],
+    })).toThrow(expect.objectContaining({ reason: 'index-verification-required' }));
 
     const otherSelection = await hydrateExactReleaseDocumentClosureV1({
       index: fixture.index,

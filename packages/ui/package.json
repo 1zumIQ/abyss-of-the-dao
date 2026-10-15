@@ -38,7 +38,6 @@
     "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./mobile-shell.css": "./src/styles/mobile-shell.css",
     "./native-select": "./src/components/native-select.tsx",
-    "./navigation-menu": "./src/components/navigation-menu.tsx",
     "./page-scroll-progress": "./src/components/page-scroll-progress.tsx",
     "./popover": "./src/components/popover.tsx",
     "./reveal": "./src/components/reveal.ts",

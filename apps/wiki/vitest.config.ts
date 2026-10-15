@@ -10,6 +10,23 @@ const serverOnlyMarkerPath = fileURLToPath(
   import.meta.resolve('@daoyuan/config/testing/server-only'),
 );
 
+// Components and the few TypeScript suites that exercise browser state need a
+// DOM. Server, domain and tooling tests otherwise use Node's native web APIs.
+const browserTests = [
+  'src/**/*.test.tsx',
+  'tooling/**/*.test.tsx',
+  'src/app/api/auth/discord/callback/route.test.ts',
+  'src/app/api/auth/discord/start/route.test.ts',
+  'src/modules/auth/discord-oauth/server/callback-response.test.ts',
+  'src/modules/catalog/applause/client/client-store.test.ts',
+  'src/modules/catalog/modal/client/modal-history.test.ts',
+  'src/modules/catalog/modal/routes/index.test.ts',
+  'src/modules/catalog/sharing/modal-opening/share-modal-handoff.test.ts',
+  'tooling/platform/vinext-browser-route-manifest.test.ts',
+  'tooling/platform/vinext-interception-ownership.test.ts',
+  'tooling/platform/vinext-prefetch-cache.test.ts',
+];
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -58,7 +75,6 @@ export default defineConfig({
   },
   test: {
     clearMocks: true,
-    environment: 'jsdom',
     // Bound concurrent workers while Turbo runs the other workspaces (and
     // parallel turbo test gates), matching the Workshop and catalog-data
     // suites. The gallery SSR tests otherwise exceed Vitest's 5s default.
@@ -72,9 +88,22 @@ export default defineConfig({
       '.worktrees/**',
     ],
     globals: false,
-    include: [
-      'src/**/*.test.{ts,tsx}',
-      'tooling/**/*.test.{ts,tsx}',
+    projects: [
+      {
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/**/*.test.ts', 'tooling/**/*.test.ts'],
+          exclude: browserTests,
+        },
+      },
+      {
+        test: {
+          name: 'browser',
+          environment: 'jsdom',
+          include: browserTests,
+        },
+      },
     ],
     setupFiles: [
       '@daoyuan/config/testing/vitest-setup',

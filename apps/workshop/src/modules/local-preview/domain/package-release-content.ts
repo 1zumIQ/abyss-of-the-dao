@@ -17,10 +17,7 @@ import {
   type RegexEntryV1,
   type WorldbookEntryV1,
 } from '@/modules/content/domain';
-import {
-  decodeReleaseDocumentWire,
-  type ReleaseDocumentEntryV1,
-} from '@/modules/registry/domain';
+import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
 import type {
@@ -743,7 +740,7 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
   ) {
     fail('RELEASE_NOT_HYDRATABLE');
   }
-  const document = decodeReleaseDocumentWire(input.release.document);
+  const document = input.release.document;
   if (
     input.recognition.packageId !== input.release.packageId
     || input.recognition.version !== input.release.version
