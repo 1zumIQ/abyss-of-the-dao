@@ -64,6 +64,16 @@ export const notificationOwnerCodec = createCurrentVersionedEnvelopeCodec({
     notification: storedNotificationSchema,
   }),
 });
+// Retain only the target and routing metadata needed to finish a retried delete.
+// This is a separate lineage; existing owner/ballot bytes keep their v1 readers.
+export const notificationDeletionCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    id: notificationIdSchema,
+    audience: storedNotificationAudienceSchema,
+    contentRevision: notificationContentRevisionSchema,
+  }),
+});
 export const discoveryQueryCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({

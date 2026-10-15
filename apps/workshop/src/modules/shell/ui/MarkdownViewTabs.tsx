@@ -1,21 +1,10 @@
 'use client';
-import { useLocale } from '@daoyuan/i18n/react';
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-import { messages } from '@/modules/authoring/ui/messages';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from './markdown-view-messages';
 
 export type MarkdownView = 'source' | 'preview' | 'split';
 
 const SOURCE_AND_PREVIEW_VIEWS = ['source', 'preview'] as const;
-function getViewLabels(locale: Locale = DEFAULT_LOCALE): Readonly<Record<MarkdownView, string>> {
-  return {
-  source: translate(messages, locale, "viewLabels.source"),
-  preview: translate(messages, locale, "viewLabels.preview"),
-  split: translate(messages, locale, "viewLabels.sideBySide"),
-};
-}
-
-
-
 export function MarkdownViewTabs({
   label,
   onChange,
@@ -27,7 +16,7 @@ export function MarkdownViewTabs({
   value: MarkdownView;
   views?: readonly MarkdownView[];
 }>) {
-  const { locale } = useLocale();
+  const copy = useTranslations(messages);
   return (
     <div className="c-segmented" role="group" aria-label={label}>
       {views.map((view) => (
@@ -38,7 +27,7 @@ export function MarkdownViewTabs({
           aria-pressed={value === view}
           onClick={() => onChange(view)}
         >
-          {getViewLabels(locale)[view]}
+          {copy(view)}
         </button>
       ))}
     </div>

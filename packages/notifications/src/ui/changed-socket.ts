@@ -17,14 +17,13 @@ export function useChangedSocket(
   useEffect(() => {
     if (!path) return;
     let disposed = false;
-    let rejected = false;
     let attempts = 0;
     let socket: WebSocket | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let handshake: ReturnType<typeof setTimeout> | undefined;
 
     function connect() {
-      if (disposed || rejected) return;
+      if (disposed) return;
       let recoveryRequested = false;
       function recoverSnapshot() {
         setSettledPath(path);
@@ -70,7 +69,6 @@ export function useChangedSocket(
         if (disposed) return;
         setSettledPath(path);
         if (event.code === 4401 || event.code === 4403 || event.code === 1008) {
-          rejected = true;
           if (event.code === 4401) authRejected();
           else recoverSnapshot();
           return;

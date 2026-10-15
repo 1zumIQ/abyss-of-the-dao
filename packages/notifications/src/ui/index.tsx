@@ -35,9 +35,9 @@ type NotificationProviderProps = Readonly<{
   mobileMediaQuery?: string;
 }>;
 
-export type NotificationSurfaceKind = 'desktop' | 'mobile';
+type NotificationSurfaceKind = 'desktop' | 'mobile';
 
-export type OpenNotificationCenterOptions = Readonly<{
+type OpenNotificationCenterOptions = Readonly<{
   surface: NotificationSurfaceKind;
   anchor?: HTMLButtonElement | null;
   detailId?: string;
@@ -156,11 +156,6 @@ function AccountNotificationSession({ auth, open, detailId, surface, anchor, onC
   // this flag committed before that task can read it.
   useLayoutEffect(() => { displayedRef.current = open && !client.authRejected; });
 
-  function changeOpen(next: boolean) {
-    onOpenChange(next);
-    if (!next) onDetailChange(null);
-  }
-
   // The surface stays mounted after the first open so exit transitions can play out.
   return everOpened && !client.authRejected ? (
     <Suspense fallback={null}>
@@ -171,7 +166,7 @@ function AccountNotificationSession({ auth, open, detailId, surface, anchor, onC
         anchor={anchor}
         detailId={detailId}
         onDetailChange={onDetailChange}
-        onOpenChange={changeOpen}
+        onOpenChange={onOpenChange}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           // A list↔detail switch unmounts the dialog without dismissing the center.
@@ -195,28 +190,18 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
   const current = view.scope === scope ? view : closedView(scope, view.surface);
 
   const updateCount = useCallback((unreadCount: number) => {
-    setView((previous) => previous.scope === scope && previous.unreadCount === unreadCount
-      ? previous
-      : {
-          scope,
-          open: previous.scope === scope && previous.open,
-          detailId: previous.scope === scope ? previous.detailId : null,
-          unreadCount,
-          surface: previous.scope === scope ? previous.surface : 'desktop',
-          anchor: previous.scope === scope ? previous.anchor : null,
-        });
+    setView((previous) => {
+      const current = previous.scope === scope ? previous : closedView(scope);
+      return current.unreadCount === unreadCount ? current : { ...current, unreadCount };
+    });
   }, [scope]);
 
   const updateOpen = useCallback((open: boolean) => {
-    setView((previous) => ({
-      scope,
-      open,
-      detailId: previous.scope === scope && open ? previous.detailId : null,
-      unreadCount: previous.scope === scope ? previous.unreadCount : 0,
-      surface: previous.scope === scope ? previous.surface : 'desktop',
+    setView((previous) => {
+      const current = previous.scope === scope ? previous : closedView(scope);
       // The anchor outlives a close so the surface can return focus to it.
-      anchor: previous.scope === scope ? previous.anchor : null,
-    }));
+      return { ...current, open, detailId: open ? current.detailId : null };
+    });
   }, [scope]);
 
   const updateDetail = useCallback((detailId: string | null) => {

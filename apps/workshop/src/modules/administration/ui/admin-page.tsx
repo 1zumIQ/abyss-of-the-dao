@@ -1,4 +1,5 @@
 'use client';
+import './administration.css';
 import type { ReactNode } from 'react';
 
 import { WorkshopLandingPageIntro } from '@/modules/shell/ui';

@@ -19,6 +19,7 @@
     "src/proxy.ts",
     "vite.config.ts"
   ],
+  "files": ["src/platform/providers/cloudflare/notifications/deletion.test.ts"],
   "exclude": [
     "node_modules",
     "src/**/*.test.ts",

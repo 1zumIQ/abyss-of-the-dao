@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import userEvent from '@testing-library/user-event';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, createNotificationCommandCodec, editNotificationCommandCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { NotificationForm } from './notification-form';
@@ -11,10 +13,19 @@ const second = 'c33a92bd-1957-410b-aa6e-a11d6ea70320';
 const notice = { id, title: 'Favorite theme', body: 'Vote below', polls: [{ id: pollId, question: 'Theme?', type: 'single' as const, options: [{ id: first, label: 'Night' }, { id: second, label: 'Day' }] }], closesAt: new Date('2020-01-01T00:00:01.123Z').getTime(), audience: 'global' as const, publishedAt: 1, contentRevision: 2 };
 afterEach(() => vi.unstubAllGlobals());
 
+function PermissionAwareForm({ editing = false }: Readonly<{ editing?: boolean }>) {
+  const [accessFailure, setAccessFailure] = useState<'loginRequired' | 'denied' | null>(null);
+  return accessFailure
+    ? <p role="alert">{accessFailure === 'loginRequired' ? 'Sign in to continue' : 'Access denied'}</p>
+    : <NotificationForm notification={editing ? notice : undefined} onSaved={() => undefined} onCancel={() => undefined} onAccessFailure={setAccessFailure} />;
+}
+
+
 describe('notification authoring', () => {
   it('allows correcting a definitively rejected publication before creating a new intent', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }), { status: 400 })));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByRole('textbox', { name: /^Title$/ })).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rejected update' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
     await screen.findByRole('alert');
@@ -168,11 +179,60 @@ describe('notification authoring', () => {
       { id: second, label: 'Day' },
     ]);
   });
-  it('renders Markdown previews without raw HTML or executable URLs', () => {
+  it('renders Markdown previews without raw HTML or executable URLs', async () => {
+    const user = userEvent.setup();
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Body (Markdown)'), { target: { value: '**Useful** <button>Unsafe button</button> [click](javascript:alert(1))' } });
+    await user.click(screen.getByRole('textbox', { name: 'Body (Markdown)' }));
+    await user.paste('**Useful** <button>Unsafe button</button> [click](javascript:alert(1))');
+    await user.click(screen.getByRole('button', { name: /^Preview$/ }));
     expect(screen.getByText('Useful')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Unsafe button' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'click' })).not.toBeInTheDocument();
   });
+  it('previews the title, Markdown, and poll without publishing and preserves text across view changes', async () => {
+    const user = userEvent.setup();
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
+    await user.click(screen.getByRole('textbox', { name: 'Body (Markdown)' }));
+    await user.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+    await user.paste('**Updated message**');
+    await user.click(screen.getByRole('button', { name: /^Preview$/ }));
+    const preview = within(screen.getByRole('region', { name: 'Preview' }));
+    expect(preview.getByRole('heading', { name: 'Favorite theme' })).toBeVisible();
+    expect(preview.getByText('Updated message')).toBeVisible();
+    expect(preview.getByRole('radio', { name: 'Night' })).toBeDisabled();
+    expect(preview.getByRole('radio', { name: 'Day' })).toBeDisabled();
+    expect(fetch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Side by side' }));
+    expect(screen.getByRole('textbox', { name: 'Body (Markdown)' })).toHaveTextContent('**Updated message**');
+    expect(preview.getByText('Updated message')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Source$/ }));
+    expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Body (Markdown)' })).toHaveTextContent('**Updated message**');
+  });
+
+  it.each([
+    ['UNAUTHENTICATED', 401, 'Sign in to continue'],
+    ['FORBIDDEN', 403, 'Access denied'],
+  ] as const)('withdraws publishing controls when the server reports %s', async (code, status, message) => {
+    vi.stubGlobal('fetch', async () => Response.json(notificationErrorCodec.encode({ code }), { status }));
+    render(<PermissionAwareForm />);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Community update' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('button', { name: 'Publish notification' })).not.toBeInTheDocument();
+  });
+
+  it('withdraws editing controls if refreshing a conflict loses access', async () => {
+    vi.stubGlobal('fetch', async (_path: string, options?: RequestInit) => options?.method === 'PUT'
+      ? Response.json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 })
+      : Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 }));
+    render(<PermissionAwareForm editing />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh notification' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Access denied'));
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
 });

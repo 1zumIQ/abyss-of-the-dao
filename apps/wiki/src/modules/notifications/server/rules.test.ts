@@ -70,11 +70,17 @@ describe('voting and ranking', () => {
   });
 
   it('projects other users only as aggregate counts and computes participation from current own ballots', () => {
-    const result = createNotificationDetails(notice, [ballot('viewer', [sun]), ballot('other', [moon, sun])], 'viewer', 1, 1_500);
+    const secondPoll = { ...poll, id: '6839b3af-e3c3-42e4-b50b-9f9ef8030713' };
+    const result = createNotificationDetails({ ...notice, polls: [poll, secondPoll] }, [
+      ballot('viewer', [sun]), ballot('other', [moon, sun]),
+      { ...ballot('other', [moon]), pollId: secondPoll.id },
+    ], 'viewer', 1, 1_500);
     expect(result.polls[0].selectedOptionIds).toEqual([sun]);
     expect(result.polls[0].voterCount).toBe(2);
     expect(result.polls[0].options.find((option) => option.id === sun)?.votes).toBe(2);
     expect(result.participatedPolls).toBe(1);
+    expect(result.polls[1].voterCount).toBe(1);
+    expect(result.polls[1].selectedOptionIds).toEqual([]);
     expect(result.unread).toBe(false);
     expect(JSON.stringify(result)).not.toContain('recipientAccountKey');
     expect(JSON.stringify(result)).not.toContain('other');

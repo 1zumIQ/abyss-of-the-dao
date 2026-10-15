@@ -10,4 +10,5 @@ export const notificationAdministrationBackend: NotificationAdministrationBacken
   get: unavailable,
   create: unavailable,
   edit: unavailable,
+  remove: unavailable,
 };

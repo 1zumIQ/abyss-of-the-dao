@@ -6,6 +6,8 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   adminNotificationCodec,
   createNotificationCommandCodec,
+  deleteNotificationCommandCodec,
+  deleteNotificationResultCodec,
   editNotificationCommandCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
@@ -29,13 +31,17 @@ import {
   accountRequestCodec,
   acknowledgeCodec,
   notificationDiscoveryMetadataCodec,
+  notificationDeletionCodec,
   notificationOwnerCodec,
   participatedPollsCodec,
   readStageCodec,
+  referenceLookupCodec,
   storedNotificationBallotCodec,
   type StoredNotification,
 } from '@/modules/notifications/server/contracts';
 import { NotificationSocketActor } from './socket-actor';
+
+const DISCOVERY_RETRY_DELAY_MS = 30_000;
 
 function errorResult(error: unknown) {
   if (error instanceof NotificationDomainError) return notificationErrorCodec.encode({ code: error.code });
@@ -51,6 +57,8 @@ export class NotificationActor extends NotificationSocketActor {
     ); CREATE TABLE IF NOT EXISTS notification_ballots (
       account_key TEXT NOT NULL, poll_id TEXT NOT NULL, ballot TEXT NOT NULL,
       PRIMARY KEY (account_key, poll_id)
+    ); CREATE TABLE IF NOT EXISTS notification_deletion (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1), document TEXT NOT NULL
     )`);
   }
 
@@ -65,6 +73,13 @@ export class NotificationActor extends NotificationSocketActor {
     const owner = this.owner();
     if (!owner) throw new NotificationDomainError('NOT_FOUND');
     return owner.notification;
+  }
+
+  private deletion() {
+    const row = this.ctx.storage.sql.exec<{ document: string }>(
+      'SELECT document FROM notification_deletion WHERE singleton = 1',
+    ).toArray()[0];
+    return row ? notificationDeletionCodec.decodeJson(row.document).data : null;
   }
 
   private saveOwner(owner: ReturnType<typeof notificationOwnerCodec.decode>['data']) {
@@ -102,10 +117,8 @@ export class NotificationActor extends NotificationSocketActor {
     return readStageCodec.decode(result).data;
   }
 
-  private ballots(accountKey?: string) {
-    const rows = accountKey
-      ? this.ctx.storage.sql.exec<{ ballot: string }>('SELECT ballot FROM notification_ballots WHERE account_key = ?', accountKey).toArray()
-      : this.ctx.storage.sql.exec<{ ballot: string }>('SELECT ballot FROM notification_ballots').toArray();
+  private ballots() {
+    const rows = this.ctx.storage.sql.exec<{ ballot: string }>('SELECT ballot FROM notification_ballots').toArray();
     return rows.map((row) => storedNotificationBallotCodec.decodeJson(row.ballot).data);
   }
 
@@ -123,14 +136,16 @@ export class NotificationActor extends NotificationSocketActor {
     // Always reread after the local commit. A retry repairs current content,
     // never the original command or an older concurrent edit.
     const notification = this.notification();
+    await this.scheduleRecovery(notification.closesAt);
     const metadata = notificationDiscoveryMetadataCodec.encode(createNotificationDiscoveryMetadata(notification));
     await this.env.SharedFeedActor.getByName('site').upsert(metadata);
     if (notification.audience.type === 'personal') {
       await this.inbox(notification.audience.recipientAccountKey).upsert(metadata);
     }
+    return notification.contentRevision;
   }
 
-  private async signalAudience(notification: StoredNotification) {
+  private async signalAudience(notification: Pick<StoredNotification, 'audience'>) {
     if (notification.audience.type === 'global') {
       await this.env.SharedFeedActor.getByName('site').changed();
     } else {
@@ -148,9 +163,20 @@ export class NotificationActor extends NotificationSocketActor {
     } catch { /* Advisory delivery recovers on the next authoritative read. */ }
   }
 
-  private async scheduleDeadline() {
-    const { closesAt } = this.notification();
+  private async scheduleDeadline(reconciledRevision: number) {
+    // A delayed successful RPC cannot cancel the recovery of a later edit or
+    // deletion that committed while it was waiting on discovery storage.
+    const current = this.owner()?.notification;
+    if (!current || current.contentRevision !== reconciledRevision) return;
+    const { closesAt } = current;
     if (closesAt !== null && closesAt > Date.now()) await this.ctx.storage.setAlarm(closesAt);
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  private scheduleRecovery(closesAt: number | null = this.owner()?.notification.closesAt ?? null) {
+    const now = Date.now();
+    const retryAt = now + DISCOVERY_RETRY_DELAY_MS;
+    return this.ctx.storage.setAlarm(closesAt !== null && closesAt > now ? Math.min(closesAt, retryAt) : retryAt);
   }
 
   async adminGet() {
@@ -172,7 +198,9 @@ export class NotificationActor extends NotificationSocketActor {
         ...getEditableNotificationContent(command),
         audience,
       })).digest('hex');
+      await this.scheduleRecovery(this.owner()?.notification.closesAt ?? command.closesAt);
       this.ctx.storage.transactionSync(() => {
+        if (this.deletion()) throw new NotificationDomainError('NOT_FOUND');
         const existing = this.owner();
         if (existing) {
           if (existing.initialFingerprint !== fingerprint) throw new NotificationDomainError('CREATE_INTENT_CONFLICT');
@@ -187,8 +215,10 @@ export class NotificationActor extends NotificationSocketActor {
           },
         });
       });
-      await this.scheduleDeadline();
-      try { await this.reconcileDiscovery(); } catch { return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }); }
+      try {
+        const revision = await this.reconcileDiscovery();
+        await this.scheduleDeadline(revision);
+      } catch { return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }); }
       await this.advisorySignals();
       return this.adminProjection(this.notification());
     } catch (error) { return errorResult(error); }
@@ -197,6 +227,7 @@ export class NotificationActor extends NotificationSocketActor {
   async edit(input: unknown) {
     try {
       const command = editNotificationCommandCodec.decode(input).data;
+      await this.scheduleRecovery();
       const outcome = this.ctx.storage.transactionSync((): NotificationErrorCode | null => {
         const owner = this.owner();
         if (!owner) throw new NotificationDomainError('NOT_FOUND');
@@ -210,13 +241,52 @@ export class NotificationActor extends NotificationSocketActor {
         });
         return null;
       });
-      await this.scheduleDeadline();
-      try { await this.reconcileDiscovery(); } catch {
+      try {
+        const revision = await this.reconcileDiscovery();
+        await this.scheduleDeadline(revision);
+      } catch {
         return notificationErrorCodec.encode({ code: outcome ?? 'DISCOVERY_UPDATE_FAILED' });
       }
       await this.advisorySignals();
       return outcome ? notificationErrorCodec.encode({ code: outcome }) : this.adminProjection(this.notification());
     } catch (error) { return errorResult(error); }
+  }
+
+  async remove(input: unknown) {
+    try {
+      const command = deleteNotificationCommandCodec.decode(input).data;
+      const candidate = this.deletion() ?? this.notification();
+      if (candidate.contentRevision !== command.expectedContentRevision) throw new NotificationDomainError('CONTENT_REVISION_CONFLICT');
+      // Persist recovery before making the owner inaccessible. If scheduling
+      // fails, the SQL transaction must not commit an unrecoverable deletion.
+      await this.scheduleRecovery();
+      const deleted = this.ctx.storage.transactionSync(() => {
+        const previous = this.deletion();
+        const { id, audience, contentRevision } = previous ?? this.notification();
+        if (contentRevision !== command.expectedContentRevision) throw new NotificationDomainError('CONTENT_REVISION_CONFLICT');
+        if (previous) return previous;
+        const deletion = { id, audience, contentRevision };
+        this.ctx.storage.sql.exec('INSERT INTO notification_deletion (singleton, document) VALUES (1, ?)', notificationDeletionCodec.encodeJson(deletion));
+        this.ctx.storage.sql.exec('DELETE FROM notification_owner; DELETE FROM notification_ballots');
+        return deletion;
+      });
+      if (!await this.finishDeletion(deleted)) return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
+      return deleteNotificationResultCodec.encode({ id: deleted.id });
+    } catch (error) { return errorResult(error); }
+  }
+
+  private async finishDeletion(deleted: ReturnType<typeof notificationDeletionCodec.decode>['data']): Promise<boolean> {
+    this.notifyConnections(deleted.audience.type === 'global'
+      ? () => true
+      : (accountKey) => deleted.audience.type === 'personal' && deleted.audience.recipientAccountKey === accountKey);
+    try {
+      const lookup = referenceLookupCodec.encode({ id: deleted.id });
+      await this.env.SharedFeedActor.getByName('site').remove(lookup);
+      if (deleted.audience.type === 'personal') await this.inbox(deleted.audience.recipientAccountKey).remove(lookup);
+    } catch { return false; }
+    await this.ctx.storage.deleteAlarm();
+    try { await this.signalAudience(deleted); } catch { /* Authoritative reads recover missed signals. */ }
+    return true;
   }
 
   async details(account: unknown) {
@@ -234,7 +304,10 @@ export class NotificationActor extends NotificationSocketActor {
   async participation(account: unknown) {
     try {
       const { accountKey } = this.authorized(account);
-      return participatedPollsCodec.encode(this.ballots(accountKey).length);
+      const { count } = this.ctx.storage.sql.exec<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM notification_ballots WHERE account_key = ?', accountKey,
+      ).toArray()[0];
+      return participatedPollsCodec.encode(count);
     } catch (error) { return errorResult(error); }
   }
 
@@ -276,15 +349,25 @@ export class NotificationActor extends NotificationSocketActor {
   }
 
   override async alarm(): Promise<void> {
-    const notification = this.owner()?.notification;
-    if (!notification || notification.closesAt === null) return;
-    if (notification.closesAt > Date.now()) {
-      await this.ctx.storage.setAlarm(notification.closesAt);
+    const deleted = this.deletion();
+    if (deleted) {
+      // Keep the next recovery durable before cross-Actor cleanup can fail.
+      await this.scheduleRecovery(null);
+      await this.finishDeletion(deleted);
       return;
     }
+    if (!this.owner()) return;
+    let revision: number;
+    try { revision = await this.reconcileDiscovery(); } catch {
+      await this.scheduleRecovery();
+      return;
+    }
+    const notification = this.owner()?.notification;
+    if (!notification || notification.contentRevision !== revision) return;
     this.changed();
     // A failed cross-Actor deadline dispatch is retried by the platform's
     // bounded Alarm retries. Server-time read stages never depend on delivery.
     await this.signalAudience(notification);
+    await this.scheduleDeadline(revision);
   }
 }

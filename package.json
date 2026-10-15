@@ -92,6 +92,7 @@
     "test:e2e:auth:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare playwright test e2e/wiki-auth-runtime.spec.ts",
     "test:e2e:auth:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel playwright test e2e/wiki-auth-runtime.spec.ts",
     "test:e2e:workshop-runtime": "pnpm --filter @daoyuan/e2e test:workshop-runtime",
+    "test:e2e:notifications:preview": "NODE_OPTIONS=--conditions=react-server pnpm --filter @daoyuan/workshop exec playwright test --config tooling/browser-tests/notifications/playwright.config.ts",
     "test:e2e:workshop-navigation": "pnpm --filter @daoyuan/workshop test:e2e:navigation",
     "test:e2e:workshop-cloudflare-preview": "pnpm --filter @daoyuan/workshop test:e2e:cloudflare-preview",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",

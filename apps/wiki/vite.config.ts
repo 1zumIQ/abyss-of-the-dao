@@ -8,6 +8,7 @@ import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
+import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
   ? Object.fromEntries(Object.entries(parseEnv(
@@ -24,6 +25,7 @@ if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== '
 export default defineConfig({
   server: {
     strictPort: true,
+    proxy: workshopDevelopmentProxy(process.env),
   },
   environments: {
     // The server-side dep optimizer externalizes these packages' transitive

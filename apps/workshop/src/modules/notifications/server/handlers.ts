@@ -4,6 +4,8 @@ import {
   adminNotificationCodec,
   adminNotificationListCodec,
   createNotificationCommandCodec,
+  deleteNotificationCommandCodec,
+  deleteNotificationResultCodec,
   editNotificationCommandCodec,
   notificationErrorCodec,
   notificationIdSchema,
@@ -25,6 +27,7 @@ export type NotificationAdministrationBackend = Readonly<{
   get(id: string): Promise<unknown>;
   create(id: string, command: unknown): Promise<unknown>;
   edit(id: string, command: unknown): Promise<unknown>;
+  remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
 type Dependencies = Readonly<{
@@ -127,6 +130,20 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         const parsed = await dependencies.parseJson(request, editNotificationCommandCodec.currentSchema, { maxBytes: NOTIFICATION_ADMIN_JSON_MAX_BYTES });
         if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
         return notificationResponse(await dependencies.backend.edit(id, parsed.value), false);
+      } catch (error) { return projectFailure(error); }
+    },
+    async remove(request: Request, id: string): Promise<Response> {
+      try {
+        const denied = await guard(request, true);
+        if (denied) return denied;
+        if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
+        const parsed = await dependencies.parseJson(request, deleteNotificationCommandCodec.currentSchema, { maxBytes: 1024 });
+        if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
+        const raw = await dependencies.backend.remove(id, parsed.value);
+        const error = notificationErrorCodec.safeDecode(raw);
+        if (error.success) return notificationAdministrationError(error.data.data.code);
+        const value = deleteNotificationResultCodec.decode(raw);
+        return workshopBrowserJsonResponse(deleteNotificationResultCodec.currentSchema, value, { headers: noStoreHeaders });
       } catch (error) { return projectFailure(error); }
     },
   };

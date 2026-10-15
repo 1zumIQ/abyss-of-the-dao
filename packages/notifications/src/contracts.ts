@@ -94,6 +94,10 @@ export const createNotificationCommandSchema = notificationContentSchema.safeExt
 export const editNotificationCommandSchema = notificationContentSchema.safeExtend({
   expectedContentRevision: notificationContentRevisionSchema,
 });
+const deleteNotificationCommandSchema = z.object({
+  expectedContentRevision: notificationContentRevisionSchema,
+});
+const deleteNotificationResultSchema = z.object({ id: notificationIdSchema });
 
 export const notificationBallotSchema = z.object({
   pollId: notificationIdSchema,
@@ -184,6 +188,8 @@ const notificationChangedSignalSchema = z.object({ type: z.literal('changed') })
 // retain reachable shipped bytes across storage and independent app deployments.
 export const createNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: createNotificationCommandSchema });
 export const editNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: editNotificationCommandSchema });
+export const deleteNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: deleteNotificationCommandSchema });
+export const deleteNotificationResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: deleteNotificationResultSchema });
 export const voteNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: voteNotificationCommandSchema });
 export const readNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: readNotificationCommandSchema });
 export const notificationDetailsCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationDetailsSchema });
@@ -213,6 +219,7 @@ export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;
 export interface AdminNotificationActorRpc {
   create(command: unknown): Promise<unknown>;
   edit(command: unknown): Promise<unknown>;
+  remove(command: unknown): Promise<unknown>;
   adminGet(): Promise<unknown>;
 }
 export interface AdminNotificationFeedRpc {

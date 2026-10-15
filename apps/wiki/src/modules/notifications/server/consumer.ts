@@ -55,7 +55,7 @@ async function visibleReference(bindings: NotificationBindings, accountKey: stri
 function successOrError(result: unknown): Response {
   const error = notificationErrorCodec.safeDecode(result);
   if (error.success) return notificationFailure(error.data.data.code);
-  return Response.json(notificationDetailsCodec.encode(notificationDetailsCodec.decode(result).data), { headers: privateHeaders });
+  return Response.json(notificationDetailsCodec.decode(result), { headers: privateHeaders });
 }
 
 async function authenticated(
@@ -111,15 +111,20 @@ export async function getNotifications(request: Request): Promise<Response> {
       { id: right.id, reminderAt: getNotificationReminderAt(right, now) },
     ));
     const readStages = new Map(personal.reads.map((read) => [read.notificationId, read.stage]));
-    const summaries = await Promise.all(metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).map(async (notice): Promise<NotificationSummary> => {
+    const summaries = await Promise.all(metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).map(async (notice): Promise<NotificationSummary | null> => {
       const lastReadStage = readStages.get(notice.id) ?? 0;
-      const participatedPolls = notice.pollCount === 0 ? 0 : participatedPollsCodec.decode(
-        await bindings.NotificationActor.getByName(notice.id).participation(accountRequestCodec.encode({ accountKey })),
-      ).data;
+      let participatedPolls = 0;
+      if (notice.pollCount > 0) {
+        const participation = await bindings.NotificationActor.getByName(notice.id).participation(accountRequestCodec.encode({ accountKey }));
+        const error = notificationErrorCodec.safeDecode(participation);
+        // Deletion can commit after the index snapshot but before this RPC.
+        if (error.success && error.data.data.code === 'NOT_FOUND') return null;
+        participatedPolls = participatedPollsCodec.decode(participation).data;
+      }
       return createNotificationSummary(notice, lastReadStage, participatedPolls, now);
     }));
     return Response.json(notificationListCodec.encode({
-      items: summaries, page: query.page, hasMore: metadata.length > offset + NOTIFICATION_PAGE_SIZE,
+      items: summaries.filter((notice) => notice !== null), page: query.page, hasMore: metadata.length > offset + NOTIFICATION_PAGE_SIZE,
     }), { headers: privateHeaders });
   });
 }

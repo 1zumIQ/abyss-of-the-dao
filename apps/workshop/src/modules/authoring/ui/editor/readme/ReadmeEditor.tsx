@@ -25,14 +25,14 @@ import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { localizeDraftSaveMessage } from '../../failures';
 import {
   MarkdownCodeEditor,
-} from '../../components/text-code-editor/MarkdownCodeEditor';
+} from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
 import {
   MarkdownViewTabs,
   type MarkdownView,
-} from '../../components/markdown-view/MarkdownViewTabs';
+} from '@/modules/shell/ui/MarkdownViewTabs';
 import type {
   TextCodeEditorHandle,
-} from '../../components/text-code-editor/TextCodeEditor';
+} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
