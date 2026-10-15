@@ -29,6 +29,7 @@ import {
 
 import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
+import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
 import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
@@ -57,6 +58,7 @@ export type AuthoringIssuesContextValue = Readonly<{
   validation: AuthoringValidationView | null;
   /** Human-readable message when run polling gave up; null while healthy. */
   pollFailure: string | null;
+  pollFailureDetails: WorkshopAuthoringFailureDetails | null;
   /** Restarts run polling after it gave up. */
   retryPoll: () => void;
   findings: readonly ValidationFindingV1[];
@@ -176,6 +178,9 @@ export function AuthoringIssuesProvider({
         translateCopy("authoringissuesprovider.validationStatusCouldNotBeRefreshed"), locale,
       )
     : null;
+  const pollFailureDetails = useMemo(() => validationPoll.stopped
+    ? getWorkshopAuthoringFailureDetails(validationPoll.error)
+    : null, [validationPoll.error, validationPoll.stopped]);
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,
     WorkshopDataError,
@@ -275,6 +280,7 @@ export function AuthoringIssuesProvider({
     issues,
     validation,
     pollFailure,
+    pollFailureDetails,
     retryPoll: validationPoll.retry,
     findings,
     nextOffset,
@@ -291,6 +297,7 @@ export function AuthoringIssuesProvider({
     loadingMore,
     nextOffset,
     pollFailure,
+    pollFailureDetails,
     replaceValidationRun,
     totalFindings,
     validation,

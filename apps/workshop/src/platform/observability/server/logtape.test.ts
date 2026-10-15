@@ -1,8 +1,19 @@
 import type { LogRecord } from '@logtape/logtape';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from '@/platform/observability';
-import { createWorkshopSafeConsoleSink } from './logtape';
+import { recordWorkshopFailurePhase } from './failure-phase';
+import {
+  installWorkshopFailureReporter,
+  reportWorkshopFailure,
+} from './reporter';
+import {
+  configureWorkshopServerObservability,
+  createWorkshopSafeConsoleSink,
+  reportWorkshopServerFailure,
+} from './logtape';
+
+afterEach(() => vi.restoreAllMocks());
 
 function record(properties: Record<string, unknown>): LogRecord {
   return {
@@ -58,5 +69,72 @@ describe('Workshop LogTape safe console sink', () => {
       event: 'workshop.observability.internal_failure',
       level: 'error',
     }));
+  });
+
+  it('enriches framework reports and deduplicates the same exception', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = Object.assign(new Error('private framework detail'), { code: '08006' });
+    recordWorkshopFailurePhase(error, 'database_connect', 21);
+    configureWorkshopServerObservability();
+    const context = {
+      boundary: 'next-request', subsystem: 'authoring', operation: 'uncaught_request',
+    } as const;
+    const failure = reportWorkshopServerFailure(error, 'next-node', context);
+    expect(failure?.error).toEqual({
+      kind: 'UnknownFailure', phase: 'database_connect', durationMs: 21,
+      classification: 'database_connection', code: '08006',
+    });
+    expect(reportWorkshopServerFailure(error, 'next-node', context)).toBeNull();
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(output.mock.calls)).not.toContain('private framework detail');
+  });
+
+  it('preserves owner diagnostics through the installed server reporter', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = Object.assign(new Error('private SQL text'), { code: '40001' });
+    recordWorkshopFailurePhase(error, 'transaction_commit', 15);
+    installWorkshopFailureReporter((reported, context) => (
+      reportWorkshopServerFailure(reported, 'cloudflare-worker', context)
+    ));
+    configureWorkshopServerObservability();
+
+    const failure = reportWorkshopFailure(error, {
+      boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
+      httpStatus: 503, httpCode: 'SERVICE_UNAVAILABLE',
+      errorProjection: { kind: 'ValidationRequestError', code: 'SERVICE_UNAVAILABLE' },
+    });
+
+    expect(failure).toMatchObject({
+      error: {
+        kind: 'ValidationRequestError',
+        code: 'SERVICE_UNAVAILABLE',
+        phase: 'transaction_commit',
+        durationMs: 15,
+        classification: 'database_serialization',
+      },
+    });
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(output.mock.calls)).not.toContain('private SQL text');
+  });
+
+  it('keeps reporting best effort when the installed reporter fails', () => {
+    installWorkshopFailureReporter(() => { throw new Error('reporter unavailable'); });
+
+    expect(reportWorkshopFailure(new Error('private provider endpoint'), {
+      boundary: 'next-request', subsystem: 'authoring', operation: 'uncaught_request',
+    })).toBeUndefined();
+  });
+
+  it('rejects an invalid owner projection at the final output boundary', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('private provider detail');
+    recordWorkshopFailurePhase(error, 'validation_snapshot', 2);
+
+    expect(reportWorkshopServerFailure(error, 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
+      httpStatus: 503,
+      errorProjection: { kind: 'ValidationRequestError', variableName: 'private invalid label' },
+    })).toBeNull();
+    expect(output).not.toHaveBeenCalled();
   });
 });

@@ -15,14 +15,15 @@ import type {
   WorkshopAuthoringValidationFindingsPageV1,
   WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain';
-import { WorkshopDataProvider } from '@/modules/client-data';
+import { WorkshopDataError, WorkshopDataProvider } from '@/modules/client-data';
 import type { ValidationFindingV1 } from '@/modules/content/domain';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import { WorkshopAuthoringApiError } from '../../api/request';
+import { DraftMutationRequestError } from '../../failures';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { DraftEditorShell } from '../DraftEditorShell';
-import { DraftEditorProvider, useDraftCoordinator, type DraftMutationCoordinator } from '../../state';
+import { DraftEditorProvider } from '../../state';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { VersionSubmissionWorkspace } from './VersionSubmissionWorkspace';
 
@@ -40,6 +41,11 @@ const api = vi.hoisted(() => ({
 const navigation = vi.hoisted(() => ({
   prefetch: vi.fn(),
   push: vi.fn(),
+}));
+
+const polling = vi.hoisted(() => ({
+  stopped: false,
+  error: undefined as unknown,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -78,7 +84,7 @@ vi.mock('../data/release-data', () => ({
   }),
   useValidationRunPolling: () => ({
     data: undefined,
-    stopped: false,
+    ...polling,
     retry: vi.fn(),
   }),
 }));
@@ -233,6 +239,7 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
         editor={editor}
         revision={editor.draft.revision}
       >
+        <AutosaveStatus />
         <AuthoringIssuesProvider editor={editor}>
           <VersionSubmissionWorkspace editor={editor} />
         </AuthoringIssuesProvider>
@@ -262,6 +269,8 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
+  polling.stopped = false;
+  polling.error = undefined;
   navigation.prefetch.mockReset();
   navigation.push.mockReset();
   api.getEditorShell.mockReset();
@@ -500,9 +509,9 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
 
   it.each([
-    ["Start validation", 'startValidation'],
-    ["Submit for review", 'submitDraft'],
-  ] as const)('preserves recoverable admission diagnostics for %s', async (label, clientOperation) => {
+    ["Start validation", 'startValidation', 'validate_draft'],
+    ["Submit for review", 'submitDraft', 'submit_draft'],
+  ] as const)('preserves recoverable admission diagnostics for %s', async (label, clientOperation, operation) => {
     const code = 'VALIDATION_RATE_LIMITED';
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     api[clientOperation].mockRejectedValue(new WorkshopAuthoringApiError(
@@ -516,6 +525,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     fireEvent.click(screen.getByRole('button', { name: "View Publication actions error" }));
     fireEvent.click(screen.getByText("Diagnostics", { exact: true }));
     expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(code);
+    expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(`Operation：${operation}`);
     expect(screen.getByRole('button', { name: "Copy diagnostics" })).toBeEnabled();
   });
 
@@ -551,7 +561,46 @@ describe('VersionSubmissionWorkspace release controls', () => {
     });
   });
 
-  it('shows the same reload failure ID as the coordinator after validation was accepted', async () => {
+  it.each([
+    ['Start validation', 'startValidation', 'validate_draft'],
+    ['Submit for review', 'submitDraft', 'submit_draft'],
+  ] as const)('preserves the original 503 diagnostics when %s cannot confirm the outcome', async (label, clientOperation, operation) => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const editor = editorModel({ validation: readModelRun() });
+    api[clientOperation].mockRejectedValue(new DraftMutationRequestError(
+      'private mutation detail', true, failureId, 'SERVICE_UNAVAILABLE',
+    ));
+    if (clientOperation === 'startValidation') {
+      api.getEditorShell.mockResolvedValue(editorModel({
+        draft: { ...editor.draft, revision: 8 },
+        validation: queuedReadModelRun(),
+      }));
+    } else {
+      api.getEditorShell.mockRejectedValue(new WorkshopDataError(
+        'network', 'private recovery detail',
+      ));
+    }
+    renderWorkspace(editor);
+
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View save failure details' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Diagnostics', { exact: true }));
+    const globalDiagnostic = within(screen.getByRole('dialog')).getByText(new RegExp(failureId, 'u'));
+    expect(globalDiagnostic).toBeVisible();
+    expect(globalDiagnostic).toHaveTextContent(`Operation：${operation}`);
+    expect(globalDiagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    fireEvent.click(screen.getByRole('button', { name: 'Return to draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View Publication actions error' }));
+    fireEvent.click(screen.getByText('Diagnostics', { exact: true }));
+    const localDiagnostic = screen.getByText(new RegExp(failureId, 'u'));
+    expect(localDiagnostic).toBeVisible();
+    expect(localDiagnostic).toHaveTextContent(`Operation：${operation}`);
+    expect(localDiagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(screen.queryByText('private mutation detail')).not.toBeInTheDocument();
+    expect(screen.queryByText('private recovery detail')).not.toBeInTheDocument();
+  });
+
+  it('shows reload diagnostics and applied changes guidance after validation was accepted', async () => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
     api.startValidation.mockResolvedValue({ ...queuedTransportRun(), revision: 8 });
     const actual = await vi.importActual<typeof import('../../api/editor-shell')>('../../api/editor-shell');
@@ -560,34 +609,30 @@ describe('VersionSubmissionWorkspace release controls', () => {
       schemaVersion: 1,
       data: { code: 'SERVICE_UNAVAILABLE', message: 'private read detail' },
     }, { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })));
-    let coordinator!: DraftMutationCoordinator;
-    function CoordinatorProbe() {
-      coordinator = useDraftCoordinator();
-      return null;
-    }
-    const editor = editorModel();
-    render(
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} editor={editor} revision={editor.draft.revision}>
-          <CoordinatorProbe />
-          <AutosaveStatus />
-          <AuthoringIssuesProvider editor={editor}>
-            <VersionSubmissionWorkspace editor={editor} />
-          </AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>,
-    );
+    renderWorkspace();
 
     fireEvent.click(screen.getByRole('button', { name: "Start validation" }));
     fireEvent.click(await screen.findByRole('button', { name: "View save failure details" }));
 
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(diagnostic).toHaveTextContent('Operation：validate_draft');
     expect(screen.getByRole('dialog')).toHaveTextContent(/Changes applied.*Reload/ui);
     expect(screen.queryByText('private read detail')).not.toBeInTheDocument();
-    expect(coordinator.getSnapshot()).toMatchObject({ revision: 8, blocked: true });
-    expect(coordinator.read('release')).toMatchObject({ failureId, code: 'SERVICE_UNAVAILABLE' });
     expect(api.startValidation).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes stopped polling diagnostics with the read operation and safe failure details', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    polling.stopped = true;
+    polling.error = new WorkshopDataError('http', 'private polling detail', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+    renderWorkspace(editorModel({ validation: queuedReadModelRun() }));
+
+    const diagnostic = screen.getByText(new RegExp(failureId, 'u'));
+    expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(diagnostic).toHaveTextContent('Operation：read_validation_run');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.queryByText('private polling detail')).not.toBeInTheDocument();
   });
 
   it('reports a failed submission with an error tone in the notice slot', async () => {

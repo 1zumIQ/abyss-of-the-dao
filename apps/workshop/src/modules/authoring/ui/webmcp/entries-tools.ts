@@ -85,6 +85,7 @@ async function manageEntries(
     case 'create': {
       const result = await structural(
         runtime,
+        'create_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.createEntry({
           draftId: runtime.draftId,
@@ -125,6 +126,7 @@ async function manageEntries(
       throwIfAborted(signal);
       const result = await structural(
         runtime,
+        'import_draft_entries',
         input.expectedRevision,
         (expectedRevision) => runtime.api.importEntries({
           draftId: runtime.draftId,
@@ -148,6 +150,7 @@ async function manageEntries(
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
       const result = await structural(
         runtime,
+        'convert_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.convertEntry({
           draftId: runtime.draftId,
@@ -169,6 +172,7 @@ async function manageEntries(
     case 'reorder': {
       const result = await structural(
         runtime,
+        'reorder_draft_entries',
         input.expectedRevision,
         (expectedRevision) => runtime.api.reorderEntries({
           draftId: runtime.draftId,
@@ -189,6 +193,7 @@ async function manageEntries(
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
       const result = await structural(
         runtime,
+        'delete_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.deleteEntry({
           draftId: runtime.draftId,

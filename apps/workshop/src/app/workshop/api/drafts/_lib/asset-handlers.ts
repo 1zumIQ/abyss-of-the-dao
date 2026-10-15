@@ -14,7 +14,14 @@ import type {
 } from '@/modules/authoring/server/request-service';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  runWorkshopFailurePhase,
+  runWorkshopFailurePhaseSync,
+} from '@/platform/observability/server/failure-phase';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -84,14 +91,19 @@ export function createWorkshopDraftAssetHttpHandlers(
       : workshopDraftAssetError('NOT_FOUND', 404);
   }
 
-  function assertMutationBoundary(request: Request): Response | null {
+  function assertMutationBoundary(request: Request, operation: string): Response | null {
     const result = evaluateWorkshopBrowserMutation(
       request,
       dependencies.environment,
     );
     if (result.ok) return null;
     return result.reason === 'CONFIGURATION_INVALID'
-      ? workshopDraftAssetError('SERVICE_UNAVAILABLE', 503)
+      ? reportWorkshopBrowserMutationConfigurationFailure(
+        request,
+        workshopDraftAssetError('SERVICE_UNAVAILABLE', 503),
+        'authoring',
+        operation,
+      )
       : workshopDraftAssetError('FORBIDDEN', 403);
   }
 
@@ -101,18 +113,25 @@ export function createWorkshopDraftAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'rename_draft_asset');
     if (denied) return denied;
     const parameters = await readParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, renameDraftAssetBodySchemaV1);
-    if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    const command = assembleCommand(renameDraftAssetCommandSchemaV1, body.value, parameters);
     try {
-      const result = await dependencies.getRequestService().renameAsset(
+      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+        request, renameDraftAssetBodySchemaV1,
+      ));
+      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
+      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+        renameDraftAssetCommandSchemaV1, body.value, parameters,
+      ));
+      const service = runWorkshopFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.renameAsset(
         request,
         command,
         dependencies.environment,
@@ -140,18 +159,25 @@ export function createWorkshopDraftAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'delete_draft_asset');
     if (denied) return denied;
     const parameters = await readParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, deleteDraftAssetBodySchemaV1);
-    if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    const command = assembleCommand(deleteDraftAssetCommandSchemaV1, body.value, parameters);
     try {
-      const result = await dependencies.getRequestService().deleteAsset(
+      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+        request, deleteDraftAssetBodySchemaV1,
+      ));
+      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
+      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+        deleteDraftAssetCommandSchemaV1, body.value, parameters,
+      ));
+      const service = runWorkshopFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.deleteAsset(
         request,
         command,
         dependencies.environment,
@@ -179,18 +205,25 @@ export function createWorkshopDraftAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'delete_draft_cover');
     if (denied) return denied;
     const parameters = await readParameters(params, draftCoverParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, deleteDraftCoverBodySchemaV1);
-    if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    const command = assembleCommand(deleteDraftCoverCommandSchemaV1, body.value, parameters);
     try {
-      const result = await dependencies.getRequestService().deleteCover(
+      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+        request, deleteDraftCoverBodySchemaV1,
+      ));
+      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
+      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+        deleteDraftCoverCommandSchemaV1, body.value, parameters,
+      ));
+      const service = runWorkshopFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.deleteCover(
         request,
         command,
         dependencies.environment,

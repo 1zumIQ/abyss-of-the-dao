@@ -74,7 +74,7 @@ export function PackageCoverControl({
     onProgress: (percentage: number) => void,
   ): Promise<void> {
     setMessage(null);
-    await controller.structural(async (expectedRevision) => {
+    await controller.structural('attach_image', async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
         file,
         draftId: initial.draftId,
@@ -101,7 +101,7 @@ export function PackageCoverControl({
     setRemoving(true);
     setMessage(null);
     try {
-      await controller.structural(async (expectedRevision) => {
+      await controller.structural('delete_draft_cover', async (expectedRevision) => {
         const result = await deleteCover({
           draftId: initial.draftId,
           assetId: cover.assetId,

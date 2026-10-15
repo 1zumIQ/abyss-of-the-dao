@@ -64,7 +64,7 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
     execute: (input, invocation) => safely("The opening preset action could not be completed.", async () => {
       const signal = executeSignal(invocation);
       throwIfAborted(signal);
-      return structural(runtime, input.expectedRevision, async (revision) => {
+      return structural(runtime, 'save_opening_presets', input.expectedRevision, async (revision) => {
         // Read after the coordinator has flushed human edits, then CAS the
         // existing collection. Other presets and their order remain intact.
         const loaded = await abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);

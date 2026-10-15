@@ -10,7 +10,10 @@ import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@/modules/authori
 import type { z } from 'zod';
 
 import { workshopAuthoringHttpError } from './authoring-http';
-import { evaluateWorkshopBrowserMutation } from './browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from './browser-mutation';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   hasNoQueryParameters,
@@ -64,6 +67,7 @@ export async function readAuthoringCommand<Command>(
   method: string,
   schema: z.ZodType<Command>,
   environment: WorkshopEnvironment,
+  operation: string,
   maxBytes = WORKSHOP_API_JSON_MAX_BYTES,
 ): Promise<
   | Readonly<{ ok: true; command: Command }>
@@ -78,7 +82,12 @@ export async function readAuthoringCommand<Command>(
     return {
       ok: false,
       response: guard.reason === 'CONFIGURATION_INVALID'
-        ? workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503)
+        ? reportWorkshopBrowserMutationConfigurationFailure(
+          request,
+          workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503),
+          'authoring',
+          operation,
+        )
         : workshopAuthoringHttpError('FORBIDDEN', 403),
     };
   }
