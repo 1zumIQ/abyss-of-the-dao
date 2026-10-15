@@ -662,4 +662,56 @@ describe('Notification center', () => {
     }
     expect(within(screen.getByRole('button', { name: /Closed vote/ })).queryByRole('progressbar')).toBeNull();
   });
+
+  it('loads the next page when the list end scrolls into view and marks an exhausted list', async () => {
+    const homepage = list();
+    const older = { ...homepage.items[0], id: '00000000-0000-4000-8000-000000000002', title: 'Older notice' };
+    let finishPageOne: (() => void) | undefined;
+    const pageOne = new Promise<Response>((resolve) => {
+      finishPageOne = () => resolve(json(notificationListCodec.encode({ page: 1, hasMore: false, items: [older] })));
+    });
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('?page=0')) return Promise.resolve(json(notificationListCodec.encode({ ...homepage, hasMore: true })));
+      if (url.endsWith('?page=1')) return pageOne;
+      return Promise.resolve(json(snapshot(url)));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const observers: Array<{ callback(entries: Array<{ isIntersecting: boolean }>): void }> = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) { observers.push({ callback }); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await screen.findByRole('button', { name: 'Load more' });
+    // Reaching the footer fetches the next page without a click.
+    await act(async () => { observers.at(-1)?.callback([{ isIntersecting: true }]); });
+    const loadingButton = await screen.findByRole('button', { name: 'Loading…' });
+    expect(loadingButton).toHaveProperty('disabled', true);
+    await act(async () => finishPageOne?.());
+    await screen.findByRole('button', { name: /Older notice/ });
+    // Both pages are in: the footer becomes the end-of-list note.
+    expect(await screen.findByText('You’re all caught up.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(fetcher.mock.calls.filter(([url]) => url.endsWith('?page=1'))).toHaveLength(1);
+  });
+
+  it('shows a centered alert with a retry action when the list fails, then recovers', async () => {
+    let available = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => (!available && url.includes('?page=')
+      ? Promise.reject(new TypeError('Network down'))
+      : Promise.resolve(json(snapshot(url))))));
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Something went wrong. Try again.')).toBeTruthy();
+    const retry = within(alert).getByRole('button', { name: 'Try again' });
+    available = true;
+    fireEvent.click(retry);
+    await screen.findByRole('button', { name: /Weekly vote/ });
+  });
 });
