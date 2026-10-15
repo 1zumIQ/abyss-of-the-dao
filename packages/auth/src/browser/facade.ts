@@ -156,10 +156,6 @@ export type BrowserAuthFacade = Readonly<{
     consumerPolicyId: ConsumerPolicyId,
   ): Promise<BrowserAuthConsumerResult>;
   startLogin(intent: BrowserAuthLoginIntent, options?: BrowserAuthLoginOptions): void;
-  startConsumerLogin(
-    consumerPolicyId: ConsumerPolicyId,
-    options?: BrowserAuthLoginOptions,
-  ): void;
   fetchConsumer(
     consumerPolicyId: ConsumerPolicyId,
     input: string | URL,
@@ -722,13 +718,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         kind: 'terminal', stage: 'capability-probe', reason: 'storage-unavailable',
       });
     });
-  }
-
-  startConsumerLogin(
-    consumerPolicyId: ConsumerPolicyId,
-    options: BrowserAuthLoginOptions = {},
-  ): void {
-    this.startLogin('prompt', { ...options, consumerPolicyId });
   }
 
   async fetchConsumer(

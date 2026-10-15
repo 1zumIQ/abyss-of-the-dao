@@ -181,7 +181,6 @@ function createSettingsFixture(
     },
     sessionBroadcast: { broadcast: () => undefined, subscribe },
     lifecycle: {
-      isEmbeddedContext: () => Boolean(options.startDisconnected),
       isVisible: () => true,
       subscribeVisible: subscribe,
     },

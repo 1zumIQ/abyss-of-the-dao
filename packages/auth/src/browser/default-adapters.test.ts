@@ -108,6 +108,11 @@ describe('default embed Cookie probe HTTP adapter', () => {
       { kind: 'terminal', stage: 'capability-probe', reason: 'invalid-schema' },
     ],
     [
+      'JSON with an overflowing number in a required field',
+      new Response(`{"schemaVersion":${EMBED_COOKIE_PROBE_SCHEMA_VERSION},"data":{"operation":"issued","challenge":1e400}}`),
+      { kind: 'terminal', stage: 'capability-probe', reason: 'invalid-schema' },
+    ],
+    [
       'unknown future schema',
       jsonResponse({
         schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION + 1,

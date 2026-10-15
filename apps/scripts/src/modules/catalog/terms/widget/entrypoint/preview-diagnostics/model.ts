@@ -4,11 +4,7 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
-import {
-  readEmbedCapabilities,
-  resolveAbortTimeoutStrategy,
-  type AbortTimeoutStrategy,
-} from '@/modules/catalog/embed';
+import { readEmbedCapabilities } from '@/modules/catalog/embed';
 
 export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -55,7 +51,6 @@ export type PreviewDiagnosticsEnvironment = {
     fetch: boolean;
     abortController: boolean;
     abortSignalTimeout: boolean;
-    abortTimeoutStrategy: AbortTimeoutStrategy;
     customElements: boolean;
     shadowRoot: boolean;
     attachShadow: boolean;
@@ -174,7 +169,6 @@ export function readPreviewDiagnosticsEnvironment(
       fetch: capabilities.fetch,
       abortController: capabilities.abortController,
       abortSignalTimeout: capabilities.abortSignalTimeout,
-      abortTimeoutStrategy: resolveAbortTimeoutStrategy(capabilities),
       customElements: capabilities.customElements,
       shadowRoot: capabilities.shadowRoot,
       attachShadow: capabilities.attachShadow,
@@ -313,7 +307,7 @@ export function formatPreviewDiagnosticsReport(
     `fetch: ${environment.features.fetch}`,
     `AbortController: ${environment.features.abortController}`,
     `AbortSignal.timeout: ${environment.features.abortSignalTimeout}`,
-    `Index timeout strategy: ${abortTimeoutStrategyLabel(environment.features.abortTimeoutStrategy)}`,
+    `Index timeout strategy: ${environment.features.abortSignalTimeout ? 'Native AbortSignal.timeout' : 'Unavailable'}`,
     `customElements: ${environment.features.customElements}`,
     `ShadowRoot: ${environment.features.shadowRoot}`,
     `HTMLElement.attachShadow: ${environment.features.attachShadow}`,
@@ -330,17 +324,6 @@ export function formatPreviewDiagnosticsReport(
       ? state.errors.map((error) => `${error.stage}: ${error.message}`).join('\n')
       : 'None',
   ].join('\n');
-}
-
-function abortTimeoutStrategyLabel(strategy: AbortTimeoutStrategy): string {
-  switch (strategy) {
-    case 'abort-signal-timeout':
-      return 'Native AbortSignal.timeout';
-    case 'abort-controller-fallback':
-      return 'AbortController + setTimeout fallback';
-    case 'unavailable':
-      return 'Unavailable';
-  }
 }
 
 function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {

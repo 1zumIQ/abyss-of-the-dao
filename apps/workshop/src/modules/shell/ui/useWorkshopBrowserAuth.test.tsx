@@ -81,7 +81,6 @@ function createFacade(
     })),
     requireConsumer: vi.fn(requireConsumer),
     startLogin: vi.fn(),
-    startConsumerLogin: vi.fn(),
     continueLogin: vi.fn(),
     fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),
     cancelLogin: vi.fn(),

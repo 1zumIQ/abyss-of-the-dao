@@ -56,13 +56,6 @@ function runtime(options: {
       id,
       id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
     ])),
-    readWeeklyRankingPair: async (ids) => ({
-      current: new Map(ids.map((id) => [
-        id,
-        id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
-      ])),
-      previous: new Map(ids.map((id) => [id, 0])),
-    }),
     readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
     readQuota: async () => QUOTA,
     apply: async (increments) => ({
