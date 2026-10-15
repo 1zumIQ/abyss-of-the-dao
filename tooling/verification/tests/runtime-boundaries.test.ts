@@ -448,6 +448,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/wiki/src/app/api/notifications/[notificationId]/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/vote/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/read/route.ts',
+      'apps/wiki/src/app/api/notifications/[notificationId]/dismiss/route.ts',
       'apps/workshop/src/app/workshop/api/admin/notifications/route.ts',
       'apps/workshop/src/app/workshop/api/admin/notifications/[notificationId]/route.ts',
     ],

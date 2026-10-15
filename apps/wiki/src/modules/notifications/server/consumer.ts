@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { getNotificationBindings } from '#wiki/provider/notifications';
 import {
   NOTIFICATION_PAGE_SIZE,
+  dismissNotificationCommandCodec,
+  dismissNotificationResultCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
   notificationIdSchema,
@@ -22,7 +24,7 @@ import {
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
   inboxListViewCodec,
-  readRecordsCodec,
+  inboxReadStateCodec,
   referenceExistsCodec,
   referenceLookupCodec,
   participatedPollsCodec,
@@ -38,7 +40,7 @@ const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
 function notificationFailure(code: NotificationErrorCode): Response {
   const statuses: Record<NotificationErrorCode, number> = {
     INVALID_REQUEST: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
-    CONTENT_REVISION_CONFLICT: 409, CREATE_INTENT_CONFLICT: 409, POLL_CLOSED: 409,
+    CONTENT_REVISION_CONFLICT: 409, CREATE_INTENT_CONFLICT: 409, POLL_CLOSED: 409, POLL_OPEN: 409,
     INVALID_SELECTION: 400, INVALID_POLL_STRUCTURE: 400, DEADLINE_CHANGE_NOT_ALLOWED: 400,
     INVALID_READ_STAGE: 400, DISCOVERY_UPDATE_FAILED: 503, UNAVAILABLE: 503,
   };
@@ -86,8 +88,8 @@ async function aggregateUnreadCount(bindings: NotificationBindings, accountKey: 
 export async function getNotificationUnreadCount(request: Request): Promise<Response> {
   return authenticated(request, async (bindings, accountKey) => {
     const now = Date.now();
-    const reads = readRecordsCodec.decode(await bindings.inbox(accountKey).readRecords()).data;
-    const unreadCount = await aggregateUnreadCount(bindings, accountKey, unreadCountQueryCodec.encode({ now, reads }));
+    const { reads, dismissals } = inboxReadStateCodec.decode(await bindings.inbox(accountKey).readState()).data;
+    const unreadCount = await aggregateUnreadCount(bindings, accountKey, unreadCountQueryCodec.encode({ now, reads, dismissedIds: dismissals ?? [] }));
     return Response.json(notificationUnreadCountCodec.encode({ unreadCount }), { headers: privateHeaders });
   });
 }
@@ -103,11 +105,13 @@ export async function getNotifications(request: Request): Promise<Response> {
     const personal = inboxListViewCodec.decode(await inbox.listView(discovery)).data;
     const globalRaw = await feed.discovery(feedDiscoveryQueryCodec.encode({ ...discovery.data, reads: personal.reads }));
     const readStages = new Map(personal.reads.map((read) => [read.notificationId, read.stage]));
+    const dismissedIds = new Set(personal.dismissals ?? []);
     const metadata = [
       ...discoveryPageCodec.decode(globalRaw).data.items,
       ...personal.items,
     ].sort((left, right) => compareNotificationReminders(left, right, now, readStages));
-    const summaries = await Promise.all(metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).map(async (notice): Promise<NotificationSummary | null> => {
+    const page = metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).filter((notice) => !dismissedIds.has(notice.id));
+    const summaries = await Promise.all(page.map(async (notice): Promise<NotificationSummary | null> => {
       const lastReadStage = readStages.get(notice.id) ?? 0;
       let participatedPolls = 0;
       if (notice.pollCount > 0) {
@@ -121,6 +125,7 @@ export async function getNotifications(request: Request): Promise<Response> {
     }));
     return Response.json(notificationListCodec.encode({
       items: summaries.filter((notice) => notice !== null), page: query.page, hasMore: metadata.length > offset + NOTIFICATION_PAGE_SIZE,
+      dismissedIds: personal.dismissals ?? [],
     }), { headers: privateHeaders });
   });
 }
@@ -160,5 +165,21 @@ export async function readNotification(request: Request, notificationId: string)
     if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
     const command = readNotificationCommandCodec.decode(await readMutationBody(request));
     return successOrError(await bindings.NotificationActor.getByName(id).acknowledge(accountRequestCodec.encode({ accountKey }), command));
+  });
+}
+
+export async function dismissNotification(request: Request, notificationId: string): Promise<Response> {
+  return authenticated(request, async (bindings, accountKey) => {
+    const id = notificationIdSchema.parse(notificationId);
+    if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
+    const { dismissed } = dismissNotificationCommandCodec.decode(await readMutationBody(request)).data;
+    if (dismissed) {
+      const result = await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey }));
+      const error = notificationErrorCodec.safeDecode(result);
+      if (error.success) return notificationFailure(error.data.data.code);
+      return Response.json(dismissNotificationResultCodec.decode(result), { headers: privateHeaders });
+    }
+    await bindings.inbox(accountKey).setDismissed(id, false);
+    return Response.json(dismissNotificationResultCodec.encode({ id, dismissed }), { headers: privateHeaders });
   });
 }

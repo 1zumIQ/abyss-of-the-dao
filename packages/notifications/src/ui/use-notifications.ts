@@ -4,6 +4,8 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import useSWR, { useSWRConfig } from 'swr';
 
 import {
+  dismissNotificationCommandCodec,
+  dismissNotificationResultCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
   notificationListCodec,
@@ -43,6 +45,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const [rejectedDetailId, setRejectedDetailId] = useState<string | null>(null);
   const [history, setHistory] = useState<NotificationList[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [dismissalPending, setDismissalPending] = useState(false);
   const [historyError, setHistoryError] = useState<unknown>();
   const historyStale = useRef(false);
   const historyGeneration = useRef(0);
@@ -51,6 +54,11 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const activeListVisible = useRef(listVisible);
   const requests = useRef(new Set<AbortController>());
   const mutations = useRef(new Map<string, Promise<void>>());
+  const dismissalWrites = useRef(0);
+  const dismissals = useRef(new Map<string, {
+    summary: NotificationSummary;
+    optimisticallyRead: boolean;
+  }>());
   const disposed = useRef(false);
 
   useEffect(() => {
@@ -118,6 +126,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   }, []);
   const refreshFeeds = useEffectEvent(() => {
     markHistoryStale();
+    // Mutation completion refreshes both snapshots after all queued dismiss/Undo writes.
+    if (dismissalWrites.current > 0) return;
     void count.mutate().catch(() => undefined);
     if (listVisible) void list.mutate().catch(() => undefined);
   });
@@ -182,6 +192,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
         if (mutations.current.get(key) === refreshing) mutations.current.delete(key);
       });
     } else {
+      if (dismissalWrites.current > 0) return;
       discardHistory();
       await Promise.all([count.mutate(), listVisible ? list.mutate() : undefined]);
     }
@@ -191,7 +202,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     if (!listVisible) return;
     markHistoryStale();
     // A first key activation loads its snapshot. Reopening uses an explicit read.
-    if (feedsReady && list.data) void list.mutate().catch(() => undefined);
+    if (feedsReady && list.data && dismissalWrites.current === 0) void list.mutate().catch(() => undefined);
   }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
 
   useEffect(() => {
@@ -279,10 +290,10 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
       });
       // Replacing SWR's homepage data would cancel a newer in-flight snapshot.
       // A visible list reads its authoritative page; a hidden one waits for Back.
-      if (activeListVisible.current) void mutateCache('notification-list').catch(() => undefined);
+      if (activeListVisible.current && dismissalWrites.current === 0) void mutateCache('notification-list').catch(() => undefined);
       // The POST is already committed. An unavailable count read cannot turn a
       // saved ballot/read acknowledgement into a mutation failure.
-      void count.mutate().catch(() => undefined);
+      if (dismissalWrites.current === 0) void count.mutate().catch(() => undefined);
     });
     mutations.current.set(key, application);
     return application.finally(() => {
@@ -303,6 +314,84 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     mutateDetails(id, { stage })
   ), [mutateDetails]);
 
+  const setDismissed = useCallback((summary: NotificationSummary, dismissed: boolean) => {
+    const id = summary.id;
+    let saved = dismissals.current.get(id);
+    if (!saved) {
+      saved = { summary, optimisticallyRead: !summary.unread };
+      dismissals.current.set(id, saved);
+    }
+    const record = saved;
+    dismissalWrites.current += 1;
+    setDismissalPending(true);
+    markHistoryStale();
+
+    const updateList = (hidden: boolean, unread: boolean) => {
+      const summary = { ...record.summary, unread };
+      void mutateCache<NotificationList>('notification-list', (page) => page ? {
+        ...page,
+        dismissedIds: hidden
+          ? [...(page.dismissedIds ?? []).filter((dismissedId) => dismissedId !== id), id]
+          : (page.dismissedIds ?? []).filter((dismissedId) => dismissedId !== id),
+        items: page.items.filter((item) => item.id !== id),
+      } : page, { revalidate: false });
+      // Restored/read rows may sort beyond the homepage; retain them like acknowledged rows.
+      setHistory((pages) => [
+        ...(hidden ? [] : [{ page: 0, hasMore: false, items: [summary] }]),
+        ...pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== id) })),
+      ]);
+    };
+    updateList(dismissed, false);
+    const reduceCount = dismissed && !record.optimisticallyRead;
+    if (reduceCount) {
+      record.optimisticallyRead = true;
+      void count.mutate((current) => current ? { unreadCount: Math.max(0, current.unreadCount - 1) } : current, { revalidate: false });
+    }
+
+    const key = `dismiss:${id}`;
+    const mutation = (mutations.current.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+      try {
+        dismissNotificationResultCodec.decode(await request(
+          `/api/notifications/${encodeURIComponent(id)}/dismiss`,
+          dismissNotificationCommandCodec.encodeJson({ dismissed }),
+        ));
+        if (dismissed) record.summary = { ...record.summary, unread: false };
+        else if (mutations.current.get(key) === mutation && record.summary.unread) updateList(false, true);
+      } catch (error) {
+        if (!disposed.current) {
+          if (mutations.current.get(key) === mutation) {
+            updateList(!dismissed, record.summary.unread);
+          }
+          if (reduceCount) {
+            record.optimisticallyRead = !record.summary.unread;
+            void count.mutate((current) => current ? { unreadCount: current.unreadCount + 1 } : current, { revalidate: false });
+          }
+        }
+        throw error;
+      } finally {
+        dismissalWrites.current -= 1;
+        if (!disposed.current && dismissalWrites.current === 0) {
+          setDismissalPending(false);
+          void count.mutate().catch(() => undefined);
+          if (activeListVisible.current) void mutateCache('notification-list').catch(() => undefined);
+        }
+      }
+    });
+    mutations.current.set(key, mutation);
+    return mutation.finally(() => {
+      if (mutations.current.get(key) === mutation) {
+        mutations.current.delete(key);
+        dismissals.current.delete(id);
+      }
+    });
+  }, [markHistoryStale, mutateCache, count.mutate, request]);
+  const dismiss = useCallback((item: NotificationSummary) => setDismissed(item, true), [setDismissed]);
+  const restore = useCallback((item: NotificationSummary) => {
+    const homepage = cache.get('notification-list')?.data as NotificationList | undefined;
+    if (!dismissals.current.has(item.id) && !homepage?.dismissedIds?.includes(item.id)) return Promise.resolve();
+    return setDismissed({ ...item, unread: false }, false);
+  }, [cache, setDismissed]);
+
   // Imperative one-shot read for the arrival toast. Never touches SWR caches.
   const readLatest = useCallback(async (): Promise<NotificationSummary[]> => {
     const page = notificationListCodec.decode(await request('/api/notifications?page=0')).data;
@@ -312,7 +401,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const loadMore = useCallback(async () => {
     const generation = historyGeneration.current;
     const previous = historyStale.current ? list.data : history.at(-1) ?? list.data;
-    if (!listVisible || list.isValidating || !previous?.hasMore || pendingHistory.current === generation) return;
+    if (!listVisible || dismissalWrites.current > 0 || list.isValidating || !previous?.hasMore || pendingHistory.current === generation) return;
     if (historyStale.current) {
       historyStale.current = false;
       setHistory([]);
@@ -337,9 +426,10 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
 
   const items = useMemo(() => {
     const pages = list.data ? [list.data, ...history] : [];
+    const dismissedIds = new Set(list.data?.dismissedIds ?? []);
     const seen = new Set<string>();
     return pages.flatMap((page) => page.items).filter((item) => {
-      if (seen.has(item.id)) return false;
+      if (dismissedIds.has(item.id) || seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     }).sort((left, right) => {
@@ -355,9 +445,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   return {
     items: authRejected ? [] : items,
     unreadCount: authRejected ? 0 : count.data?.unreadCount ?? 0,
-    // Distinguishes a resolved zero from the pre-resolution placeholder so the
-    // arrival toast can treat the first resolved count as its silent baseline.
-    countLoaded: !authRejected && count.data !== undefined,
+    // Arrival baselines require a resolved count, excluding optimistic dismiss/Undo changes.
+    countLoaded: !authRejected && count.data !== undefined && !dismissalPending,
     hasMore: (historyStale.current ? list.data?.hasMore : (history.at(-1) ?? list.data)?.hasMore) ?? false,
     loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
     loadingMore: loadingMore || list.isValidating,
@@ -371,6 +460,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     readLatest,
     vote,
     acknowledge,
+    dismiss,
+    restore,
   };
 }
 

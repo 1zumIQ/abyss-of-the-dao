@@ -5,6 +5,8 @@ import {
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
+  dismissNotificationCommandCodec,
+  dismissNotificationResultCodec,
   editNotificationCommandCodec,
   notificationChangedSignalCodec,
   notificationDetailsCodec,
@@ -38,6 +40,8 @@ const boundaries = [
   ['delete result', deleteNotificationResultCodec, { id }],
   ['vote command', voteNotificationCommandCodec, { contentRevision: 1, pollId, selectedOptionIds: [firstOptionId] }],
   ['read command', readNotificationCommandCodec, { stage: 2 }],
+  ['dismiss command', dismissNotificationCommandCodec, { dismissed: true }],
+  ['dismiss result', dismissNotificationResultCodec, { id, dismissed: false }],
   ['details', notificationDetailsCodec, details],
   ['list', notificationListCodec, { items: [summary], page: 0, hasMore: false }],
   ['unread count', notificationUnreadCountCodec, { unreadCount: 1 }],
@@ -63,6 +67,13 @@ describe('notification boundary codecs', () => {
       data: { ...details, recipientDiscordId: '123456789012345678', recipientAccountKey: 'private-account' },
     });
     expect(parsed).toEqual(encoded);
+  });
+
+  it('reads earlier list responses without dismissal state and carries current account dismissals', () => {
+    const legacy = { schemaVersion: 1, data: { items: [], page: 0, hasMore: false } };
+    expect(notificationListCodec.decode(legacy).data).toEqual({ items: [], page: 0, hasMore: false });
+    const current = { items: [summary], page: 0, hasMore: false, dismissedIds: [id] };
+    expect(notificationListCodec.decode(notificationListCodec.encode(current)).data).toEqual(current);
   });
 
   it('requires a shared deadline only for voting notifications', () => {
