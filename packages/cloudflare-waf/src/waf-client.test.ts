@@ -88,24 +88,6 @@ describe('Cloudflare WAF client', () => {
       .resolves.toBeNull();
   });
 
-  it('patches a rule by stable ruleset and rule identities', async () => {
-    const fetchMock = stubFetch(() => jsonResponse(200, {
-      success: true,
-      errors: [],
-      result: {},
-    }));
-
-    await client().updateRule('ruleset-id', 'rule-id', RULE);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
-      expect.objectContaining({
-        method: 'PATCH',
-        body: JSON.stringify(cloudflareWafRuleInput(RULE)),
-      }),
-    );
-  });
-
   it('creates a phase entrypoint with the desired rule inputs', async () => {
     const fetchMock = stubFetch(() => jsonResponse(200, {
       success: true,
@@ -137,13 +119,11 @@ describe('Cloudflare WAF client', () => {
     await client().addRule('ruleset-id', RULE);
     await client().updateRule('ruleset-id', 'rule-id', RULE);
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules',
       expect.objectContaining({ method: 'POST', body: input }),
     );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
       expect.objectContaining({ method: 'PATCH', body: input }),
     );

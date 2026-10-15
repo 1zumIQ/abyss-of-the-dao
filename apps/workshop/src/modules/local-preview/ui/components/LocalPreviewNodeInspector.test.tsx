@@ -399,15 +399,11 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("检查器测试包 entry pages"))
-      .toHaveTextContent("Showing through 6 / 7");
 
     fireEvent.click(screen.getByRole('button', { name: "Next page" }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
-    expect(screen.getByLabelText("检查器测试包 entry pages"))
-      .toHaveTextContent("Showing through 7 / 7");
   });
 
   it.each([

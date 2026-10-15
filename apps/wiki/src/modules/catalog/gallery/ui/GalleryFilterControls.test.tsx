@@ -16,7 +16,7 @@ import {
 } from './FilterPanel';
 
 describe('GalleryFilterControls', () => {
-  it('places completion beside reset and closes the mobile filter sheet', async () => {
+  it('closes the mobile filter sheet through its completion action', async () => {
     const user = userEvent.setup();
     render(
       <Drawer defaultOpen>
@@ -41,8 +41,7 @@ describe('GalleryFilterControls', () => {
     );
 
     expect(screen.getByRole('dialog', { name: "人物筛选" })).toBeInTheDocument();
-    const footer = screen.getByRole('button', { name: "Done" }).parentElement;
-    expect(footer).toContainElement(screen.getByRole('button', { name: "Reset conditions" }));
+    expect(screen.getByRole('button', { name: "Reset conditions" })).toBeDisabled();
     expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: "Done" }));

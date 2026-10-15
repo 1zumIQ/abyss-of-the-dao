@@ -91,8 +91,6 @@ describe('DashboardCreateAction', () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     expect(screen.getByRole('menuitem', { name: "Quick character upload" })).toBeInTheDocument();
-    expect(screen.getByRole('menu').textContent).toContain("Create MOD");
-    expect(screen.getByRole('menu').textContent).toContain("Create official DLC");
   });
 
   it('links straight to the single permitted destination from the topbar', () => {

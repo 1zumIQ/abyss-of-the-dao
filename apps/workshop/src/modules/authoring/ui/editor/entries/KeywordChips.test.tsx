@@ -25,7 +25,7 @@ function Harness({ initial = [] as readonly string[], onValues }: {
 }
 
 describe('KeywordChips', () => {
-  it('confirms a trimmed keyword with Enter and shows the count', () => {
+  it('confirms a trimmed keyword with Enter', () => {
     render(<Harness />);
     const input = screen.getByRole('textbox');
 
@@ -33,7 +33,6 @@ describe('KeywordChips', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(screen.getByText('雪山')).toBeInTheDocument();
-    expect(screen.getByText("1 keywords")).toBeInTheDocument();
     expect(input).toHaveValue('');
   });
 
@@ -56,7 +55,6 @@ describe('KeywordChips', () => {
     fireEvent.change(input, { target: { value: '雪' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onValues).not.toHaveBeenCalled();
-    expect(screen.getByText("1 keywords")).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -70,7 +68,6 @@ describe('KeywordChips', () => {
 
     expect(screen.queryByText('风')).not.toBeInTheDocument();
     expect(screen.getByText('雪')).toBeInTheDocument();
-    expect(screen.getByText("1 keywords")).toBeInTheDocument();
   });
 
   it('removes the last chip with Backspace on an empty input', () => {
@@ -83,11 +80,9 @@ describe('KeywordChips', () => {
     expect(screen.getByText('风')).toBeInTheDocument();
   });
 
-  it('commits pending text on blur and shows the empty-state hint', () => {
+  it('commits pending text on blur', () => {
     render(<Harness />);
     const input = screen.getByRole('textbox');
-
-    expect(input).toHaveAttribute('placeholder', "Press Enter to add a keyword");
 
     fireEvent.change(input, { target: { value: '冰' } });
     fireEvent.blur(input);

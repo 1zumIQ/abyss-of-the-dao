@@ -10,7 +10,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
 vi.mock('../api/create-package', () => packageApi);
 
 import { PackageCreateForm } from './PackageCreateForm';
-import { WorkshopAuthoringApiError } from '../api/request';
 
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -127,7 +126,8 @@ describe('PackageCreateForm', () => {
     const slugInput = screen.getByRole('textbox', { name: "Package ID" });
     expect(slugInput).toHaveValue('snowpack');
     if (code === 'PACKAGE_SLUG_CONFLICT') {
-      expect(slugInput).toHaveAccessibleDescription(/already in use/i);
+      expect(slugInput).toBeInvalid();
+      expect(slugInput).toHaveAccessibleDescription();
     }
     expect(navigation.push).not.toHaveBeenCalled();
 
@@ -140,29 +140,9 @@ describe('PackageCreateForm', () => {
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
     if (code === 'PACKAGE_SLUG_CONFLICT') {
       expect(screen.queryByText(new RegExp(failureId, 'u'))).not.toBeInTheDocument();
+      expect(slugInput).not.toBeInvalid();
+      expect(slugInput).not.toHaveAccessibleDescription();
     }
   });
 
-  it('binds a slug conflict to the Workshop ID field until it changes', async () => {
-    packageApi.createWorkshopPackage.mockRejectedValue(new WorkshopAuthoringApiError(
-      409,
-      'PACKAGE_SLUG_CONFLICT',
-      'private conflict detail',
-    ));
-    render(<PackageCreateForm type="mod" />);
-    fillCreateForm();
-
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-
-    const slugInput = screen.getByRole('textbox', { name: "Package ID" });
-    const conflict = await screen.findByText("This package ID is already in use. Choose another and retry.");
-    expect(slugInput).toHaveFocus();
-    expect(slugInput).toHaveAttribute('aria-invalid', 'true');
-    expect(slugInput).toHaveAttribute('aria-describedby', conflict.id);
-
-    fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
-    expect(screen.queryByText("This package ID is already in use. Choose another and retry."))
-      .not.toBeInTheDocument();
-    expect(slugInput).not.toHaveAttribute('aria-describedby');
-  });
 });

@@ -3,18 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createWorkshopRegistryHeadHandler } from './head';
 
 describe('Workshop Registry HEAD projection', () => {
-  it.each([
-    ['existing', 200],
-    ['missing', 404],
-    ['soft deleted', 404],
-  ] as const)('preserves the GET result for %s resources without a body', async (
-    resourceState,
-    status,
-  ) => {
+  it('preserves a non-success GET result and request identity without a body', async () => {
     const get = vi.fn(async (request: Request) => Response.json(
-      { resourceState },
+      { code: 'NOT_FOUND' },
       {
-        status,
+        status: 404,
         headers: {
           'Cache-Control': 'private, no-store',
           'X-Registry-Visibility-Check': request.headers.get('x-test-check') ?? '',

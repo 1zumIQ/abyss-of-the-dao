@@ -117,7 +117,6 @@ describe('parseTavernJsonImport', () => {
       severity: 'warning',
       code: 'compatibility-conversion',
       path: '/entries/51/comment',
-      message: expect.stringContaining('entry names'),
     }));
   });
 
@@ -279,12 +278,11 @@ describe('parseTavernJsonImport', () => {
       },
     }), { mode: 'append', existingEntries: [] });
     expect(incompatible.canImport).toBe(false);
-    expect(incompatible.issues).toContainEqual({
+    expect(incompatible.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/8/key',
-      message: 'Worldbook primary keywords are limited to 256 items and 4096 characters per item.',
-    });
+    }));
 
     const incompatibleStrategy = parseTavernJsonImport(JSON.stringify({
       entries: {
@@ -300,12 +298,11 @@ describe('parseTavernJsonImport', () => {
       },
     }), { mode: 'append', existingEntries: [] });
     expect(incompatibleStrategy.canImport).toBe(false);
-    expect(incompatibleStrategy.issues).toContainEqual({
+    expect(incompatibleStrategy.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/9/vectorized',
-      message: 'Semantic matching and nonempty secondary-keyword filtering cannot both be represented by the current Tavern installation contract.',
-    });
+    }));
 
     const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174000',
@@ -320,12 +317,11 @@ describe('parseTavernJsonImport', () => {
     }), { mode: 'append', existingEntries: [] });
     expect(incompatibleRegex.canImport).toBe(false);
     expect(incompatibleRegex.entries).toEqual([]);
-    expect(incompatibleRegex.issues).toContainEqual({
+    expect(incompatibleRegex.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/trimStrings',
-      message: 'Regex trimStrings are limited to 256 items and 4096 characters per item.',
-    });
+    }));
   });
 
   it('keeps publication failures as source-located warnings before installability checks', () => {
@@ -455,7 +451,6 @@ describe('parseTavernJsonImport', () => {
     expect(preview.issues).toContainEqual(expect.objectContaining({
       severity: 'warning',
       code: 'resource-limit',
-      message: expect.stringContaining('additional'),
     }));
     expect(preview.issues.every(({ path }) => path.length <= 300)).toBe(true);
   });

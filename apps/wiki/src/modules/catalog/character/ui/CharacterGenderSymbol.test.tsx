@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { CharacterGenderSymbol, characterGenderSymbolFor } from './index';
+import { CharacterGenderSymbol } from './index';
 
 function SelectChinese() {
   const { setLocale } = useLocale();
@@ -23,7 +23,6 @@ describe('CharacterGenderSymbol', () => {
     render(<CharacterGenderSymbol gender={gender} />);
 
     expect(screen.getByLabelText(`Gender: ${label}`)).toHaveTextContent(symbol);
-    expect(characterGenderSymbolFor(gender)).toBe(symbol);
   });
 
   it('marks male characters that support female portraits without changing the symbol', () => {
@@ -45,6 +44,5 @@ describe('CharacterGenderSymbol', () => {
     expect(screen.getByLabelText('Gender: Female')).toHaveTextContent('♀');
     fireEvent.click(screen.getByRole('button', { name: 'Chinese' }));
     expect(screen.getByLabelText('性别：女')).toHaveTextContent('♀');
-    expect(characterGenderSymbolFor('女')).toBe('♀');
   });
 });

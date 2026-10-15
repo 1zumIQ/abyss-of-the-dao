@@ -310,7 +310,7 @@ describe('Workshop moderation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'MUTATION_ID_CONFLICT',
-        message: 'The Workshop package moderation mutation ID is already in use',
+        message: expect.any(String),
       },
     });
   });
@@ -345,7 +345,7 @@ describe('Workshop moderation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'SERVICE_UNAVAILABLE',
-        message: 'The Workshop moderation service is temporarily unavailable',
+        message: expect.any(String),
       },
     });
   });

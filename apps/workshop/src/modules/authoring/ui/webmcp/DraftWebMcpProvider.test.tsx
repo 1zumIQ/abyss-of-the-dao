@@ -565,23 +565,16 @@ describe('DraftWebMcpProvider', () => {
       );
     });
 
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_opening_presets')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_assets')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.validate_draft')).toBe(false);
-    });
     expect(submitDraftMock).toHaveBeenCalledWith(currentEditor.draft.draftId, 3);
     expect(releaseLoad).toHaveBeenCalledOnce();
-    expect([...activeTools.keys()]).toEqual([
+    await waitFor(() => expect([...activeTools.keys()]).toEqual([
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.search_registry_targets',
       'daoyuan.workshop.manage_dependencies',
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
-    ]);
+    ]));
   });
 
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {

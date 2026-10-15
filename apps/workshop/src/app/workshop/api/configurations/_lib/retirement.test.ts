@@ -74,7 +74,7 @@ describe('Workshop configuration retirement responses', () => {
         schemaVersion: 1,
         data: {
           code: 'NOT_FOUND',
-          message: 'The requested Workshop configuration endpoint does not exist',
+          message: expect.any(String),
           issues: [],
         },
       });

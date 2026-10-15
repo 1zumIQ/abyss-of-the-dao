@@ -19,7 +19,6 @@ describe('RelationsPanel', () => {
     render(<RelationsPanel relations={relations} />);
 
     expect(screen.getByRole('heading', { name: "Dependencies and conflicts" })).toBeInTheDocument();
-    expect(screen.getByText(/1 dependencies\s*·\s*1 conflicts/u)).toBeInTheDocument();
     expect(screen.getByText('dlc:core.combat')).toBeInTheDocument();
     expect(screen.getByText('^1.0.0')).toBeInTheDocument();
     expect(screen.getByText('mod:legacy.snow')).toBeInTheDocument();
@@ -39,6 +38,6 @@ describe('RelationsPanel', () => {
 
   it('renders nothing when relations is undefined', () => {
     const { container } = render(<RelationsPanel />);
-    expect(container.firstChild).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 });

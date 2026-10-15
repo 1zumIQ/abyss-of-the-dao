@@ -160,9 +160,9 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(
-      screen.getByText("This entry cannot be previewed. You can view its JSON below."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/"unexpected": "shape"/u)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+      .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
   });
 
   it('shows a loading and a failure state without losing the dialog shell', () => {

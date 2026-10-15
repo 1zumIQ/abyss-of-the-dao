@@ -203,8 +203,10 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.getByText(aliases.join('、'), { selector: '.c-collapsible-text__value' }))
-      .toBeInTheDocument();
+    const visibleAliases = screen.getAllByText(aliases.join('、')).find((element) => (
+      !element.closest('[aria-hidden="true"], [inert]')
+    ));
+    expect(visibleAliases).toBeVisible();
   });
 
   it('renders reusable character details with version, favorite, share, and links', async () => {

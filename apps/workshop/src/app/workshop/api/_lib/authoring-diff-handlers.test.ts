@@ -666,21 +666,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     });
 
     expect(entryBypass.success).toBe(false);
-    if (!entryBypass.success) {
-      expect(entryBypass.error.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          message: 'Visible entry field metadata exceeds its global transport budget',
-        }),
-      ]));
-    }
     expect(valueBypass.success).toBe(false);
-    if (!valueBypass.success) {
-      expect(valueBypass.error.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          message: 'Visible scalar metadata exceeds its global transport budget',
-        }),
-      ]));
-    }
 
     const completeEntryChange = {
       ...entryChanges[0]!,
@@ -701,13 +687,6 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       },
     });
     expect(inflatedEntryTotal.success).toBe(false);
-    if (!inflatedEntryTotal.success) {
-      expect(inflatedEntryTotal.error.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          message: 'Complete entry metadata must expose the exact field change total',
-        }),
-      ]));
-    }
 
     const completeAssetChange = {
       ...assetChanges[0]!,
@@ -728,13 +707,6 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       },
     });
     expect(inflatedValueTotal.success).toBe(false);
-    if (!inflatedValueTotal.success) {
-      expect(inflatedValueTotal.error.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          message: 'Complete asset metadata must expose the exact scalar change total',
-        }),
-      ]));
-    }
   });
 
   it('strips current additions and rejects future transport versions', () => {

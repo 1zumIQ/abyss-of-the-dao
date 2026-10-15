@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,13 +49,13 @@ describe('React locale delivery', () => {
     if (preference) window.localStorage.setItem(LOCALE_STORAGE_KEY, preference);
     const container = document.createElement('div');
     container.innerHTML = renderToString(<LocaleProvider><Example /></LocaleProvider>);
-    expect(container.querySelector('h1')?.textContent).toBe('Account');
+    expect(within(container).getByRole('heading', { name: 'Account' })).toBeTruthy();
     const onRecoverableError = vi.fn();
     let root: Root | undefined;
     await act(() => {
       root = hydrateRoot(container, <LocaleProvider><Example /></LocaleProvider>, { onRecoverableError });
     });
-    expect(container.querySelector('h1')?.textContent).toBe('账户');
+    expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('zh');
     expect(onRecoverableError).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe(preference);

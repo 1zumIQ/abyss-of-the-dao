@@ -164,7 +164,7 @@ describe('PackageModerationAction', () => {
 
     fireEvent.change(textarea, { target: { value: 'Different reason' } });
     submit();
-    await screen.findByText("Status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mocks.sendMutation.mock.calls[2]?.[0].body).toMatchObject({
       data: { mutationId: mutationIds[1], reason: 'Different reason' },
     });
@@ -207,7 +207,7 @@ describe('PackageModerationAction', () => {
       target: { value: 'Appeal accepted' },
     });
     fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${packageId}` }));
-    await screen.findByText("Status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
@@ -315,7 +315,7 @@ describe('PackageModerationAction', () => {
 
     openAndFill();
     submit();
-    await screen.findByText("Status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

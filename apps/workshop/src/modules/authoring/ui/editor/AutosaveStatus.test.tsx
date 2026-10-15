@@ -49,10 +49,9 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
   );
 }
 
-function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'unclassified' | 'cas' }>) {
+function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>) {
   const section = useDraftSection('basic', { revision: 1, value: 'initial' }, {
     load: async () => {
-      if (failure === 'unclassified') throw new Error('private read detail');
       throw new WorkshopDataError('http', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
     },
     save: async (_value, revision) => ({ revision, changed: false }),
@@ -65,9 +64,9 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'unclassi
   }}>{"Update structure"}</button>;
 }
 
-function StaleReadSection({ prefetched, onSave }: Readonly<{ prefetched: boolean; onSave: () => void }>) {
+function StaleReadSection({ onSave }: Readonly<{ onSave: () => void }>) {
   const section = useDraftSection('basic', {
-    revision: prefetched ? 1 : 2,
+    revision: 2,
     value: 'Prefetched content',
   }, {
     load: async () => ({ revision: 1, value: 'Older content' }),
@@ -80,26 +79,24 @@ function StaleReadSection({ prefetched, onSave }: Readonly<{ prefetched: boolean
 }
 
 describe('AutosaveStatus', () => {
-  it.each([true, false])('shows Chinese stale-draft guidance and retains content without writing (prefetched=%s)', async (prefetched) => {
+  it('shows localized stale-draft recovery without discarding edits or writing them', async () => {
     let writes = 0;
     act(() => setClientLocale('zh'));
     try {
       render(<LocaleProvider>
         <DraftEditorProvider draftId="draft-1" revision={2}>
-          <StaleReadSection prefetched={prefetched} onSave={() => { writes += 1; }} />
+          <StaleReadSection onSave={() => { writes += 1; }} />
           <AutosaveStatus />
         </DraftEditorProvider>
       </LocaleProvider>);
       const input = screen.getByRole('textbox', { name: 'Draft text' });
-      if (!prefetched) {
-        fireEvent.change(input, { target: { value: 'Keep my changes' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Read latest draft' }));
-      }
+      fireEvent.change(input, { target: { value: 'Keep my changes' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Read latest draft' }));
       fireEvent.click(await screen.findByRole('button', { name: '查看保存失败详情' }));
       const guidance = screen.getByRole('dialog', { name: '需要重新读取草稿' });
       expect(guidance).toHaveTextContent(/内容已过期/);
       expect(guidance).toHaveTextContent(/未保存的更改/);
-      expect(input).toHaveValue(prefetched ? 'Prefetched content' : 'Keep my changes');
+      expect(input).toHaveValue('Keep my changes');
       expect(writes).toBe(0);
     } finally {
       act(() => setClientLocale('en'));
@@ -135,8 +132,10 @@ describe('AutosaveStatus', () => {
     expect(attempts).toBe(1);
   });
 
-  describe.each([false, true])('blocked status (compact=%s)', (compact) => {
-    it.each(['reload', 'unclassified', 'cas'] as const)('uses honest %s guidance and keeps reload confirmation', async (failure) => {
+  it.each([
+    { compact: false, failure: 'reload' },
+    { compact: true, failure: 'cas' },
+  ] as const)('keeps reload confirmation for $failure in compact=$compact', async ({ compact, failure }) => {
       render(<DraftEditorProvider draftId="draft-1" revision={1}>
         <StructuralSection failure={failure} />
         <AutosaveStatus compact={compact} />
@@ -164,7 +163,6 @@ describe('AutosaveStatus', () => {
       fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
-    });
   });
 
   it('opens quota recovery guidance instead of immediately retrying the same save', async () => {

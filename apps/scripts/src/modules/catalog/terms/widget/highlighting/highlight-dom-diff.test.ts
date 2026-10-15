@@ -153,36 +153,19 @@ describe('planHighlightDiff / differential apply', () => {
     expect(plan.remove).toHaveLength(0);
     expect(plan.insert.some((span) => span.text === '境界体系' || span.text === '境界')).toBe(true);
 
-    const replaceChild = Node.prototype.replaceChild;
-    let replaceCalls = 0;
-    Node.prototype.replaceChild = function patchedReplaceChild<T extends Node>(
-      this: Node,
-      newChild: Node,
-      oldChild: T,
-    ): T {
-      replaceCalls += 1;
-      return replaceChild.call(this, newChild, oldChild) as T;
-    };
-
-    try {
-      const applied = applyCommittedSpans({
-        root,
-        snapshot: secondSnap.snapshot,
-        spans: secondAdvance.spans,
-        widgetId: 'w1',
-      });
-      expect(applied.status).toBe('applied');
-      // Stable 林雪 node must be reused (not unwrapped/recreated).
-      expect(root.querySelector('dao-term')).toBe(keptTerm);
-      expect(root.querySelectorAll('dao-term').length).toBeGreaterThanOrEqual(2);
-      // Only the new span should cause a text-node replace (not a full rebuild).
-      expect(replaceCalls).toBe(1);
-      if (applied.status === 'applied') {
-        expect(applied.createdTerms).toHaveLength(1);
-        expect(applied.createdTerms[0]?.textContent).not.toBe('林雪');
-      }
-    } finally {
-      Node.prototype.replaceChild = replaceChild;
+    const applied = applyCommittedSpans({
+      root,
+      snapshot: secondSnap.snapshot,
+      spans: secondAdvance.spans,
+      widgetId: 'w1',
+    });
+    expect(applied.status).toBe('applied');
+    // Stable 林雪 node must be reused (not unwrapped/recreated).
+    expect(root.querySelector('dao-term')).toBe(keptTerm);
+    expect(root.querySelectorAll('dao-term').length).toBeGreaterThanOrEqual(2);
+    if (applied.status === 'applied') {
+      expect(applied.createdTerms).toHaveLength(1);
+      expect(applied.createdTerms[0]?.textContent).not.toBe('林雪');
     }
   });
 
@@ -253,16 +236,8 @@ describe('planHighlightDiff / differential apply', () => {
       return;
     }
 
-    const replaceChild = Node.prototype.replaceChild;
-    let replaceCalls = 0;
-    Node.prototype.replaceChild = function patchedReplaceChild<T extends Node>(
-      this: Node,
-      newChild: Node,
-      oldChild: T,
-    ): T {
-      replaceCalls += 1;
-      return replaceChild.call(this, newChild, oldChild) as T;
-    };
+    const mutations = new MutationObserver(() => undefined);
+    mutations.observe(root, { childList: true, characterData: true, subtree: true });
 
     try {
       const again = applyCommittedSpans({
@@ -273,12 +248,12 @@ describe('planHighlightDiff / differential apply', () => {
       });
       expect(again.status).toBe('applied');
       expect(root.querySelector('dao-term')).toBe(term);
-      expect(replaceCalls).toBe(0);
+      expect(mutations.takeRecords()).toEqual([]);
       if (again.status === 'applied') {
         expect(again.createdTerms).toHaveLength(0);
       }
     } finally {
-      Node.prototype.replaceChild = replaceChild;
+      mutations.disconnect();
     }
   });
 

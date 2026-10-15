@@ -90,8 +90,6 @@ describe('administration forbidden integration', () => {
 
     expect(screen.getByRole('heading', { name: '当前账号没有管理权限' }))
       .toBeInTheDocument();
-    expect(screen.queryByText('这里没有可公开的内容'))
-      .not.toBeInTheDocument();
     expect(screen.queryByText('private role state')).not.toBeInTheDocument();
   });
 });

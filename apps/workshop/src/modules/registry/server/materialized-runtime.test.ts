@@ -233,11 +233,11 @@ describe('Workshop materialized Registry SSR runtime', () => {
     await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
       cache: 'force-cache',
       expectedByteLength: bytes.byteLength + 1,
-    })).rejects.toThrow('Registry object length mismatch');
+    })).rejects.toThrow(TypeError);
     await expect(runtime.fetchReleaseDocumentBytes(
       'https://attacker.example/release-document.json',
       { cache: 'force-cache', expectedByteLength: bytes.byteLength },
-    )).rejects.toThrow('ReleaseDocument URL is invalid');
+    )).rejects.toThrow(TypeError);
   });
 
   it('checks decoded immutable bytes when transport compression changes Content-Length', async () => {

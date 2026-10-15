@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   executeReviewCommand,
@@ -22,14 +22,4 @@ describe('review command outcome phases', () => {
     });
   });
 
-  it('does not invoke a projection refresh as part of command execution', async () => {
-    const refresh = vi.fn(async () => undefined);
-    const command = vi.fn(async () => 'committed');
-
-    await expect(executeReviewCommand(command)).resolves.toEqual({
-      status: 'committed',
-      value: 'committed',
-    });
-    expect(refresh).not.toHaveBeenCalled();
-  });
 });

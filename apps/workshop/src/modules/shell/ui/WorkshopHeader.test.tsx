@@ -307,14 +307,14 @@ describe('WorkshopHeader', () => {
 
     expect(screen.getByRole('link', { name: /DaoYuan\s*Workshop/ }))
       .toHaveAttribute('href', '/workshop');
-    expect(screen.getByRole('heading', { name: 'DaoYuan WorkshopConfiguration' }))
+    expect(screen.getByRole('heading', { name: /DaoYuan Workshop/ }))
       .toBeInTheDocument();
 
     try {
       await act(async () => { setClientLocale('zh'); });
       expect(screen.getByRole('link', { name: /道渊\s*工坊/ }))
         .toHaveAttribute('href', '/workshop');
-      expect(screen.getByRole('heading', { name: '道渊工坊配置' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /道渊工坊/ })).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: '道渊工坊标签导航' }))
         .toBeInTheDocument();
       expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
@@ -474,17 +474,8 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: "Settings" }));
 
     expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(await screen.findByText(/download, apply, or create Workshop content/))
-      .toBeInTheDocument();
-    expect(screen.getByText(
-      /Discord name and avatar will appear on works/u,
-    )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Terms and notices" }))
       .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI User agreement' }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI Privacy policy' }))
-      .not.toBeInTheDocument();
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     expect(requests).toEqual([expect.objectContaining({

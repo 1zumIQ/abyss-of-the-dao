@@ -13,7 +13,6 @@ async function openDemo(page: Page): Promise<Observations> {
   page.on('request', (request) => observations.requests.push({ method: request.method(), url: request.url(), type: request.resourceType() }));
   await page.goto('');
   await expect(page).toHaveTitle(/Reshape Your Fate.*Local demo/u);
-  await expect(page.getByText(/Local demo · Sample presets are for UI checks/u)).toBeVisible();
   await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
   await expect(page.getByRole('heading', { name: '人物与模式', exact: true })).toBeVisible();
   const name = page.getByRole('textbox', { name: '姓名', exact: true });

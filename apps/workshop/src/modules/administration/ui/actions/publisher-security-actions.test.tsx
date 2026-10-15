@@ -98,7 +98,6 @@ describe('PublisherSecurityActions high-risk policy', () => {
 
     await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(1));
     expect(shell.sendWorkshopMutation).toHaveBeenCalledWith(expect.objectContaining({
-      operationLabel: "Publisher state or permission change",
       pathname: `/workshop/api/admin/publishers/${publisherId}/status`,
       body: expect.objectContaining({
         schemaVersion: 1,

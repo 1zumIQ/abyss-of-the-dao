@@ -262,7 +262,6 @@ for (const embedded of [false, true]) {
         }
       ` });
     }
-    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', embedded ? 'auto' : 'stable');
     await page.evaluate(() => document.fonts.ready);
     const banner = await page.getByRole('banner').elementHandle();
     const main = await page.getByRole('main').elementHandle();

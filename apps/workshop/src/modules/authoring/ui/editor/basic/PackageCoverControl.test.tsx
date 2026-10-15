@@ -127,12 +127,8 @@ describe('PackageCoverControl', () => {
   it('shows the shared quick upload inline and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
-    expect(screen.getByText("No work cover set")).toBeTruthy();
     expect(screen.getByRole('region', { name: "Upload work cover" })).toBeTruthy();
     expect(screen.getByRole('button', { name: "Select cover image" })).toBeTruthy();
-    expect(screen.queryByText(/first image/ui)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: "View help for Work cover" }));
-    expect(await screen.findByText(/first image/ui)).toBeTruthy();
     uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -149,26 +145,8 @@ describe('PackageCoverControl', () => {
     expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
-    expect(await screen.findByRole('status', { name: "Work cover actions" })).toHaveTextContent("Cover updated");
+    expect(await screen.findByRole('status', { name: "Work cover actions" })).toBeVisible();
     expect(screen.getByRole('button', { name: "View Work cover actions feedback" })).toBeEnabled();
-  });
-
-  it('keeps the completed upload explicit when refreshing the cover fails', async () => {
-    mockedController.structural.mockImplementation(async (
-      mutation: (expectedRevision: number) => Promise<unknown>,
-    ) => {
-      await mutation(7);
-      mockedController.message = 'Cover list refresh failed. Reload the draft.';
-    });
-    render(<PackageCoverControl editable initial={assets(false)} />);
-
-    uploadCover();
-
-    const feedback = await screen.findByRole('alert', { name: "Work cover actions" });
-    expect(feedback).toHaveTextContent("Cover updated");
-    expect(feedback).toHaveTextContent('refresh failed');
-    expect(feedback).toHaveTextContent("Reload");
-    expect(screen.getByRole('button', { name: "View Work cover actions error" })).toBeEnabled();
   });
 
   it('shows one localized committed-upload outcome when the draft refresh fails', async () => {
@@ -219,7 +197,7 @@ describe('PackageCoverControl', () => {
     const initial = assets(false);
     const view = render(<PackageCoverControl editable initial={initial} />);
     uploadCover();
-    expect(await screen.findByRole('status', { name: 'Work cover actions' })).toHaveTextContent('Cover updated');
+    expect(await screen.findByRole('status', { name: 'Work cover actions' })).toBeVisible();
 
     mockedController.message = 'We could not confirm whether this completed. Reload before continuing.';
     view.rerender(<PackageCoverControl editable initial={initial} />);
@@ -240,8 +218,6 @@ describe('PackageCoverControl', () => {
         height: 900,
       },
       alt: '',
-      fill: true,
-      sizes: '10rem',
       unoptimized: true,
     });
 

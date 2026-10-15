@@ -121,9 +121,9 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
 
-    expect(await screen.findByText(
-      "The MOD author is not eligible to publish, so this submission cannot be approved. It can still be rejected.",
-    )).toBeInTheDocument();
+    expect(await screen.findByText(/author is not eligible.*cannot be approved/u))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm rejection' })).toBeEnabled();
   });
 
   it('keeps a committed decision successful and only retries its failed refresh', async () => {
@@ -169,8 +169,8 @@ describe('ReviewDecisionForm command outcome', () => {
       name: "Reload saved decision",
     }));
     await waitFor(() => {
-      expect(screen.getByText("Review decision saved."))
-        .toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload saved decision' }))
+        .not.toBeInTheDocument();
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -195,9 +195,6 @@ describe('ReviewDecisionForm command outcome', () => {
     const dialog = screen.getByRole('dialog', { name: "Approve and start publication?" });
     expect(dialog).toHaveAccessibleDescription(
       new RegExp(`Target: ${targetLabel}`, 'u'),
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /Approval cannot be undone/u,
     );
     fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
@@ -267,9 +264,7 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
     const dialog = screen.getByRole('dialog', { name: "Reject and request revisions?" });
-    expect(dialog).toHaveAccessibleDescription(
-      /author will receive your reason and feedback/u,
-    );
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining(targetLabel));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 

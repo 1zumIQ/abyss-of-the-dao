@@ -106,7 +106,7 @@ describe('ReleaseModerationAction', () => {
     submit();
     await screen.findByText('结果未知');
     submit();
-    await screen.findByText("Version status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
@@ -164,7 +164,7 @@ describe('ReleaseModerationAction', () => {
     fireEvent.click(screen.getByRole('button', {
       name: `Confirm restoration ${targetLabel}`,
     }));
-    await screen.findByText("Version status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -234,7 +234,7 @@ describe('ReleaseModerationAction', () => {
 
     openAndFill();
     submit();
-    await screen.findByText("Version status saved. The public directory will update shortly.");
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

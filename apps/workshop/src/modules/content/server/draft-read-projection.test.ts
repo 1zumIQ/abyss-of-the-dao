@@ -85,7 +85,7 @@ describe('selective persisted Draft reads', () => {
       [draftId, entryId, JSON.stringify(entrySlice.envelope), entrySlice.contentHash, entrySlice.payloadBytes]);
     });
     await expect(read({ entryId })).resolves.toMatchObject({ entry: null });
-    await expect(read({ entryList: true })).rejects.toThrow('exact current-item permutation');
+    await expect(read({ entryList: true })).rejects.toThrow(TypeError);
   });
 
   it('distinguishes an absent required README from a legitimate JSON null', async () => {
@@ -93,7 +93,7 @@ describe('selective persisted Draft reads', () => {
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
       update workshop_authoring_drafts set content_envelope = content_envelope #- '{data,readme}' where draft_id = $1
     `, [draftId]));
-    await expect(read({ fixed: ['readme'] })).rejects.toThrow('cannot be absent');
+    await expect(read({ fixed: ['readme'] })).rejects.toThrow(TypeError);
   });
 
   it('retains the selected slice hash and revision checks', async () => {

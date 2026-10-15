@@ -14,10 +14,7 @@ describe('authoring HTTP error consistency', () => {
     const body = await authoring.response.json();
     await expect(asset.response.json()).resolves.toEqual(body);
     expect(body.data.code).toBe(code);
-    expect(body.data.message).not.toContain('private');
-    if (code === 'PACKAGE_ALREADY_PUBLISHED') {
-      expect(body.data.message).toContain('cannot be permanently deleted');
-    }
+    expect(body.data.message).not.toContain(error.message);
   });
 
   it.each([

@@ -212,6 +212,27 @@ describe('manual relation input', () => {
     expect(screen.getByRole('textbox', { name: /Applicable version range.*daoyuan.extra/i })).toHaveValue(expected);
   });
 
+  it('autosaves an unfinished existing range without overwriting unrelated declarations', async () => {
+    renderEditor({
+      dependencies: { 'daoyuan.core': '^5.2.0', 'daoyuan.extra': '^1.0.0' },
+      conflicts: { [statusbarId]: '*' },
+    });
+    const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
+    vi.useFakeTimers();
+    fireEvent.change(range, { target: { value: '^' } });
+    fireEvent.blur(range);
+    expect(range).toBeInvalid();
+    expect(range).toHaveAccessibleDescription();
+
+    await act(() => vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS));
+
+    expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
+      dependencies: { 'daoyuan.core': '^', 'daoyuan.extra': '^1.0.0' },
+      conflicts: { [statusbarId]: '*' },
+    });
+    expect(range).toHaveValue('^');
+  });
+
   it('opens search failure details with a retry that restores results', async () => {
     const user = userEvent.setup();
     let failed = true;
@@ -276,7 +297,6 @@ describe('dependency preview feedback', () => {
     renderEditor();
     const preview = screen.getByRole('region', { name: "Dependency checks" });
     expect(within(preview).getByText("Checking")).toBeVisible();
-    expect(within(preview).queryByText(/需处理|存在问题/u)).not.toBeInTheDocument();
   });
 
   it('distinguishes an unavailable check from a completed graph failure and supports retry', async () => {

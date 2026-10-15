@@ -898,9 +898,6 @@ describe('Workshop Tavern iframe bridge', () => {
             reason: 'schema-invalid',
       },
     });
-    expect((error as Error).message).toBe(
-      'Workshop Tavern controller action failed',
-    );
     disconnect();
     channel.port2.close();
   });

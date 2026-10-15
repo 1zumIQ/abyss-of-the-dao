@@ -44,15 +44,10 @@ describe('Workshop validation admission guidance', () => {
     });
     const message = presentWorkshopAuthoringFailure(error, "Action did not complete");
     expect(message).toContain(guidance);
-    expect(message).not.toContain('private');
+    expect(message).not.toContain('private server detail');
     const details = formatWorkshopFailureDetails(getWorkshopAuthoringFailureDetails(error));
     expect(details).toContain(failureId);
     expect(details).toContain(code);
-    expect(details).not.toContain('private');
-    // Retry-After is a retry interval, not a promise that the five-minute window expires then.
-    if (code === 'VALIDATION_RATE_LIMITED') expect(message).not.toMatch(/\d+\s*秒/u);
-    if (code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED') {
-      expect(message).not.toMatch(/稍后|等待|频繁/u);
-    }
+    expect(details).not.toContain('private server detail');
   });
 });

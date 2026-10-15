@@ -9,7 +9,7 @@ import {
 } from './GalleryQuickToggles';
 
 describe('GalleryQuickToggles', () => {
-  it('keeps the favorites action icon-only and toggles its pressed state', async () => {
+  it('toggles the favorites filter through its accessible action', async () => {
     const user = userEvent.setup();
     const onFavoritesOnlyChange = vi.fn();
 
@@ -24,13 +24,12 @@ describe('GalleryQuickToggles', () => {
 
     const button = screen.getByRole('button', { name: "Favorites only" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).toHaveTextContent('');
 
     await user.click(button);
     expect(onFavoritesOnlyChange).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the female portrait action icon-only and toggles its own preference', async () => {
+  it('toggles the female portrait preference through its accessible action', async () => {
     const user = userEvent.setup();
     const onActiveChange = vi.fn();
 
@@ -45,7 +44,6 @@ describe('GalleryQuickToggles', () => {
 
     const button = screen.getByRole('button', { name: "Switch to the female portrait" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).not.toHaveTextContent(/立绘|男版|女版/);
 
     await user.click(button);
     expect(onActiveChange).toHaveBeenCalledWith(true);
@@ -74,7 +72,6 @@ describe('GalleryQuickToggles', () => {
     expect(screen.getByRole('button', { name: "Female portraits shown by default" })).toHaveAttribute('aria-pressed', 'true');
     const button = screen.getByRole('button', { name: "Switch to special portraits" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).not.toHaveTextContent(/特殊|立绘/);
 
     await user.click(button);
     expect(onSpecialChange).toHaveBeenLastCalledWith(true);

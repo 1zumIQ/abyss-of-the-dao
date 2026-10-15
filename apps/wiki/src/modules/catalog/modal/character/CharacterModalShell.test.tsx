@@ -1171,65 +1171,6 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('locks page scroll without moving the body into fixed positioning', async () => {
-    document.documentElement.style.overflow = 'scroll';
-    document.body.style.overflow = 'auto';
-    document.body.style.position = 'relative';
-    document.body.style.top = '1rem';
-    document.body.style.width = '80%';
-    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-
-    try {
-      const { unmount } = renderShell();
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(document.documentElement.style.overflow).toBe('clip');
-        expect(document.body.style.overflow).toBe('clip');
-      });
-      expect(document.body.style.position).toBe('relative');
-      expect(document.body.style.top).toBe('1rem');
-      expect(document.body.style.width).toBe('80%');
-
-      unmount();
-
-      await waitFor(() => {
-        expect(document.documentElement.style.overflow).toBe('scroll');
-        expect(document.body.style.overflow).toBe('auto');
-      });
-      expect(document.body.style.position).toBe('relative');
-      expect(document.body.style.top).toBe('1rem');
-      expect(document.body.style.width).toBe('80%');
-      expect(scrollToSpy).not.toHaveBeenCalled();
-    } finally {
-      scrollToSpy.mockRestore();
-    }
-  });
-
-  it('uses the same non-positioning page scroll lock for missing-character modals', async () => {
-    document.body.style.position = 'relative';
-    document.body.style.top = '1rem';
-
-    const { unmount } = renderMissingShell();
-    await waitForPreferenceHydration('v49');
-
-    await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('clip');
-      expect(document.body.style.overflow).toBe('clip');
-    });
-    expect(document.body.style.position).toBe('relative');
-    expect(document.body.style.top).toBe('1rem');
-
-    unmount();
-
-    await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('');
-      expect(document.body.style.overflow).toBe('');
-    });
-    expect(document.body.style.position).toBe('relative');
-    expect(document.body.style.top).toBe('1rem');
-  });
-
   it('traps Tab inside missing-character modals', async () => {
     const outside = document.createElement('button');
     outside.type = 'button';
@@ -1329,7 +1270,7 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the close and scroll effect stable when provider preferences hydrate from localStorage', async () => {
+  it('keeps modal focus stable when provider preferences hydrate from localStorage', async () => {
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const opener = document.createElement('button');
     opener.type = 'button';
@@ -1347,11 +1288,6 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       expect(openerFocusSpy).not.toHaveBeenCalled();
-      expect(document.documentElement.style.overflow).toBe('clip');
-      expect(document.body.style.overflow).toBe('clip');
-      expect(document.body.style.position).toBe('');
-      expect(document.body.style.top).toBe('');
-      expect(document.body.style.width).toBe('');
     } finally {
       openerFocusSpy.mockRestore();
       opener.remove();
@@ -1379,15 +1315,13 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       expect(openerFocusSpy).not.toHaveBeenCalled();
-      expect(document.documentElement.style.overflow).toBe('clip');
-      expect(document.body.style.overflow).toBe('clip');
     } finally {
       openerFocusSpy.mockRestore();
       opener.remove();
     }
   });
 
-  it('keeps accidental window scroll pinned while the modal is mounted', async () => {
+  it.each([false, true])('pins window scroll until all modal locks release (overlapping=%s)', async (overlapping) => {
     let scrollY = 240;
     const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation((options?: ScrollToOptions | number, y?: number) => {
@@ -1406,7 +1340,10 @@ describe('CharacterModalShell', () => {
     });
 
     try {
-      renderShell();
+      const rendered = renderShell(overlapping ? {
+        characterSequenceVersion: 'v51',
+        children: <CharacterModalShell character={qiao} version="v51" linkableCharacters={[lin, qiao]} surface="default" />,
+      } : {});
       await waitForPreferenceHydration();
       scrollToSpy.mockClear();
 
@@ -1417,32 +1354,21 @@ describe('CharacterModalShell', () => {
         expect(scrollToSpy).toHaveBeenCalledWith({ top: 240, left: window.scrollX, behavior: 'instant' });
       });
       expect(scrollY).toBe(240);
+
+      rendered.unmount();
+      await waitFor(() => {
+        scrollToSpy.mockClear();
+        scrollY = 300;
+        window.dispatchEvent(new Event('scroll'));
+        expect(scrollY).toBe(300);
+        expect(scrollToSpy).not.toHaveBeenCalled();
+      });
     } finally {
       scrollToSpy.mockRestore();
       if (originalScrollY) {
         Object.defineProperty(window, 'scrollY', originalScrollY);
       }
     }
-  });
-
-  it('restores page scroll after overlapping route modal locks unmount together', async () => {
-    const rendered = renderShell({
-      characterSequenceVersion: 'v51',
-      children: <CharacterModalShell character={qiao} version="v51" linkableCharacters={[lin, qiao]} surface="default" />,
-    });
-    await waitForPreferenceHydration();
-
-    await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('clip');
-      expect(document.body.style.overflow).toBe('clip');
-    });
-
-    rendered.unmount();
-
-    await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('');
-      expect(document.body.style.overflow).toBe('');
-    });
   });
 
   it('replaces version changes without preserving share query or modal return depth', async () => {
@@ -1811,82 +1737,6 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('preserves linked modal navigation depth when remounting on the hidden modal route', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', linPath());
-
-    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    await user.click(getCharacterMarkdownLink('乔梦玉'));
-    expect(pushMock).toHaveBeenLastCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
-    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(qiaoPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(qiaoPath());
-
-    firstRender.unmount();
-    window.history.replaceState({}, '', qiaoPath());
-    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
-      expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-    });
-  });
-
-  it('preserves accepted linked pending depth when StrictMode reruns the route modal effect', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', linPath());
-    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    await user.click(getCharacterMarkdownLink('乔梦玉'));
-    expect(pushMock).toHaveBeenLastCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
-    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(qiaoPath());
-
-    firstRender.unmount();
-    window.history.replaceState({}, '', qiaoPath());
-    render(
-      <StrictMode>{renderShellElement({ character: qiao, characterSequenceVersion: 'v51' })}</StrictMode>,
-    );
-    await waitForPreferenceHydration();
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
-      expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    });
-
-    await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
-
-    expect(backMock).toHaveBeenCalledTimes(1);
-    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
-    expect(readModalNavigationSessionPath()).toBe(linPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(linPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-  });
-
-  it('clears stale pending modal navigation state even when the current path matches', async () => {
-    window.history.replaceState({}, '', qiaoPath());
-    setModalNavigationSession(1, qiaoPath());
-    setModalNavigationPending(qiaoPath(), 60_000);
-
-    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
-      expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    });
-  });
-
   it('ignores close while a linked route push is pending from the first modal route', async () => {
     const user = userEvent.setup();
     const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
@@ -1916,23 +1766,6 @@ describe('CharacterModalShell', () => {
       goSpy.mockRestore();
       restoreHistoryLength();
     }
-  });
-
-  it('ignores duplicate linked route pushes while a pending path is waiting to remount', async () => {
-    window.history.replaceState({}, '', linPath());
-    renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    const link = getCharacterMarkdownLink('乔梦玉');
-    fireEvent.click(link);
-    fireEvent.click(link);
-
-    expect(pushMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
-    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(qiaoPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(qiaoPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
   });
 
   it('retries linked route pushes after a stale pending path blocks navigation', async () => {

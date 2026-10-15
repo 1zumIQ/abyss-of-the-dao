@@ -112,16 +112,17 @@ describe('CSS resource references', () => {
   });
 
   it('reports malformed CSS with a stable error and no source disclosure', () => {
+    const source = '.private-source-marker { background: url(./snow.webp);';
     let error: unknown;
     try {
-      renameSnow('.hero { background: url(./snow.webp);');
+      renameSnow(source);
     } catch (caught) {
       error = caught;
     }
     expect(error).toMatchObject({
       code: 'CSS_PARSE_FAILED',
-      message: 'Workshop CSS could not be parsed',
     });
+    expect((error as Error).message).not.toContain('private-source-marker');
   });
 
   it.each([
@@ -243,11 +244,9 @@ describe('CSS resource references', () => {
 
     expect(() => inspectCssResourceReferences(source)).toThrow(expect.objectContaining({
       code: 'CSS_PARSE_FAILED',
-      message: 'Workshop CSS could not be parsed',
     }));
     expect(() => renameSnow(source)).toThrow(expect.objectContaining({
       code: 'CSS_PARSE_FAILED',
-      message: 'Workshop CSS could not be parsed',
     }));
   });
 });
