@@ -283,8 +283,8 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
         <div className="c-dashboard-rejection">
           <div className="c-dashboard-rejection__head">
             <span className="c-dashboard-rejection__meta">
-              {translateCopy("dashboardpackageactions.rejectedAt")}{formatRelativeTime(rejection.decidedAt, undefined, locale)}
-              <span className="c-faint">（{formatAbsoluteTime(rejection.decidedAt, locale)}）</span>
+              {translateCopy("dashboardpackageactions.rejectedAt", { value1: formatRelativeTime(rejection.decidedAt, undefined, locale) })}
+              <span className="c-faint"> ({formatAbsoluteTime(rejection.decidedAt, locale)})</span>
             </span>
             {primaryAction?.kind === 'revise' ? renderPrimary(primaryAction) : null}
           </div>
@@ -296,7 +296,7 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>{translateCopy("deleteWork2")}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              「{item.displayName || item.slug}{translateCopy("dashboardpackageactions.hasNeverBeenPublishedDeletionCannotBeUndoneIts")}</WorkshopModalDescription>
+              {translateCopy("dashboardpackageactions.hasNeverBeenPublishedDeletionCannotBeUndoneIts", { value1: item.displayName || item.slug })}</WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
             <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{item.packageId}</p>

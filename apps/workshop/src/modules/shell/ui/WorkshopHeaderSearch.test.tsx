@@ -94,7 +94,6 @@ describe('WorkshopHeaderSearch', () => {
     expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
     expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveAttribute('name', 'query');
     expect(screen.getByRole('button', { name: 'Search mode: Basic' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveAttribute('placeholder', "Search titles, descriptions, or authors");
   });
 
   it('defaults to brief search mode and toggles to detailed mode in directory', async () => {
@@ -106,13 +105,11 @@ describe('WorkshopHeaderSearch', () => {
     );
     const modeSwitch = screen.getByRole('button', { name: 'Search mode: Basic' });
     expect(modeSwitch).toBeInTheDocument();
-    const searchbox = screen.getByRole('searchbox', { name: "Search public content" });
-    expect(searchbox).toHaveAttribute('placeholder', "Search titles, descriptions, or authors");
 
     fireEvent.click(modeSwitch);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Search mode: + entries' })).toBeInTheDocument();
     });
-    expect(searchbox).toHaveAttribute('placeholder', "Search titles, descriptions, authors, and entries");
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get('searchMode')).toBe('detailed');
   });
 });

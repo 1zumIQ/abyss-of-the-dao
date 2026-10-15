@@ -94,7 +94,6 @@ function ModalCharacterAssetPendingState({
       <div className="c-character-modal__content c-scroll-region">
         <div className="c-state-view c-state-view--error" role="alert">
           <h2>{t('characterDetailsFailed')}</h2>
-          <p>{t('staticCharacterDataUnavailable')}</p>
           <Button type="button" onClick={onRetry}>
             {t('reloadCharacterDetails')}</Button>
         </div>

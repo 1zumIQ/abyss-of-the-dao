@@ -578,7 +578,7 @@ export function VersionSubmissionWorkspace({
                 <dt>{translateCopy("versionsubmissionworkspace.draftContent")}</dt>
                 <dd>
                   <span className="c-release-facts__meta">
-                    {editor.contentSummary.entryCount} {translateCopy("versionsubmissionworkspace.entries")}{editor.contentSummary.assetCount} {translateCopy("versionsubmissionworkspace.images")}{editor.contentSummary.styleCount} CSS
+                    {translateCopy("versionsubmissionworkspace.contentCounts", { value1: String(editor.contentSummary.entryCount), value2: String(editor.contentSummary.assetCount), value3: String(editor.contentSummary.styleCount) })}
                   </span>
                 </dd>
               </div>
@@ -628,7 +628,7 @@ export function VersionSubmissionWorkspace({
                       <p className="c-release-rejection__message">{feedback.message}</p>
                       <div className="c-release-rejection__meta">
                         <WorkshopNavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
-                          {translateCopy("issuerow.goTo")}{locatorLinkLabel(feedback.locator, locale)}
+                          {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(feedback.locator, locale) })}
                         </WorkshopNavigationLink>
                       </div>
                     </li>
@@ -719,7 +719,7 @@ export function VersionSubmissionWorkspace({
                               className="c-ed-issues__link"
                               href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                             >
-                              {translateCopy("issuerow.goTo")}{locatorLinkLabel(finding.locator, locale)}
+                              {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(finding.locator, locale) })}
                             </WorkshopNavigationLink>
                           </li>
                         ))}

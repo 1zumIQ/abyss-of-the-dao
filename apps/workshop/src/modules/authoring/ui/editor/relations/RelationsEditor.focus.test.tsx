@@ -10,11 +10,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftEditorProvider } from '../../state';
-import {
-  relationFieldId,
-  relationRemoveButtonId,
-  RelationsEditor,
-} from './RelationsEditor';
+import { RelationsEditor } from './RelationsEditor';
 
 const api = vi.hoisted(() => ({
   getRelationsSection: vi.fn(),
@@ -88,19 +84,15 @@ describe('RelationsEditor focus handoff', () => {
   it('focuses the added relation range after the add form closes', async () => {
     renderEditor({});
     fireEvent.click(screen.getByRole('button', { name: /Add dependency/i }));
-    const addForm = document.getElementById('relation-add-dependencies');
-    if (!(addForm instanceof HTMLElement)) throw new TypeError('Missing add form');
+    const dependencies = screen.getByRole('region', { name: 'Dependency' });
 
-    fireEvent.change(within(addForm).getByRole('combobox', { name: "Search public directory" }), {
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search public directory" }), {
       target: { value: 'core' },
     });
-    fireEvent.click(await within(addForm).findByRole('option', { name: /道渊核心/u }));
-    fireEvent.click(within(addForm).getByRole('button', { name: /Add dependency/i }));
+    fireEvent.click(await within(dependencies).findByRole('option', { name: /道渊核心/u }));
+    fireEvent.click(within(dependencies).getAllByRole('button', { name: /Add dependency/i })[1]!);
 
-    const range = document.getElementById(relationFieldId({
-      kind: 'dependency',
-      targetId: 'daoyuan.core',
-    }));
+    const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
     await waitFor(() => expect(range).toHaveFocus());
   });
 
@@ -110,14 +102,8 @@ describe('RelationsEditor focus handoff', () => {
       'daoyuan.beta': '^2.0.0',
     });
 
-    const removeAlpha = document.getElementById(
-      relationRemoveButtonId('dependencies', 'daoyuan.alpha'),
-    );
-    const removeBeta = document.getElementById(
-      relationRemoveButtonId('dependencies', 'daoyuan.beta'),
-    );
-    if (!(removeAlpha instanceof HTMLButtonElement)) throw new TypeError('Missing alpha');
-    if (!(removeBeta instanceof HTMLButtonElement)) throw new TypeError('Missing beta');
+    const [removeAlpha, removeBeta] = within(screen.getByRole('region', { name: 'Dependency' })).getAllByRole('button', { name: 'Remove' });
+    if (!removeAlpha || !removeBeta) throw new TypeError('Expected both relation removal actions');
 
     fireEvent.click(removeAlpha);
     await waitFor(() => expect(removeBeta).toHaveFocus());

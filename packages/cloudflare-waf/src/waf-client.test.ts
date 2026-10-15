@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import {
   CLOUDFLARE_WAF_PHASES,
-  cloudflareWafRuleInput,
   type CloudflareWafDesiredRule,
 } from '@daoyuan/cloudflare-waf/rules';
 import { createCloudflareWafClient } from '@daoyuan/cloudflare-waf/waf-client';
@@ -17,6 +16,15 @@ const RULE: CloudflareWafDesiredRule = {
   action: 'block',
   enabled: true,
   phase: CLOUDFLARE_WAF_PHASES.custom,
+};
+
+const RULE_PAYLOAD = {
+  ref: 'fixture_method_deny',
+  description: 'Fixture method deny',
+  expression: '(http.host eq "daoyuan.mayuworld.com" '
+    + 'and (not http.request.method in {"POST"}))',
+  action: 'block',
+  enabled: true,
 };
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -88,64 +96,64 @@ describe('Cloudflare WAF client', () => {
       .resolves.toBeNull();
   });
 
-  it('patches a rule by stable ruleset and rule identities', async () => {
-    const fetchMock = stubFetch(() => jsonResponse(200, {
-      success: true,
-      errors: [],
-      result: {},
-    }));
+  it.each([true, false])('creates a phase entrypoint with enabled=%s', async (enabled) => {
+    const fetchMock = stubFetch((_url, init) => {
+      expect(JSON.parse(String(init.body)) as unknown).toEqual({
+        rules: [{ ...RULE_PAYLOAD, enabled }],
+      });
+      return jsonResponse(200, {
+        success: true,
+        errors: [],
+        result: {},
+      });
+    });
 
-    await client().updateRule('ruleset-id', 'rule-id', RULE);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
-      expect.objectContaining({
-        method: 'PATCH',
-        body: JSON.stringify(cloudflareWafRuleInput(RULE)),
-      }),
-    );
-  });
-
-  it('creates a phase entrypoint with the desired rule inputs', async () => {
-    const fetchMock = stubFetch(() => jsonResponse(200, {
-      success: true,
-      errors: [],
-      result: {},
-    }));
-
-    await client().createPhase(CLOUDFLARE_WAF_PHASES.custom, [RULE]);
+    await client().createPhase(CLOUDFLARE_WAF_PHASES.custom, [{ ...RULE, enabled }]);
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/phases/http_request_firewall_custom/entrypoint',
       expect.objectContaining({
         method: 'PUT',
-        body: JSON.stringify({
-          rules: [cloudflareWafRuleInput(RULE)],
-        }),
+        headers: {
+          Authorization: 'Bearer cf-token',
+          'Content-Type': 'application/json',
+        },
       }),
     );
   });
 
-  it('adds and updates rules on their ruleset paths', async () => {
-    const fetchMock = stubFetch(() => jsonResponse(200, {
-      success: true,
-      errors: [],
-      result: {},
-    }));
-    const input = JSON.stringify(cloudflareWafRuleInput(RULE));
+  it.each([true, false])('adds and updates enabled=%s rules on their ruleset paths', async (enabled) => {
+    const fetchMock = stubFetch((_url, init) => {
+      expect(JSON.parse(String(init.body)) as unknown).toEqual({ ...RULE_PAYLOAD, enabled });
+      return jsonResponse(200, {
+        success: true,
+        errors: [],
+        result: {},
+      });
+    });
 
-    await client().addRule('ruleset-id', RULE);
-    await client().updateRule('ruleset-id', 'rule-id', RULE);
+    await client().addRule('ruleset-id', { ...RULE, enabled });
+    await client().updateRule('ruleset-id', 'rule-id', { ...RULE, enabled });
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules',
-      expect.objectContaining({ method: 'POST', body: input }),
+      expect.objectContaining({
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer cf-token',
+          'Content-Type': 'application/json',
+        },
+      }),
     );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
-      expect.objectContaining({ method: 'PATCH', body: input }),
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer cf-token',
+          'Content-Type': 'application/json',
+        },
+      }),
     );
   });
 

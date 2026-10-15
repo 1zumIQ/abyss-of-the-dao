@@ -92,7 +92,7 @@ const libraryAssets = {
 } satisfies WorkshopAuthoringAssetsReadModelV1;
 
 describe('AssetStylesWorkspace asset library', () => {
-  it('renders every asset card with preview, actions, and stable focus ids', async () => {
+  it('renders asset previews and offers mutations only for non-cover assets', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={1}>
         <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
@@ -104,15 +104,11 @@ describe('AssetStylesWorkspace asset library', () => {
     expect(screen.getByText('角色主肖像')).toBeInTheDocument();
     expect(screen.getByText('场景底图')).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: '角色主肖像' })).toHaveLength(1);
-    // Editor navigation focuses these DOM IDs, which must remain stable through layout changes.
-    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1')).not.toBeNull();
-    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1-rename')).not.toBeNull();
     expect(screen.getAllByRole('button', { name: "Change path" })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Delete" })).toHaveLength(2);
-    expect(screen.getByText("Manage the cover in Basic information")).toBeInTheDocument();
   });
 
-  it('keeps the full library static when an editor focus target is present', async () => {
+  it('focuses a deep-linked asset beyond the initial gallery window', async () => {
     const manyAssets = {
       draftId,
       revision: 1,
@@ -127,7 +123,7 @@ describe('AssetStylesWorkspace asset library', () => {
         <AssetStylesWorkspace
           assets={manyAssets}
           editable
-          selectedAssetId="asset_019f7920-0000-7000-8000-000000000017"
+          selectedAssetId="asset_019f7920-0000-7000-8000-00000000001e"
           selectedStyle={null}
           styles={styles}
         />
@@ -135,10 +131,11 @@ describe('AssetStylesWorkspace asset library', () => {
     );
     await act(async () => { await Promise.resolve(); });
 
-    // Virtualized focus targets are not mounted; the jsdom static fallback contains only the first 12 images.
-    // Deep links render the complete set so any targeted card can receive DOM focus.
-    expect(screen.getAllByRole('img')).toHaveLength(15);
-    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-000000000017')).not.toBeNull();
+    const target = screen.getAllByRole('article').find((article) => (
+      within(article).queryByRole('img', { name: '图片 15' }) !== null
+    ));
+    expect(target).toBeDefined();
+    await waitFor(() => expect(target).toHaveFocus());
   });
 });
 
@@ -233,7 +230,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
       target: { value: '封面' },
     });
-    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
     const upload = screen.getByRole('button', { name: "Upload image" });
@@ -291,7 +288,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
   });
 
   function dropImage() {
-    fireEvent.drop(screen.getByRole('button', { name: "Select, drop, or paste an image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
   }

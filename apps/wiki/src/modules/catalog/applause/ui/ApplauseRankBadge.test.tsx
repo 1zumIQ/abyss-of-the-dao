@@ -22,14 +22,14 @@ describe('ApplauseRankBadge', () => {
   });
 
   it('serves the 2x glyph set for hero placements', () => {
-    const { container } = render(
+    render(
       <ApplauseRankBadge
         visual={{ state: 'ranked', tier: 'rank-1', rank: 1 }}
         resolution="2x"
       />,
     );
 
-    expect(container.querySelector('img')).toHaveAttribute(
+    expect(screen.getByAltText('')).toHaveAttribute(
       'src',
       '/rank-logos/runtime/2x/rank-1.webp',
     );
@@ -42,28 +42,23 @@ describe('ApplauseRankBadge', () => {
     ['rank-100', 42, '/rank-logos/runtime/rank-100.webp'],
     ['rank-100-plus', 101, '/rank-logos/runtime/rank-100-plus.webp'],
   ] as const)('renders the %s runtime asset', (tier, rank, src) => {
-    const { container } = render(
+    render(
       <ApplauseRankBadge visual={{ state: 'ranked', tier, rank }} />,
     );
 
-    const badge = container.querySelector('.c-applause-rank-badge');
-    expect(badge).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelector('img')).toHaveAttribute('src', src);
+    expect(screen.getByAltText('')).toHaveAttribute('src', src);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['unranked', ''],
-    ['loading', ''],
-    ['failed', '?'],
-  ] as const)('renders the %s neutral state without a misleading image', (state, text) => {
-    const { container } = render(
-      <ApplauseRankBadge visual={{ state }} />,
-    );
+  it.each(['unranked', 'loading', 'failed'] as const)(
+    'renders the %s state without a misleading ranked image', (state) => {
+      render(
+        <ApplauseRankBadge visual={{ state }} />,
+      );
 
-    expect(container.querySelector('img')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-applause-rank-badge__neutral')).toHaveTextContent(text);
-  });
+      expect(screen.queryByAltText('')).not.toBeInTheDocument();
+    },
+  );
 
   it.each([
     [{ state: 'ranked', tier: 'rank-1', rank: 1 }, "Rank 1"],

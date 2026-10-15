@@ -205,7 +205,6 @@ test('a 409 conflict preserves local input, then cancel and reload are determini
 
   await page.evaluate(() => window.history.back());
   await expect(page.getByTestId('save-state')).toHaveText('conflict');
-  await expect(page.getByTestId('save-message')).toContainText('The draft was updated on another page. Reload the latest version.');
   await expect(page.getByTestId('input')).toHaveValue('local-b-conflict');
   await expect(page.getByTestId('server-b')).toHaveText('external-b');
   await expect(page).toHaveURL(`${origin()}/b`);

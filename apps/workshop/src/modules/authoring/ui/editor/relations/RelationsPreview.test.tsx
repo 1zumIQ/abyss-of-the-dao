@@ -40,14 +40,13 @@ function preview(revision: number | null) {
 describe('RelationsPreview refresh', () => {
   it('keeps the current results and expanded details during revalidation', () => {
     const view = render(preview(1));
-    fireEvent.click(screen.getByText(/Dependency check details/i));
+    fireEvent.click(screen.getByText(/View dependency details/i));
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
 
     projection.isValidating = true;
     view.rerender(preview(1));
     expect(screen.getByText("Checking")).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
-    expect(screen.queryByText(/正在读取已发布内容/)).not.toBeInTheDocument();
 
     projection.isValidating = false;
     view.rerender(preview(1));
@@ -60,7 +59,7 @@ describe('RelationsPreview refresh', () => {
     projection.isValidating = true;
     view.rerender(preview(revision));
     expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Dependency check details/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/View dependency details/i)).not.toBeInTheDocument();
   });
 
   it('withdraws results and exposes retry when the projection fails', () => {

@@ -127,7 +127,6 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
   await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
   await expect(page.getByRole('status')).toBeVisible();
   await expect(region).not.toBeVisible();
-  await expect(page.getByText("Loading download counts…")).toBeAttached();
 
   await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
   await expect(region).toBeVisible();

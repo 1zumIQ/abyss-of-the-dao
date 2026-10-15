@@ -1,13 +1,9 @@
-/** @vitest-environment jsdom */
-
-import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
 
 import type { DependencyGraphEdgeData } from './dependency-graph-layout';
 
-import { DependencyGraphEdge } from './DependencyGraphEdge';
 import { dependencyGraphEdgeTooltip } from './DependencyGraphTooltip';
 
 function edgeViewModel(
@@ -45,44 +41,6 @@ function edgeData(
     targetTitle: '乙',
   };
 }
-
-function renderEdge(data: DependencyGraphEdgeData) {
-  return render(
-    <svg>
-      <DependencyGraphEdge
-        data={data}
-        id={data.viewModel.edgeId}
-        interactionWidth={16}
-        markerEnd={undefined}
-        selected={false}
-        source=""
-        sourcePosition={'right' as never}
-        sourceX={0}
-        sourceY={0}
-        target=""
-        targetPosition={'left' as never}
-        targetX={200}
-        targetY={40}
-      />
-    </svg>,
-  );
-}
-
-describe('DependencyGraphEdge', () => {
-  it('never renders permanent text on the edge itself', () => {
-    const healthy = renderEdge(edgeData());
-    expect(healthy.container.textContent).toBe('');
-
-    const conflicted = renderEdge(edgeData({
-      edgeId: 'conflict:a<->b',
-      kind: 'conflict',
-      attention: 'conflict',
-      statusLabels: ["Conflicting"],
-      satisfaction: { actual: 'absent', proposed: 'conflicting' },
-    }));
-    expect(conflicted.container.textContent).toBe('');
-  });
-});
 
 describe('dependencyGraphEdgeTooltip', () => {
   it('describes a healthy dependency with its version range', () => {

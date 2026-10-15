@@ -102,7 +102,7 @@ describe('ModalMedia', () => {
     expect(screen.getByRole('img', { name: '第二张' })).toBeInTheDocument();
   });
 
-  it.each(['mouse', 'touch'])('handles %s preview gestures once and cancels interrupted gestures', (pointerType) => {
+  it.each(['mouse', 'touch'])('keeps %s preview gestures inside the preview and ignores cancelled navigation', (pointerType) => {
     renderMedia();
     fireEvent.click(screen.getByRole('button', { name: 'Preview 第一张 at full size' }));
     const preview = screen.getByRole('dialog', { name: '第一张 image preview' });
@@ -114,16 +114,14 @@ describe('ModalMedia', () => {
     // Browsers may synthesize compatibility mouse events after touch input.
     fireEvent.mouseDown(image, pointer);
     fireEvent.mouseUp(image, pointer);
-    expect(within(preview).getByText(/Drag to move the image/)).toBeInTheDocument();
 
     fireEvent.pointerDown(image, pointer);
     fireEvent.pointerCancel(image, pointer);
-    fireEvent.pointerUp(image, pointer);
-    expect(within(preview).getByText(/Drag to move the image/)).toBeInTheDocument();
+    fireEvent.pointerUp(image, { ...pointer, clientX: 20 });
+    expect(screen.getByRole('dialog', { name: '第一张 image preview' })).toBeInTheDocument();
 
     fireEvent.pointerDown(image, pointer);
     fireEvent.pointerUp(image, pointer);
-    expect(within(preview).getByText(/Tap the image to zoom in/)).toBeInTheDocument();
 
     fireEvent.pointerDown(image, pointer);
     fireEvent.pointerUp(image, { ...pointer, clientX: 20 });

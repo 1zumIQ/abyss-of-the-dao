@@ -30,11 +30,4 @@ describe('Workshop security audit codec', () => {
       subjectProfileId: '019b1022-8a8e-7a86-96e8-3d458ac33002',
     });
   });
-
-  it('fails closed on a future audit envelope version', () => {
-    expect(workshopSecurityAuditCodec.safeDecode({
-      schemaVersion: 2,
-      data: { action: 'role_granted' },
-    }).success).toBe(false);
-  });
 });

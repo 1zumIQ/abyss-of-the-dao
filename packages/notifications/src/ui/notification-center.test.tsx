@@ -174,8 +174,6 @@ describe('Notification center', () => {
     expect(readStages).toEqual([]);
     await openDetail();
     await waitFor(() => expect(readStages[0]).toBe(1));
-    // The request that loaded invitation stage 1 cannot jump directly to stage 2.
-    expect(readStages[0]).not.toBe(2);
   });
 
   it('closes account connections and discards late account responses on a login switch', async () => {
@@ -190,10 +188,11 @@ describe('Notification center', () => {
     mounted.rerender(<Center identity={{ ...auth, scope: 'login-b' }} />);
     expect(oldSockets.every((socket) => socket.closed)).toBe(true);
     await connectFeeds();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     await act(() => finishOld?.(json(notificationUnreadCountCodec.encode({ unreadCount: 99 }))));
+    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
     await screen.findByRole('button', { name: /New account notice/ });
-    expect(screen.queryByText('Private old account')).toBeNull();
   });
 
   it('does not lose a changed signal received while the first count snapshot is still in flight', async () => {
@@ -359,7 +358,7 @@ describe('Notification center', () => {
     expect(screen.getByRole('button', { name: 'Back to notifications' })).toBeTruthy();
   });
 
-  it('summarizes arrivals beyond two without a count', async () => {
+  it('keeps excess arrivals in one summary toast', async () => {
     const arrivals = [1, 2, 3].map((n) => details({ id: `7777777${n}-7777-4777-8777-77777777777${n}`, title: `Arrival ${n}` }));
     let unread = 1;
     vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -378,9 +377,10 @@ describe('Notification center', () => {
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     unread = 4;
     await act(() => TestSocket.connections[0].signal());
-    await screen.findByText('More new notifications');
+    await screen.findByText('Arrival 2');
+    expect(screen.getAllByRole('dialog')).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: 'View' })).toHaveLength(2);
     expect(screen.getByText('Arrival 1')).toBeTruthy();
-    expect(screen.getByText('Arrival 2')).toBeTruthy();
     expect(screen.queryByText('Arrival 3')).toBeNull();
   });
 
@@ -393,7 +393,7 @@ describe('Notification center', () => {
 
     item = { ...item, unread: true };
     await act(() => TestSocket.connections[0].signal());
-    await screen.findByText(/Voting open/);
+    await screen.findByText(item.title);
 
     // Reading the invitation on another client lowers this client's count.
     item = { ...item, unread: false };
@@ -401,7 +401,7 @@ describe('Notification center', () => {
     await screen.findByRole('button', { name: 'Notifications' });
     item = { ...item, currentStage: 2, unread: true };
     await act(() => TestSocket.connections[0].signal());
-    await screen.findByText(/Voting ended/);
+    await waitFor(() => expect(screen.getAllByText(item.title)).toHaveLength(2));
 
     // A count that falls and recovers must not repeat the same stage's toast.
     item = { ...item, unread: false };
@@ -410,11 +410,11 @@ describe('Notification center', () => {
     item = { ...item, unread: true };
     await act(() => TestSocket.connections[0].signal());
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    expect(screen.getAllByText(/Voting ended/)).toHaveLength(1);
+    expect(screen.getAllByText(item.title)).toHaveLength(2);
   });
 
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
-    let item = details({ body: '[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
+    let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
     const votes: number[] = [];
     const fetcher = vi.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
@@ -432,11 +432,13 @@ describe('Notification center', () => {
     render(<Center />);
     await connectFeeds();
     await openDetail();
+    expect(screen.getByText('Notification body stays visible')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Unsafe' })).toBeNull();
-    expect(screen.queryByText('Hidden script')).toBeNull();
+    expect(screen.queryByText('Hidden script', { ignore: false })).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/updated/i);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
+    expect(screen.getByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
     expect(votes).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));

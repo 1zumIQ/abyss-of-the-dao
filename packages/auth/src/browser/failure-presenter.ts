@@ -111,12 +111,18 @@ export function presentAuthFailure(
         };
   }
 
-  if (context.operation === 'logout' && failure.reason !== 'storage-unavailable') {
-    return {
-      severity: 'error',
-      messageKey: 'logoutUnconfirmed',
-      actions: ['retry-current-stage'],
-    };
+  if (context.operation === 'logout') {
+    return failure.reason === 'storage-unavailable'
+      ? {
+          severity: 'error',
+          messageKey: 'logoutStorageUnavailable',
+          actions: ['update-host', 'retry-current-stage'],
+        }
+      : {
+          severity: 'error',
+          messageKey: 'logoutUnconfirmed',
+          actions: ['retry-current-stage'],
+        };
   }
 
   const probePresentation = presentCapabilityProbeFailure(failure);

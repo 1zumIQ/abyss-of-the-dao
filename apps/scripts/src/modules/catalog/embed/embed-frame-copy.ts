@@ -18,7 +18,7 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   fallbackTitle: '内容加载失败',
   diagnosticsLabel: '服务与网络状态',
   wikiStatusLabel: 'WIKI 运行状态：',
-  currentIpLabel: '当前出口 IP：',
+  currentIpLabel: '当前 IP：',
   statusFrameTitle: 'DaoYuan 服务状态',
 };
 
@@ -30,7 +30,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   fallbackTitle: 'Content could not load',
   diagnosticsLabel: 'Service and network status',
   wikiStatusLabel: 'WIKI status:',
-  currentIpLabel: 'Current egress IP:',
+  currentIpLabel: 'Current IP:',
   statusFrameTitle: 'DaoYuan service status',
 };
 

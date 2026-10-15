@@ -42,8 +42,8 @@ describe('validation report codec', () => {
 
   it('fails closed on a future report envelope version', () => {
     expect(validationReportCodec.safeDecode({
+      ...decodeFrozenBytes(validationReportCodec, frozenCompletedReportV1),
       schemaVersion: 2,
-      data: { status: 'completed', findings: [] },
     }).success).toBe(false);
   });
 });

@@ -37,15 +37,6 @@ export function LegalDocument({
         </dl>
       </header>
       <div className="c-legal-document__body">{children}</div>
-      <footer className="c-legal-document__footer">
-        <p>
-          {t('operatorContact', { operator: document.operatorName })}
-          <a href={`mailto:${document.contactEmail}`}>
-            {document.contactEmail}
-          </a>
-          {t('contactSafety')}
-        </p>
-      </footer>
     </article>
   );
 }

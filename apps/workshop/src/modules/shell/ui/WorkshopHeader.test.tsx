@@ -72,7 +72,7 @@ const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 function acceptLegalConsent(): void {
-  fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
 }
 
 type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
@@ -307,14 +307,14 @@ describe('WorkshopHeader', () => {
 
     expect(screen.getByRole('link', { name: /DaoYuan\s*Workshop/ }))
       .toHaveAttribute('href', '/workshop');
-    expect(screen.getByRole('heading', { name: 'DaoYuan WorkshopConfiguration' }))
+    expect(screen.getByRole('heading', { name: /DaoYuan Workshop/ }))
       .toBeInTheDocument();
 
     try {
       await act(async () => { setClientLocale('zh'); });
       expect(screen.getByRole('link', { name: /道渊\s*工坊/ }))
         .toHaveAttribute('href', '/workshop');
-      expect(screen.getByRole('heading', { name: '道渊工坊配置' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /道渊工坊/ })).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: '道渊工坊标签导航' }))
         .toBeInTheDocument();
       expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
@@ -474,17 +474,8 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: "Settings" }));
 
     expect(await screen.findByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(await screen.findByText(/download and apply Workshop content/))
-      .toBeInTheDocument();
-    expect(screen.getByText(
-      /Sign-in only requests your Discord account ID, display name and avatar/u,
-    )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Terms and notices" }))
       .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI User agreement' }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'DaoYuan WIKI Privacy policy' }))
-      .not.toBeInTheDocument();
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     expect(requests).toEqual([expect.objectContaining({
@@ -609,7 +600,7 @@ describe('WorkshopHeader', () => {
     await act(async () => {
       confirmProbe?.(probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
     });
-    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
+    expect(await screen.findByText(/return to TauriTavern/u)).toBeInTheDocument();
     const posted = externalAuthOpenCalls()[0];
     expect(posted?.[1]).toBe('tauri://localhost');
     expect(decodeExternalAuthOpenRequest(posted?.[0])).toMatchObject({
@@ -655,7 +646,7 @@ describe('WorkshopHeader', () => {
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely store sign-in credentials');
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot save your sign-in securely');
     expect(screen.queryByRole('link', {
       name: /Continue using Workshop in the browser|Open the current Workshop page at the top level/,
     })).not.toBeInTheDocument();
@@ -668,7 +659,7 @@ describe('WorkshopHeader', () => {
     cookieAvailable = true;
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    expect(await screen.findByText(/system browser has been asked to open Discord/u)).toBeInTheDocument();
+    expect(await screen.findByText(/return to TauriTavern/u)).toBeInTheDocument();
     expect(confirmedProbes).toBe(2);
     expect(decodeExternalAuthOpenRequest(externalAuthOpenCalls()[0]?.[0]))
       .toMatchObject({ href: externalStartUrl() });

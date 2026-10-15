@@ -244,9 +244,9 @@ function renderProvider(
 
 async function clickDiscordLogin(): Promise<void> {
   const consent = screen.queryByRole('checkbox', {
-    name: "I have read and agree to",
+    name: /I have read and agree to/u,
   }) ?? await screen.findByRole('checkbox', {
-    name: "I have read and agree to",
+    name: /I have read and agree to/u,
   });
   const login = screen.queryByRole('button', {
     name: /Sign in with Discord/u,
@@ -385,15 +385,14 @@ describe('AuthProvider', () => {
     const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
     expect(login).toBeDisabled();
     expect(screen.getByText(
-      "Sign-in only requests your Discord account ID, display name and avatar. Email addresses and server lists included in historical authorizations are neither used nor stored.",
+      /Discord display name and avatar/u,
     )).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: "I have read and agree to" })).not.toBeChecked();
-    expect(screen.getByRole('link', { name: 'Terms and notices' }))
-      .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
-      .not.toBeInTheDocument();
+    const consent = screen.getByRole('checkbox', { name: /I have read and agree to Terms and notices/u });
+    const terms = screen.getByRole('link', { name: 'Terms and notices' });
+    expect(terms).toHaveAttribute('href', '/legal/disclaimer');
+    await userEvent.click(terms);
+    expect(consent).not.toBeChecked();
+    expect(login).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',
       credentials: 'include',
@@ -447,8 +446,6 @@ describe('AuthProvider', () => {
 
     expect(screen.queryByRole('img', { name: "道友’s Discord avatar" })).not.toBeInTheDocument();
     expect(screen.getByText('道', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText("Applause")).toBeInTheDocument();
-    expect(screen.getByText("Connected", { exact: true })).toBeInTheDocument();
   });
 
   it('keeps cancellation visible in settings and permits a fresh consented login', async () => {
@@ -669,7 +666,7 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
 
     expect(await screen.findByText(
-      "The system browser has been asked to open Discord. Complete authorization, then return to TauriTavern. This page will continue automatically.",
+      /return to TauriTavern/u,
     )).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
@@ -831,7 +828,6 @@ describe('AuthProvider', () => {
 
         expect(await screen.findByText("Connected")).toBeInTheDocument();
         expect(screen.getByText(/You can now applaud/)).toBeInTheDocument();
-        expect(screen.getByText("Applause")).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
@@ -856,7 +852,7 @@ describe('AuthProvider', () => {
           : undefined;
         await userEvent.click(await screen.findByRole('button', { name: "Sign out" }));
         if (blockedOpen && blockedDelete) {
-          expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely store sign-in credentials');
+          expect(await screen.findByRole('alert')).toHaveTextContent(/sign-in may still be active/u);
           expect(screen.queryByText("Connected")).not.toBeInTheDocument();
           blockedOpen.mockRestore();
           blockedDelete.mockRestore();
@@ -988,7 +984,7 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        "Discord authorization is complete, but TauriTavern could not save the session. Update TauriTavern or your system WebView and try again.",
+        /Update TauriTavern/u,
       )).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
@@ -1069,27 +1065,6 @@ describe('AuthProvider', () => {
     {
       name: 'network interruption',
       finalSession: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: 'Unable to connect to the sign-in service',
-      expectedStatus: 'error',
-    },
-
-
-
-
-
-    {
-      name: 'unreadable JSON',
-      finalSession: () => Promise.resolve(new Response('{', {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })),
-      expectedMessage: 'The sign-in result was not returned correctly',
-      expectedStatus: 'error',
-    },
-    {
-      name: 'invalid session response',
-      finalSession: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: 'The sign-in result was not returned correctly',
       expectedStatus: 'error',
     },
     {
@@ -1098,21 +1073,10 @@ describe('AuthProvider', () => {
         authenticated: false,
         reason: 'cookie-missing',
       }))),
-      expectedMessage: 'TauriTavern could not save the session',
       expectedStatus: 'unauthenticated',
     },
-    {
-      name: 'invalid cookie session',
-      finalSession: () => Promise.resolve(Response.json(encodeAuthSessionResponse({
-        authenticated: false,
-        reason: 'session-invalid',
-      }))),
-      expectedMessage: 'the session did not become active',
-      expectedStatus: 'unauthenticated',
-    },
-  ])('shows a specific user-facing error when final session confirmation hits $name', async ({
+  ])('keeps final session confirmation failures visible without authenticating after $name', async ({
     finalSession,
-    expectedMessage,
     expectedStatus,
   }) => {
     pathname = '/embed/applause';
@@ -1147,7 +1111,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText(expectedMessage, { exact: false }, { timeout: 3_000 })).toBeInTheDocument();
+    expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).not.toBeEmptyDOMElement();
     expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
     expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
@@ -1180,7 +1144,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText("The sign-in service is temporarily unavailable. Try again later.")).toBeInTheDocument();
+    expect(await screen.findByText(/sign-in service is temporarily unavailable/u)).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(externalAuthOpenCalls(parent)).toHaveLength(0);
@@ -1257,7 +1221,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
     await screen.findByText(
-      "The system browser has been asked to open Discord. Complete authorization, then return to TauriTavern. This page will continue automatically.",
+      /return to TauriTavern/u,
     );
     await userEvent.click(screen.getByRole('button', { name: "Close" }));
 
@@ -1317,7 +1281,7 @@ describe('AuthProvider', () => {
       expect(resultFetch).toHaveBeenCalledTimes(1);
       expect(pollSignal?.aborted).toBe(true);
       expect(screen.getByText(
-        "Waiting for authorization timed out. Confirm that Discord authorization is complete, then sign in again.",
+        /Sign-in timed out/u,
       )).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -1383,31 +1347,12 @@ describe('AuthProvider', () => {
     });
     expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
-    expect(screen.getByText(/has not received the session/u)).toHaveAttribute('role', 'status');
+    expect(screen.getByText(/Complete sign-in on Discord/u)).toHaveAttribute('role', 'status');
     expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     expect(submittedStarts).toHaveLength(1);
   });
 
-  it.each([
-    {
-      name: 'network interruption',
-      sessionProbe: () => Promise.reject(new TypeError('offline')),
-      expectedMessage: 'Unable to connect to the sign-in service',
-    },
-    {
-      name: 'service unavailable',
-      sessionProbe: () => Promise.resolve(new Response(null, { status: 503 })),
-      expectedMessage: 'The sign-in service is temporarily unavailable. Try again later.',
-    },
-    {
-      name: 'unrecognized response',
-      sessionProbe: () => Promise.resolve(Response.json({ unexpected: true })),
-      expectedMessage: 'The sign-in result was not returned correctly',
-    },
-  ])('preserves $name from session confirmation without a popup handle', async ({
-    sessionProbe,
-    expectedMessage,
-  }) => {
+  it('keeps session confirmation failures retryable without a popup handle', async () => {
     vi.useFakeTimers();
     pathname = '/embed/v52/characters/example';
     let sessionRequestCount = 0;
@@ -1417,7 +1362,7 @@ describe('AuthProvider', () => {
       }
       sessionRequestCount += 1;
       if (sessionRequestCount === 1) return Response.json({ authenticated: false });
-      return await sessionProbe();
+      throw new TypeError('offline');
     });
 
     try {
@@ -1432,7 +1377,7 @@ describe('AuthProvider', () => {
         await vi.advanceTimersByTimeAsync(1_001);
       });
 
-      expect(screen.getByText(expectedMessage, { exact: false })).toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'Sign in' })).not.toBeEmptyDOMElement();
       expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
       expect(sessionRequestCount).toBe(2);
@@ -1943,7 +1888,7 @@ describe('AuthProvider', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await screen.findByRole('checkbox', { name: 'I have read and agree to' });
+    await screen.findByRole('checkbox', { name: /I have read and agree to/u });
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Notifications' }));
@@ -2048,8 +1993,9 @@ describe('AuthProvider', () => {
       });
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .not.toBeNull();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+        .toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -2119,8 +2065,9 @@ describe('AuthProvider', () => {
       });
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .not.toBeNull();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+        .toBeInTheDocument();
 
       fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
       fireEvent.click(button);

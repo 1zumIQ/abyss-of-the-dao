@@ -45,7 +45,6 @@ describe('self-contained character creator Regex build', () => {
     const notes = await fs.readFile(artifact.guidancePath, 'utf8');
     expect(notes).toContain('5.2.0 || 5.3.0');
     expect(notes).toContain('daoyuan.character_creator');
-    expect(notes).toContain('not published, signed');
   });
 
   // Real bundle execution and JSDOM accessibility queries share CPUs with other workspaces.
@@ -66,7 +65,6 @@ describe('self-contained character creator Regex build', () => {
       expect(view.getByRole('textbox', { name: /Name/u })).toHaveProperty('value', '林青');
       const global: unknown = Reflect.get(dom.window, 'DaoYuanCharacterCreator');
       expect(global).toEqual(expect.objectContaining({ mountCharacterCreator: expect.any(Function), bootstrapCharacterCreator: expect.any(Function) }));
-      expect(view.getByText(/Local demo · Sample presets are for UI checks/u)).toBeTruthy();
       fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
       await vi.waitFor(() => expect(view.getByRole('navigation', { name: '开局创建步骤' })).toBeTruthy());
       const navigation = within(view.getByRole('navigation', { name: '开局创建步骤' }));
@@ -74,7 +72,6 @@ describe('self-contained character creator Regex build', () => {
       await vi.waitFor(() => expect(view.getByRole('button', { name: /开始游戏/u })).toHaveProperty('disabled', true));
       fireEvent.click(view.getByRole('button', { name: '工坊预设' }));
       await vi.waitFor(() => expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy());
-      expect(view.getByText(/共 3 份/u)).toBeTruthy();
       expect(errors).toEqual([]);
     } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
   }, 15_000);

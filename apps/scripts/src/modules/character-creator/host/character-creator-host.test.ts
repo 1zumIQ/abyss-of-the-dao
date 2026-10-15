@@ -202,12 +202,13 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('does not start over a server-side continuation missing from the current window', async () => {
     const f = await hostFixture();
-    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '另一窗口的后续消息', is_user: true });
+    const continuation = '另一窗口的后续消息';
+    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: continuation, is_user: true });
     await f.context.saveChat(); f.context.chat.pop();
     const persisted = f.server();
     const started = f.host.start(f.draft, 4);
     await expect(started).rejects.toThrow('/messageCount');
-    await expect(started).rejects.not.toThrow('Another window的后续消息');
+    await expect(started).rejects.not.toThrow(continuation);
     expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']); f.host.dispose();
   });
   it.each(['resume', 'retryWithNewWorldbook'] as const)('does not overwrite new server messages during %s', async (action) => {
@@ -719,13 +720,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
   it('shows skipped fields when recovering an opening that was already saved', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const f = await hostFixture();
     Reflect.deleteProperty(f.context.chat[0]!.variables[0]!.stat_data.主角, '容貌');
     await f.context.saveChat();
     await leaveCompletedPending(f); f.host.dispose();
     const resumed = createCharacterCreatorSession(f.adapter, window);
     await resumed.resume();
-    expect(screen.getByRole('alert').textContent).toContain('主角.容貌');
+    const notice = screen.getByRole('alert');
+    expect(notice.textContent).toContain('主角.容貌');
+    expect(notice.textContent).toContain('opening guide');
+    expect(notice.textContent).not.toContain('variable write skipped');
     expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
   it('finishes a saved opening even if the host notification fails', async () => {

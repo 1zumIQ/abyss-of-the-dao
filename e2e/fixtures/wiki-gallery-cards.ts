@@ -24,6 +24,11 @@ export async function readCardFrames(page: Page): Promise<WikiCardFrame[]> {
 /** Cards never overlap: a reflow that leaves two of them on top of each other is
  * the failure this asserts against, whatever moved them there. */
 export function expectNoOverlap(cards: readonly WikiCardFrame[]): void {
+  expect(cards.length, 'Overlap checks require multiple mounted cards').toBeGreaterThan(1);
+  for (const card of cards) {
+    expect(card.width, `Card ${card.key} must have visible width`).toBeGreaterThan(0);
+    expect(card.height, `Card ${card.key} must have visible height`).toBeGreaterThan(0);
+  }
   for (let index = 0; index < cards.length; index += 1) {
     const card = cards[index];
     for (const other of cards.slice(index + 1)) {

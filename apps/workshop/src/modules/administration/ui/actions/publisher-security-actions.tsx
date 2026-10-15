@@ -271,8 +271,6 @@ function PublisherSecurityActionsForm({
               {hasAdmin ? translateCopy("publishersecurityactionsform.revokeAdministratorRole") : translateCopy("publishersecurityactionsform.grantAdministratorRole")}
             </NativeSelectOption>
           </NativeSelect>
-          <FieldDescription>
-            {translateCopy("publishersecurityactionsform.bansPreventWorkshopWritesTheyDoNotRevokeRoles")}</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="publisher-administration-reason">{translateCopy("publishersecurityactionsform.reason")}</FieldLabel>
@@ -281,7 +279,6 @@ function PublisherSecurityActionsForm({
             id="publisher-administration-reason"
             maxLength={2000}
             name="reason"
-            placeholder={translateCopy("publishersecurityactionsform.explainTheReasonForThisChange")}
             required
             rows={4}
           />

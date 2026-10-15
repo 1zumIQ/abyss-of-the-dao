@@ -16,7 +16,7 @@ describe('ReviewHero', () => {
     submittedAt: '2026-09-15T12:00:00.000Z',
   };
 
-  it('renders submission identity, badges, summary and tags without duplicated counts', () => {
+  it('renders submission identity, badges, summary and tags with decision navigation', () => {
     render(
       <ReviewHero
         decision={null}
@@ -40,8 +40,6 @@ describe('ReviewHero', () => {
     expect(jumpLink).toHaveAttribute('href', '#review-section-decision');
 
     expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
-    // ReviewIndexNav owns content counts; the hero does not repeat them.
-    expect(screen.queryByText(/\d+ entries/iu)).not.toBeInTheDocument();
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {

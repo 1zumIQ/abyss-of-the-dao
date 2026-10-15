@@ -8,13 +8,13 @@ import { PublisherAvatar } from './PublisherAvatar';
 const avatarUrl = 'https://cdn.discordapp.com/avatars/123/abc.webp';
 const anotherAvatarUrl = 'https://cdn.discordapp.com/avatars/123/def.webp';
 
-describe.each(['profile', 'byline'] as const)('PublisherAvatar %s', (variant) => {
+describe('PublisherAvatar', () => {
   it('renders the avatar image without leaking referrer', () => {
     const view = render(
-      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
     );
 
-    const image = view.container.querySelector('img');
+    const image = view.queryByAltText('');
     expect(image).not.toBeNull();
     expect(image).toHaveAttribute('src', avatarUrl);
     expect(image).toHaveAttribute('referrerPolicy', 'no-referrer');
@@ -22,40 +22,40 @@ describe.each(['profile', 'byline'] as const)('PublisherAvatar %s', (variant) =>
 
   it('falls back to the monogram after an image load error', () => {
     const view = render(
-      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
     );
-    const image = view.container.querySelector('img');
+    const image = view.queryByAltText('');
     if (!image) throw new TypeError('Expected avatar image');
 
     fireEvent.error(image);
 
-    expect(view.container.querySelector('img')).toBeNull();
-    expect(view.container.textContent).toBe('雪');
+    expect(view.queryByAltText('')).toBeNull();
+    expect(view.getByText('雪')).toBeVisible();
   });
 
   it('tries the image again when the avatar URL changes after a failure', () => {
     const view = render(
-      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
     );
-    const image = view.container.querySelector('img');
+    const image = view.queryByAltText('');
     if (!image) throw new TypeError('Expected avatar image');
     fireEvent.error(image);
-    expect(view.container.querySelector('img')).toBeNull();
+    expect(view.queryByAltText('')).toBeNull();
 
     view.rerender(
-      <PublisherAvatar variant={variant} avatarUrl={anotherAvatarUrl} displayName="雪坊" />,
+      <PublisherAvatar avatarUrl={anotherAvatarUrl} displayName="雪坊" />,
     );
 
-    expect(view.container.querySelector('img'))
+    expect(view.queryByAltText(''))
       .toHaveAttribute('src', anotherAvatarUrl);
   });
 
   it('renders the monogram when the publisher has no avatar', () => {
     const view = render(
-      <PublisherAvatar variant={variant} avatarUrl={null} displayName="雪坊" />,
+      <PublisherAvatar avatarUrl={null} displayName="雪坊" />,
     );
 
-    expect(view.container.querySelector('img')).toBeNull();
-    expect(view.container.textContent).toBe('雪');
+    expect(view.queryByAltText('')).toBeNull();
+    expect(view.getByText('雪')).toBeVisible();
   });
 });

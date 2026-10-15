@@ -327,7 +327,7 @@ describe('Workshop browser Auth provider', () => {
       .toBeInTheDocument();
     expect(facade.startLogin).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: "I have read and agree to" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
     act(() => {
       for (const listener of loginListeners) {

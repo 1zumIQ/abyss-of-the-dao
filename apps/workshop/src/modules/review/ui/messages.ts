@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   "en": {
     "publicationoperations.publicationTasks": "Publication tasks",
-    "publicationoperations.pendingRunningAndFailedPublicationsRemainHere": "Pending, running, and failed publications remain here.",
+    "publicationoperations.pendingRunningAndFailedPublicationsRemainHere": "Track pending, running, and failed publications.",
     "publicationoperations.noPublicationTasksNeedAttention": "No publication tasks need attention.",
     "publicationoperations.updatedAt": "Updated at",
     "publicationoperations.viewDetails": "View details",
@@ -15,13 +15,13 @@ export const messages = defineMessages({
     "reviewqueue.version": "Version",
     "reviewqueue.submittedAt": "Submitted at",
     "reviewqueue.openReview": "Open review",
-    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "Diffs count changes in lines and content size only. Review Markdown and CSS bodies in the submitted content.",
+    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "Text diffs show line counts and file sizes. Open the submitted content to review Markdown and CSS.",
     "typelabels.officialDlc": "Official DLC",
     "typelabels.communityMod": "Community MOD"
   },
   "zh": {
     "publicationoperations.publicationTasks": "发布任务",
-    "publicationoperations.pendingRunningAndFailedPublicationsRemainHere": "等待、运行中及失败的发布会保留在这里。",
+    "publicationoperations.pendingRunningAndFailedPublicationsRemainHere": "查看等待中、进行中和失败的发布任务。",
     "publicationoperations.noPublicationTasksNeedAttention": "当前没有需要关注的发布任务。",
     "publicationoperations.updatedAt": "更新于",
     "publicationoperations.viewDetails": "查看详情",
@@ -33,7 +33,7 @@ export const messages = defineMessages({
     "reviewqueue.version": "版本",
     "reviewqueue.submittedAt": "提交于",
     "reviewqueue.openReview": "打开审核",
-    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "差异只统计行数与内容大小的变化；Markdown 与 CSS 正文请在本次提交内容中核对。",
+    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "文本差异显示行数和文件大小，请打开提交内容核对 Markdown 和 CSS 正文。",
     "typelabels.officialDlc": "官方 DLC",
     "typelabels.communityMod": "社区 MOD"
   }

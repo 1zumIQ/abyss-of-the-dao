@@ -157,7 +157,7 @@ function entryAccessibleText(
   const contentDescription = contentChangedFromInstalled
     ? `${title} content was restored to the original in this preview`
     : entry.change === 'content-changed'
-      ? `${title} content will switch to the selected component implementation`
+      ? `${title} content will be replaced with the selected component`
     : null;
   return [switchDescription, contentDescription].filter(Boolean).join('，');
 }

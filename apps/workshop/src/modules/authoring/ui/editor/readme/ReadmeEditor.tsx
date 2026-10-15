@@ -22,6 +22,7 @@ import {
   saveReadmeSection,
 } from '../../api/readme';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { localizeDraftSaveMessage } from '../../failures';
 import {
   MarkdownCodeEditor,
 } from '../../components/text-code-editor/MarkdownCodeEditor';
@@ -162,7 +163,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           <WorkshopHelpHint label="README">
             {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={controller.snapshot.message} />
+        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>
       <div className="c-readme__toolbar">
         <MarkdownViewTabs

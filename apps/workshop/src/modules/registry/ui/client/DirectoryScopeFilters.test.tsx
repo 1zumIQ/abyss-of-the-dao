@@ -9,7 +9,7 @@ describe('DirectoryScopeFilters', () => {
     render(<DirectoryScopeFilters scope="all" onScopeChange={vi.fn()} />);
 
     const group = screen.getByRole('radiogroup', { name: "Directory scope" });
-    expect(within(group).getByRole('radio', { name: "All types" })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: "All works" })).toBeChecked();
     expect(within(group).getByRole('radio', { name: "Installed" })).not.toBeChecked();
 
     const favorites = within(group).getByRole('radio', { name: "Favorited" });
@@ -28,21 +28,21 @@ describe('DirectoryScopeFilters', () => {
 
     rerender(<DirectoryScopeFilters scope="installed" onScopeChange={onScopeChange} />);
     expect(screen.getByRole('radio', { name: "Installed" })).toBeChecked();
-    expect(screen.getByRole('radio', { name: "All types" })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: "All works" })).not.toBeChecked();
   });
 
   it('moves the scope selection with arrow keys', () => {
     const onScopeChange = vi.fn();
     render(<DirectoryScopeFilters scope="all" onScopeChange={onScopeChange} />);
 
-    fireEvent.keyDown(screen.getByRole('radio', { name: "All types" }), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('radio', { name: "All works" }), { key: 'ArrowRight' });
     expect(onScopeChange).toHaveBeenCalledWith('installed');
   });
 
   it('parks the caret on the visible sub option once the installed scope activates', () => {
     const { rerender } = render(<DirectoryScopeFilters scope="all" onScopeChange={vi.fn()} />);
 
-    fireEvent.keyDown(screen.getByRole('radio', { name: "All types" }), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('radio', { name: "All works" }), { key: 'ArrowRight' });
     // The page owns the scope, so the test applies the reported change itself.
     rerender(<DirectoryScopeFilters scope="installed" onScopeChange={vi.fn()} />);
 
@@ -99,7 +99,7 @@ describe('DirectoryScopeFilters', () => {
   it('keeps the accessible names of both levels in compact mode', () => {
     render(<DirectoryScopeFilters compact scope="all" onScopeChange={vi.fn()} />);
 
-    for (const name of ["All types", "Installed", "Favorited"]) {
+    for (const name of ["All works", "Installed", "Favorited"]) {
       expect(screen.getByRole('radio', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('radio', { name: "Update available" })).toBeInTheDocument();

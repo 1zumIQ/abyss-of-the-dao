@@ -87,7 +87,7 @@ export function directoryScopeEmptyState(
 }
 
 const SCOPE_OPTIONS = [
-  { value: 'all', label: "all_types", icon: Boxes },
+  { value: 'all', label: "all_works", icon: Boxes },
   { value: 'installed', label: "installed", icon: CircleCheck },
 ] as const;
 

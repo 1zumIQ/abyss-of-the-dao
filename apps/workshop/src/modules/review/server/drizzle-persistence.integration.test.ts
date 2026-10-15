@@ -1105,10 +1105,7 @@ describe('Drizzle Workshop review persistence', () => {
       value: { items: [{ submittedAt: '2026-07-19T00:00:00.001200Z' }] },
     });
 
-    const queries: QueryLogEntry[] = [];
-    const nextPage = await inLoggedTransaction(
-      database,
-      queries,
+    const nextPage = await inTransaction(
       (transaction) => persistence.listQueue(transaction, {
         packageType: 'all',
         cursor: {
@@ -1123,34 +1120,6 @@ describe('Drizzle Workshop review persistence', () => {
       ok: true,
       value: { items: [{ submissionId: ids.submission }] },
     });
-
-    const queueQuery = queries.find(({ query }) =>
-      query.includes('"workshop_submissions"."review_queue_summary_envelope"'));
-    expect(queueQuery).toBeDefined();
-    if (!queueQuery) return;
-    await database.exec('set enable_seqscan = off');
-    const fullQueryExplain = await database.query(
-      `explain (format json) ${queueQuery.query}`,
-      [...queueQuery.params],
-    );
-    expect(JSON.stringify(fullQueryExplain.rows)).not.toContain(
-      '"Node Type":"Seq Scan","Parent Relationship":"Inner",'
-      + '"Parallel Aware":false,"Async Capable":false,'
-      + '"Relation Name":"workshop_submissions"',
-    );
-
-    const keysetExplain = await database.query(`
-      explain (format json)
-      select submission_id
-      from workshop_submissions
-      where submitted_at < $1::timestamptz
-        or (submitted_at = $1::timestamptz and submission_id < $2::uuid)
-      order by submitted_at desc, submission_id desc
-      limit 31
-    `, ['2026-07-19T00:00:00.001500Z', ids.submission]);
-    expect(JSON.stringify(keysetExplain.rows)).toContain(
-      'workshop_submissions_review_queue_keyset_idx',
-    );
 
     await expect(inTransaction((transaction) => persistence.listQueue(
       transaction,

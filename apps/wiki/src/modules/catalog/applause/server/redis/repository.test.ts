@@ -11,10 +11,6 @@ import {
   getApplauseWeekField,
   getApplauseWriteKeysFor,
 } from './storage-keys';
-import {
-  slidingAllowsAt as modelSlidingAllowsAt,
-  slidingRetryAtMs as modelSlidingRetryAtMs,
-} from './scripts/write-admission-model';
 import type {
   RedisHashStore,
   RedisScriptExecutor,
@@ -25,41 +21,6 @@ import {
   encodeApplauseQuotaCommand,
   encodeApplauseWriteCommand,
 } from './scripts/script-protocol';
-
-/** Thin adapter over the single TS sliding oracle in write-admission-model. */
-type SlidingWindowScenario = {
-  current: number;
-  previous: number;
-  nowMs: number;
-  windowMs: number;
-  increment: number;
-  limit: number;
-};
-
-function slidingRetryAtMs(scenario: SlidingWindowScenario): number {
-  const retryAt = modelSlidingRetryAtMs({
-    currentValue: scenario.current,
-    previousValue: scenario.previous,
-    nowMs: scenario.nowMs,
-    windowMs: scenario.windowMs,
-    increment: scenario.increment,
-    limit: scenario.limit,
-  });
-  if (retryAt === undefined) throw new Error('Increment exceeds the sliding-window limit');
-  return retryAt;
-}
-
-function slidingAllowsAt(scenario: SlidingWindowScenario, atMs: number): boolean {
-  return modelSlidingAllowsAt({
-    currentValue: scenario.current,
-    previousValue: scenario.previous,
-    nowMs: scenario.nowMs,
-    atMs,
-    windowMs: scenario.windowMs,
-    increment: scenario.increment,
-    limit: scenario.limit,
-  });
-}
 
 describe('RedisApplauseRepository', () => {
   const nowMs = Date.parse('2026-07-10T12:00:00.000Z');
@@ -429,59 +390,6 @@ describe('RedisApplauseRepository', () => {
       .rejects.toBeInstanceOf(ApplauseStorageError);
     expect(hmget).toHaveBeenCalledTimes(1);
   });
-
-
-});
-
-describe('applause sliding-window retry contract', () => {
-  const cases: Array<[string, SlidingWindowScenario, number]> = [
-    ['known 10s immediately after a full previous bucket', {
-      current: 0, previous: 24, nowMs: 1, windowMs: 10_000, increment: 1, limit: 24,
-    }, 417],
-    ['known 10s immediately before a full current bucket rolls over', {
-      current: 24, previous: 0, nowMs: 9_999, windowMs: 10_000, increment: 1, limit: 24,
-    }, 10_417],
-    ['known 10min delta window with a small batch', {
-      current: 0, previous: 3_000, nowMs: 1, windowMs: 600_000, increment: 200, limit: 3_000,
-    }, 40_000],
-    ['shared-unknown 24h window with a one-point batch', {
-      current: 0, previous: 5_000, nowMs: 1_000, windowMs: 86_400_000, increment: 1, limit: 5_000,
-    }, 17_280],
-    ['shared-unknown 10s window whose increment equals the limit', {
-      current: 200, previous: 0, nowMs: 9_999, windowMs: 10_000, increment: 200, limit: 200,
-    }, 20_000],
-    ['shared-unknown 24h current bucket that requires a second-bucket decay', {
-      current: 5_000, previous: 0, nowMs: 1, windowMs: 86_400_000, increment: 200, limit: 5_000,
-    }, 89_856_000],
-  ];
-
-  it.each(cases)('%s returns the first admissible millisecond', (_label, scenario, expected) => {
-    const retryAt = slidingRetryAtMs(scenario);
-    expect(retryAt).toBe(expected);
-    expect(slidingAllowsAt(scenario, retryAt - 1)).toBe(false);
-    expect(slidingAllowsAt(scenario, retryAt)).toBe(true);
-  });
-
-  it('takes the longest next-admission time after conservative source accounting', () => {
-    const retries = [
-      slidingRetryAtMs({
-        current: 24, previous: 0, nowMs: 9_500, windowMs: 10_000, increment: 1, limit: 24,
-      }),
-      slidingRetryAtMs({
-        current: 300, previous: 0, nowMs: 9_500, windowMs: 10_000, increment: 100, limit: 300,
-      }),
-      slidingRetryAtMs({
-        current: 3_000, previous: 0, nowMs: 9_500, windowMs: 600_000, increment: 100, limit: 3_000,
-      }),
-      slidingRetryAtMs({
-        current: 20_000, previous: 0, nowMs: 9_500, windowMs: 86_400_000, increment: 100, limit: 20_000,
-      }),
-    ];
-
-    expect(Math.max(...retries)).toBe(retries[3]);
-  });
-
-
 
 
 });

@@ -5,11 +5,11 @@ import type { ValidationLocatorV1 } from '@/modules/content/domain';
 import { reviewLocatorLabel, reviewLocatorTargetId } from './locator';
 
 describe('review display locators', () => {
-  it.each<readonly [ValidationLocatorV1, string, string]>([
+  it.each<readonly [ValidationLocatorV1, string, readonly string[]]>([
     [
       { area: 'package', target: { kind: 'package' }, pointer: '/displayName' },
       'review-package',
-      'Package information · /displayName',
+      ['/displayName'],
     ],
     [
       {
@@ -21,7 +21,7 @@ describe('review display locators', () => {
         },
       },
       'review-relation-dependency-dlc:daoyuan.core',
-      'Dependency · dlc:daoyuan.core',
+      ['dlc:daoyuan.core'],
     ],
     [
       {
@@ -37,7 +37,7 @@ describe('review display locators', () => {
         },
       },
       'review-entry-entry_01890d57-02d8-7cc1-98a1-123456789a01',
-      'Entry · entry_01890d57-02d8-7cc1-98a1-123456789a01 · /content · Position 2:3–4:5',
+      ['entry_01890d57-02d8-7cc1-98a1-123456789a01', '/content', '2:3', '4:5'],
     ],
     [
       {
@@ -49,10 +49,10 @@ describe('review display locators', () => {
         },
       },
       'review-file-assets/theme.css',
-      'Style file · assets/theme.css · Position 1:1–1:8',
+      ['assets/theme.css', '1:1', '1:8'],
     ],
-  ])('projects %j to its stable content anchor', (locator, targetId, label) => {
+  ])('projects %j to its stable content anchor and readable location', (locator, targetId, fragments) => {
     expect(reviewLocatorTargetId(locator)).toBe(targetId);
-    expect(reviewLocatorLabel(locator)).toBe(label);
+    for (const fragment of fragments) expect(reviewLocatorLabel(locator)).toContain(fragment);
   });
 });

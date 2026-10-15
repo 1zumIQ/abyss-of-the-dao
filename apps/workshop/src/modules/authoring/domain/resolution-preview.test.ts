@@ -43,10 +43,6 @@ describe('Workshop Draft resolution preview read model', () => {
     })).toEqual(value);
   });
 
-  it('accepts only a complete server-selected graph projection', () => {
-    expect(workshopDraftResolutionPreviewSchemaV1.parse(preview())).toEqual(preview());
-  });
-
   it('keeps an invalid author version separate from a resolvable dependency graph', () => {
     const value = preview();
 

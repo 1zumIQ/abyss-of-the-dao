@@ -52,7 +52,6 @@ describe('PackageTagSelector', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
     expect(screen.getByRole('checkbox', { name: "Other" })).toBeEnabled();
-    expect(screen.getByText(/Selected\s*4 \/ 5/i)).toBeInTheDocument();
   });
 
   it('disables every option in read-only mode', () => {

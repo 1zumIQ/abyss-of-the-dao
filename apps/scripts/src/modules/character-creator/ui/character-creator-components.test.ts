@@ -49,7 +49,6 @@ describe('character creator accessible controls', () => {
   it('searches the full gallery locally and selects a source-free preset body', async () => {
     const select = vi.fn();
     const view = render(PresetGallery, { state: { status: 'ready', directory, error: null }, disabled: false, sourceUrl, onSelect: select });
-    expect(view.getByText(/共 2 份/)).toBeTruthy();
     fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
     expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
     expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
@@ -65,7 +64,7 @@ describe('character creator accessible controls', () => {
   it('keeps restricted atomic candidates visible and emits the real resolved value', () => {
     const select = vi.fn();
     const view = render(AtomicPicker, { state: { status: 'ready', directory, error: null }, step: 0, mode: 'normal', field: 'protagonist.spiritRoot', disabled: false, sourceUrl, onSelect: select });
-    expect(view.getByText(/灵根须随机抽取/)).toBeTruthy();
+    expect(view.getByText(/需抽取灵根/)).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: /选用水灵根，来自海潮集/ }));
     expect(select).toHaveBeenCalledWith('protagonist.spiritRoot', '水灵根');
   });
@@ -139,6 +138,41 @@ describe('character creator secondary preset pages', () => {
     expect(view.getByRole('button', { name: /^下一步：/ })).toBeTruthy();
     expect((view.getByRole('textbox', { name: /^姓名/ }) as HTMLInputElement).value).toBe('林青');
   });
+  it('shows localized missing details and a complete mode label in the overview', async () => {
+    const view = renderCreator(createOpeningDraft('normal'));
+    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: /开局总览/ }));
+    expect(view.getByText(/请填写人物姓名/)).toBeTruthy();
+    expect(view.getByText(/请先抽取灵根/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '去完善人物与模式', description: /请填写人物姓名/ }));
+    expect(view.getByRole('textbox', { name: /^姓名/ })).toBe(document.activeElement);
+    fireEvent.change(view.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
+    await nextTick();
+    await clickAndRender(within(view.getByRole('navigation', { name: 'Opening setup steps' })).getByRole('button', { name: /Opening overview/ }));
+    expect(view.getByText(/Normal mode/)).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Complete Character and mode', description: /character’s name/ })).toBeTruthy();
+  });
+  it('opens training presets and restores focus when returning to the editor', async () => {
+    changeCreatorLocale('en');
+    const view = renderCreator(createOpeningDraft());
+    await clickAndRender(within(view.getByRole('navigation', { name: 'Opening setup steps' })).getByRole('button', { name: /Training and fortune/ }));
+    for (const label of ['Technique presets', 'Fortune presets']) {
+      const trigger = view.getByRole('button', { name: label });
+      await clickAndRender(trigger);
+      expect(view.getByRole('heading', { name: label })).toBe(document.activeElement);
+      await clickAndRender(view.getByRole('button', { name: 'Return to editor' }));
+      expect(document.activeElement).toBe(trigger);
+    }
+  });
+  it('localizes the legacy save warning beside its backup action', async () => {
+    enableDialogs();
+    const view = renderCreator(undefined, directory, {
+      legacyPresets: () => ({ presets: [], warning: 'The legacy Jade Slip cannot be read. Its original content is preserved. Export the legacy storage value before repairing it.' }),
+    });
+    await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
+    const dialog = within(view.getByRole('dialog', { name: '保存与导入' }));
+    expect(dialog.getByText(/无法读取旧玉简存档/)).toBeTruthy();
+    expect(dialog.getByRole('button', { name: '导出备份：旧存档' })).toBeTruthy();
+  });
   it('returns from access verification with search, focus and the mounted iframe preserved', async () => {
     let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', message: 'Sign in to Workshop' } };
     let notify = (_state: OpeningDirectoryClientState) => {};
@@ -211,7 +245,6 @@ describe('character creator secondary preset pages', () => {
     fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
     const trigger = view.getByRole('button', { name: '选择种族预设' });
     await clickAndRender(trigger);
-    expect(view.getByText(/填入到：/)).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
     await nextTick();
     expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();

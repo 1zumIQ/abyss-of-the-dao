@@ -127,7 +127,7 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
           className="c-ed-issues__link"
           href={validationLocatorPath(draftId, issue.locator)}
         >
-          {translateCopy("issuerow.goTo")}{locatorLinkLabel(issue.locator, locale)}
+          {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(issue.locator, locale) })}
         </WorkshopNavigationLink>
       </WorkshopDrawerClose>
     </li>

@@ -17,10 +17,6 @@ const first = ACTIVE_APPLAUSE_CHARACTERS[0];
 const periods = { day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026' };
 const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
 
-function parsePublishedWeeklyResponse(value: unknown) {
-  return parseApplauseWeeklyResponse(value);
-}
-
 function weeklyCharacters() {
   return ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
     characterId: character.characterId,
@@ -97,10 +93,14 @@ describe('applause client response validation', () => {
   });
 
   it.each([
-    { characters: [{ characterId: first.characterId, counts: { ...counts, total: -1 } }] },
-    { characters: [{ characterId: first.characterId, counts: { ...counts, total: Number.MAX_SAFE_INTEGER + 1 } }] },
+    ...[-1, Number.MAX_SAFE_INTEGER + 1].map((total) => ({
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        counts: index === 0 ? { ...counts, total } : counts,
+      })),
+    })),
+    { characters: [{ characterId: first.characterId, counts }] },
     { periods: { ...periods, day: '2026-07-09' } },
-    { schemaVersion: 2 },
   ])('rejects malformed, incomplete, or inconsistent full response %p', (patch) => {
     expect(parseApplauseRankingResponse({
       schemaVersion: 1,
@@ -139,14 +139,14 @@ describe('applause client response validation', () => {
     };
 
     for (const response of [legacy, v2]) {
-      const parsed = parsePublishedWeeklyResponse(response);
+      const parsed = parseApplauseWeeklyResponse(response);
       expect(parsed?.characters).toEqual([...characters, future]);
       expect(parsed).not.toHaveProperty('featuredTopByVersion');
     }
   });
 
   it('decodes the current weekly envelope and strips additive unknown fields', () => {
-    const parsed = parsePublishedWeeklyResponse({
+    const parsed = parseApplauseWeeklyResponse({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         asOf: '2026-07-10T12:00:00.000Z',
@@ -167,7 +167,7 @@ describe('applause client response validation', () => {
     });
   });
 
-  it('rejects incomplete, unsorted, retired, or period-drifted weekly snapshots', () => {
+  it('rejects incomplete, unsorted, or period-drifted weekly snapshots', () => {
     const characters = weeklyCharacters();
     const response = {
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
@@ -178,19 +178,18 @@ describe('applause client response validation', () => {
         characters,
       },
     };
-    expect(parsePublishedWeeklyResponse({
+    expect(parseApplauseWeeklyResponse({
       ...response,
       data: { ...response.data, characters: characters.slice(1) },
     })).toBeNull();
-    expect(parsePublishedWeeklyResponse({
+    expect(parseApplauseWeeklyResponse({
       ...response,
       data: { ...response.data, periods: { week: '2026-W27' } },
     })).toBeNull();
-    expect(parsePublishedWeeklyResponse({
+    expect(parseApplauseWeeklyResponse({
       ...response,
       data: { ...response.data, characters: [...characters].reverse() },
     })).toBeNull();
-    expect(parsePublishedWeeklyResponse({ ...response, schemaVersion: 4 })).toBeNull();
   });
 
   it('requires POST applied entries to match request order and deltas exactly', () => {

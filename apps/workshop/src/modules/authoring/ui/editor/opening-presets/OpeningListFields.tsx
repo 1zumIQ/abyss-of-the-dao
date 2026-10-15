@@ -57,7 +57,7 @@ export function OpeningListPresence({ title, included, disabled, onChange }: Rea
   return (
     <label className="c-opening-field__include">
       <Checkbox aria-label={translateCopy("openinglistpresence.includes", { value1: String(title) })} checked={included} disabled={disabled} onCheckedChange={(checked) => onChange(checked === true)} />
-      <span>{translateCopy("includes")}{title}</span>
+      <span>{translateCopy("openinglistpresence.includes", { value1: title })}</span>
     </label>
   );
 }
@@ -74,7 +74,7 @@ export function OpeningFortuneFields({ value, disabled, idPrefix, onChange }: Re
       {value.map((item, index) => (
         <section key={index} className="c-opening-item" aria-label={translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })}>
           <div className="c-opening-item__head">
-            <h4>{translateCopy("fortune")}{index + 1}</h4>
+            <h4>{translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })}</h4>
             <OpeningItemActions name={translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
               onMove={(direction) => onChange(moveItem(value, index, direction))}
               onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}
@@ -110,7 +110,7 @@ export function OpeningTechniqueFields({ value, disabled, idPrefix, onChange }: 
       {value.map((item, index) => (
         <section key={index} className="c-opening-item" aria-label={translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })}>
           <div className="c-opening-item__head">
-            <h4>{translateCopy("technique")}{index + 1}</h4>
+            <h4>{translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })}</h4>
             <OpeningItemActions name={translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
               onMove={(direction) => onChange(moveItem(value, index, direction))}
               onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}
@@ -152,7 +152,7 @@ export function OpeningCompanionList({ value, disabled, idPrefix, onChange }: Re
       {value.map((item, index) => (
         <section key={index} className="c-opening-item" aria-label={translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })}>
           <div className="c-opening-item__head">
-            <h4>{translateCopy("daoCompanion")}{index + 1}</h4>
+            <h4>{translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })}</h4>
             <OpeningItemActions name={translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
               onMove={(direction) => onChange(moveItem(value, index, direction))}
               onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}

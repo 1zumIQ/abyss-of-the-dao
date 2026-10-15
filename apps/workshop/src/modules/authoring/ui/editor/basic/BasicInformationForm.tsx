@@ -26,6 +26,7 @@ import {
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
+import { localizeDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
@@ -157,7 +158,7 @@ export function BasicInformationForm({
           <WorkshopHelpHint label={translateCopy("basicinformationform.basicInformation")}>
             {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={controller.snapshot.message} />
+        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>
       <div className="c-panel c-basic__panel">
         {variant === 'full' ? (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain/draft';
-import { packageTitleSchema } from '@/modules/content/domain/primitives';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
 
 import {
   createQuickCharacterCommandSchemaV1,
@@ -49,17 +49,25 @@ describe('quick character draft', () => {
   });
 
   it('rejects invalid names and never accepts a literal latest dependency', () => {
-    for (const name of ['', ' 白雪', '白雪 ', '雪'.repeat(121), '角色：白雪', '角色:白雪', '白_雪']) {
+    for (const name of ['', ' 白雪', '白雪 ', '雪'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1), '角色：白雪', '角色:白雪', '白_雪']) {
       expect(quickCharacterNameSchema.safeParse(name).success).toBe(false);
     }
     expect(() => createQuickCharacterDraft('白雪', 'latest', identities)).toThrow();
-    for (let length = 1; length <= 120; length += 1) {
-      const name = '雪'.repeat(length);
-      if (quickCharacterNameSchema.safeParse(name).success) {
-        expect(packageTitleSchema.safeParse(quickCharacterTitle(name)).success).toBe(true);
-      }
-    }
   });
+
+  it.each([1, WORKSHOP_IMAGE_NAME_MAX_LENGTH])(
+    'preserves an accepted name of %i characters in the generated draft',
+    (length) => {
+      const name = '雪'.repeat(length);
+      const draft = createQuickCharacterDraft(name, '3.2.0', identities);
+
+      expect(draft.displayName).toContain(name);
+      expect(draft.entries[entryId]).toMatchObject({
+        type: 'character',
+        content: { displayName: name, worldbook: { keys: [name] } },
+      });
+    },
+  );
 
   it('decodes the new creation command without accepting caller-supplied package controls', () => {
     const command = createQuickCharacterCommandSchemaV1.parse({

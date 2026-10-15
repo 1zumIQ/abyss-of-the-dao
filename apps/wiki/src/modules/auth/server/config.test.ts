@@ -35,14 +35,6 @@ describe('authentication runtime config', () => {
     });
   });
 
-  it('derives a bare Preview callback without an automation bypass secret', () => {
-    const config = readDiscordOAuthRuntimeConfig(baseEnv({
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.mayuworld.com',
-    }));
-    expect(config.callbackUrl).toBe('https://preview.daoyuan.mayuworld.com/api/auth/discord/callback');
-  });
-
   it('does not expose a residual automation bypass secret in the Preview callback', () => {
     const config = readDiscordOAuthRuntimeConfig(baseEnv({
       VERCEL_ENV: 'preview',

@@ -177,7 +177,7 @@ describe('ReviewEntryView', () => {
       />,
     );
 
-    expect(screen.getByText(/does not match the current structure/u)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be previewed/u)).toBeInTheDocument();
     expect(screen.getByText(/"bogus": true/u)).toBeInTheDocument();
     expect(screen.queryByText("Raw JSON")).not.toBeInTheDocument();
     expect(

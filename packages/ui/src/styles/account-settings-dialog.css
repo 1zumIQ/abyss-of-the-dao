@@ -405,8 +405,7 @@
   min-width: 0;
 }
 
-.c-settings-toggle__label,
-.c-settings-language__label {
+.c-settings-toggle__label {
   display: block;
   font-size: 0.9rem;
   font-weight: 600;

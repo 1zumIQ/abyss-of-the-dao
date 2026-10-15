@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/data/messages';
 
 
@@ -27,6 +27,7 @@ export function ReviewValidationData({
   validation: ReviewSubmissionDetailTransportV3['validation'];
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const staleReasonLabels = Object.freeze({
   ruleset_changed: translateCopy("stalereasonlabels.validationRulesUpdated"),
   catalog_changed: translateCopy("stalereasonlabels.dependencyDirectoryUpdated"),
@@ -59,7 +60,7 @@ export function ReviewValidationData({
         {evidence.isStale ? (
           <p className="c-review-note c-review-note--warning">
             {evidence.staleReasons.length > 0
-              ? translateCopy("reviewvalidationdata.sinceSubmission", { value1: String(evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')) })
+              ? `${translateCopy("reviewvalidationdata.sinceSubmission", { value1: evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join(locale === 'zh' ? '、' : ', ') })} `
               : ''}
             {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}</p>
         ) : (

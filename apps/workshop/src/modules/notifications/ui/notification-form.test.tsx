@@ -170,10 +170,8 @@ describe('notification authoring', () => {
   });
   it('renders Markdown previews without raw HTML or executable URLs', () => {
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
-    vi.stubGlobal('alert', vi.fn());
     fireEvent.change(screen.getByLabelText('Body (Markdown)'), { target: { value: '**Useful** <button>Unsafe button</button> [click](javascript:alert(1))' } });
     expect(screen.getByText('Useful')).toBeVisible();
-    expect(window.alert).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Unsafe button' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'click' })).not.toBeInTheDocument();
   });

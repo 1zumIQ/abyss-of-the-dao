@@ -112,7 +112,6 @@ describe('version app routes', () => {
     );
 
     expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
-    expect(screen.getByText("146/146 characters")).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
   });
 

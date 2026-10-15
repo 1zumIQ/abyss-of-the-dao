@@ -63,8 +63,6 @@ export function ReviewDiffSummary({
             {translateCopy("reviewdiffsummary.currentVersion")}<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
           </p>
         </div>
-        <p className="c-review-note">
-          {translateCopy("reviewdiffsummary.thisSummarizesChangeCountsViewCompleteDiffsBelowAnd")}</p>
         {action ? <div>{action}</div> : null}
       </div>
     </section>

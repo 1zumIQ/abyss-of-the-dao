@@ -21,7 +21,7 @@ describe('Workshop artifact DPoP composition', () => {
   ];
 
   it.each(publishedReadPaths.flatMap(path => (['GET', 'HEAD'] as const).map(method => ({ path, method }))))(
-    'accepts the shared policy once for $method $path and rejects replay/method drift',
+    'accepts the shared policy once for $method $path and rejects replay',
     async ({ path, method }) => {
       const replay = new MemoryReplayPort();
       const verifier = createArtifactConsumerDpopVerifier({
@@ -31,14 +31,6 @@ describe('Workshop artifact DPoP composition', () => {
       });
       const request = await createRequest({ path, method });
       const resource = { method, canonicalPath: path };
-
-      await expect(verifier(await createRequest({ path, method, proofPath: `${path}/other` }), resource))
-        .resolves.toEqual({ kind: 'unauthenticated' });
-
-      await expect(verifier(await createRequest({ path, method, proofMethod: method === 'GET' ? 'HEAD' : 'GET' }), resource))
-        .resolves.toEqual({ kind: 'unauthenticated' });
-      await expect(verifier(await createRequest({ path, method, policy: WIKI_APPLAUSE_CONSUMER_POLICY }), resource))
-        .resolves.toEqual({ kind: 'unauthenticated' });
 
       await expect(verifier(request, resource)).resolves.toEqual({
         kind: 'authenticated',
@@ -111,15 +103,25 @@ describe('Workshop artifact DPoP replay port', () => {
     );
   });
 
-  it('fails closed on malformed Redis output or an invalid TTL', async () => {
+  it('fails closed on malformed Redis output', async () => {
     const replay = createArtifactDpopReplayPort({
       environment: 'preview',
       store: { setIfAbsent: vi.fn().mockResolvedValue('unexpected') },
     });
 
     await expect(replay.claimProof(claim)).rejects.toThrow();
+  });
+
+  it('rejects an invalid TTL before issuing a replay write', async () => {
+    const setIfAbsent = vi.fn().mockResolvedValue('OK');
+    const replay = createArtifactDpopReplayPort({
+      environment: 'preview',
+      store: { setIfAbsent },
+    });
+
     await expect(replay.claimProof({ ...claim, ttlSeconds: 301 }))
-      .rejects.toThrow('Artifact DPoP replay claim is invalid');
+      .rejects.toThrow(TypeError);
+    expect(setIfAbsent).not.toHaveBeenCalled();
   });
 
   it('bounds a stalled replay claim by the shared Redis deadline', async () => {

@@ -135,7 +135,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
 
   const authFrame = page.frameLocator('[data-daoyuan-applause-runtime] iframe');
   await expect(authFrame.getByRole('heading', { name: "Sign in to applaud" })).toBeVisible();
-  await authFrame.getByRole('checkbox', { name: 'I have read and agree to' }).check();
+  await authFrame.getByRole('checkbox', { name: /I have read and agree to/u }).check();
   await authFrame.getByRole('button', { name: /Sign in with Discord/u }).click();
 
   await expect.poll(() => page.evaluate(() => (
@@ -157,7 +157,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   expect(applauseOpen).toMatchObject({ target: '_blank', args: 2 });
   expect(applauseOpen!.href).not.toContain(POLL_SECRET);
   await expect(authFrame.getByText(
-    "The system browser has been asked to open Discord. Complete authorization, then return to TauriTavern. This page will continue automatically.",
+    /return to TauriTavern/u,
   )).toBeVisible();
   externalAttemptCompleted = true;
   await expect(authFrame.getByRole('heading', { name: "Sign in to applaud" })).toBeHidden();
@@ -186,7 +186,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   const termFrame = page.frameLocator('dao-modal-frame iframe');
   await termFrame.getByRole('button', { name: "Applaud 林若悠" }).click();
   await expect(termFrame.getByRole('heading', { name: "Sign in to applaud" })).toBeVisible();
-  await termFrame.getByRole('checkbox', { name: 'I have read and agree to' }).check();
+  await termFrame.getByRole('checkbox', { name: /I have read and agree to/u }).check();
   await termFrame.getByRole('button', { name: /Sign in with Discord/u }).click();
 
   await expect.poll(() => page.evaluate(() => (

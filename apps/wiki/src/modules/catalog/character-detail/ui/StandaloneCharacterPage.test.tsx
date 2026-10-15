@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
@@ -127,13 +127,12 @@ describe('StandaloneCharacterPage', () => {
 
     await screen.findByRole('img', { name: '韩立' });
 
-    const actions = document.querySelector<HTMLElement>('.c-character-detail__hero-actions');
-    if (!actions) throw new Error('Expected standalone hero actions');
-    const applause = within(actions).getByRole('button', { name: "Applaud 韩立" });
-    const stats = within(actions).getByRole('button', { name: /View popularity statistics for 韩立/ });
-    const share = within(actions).getByRole('button', { name: "Share" });
-
-    expect(stats.nextElementSibling).toBe(applause);
-    expect(applause.nextElementSibling).toBe(share);
+    const applause = screen.getByRole('button', { name: 'Applaud 韩立' });
+    const stats = screen.getByRole('button', { name: /View popularity statistics for 韩立/ });
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(stats.compareDocumentPosition(applause) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(applause.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
   });
 });

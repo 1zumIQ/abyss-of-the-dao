@@ -1,5 +1,7 @@
 'use client';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from '../messages';
 
 import {
   DraftMutationObservationError,
@@ -210,7 +212,7 @@ export class DraftMutationCoordinator {
     if (stale) {
       // A prefetched page or an independent shell read can be newer than
       // this section. Never pair old content with the newer write revision.
-      this.#block(sectionId, "This content comes from an older draft version. Reload the latest draft.");
+      this.#block(sectionId, translate(messages, 'en', 'draftsave.olderDraft'));
     } else {
       this.#publish();
     }
@@ -236,7 +238,7 @@ export class DraftMutationCoordinator {
     section.dirtyOrigin = 'human';
     section.state = this.#blocked ? 'conflict' : 'dirty';
     section.message = this.#blocked
-      ? "A version conflict was detected. Input on this page was kept. Saving is paused until you reload."
+      ? translate(messages, 'en', 'draftsave.reloadRequired')
       : null;
     if (!this.#blocked) {
       section.code = null;
@@ -316,7 +318,7 @@ export class DraftMutationCoordinator {
       try {
         const loaded = await section.adapter.load();
         if (loaded.revision < this.#revision) {
-          return this.#conflict(sectionId, "The server returned an older draft version");
+          return this.#conflict(sectionId, translate(messages, 'en', 'draftsave.olderDraft'));
         }
         this.#revision = loaded.revision;
         if (section.generation === section.savedGeneration) {
@@ -454,17 +456,17 @@ export class DraftMutationCoordinator {
   ): Promise<boolean> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = "Confirming whether the server saved the changes…";
+    section.message = translate(messages, 'en', 'draftsave.confirmingSave');
     this.#publish();
     try {
       const loaded = await section.adapter.load();
       if (loaded.revision < this.#revision) {
-        this.#conflict(sectionId, "The most recent save outcome could not be confirmed");
+        this.#conflict(sectionId, translate(messages, 'en', 'draftsave.saveUnconfirmed'));
         return false;
       }
       const equal = section.adapter.equal ?? defaultEqual;
       if (!equal(loaded.value, sentValue)) {
-        this.#conflict(sectionId, "Server content differs from the version just sent");
+        this.#conflict(sectionId, translate(messages, 'en', 'draftsave.contentChanged'));
         return false;
       }
       this.#revision = loaded.revision;
@@ -477,8 +479,8 @@ export class DraftMutationCoordinator {
       section.operation = null;
       this.#publish();
       return true;
-    } catch (error) {
-      this.#conflict(sectionId, `The most recent save outcome could not be confirmed: ${presentDraftMutationFailure(error)}`);
+    } catch {
+      this.#conflict(sectionId, translate(messages, 'en', 'draftsave.saveUnconfirmed'));
       return false;
     }
   }
@@ -490,7 +492,7 @@ export class DraftMutationCoordinator {
   ): Promise<void> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = "Confirming whether the server performed this action…";
+    section.message = translate(messages, 'en', 'draftsave.confirmingAction');
     this.#publish();
     try {
       const loaded = await section.adapter.load();
@@ -505,19 +507,19 @@ export class DraftMutationCoordinator {
         this.#publish();
         return;
       }
-      this.#conflict(sectionId, "The action outcome could not be confirmed. Reload the latest draft.");
+      this.#conflict(sectionId, translate(messages, 'en', 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'));
     } catch (reconcileError) {
       if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
       this.#conflict(
         sectionId,
-        `The action outcome could not be confirmed: ${presentDraftMutationFailure(reconcileError)}`,
+        translate(messages, 'en', 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'),
       );
     }
   }
 
   #acceptRevision(revision: number, sectionId: string): void {
     if (!Number.isSafeInteger(revision) || revision < this.#revision) {
-      this.#conflict(sectionId, "The server returned an invalid draft revision");
+      this.#conflict(sectionId, translate(messages, 'en', 'draftsave.latestDraftUnconfirmed'));
       throw new DraftRevisionConflictError("The server returned an invalid draft revision");
     }
     this.#revision = revision;
@@ -578,10 +580,7 @@ export class DraftMutationCoordinator {
           // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
-            `The action completed, but local content could not be refreshed: ${presentDraftMutationFailure(
-              reloadError,
-              'The latest draft could not be loaded. Reload later. If it still fails, copy diagnostics when reporting the issue.',
-            )}`,
+            translate(messages, 'en', 'failure.reloadAfterCommit'),
           );
           return { result, reloadFailed: true };
         }
@@ -632,7 +631,7 @@ export class DraftMutationCoordinator {
       }
       section.message = id === sectionId
         ? message
-        : "Another action requires a reload. All autosaving has stopped.";
+        : translate(messages, 'en', 'draftsave.autosavePaused');
     }
     this.#publish();
   }

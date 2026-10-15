@@ -184,25 +184,18 @@ describe('LocalPreviewWorkspace', () => {
     rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Select JSON file")).toBeEnabled();
-    expect(screen.queryByText("Select a character card to view installed content and available adjustments."))
-      .not.toBeInTheDocument();
-    expect(screen.queryByText("SillyTavern character card JSON, up to 16 MiB"))
-      .not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
-    expect(await screen.findByText("Select a character card to view installed content and available adjustments."))
-      .toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Help for Configuration' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
     fireEvent.click(screen.getByRole('button', { name: 'View help for JSON file' }));
-    expect(await screen.findByText("SillyTavern character card JSON, up to 16 MiB"))
-      .toBeInTheDocument();
-    expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Help for JSON file' })).toBeVisible();
     expect(await screen.findByRole('heading', { name: /active dependencies/i }))
       .toBeInTheDocument();
     // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
     fireEvent.click(screen.getByRole('button', { name: "Open checks and adjustments" }));
     expect(await screen.findByRole('heading', { name: "No adjustments yet" }))
       .toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
   });
 
   it('uses one accessible page heading without nesting another main landmark', () => {

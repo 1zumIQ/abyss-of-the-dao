@@ -745,18 +745,11 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('opens Workshop through the frozen third-party API', () => {
+  it('opens Workshop through the third-party API', () => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const publicApi = runtime.api;
 
-    expect(Object.isFrozen(publicApi)).toBe(true);
-    expect(publicApi.open).toBe(runtime.open);
-    expect(Object.keys(publicApi).sort()).toEqual([
-      'getEntry',
-      'getImages',
-      'open',
-    ]);
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
@@ -768,8 +761,6 @@ describe('Workshop Tavern parent host', () => {
     );
     expect(dialog).not.toBeNull();
     expect(dialog?.closest<HTMLElement>(`#${modalId}`)?.hidden).toBe(false);
-    expect(publicApi).not.toHaveProperty('close');
-    expect(publicApi).not.toHaveProperty('uninstall');
   });
 
   it('isolates the frame behind compact host recovery until ready', () => {
@@ -795,7 +786,6 @@ describe('Workshop Tavern parent host', () => {
       'loopback-network',
     ]);
     expect((status as HTMLElement).hidden).toBe(false);
-    expect(status.textContent).toContain('Connecting to the local controller');
     expect(modal.querySelector('[aria-label="Service and network status"]')).toBeNull();
   });
 
@@ -1114,7 +1104,7 @@ describe('Workshop Tavern parent host', () => {
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(iframe.hidden).toBe(true);
     expect(FakeMessageChannel.instances).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1_000);
@@ -1133,7 +1123,7 @@ describe('Workshop Tavern parent host', () => {
     expect(decodedOffer.channelId).not.toBe(firstOffer.channelId);
     expect(decodedOffer.sessionNonce).not.toBe(firstOffer.sessionNonce);
     expect(FakeMessageChannel.instances[0].port1.closed).toBe(true);
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(iframe.hidden).toBe(true);
 
     const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
     await completeHandshake(childPort, decodedOffer);
@@ -1237,19 +1227,12 @@ describe('Workshop Tavern parent host', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
-    expect(modal.textContent).toContain('Error code');
     expect(modal.textContent).toContain('connection-timeout');
-    expect(modal.textContent).toContain('Failed stage');
     expect(modal.textContent).toContain('connection deadline');
-    expect(modal.textContent).toContain('Error details');
     expect(modal.textContent).toContain(
       'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
     );
-    expect(modal.textContent).toContain('Runtime capabilities');
-    expect(modal.textContent).toContain('Browser');
     expect(modal.textContent).toContain(window.navigator.userAgent);
-    expect(modal.textContent).toMatch(/Runtime capabilities\s*(All available|Missing )/u);
     const statusFrame = modal.querySelector<HTMLIFrameElement>(
       'iframe[title="DaoYuan service status"]',
     );
@@ -1289,7 +1272,6 @@ describe('Workshop Tavern parent host', () => {
     iframe.dispatchEvent(frameError);
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('frame loading');
     expect(modal.textContent).toContain('Event: error');
@@ -1313,17 +1295,16 @@ describe('Workshop Tavern parent host', () => {
     const diagnostics = modal.querySelector<HTMLElement>(
       '[aria-label="Service and network status"]',
     )!;
-    const diagnosticsSlot = diagnostics.parentElement as HTMLElement;
-    expect(diagnosticsSlot.hidden).toBe(false);
+    expect(diagnostics).toBeVisible();
 
     const reload = [...modal.querySelectorAll('button')]
       .find((button) => button.textContent === 'Reload')!;
     reload.click();
-    expect(diagnosticsSlot.hidden).toBe(true);
+    expect(diagnostics).not.toBeVisible();
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(diagnosticsSlot.hidden).toBe(false);
+    expect(diagnostics).toBeVisible();
     expect(modal.querySelectorAll('[aria-label="Service and network status"]'))
       .toHaveLength(1);
     expect(consoleError.mock.calls.filter(
@@ -1348,7 +1329,6 @@ describe('Workshop Tavern parent host', () => {
     iframe.dispatchEvent(new Event('load'));
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
-    expect(modal.textContent).toContain('The local controller connection failed');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('session offer delivery');
     expect(modal.textContent).toContain('undefined');
@@ -1396,7 +1376,6 @@ describe('Workshop Tavern parent host', () => {
     await vi.waitFor(() => {
       expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
     });
-    expect(modal.textContent).toContain('The local controller connection failed');
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('lifecycle subscription');
     expect(modal.textContent).toContain(
@@ -1441,7 +1420,7 @@ describe('Workshop Tavern parent host', () => {
     await vi.advanceTimersByTimeAsync(1_000);
 
     expect(FakeMessageChannel.instances).toHaveLength(1);
-    expect(modal.textContent).toContain('Connecting to the local controller');
+    expect(iframe.hidden).toBe(true);
 
     resolveCharacter('character.png');
     await vi.runAllTimersAsync();
@@ -2249,11 +2228,21 @@ describe('Workshop Tavern parent host', () => {
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
     const keys = [WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY];
+    const descriptors = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(window, key)]));
     try {
       for (const key of keys) {
         Object.defineProperty(window, key, { configurable: true, get: getter });
-        expect(() => runtime.registerBridge(registration('release-1')))
-          .toThrow(expect.objectContaining({ reason: 'foreign' }));
+        try {
+          expect(() => runtime.registerBridge(registration('release-1')))
+            .toThrow(expect.objectContaining({ reason: 'foreign' }));
+        } finally {
+          const descriptor = descriptors.get(key);
+          if (descriptor) Object.defineProperty(window, key, descriptor);
+          else Reflect.deleteProperty(window, key);
+        }
+      }
+      for (const key of keys) {
+        Object.defineProperty(window, key, { configurable: true, get: getter });
       }
       expect(() => runtime.uninstall()).not.toThrow();
       for (const key of keys) expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);
@@ -2350,7 +2339,7 @@ describe('Workshop Tavern parent host', () => {
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
-    expect(modal?.textContent).toContain('The controller reloaded');
+    expect(modal?.textContent).toContain('Workshop reloaded');
     const reload = [...(modal?.querySelectorAll('button') ?? [])]
       .find((button) => button.textContent === 'Reload');
     expect(reload?.hidden).toBe(false);

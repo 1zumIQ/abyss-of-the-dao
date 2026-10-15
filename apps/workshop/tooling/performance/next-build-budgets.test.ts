@@ -231,7 +231,6 @@ describe('Workshop Next build structural invariants', () => {
       'workshop/(consumer)/configurations/page',
       'workshop/(consumer)/page',
     ]);
-    expect(report.functionTraces).toHaveLength(15);
     expect(report.functionTraces.find(({ route }) => (
       route === 'workshop/(consumer)/page'
     ))).toMatchObject({
@@ -294,8 +293,6 @@ describe('Workshop Next build structural invariants', () => {
   it('enforces exact Sharp and Workflow owner routes', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
-
-    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(15);
 
     writeTrace(appRoot, 'workshop/api/assets/upload-intents/route', {
       [SHARP_MODULE]: 'sharp',

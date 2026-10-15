@@ -20,22 +20,16 @@ type MockImageProps = ComponentProps<'img'> & Readonly<{
 vi.mock('#workshop/image', () => ({
   Image: ({
     alt,
-    blurDataURL,
-    fill,
-    placeholder,
-    quality,
-    sizes,
+    blurDataURL: _blurDataURL,
+    fill: _fill,
+    placeholder: _placeholder,
+    quality: _quality,
+    sizes: _sizes,
     ...imageProps
   }: MockImageProps) => (
       <img
         {...imageProps}
         alt={alt}
-        data-blur-data-url={blurDataURL}
-        data-fill={String(fill)}
-        data-testid="mock-image"
-        data-placeholder={placeholder}
-        data-quality={quality}
-        data-sizes={sizes}
       />
   ),
 }));
@@ -56,18 +50,16 @@ describe('PackageCardMedia', () => {
         title="Snow"
       />,
     );
-    const image = view.getByTestId('mock-image');
+    const image = view.getByAltText('');
 
-    expect(image).toHaveAttribute('alt', '');
-    expect(image.hidden).toBe(false);
+    expect(image).toBeVisible();
 
     fireEvent.error(image);
 
-    expect(image.hidden).toBe(true);
-    expect(view.container.querySelector('svg')).not.toBeNull();
+    expect(image).not.toBeVisible();
   });
 
-  it('renders a decorative placeholder without repeating the title text', () => {
+  it('does not render a broken image when no thumbnail exists', () => {
     const title = '一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十';
     const view = render(
       <PackageCardMedia
@@ -77,10 +69,6 @@ describe('PackageCardMedia', () => {
       />,
     );
 
-    expect(view.queryByTestId('mock-image')).toBeNull();
-    const placeholder = view.container.querySelector('svg');
-    expect(placeholder).not.toBeNull();
-    // The card heading carries the full title; the image placeholder shows only its monogram.
-    expect(placeholder?.textContent).toBe('一');
+    expect(view.queryByAltText('')).not.toBeInTheDocument();
   });
 });

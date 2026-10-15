@@ -42,8 +42,13 @@ describe('Discord OAuth callback query parsing', () => {
   it.each(['state', 'code', 'error', 'error_description', 'error_uri'])(
     'rejects a repeated %s parameter',
     (name) => {
-      const params = new URLSearchParams({ code: 'discord-code', state: STATE });
+      const errorResponse = name === 'error' || name === 'error_description' || name === 'error_uri';
+      const params = errorResponse
+        ? new URLSearchParams({ error: 'access_denied', state: STATE })
+        : new URLSearchParams({ code: 'discord-code', state: STATE });
       if (!params.has(name)) params.set(name, 'first');
+      expect(parseOAuthCallbackQuery(params).kind).toBe(errorResponse ? 'error' : 'success');
+
       params.append(name, 'duplicate');
 
       expect(parseOAuthCallbackQuery(params).kind).toBe('invalid');

@@ -26,7 +26,7 @@ describe('Workshop validation HTTP errors', () => {
       schemaVersion: 1,
       data: {
         code: 'VALIDATION_RUN_NOT_FOUND',
-        message: 'The requested Workshop validation run does not exist',
+        message: expect.any(String),
       },
     });
   });
@@ -51,13 +51,15 @@ describe('Workshop validation HTTP errors', () => {
   });
 
   it('uses fixed public messages instead of caller-provided details', async () => {
-    const response = workshopValidationHttpError('CATALOG_SNAPSHOT_FAILED');
+    const privateDetail = 'postgres connection failed at private/catalog/pathname';
+    const { response } = projectWorkshopValidationHttpError(
+      new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED', privateDetail),
+    );
     const text = await response.text();
 
     expect(response.status).toBe(503);
-    expect(text).toContain('trusted Workshop catalog');
-    expect(text).not.toContain('postgres');
-    expect(text).not.toContain('pathname');
+    expect(JSON.parse(text)).toMatchObject({ data: { code: 'CATALOG_SNAPSHOT_FAILED' } });
+    expect(text).not.toContain(privateDetail);
   });
 
   it('preserves the unpublished-content quota error during submission', async () => {

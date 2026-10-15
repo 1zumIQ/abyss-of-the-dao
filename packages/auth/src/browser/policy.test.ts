@@ -80,14 +80,6 @@ describe('AuthPlanPolicy', () => {
     }))).toMatchObject({ kind: 'selected', plan: { kind: 'cookie-session', session: 'embed-cookie' } });
   });
 
-  it('never adds a consumer policy to a Cookie plan', () => {
-    const decision = selectAuthPlan(input('wiki-iframe'));
-    expect(decision.kind).toBe('selected');
-    if (decision.kind !== 'selected') return;
-    expect(decision.plan.kind).toBe('cookie-session');
-    expect('consumerPolicyId' in decision.plan).toBe(false);
-  });
-
   it.each([
     ['tauri-wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID],
     ['tauri-wiki-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],

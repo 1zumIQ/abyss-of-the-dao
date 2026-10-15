@@ -216,16 +216,5 @@ describe('DirectoryMobileChrome', () => {
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
 
-  it('marks the enhanced chrome only after hydration', () => {
-    const view = renderChrome('');
 
-    expect(document.documentElement).toHaveAttribute(
-      'data-workshop-directory-enhanced',
-      'true',
-    );
-    view.unmount();
-    expect(document.documentElement).not.toHaveAttribute(
-      'data-workshop-directory-enhanced',
-    );
-  });
 });

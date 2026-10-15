@@ -221,8 +221,8 @@ describe('ModalPortraitControls', () => {
 it('localizes image group labels while preserving image identities and order', () => {
   const english = projectCharacterModalImageGroups(characterImages, 'en');
   const chinese = projectCharacterModalImageGroups(characterImages, 'zh');
-  expect(english.map((group) => group.label)).toEqual(['Default', 'Female', 'Special']);
-  expect(chinese.map((group) => group.label)).toEqual(['默认', '女版', '特殊']);
+  expect(chinese.map((group) => group.label)).not.toEqual(english.map((group) => group.label));
+  expect(chinese.map((group) => group.id)).toEqual(english.map((group) => group.id));
   expect(chinese.map((group) => group.images)).toEqual(english.map((group) => group.images));
   expect(chinese[0]?.images[0]).toBe(characterImages[0]);
 });

@@ -147,8 +147,6 @@ export function PublisherDetail({
           <span className="c-panel__meta">{translateCopy("bansAndRoleChanges")}</span>
         </div>
         <div className="c-panel__body l-stack">
-          <p className="c-admin-note">
-            {translateCopy("eachActionChecksTheCurrentAccountStateAndRoles")}</p>
           <PublisherSecurityActions
             disabled={actionsDisabled}
             onReadModelChanged={onReadModelChanged}

@@ -49,7 +49,6 @@ describe('IP badge response', () => {
     }));
 
     const svg = await response.text();
-    expect(svg).toContain('mayuworld.com');
     expect(svg).toContain('114.240.1.1');
     expect(svg).toContain('CN China');
     expect(svg).toContain('⚠');
@@ -87,8 +86,6 @@ describe('IP badge response', () => {
     }));
 
     const svg = await response.text();
-    expect(svg).toContain('mayuworld.com');
-    expect(svg).toContain('Detection failed');
     expect(svg).toContain('✕');
     expect(svg).not.toContain('<script>');
   });

@@ -105,7 +105,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label={t('pageProperties')}>
             <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{totalEntries} {t('entries')}</Badge>
+            <Badge variant="outline">{t('entryCount', { count: totalEntries })}</Badge>
           </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-title">{t('lore')}</h1>
@@ -125,7 +125,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
             >
               {group.category}
             </IntentPrefetchLink>
-            <p>{group.count} {t('entries')}</p>
+            <p>{t('entryCount', { count: group.count })}</p>
             <div className="c-lore-category-card__samples" aria-label={t('categoryExamples', { p0: group.category })}>
               {group.entries.slice(0, 5).map((entry) => (
                 <a
@@ -151,7 +151,7 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label={t('categoryProperties')}>
             <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{entries.length} {t('entries')}</Badge>
+            <Badge variant="outline">{t('entryCount', { count: entries.length })}</Badge>
           </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-category-title">{category}</h1>
@@ -198,7 +198,7 @@ export function LoreSearchResultsPage({
           <div className="c-character-detail__title-row">
             <h1 id="lore-search-title">{t('searchResults')}</h1>
           </div>
-          <p>{trimmedQuery ? `“${trimmedQuery}”` : t('current')} {t('matchingLoreEntries')}</p>
+          {trimmedQuery ? <p>{t('queryResultsDescription', { query: trimmedQuery })}</p> : null}
         </div>
       </div>
 

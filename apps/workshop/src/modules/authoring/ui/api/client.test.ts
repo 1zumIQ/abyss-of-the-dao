@@ -43,15 +43,15 @@ describe('Workshop authoring failure presentation', () => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(403, 'PRIVATE', 'private server detail'),
       "Action did not complete",
-    )).toBe("This account does not have permission to perform this action.");
+    )).toMatch(/permission/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
       "Action did not complete",
-    )).toBe("The action outcome is unconfirmed. Reload the latest state before continuing.");
+    )).toMatch(/could not confirm.*Reload/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftRevisionConflictError('private server detail'),
       "Action did not complete",
-    )).toBe("The draft was updated on another page. Reload the latest version.");
+    )).toMatch(/updated.*Reload/i);
     expect(presentWorkshopAuthoringFailure(
       new Error('private server detail'),
       "Action did not complete",
@@ -70,7 +70,7 @@ describe('Workshop authoring failure presentation', () => {
   });
 
   it.each([
-    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content quota"],
+    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content"],
     ['PRIVATE_BLOB_QUOTA_EXCEEDED', "image storage"],
     ['SOURCE_SIZE_EXCEEDED', "original image"],
     ['NORMALIZED_SIZE_EXCEEDED', "Reduce its resolution"],
@@ -214,7 +214,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     }));
 
     await expect(getBasicSection(draftId))
-      .rejects.toThrow("The server returned incompatible Workshop data");
+      .rejects.toMatchObject({ kind: 'decode' });
   });
 
   it('sends the current revision and controlled tags in the basic write body', async () => {

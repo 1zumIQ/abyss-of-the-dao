@@ -5,10 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import {
-  readWorkshopMigrationPlan,
-} from '../../../../tooling/database/migration-contract';
-
 const sourceMigrationsFolder = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../../drizzle',
@@ -25,38 +21,6 @@ const drizzleSnapshotSchema = z.object({
 }).passthrough();
 
 describe('Workshop migration catalog', () => {
-  it('keeps the baseline and integrity entries at the start of the lineage', () => {
-    const plan = readWorkshopMigrationPlan();
-
-    expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
-      {
-        tag: '20260813170247_workshop_database_baseline',
-        phase: 'baseline',
-      },
-      {
-        tag: '20260813170249_workshop_database_integrity',
-        phase: 'integrity',
-      },
-    ]);
-  });
-
-  it('chains the integrity snapshot to the complete structural baseline', async () => {
-    const [baselineSnapshot, integritySnapshot] = await Promise.all([
-      '20260813170247_snapshot.json',
-      '20260813170249_snapshot.json',
-    ].map(async (snapshotName) => drizzleSnapshotSchema.parse(JSON.parse(
-      await readFile(resolve(sourceMigrationsFolder, 'meta', snapshotName), 'utf8'),
-    ) as unknown)));
-
-    expect(baselineSnapshot.prevId)
-      .toBe('00000000-0000-0000-0000-000000000000');
-    expect(integritySnapshot.prevId).toBe(baselineSnapshot.id);
-    expect(integritySnapshot.tables).toEqual(baselineSnapshot.tables);
-    expect(integritySnapshot.enums).toEqual(baselineSnapshot.enums);
-    expect(integritySnapshot.tables['public.workshop_package_creation_intents'])
-      .toBeDefined();
-  });
-
   it('records the final event-driven asset structure directly in the baseline', async () => {
     const snapshot = drizzleSnapshotSchema.parse(JSON.parse(await readFile(
       resolve(

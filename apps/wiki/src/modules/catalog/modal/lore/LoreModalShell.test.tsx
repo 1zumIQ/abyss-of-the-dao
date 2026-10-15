@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -245,49 +245,26 @@ describe('LoreModalShell managed media', () => {
     expect(screen.queryByRole('button', { name: "Read content" })).not.toBeInTheDocument();
   });
 
-  it('aligns the embed wiki link with the frame controls while the reveal action stays in the header', async () => {
-    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
-    await waitForPreferenceHydration();
+  it.each(['desktop', 'mobile'] as const)(
+    'keeps the embed destination and content reveal operable on %s',
+    async (viewport) => {
+      if (viewport === 'mobile') useMobileViewport();
+      renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
+      await waitForPreferenceHydration();
 
-    expect(screen.getByRole('button', { name: "Preview 东极青木域 at full size" }))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: "Switch image" })).not.toBeInTheDocument();
-    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
-    expect(header).not.toBeNull();
-    const controls = document.querySelector('.c-modal-frame__controls');
-    expect(controls).not.toBeNull();
-    const wikiLink = within(controls as HTMLElement).getByRole('link', { name: "Open in Daoyuan WIKI" });
-    expect(wikiLink).toHaveAttribute(
-      'href',
-      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
-    );
-    expect(within(header!).queryByRole('link', { name: "Open in Daoyuan WIKI" }))
-      .not.toBeInTheDocument();
-    const revealButton = within(header!).getByRole('button', { name: "Expand entry content" });
-    const body = document.querySelector('.c-modal-entry__body');
-    expect(body).toHaveAttribute('aria-hidden', 'true');
-    fireEvent.click(revealButton);
-    expect(body).not.toHaveAttribute('aria-hidden');
-    expect(within(header!).queryByRole('button', { name: "Expand entry content" })).not.toBeInTheDocument();
-    expect(within(controls as HTMLElement).getByRole('link', { name: "Open in Daoyuan WIKI" })).toBe(wikiLink);
-  });
-
-  it('keeps the embed wiki link in the summary header on mobile viewports', async () => {
-    useMobileViewport();
-    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
-    await waitForPreferenceHydration();
-
-    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
-    expect(header).not.toBeNull();
-    expect(within(header!).getByRole('link', { name: "Open in Daoyuan WIKI" })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
-    );
-    const controls = document.querySelector('.c-modal-frame__controls');
-    expect(controls).not.toBeNull();
-    expect(within(controls as HTMLElement).queryByRole('link', { name: "Open in Daoyuan WIKI" }))
-      .not.toBeInTheDocument();
-  });
+      expect(screen.getByRole('link', { name: 'Open in Daoyuan WIKI' })).toHaveAttribute(
+        'href',
+        '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      );
+      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
+        .not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Expand entry content' }));
+      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
+        .toBeNull();
+      expect(screen.queryByRole('button', { name: 'Expand entry content' }))
+        .not.toBeInTheDocument();
+    },
+  );
 
   it('projects every theme into one index-only image group', async () => {
     renderLoreShell('', { ...entry, images: [managedImage(0), managedImage(1)] });
