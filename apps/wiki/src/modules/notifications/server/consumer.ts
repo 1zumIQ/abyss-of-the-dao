@@ -3,7 +3,9 @@ import 'server-only';
 import { z } from 'zod';
 import { getNotificationBindings } from '#wiki/provider/notifications';
 import {
+  NOTIFICATION_ERROR_HTTP_STATUS,
   NOTIFICATION_PAGE_SIZE,
+  NOTIFICATION_SHARED_FEED_NAME,
   dismissNotificationCommandCodec,
   dismissNotificationResultCodec,
   notificationDetailsCodec,
@@ -17,16 +19,15 @@ import {
   type NotificationErrorCode,
   type NotificationSummary,
 } from '@daoyuan/notifications/contracts';
-import { compareNotificationReminders, createNotificationSummary } from './rules';
+import { compareNotificationReminders, createNotificationSummary, NotificationDomainError } from './rules';
 import {
   accountRequestCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
+  hasVisibleNotificationReference,
   inboxListViewCodec,
   inboxReadStateCodec,
-  referenceExistsCodec,
-  referenceLookupCodec,
   participatedPollsCodec,
   unreadCountCodec,
   unreadCountQueryCodec,
@@ -38,27 +39,13 @@ import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, r
 const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
 
 function notificationFailure(code: NotificationErrorCode): Response {
-  const statuses: Record<NotificationErrorCode, number> = {
-    INVALID_REQUEST: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
-    CONTENT_REVISION_CONFLICT: 409, CREATE_INTENT_CONFLICT: 409, POLL_CLOSED: 409, POLL_OPEN: 409,
-    INVALID_SELECTION: 400, INVALID_POLL_STRUCTURE: 400, DEADLINE_CHANGE_NOT_ALLOWED: 400,
-    INVALID_READ_STAGE: 400, DISCOVERY_UPDATE_FAILED: 503, UNAVAILABLE: 503,
-  };
-  return Response.json(notificationErrorCodec.encode({ code }), { status: statuses[code], headers: privateHeaders });
+  return Response.json(notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: privateHeaders });
 }
 
-async function visibleReference(bindings: NotificationBindings, accountKey: string, id: string): Promise<boolean> {
-  const lookup = referenceLookupCodec.encode({ id });
-  const [global, personal] = await Promise.all([
-    bindings.SharedFeedActor.getByName('site').contains(lookup), bindings.inbox(accountKey).contains(lookup),
-  ]);
-  return referenceExistsCodec.decode(global).data || referenceExistsCodec.decode(personal).data;
-}
-
-function successOrError(result: unknown): Response {
+function successOrError(result: unknown, codec: Readonly<{ decode(value: unknown): unknown }>): Response {
   const error = notificationErrorCodec.safeDecode(result);
   if (error.success) return notificationFailure(error.data.data.code);
-  return Response.json(notificationDetailsCodec.decode(result), { headers: privateHeaders });
+  return Response.json(codec.decode(result), { headers: privateHeaders });
 }
 
 async function authenticated(
@@ -73,13 +60,28 @@ async function authenticated(
     if (!bindings) return notificationFailure('UNAVAILABLE');
     return await operation(bindings, bindings.accountKey(session.subject));
   } catch (error) {
-    return notificationFailure(error instanceof z.ZodError ? 'INVALID_REQUEST' : 'UNAVAILABLE');
+    return notificationFailure(error instanceof NotificationDomainError ? error.code
+      : error instanceof z.ZodError ? 'INVALID_REQUEST' : 'UNAVAILABLE');
   }
+}
+
+/** Resolves a notification that the account can see before running its operation. */
+async function visibleNotification(
+  request: Request,
+  notificationId: string,
+  operation: (bindings: NotificationBindings, accountKey: string, id: string) => Promise<Response>,
+): Promise<Response> {
+  return authenticated(request, async (bindings, accountKey) => {
+    const id = notificationIdSchema.parse(notificationId);
+    const feed = bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
+    if (!await hasVisibleNotificationReference(feed, bindings.inbox(accountKey), id)) return notificationFailure('NOT_FOUND');
+    return operation(bindings, accountKey, id);
+  });
 }
 
 async function aggregateUnreadCount(bindings: NotificationBindings, accountKey: string, query: unknown): Promise<number> {
   const [globalCount, personalCount] = await Promise.all([
-    bindings.SharedFeedActor.getByName('site').unreadCount(query),
+    bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(query),
     bindings.inbox(accountKey).unreadCount(query),
   ]);
   return unreadCountCodec.decode(globalCount).data + unreadCountCodec.decode(personalCount).data;
@@ -100,7 +102,7 @@ export async function getNotifications(request: Request): Promise<Response> {
     const now = Date.now();
     const offset = query.page * NOTIFICATION_PAGE_SIZE;
     const discovery = discoveryQueryCodec.encode({ now, offset: 0, limit: offset + NOTIFICATION_PAGE_SIZE + 1 });
-    const feed = bindings.SharedFeedActor.getByName('site');
+    const feed = bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
     const inbox = bindings.inbox(accountKey);
     const personal = inboxListViewCodec.decode(await inbox.listView(discovery)).data;
     const globalRaw = await feed.discovery(feedDiscoveryQueryCodec.encode({ ...discovery.data, reads: personal.reads }));
@@ -131,53 +133,42 @@ export async function getNotifications(request: Request): Promise<Response> {
 }
 
 export async function getNotification(request: Request, notificationId: string): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
-    const id = notificationIdSchema.parse(notificationId);
-    if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
-    return successOrError(await bindings.NotificationActor.getByName(id).details(accountRequestCodec.encode({ accountKey })));
-  });
+  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => (
+    successOrError(await bindings.NotificationActor.getByName(id).details(accountRequestCodec.encode({ accountKey })), notificationDetailsCodec)
+  ));
 }
 
 async function readMutationBody(request: Request): Promise<unknown> {
   if (contentLengthExceedsLimit(request.headers.get('content-length'), 16_000)
     || !hasIdentityContentEncoding(request.headers.get('content-encoding'))) {
-    throw new z.ZodError([{ code: 'custom', path: [], message: 'Unsupported request body' }]);
+    throw new NotificationDomainError('INVALID_REQUEST');
   }
   const bytes = await readBoundedRequestBody(request, 16_000);
-  if (!bytes || bytes === 'too-large') throw new z.ZodError([{ code: 'custom', path: [], message: 'Unsupported request body' }]);
+  if (!bytes || bytes === 'too-large') throw new NotificationDomainError('INVALID_REQUEST');
   try { return parseUtf8Json(bytes); } catch {
-    throw new z.ZodError([{ code: 'custom', path: [], message: 'Invalid JSON' }]);
+    throw new NotificationDomainError('INVALID_REQUEST');
   }
 }
 
 export async function voteNotification(request: Request, notificationId: string): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
-    const id = notificationIdSchema.parse(notificationId);
-    if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
+  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
     const command = voteNotificationCommandCodec.decode(await readMutationBody(request));
-    return successOrError(await bindings.NotificationActor.getByName(id).vote(accountRequestCodec.encode({ accountKey }), command));
+    return successOrError(await bindings.NotificationActor.getByName(id).vote(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec);
   });
 }
 
 export async function readNotification(request: Request, notificationId: string): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
-    const id = notificationIdSchema.parse(notificationId);
-    if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
+  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
     const command = readNotificationCommandCodec.decode(await readMutationBody(request));
-    return successOrError(await bindings.NotificationActor.getByName(id).acknowledge(accountRequestCodec.encode({ accountKey }), command));
+    return successOrError(await bindings.NotificationActor.getByName(id).acknowledge(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec);
   });
 }
 
 export async function dismissNotification(request: Request, notificationId: string): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
-    const id = notificationIdSchema.parse(notificationId);
-    if (!await visibleReference(bindings, accountKey, id)) return notificationFailure('NOT_FOUND');
+  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
     const { dismissed } = dismissNotificationCommandCodec.decode(await readMutationBody(request)).data;
     if (dismissed) {
-      const result = await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey }));
-      const error = notificationErrorCodec.safeDecode(result);
-      if (error.success) return notificationFailure(error.data.data.code);
-      return Response.json(dismissNotificationResultCodec.decode(result), { headers: privateHeaders });
+      return successOrError(await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey })), dismissNotificationResultCodec);
     }
     await bindings.inbox(accountKey).setDismissed(id, false);
     return Response.json(dismissNotificationResultCodec.encode({ id, dismissed }), { headers: privateHeaders });

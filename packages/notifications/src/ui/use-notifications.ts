@@ -29,6 +29,21 @@ export class NotificationRequestError extends Error {
   }
 }
 
+/** Open polls, other unread, then read; reminder time and ID order each tier. */
+function compareNotificationSummaries(left: NotificationSummary, right: NotificationSummary): number {
+  const rank = (item: NotificationSummary) => ({
+    tier: item.pollCount > 0 && item.currentStage === 1 ? 0 : item.unread ? 1 : 2,
+    reminderAt: item.currentStage === 2 ? item.closesAt ?? item.publishedAt : item.publishedAt,
+  });
+  const leftRank = rank(left);
+  const rightRank = rank(right);
+  return leftRank.tier - rightRank.tier
+    || rightRank.reminderAt - leftRank.reminderAt
+    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+}
+
+const RECOVERY_INTERVAL_MS = 1_000;
+
 const readOptions = {
   refreshInterval: 0,
   shouldRetryOnError: false,
@@ -207,11 +222,13 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
 
   useEffect(() => {
     if (authRejected) return;
+    // Returning to a tab fires both visibilitychange and focus; one read recovers both.
+    let recoveredAt = Number.NEGATIVE_INFINITY;
     function recover() {
-      if (document.visibilityState !== 'hidden') {
-        refreshFeeds();
-        refreshDetail();
-      }
+      if (document.visibilityState === 'hidden' || Date.now() - recoveredAt < RECOVERY_INTERVAL_MS) return;
+      recoveredAt = Date.now();
+      refreshFeeds();
+      refreshDetail();
     }
     window.addEventListener('focus', recover);
     window.addEventListener('online', recover);
@@ -432,15 +449,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
       if (dismissedIds.has(item.id) || seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
-    }).sort((left, right) => {
-      const leftGroup = left.pollCount > 0 && left.currentStage === 1 ? 0 : left.unread ? 1 : 2;
-      const rightGroup = right.pollCount > 0 && right.currentStage === 1 ? 0 : right.unread ? 1 : 2;
-      const leftReminder = left.currentStage === 2 ? left.closesAt ?? left.publishedAt : left.publishedAt;
-      const rightReminder = right.currentStage === 2 ? right.closesAt ?? right.publishedAt : right.publishedAt;
-      return leftGroup - rightGroup
-        || rightReminder - leftReminder
-        || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
-    });
+    }).sort(compareNotificationSummaries);
   }, [list.data, history]);
   return {
     items: authRejected ? [] : items,

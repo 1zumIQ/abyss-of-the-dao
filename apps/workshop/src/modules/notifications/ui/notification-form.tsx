@@ -106,7 +106,6 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
         saved = await publishNotification(pendingCreate.current);
         pendingCreate.current = null;
         setRecipient('');
-        setRetrying(false);
       }
       setRetrying(false);
       onSaved(saved);

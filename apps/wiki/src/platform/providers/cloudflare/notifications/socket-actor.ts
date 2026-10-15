@@ -2,7 +2,7 @@ import 'server-only';
 
 import { Actor } from '@cloudflare/actors';
 import { notificationChangedSignalCodec } from '@daoyuan/notifications/contracts';
-import { connectionAttachmentCodec } from '@/modules/notifications/server/contracts';
+import { connectionAttachmentCodec, notificationInboxName } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
 
 export abstract class NotificationSocketActor extends Actor<CloudflareEnv> {
@@ -15,7 +15,7 @@ export abstract class NotificationSocketActor extends Actor<CloudflareEnv> {
     if (!hasNotificationOrigin(request)) return new Response(null, { status: 403 });
     const session = await readNotificationSession(request);
     if (!session) return new Response(null, { status: 401 });
-    const accountKey = this.env.InboxActor.idFromName(`discord:${session.subject}`).toString();
+    const accountKey = this.env.InboxActor.idFromName(notificationInboxName(session.subject)).toString();
     if (!this.socketAuthorizer()(accountKey)) return new Response(null, { status: 403 });
     // Actors copies URL parameters to attachments. Supply a server-owned URL and
     // replace the attachment so browser input and credentials cannot persist.

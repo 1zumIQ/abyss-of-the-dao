@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { notificationIdSchema } from '@daoyuan/notifications/contracts';
-import { referenceExistsCodec, referenceLookupCodec } from '@/modules/notifications/server/contracts';
+import { NOTIFICATION_SHARED_FEED_NAME, notificationIdSchema } from '@daoyuan/notifications/contracts';
+import { hasVisibleNotificationReference, notificationInboxName } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
 
 /** Runs in the native Worker; vinext and cross-zone HTTP do not relay 101. */
@@ -18,18 +18,13 @@ export async function handleNotificationSocket(request: Request, environment: Cl
   try {
     const session = await readNotificationSession(request);
     if (!session) return new Response(null, { status: 401 });
-    if (global) return await environment.SharedFeedActor.getByName('site').fetch(request);
-    if (account) return await environment.InboxActor.getByName(`discord:${session.subject}`).fetch(request);
+    const feed = environment.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
+    const inbox = environment.InboxActor.getByName(notificationInboxName(session.subject));
+    if (global) return await feed.fetch(request);
+    if (account) return await inbox.fetch(request);
     const id = notificationIdSchema.safeParse(detailMatch?.[1]);
     if (!id.success) return new Response(null, { status: 404 });
-    const lookup = referenceLookupCodec.encode({ id: id.data });
-    const [globalReference, personalReference] = await Promise.all([
-      environment.SharedFeedActor.getByName('site').contains(lookup),
-      environment.InboxActor.getByName(`discord:${session.subject}`).contains(lookup),
-    ]);
-    if (!referenceExistsCodec.decode(globalReference).data && !referenceExistsCodec.decode(personalReference).data) {
-      return new Response(null, { status: 403 });
-    }
+    if (!await hasVisibleNotificationReference(feed, inbox, id.data)) return new Response(null, { status: 403 });
     return await environment.NotificationActor.getByName(id.data).fetch(request);
   } catch {
     return new Response(null, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });

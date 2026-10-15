@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  NOTIFICATION_ERROR_HTTP_STATUS,
   adminNotificationCodec,
   adminNotificationListCodec,
   createNotificationCommandCodec,
@@ -49,14 +50,8 @@ function hasNoRequestBody(request: Request): boolean {
 }
 
 function notificationAdministrationError(code: NotificationErrorCode): Response {
-  const status = code === 'UNAUTHENTICATED' ? 401
-    : code === 'FORBIDDEN' ? 403
-      : code === 'NOT_FOUND' ? 404
-        : code === 'UNAVAILABLE' || code === 'DISCOVERY_UPDATE_FAILED' ? 503
-          : code === 'CONTENT_REVISION_CONFLICT' || code === 'CREATE_INTENT_CONFLICT' ? 409
-            : 400;
   return workshopBrowserJsonResponse(notificationErrorCodec.currentSchema,
-    notificationErrorCodec.encode({ code }), { status, headers: noStoreHeaders });
+    notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: noStoreHeaders });
 }
 
 function projectFailure(error: unknown): Response {
@@ -68,15 +63,13 @@ function projectFailure(error: unknown): Response {
   return notificationAdministrationError('UNAVAILABLE');
 }
 
-function notificationResponse(raw: unknown, list: boolean): Response {
-  const error = notificationErrorCodec.currentSchema.safeParse(raw);
+function notificationResponse(
+  raw: unknown,
+  codec: Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>,
+): Response {
+  const error = notificationErrorCodec.safeDecode(raw);
   if (error.success) return notificationAdministrationError(error.data.data.code);
-  if (list) {
-    const value = adminNotificationListCodec.decode(raw);
-    return workshopBrowserJsonResponse(adminNotificationListCodec.currentSchema, value, { headers: noStoreHeaders });
-  }
-  const value = adminNotificationCodec.decode(raw);
-  return workshopBrowserJsonResponse(adminNotificationCodec.currentSchema, value, { headers: noStoreHeaders });
+  return workshopBrowserJsonResponse(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
 }
 
 /** One owning HTTP adapter for notification administration; no domain service chain. */
@@ -100,7 +93,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         if (!hasNoRequestBody(request) || search.getAll('page').length > 1 || [...search.keys()].some((key) => key !== 'page')) return notificationAdministrationError('INVALID_REQUEST');
         const query = notificationListQuerySchema.safeParse({ page: search.get('page') ?? undefined });
         if (!query.success) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.list(query.data.page), true);
+        return notificationResponse(await dependencies.backend.list(query.data.page), adminNotificationListCodec);
       } catch (error) { return projectFailure(error); }
     },
     async get(request: Request, id: string): Promise<Response> {
@@ -108,7 +101,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         const denied = await guard(request, false);
         if (denied) return denied;
         if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.get(id), false);
+        return notificationResponse(await dependencies.backend.get(id), adminNotificationCodec);
       } catch (error) { return projectFailure(error); }
     },
     async create(request: Request): Promise<Response> {
@@ -119,7 +112,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         const parsed = await dependencies.parseJson(request, createNotificationCommandCodec.currentSchema, { maxBytes: NOTIFICATION_ADMIN_JSON_MAX_BYTES });
         if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
         const command = parsed.value;
-        return notificationResponse(await dependencies.backend.create(command.data.notificationId, command), false);
+        return notificationResponse(await dependencies.backend.create(command.data.notificationId, command), adminNotificationCodec);
       } catch (error) { return projectFailure(error); }
     },
     async edit(request: Request, id: string): Promise<Response> {
@@ -129,7 +122,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
         const parsed = await dependencies.parseJson(request, editNotificationCommandCodec.currentSchema, { maxBytes: NOTIFICATION_ADMIN_JSON_MAX_BYTES });
         if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.edit(id, parsed.value), false);
+        return notificationResponse(await dependencies.backend.edit(id, parsed.value), adminNotificationCodec);
       } catch (error) { return projectFailure(error); }
     },
     async remove(request: Request, id: string): Promise<Response> {
@@ -139,11 +132,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
         const parsed = await dependencies.parseJson(request, deleteNotificationCommandCodec.currentSchema, { maxBytes: 1024 });
         if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
-        const raw = await dependencies.backend.remove(id, parsed.value);
-        const error = notificationErrorCodec.safeDecode(raw);
-        if (error.success) return notificationAdministrationError(error.data.data.code);
-        const value = deleteNotificationResultCodec.decode(raw);
-        return workshopBrowserJsonResponse(deleteNotificationResultCodec.currentSchema, value, { headers: noStoreHeaders });
+        return notificationResponse(await dependencies.backend.remove(id, parsed.value), deleteNotificationResultCodec);
       } catch (error) { return projectFailure(error); }
     },
   };

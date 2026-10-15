@@ -24,6 +24,7 @@ import {
   type NotificationDiscoveryMetadata,
   type NotificationLastReadStage,
 } from '@/modules/notifications/server/contracts';
+import { getNotificationStage } from '@/modules/notifications/server/rules';
 import { NotificationSocketActor } from './socket-actor';
 
 function initializeReferences(storage: DurableObjectStorage) {
@@ -106,8 +107,7 @@ function countUnread(storage: DurableObjectStorage, data: UnreadCountQuery, glob
     `SELECT id, closes_at FROM notification_references ${globalOnly ? "WHERE audience='global'" : ''}`,
   )) {
     if (dismissedIds.has(row.id)) continue;
-    const stage = row.closes_at !== null && row.closes_at <= data.now ? 2 : 1;
-    if ((reads.get(row.id) ?? 0) < stage) count += 1;
+    if ((reads.get(row.id) ?? 0) < getNotificationStage({ closesAt: row.closes_at }, data.now)) count += 1;
   }
   return count;
 }
