@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { publishedCardCoreVersions } from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
+  loadPublishedCardManifestSnapshot,
+  publishedCardCoreVersions,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import type { TrustedPackageV1 } from '@/modules/resolution/domain';
 
@@ -32,15 +35,23 @@ describe('published Workshop validation catalog', () => {
   it('projects every reviewed CardManifest with exact entry ownership', async () => {
     const catalog = await createPublishedWorkshopValidationCatalogPort(async () => [])
       .readCurrent(undefined);
+    const reviewedSnapshots = await Promise.all(
+      publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+    );
 
     expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))
       .toEqual(publishedCardCoreVersions);
-    for (const manifest of catalog.envelope.data.cardManifests) {
-      const entryIds = manifest.components.flatMap(({ entries }) => (
-        entries.map(({ entryId }) => entryId)
-      ));
-      expect(new Set(entryIds).size).toBe(entryIds.length);
-      expect(manifest.cardManifestHash).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect(reviewedSnapshots.length).toBeGreaterThan(0);
+    for (const [index, manifest] of catalog.envelope.data.cardManifests.entries()) {
+      const reviewed = reviewedSnapshots[index]!;
+      expect(reviewed.manifest.entries.length).toBeGreaterThan(0);
+      expect(manifest.cardManifestHash).toBe(reviewed.cardManifestHash);
+      expect(Object.fromEntries(manifest.components.map(({ id, entries }) => [
+        id,
+        entries.map(({ entryId }) => entryId).sort(),
+      ]))).toEqual(Object.fromEntries(reviewed.manifest.components.map(
+        ({ id, memberEntryIds }) => [id, [...memberEntryIds].sort()],
+      )));
     }
   });
 
