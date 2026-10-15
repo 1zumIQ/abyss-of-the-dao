@@ -1,14 +1,18 @@
 import 'server-only';
 
+import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 
 import { readAuthoringEditorPageBundle } from '@/modules/authoring/server/editor-query';
-import type {
-  WorkshopAuthoringEditorPageBundle,
-  WorkshopAuthoringEditorPageRequest,
-  WorkshopAuthoringEditorPageSection,
+import {
+  projectWorkshopAuthoringReadModelError,
+  type WorkshopAuthoringEditorPageBundle,
+  type WorkshopAuthoringEditorPageRequest,
+  type WorkshopAuthoringEditorPageSection,
 } from '@/modules/authoring/server/read-model';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest } from './private-page-request';
@@ -23,16 +27,26 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
       : section === 'assets'
         ? { section, path: selection }
         : { section };
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => readAuthoringEditorPageBundle(
-        transaction,
-        actor,
-        draftId,
-        page,
-      ),
-    );
-    return outcome?.result ?? null;
+    try {
+      const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => runWorkshopFailurePhase('draft_read', () => (
+          readAuthoringEditorPageBundle(transaction, actor, draftId, page)
+        )),
+      );
+      return outcome?.result ?? null;
+    } catch (error) {
+      unstable_rethrow(error);
+      reportWorkshopFailure(error, {
+        boundary: 'next-request',
+        subsystem: 'authoring',
+        operation: 'read_draft_editor_page',
+        routeType: 'render',
+        method: request.method,
+        errorProjection: projectWorkshopAuthoringReadModelError(error),
+      }, request);
+      throw error;
+    }
   }),
 );
 

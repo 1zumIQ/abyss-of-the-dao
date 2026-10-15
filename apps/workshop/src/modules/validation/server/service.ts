@@ -25,6 +25,7 @@ import {
   runWorkshopFailurePhase,
   runWorkshopFailurePhaseSync,
 } from '@/platform/observability/server/failure-phase';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import type {
   FrozenWorkshopValidationCatalog,
@@ -145,8 +146,10 @@ export function createWorkshopValidationService<Transaction>(
     rulesetVersion: options.registry.rulesetVersion,
     catalogHash,
   });
-  const readCurrentIdentity = () => options.runTransaction(async (transaction) => (
-    currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
+  const readCurrentIdentity = () => runWorkshopFailurePhase('catalog_snapshot', () => (
+    options.runTransaction(async (transaction) => (
+      currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
+    ))
   ));
 
   async function finishAttempt(
@@ -194,8 +197,10 @@ export function createWorkshopValidationService<Transaction>(
       rulesetVersion: activeClaim.rulesetVersion,
       status: 'failed',
       failure: {
-        code: 'rule_execution_timed_out',
-        message: 'The validation execution budget was exhausted',
+        code: deadlineExpired ? 'rule_execution_timed_out' : 'rule_execution_failed',
+        message: deadlineExpired
+          ? 'The validation execution deadline was exceeded'
+          : 'The validation execution attempts were exhausted',
         retryable: false,
       },
     });
@@ -250,9 +255,11 @@ export function createWorkshopValidationService<Transaction>(
       && activeClaim.canRetry
       && Date.now() < activeClaim.deadlineAt.getTime()
     ) {
-      unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
-        options.persistence.releaseRunClaim(transaction, activeClaim.claim)
-      )));
+      await runWorkshopFailurePhase('validation_claim', async () => (
+        unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
+          options.persistence.releaseRunClaim(transaction, activeClaim.claim)
+        )))
+      ));
       return Object.freeze({
         kind: 'retry' as const,
         run: projectPersistedValidationRun(
@@ -268,7 +275,6 @@ export function createWorkshopValidationService<Transaction>(
           ...report,
           failure: {
             ...report.failure,
-            message: 'The validation execution budget was exhausted',
             retryable: false,
           },
         })
@@ -309,14 +315,16 @@ export function createWorkshopValidationService<Transaction>(
         });
       }
     }
-    const persisted = await options.runTransaction(async (transaction) => (
-      unwrapValidationPersistenceResult(
-        await options.persistence.finalizeRun(transaction, {
-          claim: activeClaim.claim,
-          report: terminalReport,
-          submissionCandidate,
-        }),
-      )
+    const persisted = await runWorkshopFailurePhase('validation_finalize', () => (
+      options.runTransaction(async (transaction) => (
+        unwrapValidationPersistenceResult(
+          await options.persistence.finalizeRun(transaction, {
+            claim: activeClaim.claim,
+            report: terminalReport,
+            submissionCandidate,
+          }),
+        )
+      ))
     ));
     const run = projectPersistedValidationRun(
       persisted,
@@ -338,17 +346,33 @@ export function createWorkshopValidationService<Transaction>(
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
     const claimStartedAt = performance.now();
-    const claimed = await options.runTransaction(async (transaction) => (
-      unwrapValidationPersistenceResult(
-        await options.persistence.claimRun(
-          transaction,
-          validationRunId,
-          workflowRunId,
-          generateId(),
-        ),
-      )
-    ));
-    return finishAttempt(claimed, settleOnly, claimStartedAt);
+    try {
+      const claimed = await runWorkshopFailurePhase('validation_claim', () => (
+        options.runTransaction(async (transaction) => (
+          unwrapValidationPersistenceResult(
+            await options.persistence.claimRun(
+              transaction,
+              validationRunId,
+              workflowRunId,
+              generateId(),
+            ),
+          )
+        ))
+      ));
+      return await finishAttempt(claimed, settleOnly, claimStartedAt);
+    } catch (error) {
+      // Durable retries may later settle successfully, so report before the
+      // framework serializes the error and loses its original cause chain.
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'workflow',
+        subsystem: 'validation',
+        operation: settleOnly ? 'settle_validation' : 'execute_validation',
+        actionId: validationRunId,
+        retryable: true,
+      });
+      throw error;
+    }
   }
 
   return Object.freeze({

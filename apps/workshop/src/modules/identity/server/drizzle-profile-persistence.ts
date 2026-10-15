@@ -18,7 +18,6 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 import {
-  recordWorkshopFailurePhase,
   runWorkshopFailurePhase,
   runWorkshopFailurePhaseSync,
   transferWorkshopFailurePhase,
@@ -44,6 +43,7 @@ import type {
   WorkshopMutationDecision,
   WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
+import { runProfileTransaction } from './profile-transaction';
 
 export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
@@ -102,37 +102,6 @@ function rethrowProfilePersistenceError(error: unknown): never {
     throw mapped;
   }
   throw error;
-}
-
-function phaseTime(): number {
-  try {
-    return performance.now();
-  } catch {
-    return 0;
-  }
-}
-
-async function runProfileTransaction<Result>(
-  database: WorkshopDatabase,
-  callback: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-  config?: Parameters<WorkshopDatabase['transaction']>[1],
-): Promise<Result> {
-  const startedAt = phaseTime();
-  let commitStartedAt: number | undefined;
-  try {
-    return await database.transaction(async (transaction) => {
-      const result = await callback(transaction);
-      commitStartedAt = phaseTime();
-      return result;
-    }, config);
-  } catch (error) {
-    recordWorkshopFailurePhase(
-      error,
-      commitStartedAt === undefined ? 'profile_prepare' : 'transaction_commit',
-      phaseTime() - (commitStartedAt ?? startedAt),
-    );
-    throw error;
-  }
 }
 
 async function lockMatchingProfiles(

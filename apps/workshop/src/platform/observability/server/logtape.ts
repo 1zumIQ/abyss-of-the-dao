@@ -97,7 +97,11 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
     const parsed = sanitizedWorkshopFailureSchema.safeParse(
       record.properties.failure,
     );
-    if (!parsed.success || parsed.data.boundary === 'next-request') return null;
+    if (!parsed.success || (
+      parsed.data.boundary === 'next-request'
+      && parsed.data.subsystem === 'observability'
+      && parsed.data.operation === 'handle_next_request'
+    )) return null;
     const exception = record.properties.exception;
     return Object.freeze({
       category: [...FAILURE_CATEGORY, parsed.data.subsystem],

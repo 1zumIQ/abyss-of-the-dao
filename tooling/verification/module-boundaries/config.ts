@@ -5604,6 +5604,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   },
   { from: 'workshop.shell.ui', to: 'workshop.observability' },
   { from: 'workshop.authoring.server', to: 'workshop.observability' },
+  { from: 'workshop.authoring.server', to: 'workshop.observability.server' },
   { from: 'workshop.authoring.ui', to: 'workshop.observability' },
   { from: 'workshop.client-data', to: 'workshop.observability' },
   { from: 'workshop.local-preview.client', to: 'workshop.client-data' },

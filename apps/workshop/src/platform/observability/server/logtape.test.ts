@@ -1,5 +1,5 @@
 import type { LogRecord } from '@logtape/logtape';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from '@/platform/observability';
 import { recordWorkshopFailurePhase } from './failure-phase';
@@ -13,6 +13,19 @@ import {
   reportWorkshopServerFailure,
 } from './logtape';
 
+const sentry = {
+  captureMessage: vi.fn(() => 'event-id'),
+  captureException: vi.fn((_error: unknown, _hint?: unknown) => 'event-id'),
+  getActiveSpan: () => undefined,
+  getClient: () => undefined,
+  getIsolationScope: () => undefined,
+};
+
+beforeAll(() => configureWorkshopServerObservability({ sentry }));
+beforeEach(() => {
+  sentry.captureException.mockClear();
+  sentry.captureMessage.mockClear();
+});
 afterEach(() => vi.restoreAllMocks());
 
 function record(properties: Record<string, unknown>): LogRecord {
@@ -116,6 +129,37 @@ describe('Workshop LogTape safe console sink', () => {
     expect(output).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(output.mock.calls)).not.toContain('private SQL text');
   });
+
+  it.each(['next-node', 'cloudflare-worker'] as const)(
+    'captures an owner RSC failure once before the generic %s hook', (runtime) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const error = Object.assign(new Error('private draft query'), { code: '57014' });
+      recordWorkshopFailurePhase(error, 'draft_projection', 17);
+      const failure = reportWorkshopServerFailure(error, runtime, {
+        boundary: 'next-request', subsystem: 'authoring', operation: 'read_draft_editor_page',
+        routeType: 'render',
+      });
+
+      expect(sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(sentry.captureException.mock.calls[0]?.[0]).toBe(error);
+      const hint = sentry.captureException.mock.calls[0]?.[1];
+      expect(hint).toMatchObject({ extra: { failure } });
+      expect(JSON.stringify(hint)).not.toContain('private draft query');
+
+      const genericContext = {
+        boundary: 'next-request', subsystem: 'observability', operation: 'handle_next_request',
+        routeType: 'render',
+      } as const;
+      expect(reportWorkshopServerFailure(error, runtime, genericContext)).toBeNull();
+      expect(sentry.captureException).toHaveBeenCalledTimes(1);
+
+      // A first report at the generic hook is captured by its provider adapter.
+      expect(reportWorkshopServerFailure(new Error('private framework failure'), runtime, genericContext))
+        .not.toBeNull();
+      expect(sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(sentry.captureMessage).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps reporting best effort when the installed reporter fails', () => {
     installWorkshopFailureReporter(() => { throw new Error('reporter unavailable'); });
