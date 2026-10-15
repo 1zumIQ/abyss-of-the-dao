@@ -118,16 +118,12 @@ type DiagnosticPresentation = Readonly<{
   description: string;
 }>;
 
-export const localPreviewDiagnosticCategoryLabelsV1 = {
-  content: "Content status",
-  matching: "Entry identification",
-  relation: "Dependencies",
-  environment: "Tavern and plugins",
-  coverage: "Check coverage",
-} as const;
-
 export type LocalPreviewDiagnosticCategoryV1 =
-  keyof typeof localPreviewDiagnosticCategoryLabelsV1;
+  | 'content'
+  | 'matching'
+  | 'relation'
+  | 'environment'
+  | 'coverage';
 
 const componentSelectionRecovery = "Back up the current Tavern data first. Restore the character (including Regex), main worldbook, additional binding settings, and Workshop-managed worldbooks from the same valid complete backup, then read again. Reimporting only the character card cannot repair this record. If no backup is available, retain existing data and report the issue.";
 

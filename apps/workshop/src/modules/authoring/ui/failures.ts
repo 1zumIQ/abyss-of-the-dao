@@ -76,16 +76,25 @@ export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): strin
   return translate(messages, locale, 'failure.assetPathConflict');
 }
 
+type AuthoringMessageKey = keyof typeof messages.en;
+let englishMessageKeys: ReadonlyMap<string, AuthoringMessageKey> | undefined;
+
 /** Coordinator snapshots retain English copy; localize it where the UI renders it. */
 export function localizeDraftSaveMessage(
   message: string | null | undefined,
   locale: Locale,
 ): string | null | undefined {
   if (!message || locale === DEFAULT_LOCALE) return message;
-  for (const key of Object.keys(messages.en) as Array<keyof typeof messages.en>) {
-    if (messages.en[key] === message) return translate(messages, locale, key);
+  if (!englishMessageKeys) {
+    // Built once instead of scanning the catalog on every render; the first key wins.
+    const keys = new Map<string, AuthoringMessageKey>();
+    for (const key of Object.keys(messages.en) as AuthoringMessageKey[]) {
+      if (!keys.has(messages.en[key])) keys.set(messages.en[key], key);
+    }
+    englishMessageKeys = keys;
   }
-  return message;
+  const key = englishMessageKeys.get(message);
+  return key === undefined ? message : translate(messages, locale, key);
 }
 
 export function presentWorkshopAuthoringFailure(
