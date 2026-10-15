@@ -223,35 +223,36 @@ export function expectedCatalogSearchKeyPrefix(scope: CatalogSearchScope): strin
   }
 }
 
-export function canonicalizeCatalogSearchDocuments(
-  documents: readonly CatalogSearchDocument[],
-): CatalogSearchDocument[] {
-  const decoded = documents.map((document) => catalogSearchDocumentSchema.parse(document));
+/** Orders documents already decoded or projected by their owning boundary. */
+export function canonicalizeCatalogSearchDocuments<Document extends Readonly<{ key: string }>>(
+  documents: readonly Document[],
+): Document[] {
   const keys = new Set<string>();
-  for (const document of decoded) {
+  for (const document of documents) {
     if (keys.has(document.key)) {
       throw new TypeError(`Duplicate Catalog search key: ${document.key}`);
     }
     keys.add(document.key);
   }
-  return decoded.sort((left, right) => (
+  return [...documents].sort((left, right) => (
     left.key < right.key ? -1 : left.key > right.key ? 1 : 0
   ));
 }
 
 export function validateCatalogSearchDocumentClosure(
   scope: CatalogSearchScope,
-  documents: readonly CatalogSearchDocument[],
+  documents: readonly Readonly<{ key: string }>[],
   expectedKeys: ReadonlySet<string>,
 ): void {
-  const parsed = canonicalizeCatalogSearchDocuments(documents);
+  const keys = new Set(documents.map(({ key }) => key));
   const prefix = expectedCatalogSearchKeyPrefix(scope);
-  if (parsed.some((document) => !document.key.startsWith(prefix))) {
+  if (documents.some((document) => !document.key.startsWith(prefix))) {
     throw new TypeError(`Catalog search keys must start with ${prefix}`);
   }
   if (
-    parsed.length !== expectedKeys.size
-    || parsed.some((document) => !expectedKeys.has(document.key))
+    keys.size !== documents.length
+    || keys.size !== expectedKeys.size
+    || documents.some((document) => !expectedKeys.has(document.key))
   ) {
     throw new TypeError('Catalog search document keys do not match the expected closure');
   }

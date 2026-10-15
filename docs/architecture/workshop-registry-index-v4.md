@@ -26,6 +26,8 @@ Unused synchronous Brotli-Q11 publication/budget computation and result fields w
 
 Workshop publishes immutable R2 Index bound by signed descriptor and Neon frozen plan; consumers include server, old/pinned pages and independent Scripts. Read v1–v4 after original canonical identity, then normalize. Descriptor-only renewal reuses verified original bytes. Frozen plans restore matching v1/v2/v3/v4 original hash/length regardless source version; no overwrite/replan/cleanup.
 
+Server public sections share the verified ReleaseDocument reader; bounded consumer presentation owns its separate views and retains their shipped readers.
+
 Scripts v4 reader releases before Workshop v1–v4 reader/new writer. Pinned old generation keeps bytes; old reader encountering new current rejects and needs refreshed build/LKG under old rules. Rollback retains v4. Reader retirement requires byte/reference/TTL/cleanup/deployment proof; no proof or remote historical deletion exists.
 
 Reader-first Preview cutover was verified on 2026-10-12: Scripts changed from v1–v3 `20261008095320-3235e52` to `20261012074351-e697504` with latest promotion/purge/readback before Workshop active version `2c65cc6b-3496-4a55-811a-e20cc6c845d4`. It used existing Registry rather than clearing/rebuilding. Production Scripts remained `20261012020121-1b9298a` and Production Workers were unchanged. This proves Preview ordering only, never Production authorization.

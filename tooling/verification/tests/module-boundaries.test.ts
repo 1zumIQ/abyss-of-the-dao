@@ -18,6 +18,37 @@ const emptyConfig: ModuleBoundaryConfig = {
 };
 
 describe('module boundary verification', () => {
+  it('distinguishes static, dynamic and type-only edges while collecting environment access', () => {
+    usingProject({
+      'src/app/consumer.ts': [
+        "'use client';",
+        "import { value } from './dependency';",
+        "export { value } from './dependency';",
+        "import type { Kind } from './dependency';",
+        "export type { Kind } from './dependency';",
+        "import legacy = require('./dependency');",
+        "void import('./dependency');",
+        "void require('./dependency');",
+        "type Loaded = import('./dependency').Kind;",
+        'void process.env.PUBLIC_NAME;',
+        "void process.env['QUOTED_NAME'];",
+        'void process.env[value];',
+      ].join('\n'),
+      'src/app/dependency.ts': "export const value = 'KEY'; export type Kind = string;",
+    }, (projectRoot) => {
+      const graph = buildGraph(projectRoot);
+      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'))!;
+      expect(consumer.imports.map(({ typeOnly, dynamic }) => [typeOnly, dynamic])).toEqual([
+        [false, false], [false, false], [true, false], [true, false],
+        [false, false], [false, true], [false, true], [true, true],
+      ]);
+      expect(consumer.imports.every(({ to }) => to === path.join(projectRoot, 'src/app/dependency.ts'))).toBe(true);
+      expect([...consumer.directives]).toEqual(['use client']);
+      expect([...consumer.environmentVariables]).toEqual(['PUBLIC_NAME', 'QUOTED_NAME']);
+      expect(consumer.hasDynamicEnvironmentAccess).toBe(true);
+    });
+  });
+
   it('treats a top-level use-server module as a legal client graph stop', () => {
     usingProject({
       'src/app/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",

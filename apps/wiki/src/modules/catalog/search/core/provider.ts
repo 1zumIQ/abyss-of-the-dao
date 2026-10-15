@@ -211,9 +211,7 @@ async function assertDocumentSet(
   }>[],
   expected: string,
 ): Promise<void> {
-  const canonical = canonicalizeCatalogSearchDocuments(
-    documents.map((document) => catalogSearchDocumentSchema.parse(document)),
-  );
+  const canonical = canonicalizeCatalogSearchDocuments(documents);
   if (await sha256(utf8Encoder.encode(canonicalizeJson(canonical))) !== expected) {
     throw new SearchResourceUnavailableError(
       'provider-failed',
@@ -294,7 +292,7 @@ export function getWikiCatalogSearchProviderCore({
         decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
         validateDocuments: (documents) => validateCatalogSearchDocumentClosure(
           identity.scope,
-          documents.map((document) => catalogSearchDocumentSchema.parse(document)),
+          documents,
           expectedKeys,
         ),
       });
