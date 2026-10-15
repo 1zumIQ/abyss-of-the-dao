@@ -194,10 +194,8 @@ export function createOAuthCallbackResponse(
   state: OAuthState,
   result: OAuthCallbackResult,
 ): Response {
+  const title = result.ok ? 'connected' : result.error;
   if (state.mode === 'dpop') {
-    const title = result.ok
-      ? 'connected'
-      : result.error === 'cancelled' ? 'cancelled' : 'failed';
     const description = result.ok
       ? 'completed'
       : result.error === 'cancelled'
@@ -212,9 +210,6 @@ export function createOAuthCallbackResponse(
     return renderCallbackPage({ title, description, succeeded: result.ok }, script);
   }
   if (state.mode === 'external') {
-    const title = result.ok
-      ? 'connected'
-      : result.error === 'cancelled' ? 'cancelled' : 'failed';
     const description = result.ok
       ? 'connectedReturn'
       : result.error === 'cancelled'
@@ -229,7 +224,6 @@ export function createOAuthCallbackResponse(
     ...result,
   };
   const encodedMessage = encodeAuthResultMessage(message);
-  const title = result.ok ? 'connected' : result.error === 'cancelled' ? 'cancelled' : 'failed';
   const description = state.mode === 'popup'
     ? (result.ok
       ? 'completed'
