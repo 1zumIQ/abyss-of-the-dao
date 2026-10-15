@@ -14,6 +14,7 @@ import {
   type NotificationErrorCode,
   type NotificationList,
   type NotificationReadStage,
+  type NotificationSummary,
   type VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 
@@ -230,6 +231,12 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     mutateDetails(id, 'read', readNotificationCommandCodec.encodeJson({ stage }))
   ), [mutateDetails]);
 
+  // Imperative one-shot read for the arrival toast. Never touches SWR caches.
+  const readLatest = useCallback(async (): Promise<NotificationSummary[]> => {
+    const page = notificationListCodec.decode(await request('/api/notifications?page=0')).data;
+    return page.items;
+  }, [request]);
+
   const loadMore = useCallback(async () => {
     const generation = historyGeneration.current;
     const previous = historyStale.current ? list.data : history.at(-1) ?? list.data;
@@ -266,6 +273,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   return {
     items: authRejected ? [] : items,
     unreadCount: authRejected ? 0 : count.data?.unreadCount ?? 0,
+    // Distinguishes a resolved zero from the pre-resolution placeholder so the
+    // arrival toast can treat the first resolved count as its silent baseline.
+    countLoaded: !authRejected && count.data !== undefined,
     hasMore: (historyStale.current ? list.data?.hasMore : pages.at(-1)?.hasMore) ?? false,
     loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
     loadingMore: loadingMore || list.isValidating,
@@ -276,6 +286,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     authRejected,
     loadMore,
     refresh,
+    readLatest,
     vote,
     acknowledge,
   };

@@ -9,7 +9,7 @@ import {
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { ToastProvider } from '@/shared/ui';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import type {
   GalleryCharacter,
   GalleryData,

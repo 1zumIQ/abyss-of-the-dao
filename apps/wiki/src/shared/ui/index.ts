@@ -5,6 +5,5 @@ export * from './CatalogResultsState';
 export * from './CatalogSearchControls';
 export * from './LoadingSkeleton';
 export * from './SearchHighlight';
-export * from './ToastProvider';
 export * from './WikiMainNavigationLink';
 export * from './useHydrated';

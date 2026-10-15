@@ -11,12 +11,12 @@ import {
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 import {
   CatalogSearchProgressStatus,
@@ -127,23 +127,22 @@ export function FortuneGallery() {
           ],
         }}
       />
-      <Sheet open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
-        <SheetContent
-          side="bottom"
+      <Drawer open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
+        <DrawerContent
           showCloseButton={false}
           className="c-mobile-sheet"
           aria-label={t('fortuneCategories')}
         >
-          <SheetHeader>
-            <SheetTitle>{t('fortuneCategories')}</SheetTitle>
-            <SheetDescription>
+          <DrawerHeader className="c-mobile-sheet__header">
+            <DrawerTitle>{t('fortuneCategories')}</DrawerTitle>
+            <DrawerDescription>
               {searchActive && search.status === 'error'
                 ? t('searchIndexFailed')
                 : searchProgressLabel
                   ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region">
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region" data-vaul-no-drag>
             <FortuneDirectoryList
               data={data}
               selectedCategory={selectedCategory}
@@ -165,8 +164,8 @@ export function FortuneGallery() {
                 {t('resetFilters')}</Button>
             </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
       <div className="c-fortune-gallery__groups">
         {searchActive && search.status === 'error' ? (
           <FortuneSearchResultsState

@@ -13,6 +13,8 @@
     "./cn": "./src/lib/cn.ts",
     "./dialog": "./src/components/dialog.tsx",
     "./dialog.css": "./src/styles/dialog.css",
+    "./drawer": "./src/components/drawer.tsx",
+    "./drawer.css": "./src/styles/drawer.css",
     "./feedback": "./src/components/feedback.tsx",
     "./field": "./src/components/field.tsx",
     "./grid-geometry": "./src/lib/grid-geometry.ts",
@@ -53,6 +55,8 @@
     "./textarea": "./src/components/textarea.tsx",
     "./theme": "./src/components/theme.tsx",
     "./theme.css": "./src/styles/theme.css",
+    "./toast": "./src/components/toast.tsx",
+    "./toast.css": "./src/styles/toast.css",
     "./toggle": "./src/components/toggle.tsx",
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./tokens.css": "./src/styles/tokens.css",
@@ -68,6 +72,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@daoyuan/i18n": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@unpic/react": "catalog:",
@@ -81,7 +86,8 @@
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
-    "tailwind-merge": "catalog:"
+    "tailwind-merge": "catalog:",
+    "vaul": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

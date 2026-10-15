@@ -3,8 +3,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
+import { Bell } from 'lucide-react';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
 import {
   notificationDetailsCodec,
@@ -24,7 +27,7 @@ import {
   TestNotificationSocket as TestSocket,
 } from '../../testing/fixtures';
 
-import { NotificationBell, NotificationProvider } from './index';
+import { NotificationBell, NotificationProvider, useNotificationMenuItem } from './index';
 
 type NotificationAuth = ComponentProps<typeof NotificationProvider>['auth'];
 
@@ -39,11 +42,53 @@ const auth: NotificationAuth = { loading: false, scope: 'login-a', onRequireLogi
 
 function Center({ identity = auth, double = false }: { identity?: NotificationAuth; double?: boolean }) {
   return (
-    <NotificationProvider auth={identity}>
-      <NotificationBell />
-      {double ? <NotificationBell /> : null}
-    </NotificationProvider>
+    <ToastProvider>
+      <NotificationProvider auth={identity}>
+        <NotificationBell />
+        {double ? <NotificationBell /> : null}
+      </NotificationProvider>
+    </ToastProvider>
   );
+}
+
+function MobileLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
+
+function MobileEntry() {
+  const notificationMenuItem = useNotificationMenuItem();
+  return (
+    <MobileShell
+      tabs={[{ key: 'home', label: 'Home', icon: Bell, href: '/' }]}
+      title="Test"
+      menuFooterItems={[notificationMenuItem]}
+      linkComponent={MobileLink}
+    />
+  );
+}
+
+function MobileCenter({ identity }: { identity: NotificationAuth }) {
+  return (
+    <ToastProvider>
+      <NotificationProvider auth={identity}>
+        <MobileEntry />
+      </NotificationProvider>
+    </ToastProvider>
+  );
+}
+
+function openMobileMenu() {
+  const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+  fireEvent.pointerDown(trigger);
+  fireEvent.click(trigger);
+}
+
+function selectMobileMenuItem(name: string) {
+  const item = screen.getByRole('menuitem', { name });
+  fireEvent.pointerDown(item);
+  fireEvent.pointerUp(item);
+  fireEvent.click(item);
+  return item;
 }
 
 async function connectFeeds() {
@@ -63,16 +108,38 @@ async function openDetail() {
 beforeEach(() => {
   TestSocket.connections = [];
   vi.stubGlobal('WebSocket', TestSocket);
+  // Base UI completes mount/exit transitions synchronously without real CSS animations.
+  (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED = true;
   installSynchronousAnimationFrame();
 });
 
 afterEach(() => {
+  delete (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('Notification center', () => {
+  it('disables the mobile menu entry while the session resolves, then opens the drawer on first selection', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url)))));
+    const pending: NotificationAuth = { loading: true, scope: null, onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
+    const mounted = render(<MobileCenter identity={pending} />);
+    openMobileMenu();
+    const pendingItem = await screen.findByRole('menuitem', { name: 'Notifications' });
+    expect(pendingItem.getAttribute('aria-disabled')).toBe('true');
+    // A tap during session resolution must not be swallowed by the login gate.
+    selectMobileMenuItem('Notifications');
+    expect(pending.onRequireLogin).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    mounted.rerender(<MobileCenter identity={auth} />);
+    selectMobileMenuItem('Notifications');
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    expect(within(drawer).getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
   it('shares subscriptions across desktop/mobile triggers and reads only a count before opening the list', async () => {
     const fetcher = vi.fn((url: string) => Promise.resolve(json(snapshot(url))));
     vi.stubGlobal('fetch', fetcher);
@@ -210,6 +277,7 @@ describe('Notification center', () => {
     });
     expect(expired).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Weekly vote/ })).toBeNull();
     expect(TestSocket.connections.every((socket) => socket.closed)).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
     expect(TestSocket.connections).toHaveLength(3);
@@ -245,17 +313,102 @@ describe('Notification center', () => {
     await connectFeeds();
     await openDetail();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to notifications' }));
-    let restoreListFocus: FrameRequestCallback | undefined;
+    const pendingFrames: FrameRequestCallback[] = [];
     vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => {
-      restoreListFocus = callback;
-      return 1;
+      pendingFrames.push(callback);
+      return pendingFrames.length;
     });
     fireEvent.click(screen.getByRole('button', { name: 'Back to notifications' }));
-    await act(() => restoreListFocus?.(0));
+    await act(() => pendingFrames.splice(0).forEach((frame) => frame(0)));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Weekly vote/ })));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notifications' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.closed).toBe(true);
+  });
+
+  it('toasts a new arrival and opens its detail from the toast action', async () => {
+    const fresh = details({ id: '66666666-6666-4666-8666-666666666666', title: 'Fresh announcement' });
+    let unread = 1;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: unread })));
+      if (url.includes('?page=')) {
+        return Promise.resolve(json(notificationListCodec.encode({
+          page: 0,
+          hasMore: false,
+          items: [...list(fresh).items, ...list().items],
+        })));
+      }
+      return Promise.resolve(json(notificationDetailsCodec.encode(url.includes(fresh.id) ? fresh : details())));
+    }));
+    render(<Center />);
+    await connectFeeds();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    // The baseline count resolves silently: pre-existing unread items are not arrivals.
+    expect(screen.queryByText('Fresh announcement')).toBeNull();
+    unread = 2;
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByText('Fresh announcement');
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))).toBe(true));
+    await act(() => TestSocket.connections.find((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))?.open());
+    // The center opened directly on the arrival's detail view.
+    await screen.findByRole('radio', { name: 'Forest' });
+    expect(screen.getByRole('button', { name: 'Back to notifications' })).toBeTruthy();
+  });
+
+  it('summarizes arrivals beyond two without a count', async () => {
+    const arrivals = [1, 2, 3].map((n) => details({ id: `7777777${n}-7777-4777-8777-77777777777${n}`, title: `Arrival ${n}` }));
+    let unread = 1;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: unread })));
+      if (url.includes('?page=')) {
+        return Promise.resolve(json(notificationListCodec.encode({
+          page: 0,
+          hasMore: false,
+          items: [...arrivals.flatMap((item) => list(item).items), ...list().items],
+        })));
+      }
+      return Promise.resolve(json(notificationDetailsCodec.encode(details())));
+    }));
+    render(<Center />);
+    await connectFeeds();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    unread = 4;
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByText('More new notifications');
+    expect(screen.getByText('Arrival 1')).toBeTruthy();
+    expect(screen.getByText('Arrival 2')).toBeTruthy();
+    expect(screen.queryByText('Arrival 3')).toBeNull();
+  });
+
+  it('toasts each reminder stage once after an earlier stage has been read', async () => {
+    let item = details({ unread: false });
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    render(<Center />);
+    await connectFeeds();
+    await screen.findByRole('button', { name: 'Notifications' });
+
+    item = { ...item, unread: true };
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByText(/Voting open/);
+
+    // Reading the invitation on another client lowers this client's count.
+    item = { ...item, unread: false };
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByRole('button', { name: 'Notifications' });
+    item = { ...item, currentStage: 2, unread: true };
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByText(/Voting ended/);
+
+    // A count that falls and recovers must not repeat the same stage's toast.
+    item = { ...item, unread: false };
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByRole('button', { name: 'Notifications' });
+    item = { ...item, unread: true };
+    await act(() => TestSocket.connections[0].signal());
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(screen.getAllByText(/Voting ended/)).toHaveLength(1);
   });
 
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {

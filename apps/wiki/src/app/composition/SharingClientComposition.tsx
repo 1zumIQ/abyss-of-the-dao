@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { createShareAction } from '@/app/actions/share';
 import { Button } from '@daoyuan/ui/button';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
 import {
   SharingClientProvider,
   type SharingClientDependencies,

@@ -19,7 +19,7 @@ import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProv
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
-import { ToastProvider } from '@/shared/ui';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   encodeAuthSessionResponse,
 } from '@daoyuan/auth/contracts';

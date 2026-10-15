@@ -16,12 +16,12 @@ import {
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
@@ -177,21 +177,21 @@ export function LoreMobileControls({
           ],
         }}
       />
-      <Sheet open={directoryOpen} onOpenChange={setDirectoryOpen}>
-        <SheetContent
-          side="bottom"
+      <Drawer open={directoryOpen} onOpenChange={setDirectoryOpen}>
+        <DrawerContent
           showCloseButton={false}
           className="c-mobile-sheet"
           aria-label={t('loreDirectory')}
         >
-          <SheetHeader>
-            <SheetTitle>{t('loreDirectory')}</SheetTitle>
-            <SheetDescription>
+          <DrawerHeader className="c-mobile-sheet__header">
+            <DrawerTitle>{t('loreDirectory')}</DrawerTitle>
+            <DrawerDescription>
               {searchStatusLabel ?? t('visibleLoreCount', { p0: resultCount, p1: totalCount })}
-            </SheetDescription>
-          </SheetHeader>
+            </DrawerDescription>
+          </DrawerHeader>
           <div
             className="c-mobile-sheet__body c-lore-mobile-menu c-scroll-region"
+            data-vaul-no-drag
             onClickCapture={(event) => {
               if (event.target instanceof Element && event.target.closest('a[href]')) {
                 setDirectoryOpen(false);
@@ -207,8 +207,8 @@ export function LoreMobileControls({
               searchQuery={query}
             />
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
     </>
   );
 }

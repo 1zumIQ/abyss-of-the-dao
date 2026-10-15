@@ -7,7 +7,7 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@daoyuan/ui/input-group';
 import { Separator } from '@daoyuan/ui/separator';
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@daoyuan/ui/sheet';
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from '@daoyuan/ui/drawer';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
 import { memo, type ReactNode, useId, useState, useEffect } from 'react';
@@ -289,34 +289,34 @@ function SearchField({
 function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean }) {
   const t = useTranslations(messages);
   return (
-    <Sheet>
-      <SheetTrigger asChild>
+    <Drawer>
+      <DrawerTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="c-filter-panel__mobile-filter-trigger">
           <SlidersHorizontal data-icon="inline-start" />
           {t('filter')}{props.activeFilterCount > 0 ? <Badge variant="secondary">{props.activeFilterCount}</Badge> : null}
         </Button>
-      </SheetTrigger>
-      <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet">
-        <SheetHeader>
-          <SheetTitle>{t('characterFilters')}</SheetTitle>
-          <SheetDescription>
+      </DrawerTrigger>
+      <DrawerContent showCloseButton={false} className="c-filter-sheet">
+        <DrawerHeader className="c-filter-sheet__header">
+          <DrawerTitle>{t('characterFilters')}</DrawerTitle>
+          <DrawerDescription>
             {props.resultStatusLabel
               ?? t('visibleCharacterCount', { p0: props.resultCount, p1: props.totalCount })}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="c-filter-sheet__body c-scroll-region">
+          </DrawerDescription>
+        </DrawerHeader>
+        <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
-        <SheetFooter className="c-filter-sheet__footer">
+        <DrawerFooter className="c-filter-sheet__footer">
           <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.canResetFilters}>
             <RotateCcw data-icon="inline-start" />
             {t('resetConditions')}</Button>
-          <SheetClose asChild>
+          <DrawerClose asChild>
             <Button type="button">{t('applyFilters')}</Button>
-          </SheetClose>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+          </DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
@@ -338,14 +338,14 @@ export function GalleryFilterSheetFooter({
 }) {
   const t = useTranslations(messages);
   return (
-    <SheetFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
+    <DrawerFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
       <Button type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
         <RotateCcw data-icon="inline-start" />
         {t('resetConditions')}</Button>
-      <SheetClose asChild>
+      <DrawerClose asChild>
         <Button type="button">{t('done')}</Button>
-      </SheetClose>
-    </SheetFooter>
+      </DrawerClose>
+    </DrawerFooter>
   );
 }
 

@@ -3,6 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const uiMessages = defineMessages({
   en: {
     close: 'Close',
+    notifications: 'Notifications',
     error: 'error',
     warning: 'warning',
     success: 'feedback',
@@ -29,6 +30,7 @@ export const uiMessages = defineMessages({
   },
   zh: {
     close: '关闭',
+    notifications: '通知',
     error: '错误',
     warning: '警告',
     success: '反馈',

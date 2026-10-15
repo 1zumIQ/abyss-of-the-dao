@@ -1,5 +1,5 @@
 'use client';
-import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
+import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
@@ -14,7 +14,6 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
   MobileShell,
-  MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
@@ -53,6 +52,8 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const openAdministrationInNewWindow = embedMode === 'embed';
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const themeMenuItem = useMobileShellThemeMenuItem();
+  const notificationMenuItem = useNotificationMenuItem();
+  const notificationUnreadCount = useNotificationUnreadCount();
   const isDirectorySection =
     pathname === '/workshop' ||
     pathname.startsWith('/workshop/packages') ||
@@ -109,6 +110,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow, translateCopy]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    notificationMenuItem,
     themeMenuItem,
     {
       kind: 'action',
@@ -123,7 +125,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
         );
       },
     },
-  ], [auth, themeMenuItem, translateCopy]);
+  ], [auth, notificationMenuItem, themeMenuItem, translateCopy]);
 
   return (
     <MobileShell
@@ -133,13 +135,11 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       title={resolveWorkshopMobileTitle(pathname, locale)}
       scrollToTop
       menuFooterItems={menuFooterItems}
+      menuBadgeCount={notificationUnreadCount}
       menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
       navigationLabel={translateCopy("workshopmobileshell.daoyuanWorkshopTabNavigation")}
     >
-      <MobileShellTopBarActions>
-        <NotificationBell className="c-mobile-topbar__icon" />
-      </MobileShellTopBarActions>
       {children}
     </MobileShell>
   );

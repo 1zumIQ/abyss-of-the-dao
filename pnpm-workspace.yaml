@@ -5,6 +5,7 @@ packages:
   - tooling/*
 
 catalog:
+  '@base-ui/react': ^1.9.0
   '@codemirror/lang-css': ^6.3.1
   '@codemirror/lang-markdown': ^6.5.1
   '@codemirror/state': ^6.7.1
@@ -135,6 +136,7 @@ catalog:
   unified: ^11.0.5
   unist-util-visit: ^5.1.0
   validator: 13.15.35
+  vaul: ^1.1.2
   vercel: ^56.2.1
   vite: ^8.0.0
   vinext: 1.1.0
