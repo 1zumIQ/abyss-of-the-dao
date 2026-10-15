@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw } from 'lucide-react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
@@ -108,10 +108,41 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
   onOpenDetail(id: string): void;
 }) {
   const t = useTranslations(notificationMessages);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const { hasMore, loadMore } = client;
+  // Scrolling the footer into view loads the next page on its own, on both the
+  // desktop popover and the mobile drawer; the button stays as the explicit
+  // fallback where observation is unavailable.
+  useEffect(() => {
+    const sentinel = moreRef.current;
+    if (!sentinel || !hasMore || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore]);
   return (
     <>
       {client.loading ? <NotificationListSkeleton /> : null}
-      {client.error ? <RequestFeedback error={client.error} onRetry={() => { void client.refresh(); }} /> : null}
+      {client.error ? (
+        /* The list failure shares the empty state's centered layout so loading,
+           empty and error keep the same content height. */
+        <div className="c-notifications__empty c-notifications__empty--error" role="alert">
+          <CircleAlert aria-hidden="true" className="c-notifications__empty-icon" />
+          <p>{t(notificationErrorMessage(client.error instanceof NotificationRequestError ? client.error.code : undefined))}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="c-notifications__empty-action"
+            onClick={() => { void client.refresh(); }}
+          >
+            <RefreshCw aria-hidden="true" />
+            {t('retry')}
+          </Button>
+        </div>
+      ) : null}
       {!client.loading && !client.error && client.items.length === 0 ? (
         <div className="c-notifications__empty">
           <Bell aria-hidden="true" className="c-notifications__empty-icon" />
@@ -170,12 +201,23 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
           })}
         </ul>
       ) : null}
-      {client.hasMore ? (
-        <div className="c-notifications__more">
-          <Button type="button" variant="outline" disabled={client.loadingMore} onClick={() => { void client.loadMore(); }}>
-            {client.loadingMore ? <LoaderCircle aria-hidden="true" className="c-notifications__spin" /> : null}
-            {t('loadMore')}
-          </Button>
+      {client.items.length > 0 ? (
+        <div ref={moreRef} className="c-notifications__more">
+          {client.hasMore ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="c-notifications__more-button"
+              disabled={client.loadingMore}
+              onClick={() => { void client.loadMore(); }}
+            >
+              {client.loadingMore ? <LoaderCircle aria-hidden="true" className="c-notifications__spin" /> : null}
+              {t(client.loadingMore ? 'loadingMore' : 'loadMore')}
+            </Button>
+          ) : (
+            <p className="c-notifications__more-end">{t('allCaughtUp')}</p>
+          )}
         </div>
       ) : null}
     </>

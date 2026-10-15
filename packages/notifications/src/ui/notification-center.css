@@ -363,11 +363,12 @@
 
 /* Loading, empty and feedback states */
 
-/* Give exclusive list states the same minimum content height. */
+/* Give an exclusive loading, empty or error state the same minimum content
+   height so the surface never jumps between loading, empty and error. */
 .c-notifications__scroll > .c-notifications__skeleton:only-child,
 .c-notifications__scroll > .c-notifications__empty:only-child,
 .c-notifications__scroll > .c-notifications__feedback:only-child {
-  min-height: 12rem;
+  min-height: 13rem;
   align-content: center;
 }
 
@@ -418,6 +419,17 @@
   opacity: 0.5;
 }
 
+/* The list error shares the empty layout but announces itself in red. */
+.c-notifications__empty--error .c-notifications__empty-icon {
+  color: var(--red);
+  opacity: 1;
+}
+
+.c-notifications__empty-action {
+  padding-inline: 1rem;
+  border-radius: 62.4375rem;
+}
+
 .c-notifications__empty p {
   margin: 0;
   font-size: 0.875rem;
@@ -446,7 +458,19 @@
 .c-notifications__more {
   display: flex;
   justify-content: center;
-  padding: 0.25rem 0.75rem 0.75rem;
+  padding: 0.5rem 0.75rem 0.875rem;
+}
+
+.c-notifications__more-button {
+  padding-inline: 1rem;
+  border-radius: 62.4375rem;
+}
+
+.c-notifications__more-end {
+  margin: 0;
+  padding-block: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
 }
 
 .c-notifications__feedback {
