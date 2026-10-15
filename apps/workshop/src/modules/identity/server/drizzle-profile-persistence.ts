@@ -94,10 +94,7 @@ function validateCreation(creation: WorkshopProfileCreation): WorkshopProfileCre
 function rethrowProfilePersistenceError(error: unknown): never {
   if (findPostgresError(error, {
     code: '23505',
-    constraint: PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT,
-  }) || findPostgresError(error, {
-    code: '23505',
-    constraint: PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT,
+    constraint: [PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT, PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT],
   })) {
     const mapped = new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
