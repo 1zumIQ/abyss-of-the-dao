@@ -12,6 +12,7 @@ import {
   NOTIFICATION_LIMITS,
   type AdminNotification,
   type CreateNotificationCommand,
+  type NotificationOptionImage,
   type NotificationPoll,
 } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
@@ -21,6 +22,18 @@ function localDateTime(value: number | null): string {
   if (value === null) return '';
   const date = new Date(value);
   return new Date(value - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function optionImageText(polls: readonly NotificationPoll[]): Record<string, string> {
+  return Object.fromEntries(polls.flatMap((poll) => poll.options.map((option) => [option.id, (option.images ?? []).map((image) => image.src).join('\n')])));
+}
+
+/** One URL per line; an unchanged source keeps its authored alt text. */
+function parseOptionImages(text: string, previous: NotificationOptionImage[] | undefined): NotificationOptionImage[] | undefined {
+  const altBySource = new Map((previous ?? []).map((image) => [image.src, image.alt]));
+  const images = text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0)
+    .map((src) => ({ src, alt: altBySource.get(src) ?? '' }));
+  return images.length > 0 ? images : undefined;
 }
 
 export function NotificationForm({ notification, onSaved, onCancel }: Readonly<{
@@ -33,6 +46,7 @@ export function NotificationForm({ notification, onSaved, onCancel }: Readonly<{
   const [title, setTitle] = useState(notification?.title ?? '');
   const [body, setBody] = useState(notification?.body ?? '');
   const [polls, setPolls] = useState<NotificationPoll[]>(notification?.polls ?? []);
+  const [imageText, setImageText] = useState<Record<string, string>>(() => optionImageText(notification?.polls ?? []));
   const [deadline, setDeadline] = useState(localDateTime(notification?.closesAt ?? null));
   const [audience, setAudience] = useState<'global' | 'personal'>(notification?.audience ?? 'global');
   const [recipient, setRecipient] = useState('');
@@ -60,7 +74,15 @@ export function NotificationForm({ notification, onSaved, onCancel }: Readonly<{
           ? current.closesAt
           : new Date(deadline).getTime()
         : null;
-      const content = { title, body, polls, closesAt };
+      const content = {
+        title,
+        body,
+        polls: polls.map((poll) => ({
+          ...poll,
+          options: poll.options.map((option) => ({ ...option, images: parseOptionImages(imageText[option.id] ?? '', option.images) })),
+        })),
+        closesAt,
+      };
       let saved: AdminNotification;
       if (current) {
         pendingEdit.current ??= editNotificationCommandCodec.encode({ ...content, expectedContentRevision: current.contentRevision });
@@ -113,6 +135,7 @@ export function NotificationForm({ notification, onSaved, onCancel }: Readonly<{
       setTitle(latest.title);
       setBody(latest.body);
       setPolls(latest.polls);
+      setImageText(optionImageText(latest.polls));
       setDeadline(localDateTime(latest.closesAt));
       setAudience(latest.audience);
       setNow(Date.now());
@@ -140,6 +163,7 @@ export function NotificationForm({ notification, onSaved, onCancel }: Readonly<{
           {!current ? <label>{copy('votingType')}<select value={poll.type} onChange={(event) => updatePoll(index, { type: event.target.value === 'multiple' ? 'multiple' : 'single' })}><option value="single">{copy('single')}</option><option value="multiple">{copy('multiple')}</option></select></label> : null}
           {poll.options.map((option, optionIndex) => <div key={option.id} className="l-stack">
             <label>{copy('option', { number: optionIndex + 1 })}<Input required maxLength={NOTIFICATION_LIMITS.optionLabel} value={option.label} onChange={(event) => updatePoll(index, { options: poll.options.map((item, position) => position === optionIndex ? { ...item, label: event.target.value } : item) })} /></label>
+            <label>{copy('optionImages', { number: optionIndex + 1 })}<Textarea rows={2} maxLength={NOTIFICATION_LIMITS.optionImages * (NOTIFICATION_LIMITS.optionImageSrc + 1)} value={imageText[option.id] ?? ''} onChange={(event) => setImageText((currentText) => ({ ...currentText, [option.id]: event.target.value }))} /></label>
             {!current && poll.options.length > 2 ? <Button type="button" variant="outline" onClick={() => updatePoll(index, { options: poll.options.filter((item) => item.id !== option.id) })}>{copy('removeOption', { number: optionIndex + 1 })}</Button> : null}
           </div>)}
           {!current ? <><Button type="button" variant="outline" disabled={poll.options.length >= NOTIFICATION_LIMITS.options} onClick={() => updatePoll(index, { options: [...poll.options, { id: crypto.randomUUID(), label: '' }] })}>{copy('addOption')}</Button><Button type="button" variant="outline" onClick={() => setPolls((items) => items.filter((item) => item.id !== poll.id))}>{copy('removePoll')}</Button></> : null}

@@ -87,4 +87,37 @@ describe('notification boundary codecs', () => {
     expect(notificationUnreadCountCodec.safeDecode({ schemaVersion: 1, data: { unreadCount: -1 } }).success).toBe(false);
     expect(notificationChangedSignalCodec.encode({ type: 'changed' })).toEqual({ schemaVersion: 1, data: { type: 'changed' } });
   });
+
+  it('carries bounded per-option illustrations with safe sources', () => {
+    const illustrated = {
+      ...content,
+      polls: [{
+        ...content.polls[0],
+        options: content.polls[0].options.map((option, index) => ({
+          ...option,
+          images: [{ src: `https://media.example.com/theme-${index}-a.png` }, { src: `/assets/notifications/theme-${index}-b.png`, alt: 'Sketch' }],
+        })),
+      }],
+    };
+    const command = { ...illustrated, notificationId: id, audience: { type: 'global' } };
+    const decoded = createNotificationCommandCodec.decode({ schemaVersion: 1, data: command });
+    expect(decoded.data.polls[0]?.options[0]?.images).toEqual([
+      { src: 'https://media.example.com/theme-0-a.png', alt: '' },
+      { src: '/assets/notifications/theme-0-b.png', alt: 'Sketch' },
+    ]);
+    const illustratedDetails = {
+      ...details,
+      polls: [{ ...details.polls[0], options: details.polls[0].options.map((option, index) => ({ ...option, images: decoded.data.polls[0]?.options[index]?.images })) }],
+    };
+    expect(notificationDetailsCodec.decodeJson(notificationDetailsCodec.encodeJson(illustratedDetails)).data.polls[0]?.options[1]?.images?.[0]?.alt).toBe('');
+
+    const option = content.polls[0].options[0];
+    const withImages = (images: unknown) => ({ schemaVersion: 1, data: { ...command, polls: [{ ...content.polls[0], options: [{ ...option, images }, content.polls[0].options[1]] }] } });
+    for (const src of ['http://media.example.com/hotlink.png', '//media.example.com/scheme-relative.png', 'javascript:alert(1)', 'data:image/png;base64,AA==', 'https://media.example.com/a b.png', 'relative/path.png']) {
+      expect(createNotificationCommandCodec.safeDecode(withImages([{ src }])).success).toBe(false);
+    }
+    expect(createNotificationCommandCodec.safeDecode(withImages(Array.from({ length: 9 }, (_, index) => ({ src: `https://media.example.com/${index}.png` })))).success).toBe(false);
+    expect(createNotificationCommandCodec.safeDecode(withImages([{ src: 'https://media.example.com/same.png' }, { src: 'https://media.example.com/same.png' }])).success).toBe(false);
+    expect(createNotificationCommandCodec.safeDecode(withImages([{ src: 'https://media.example.com/ok.png', alt: 'x'.repeat(201) }])).success).toBe(false);
+  });
 });

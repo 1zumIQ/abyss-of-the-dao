@@ -141,7 +141,7 @@ function rankPollOptions(
   let rank = 1;
   return ranked.map((option, index) => {
     if (index > 0 && option.votes !== ranked[index - 1].votes) rank = index + 1;
-    return { id: option.id, label: option.label, votes: option.votes, rank };
+    return { id: option.id, label: option.label, images: option.images, votes: option.votes, rank };
   });
 }
 

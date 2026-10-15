@@ -498,7 +498,7 @@
   line-height: 1.4;
 }
 
-.c-notifications__poll fieldset:disabled {
+.c-notifications__poll fieldset[data-disabled] {
   opacity: 0.8;
 }
 
@@ -508,14 +508,12 @@
 }
 
 .c-notifications__choice {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
+  display: grid;
+  gap: 0.5rem;
   padding: 0.625rem 0.75rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
-  cursor: pointer;
   font-size: 0.875rem;
   line-height: 1.4;
   transition: border-color 150ms ease, background 150ms ease;
@@ -536,19 +534,326 @@
   outline-offset: 0.125rem;
 }
 
+.c-notifications__choice-select {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+}
+
+.c-notifications__poll fieldset[data-disabled] .c-notifications__choice-select {
+  cursor: default;
+}
+
 .c-notifications__choice input {
   flex-shrink: 0;
   margin: 0;
   accent-color: var(--gold);
 }
 
-.c-notifications__poll fieldset:disabled .c-notifications__choice {
-  cursor: default;
+.c-notifications__choice-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  /* Align with the option label, past the radio/checkbox and its gap. */
+  padding-inline-start: 1.4375rem;
+}
+
+.c-notifications__choice-image-button {
+  display: block;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--panel-strong);
+  cursor: zoom-in;
+  transition: border-color 150ms ease;
+}
+
+.c-notifications__choice-image-button:hover {
+  border-color: var(--line-strong);
+}
+
+.c-notifications__choice-image-button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-notifications__choice-image {
+  display: block;
+  height: 4.5rem;
+  max-width: 100%;
+  object-fit: cover;
 }
 
 .c-notifications__poll-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
+}
+
+.c-notifications__poll-submit {
+  padding-inline: 1.5rem;
+  border-radius: 62.4375rem;
+}
+
+/* Fullscreen option-illustration preview with prev/next controls and swipe navigation. */
+/*
+ * Transparent fullscreen content centers bounded media and floating glass controls, following the Workshop
+ * release lightbox pattern. The nested preview must stack above the detail dialog or drawer (both sit at
+ * --z-modal + 31), so the overlay and content get explicit higher indices. Load order between dialog.css and
+ * this file varies between dev and builds, so appearance overrides use compound selectors.
+ */
+.c-dialog__overlay.c-notifications__image-preview-overlay {
+  z-index: calc(var(--z-modal, 50) + 32);
+  background: rgba(5, 6, 4, 0.86);
+  backdrop-filter: blur(0.75rem) saturate(0.9);
+  -webkit-backdrop-filter: blur(0.75rem) saturate(0.9);
+  animation: c-notifications-preview-fade 220ms ease-out;
+}
+
+[data-theme='light'] .c-dialog__overlay.c-notifications__image-preview-overlay {
+  background: rgba(28, 27, 23, 0.62);
+}
+
+.c-dialog__content.c-notifications__image-preview {
+  inset: 0;
+  z-index: calc(var(--z-modal, 50) + 33);
+  display: grid;
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+
+  /* The preview chrome stays dark-glass themed in both color schemes. */
+  --preview-text: #f2ead8;
+  --preview-text-muted: rgba(242, 234, 216, 0.74);
+  --preview-glass: rgba(16, 19, 12, 0.6);
+  --preview-glass-hover: rgba(28, 32, 21, 0.82);
+  --preview-line: rgba(242, 234, 216, 0.14);
+  color: var(--preview-text);
+}
+
+.c-notifications__image-preview:focus-visible {
+  outline: none;
+}
+
+.c-notifications__image-preview .c-dialog__close {
+  top: calc(1rem + env(safe-area-inset-top, 0rem));
+  right: calc(1rem + env(safe-area-inset-right, 0rem));
+  z-index: 2;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-color: var(--preview-line);
+  border-radius: 62.4375rem;
+  background: var(--preview-glass);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  color: var(--preview-text-muted);
+  box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.35);
+  animation: c-notifications-preview-fade 280ms 60ms ease-out both;
+}
+
+.c-notifications__image-preview .c-dialog__close:hover {
+  border-color: var(--gold);
+  background: var(--preview-glass-hover);
+  color: var(--gold-bright);
+}
+
+.c-notifications__image-preview-stage {
+  display: grid;
+  /* One explicit minmax(0, 1fr) track keeps a reference height for image max-height percentages. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  padding: clamp(0.75rem, 3vmin, 2.5rem);
+  cursor: zoom-out;
+}
+
+.c-notifications__image-preview-img {
+  display: block;
+  grid-area: 1 / 1;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+  box-shadow:
+    0 0 0 0.0625rem rgba(242, 234, 216, 0.08),
+    0 1.75rem 4.5rem rgba(0, 0, 0, 0.6);
+  cursor: default;
+  user-select: none;
+  -webkit-user-drag: none;
+  animation: c-notifications-preview-image-in 340ms var(--ease-standard) both;
+}
+
+.c-notifications__image-preview-img--out {
+  pointer-events: none;
+  animation: c-notifications-preview-image-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.c-notifications__image-preview-chrome {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom, 0rem));
+  animation: c-notifications-preview-chrome-in 320ms 60ms var(--ease-standard) both;
+}
+
+.c-notifications__image-preview-title {
+  margin: 0;
+  max-width: min(38rem, 84vw);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.65);
+}
+
+.c-notifications__image-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 0.0625rem solid var(--preview-line);
+  border-radius: 62.4375rem;
+  background: var(--preview-glass);
+  backdrop-filter: blur(1rem) saturate(1.15);
+  -webkit-backdrop-filter: blur(1rem) saturate(1.15);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.4);
+}
+
+.c-notifications__image-preview-nav {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: 62.4375rem;
+  color: var(--preview-text-muted);
+  cursor: pointer;
+  background: transparent;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease,
+    transform 120ms ease;
+}
+
+.c-notifications__image-preview-nav:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: rgba(200, 164, 90, 0.14);
+  color: var(--gold-bright);
+}
+
+.c-notifications__image-preview-nav:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.c-notifications__image-preview-nav:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.c-notifications__image-preview-nav svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-notifications__image-preview-counter {
+  min-width: 3.5rem;
+  color: var(--preview-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@keyframes c-notifications-preview-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes c-notifications-preview-image-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--notifications-preview-direction, 0) * 1.5rem)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes c-notifications-preview-image-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--notifications-preview-direction, 0) * -1.5rem)) scale(0.97);
+  }
+}
+
+@keyframes c-notifications-preview-chrome-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Reduce chrome space on short screens to preserve media height. */
+@media (max-height: 30rem) {
+  .c-notifications__image-preview-stage {
+    padding: 0.5rem;
+  }
+
+  .c-notifications__image-preview-chrome {
+    gap: 0.5rem;
+    padding-top: 0;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0rem));
+  }
+}
+
+/* Transparent pseudo-elements extend mobile touch targets without changing control geometry. */
+@media (max-width: 40rem) {
+  .c-notifications__image-preview-nav {
+    position: relative;
+  }
+
+  .c-notifications__image-preview-nav::before,
+  .c-notifications__image-preview .c-dialog__close::before {
+    position: absolute;
+    content: "";
+  }
+
+  .c-notifications__image-preview-nav::before {
+    inset: -0.25rem;
+  }
+
+  .c-notifications__image-preview .c-dialog__close::before {
+    inset: -0.125rem;
+  }
 }
 
 /* Poll results with proportional bars */
@@ -631,14 +936,25 @@
   .c-notification-bell[data-unread] .c-notification-bell__icon,
   .c-notifications__entry,
   .c-notifications__spin,
-  .c-notifications__rank-fill {
+  .c-notifications__rank-fill,
+  .c-notifications__image-preview-overlay,
+  .c-notifications__image-preview .c-dialog__close,
+  .c-notifications__image-preview-img,
+  .c-notifications__image-preview-chrome {
     animation: none;
+  }
+
+  /* The exit animation never runs under reduced motion, so hide outgoing media instead of animating it away. */
+  .c-notifications__image-preview-img--out {
+    display: none;
   }
 
   .c-notification-popover,
   .c-notifications__item,
   .c-notifications__item-chevron,
-  .c-notifications__choice {
+  .c-notifications__choice,
+  .c-notifications__choice-image-button,
+  .c-notifications__image-preview-nav {
     transition: none;
   }
 }
