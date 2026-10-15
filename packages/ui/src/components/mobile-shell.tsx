@@ -210,12 +210,8 @@ export type MobileShellProps = {
   /** Hide top bar and tab bar (e.g. embed or focused-editor routes). */
   hideChrome?: boolean;
   navigationLabel?: string;
-  menuLabel?: string;
   /** Receives the persistent menu trigger for focus restoration after nested overlays close. */
   menuTriggerRef?: Ref<HTMLButtonElement>;
-  /** Menu aria-label when the page registered no menu of its own. */
-  menuTitle?: string;
-  cancelLabel?: string;
   children?: ReactNode;
 };
 
@@ -230,10 +226,7 @@ export function MobileShell({
   linkComponent,
   hideChrome = false,
   navigationLabel,
-  menuLabel,
   menuTriggerRef,
-  menuTitle,
-  cancelLabel,
   children,
 }: MobileShellProps) {
   const t = useTranslations(uiMessages);
@@ -304,10 +297,10 @@ export function MobileShell({
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
               menuBadgeCount={menuBadgeCount}
-              menuLabel={menuLabel ?? t('openSettings')}
+              menuLabel={t('openSettings')}
               menuTriggerRef={setMenuTriggerNode}
-              menuTitle={menuTitle ?? t('settings')}
-              cancelLabel={cancelLabel ?? t('cancel')}
+              menuTitle={t('settings')}
+              cancelLabel={t('cancel')}
               topBarActionsRef={setTopBarActionsTarget}
             />
           )}
@@ -695,7 +688,6 @@ function MobileMenu({
 export type MobileShellFilterMenuActionsProps = {
   activeFilterCount?: number;
   ariaLabel?: string;
-  filterLabel?: ReactNode;
   onOpenFilters: (restoreMenuTriggerFocus: () => void) => void;
   onResetFilters: () => void;
   resetDisabled?: boolean;
@@ -709,7 +701,6 @@ export type MobileShellFilterMenuActionsProps = {
 export function MobileShellFilterMenuActions({
   activeFilterCount = 0,
   ariaLabel,
-  filterLabel,
   onOpenFilters,
   onResetFilters,
   resetDisabled = false,
@@ -740,7 +731,7 @@ export function MobileShellFilterMenuActions({
         onClick={openFilters}
       >
         <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
-        <span className="c-mobile-menu__item-label">{filterLabel ?? t('filters')}</span>
+        <span className="c-mobile-menu__item-label">{t('filters')}</span>
         {activeFilterCount > 0 ? (
           <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
         ) : null}
