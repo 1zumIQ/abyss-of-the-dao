@@ -3,7 +3,10 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
@@ -53,11 +56,11 @@ export async function createAuthorRejectedRevisionHttpHandler(
   }
   const boundary = evaluateWorkshopBrowserMutation(request, process.env);
   if (!boundary.ok) {
-    return workshopReviewHttpError(
-      boundary.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'FORBIDDEN',
-    );
+    return boundary.reason === 'CONFIGURATION_INVALID'
+      ? reportWorkshopBrowserMutationConfigurationFailure(
+        request, workshopReviewHttpError('SERVICE_UNAVAILABLE'), 'review', 'create_rejected_revision',
+      )
+      : workshopReviewHttpError('FORBIDDEN');
   }
   const parameters = await readSubmissionParameters(params);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');

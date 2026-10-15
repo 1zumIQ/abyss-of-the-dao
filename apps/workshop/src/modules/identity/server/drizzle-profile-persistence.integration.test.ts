@@ -3,6 +3,7 @@ import type {
   WorkshopDatabaseExecutor,
 } from '@/platform/database/server';
 import * as workshopSchema from '@/platform/database/schema';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import {
   workshopPackages,
   workshopProfileUsage,
@@ -485,6 +486,14 @@ describe('Drizzle Workshop profile persistence', () => {
       where profile_id = $1
     `, [profileId]);
     expect(afterRejectedWrite.rows).toEqual([{ status: 'active' }]);
+
+    const callbackError = Object.assign(new Error('private read query'), { code: '57014' });
+    await expect(service.withReadOnlyActor(updatedSession, config, async () => {
+      throw callbackError;
+    })).rejects.toBe(callbackError);
+    expect(readWorkshopFailurePhase(callbackError)).toMatchObject({
+      phase: 'profile_callback', classification: 'database_query_cancelled', code: '57014',
+    });
   });
 
   it('keeps the common readActor and existing-actor GET paths lock-free inside the touch window', async () => {
@@ -723,6 +732,7 @@ describe('Drizzle Workshop profile persistence', () => {
       ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
     `);
 
+    const callbackFailure = new Error('authorized query composition failed');
     await expect(identityService().withExistingActor(
       updatedSession,
       config,
@@ -737,9 +747,12 @@ describe('Drizzle Workshop profile persistence', () => {
           .select({ status: workshopPublisherProfiles.status })
           .from(workshopPublisherProfiles)
           .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId));
-        throw new Error('authorized query composition failed');
+        throw callbackFailure;
       },
-    )).rejects.toThrow('authorized query composition failed');
+    )).rejects.toBe(callbackFailure);
+    expect(readWorkshopFailurePhase(callbackFailure)).toMatchObject({
+      phase: 'profile_callback', classification: 'unknown',
+    });
 
     const profiles = await testDatabase.database.query<{
       discord_subject_key: string;
@@ -1004,6 +1017,7 @@ describe('Drizzle Workshop profile persistence', () => {
 
   it('rolls back first-write identity rows when the business mutation fails', async () => {
     const service = identityService();
+    const businessFailure = new Error('business mutation failed');
     await expect(service.withMutationActor(session, config, async (actor, transaction) => {
       await transaction.insert(workshopPackages).values({
         packageRecordId,
@@ -1013,8 +1027,11 @@ describe('Drizzle Workshop profile persistence', () => {
         publisherId: actor.publisherId,
         createdByProfileId: actor.profileId,
       });
-      throw new Error('business mutation failed');
-    })).rejects.toThrow('business mutation failed');
+      throw businessFailure;
+    })).rejects.toBe(businessFailure);
+    expect(readWorkshopFailurePhase(businessFailure)).toMatchObject({
+      phase: 'profile_mutation', classification: 'unknown',
+    });
 
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
@@ -1035,10 +1052,81 @@ describe('Drizzle Workshop profile persistence', () => {
       });
       return rollbackWorkshopProfileMutation(businessFailure);
     })).rejects.toBe(businessFailure);
+    expect(readWorkshopFailurePhase(businessFailure)).toMatchObject({
+      phase: 'profile_mutation', classification: 'unknown',
+    });
 
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
     await expect(tableCount('workshop_packages')).resolves.toBe(0);
+  });
+
+  it.each(['mutation', 'read-only'] as const)(
+    'labels %s commit failures only after a successful transaction callback', async (mode) => {
+      if (mode === 'read-only') {
+        await identityService().withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('created'),
+        );
+      }
+      const commitFailure = Object.assign(new Error('private commit detail'), { code: '40001' });
+      const commitFailingExecutor: WorkshopDatabaseExecutor = (operation) => execute(
+        (database) => operation(new Proxy(database, {
+          get(target, property, receiver) {
+            if (property !== 'transaction') return Reflect.get(target, property, receiver);
+            return async (...args: Parameters<WorkshopDatabase['transaction']>) => {
+              await target.transaction(...args);
+              throw commitFailure;
+            };
+          },
+        })),
+      );
+      const commitService = identityService([profileId], commitFailingExecutor);
+      await expect(mode === 'read-only'
+        ? commitService.withReadOnlyActor(session, config, async () => 'read')
+        : commitService.withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('written'),
+        )).rejects.toBe(commitFailure);
+      expect(readWorkshopFailurePhase(commitFailure)).toMatchObject({
+        phase: 'transaction_commit', classification: 'database_serialization',
+      });
+
+      const beginFailure = Object.assign(new Error('private BEGIN detail'), { code: '08006' });
+      const beginFailingExecutor: WorkshopDatabaseExecutor = (operation) => operation({
+        transaction: async () => { throw beginFailure; },
+      } as unknown as WorkshopDatabase);
+      const beginService = identityService([secondProfileId], beginFailingExecutor);
+      await expect(mode === 'read-only'
+        ? beginService.withReadOnlyActor(session, config, async () => 'must not run')
+        : beginService.withMutationActor(
+          session, config, async () => commitWorkshopProfileMutation('must not run'),
+        )).rejects.toBe(beginFailure);
+      expect(readWorkshopFailurePhase(beginFailure)).toMatchObject({
+        phase: 'profile_prepare', classification: 'database_connection',
+      });
+    },
+  );
+
+  it('records a failed metadata handoff after keeping the committed profile update', async () => {
+    const handoffFailure = new Error('private Queue handoff detail');
+    const service = createWorkshopIdentityService(
+      createDrizzleProfilePersistence(execute, {
+        prepareCurrentPublisherProfile: async () => ({
+          requestId: '019b1022-8a8e-7a86-96e8-3d458ac39f01',
+        }),
+      }, () => { throw handoffFailure; }),
+      () => profileId,
+      () => observedAt,
+    );
+    await service.withMutationActor(session, config,
+      async () => commitWorkshopProfileMutation('created'));
+
+    await expect(service.readActor(updatedSession, config)).rejects.toBe(handoffFailure);
+    expect(readWorkshopFailurePhase(handoffFailure)).toMatchObject({
+      phase: 'metadata_handoff', classification: 'unknown',
+    });
+    await expect(readPublicProjection()).resolves.toMatchObject({
+      publicDisplayName: 'Snow New', publicProjectionRevision: 1,
+    });
   });
 
   it('rejects an unmarked failure union instead of committing it as a result', async () => {

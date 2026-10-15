@@ -59,6 +59,7 @@ import {
   DraftRevisionConflictError,
   DraftStructuralReloadError,
   type DraftMutationCoordinator,
+  type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
 import {
   type CurrentDraftSectionBinding,
@@ -347,6 +348,7 @@ export function entryEditorPath(draftId: string, entryId: string): string {
 
 export function structural<Result extends Readonly<{ revision: number }>>(
   runtime: DraftToolRuntime,
+  operation: DraftStructuralOperation,
   expectedRevision: number,
   mutate: (revision: number) => Promise<Result>,
   reloadSectionIds: readonly string[],
@@ -363,6 +365,7 @@ export function structural<Result extends Readonly<{ revision: number }>>(
   }
   return runtime.coordinator.agentStructural({
     sectionId,
+    operation,
     expectedRevision,
     mutate,
     reloadSectionIds,

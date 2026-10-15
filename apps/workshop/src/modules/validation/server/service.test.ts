@@ -29,6 +29,10 @@ import {
   validationTestIds,
 } from './test-fixtures';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',
@@ -38,7 +42,10 @@ const actor: WorkshopActor = {
 };
 
 const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  installWorkshopFailureReporter(() => undefined);
+});
 const snapshot = createValidValidationSnapshot();
 const encodedSnapshot = encodeValidationSnapshot(snapshot);
 const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
@@ -215,6 +222,41 @@ function submittedVersion(
 }
 
 describe('Workshop validation service execution fences', () => {
+  it.each([
+    ['admitRunPreparation', 'validation_admission'],
+    ['readCurrent', 'catalog_snapshot'],
+    ['prepareRun', 'validation_snapshot'],
+  ] as const)('retains the original %s failure and its phase', async (operation, phase) => {
+    const error = new WorkshopValidationError('VALIDATION_INFRASTRUCTURE_FAILED', 'Private persistence detail');
+    const persistence = persistenceMock({
+      admitRunPreparation: async (_transaction, identity) => ({
+        ok: true,
+        value: { kind: 'admitted', ...identity },
+      }),
+      prepareRun: async () => { throw error; },
+    });
+    if (operation === 'admitRunPreparation') {
+      vi.spyOn(persistence, operation).mockRejectedValue(error);
+    }
+    const service = createWorkshopValidationService({
+      persistence,
+      catalog: {
+        readCurrent: async () => {
+          if (operation === 'readCurrent') throw error;
+          return frozenCatalog;
+        },
+      },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (callback) => callback(null),
+    });
+
+    await expect(service.prepareValidationRun(actor, null, {
+      schemaVersion: 1,
+      data: { draftId: snapshot.draftId, expectedRevision: snapshot.revision },
+    })).rejects.toBe(error);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({ phase, durationMs: expect.any(Number) });
+  });
+
   it('admits the exact identity before snapshot preparation work', async () => {
     const order: string[] = [];
     const queued = queuedPersistedRun(
@@ -505,7 +547,13 @@ describe('Workshop validation service execution fences', () => {
     clock.mockRestore();
   });
 
-  it('settles the final retry with a non-retryable aggregate-budget report', async () => {
+  it.each([
+    ['settlement', 'settleValidationRun', 'claimed', false, 'rule_execution_failed'],
+    ['exhausted attempts', 'executeValidationAttempt', 'exhausted', false, 'rule_execution_failed'],
+    ['expired deadline', 'executeValidationAttempt', 'claimed', true, 'rule_execution_timed_out'],
+  ] as const)('reports %s without inventing a rule timeout', async (
+    _reason, operation, kind, expired, code,
+  ) => {
     const workflowRunId = 'validation:final-attempt';
     const finalizeRun = vi.fn<
       WorkshopValidationPersistence<null>['finalizeRun']
@@ -519,7 +567,8 @@ describe('Workshop validation service execution fences', () => {
           workflowRunId,
           attemptCount: 3,
           canRetry: false,
-          kind: 'exhausted',
+          kind,
+          ...(expired ? { deadlineAt: new Date(0) } : {}),
         }),
         finalizeRun,
       }),
@@ -529,7 +578,7 @@ describe('Workshop validation service execution fences', () => {
       generateId: () => claimToken,
     });
 
-    await expect(service.settleValidationRun(
+    await expect(service[operation](
       validationTestIds.validationRunId,
       workflowRunId,
     )).resolves.toMatchObject({
@@ -538,7 +587,7 @@ describe('Workshop validation service execution fences', () => {
         status: 'failed',
         report: {
           failure: {
-            code: 'rule_execution_timed_out',
+            code,
             retryable: false,
           },
         },
@@ -552,6 +601,92 @@ describe('Workshop validation service execution fences', () => {
       }),
       submissionCandidate: null,
     }));
+  });
+
+  it.each([
+    ['claimRun', 'validation_claim'],
+    ['finalizeRun', 'validation_finalize'],
+  ] as const)('preserves and reports %s errors even when later settlement succeeds', async (
+    operation, phase,
+  ) => {
+    const workflowRunId = 'validation:query-failure';
+    const error = new Error('Failed query: private SQL and parameters', {
+      cause: Object.assign(new Error('Private database connection details'), { code: '08006' }),
+    });
+    const failures: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((failureError, context) => {
+      const failure = reportWorkshopServerFailure(failureError, 'cloudflare-worker', context, 'test');
+      if (failure !== null) failures.push(failure);
+      return failure;
+    });
+    const persistence = persistenceMock({
+      claimRun: async () => claimedFixture({ workflowRunId }),
+      finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+    });
+    vi.spyOn(persistence, operation).mockRejectedValueOnce(error);
+    const service = createWorkshopValidationService({
+      persistence,
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (callback) => callback(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, workflowRunId,
+    )).rejects.toBe(error);
+    await expect(service.settleValidationRun(
+      validationTestIds.validationRunId, workflowRunId,
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: { report: { failure: { code: 'rule_execution_failed', retryable: false } } },
+    });
+    expect(failures).toMatchObject([{
+      boundary: 'workflow',
+      subsystem: 'validation',
+      operation: 'execute_validation',
+      actionId: validationTestIds.validationRunId,
+      error: { phase, classification: 'database_connection', code: '08006' },
+    }]);
+    expect(JSON.stringify(failures)).not.toMatch(/private|parameters|connection details/iu);
+  });
+
+  it('retains an observed rule timeout and rule identity on the last attempt', async () => {
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const rule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+      ruleId: 'test.slow-rule',
+      ruleVersion: '1',
+      target: 'snapshot',
+      evaluate: () => { elapsed = 6_000; return []; },
+    });
+    const registry = defineRuleset({
+      rulesetVersion: 'test-v1',
+      rules: [{ definition: rule, severity: 'error' }],
+    });
+    const workflowRunId = 'validation:last-rule-timeout';
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        claimRun: async () => claimedFixture({
+          workflowRunId, attemptCount: 3, canRetry: false, rulesetVersion: registry.rulesetVersion,
+        }),
+        finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+      }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry,
+      runTransaction: (callback) => callback(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, workflowRunId,
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: { report: { failure: {
+        code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
+        message: expect.stringContaining('rule'),
+      } } },
+    });
   });
 
   it('finalizes a claimed run before consulting a failing current catalog', async () => {
@@ -747,7 +882,13 @@ describe('Workshop validation service submission evidence', () => {
     prelockedUsageProfileIds: [actor.profileId],
   } as const;
 
-  it('returns a new submission bound to its verified current-version wire hash', async () => {
+  it.each([
+    ['a successful promotion', undefined],
+    ['a preparation failure', 'submission_prepare'],
+    ['a catalog failure', 'catalog_snapshot'],
+    ['a candidate failure', 'submission_candidate'],
+    ['a promotion failure', 'submission_promote'],
+  ] as const)('preserves submission evidence through %s', async (_case, phase) => {
     const report = passingReport();
     const submission = submittedVersion(additiveCurrentVersionReportHash(report));
     const promoteSubmission = vi.fn<
@@ -782,15 +923,35 @@ describe('Workshop validation service submission evidence', () => {
       }),
       promoteSubmission,
     });
+    const error = new WorkshopValidationError('VALIDATION_INFRASTRUCTURE_FAILED', 'Private submission detail');
+    if (phase !== undefined && phase !== 'catalog_snapshot') {
+      const operation = {
+        submission_prepare: 'beginSubmission',
+        submission_candidate: 'loadSubmissionCandidate',
+        submission_promote: 'promoteSubmission',
+      } as const;
+      vi.spyOn(persistence, operation[phase]).mockRejectedValue(error);
+    }
     const service = createWorkshopValidationService({
       persistence,
-      catalog: { readCurrent: async () => frozenCatalog },
+      catalog: {
+        readCurrent: async () => {
+          if (phase === 'catalog_snapshot') throw error;
+          return frozenCatalog;
+        },
+      },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
       generateId: () => submission.submissionId,
     });
 
-    await expect(service.promoteValidatedSubmission(actor, null, command))
+    const result = service.promoteValidatedSubmission(actor, null, command);
+    if (phase !== undefined) {
+      await expect(result).rejects.toBe(error);
+      expect(readWorkshopFailurePhase(error)).toMatchObject({ phase, durationMs: expect.any(Number) });
+      return;
+    }
+    await expect(result)
       .resolves.toEqual({
         outcome: { outcome: 'submitted', submission, report },
         cleanupOutboxIds: ['cleanup-outbox-id'],
@@ -798,12 +959,14 @@ describe('Workshop validation service submission evidence', () => {
     expect(promoteSubmission).toHaveBeenCalledTimes(1);
   });
 
-  it('reads the immutable bound run when replaying an existing submission', async () => {
+  it.each([false, true])('reads immutable submission replay evidence (lookup fails: %s)', async (lookupFails) => {
     const report = passingReport();
     const submission = { ...submittedVersion(), changed: false };
-    const readRun = vi.fn<WorkshopValidationPersistence<null>['readRun']>(
-      async () => ({ ok: true, value: persistedRun(report) }),
-    );
+    const error = new Error('Private report lookup detail');
+    const readRun = vi.fn<WorkshopValidationPersistence<null>['readRun']>(async () => {
+      if (lookupFails) throw error;
+      return { ok: true, value: persistedRun(report) };
+    });
     const persistence = persistenceMock({
       beginSubmission: async () => ({
         ok: true,
@@ -818,7 +981,15 @@ describe('Workshop validation service submission evidence', () => {
       runTransaction: (operation) => operation(null),
     });
 
-    await expect(service.promoteValidatedSubmission(actor, null, command))
+    const result = service.promoteValidatedSubmission(actor, null, command);
+    if (lookupFails) {
+      await expect(result).rejects.toBe(error);
+      expect(readWorkshopFailurePhase(error)).toMatchObject({
+        phase: 'submission_prepare', durationMs: expect.any(Number),
+      });
+      return;
+    }
+    await expect(result)
       .resolves.toEqual({
         outcome: { outcome: 'submitted', submission, report },
         cleanupOutboxIds: [],
@@ -891,7 +1062,9 @@ describe('Workshop validation service submission evidence', () => {
       runTransaction: (operation) => operation(null),
     });
 
-    await expect(service.promoteValidatedSubmission(actor, null, command))
-      .rejects.toMatchObject({ code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const result = service.promoteValidatedSubmission(actor, null, command);
+    await expect(result).rejects.toMatchObject({ code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const error: unknown = await result.catch((failure: unknown) => failure);
+    expect(readWorkshopFailurePhase(error).phase).toBe('submission_prepare');
   });
 });

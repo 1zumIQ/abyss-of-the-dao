@@ -57,52 +57,14 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>)
     save: async (_value, revision) => ({ revision, changed: false }),
   });
   return <button type="button" onClick={() => {
-    void section.structural(async (revision) => {
+    void section.structural('attach_image', async (revision) => {
       if (failure === 'cas') throw new DraftRevisionConflictError();
       return { revision: revision + 1 };
     }).catch(() => undefined);
   }}>{"Update structure"}</button>;
 }
 
-function StaleReadSection({ onSave }: Readonly<{ onSave: () => void }>) {
-  const section = useDraftSection('basic', {
-    revision: 2,
-    value: 'Prefetched content',
-  }, {
-    load: async () => ({ revision: 1, value: 'Older content' }),
-    save: async (_value, revision) => { onSave(); return { revision, changed: false }; },
-  });
-  return <>
-    <input aria-label="Draft text" value={section.snapshot.value} onChange={(event) => section.update(event.currentTarget.value)} />
-    <button type="button" onClick={() => { void section.reconcile().catch(() => undefined); }}>Read latest draft</button>
-  </>;
-}
-
 describe('AutosaveStatus', () => {
-  it('shows localized stale-draft recovery without discarding edits or writing them', async () => {
-    let writes = 0;
-    act(() => setClientLocale('zh'));
-    try {
-      render(<LocaleProvider>
-        <DraftEditorProvider draftId="draft-1" revision={2}>
-          <StaleReadSection onSave={() => { writes += 1; }} />
-          <AutosaveStatus />
-        </DraftEditorProvider>
-      </LocaleProvider>);
-      const input = screen.getByRole('textbox', { name: 'Draft text' });
-      fireEvent.change(input, { target: { value: 'Keep my changes' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Read latest draft' }));
-      fireEvent.click(await screen.findByRole('button', { name: '查看保存失败详情' }));
-      const guidance = screen.getByRole('dialog', { name: '需要重新读取草稿' });
-      expect(guidance).toHaveTextContent(/内容已过期/);
-      expect(guidance).toHaveTextContent(/未保存的更改/);
-      expect(input).toHaveValue('Keep my changes');
-      expect(writes).toBe(0);
-    } finally {
-      act(() => setClientLocale('en'));
-    }
-  });
-
   it('updates visible save recovery guidance when the language changes without retrying the save', async () => {
     let attempts = 0;
     render(<LocaleProvider>

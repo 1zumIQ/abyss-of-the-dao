@@ -1,6 +1,11 @@
 import 'server-only';
 
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
+import {
+  reportWorkshopHttpFailure,
+  type WorkshopFailureSubsystem,
+} from '@/platform/observability';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 export const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 
@@ -10,6 +15,33 @@ export type WorkshopBrowserMutationGuardResult =
     ok: false;
     reason: 'CONFIGURATION_INVALID' | 'ORIGIN_FORBIDDEN' | 'FETCH_SITE_FORBIDDEN';
   }>;
+
+/** Report the fixed configuration failure without exposing origin or session values. */
+export function reportWorkshopBrowserMutationConfigurationFailure(
+  request: Request,
+  response: Response,
+  subsystem: WorkshopFailureSubsystem,
+  operation: string,
+): Response {
+  return reportWorkshopHttpFailure(
+    reportWorkshopFailure,
+    new Error('Workshop browser mutation configuration is invalid'),
+    subsystem,
+    operation,
+    {
+      response,
+      status: response.status,
+      code: 'SERVICE_UNAVAILABLE',
+      errorProjection: {
+        kind: 'WorkshopBrowserMutationConfigurationError',
+        code: 'WORKSHOP_BROWSER_MUTATION_CONFIGURATION_INVALID',
+        phase: 'mutation_boundary',
+        classification: 'configuration',
+      },
+    },
+    request,
+  );
+}
 
 function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';

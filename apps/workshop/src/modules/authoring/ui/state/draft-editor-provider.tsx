@@ -30,6 +30,7 @@ import {
   type DraftSectionRead,
   type DraftSectionSnapshot,
   type DraftStructuralMutationResult,
+  type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
 import {
   draftHistoryMarker,
@@ -786,11 +787,10 @@ export type DraftSectionController<Value> = Readonly<{
   readonly snapshot: DraftSectionSnapshot<Value>;
   update: (value: Value) => void;
   flush: () => Promise<void>;
-  reconcile: () => Promise<DraftSectionRead<Value>>;
   structural: (
+    operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
-    operation?: string,
   ) => Promise<void>;
 }>;
 
@@ -851,19 +851,15 @@ export function useDraftSection<Value>(
     () => coordinator.flush(sectionId),
     [coordinator, sectionId],
   );
-  const reconcile = useCallback(
-    () => coordinator.reconcile<Value>(sectionId),
-    [coordinator, sectionId],
-  );
   const structural = useCallback((
+    operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
-    operation?: string,
   ) => coordinator.structural(
       sectionId,
+      operation,
       mutate,
       reloadSectionIds,
-      operation,
     ), [coordinator, sectionId]);
 
   return useMemo(() => Object.freeze({
@@ -872,13 +868,11 @@ export function useDraftSection<Value>(
     },
     update,
     flush,
-    reconcile,
     structural,
   }), [
     coordinator,
     fallbackSnapshot,
     flush,
-    reconcile,
     sectionId,
     structural,
     update,

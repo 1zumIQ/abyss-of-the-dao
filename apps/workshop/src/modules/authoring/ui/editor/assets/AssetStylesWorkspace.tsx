@@ -158,6 +158,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
     setDeleting(true);
     try {
       await controller.structural(
+        'delete_draft_style',
         (expectedRevision) => deleteStyle({ draftId, expectedRevision, path: initial.path }),
         ['style-list'],
       );
@@ -401,7 +402,7 @@ export function AssetStylesWorkspace({
     setUploadOutcome(null);
     setProgress(0);
     try {
-      await assetController.structural(async (expectedRevision) => {
+      await assetController.structural('attach_image', async (expectedRevision) => {
         const outcome = await uploadAndAttachImage({
           file,
           draftId: assets.draftId,
@@ -412,7 +413,7 @@ export function AssetStylesWorkspace({
           onProgress: setProgress,
         });
         return { revision: outcome.attached.revision };
-      }, undefined, 'attach_image');
+      });
       setUploadOutcome({ kind: 'ok', text: { messageKey: "assetstylesworkspace.imageUploaded" } });
       setFile(null);
       // Reset the file input so selecting the same file again emits change.
@@ -443,6 +444,7 @@ export function AssetStylesWorkspace({
     try {
       await flushLoadedStyle();
       await assetController.structural(
+        'rename_draft_asset',
         (expectedRevision) => renameAsset({
           draftId: assets.draftId,
           assetId: target.assetId,
@@ -450,7 +452,6 @@ export function AssetStylesWorkspace({
           path: nextPath,
         }),
         ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
-        'rename_draft_asset',
       );
       setRenameTarget(null);
     } catch (error) {
@@ -468,13 +469,13 @@ export function AssetStylesWorkspace({
     try {
       await flushLoadedStyle();
       await assetController.structural(
+        'delete_draft_asset',
         (expectedRevision) => deleteAsset({
           draftId: assets.draftId,
           assetId: target.assetId,
           expectedRevision,
         }),
         ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
-        'delete_draft_asset',
       );
       setDeleteTarget(null);
     } catch (error) {
@@ -492,6 +493,7 @@ export function AssetStylesWorkspace({
       await flushLoadedStyle();
       const canonicalPath = `assets/${newStyleName}.css`;
       await styleListController.structural(
+        'create_draft_style',
         (expectedRevision) => createStyle({ draftId: styles.draftId, expectedRevision, path: canonicalPath, content: '' }),
       );
       await selectStyle(canonicalPath, false);

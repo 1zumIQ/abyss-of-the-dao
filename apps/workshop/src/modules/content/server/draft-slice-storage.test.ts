@@ -196,6 +196,13 @@ describe('authoring Draft slice storage', () => {
       future,
       persistedIntegrity(future),
     )).toThrow();
+
+    const historicalTombstone = JSON.parse('{"schemaVersion":1,"data":{"present":false}}') as unknown;
+    expect(() => decodeAuthoringDraftSliceFromStorage(
+      { kind: 'opening_presets', itemKey: '' },
+      historicalTombstone,
+      persistedIntegrity(historicalTombstone),
+    )).toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
   });
 });
 

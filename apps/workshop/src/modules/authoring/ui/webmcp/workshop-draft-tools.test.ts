@@ -7,6 +7,7 @@ import {
 } from '@/modules/authoring/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 
+import { WorkshopAuthoringApiError } from '../api/request';
 import {
   DraftMutationCoordinator,
   type DraftSectionAdapter,
@@ -940,6 +941,38 @@ describe('createWorkshopDraftTools', () => {
     expect(readWikiKnowledge).toHaveBeenCalledWith({
       canonicalPath: '/v53/characters/lin-ruoyou',
     }, signal);
+  });
+
+  it.each([
+    { operation: 'validate_draft', apiName: 'startValidation' },
+    { operation: 'submit_draft', apiName: 'submitDraft' },
+  ] as const)('retains $operation diagnostics after a failed Agent release action', async ({
+    operation,
+    apiName,
+  }) => {
+    const { coordinator } = coordinatorWithMountedSection('release', {
+      validationStatus: 'none',
+    });
+    const failureId = '80756912-a984-4e28-92ec-b11e0062f2e4';
+    const tools = toolsForCoordinator(coordinator, {
+      [apiName]: vi.fn().mockRejectedValue(new WorkshopAuthoringApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'The service is temporarily unavailable.',
+        failureId,
+      )),
+    }, 'release');
+
+    await expect(tool(tools, `daoyuan.workshop.${operation}`).execute({
+      expectedRevision: 3,
+    }, invocation())).resolves.toMatchObject({ ok: false });
+
+    expect(coordinator.getSectionSnapshot('release')).toMatchObject({
+      state: 'error',
+      code: 'SERVICE_UNAVAILABLE',
+      failureId,
+      operation,
+    });
   });
 
   it('reloads the mounted release projection after starting validation', async () => {

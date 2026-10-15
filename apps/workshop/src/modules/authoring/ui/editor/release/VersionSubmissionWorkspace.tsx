@@ -45,6 +45,7 @@ import {
   useDraftCoordinatorSelector,
   useDraftEditorLifecycle,
   useDraftSection,
+  type DraftDiagnosticOperation,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -241,10 +242,15 @@ function releaseDashboardStage(
 }
 
 /** Validation and submission outcomes appear in the reserved controls notice slot. */
-type ReleaseNotice = Partial<WorkshopAuthoringFailureDetails> & Readonly<{
-  tone: 'error' | 'success';
+type ReleaseNotice = Readonly<{
   text: FailureMessage;
-}>;
+} & (
+  | { tone: 'success' }
+  | (Partial<WorkshopAuthoringFailureDetails> & {
+      tone: 'error';
+      operation: DraftDiagnosticOperation | 'delete_unpublished_package' | 'create_next_version';
+    })
+)>;
 
 interface ReleaseCardProps {
   title: string;
@@ -294,7 +300,7 @@ function ReleaseCard({
               tone={notice?.tone ?? 'error'}
             >
               {notice?.tone === 'error' ? (
-                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
+                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation={notice.operation} />
               ) : null}
             </FeedbackStatus>
           </div>
@@ -400,11 +406,25 @@ export function VersionSubmissionWorkspace({
     }
   }
 
+  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft') {
+    const failure = getWorkshopAuthoringFailureDetails(error);
+    const snapshot = releaseController.snapshot;
+    const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
+      && failure.failureId === snapshot.failureId;
+    return {
+      ...failure,
+      code: matchesFailure ? snapshot.code ?? failure.code : failure.code,
+      operation: matchesFailure
+        ? snapshot.operation ?? operation
+        : operation,
+    };
+  }
+
   async function validate() {
     setPending('validation');
     setNotice(null);
     try {
-      await releaseController.structural(async (expectedRevision) => {
+      await releaseController.structural('validate_draft', async (expectedRevision) => {
         const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
         validationState.replaceValidationRun(nextRun);
         return { revision: nextRun.revision };
@@ -413,7 +433,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
+        ...releaseFailureDetails(error, 'validate_draft'),
         text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
       });
     } finally {
@@ -425,14 +445,14 @@ export function VersionSubmissionWorkspace({
     setPending('submit');
     setNotice(null);
     try {
-      await releaseController.structural(async (expectedRevision) => {
+      await releaseController.structural('submit_draft', async (expectedRevision) => {
         const outcome = await submitDraft(editor.draft.draftId, expectedRevision);
         validationState.replaceValidationRun(outcome.validation);
         if (
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
         ) {
-          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code });
+          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code, operation: 'submit_draft' });
         }
         if (outcome.outcome === 'submitted') {
           applySubmittedDraft(outcome);
@@ -444,7 +464,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
+        ...releaseFailureDetails(error, 'submit_draft'),
         text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
       });
     } finally {
@@ -463,6 +483,7 @@ export function VersionSubmissionWorkspace({
       setNotice({
         tone: 'error',
         ...getWorkshopAuthoringFailureDetails(error),
+        operation: 'delete_unpublished_package',
         text: { error, fallbackKey: "versionsubmissionworkspace.theWorkCouldNotBeDeleted" },
       });
       setPending(null);
@@ -485,6 +506,7 @@ export function VersionSubmissionWorkspace({
       setNotice({
         tone: 'error',
         ...getWorkshopAuthoringFailureDetails(error),
+        operation: 'create_next_version',
         text: { error, fallbackKey: "versionsubmissionworkspace.theEditorCouldNotBeOpened" },
       });
     } finally {
@@ -689,6 +711,7 @@ export function VersionSubmissionWorkspace({
                 {pollFailure ? (
                   <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
+                    <WorkshopFailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
                     <button
                       className="c-release-validation__retry"
                       onClick={validationState.retryPoll}

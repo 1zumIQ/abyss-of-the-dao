@@ -64,6 +64,52 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 9, blocked: false });
   });
 
+  it('labels a failed save before validation as the save that actually failed', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    let validationStarted = false;
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 3, value: { title: 'Original' } }),
+      save: async () => {
+        throw new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'private save detail', failureId);
+      },
+    });
+    coordinator.update('basic', { title: 'Keep my edit' });
+
+    await expect(coordinator.structural('basic', 'validate_draft', async (revision) => {
+      validationStarted = true;
+      return { revision };
+    })).rejects.toMatchObject({ status: 503 });
+
+    expect(validationStarted).toBe(false);
+    expect(coordinator.read('basic')).toMatchObject({
+      value: { title: 'Keep my edit' },
+      state: 'error',
+      operation: 'draft_save',
+      code: 'SERVICE_UNAVAILABLE',
+      failureId,
+    });
+  });
+
+  it('retains validation diagnostics when reconciliation cannot confirm its outcome', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: 'Newer persisted content' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+
+    await expect(coordinator.structural('basic', 'validate_draft', async () => {
+      throw new DraftMutationRequestError('private transport detail', true, failureId, 'SERVICE_UNAVAILABLE');
+    })).rejects.toBeInstanceOf(DraftRevisionConflictError);
+
+    expect(coordinator.getSnapshot().blocked).toBe(true);
+    expect(coordinator.read('basic')).toMatchObject({
+      state: 'conflict',
+      operation: 'validate_draft',
+      code: 'SERVICE_UNAVAILABLE',
+      failureId,
+    });
+  });
+
   it('preserves quota guidance and unsaved input without reconciling a rejected write', async () => {
     const load = vi.fn();
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
@@ -327,6 +373,7 @@ describe('DraftMutationCoordinator', () => {
     });
 
     const operation = coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
       mutate,
@@ -393,7 +440,7 @@ describe('DraftMutationCoordinator', () => {
     });
     coordinator.update('basic', { title: '保存后' });
 
-    await coordinator.structural('basic', async (revision) => {
+    await coordinator.structural('basic', 'attach_image', async (revision) => {
       order.push(`mutation:${revision}`);
       return { revision: revision + 1 };
     });
@@ -416,6 +463,7 @@ describe('DraftMutationCoordinator', () => {
     const before = coordinator.getSnapshot();
 
     const operation = coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 2,
       mutate,
@@ -469,6 +517,7 @@ describe('DraftMutationCoordinator', () => {
     coordinator.update('readme', { title: '新说明' });
 
     const result = await coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
       mutate: async (revision) => {
@@ -503,6 +552,7 @@ describe('DraftMutationCoordinator', () => {
     });
 
     const operation = coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
       mutate: async (revision) => ({ revision: revision + 1, createdId: 'entry-1' }),
@@ -537,6 +587,7 @@ describe('DraftMutationCoordinator', () => {
     });
 
     await expect(coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
       mutate: async (revision) => ({ revision: revision + 1 }),
@@ -545,12 +596,14 @@ describe('DraftMutationCoordinator', () => {
 
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read('basic')).toMatchObject({ code: null, failureId: null });
+    expect(coordinator.read('basic').operation).toBeUndefined();
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
       message: expect.stringContaining('Changes applied'),
       code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
       failureId: kind === 'unknown' ? null : failureId,
+      operation: 'validate_draft',
     });
     const message = coordinator.read('readme').message;
     expect(message).toMatch(/Changes applied.*Reload/i);
@@ -579,6 +632,7 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot().sections).toHaveProperty('readme');
 
     const result = await coordinator.agentStructural({
+      operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
       mutate: async (revision) => ({ revision: revision + 1 }),
@@ -596,7 +650,7 @@ describe('DraftMutationCoordinator', () => {
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
-    await coordinator.structural('basic', async (revision) => ({ revision: revision + 1 }), []);
+    await coordinator.structural('basic', 'attach_image', async (revision) => ({ revision: revision + 1 }), []);
 
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
     expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
@@ -643,6 +697,29 @@ describe('DraftMutationCoordinator', () => {
       savedGeneration: 1,
       state: 'clean',
     });
+  });
+
+  it('blocks an uncertain save when matching content belongs to an older revision', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 2, value: { title: 'Keep my edit' } }),
+      save: async () => {
+        throw new DraftMutationRequestError(
+          'private transport detail', true, null, 'SERVICE_UNAVAILABLE',
+        );
+      },
+    });
+    coordinator.update('basic', { title: 'Keep my edit' });
+
+    await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
+
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 3, blocked: true });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: 'Keep my edit' },
+      generation: 1,
+      savedGeneration: 0,
+      state: 'conflict',
+    });
+    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
   });
 
   it('accepts semantically equal JSON after a response loss changes object key order', async () => {
@@ -701,7 +778,7 @@ describe('DraftMutationCoordinator', () => {
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
-    await expect(coordinator.structural('basic', async () => {
+    await expect(coordinator.structural('basic', 'attach_image', async () => {
       throw new DraftMutationRequestError('连接中断', true, '01890d57-02d8-7cc1-98a1-123456789aff', 'SERVICE_UNAVAILABLE');
     })).rejects.toThrow(DraftMutationRequestError);
 
@@ -717,7 +794,7 @@ describe('DraftMutationCoordinator', () => {
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
-    await expect(coordinator.structural('basic', async () => {
+    await expect(coordinator.structural('basic', 'attach_image', async () => {
       throw new DraftMutationRequestError('连接中断', true);
     })).rejects.toThrow(DraftRevisionConflictError);
 
@@ -735,6 +812,7 @@ describe('DraftMutationCoordinator', () => {
 
     await expect(coordinator.structural(
       'basic',
+      'attach_image',
       async (revision) => ({ revision: revision + 1 }),
     )).resolves.toBeUndefined();
 
@@ -753,11 +831,11 @@ describe('DraftMutationCoordinator', () => {
 
     await expect(coordinator.structural(
       'basic',
+      'attach_image',
       async () => {
         throw new WorkshopAuthoringApiError(409, 'ASSET_PATH_CONFLICT', 'path taken');
       },
       ['basic'],
-      'attach_image',
     )).rejects.toMatchObject({ status: 409 });
     expect(coordinator.read('basic')).toMatchObject({
       state: 'error',
@@ -782,9 +860,9 @@ describe('DraftMutationCoordinator', () => {
 
     await coordinator.structural(
       'basic',
+      'attach_image',
       async (revision) => ({ revision: revision + 1 }),
       ['basic'],
-      'attach_image',
     );
 
     const snapshot = coordinator.read('basic');

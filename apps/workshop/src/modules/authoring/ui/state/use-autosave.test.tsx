@@ -52,7 +52,6 @@ function DirtyOriginProbe({
     },
     update: () => undefined,
     flush,
-    reconcile: async () => ({ revision: 1, value: 'changed' }),
     structural: async () => undefined,
   };
   useAutosave(controller);

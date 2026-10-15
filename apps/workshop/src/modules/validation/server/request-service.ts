@@ -15,6 +15,11 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
+import {
+  runWorkshopFailurePhase,
+  runWorkshopFailurePhaseSync,
+} from '@/platform/observability/server/failure-phase';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import type { WorkshopValidationService } from './service';
 
@@ -50,6 +55,7 @@ export function createWorkshopValidationRequestService<Transaction>(
     request: Request,
     command: ValidateDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
+    operation: 'validate_draft' | 'submit_draft',
   ): Promise<ValidationRunReadModelV1> {
     const prepared = await requestIdentity.withMutationActor(
       request,
@@ -61,11 +67,19 @@ export function createWorkshopValidationRequestService<Transaction>(
     if (prepared.result.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
       try {
-        await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
-      } catch {
+        await runWorkshopFailurePhase('workflow_dispatch', () => (
+          dispatcher.enqueueValidationRun(prepared.result.validationRunId)
+        ));
+      } catch (error) {
         // Dispatch owns truthful terminalization of a claimed start failure.
         // The committed run remains readable even if that fast path itself is
         // temporarily unavailable to this request.
+        reportWorkshopFailure(error, {
+          boundary: 'http',
+          subsystem: 'validation',
+          operation,
+          level: 'warning',
+        }, request);
       }
     }
     return prepared.result.run;
@@ -85,16 +99,26 @@ export function createWorkshopValidationRequestService<Transaction>(
     );
     for (const outboxId of mutation.result.cleanupOutboxIds) {
       try {
-        deferCleanupOutbox(outboxId, environment ?? process.env);
-      } catch {
+        runWorkshopFailurePhaseSync('submission_cleanup', () => (
+          deferCleanupOutbox(outboxId, environment ?? process.env)
+        ));
+      } catch (error) {
         // The committed submission remains successful when fast Queue publication is unavailable.
+        reportWorkshopFailure(error, {
+          boundary: 'http',
+          subsystem: 'validation',
+          operation: 'submit_draft',
+          level: 'warning',
+        }, request);
       }
     }
     return mutation.result.outcome;
   }
 
   return Object.freeze({
-    validateDraft: prepareAndEnqueue,
+    validateDraft: (request, command, environment) => (
+      prepareAndEnqueue(request, command, environment, 'validate_draft')
+    ),
 
     async submitDraft(request, command, environment) {
       try {
@@ -112,32 +136,35 @@ export function createWorkshopValidationRequestService<Transaction>(
         }
       }
 
-      const run = await prepareAndEnqueue(request, command, environment);
+      const run = await prepareAndEnqueue(request, command, environment, 'submit_draft');
       if (run.isStale) {
         throw new WorkshopValidationError(
           'VALIDATION_RUN_STALE',
           'The Workshop validation run is no longer current',
         );
       }
-      if (run.status === 'failed') {
-        return submitDraftOutcomeSchemaV1.parse({
-          outcome: 'validation_failed',
-          report: run.report,
-        });
-      }
-      if (run.status === 'queued' || run.status === 'running') {
-        return submitDraftOutcomeSchemaV1.parse({
-          outcome: 'validation_pending',
-          run,
-        });
-      }
-      if (run.report.summary.gate === 'blocked') {
-        return submitDraftOutcomeSchemaV1.parse({
-          outcome: 'validation_blocked',
-          report: run.report,
-        });
-      }
-      return submitOnce(request, command, environment);
+      const outcome = runWorkshopFailurePhaseSync('response_projection', () => {
+        if (run.status === 'failed') {
+          return submitDraftOutcomeSchemaV1.parse({
+            outcome: 'validation_failed',
+            report: run.report,
+          });
+        }
+        if (run.status === 'queued' || run.status === 'running') {
+          return submitDraftOutcomeSchemaV1.parse({
+            outcome: 'validation_pending',
+            run,
+          });
+        }
+        if (run.report.summary.gate === 'blocked') {
+          return submitDraftOutcomeSchemaV1.parse({
+            outcome: 'validation_blocked',
+            report: run.report,
+          });
+        }
+        return null;
+      });
+      return outcome ?? submitOnce(request, command, environment);
     },
   });
 }

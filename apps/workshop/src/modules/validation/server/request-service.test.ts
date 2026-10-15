@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
@@ -7,6 +7,13 @@ import {
   type SubmitDraftOutcomeV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import {
+  readWorkshopFailurePhase,
+  runWorkshopFailurePhase,
+} from '@/platform/observability/server/failure-phase';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopValidationRequestService } from './request-service';
 import type { WorkshopValidationService } from './service';
@@ -186,8 +193,31 @@ function serviceWith(
   };
 }
 
+function captureFailures(): SanitizedWorkshopFailure[] {
+  const failures: SanitizedWorkshopFailure[] = [];
+  installWorkshopFailureReporter((error, context) => {
+    const failure = reportWorkshopServerFailure(
+      error,
+      'cloudflare-worker',
+      context,
+      'test',
+    );
+    if (failure !== null) failures.push(failure);
+    return failure;
+  });
+  return failures;
+}
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+});
+
 describe('Workshop validation request service submit outcomes', () => {
-  it('returns committed queued work when the dispatch fast path is unavailable', async () => {
+  it.each([
+    ['validateDraft', 'validate_draft'],
+    ['submitDraft', 'submit_draft'],
+  ] as const)('returns committed queued work and a safe %s warning when dispatch is unavailable', async (method, operation) => {
+    const failures = captureFailures();
     const prepareValidationRun = vi.fn<
       WorkshopValidationService<typeof transaction>['prepareValidationRun']
     >(async () => ({
@@ -200,14 +230,82 @@ describe('Workshop validation request service submit outcomes', () => {
     });
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
-      serviceWith({ prepareValidationRun }),
+      serviceWith({
+        prepareValidationRun,
+        promoteValidatedSubmission: async () => {
+          throw new WorkshopValidationError(
+            'VALIDATION_RUN_STALE',
+            'No reusable validation run',
+          );
+        },
+      }),
       { enqueueValidationRun },
     );
 
-    await expect(service.validateDraft(request, command, environment))
-      .resolves.toEqual(queuedRun);
+    await expect(service[method](request, command, environment))
+      .resolves.toEqual(method === 'validateDraft'
+        ? queuedRun
+        : { outcome: 'validation_pending', run: queuedRun });
     expect(prepareValidationRun).toHaveBeenCalledOnce();
     expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
+    expect(failures).toEqual([expect.objectContaining({
+      level: 'warning',
+      boundary: 'http',
+      subsystem: 'validation',
+      operation,
+      error: {
+        kind: 'UnknownFailure',
+        phase: 'workflow_dispatch',
+        classification: 'unknown',
+        durationMs: expect.any(Number),
+      },
+    })]);
+    expect(JSON.stringify(failures)).not.toContain('Workflow dispatcher unavailable');
+  });
+
+  it('preserves a committed submission when cleanup publication fails and records a safe warning', async () => {
+    const failures = captureFailures();
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({ promoteValidatedSubmission: async () => submittedMutation }),
+      { enqueueValidationRun: vi.fn() },
+      () => { throw new Error('Queue endpoint with private credentials'); },
+    );
+
+    await expect(service.submitDraft(request, command, environment))
+      .resolves.toEqual(submittedOutcome);
+    expect(failures).toEqual([expect.objectContaining({
+      level: 'warning',
+      boundary: 'http',
+      subsystem: 'validation',
+      operation: 'submit_draft',
+      error: {
+        kind: 'UnknownFailure',
+        phase: 'submission_cleanup',
+        classification: 'unknown',
+        durationMs: expect.any(Number),
+      },
+    })]);
+    expect(JSON.stringify(failures)).not.toContain('Queue endpoint with private credentials');
+  });
+
+  it('preserves the original validation error and phase after a submit fallback', async () => {
+    const snapshotError = new Error('Snapshot preparation failed');
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({
+        promoteValidatedSubmission: async () => {
+          throw new WorkshopValidationError('VALIDATION_RUN_STALE', 'No reusable validation run');
+        },
+        prepareValidationRun: () => runWorkshopFailurePhase('validation_snapshot', () => {
+          throw snapshotError;
+        }),
+      }),
+      { enqueueValidationRun: vi.fn() },
+    );
+
+    await expect(service.submitDraft(request, command, environment)).rejects.toBe(snapshotError);
+    expect(readWorkshopFailurePhase(snapshotError)).toMatchObject({ phase: 'validation_snapshot' });
   });
 
   it('explicitly dispatches an idempotent queued replay', async () => {
@@ -368,7 +466,9 @@ describe('Workshop validation request service submit outcomes', () => {
       { enqueueValidationRun: vi.fn() },
     );
 
-    await expect(service.submitDraft(request, command, environment))
-      .rejects.toMatchObject({ code: 'VALIDATION_RUN_STALE' });
+    const result = service.submitDraft(request, command, environment);
+    await expect(result).rejects.toMatchObject({ code: 'VALIDATION_RUN_STALE' });
+    const error: unknown = await result.catch((failure: unknown) => failure);
+    expect(readWorkshopFailurePhase(error).phase).not.toBe('response_projection');
   });
 });
