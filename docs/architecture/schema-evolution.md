@@ -102,6 +102,8 @@ Term-summary instructions now have an English source and exact Chinese I18N tran
 
 Catalog search manifest binds three independent character/lore/fortune document sets and primary Orama/fallback payloads with hashes. Seven URLs share deployment-local searchRevision; six payloads exclude their own derived revision. Consumer metadata is deployed atomically with Wiki routes, not RSC/latest discovery. Workshop Registry Search only reuses generic substring provider over its pinned Index; it adds no search lineage.
 
+Orama persistence format 2 disables unused property-sort indexes. Queries retain the same tokenizer, match tiers, BM25 scores, and application ranking; only native persistence configuration and its fingerprint change. Rebuild snapshots, manifests, and revision metadata together under the existing deployment-local closure. Freshness validation compares actual payload bytes and hashes, including the disabled-sorter representation; it never normalizes native index fields.
+
 ### Workshop persistence, publication, Registry, and HTTP
 
 | Boundary | Writer | Historical policy and owner |
