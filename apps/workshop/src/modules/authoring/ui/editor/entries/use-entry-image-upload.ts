@@ -22,7 +22,7 @@ export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadMo
   ): Promise<string> {
     const path = `assets/image-${uuidV4()}.webp`;
     let uploadedAssetId = '';
-    await assetController.structural(async (expectedRevision) => {
+    await assetController.structural('attach_image', async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
         file,
         draftId: initialAssets.draftId,

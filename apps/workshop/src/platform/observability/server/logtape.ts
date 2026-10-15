@@ -18,6 +18,7 @@ import {
   type WorkshopFailureEnvironment,
   type WorkshopFailureRuntime,
 } from '@/platform/observability';
+import { enrichWorkshopFailureContext } from './failure-phase';
 
 const FAILURE_CATEGORY = ['daoyuan', 'workshop', 'failure'];
 
@@ -169,7 +170,7 @@ export function reportWorkshopServerFailure(
     const failure = createSanitizedWorkshopFailure(
       error,
       runtime,
-      context,
+      enrichWorkshopFailureContext(error, context),
       environment,
     );
     if (failure === null) return null;

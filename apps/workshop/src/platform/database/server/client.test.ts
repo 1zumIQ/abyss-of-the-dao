@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabase } from './client';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import {
   createWorkshopDatabaseExecutor,
 } from './client';
@@ -56,6 +57,25 @@ describe('Workshop database executor', () => {
       throw new Error('operation failed');
     }, { STORAGE_PREVIEW_DATABASE_URL: previewUrl })).rejects.toThrow('operation failed');
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes a failed session open from a failed close without replacing errors', async () => {
+    const opening = Object.assign(new Error('private connection target'), { code: 'ECONNREFUSED' });
+    const failedOpen = createWorkshopDatabaseExecutor(() => { throw opening; });
+    await expect(failedOpen(async () => undefined)).rejects.toBe(opening);
+    expect(readWorkshopFailurePhase(opening)).toMatchObject({
+      phase: 'database_connect', classification: 'network_connection',
+    });
+
+    const closing = new Error('private close detail');
+    const failedClose = createWorkshopDatabaseExecutor(() => ({
+      db: {} as WorkshopDatabase,
+      close: async () => { throw closing; },
+    }));
+    await expect(failedClose(async () => 'committed result')).rejects.toBe(closing);
+    expect(readWorkshopFailurePhase(closing)).toMatchObject({
+      phase: 'database_close', classification: 'unknown',
+    });
   });
 
   it('does not open a session when configuration is absent', async () => {

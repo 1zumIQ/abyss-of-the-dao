@@ -336,7 +336,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       let createdId = '';
-      await listController.structural(async (expectedRevision) => {
+      await listController.structural('create_draft_entry', async (expectedRevision) => {
         const created = await createEntry({
           draftId: initialList.draftId,
           expectedRevision,
@@ -362,7 +362,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     setImporting(true);
     try {
       await flushSelected();
-      await listController.structural((expectedRevision) => importEntries({
+      await listController.structural('import_draft_entries', (expectedRevision) => importEntries({
         draftId: initialList.draftId,
         expectedRevision,
         mode: input.mode,
@@ -487,7 +487,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     setMessage(null);
     setNotice(null);
     try {
-      await listController.structural((expectedRevision) => deleteEntries({
+      await listController.structural('delete_draft_entries', (expectedRevision) => deleteEntries({
         draftId: initialList.draftId,
         expectedRevision,
         entryIds,
@@ -518,6 +518,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       await listController.structural(
+        'disable_draft_entry_recursion',
         (expectedRevision) => disableEntryRecursion({
           draftId: initialList.draftId,
           expectedRevision,

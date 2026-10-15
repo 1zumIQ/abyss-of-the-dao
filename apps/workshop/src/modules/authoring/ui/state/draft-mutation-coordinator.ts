@@ -53,6 +53,27 @@ export type DraftStructuralMutationResult = Readonly<{
 
 export type DraftDirtyOrigin = 'human' | 'agent';
 
+export type DraftStructuralOperation =
+  | 'validate_draft'
+  | 'submit_draft'
+  | 'attach_image'
+  | 'rename_draft_asset'
+  | 'delete_draft_asset'
+  | 'delete_draft_cover'
+  | 'create_draft_entry'
+  | 'import_draft_entries'
+  | 'convert_draft_entry'
+  | 'reorder_draft_entries'
+  | 'delete_draft_entry'
+  | 'delete_draft_entries'
+  | 'disable_draft_entry_recursion'
+  | 'create_draft_style'
+  | 'delete_draft_style'
+  | 'save_draft_relations'
+  | 'save_opening_presets';
+
+export type DraftDiagnosticOperation = DraftStructuralOperation | 'draft_save';
+
 export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   value: Value;
   generation: number;
@@ -61,7 +82,7 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   message: string | null;
   code?: string | null;
   failureId?: string | null;
-  operation?: string | null;
+  operation?: DraftDiagnosticOperation | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -84,6 +105,7 @@ export type DraftAgentReplaceAndFlushResult = Readonly<{
 
 export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResult> = Readonly<{
   sectionId: string;
+  operation: DraftStructuralOperation;
   expectedRevision: number;
   mutate: (expectedRevision: number) => Promise<Result>;
   reloadSectionIds: readonly string[];
@@ -110,7 +132,7 @@ type MutableSection = {
   message: string | null;
   code?: string | null;
   failureId?: string | null;
-  operation?: string | null;
+  operation?: DraftDiagnosticOperation | null;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -277,6 +299,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#publish();
       await this.#flushNow(input.sectionId);
 
@@ -304,48 +327,18 @@ export class DraftMutationCoordinator {
     return flushing;
   }
 
-  async reconcile<Value>(sectionId: string): Promise<DraftSectionRead<Value>> {
-    return this.#enqueue(async () => {
-      const section = this.#requireSection(sectionId);
-      if (this.#blocked) throw new DraftRevisionConflictError();
-      section.state = 'reconciling';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
-      this.#activeSection = sectionId;
-      this.#publish();
-      try {
-        const loaded = await section.adapter.load();
-        if (loaded.revision < this.#revision) {
-          return this.#conflict(sectionId, translate(messages, 'en', 'draftsave.olderDraft'));
-        }
-        this.#revision = loaded.revision;
-        if (section.generation === section.savedGeneration) {
-          section.value = loaded.value;
-        }
-        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
-        this.#publish();
-        return loaded as DraftSectionRead<Value>;
-      } finally {
-        this.#activeSection = null;
-        this.#publish();
-      }
-    });
-  }
-
   async structural(
     sectionId: string,
+    operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds: readonly string[] = [sectionId],
-    operation?: string,
   ): Promise<void> {
     await this.flush(sectionId);
     await this.#enqueue(() => this.#structuralNow(
       sectionId,
       mutate,
       reloadSectionIds,
-      operation ?? null,
+      operation,
     ));
   }
 
@@ -377,7 +370,7 @@ export class DraftMutationCoordinator {
         input.sectionId,
         input.mutate,
         input.reloadSectionIds,
-        null,
+        input.operation,
       );
       if (execution.reloadFailed) throw new DraftStructuralReloadError();
       return execution.result;
@@ -404,7 +397,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
-      section.operation = null;
+      section.operation = 'draft_save';
       this.#activeSection = sectionId;
       this.#publish();
 
@@ -541,7 +534,7 @@ export class DraftMutationCoordinator {
     sectionId: string,
     mutate: (expectedRevision: number) => Promise<Result>,
     reloadSectionIds: readonly string[],
-    operation: string | null,
+    operation: DraftStructuralOperation,
   ): Promise<DraftStructuralExecution<Result>> {
     if (this.#blocked) throw new DraftRevisionConflictError();
     const section = this.#requireSection(sectionId);
@@ -576,6 +569,7 @@ export class DraftMutationCoordinator {
             : 'dirty';
         } catch (reloadError) {
           Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
+          reloadSection.operation = operation;
           // The mutation revision has already been accepted. Even an invalid
           // refresh revision cannot undo that acknowledgement.
           this.#block(
@@ -628,6 +622,7 @@ export class DraftMutationCoordinator {
       if (id !== sectionId) {
         section.code = null;
         section.failureId = null;
+        section.operation = null;
       }
       section.message = id === sectionId
         ? message

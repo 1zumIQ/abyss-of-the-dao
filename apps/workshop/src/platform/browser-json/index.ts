@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { z } from 'zod';
+import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
 
 export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -14,6 +15,8 @@ export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
 export const MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES = 3_500_000;
 
 export class WorkshopBrowserJsonResponseTooLargeError extends Error {
+  readonly code = 'WORKSHOP_BROWSER_JSON_RESPONSE_TOO_LARGE';
+
   constructor(
     readonly byteLength: number,
     readonly maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
@@ -72,7 +75,9 @@ export function encodeWorkshopBrowserJson<Value>(
   input: unknown,
   maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
 ): EncodedWorkshopBrowserJson<Value> {
-  return encodeChecked(schema.parse(input), maxBytes);
+  return runWorkshopFailurePhaseSync('response_projection', () => (
+    encodeChecked(schema.parse(input), maxBytes)
+  ));
 }
 
 /**
@@ -83,8 +88,10 @@ export function assertWorkshopBrowserJsonSize<Value>(
   value: Value,
   maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
 ): Value {
-  encodeChecked(value, maxBytes);
-  return value;
+  return runWorkshopFailurePhaseSync('response_projection', () => {
+    encodeChecked(value, maxBytes);
+    return value;
+  });
 }
 
 /** Parse and budget an RSC projection before it can cross into component props. */

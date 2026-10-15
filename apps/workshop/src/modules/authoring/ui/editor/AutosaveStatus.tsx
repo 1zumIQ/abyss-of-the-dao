@@ -157,7 +157,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation={failure?.operation ?? 'draft_save'} />
+            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation={failure?.operation} />
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild><Button variant="outline">{currentState === 'conflict' ? translateCopy("autosavestatus.returnToDraft") : translateCopy("autosavestatus.continueEditing")}</Button></WorkshopModalClose>

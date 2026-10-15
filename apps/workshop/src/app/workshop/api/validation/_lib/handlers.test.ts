@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
@@ -15,6 +15,10 @@ import {
   WorkshopValidationAdmissionError,
 } from '@/modules/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import {
   createWorkshopValidationHttpHandlers,
@@ -205,6 +209,18 @@ const mutationHandlerCases = [
   ['Draft submission', 'submitDraft', submissionPath],
 ] as const;
 
+function collectFailureReports(): SanitizedWorkshopFailure[] {
+  const reports: SanitizedWorkshopFailure[] = [];
+  installWorkshopFailureReporter((error, context) => {
+    const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+    if (report) reports.push(report);
+    return report;
+  });
+  return reports;
+}
+
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop validation HTTP handlers', () => {
   it('checks the exact zone enable flag before the mutation boundary or request input', async () => {
     const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
@@ -235,6 +251,7 @@ describe('Workshop validation HTTP handlers', () => {
   it.each(mutationHandlerCases)(
     'maps invalid PUBLIC_SITE_ORIGIN to 503 before %s input or service resolution',
     async (_name, operation, pathname) => {
+      const reports = collectFailureReports();
       const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
       const handlers = createWorkshopValidationHttpHandlers({
         getRequestService,
@@ -249,6 +266,14 @@ describe('Workshop validation HTTP handlers', () => {
       const response = await handlers[operation](request, rejectedParams);
 
       expect(response.status).toBe(503);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({
+        operation: operation === 'validateDraft' ? 'validate_draft' : 'submit_draft',
+        httpStatus: 503,
+        httpCode: 'SERVICE_UNAVAILABLE',
+        error: { phase: 'mutation_boundary' },
+      });
+      expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
       expect(request.bodyUsed).toBe(false);
       expect(getRequestService).not.toHaveBeenCalled();
       await expect(response.json()).resolves.toEqual({
@@ -332,6 +357,32 @@ describe('Workshop validation HTTP handlers', () => {
       environment,
     );
   });
+
+  it.each(mutationHandlerCases)(
+    'reports %s initialization failures with their precise phase',
+    async (_name, operation, pathname) => {
+      const reports = collectFailureReports();
+      const handlers = createWorkshopValidationHttpHandlers({
+        environment,
+        getRequestService: () => { throw new TypeError('private runtime configuration'); },
+      });
+
+      const response = await handlers[operation](
+        jsonRequest(pathname, { schemaVersion: 1, data: { expectedRevision: 7 } }),
+        draftParameters(),
+      );
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({
+        operation: operation === 'validateDraft' ? 'validate_draft' : 'submit_draft',
+        error: { phase: 'runtime_initialization', durationMs: expect.any(Number) },
+      });
+      expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+      expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
+    },
+  );
 
   it.each([
     ['failed infrastructure', failedRun],
@@ -687,6 +738,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('maps identity, unknown, and malformed service results to safe envelopes', async () => {
+    const reports = collectFailureReports();
     const command = {
       schemaVersion: 1 as const,
       data: { expectedRevision: 7 },
@@ -735,9 +787,18 @@ describe('Workshop validation HTTP handlers', () => {
       draftParameters(),
     );
     expect(malformed.status).toBe(503);
+    expect(reports.at(-1)).toMatchObject({
+      operation: 'validate_draft',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'response_projection' },
+    });
+    expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
+    expect(JSON.stringify(reports)).not.toMatch(/private cookie|private moderation|private internal/u);
   });
 
   it('maps malformed and unknown submit outcomes to a safe 503 envelope', async () => {
+    const reports = collectFailureReports();
     const command = {
       schemaVersion: 1 as const,
       data: { expectedRevision: 7 },
@@ -756,16 +817,45 @@ describe('Workshop validation HTTP handlers', () => {
       jsonRequest(submissionPath, command),
       draftParameters(),
     );
+    expect(malformed.status).toBe(503);
+    await expect(malformed.text()).resolves.not.toContain('SQL state');
+    expect(reports.at(-1)).toMatchObject({
+      operation: 'submit_draft',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'response_projection' },
+    });
+    expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
+
     const unknown = await handlerFor(async () => {
-      throw new Error('private submit exception');
+      return runWorkshopFailurePhase('validation_snapshot', () => {
+        throw Object.assign(new Error('private submit SQL and values'), {
+          code: '23505',
+          constraint: 'private_constraint_name',
+        });
+      });
     }).submitDraft(
       jsonRequest(submissionPath, command),
       draftParameters(),
     );
 
-    expect(malformed.status).toBe(503);
-    await expect(malformed.text()).resolves.not.toContain('SQL state');
     expect(unknown.status).toBe(503);
-    await expect(unknown.text()).resolves.not.toContain('submit exception');
+    const unknownBody = await unknown.text();
+    expect(unknownBody).toContain('SERVICE_UNAVAILABLE');
+    expect(unknownBody).not.toContain('private');
+    expect(reports.at(-1)).toMatchObject({
+      operation: 'submit_draft',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: {
+        kind: 'UnknownFailure',
+        phase: 'validation_snapshot',
+        classification: 'database_constraint',
+        code: '23505',
+        durationMs: expect.any(Number),
+      },
+    });
+    expect(unknown.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
+    expect(JSON.stringify(reports)).not.toContain('private');
   });
 });

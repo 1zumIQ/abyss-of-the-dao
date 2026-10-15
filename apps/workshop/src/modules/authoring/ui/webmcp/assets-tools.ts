@@ -78,6 +78,7 @@ async function manageAssets(
     case 'rename': {
       const result = await structural(
         runtime,
+        'rename_draft_asset',
         input.expectedRevision,
         (expectedRevision) => runtime.api.renameAsset({
           draftId: runtime.draftId,
@@ -99,6 +100,7 @@ async function manageAssets(
     case 'delete': {
       const result = await structural(
         runtime,
+        'delete_draft_asset',
         input.expectedRevision,
         (expectedRevision) => runtime.api.deleteAsset({
           draftId: runtime.draftId,
@@ -118,6 +120,7 @@ async function manageAssets(
     case 'delete_cover': {
       const result = await structural(
         runtime,
+        'delete_draft_cover',
         input.expectedRevision,
         (expectedRevision) => runtime.api.deleteCover({
           draftId: runtime.draftId,

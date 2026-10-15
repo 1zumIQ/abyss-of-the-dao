@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopAuthoringError,
@@ -10,6 +10,9 @@ import type {
 } from '@/modules/authoring/server/request-service';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopDraftAssetHttpHandlers } from './asset-handlers';
 
@@ -86,6 +89,8 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
   await expect(response.text()).resolves.toBe(json);
 }
 
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop draft asset HTTP handlers', () => {
   it('checks the exact zone flag before the browser mutation boundary', async () => {
     const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
@@ -111,6 +116,11 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('maps invalid origin configuration to 503 before reading request input or services', async () => {
+    let report: SanitizedWorkshopFailure | null = null;
+    installWorkshopFailureReporter((error, context) => {
+      report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      return report;
+    });
     const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
     const readParams = vi.fn();
     const handlers = createWorkshopDraftAssetHttpHandlers({
@@ -135,6 +145,11 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(request.bodyUsed).toBe(false);
     expect(readParams).not.toHaveBeenCalled();
     expect(getRequestService).not.toHaveBeenCalled();
+    expect(response.headers.get('X-Workshop-Failure-Id')).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(report).toMatchObject({
+      operation: 'rename_draft_asset',
+      error: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: {
@@ -369,6 +384,12 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('maps identity failures and malformed service results to stable envelopes', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
     const unauthorized = createWorkshopDraftAssetHttpHandlers({
       getRequestService: () => serviceWith({
         deleteAsset: async () => {
@@ -400,5 +421,32 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(unauthorizedResponse.status).toBe(401);
     await expect(unauthorizedResponse.text()).resolves.not.toContain('cookie');
     expect(invalidResultResponse.status).toBe(503);
+    expect(reports.at(-1)).toMatchObject({
+      operation: 'delete_draft_asset',
+      error: { phase: 'response_projection', classification: 'schema_validation' },
+    });
+    expect(invalidResultResponse.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
+  });
+
+  it('reports cover deletion initialization failures with the exact operation', async () => {
+    let report: SanitizedWorkshopFailure | null = null;
+    installWorkshopFailureReporter((error, context) => {
+      report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      return report;
+    });
+    const handlers = createWorkshopDraftAssetHttpHandlers({
+      getRequestService: () => { throw new Error('private runtime configuration'); },
+      environment,
+    });
+    const response = await handlers.deleteCover(requestWith('DELETE', {
+      schemaVersion: 1, data: { assetId, expectedRevision: 3 },
+    }, coverPathname), Promise.resolve({ draftId }));
+
+    expect(response.status).toBe(503);
+    expect(report).toMatchObject({
+      operation: 'delete_draft_cover',
+      error: { phase: 'runtime_initialization', classification: 'unknown' },
+    });
+    expect(JSON.stringify(report)).not.toContain('private runtime configuration');
   });
 });

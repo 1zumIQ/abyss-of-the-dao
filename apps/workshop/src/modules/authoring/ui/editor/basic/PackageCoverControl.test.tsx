@@ -101,6 +101,7 @@ describe('PackageCoverControl', () => {
     mockedController.message = null;
     mockedController.structural.mockReset();
     mockedController.structural.mockImplementation(async (
+      _operation: string,
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => mutation(7));
     mockedApi.uploadAndAttachImage.mockReset();
@@ -139,6 +140,7 @@ describe('PackageCoverControl', () => {
 
   it('shows one localized committed-upload outcome when the draft refresh fails', async () => {
     mockedController.structural.mockImplementation(async (
+      _operation: string,
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);
@@ -158,6 +160,7 @@ describe('PackageCoverControl', () => {
 
   it('keeps the committed removal explicit without repeating the generic success message', async () => {
     mockedController.structural.mockImplementation(async (
+      _operation: string,
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);

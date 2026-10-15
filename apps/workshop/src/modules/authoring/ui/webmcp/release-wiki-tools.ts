@@ -67,6 +67,7 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
           throwIfAborted(executeSignal(invocation));
           return structural(
             runtime,
+            'validate_draft',
             input.expectedRevision,
             (expectedRevision) => runtime.api.startValidation(
               runtime.draftId,
@@ -92,6 +93,7 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
           throwIfAborted(executeSignal(invocation));
           return structural(
             runtime,
+            'submit_draft',
             input.expectedRevision,
             async (expectedRevision) => {
               const outcome = await runtime.api.submitDraft(
