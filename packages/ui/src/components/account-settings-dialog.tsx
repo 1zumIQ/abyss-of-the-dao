@@ -114,11 +114,6 @@ type AccountSettingsDialogCommonProps = Readonly<{
   onLogout(): void;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
   sections?: readonly AccountSettingsSection[];
-  title?: ReactNode;
-  sectionLabel?: ReactNode;
-  connectedLabel?: ReactNode;
-  loadingLabel?: ReactNode;
-  loginLabel?: ReactNode;
   logoutLabel?: ReactNode;
   classNames?: AccountSettingsDialogClassNames;
 }>;
@@ -204,7 +199,6 @@ function DisconnectedAccount({
   legalDocument,
   legalVersion,
   loginHref,
-  loginLabel,
   loginPending,
   loginContinuation,
   onLogin,
@@ -215,7 +209,6 @@ function DisconnectedAccount({
   legalDocument: LegalDocumentLink;
   legalVersion: string;
   loginHref?: string;
-  loginLabel?: ReactNode;
   loginPending: boolean;
   loginContinuation?: AccountSettingsDialogCommonProps['loginContinuation'];
   onLogin?: () => void;
@@ -253,7 +246,7 @@ function DisconnectedAccount({
             onLogin?.();
           }}
         >
-          {loginPending ? t('connectingDiscord') : loginLabel ?? t('signIn', { provider: providerLabel })}
+          {loginPending ? t('connectingDiscord') : t('signIn', { provider: providerLabel })}
         </LoginAction>
       )}
     </div>
@@ -320,11 +313,6 @@ export function AccountSettingsDialog({
   onLogout,
   onCloseAutoFocus,
   sections,
-  title,
-  sectionLabel,
-  connectedLabel,
-  loadingLabel,
-  loginLabel,
   logoutLabel,
   loginHref,
   onLogin,
@@ -355,7 +343,7 @@ export function AccountSettingsDialog({
         overlayClassName={classNames?.overlay}
       >
         <div className={cn('c-settings-dialog__header', classNames?.header)}>
-          <DialogTitle className={classNames?.title}>{title ?? t('settings')}</DialogTitle>
+          <DialogTitle className={classNames?.title}>{t('settings')}</DialogTitle>
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label={t('sections')}>
@@ -366,7 +354,7 @@ export function AccountSettingsDialog({
               onClick={() => setActiveSectionId('account')}
             >
               <UserRound aria-hidden="true" />
-              {sectionLabel ?? t('account')}
+              {t('account')}
             </button>
             {settingsSections.map((section) => (
               <button
@@ -397,7 +385,7 @@ export function AccountSettingsDialog({
                     {isConnected ? (
                       <span className="c-settings-account__status">
                         <CircleCheck aria-hidden="true" />
-                        {connectedLabel ?? t('connected')}
+                        {t('connected')}
                       </span>
                     ) : null}
                   </div>
@@ -406,7 +394,7 @@ export function AccountSettingsDialog({
               {loading ? (
                 <div className="c-settings-account__loading" role="status">
                   <LoaderCircle aria-hidden="true" />
-                  {loadingLabel ?? t('loading')}
+                  {t('loading')}
                 </div>
               ) : isConnected ? (
                 <div className="c-settings-account">
@@ -438,7 +426,6 @@ export function AccountSettingsDialog({
                   legalDocument={legalDocument}
                   legalVersion={legalVersion}
                   loginHref={loginHref}
-                  loginLabel={loginLabel}
                   loginPending={loginPending}
                   loginContinuation={loginContinuation}
                   onLogin={onLogin}
