@@ -21,7 +21,7 @@ import { and, eq, lte, or } from 'drizzle-orm';
 
 import {
   createDrizzleReadOnlyProfilePersistence,
-  queryWorkshopMatchingProfiles,
+  findWorkshopMatchingProfile,
   readWorkshopCurrentActor,
   resolveWorkshopReadOnlyProfile,
   validateWorkshopProfileLookup,
@@ -43,6 +43,8 @@ export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
 const PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT =
   'workshop_publisher_profiles_discord_subject_key_unique';
+const PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT =
+  'workshop_publisher_profiles_discord_account_id_unique';
 const LAST_SEEN_WRITE_INTERVAL_MS = 15 * 60 * 1_000;
 
 class WorkshopProfileMutationRollback extends Error {
@@ -87,20 +89,16 @@ function rethrowProfilePersistenceError(error: unknown): never {
   if (findPostgresError(error, {
     code: '23505',
     constraint: PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT,
+  }) || findPostgresError(error, {
+    code: '23505',
+    constraint: PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT,
   })) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
-      'Workshop identity key rotation conflicts with another profile',
+      'Workshop identity maintenance conflicts with another profile',
     );
   }
   throw error;
-}
-
-async function lockMatchingProfiles(
-  transaction: WorkshopDatabaseTransaction,
-  candidates: Parameters<typeof queryWorkshopMatchingProfiles>[1],
-): Promise<readonly WorkshopProfileRow[]> {
-  return queryWorkshopMatchingProfiles(transaction, candidates).for('update');
 }
 
 function needsAvatarRepair(
@@ -117,7 +115,8 @@ function needsProfileRefresh(
   lookup: ReturnType<typeof validateWorkshopProfileLookup>,
 ): boolean {
   return (
-    profile.discordSubjectKey !== lookup.activeDiscordSubjectKey
+    profile.discordAccountId === null
+    || profile.discordSubjectKey !== lookup.activeDiscordSubjectKey
     || needsAvatarRepair(profile, lookup)
     || lookup.identitySnapshotObservedAt.getTime()
       > profile.identitySnapshotObservedAt.getTime()
@@ -142,23 +141,18 @@ async function resolveExistingProfile(
   resolution: WorkshopProfileResolution;
   registryRequestId: string | null;
 }> | null> {
-  const matches = await lockMatchingProfiles(transaction, lookup.candidates);
-  if (matches.length > 1) {
-    throw new WorkshopIdentityError(
-      'IDENTITY_CONFLICT',
-      'Multiple Workshop profiles match the verified Discord identity',
-    );
-  }
-  const profile = matches[0];
+  const profile = await findWorkshopMatchingProfile(transaction, lookup, true);
   if (!profile) return null;
 
+  const bindDiscordAccount = profile.discordAccountId === null;
   const lookupKeyRotated = profile.discordSubjectKey !== lookup.activeDiscordSubjectKey;
   const refreshSnapshot = (
     lookup.identitySnapshotObservedAt.getTime()
     > profile.identitySnapshotObservedAt.getTime()
   );
   const identityChanged = (
-    lookupKeyRotated
+    bindDiscordAccount
+    || lookupKeyRotated
     || (
       refreshSnapshot
       && (
@@ -196,7 +190,7 @@ async function resolveExistingProfile(
       ))
     : publicProjection.publicProjectionChangedAt;
   const advanceLastSeen = shouldAdvanceLastSeen(profile, lookup.requestObservedAt);
-  const refreshIdentityObservation = lookupKeyRotated || refreshSnapshot;
+  const refreshIdentityObservation = bindDiscordAccount || lookupKeyRotated || refreshSnapshot;
   let resolvedProfile: WorkshopActorProfileRow = profile;
   if (refreshIdentityObservation || refreshPublicProjection || advanceLastSeen) {
     const updatedAt = (identityChanged || refreshPublicProjection)
@@ -209,6 +203,7 @@ async function resolveExistingProfile(
     const [updated] = await transaction
       .update(workshopPublisherProfiles)
       .set({
+        ...(bindDiscordAccount ? { discordAccountId: lookup.discordAccountId } : {}),
         ...(lookupKeyRotated
           ? { discordSubjectKey: lookup.activeDiscordSubjectKey }
           : {}),
@@ -483,6 +478,7 @@ export function createDrizzleProfilePersistence(
                 .insert(workshopPublisherProfiles)
                 .values({
                   profileId: creation.profileId,
+                  discordAccountId: lookup.discordAccountId,
                   discordSubjectKey: lookup.activeDiscordSubjectKey,
                   publisherId: creation.publisherId,
                   lastKnownUsername: lookup.identitySnapshot.username,

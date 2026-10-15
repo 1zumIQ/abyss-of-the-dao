@@ -99,6 +99,7 @@ export function createWorkshopIdentityLookup(
   return Object.freeze({
     session,
     lookup: Object.freeze({
+      discordAccountId: session.principal.subject,
       candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
       identitySnapshot: session.identitySnapshot,
       publicAvatarUrl: createDiscordPublicAvatarUrl(session.principal.subject, session.identitySnapshot.avatarHash),

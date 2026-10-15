@@ -102,7 +102,7 @@ The administration list reads only `id/title/audience` from the shared metadata 
 
 Derive the stable server-only account routing identity from the verified provider and subject using the owning DO naming boundary. Manual recipient input reaches that same account identity. Do not use a login-random session key, rotating Workshop lookup HMAC or public publisher ID, or add an auth/account service.
 
-Workshop stores a one-way Discord lookup HMAC; its publisher/profile IDs cannot be reverse-resolved into the original subject. Avatar URLs are presentation data, not an identity resolver. Handle manually entered Discord IDs only at the protected transient admin input/POST boundary; exclude them from URLs, logs, notice bodies and delivery/read DTOs.
+Workshop profiles store a nullable, unique `discord_account_id` alongside the existing one-way lookup HMAC. Server-side identity lookup prefers Discord ID and falls back to HMAC; new profiles write both, and existing maintenance/write transactions bind legacy profiles from verified sessions. Profile and public publisher IDs remain unchanged. This prepares author identity for future publication notifications; publication notifications are not connected, and historical queued publications do not require a bound Discord ID. Avatar URLs remain presentation data, not an identity resolver. Handle manually entered recipient Discord IDs only at the protected transient admin input/POST boundary; exclude them from URLs, logs, notice bodies and delivery/read DTOs.
 
 Sources: `apps/workshop/src/platform/database/schema/profiles.ts`, `identity/server/identifiers.ts` and [Discord authentication](./discord-auth-spec.md).
 
