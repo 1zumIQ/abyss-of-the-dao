@@ -30,9 +30,9 @@ export const CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256 =
 export const CATALOG_SEARCH_FORMAT = Object.freeze({
   documentSchemaVersion: CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   engineVersion: '3.1.18',
-  persistenceFormatVersion: 1,
+  persistenceFormatVersion: 2,
   oramaSchemaFingerprint:
-    'orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials',
+    'orama-schema:v2:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials:sort=disabled',
   tokenizerFingerprint:
     `orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=${CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256}`,
   rankingFingerprint:

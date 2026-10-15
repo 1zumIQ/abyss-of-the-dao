@@ -72,7 +72,7 @@
       "outputs": ["generated/**"]
     },
     "build:script": {
-      "dependsOn": ["^build", "build:data"],
+      "dependsOn": ["^build"],
       "env": [
         "CI",
         "NODE_ENV",

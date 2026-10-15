@@ -85,6 +85,7 @@ export function createCatalogSearchTokenizer(): Tokenizer {
 function createSearchDatabase(): AnyOrama {
   return create({
     schema: ORAMA_SEARCH_SCHEMA,
+    sort: { enabled: false },
     components: {
       tokenizer: createCatalogSearchTokenizer(),
       index: {
