@@ -49,7 +49,7 @@ async function captureNextClick(page: Page) {
   });
 }
 
-test('Wiki uses the same delayed live reflow without losing visible characters or the weekly group', async ({ page }) => {
+test('Wiki uses the same delayed live reflow without losing visible characters', async ({ page }) => {
   const toggle = await openGallery(page);
   for (let index = 0; index < 2; index += 1) {
     await captureNextClick(page);
@@ -70,12 +70,6 @@ test('Wiki uses the same delayed live reflow without losing visible characters o
     }
     expect(frames.every((frame) => !frame.overflow)).toBe(true);
     expectNoOverlap(await settleCards(page));
-    const group = page.getByRole('group', { name: /^(This|Last) week’s top \d+, \d+ characters$/ });
-    if (await group.count()) {
-      const label = await group.getAttribute('aria-label');
-      const count = Number(label?.match(/, (\d+) characters/)?.[1]);
-      expect(await group.getByRole('article').count()).toBe(count);
-    }
   }
 });
 

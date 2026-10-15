@@ -7,7 +7,7 @@ import {
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest current envelope', () => {
-  it('writes only the rebaselined v1 and fails closed on additions or other versions', () => {
+  it('writes only the current v1 and fails closed on additions or other versions', () => {
     const decoded = cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
     expect(decoded.schemaVersion).toBe(CARD_MANIFEST_SCHEMA_VERSION);
@@ -16,6 +16,9 @@ describe('CardManifest current envelope', () => {
     expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       extension: true,
+    }).success).toBe(false);
+    expect(cardManifestCodec.safeDecode({
+      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       data: { ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data, extension: true },
     }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({

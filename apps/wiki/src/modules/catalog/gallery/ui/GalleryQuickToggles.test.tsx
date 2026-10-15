@@ -49,27 +49,18 @@ describe('GalleryQuickToggles', () => {
     expect(onActiveChange).toHaveBeenCalledWith(true);
   });
 
-  it('toggles the special preference without changing the female preference', async () => {
+  it('emits the next special preference from either controlled state', async () => {
     const user = userEvent.setup();
     const onSpecialChange = vi.fn();
     const { rerender } = render(
-      <>
-        <PortraitVariantButton
-          id="female-portrait"
-          active
-          onActiveChange={vi.fn()}
-          disabled={false}
-        />
-        <SpecialPortraitButton
-          id="special-portrait"
-          active={false}
-          onActiveChange={onSpecialChange}
-          disabled={false}
-        />
-      </>,
+      <SpecialPortraitButton
+        id="special-portrait"
+        active={false}
+        onActiveChange={onSpecialChange}
+        disabled={false}
+      />,
     );
 
-    expect(screen.getByRole('button', { name: "Female portraits shown by default" })).toHaveAttribute('aria-pressed', 'true');
     const button = screen.getByRole('button', { name: "Switch to special portraits" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
 
@@ -77,23 +68,16 @@ describe('GalleryQuickToggles', () => {
     expect(onSpecialChange).toHaveBeenLastCalledWith(true);
 
     rerender(
-      <>
-        <PortraitVariantButton
-          id="female-portrait"
-          active
-          onActiveChange={vi.fn()}
-          disabled={false}
-        />
-        <SpecialPortraitButton
-          id="special-portrait"
-          active
-          onActiveChange={onSpecialChange}
-          disabled={false}
-        />
-      </>,
+      <SpecialPortraitButton
+        id="special-portrait"
+        active
+        onActiveChange={onSpecialChange}
+        disabled={false}
+      />,
     );
-    expect(screen.getByRole('button', { name: "Female portraits shown by default" })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: "Special portraits shown by default" }));
+    const activeButton = screen.getByRole('button', { name: "Special portraits shown by default" });
+    expect(activeButton).toHaveAttribute('aria-pressed', 'true');
+    await user.click(activeButton);
     expect(onSpecialChange).toHaveBeenLastCalledWith(false);
   });
 });

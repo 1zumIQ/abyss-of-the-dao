@@ -55,6 +55,11 @@ const poll: StoredNotification['polls'][number] = {
     { id: '2d99a8dd-6b77-4d6c-8ddf-8e3e0646ba25', label: 'Sun' },
   ],
 };
+const voteCommand = voteNotificationCommandCodec.encode({
+  pollId: poll.id,
+  selectedOptionIds: [poll.options[0].id],
+  contentRevision: globalNotice.contentRevision,
+});
 
 function noticeId(index: number): string {
   return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`;
@@ -192,18 +197,23 @@ describe('notification consumer HTTP boundaries', () => {
   });
 
   it('rejects malformed and unsupported mutation Envelopes', async () => {
-    for (const body of ['{', '{"schemaVersion":999,"data":{}}']) {
+    const auth = await cookie();
+    for (const body of ['{', JSON.stringify({ ...voteCommand, schemaVersion: 999 })]) {
       const response = await voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}/vote`, {
-        method: 'POST', headers: { Cookie: await cookie(), Origin: origin }, body,
+        method: 'POST', headers: { Cookie: auth, Origin: origin }, body,
       }), globalNotice.id);
       expect(response.status).toBe(400);
     }
+    const current = await voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}/vote`, {
+      method: 'POST', headers: { Cookie: auth, Origin: origin }, body: JSON.stringify(voteCommand),
+    }), globalNotice.id);
+    expect(current.status).toBe(409);
   });
 
   it('rejects oversized declared and streaming bodies before JSON decoding', async () => {
     const auth = await cookie();
     const declared = await voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}/vote`, {
-      method: 'POST', headers: { Cookie: auth, Origin: origin, 'Content-Length': '100000000' }, body: '{}',
+      method: 'POST', headers: { Cookie: auth, Origin: origin, 'Content-Length': '100000000' }, body: JSON.stringify(voteCommand),
     }), globalNotice.id);
     expect(declared.status).toBe(400);
     let cancelled = false;

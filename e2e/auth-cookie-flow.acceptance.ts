@@ -206,7 +206,7 @@ for (const withoutOpener of [false, true]) {
 // Keep grant redemption coverage deterministic even on ports that grant native
 // Storage Access immediately. Only this capability is injected; OAuth, PKCE,
 // postMessage delivery, grant storage and HTTP handlers remain the real fixture.
-test('a denied Storage Access capability redeems the OAuth grant only once', async ({ context, page }) => {
+test('a denied Storage Access capability redeems the OAuth grant only once', async ({ browserName, context, page }) => {
   await context.addInitScript(() => {
     document.hasStorageAccess = async () => false;
     document.requestStorageAccess = async () => { throw new DOMException('Denied by test policy', 'NotAllowedError'); };
@@ -228,6 +228,37 @@ test('a denied Storage Access capability redeems the OAuth grant only once', asy
       })
     ).status, bootstrap.body);
     expect(replayStatus).toBe(401);
+    // CHIPS persistence is a Chromium capability. Use the real session issued by
+    // the production bootstrap handler, then authenticate again after reloading
+    // the third-party host without another OAuth or bootstrap request.
+    if (browserName === 'chromium') {
+      await test.step('retains the real partitioned session across the host reload', async () => {
+        await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
+        const cookie = (await context.cookies(fixture.authOrigin))
+          .find(({ name }) => name === '__Host-daoyuan-embed-session');
+        expect(cookie).toMatchObject({
+          httpOnly: true,
+          secure: true,
+          sameSite: 'None',
+          partitionKey: 'https://localhost',
+        });
+        const beforeReload = fixture.evidence.length;
+        await page.reload();
+        await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
+        const reloadedRequests = fixture.evidence.slice(beforeReload);
+        const sessionReads = reloadedRequests.filter((entry) => entry.path === '/api/auth/session');
+        expect(sessionReads).toEqual(expect.arrayContaining([expect.objectContaining({
+          status: 200,
+          cookie: expect.stringContaining(`${cookie!.name}=${cookie!.value}`),
+        })]));
+        expect(sessionReads.some((entry) => (
+          decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
+        ))).toBe(true);
+        expect(reloadedRequests.filter((entry) => (
+          entry.path === '/api/auth/embed/bootstrap' || entry.path === '/api/auth/embed/fallback'
+        ))).toEqual([]);
+      });
+    }
     expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(1);
     expect(fixture.errors).toEqual([]);
   } finally {

@@ -315,10 +315,14 @@ describe('DaoYuanTermWidget browser API', () => {
     resolveWorkshop(emptyWorkshopEntrySnapshot(1));
     await flushObserverMicrotasks();
 
-    const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot;
-    expect(popoverRoot?.querySelector('[role="dialog"]')?.textContent).toContain('广寒宫圣女');
-    popoverRoot?.querySelector<HTMLButtonElement>('button[aria-label="Explore lore"]')?.click();
-    expect(document.querySelector('dao-modal-frame')!.shadowRoot!
+    const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
+    expect(shadowView(popover).getByRole('dialog')).toHaveTextContent('广寒宫圣女');
+    expect(warmedEmbedFrame()).not.toBeNull();
+    shadowView(popover).getByRole('button', { name: 'Explore lore' }).click();
+    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
+    expect(frame).not.toHaveAttribute('inert');
+    expect(shadowView(frame).getByRole('dialog')).toBeVisible();
+    expect(frame.shadowRoot!
       .querySelector('iframe')?.getAttribute('src')).toBe(
         'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
       );

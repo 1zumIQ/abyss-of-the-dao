@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,13 +67,18 @@ describe('CharacterDependencyNotice current declarations', () => {
 
   it('distinguishes a failed read from a missing dependency and supports retry', async () => {
     const user = userEvent.setup();
-    api.getRelationsSection.mockRejectedValueOnce(new Error('Unavailable'));
+    api.getRelationsSection
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({ ...savedRelations, dependencies: {} });
     renderNotice();
     const retry = await screen.findByRole('button', { name: "Reload dependencies" });
     expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
 
     await user.click(retry);
-    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    const declaration = await screen.findByRole('link', { name: "Set character pool dependency" });
+    expect(declaration).toBeVisible();
+    expect(declaration).toHaveAttribute('href', `/workshop/drafts/${draftId}/relations`);
+    expect(screen.queryByRole('button', { name: "Reload dependencies" })).not.toBeInTheDocument();
   });
 
   it('does not report a missing dependency from a different draft revision', async () => {

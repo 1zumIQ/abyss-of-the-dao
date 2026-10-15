@@ -68,15 +68,23 @@ describe('external embed Auth HTTP contracts', () => {
   });
 
   it('rejects bare, malformed, extended, and future-version values', () => {
-    expect(decodeExternalAuthAttemptCreateRequest({ returnTo: '/embed/applause' })).toBeNull();
+    const valid = encodeExternalAuthAttemptCreateRequest({
+      returnTo: '/embed/applause',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+
+    expect(decodeExternalAuthAttemptCreateRequest(valid)).toEqual(valid.data);
+    expect(decodeExternalAuthAttemptCreateRequest(valid.data)).toBeNull();
     expect(decodeExternalAuthAttemptCreateRequest({
-      schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
-      data: { returnTo: '/v52', extra: true },
+      ...valid,
+      data: { ...valid.data, extra: true },
     })).toBeNull();
-    expect(decodeExternalAuthAttemptCreateRequest({
-      schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
-      data: { returnTo: '/embed/../api/auth/session' },
-    })).toBeNull();
+    for (const returnTo of ['/v52', '/embed/../api/auth/session']) {
+      expect(decodeExternalAuthAttemptCreateRequest({
+        ...valid,
+        data: { ...valid.data, returnTo },
+      })).toBeNull();
+    }
     expect(decodeExternalAuthAttemptResultRequest({
       schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
       data: { attemptId, pollSecret: 'short' },

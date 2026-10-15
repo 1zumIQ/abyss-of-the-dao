@@ -202,12 +202,13 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('does not start over a server-side continuation missing from the current window', async () => {
     const f = await hostFixture();
-    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '另一窗口的后续消息', is_user: true });
+    const continuation = '另一窗口的后续消息';
+    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: continuation, is_user: true });
     await f.context.saveChat(); f.context.chat.pop();
     const persisted = f.server();
     const started = f.host.start(f.draft, 4);
     await expect(started).rejects.toThrow('/messageCount');
-    await expect(started).rejects.not.toThrow('Another window的后续消息');
+    await expect(started).rejects.not.toThrow(continuation);
     expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']); f.host.dispose();
   });
   it.each(['resume', 'retryWithNewWorldbook'] as const)('does not overwrite new server messages during %s', async (action) => {
