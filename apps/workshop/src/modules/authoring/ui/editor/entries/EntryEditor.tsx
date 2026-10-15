@@ -163,6 +163,7 @@ export function EntryEditor({
       // structural mutation cannot invalidate an unsaved ordering document.
       await coordinator.flush('entries');
       await controller.structural(
+        'delete_draft_entry',
         (expectedRevision) => deleteEntry({ draftId: initial.draftId, entryId: initial.entryId, expectedRevision }),
         ['entries'],
       );
@@ -181,6 +182,7 @@ export function EntryEditor({
     try {
       await coordinator.flush('entries');
       await controller.structural(
+        'convert_draft_entry',
         (expectedRevision) => convertEntry({
           draftId: initial.draftId,
           entryId: initial.entryId,

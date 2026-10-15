@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -44,6 +47,7 @@ import {
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@/platform/observability';
 import { reportWorkshopHttpFailure } from '@/platform/observability';
+import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
 
 import {
   WORKSHOP_ASSET_NO_STORE_HEADERS,
@@ -187,6 +191,7 @@ function disabled(dependencies: WorkshopAssetHandlerDependencies): Response | nu
 function guardBrowserMutation(
   request: Request,
   dependencies: WorkshopAssetHandlerDependencies,
+  operation: string,
 ): Response | null {
   const result = evaluateWorkshopBrowserMutation(
     request,
@@ -194,7 +199,9 @@ function guardBrowserMutation(
   );
   if (result.ok) return null;
   return result.reason === 'CONFIGURATION_INVALID'
-    ? workshopAssetError('SERVICE_UNAVAILABLE', 503)
+    ? reportWorkshopBrowserMutationConfigurationFailure(
+      request, workshopAssetError('SERVICE_UNAVAILABLE', 503), 'assets', operation,
+    )
     : workshopAssetError('FORBIDDEN', 403);
 }
 
@@ -287,12 +294,13 @@ export function createWorkshopAssetUploadHttpHandlers(
   async function beginUpload(request: Request): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies);
+    const denied = guardBrowserMutation(request, dependencies, 'begin_upload');
     if (denied) return denied;
     const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
     try {
-      const result = await dependencies.getOperations().beginUpload(
+      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const result = await operations.beginUpload(
         request,
         parsed.command,
         dependencies.environment,
@@ -317,7 +325,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
   ): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies);
+    const denied = guardBrowserMutation(request, dependencies, 'normalize_upload');
     if (denied) return denied;
     const parameters = await readParameters(
       params,
@@ -331,11 +339,12 @@ export function createWorkshopAssetNormalizationHttpHandler(
       schemaVersion: 1,
       data: { uploadIntentId: parameters.uploadIntentId },
     });
-    const operations = dependencies.getOperations();
+    let operations: WorkshopImageNormalizationOperations;
     let admission: Awaited<ReturnType<
       WorkshopImageNormalizationOperations['authorizeNormalization']
     >>;
     try {
+      operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       admission = await operations.authorizeNormalization(
         request,
         command,
@@ -432,7 +441,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies);
+    const denied = guardBrowserMutation(request, dependencies, 'attach_image');
     if (denied) return denied;
     const parameters = await readParameters(
       params,
@@ -451,7 +460,8 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       { uploadIntentId },
     );
     try {
-      const result = await dependencies.getOperations().attachImage(
+      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const result = await operations.attachImage(
         request,
         command,
         dependencies.environment,
@@ -470,7 +480,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies);
+    const denied = guardBrowserMutation(request, dependencies, 'cancel_upload');
     if (denied) return denied;
     const parameters = await readParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
@@ -482,7 +492,8 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       parameters,
     );
     try {
-      const result = await dependencies.getOperations().cancelUpload(
+      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const result = await operations.cancelUpload(
         request,
         command,
         dependencies.environment,

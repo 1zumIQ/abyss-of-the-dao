@@ -3739,11 +3739,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability/server',
     entryFile: 'apps/workshop/src/platform/observability/server/index.ts',
     importPath: '@/platform/observability/server',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/platform/observability/server/reporter.ts',
-      importPath: '@/platform/observability/server/reporter',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/server/reporter.ts',
+        importPath: '@/platform/observability/server/reporter',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/server/failure-phase.ts',
+        importPath: '@/platform/observability/server/failure-phase',
+      },
+    ],
     runtimeKind: 'server',
   },
   {
@@ -5597,6 +5604,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   },
   { from: 'workshop.shell.ui', to: 'workshop.observability' },
   { from: 'workshop.authoring.server', to: 'workshop.observability' },
+  { from: 'workshop.authoring.server', to: 'workshop.observability.server' },
   { from: 'workshop.authoring.ui', to: 'workshop.observability' },
   { from: 'workshop.client-data', to: 'workshop.observability' },
   { from: 'workshop.local-preview.client', to: 'workshop.client-data' },
@@ -5622,6 +5630,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.blob', to: 'workshop.blob.url-policy' },
   { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.database.server', to: 'workshop.providers.server' },
+  { from: 'workshop.database.server', to: 'workshop.observability.server' },
+  { from: 'workshop.identity.server', to: 'workshop.observability.server' },
+  { from: 'workshop.validation.server', to: 'workshop.observability.server' },
+  { from: 'workshop.browser-json', to: 'workshop.observability.server' },
   {
     from: 'workshop.database.schema',
     to: 'workshop.workflow-dispatch.policy',

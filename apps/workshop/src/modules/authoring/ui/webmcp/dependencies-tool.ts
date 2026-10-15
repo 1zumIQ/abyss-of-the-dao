@@ -39,7 +39,7 @@ export function createDependenciesTool(runtime: DraftToolRuntime) {
         requireCurrentDraftRevision(runtime, preview.revision);
         return preview;
       }
-      return structural(runtime, input.expectedRevision, async (revision) => {
+      return structural(runtime, 'save_draft_relations', input.expectedRevision, async (revision) => {
         const loaded = await abortableRead(runtime.api.getRelationsSection(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, loaded.revision);
         const dependencies = { ...loaded.dependencies };

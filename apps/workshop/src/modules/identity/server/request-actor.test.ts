@@ -1,4 +1,5 @@
 import type { WorkshopActor } from '@/modules/identity/domain';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import {
   createDiscordSessionToken,
 } from '@daoyuan/auth/session/server';
@@ -7,6 +8,7 @@ import {
   type VerifiedAuthSession,
 } from '@daoyuan/auth/contracts';
 import {
+  AuthSessionConfigurationError,
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
 import {
@@ -446,6 +448,35 @@ describe('Workshop request identity composition', () => {
     expect(fake.readActor).not.toHaveBeenCalled();
   });
 
+  it.each(['read', 'mutation'] as const)('fails closed before %s persistence when session configuration is invalid', async (operation) => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const request = new Request('http://127.0.0.1:3001/workshop', {
+      headers: { Cookie: `daoyuan-session-development=${token}` },
+    });
+    const fake = createFakeService();
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+    const invalidEnvironment = {
+      ...configEnvironment,
+      DAOYUAN_AUTH_SESSION_SECRET: 'invalid-session-secret',
+    };
+    const result = operation === 'read'
+      ? requestIdentity.readActor(request, invalidEnvironment)
+      : requestIdentity.withMutationActor(
+        request, async () => commitWorkshopProfileMutation(null), invalidEnvironment,
+      );
+
+    await expect(result).rejects.toBeInstanceOf(AuthSessionConfigurationError);
+    const error: unknown = await result.catch((failure: unknown) => failure);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'identity_session',
+      classification: 'configuration',
+      code: 'AUTH_SESSION_CONFIGURATION_INVALID',
+    });
+    expect(fake.readActor).not.toHaveBeenCalled();
+    expect(fake.mutationCallCount()).toBe(0);
+  });
+
   it('fails closed when an authenticated request has no valid identity key config', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
@@ -455,10 +486,17 @@ describe('Workshop request identity composition', () => {
     const fake = createFakeService();
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
-    await expect(requestIdentity.readActor(request, {
+    const result = requestIdentity.readActor(request, {
       VERCEL_ENV: configEnvironment.VERCEL_ENV,
       DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
-    })).rejects.toBeInstanceOf(WorkshopIdentityKeyConfigurationError);
+    });
+    await expect(result).rejects.toBeInstanceOf(WorkshopIdentityKeyConfigurationError);
+    const error: unknown = await result.catch((failure: unknown) => failure);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'identity_configuration',
+      classification: 'configuration',
+      code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
+    });
     expect(fake.readActor).not.toHaveBeenCalled();
   });
 });

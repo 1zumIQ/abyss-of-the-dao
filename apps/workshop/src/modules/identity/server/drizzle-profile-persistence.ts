@@ -17,6 +17,11 @@ import {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
+import {
+  runWorkshopFailurePhase,
+  runWorkshopFailurePhaseSync,
+  transferWorkshopFailurePhase,
+} from '@/platform/observability/server/failure-phase';
 import { and, eq, lte, or } from 'drizzle-orm';
 
 import {
@@ -38,6 +43,7 @@ import type {
   WorkshopMutationDecision,
   WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
+import { runProfileTransaction } from './profile-transaction';
 
 export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
@@ -93,10 +99,12 @@ function rethrowProfilePersistenceError(error: unknown): never {
     code: '23505',
     constraint: PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT,
   })) {
-    throw new WorkshopIdentityError(
+    const mapped = new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
       'Workshop identity maintenance conflicts with another profile',
     );
+    transferWorkshopFailurePhase(error, mapped);
+    throw mapped;
   }
   throw error;
 }
@@ -288,7 +296,8 @@ async function maintainReadProfile(
   registryRequestId: string | null;
 }> | null> {
   if (needsProfileRefresh(resolution.profile, lookup)) {
-    const refreshed = await execute((database) => database.transaction(
+    const refreshed = await execute((database) => runProfileTransaction(
+      database,
       (transaction) => resolveExistingProfile(
         transaction,
         lookup,
@@ -385,9 +394,12 @@ export function createDrizzleProfilePersistence(
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
   return Object.freeze({
     async findProfile(rawLookup) {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
+      const lookup = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
       try {
-        const resolution = await execute((database) => database.transaction(
+        const resolution = await execute((database) => runProfileTransaction(
+          database,
           (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
           {
             isolationLevel: 'repeatable read',
@@ -395,15 +407,15 @@ export function createDrizzleProfilePersistence(
           },
         ));
         if (!resolution) return null;
-        const maintenance = await maintainReadProfile(
-          execute,
-          lookup,
-          resolution,
-          publicProjectionProducer,
-        );
+        const maintenance = await runWorkshopFailurePhase('profile_prepare', () => (
+          maintainReadProfile(execute, lookup, resolution, publicProjectionProducer)
+        ));
         if (!maintenance) return null;
-        if (maintenance.registryRequestId !== null) {
-          deferRegistryRequest?.(maintenance.registryRequestId);
+        const { registryRequestId } = maintenance;
+        if (registryRequestId !== null) {
+          runWorkshopFailurePhaseSync(
+            'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
+          );
         }
         return Object.freeze({
           actor: resolution.actor,
@@ -421,15 +433,20 @@ export function createDrizzleProfilePersistence(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopExistingProfileOutcome<Result> | null> {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
+      const lookup = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
       try {
-        const outcome = await execute((database) => database.transaction(
+        const outcome = await execute((database) => runProfileTransaction(
+          database,
           async (transaction) => {
             const resolution = await resolveWorkshopReadOnlyProfile(transaction, lookup);
             if (!resolution) return null;
             return Object.freeze({
               resolution,
-              result: await callback(resolution.actor, transaction),
+              result: await runWorkshopFailurePhase(
+                'profile_callback', () => callback(resolution.actor, transaction),
+              ),
             });
           },
           {
@@ -438,15 +455,15 @@ export function createDrizzleProfilePersistence(
           },
         ));
         if (!outcome) return null;
-        const maintenance = await maintainReadProfile(
-          execute,
-          lookup,
-          outcome.resolution,
-          publicProjectionProducer,
-        );
+        const maintenance = await runWorkshopFailurePhase('profile_prepare', () => (
+          maintainReadProfile(execute, lookup, outcome.resolution, publicProjectionProducer)
+        ));
         if (!maintenance) return null;
-        if (maintenance.registryRequestId !== null) {
-          deferRegistryRequest?.(maintenance.registryRequestId);
+        const { registryRequestId } = maintenance;
+        if (registryRequestId !== null) {
+          runWorkshopFailurePhaseSync(
+            'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
+          );
         }
         return Object.freeze({
           resolution: Object.freeze({
@@ -462,10 +479,15 @@ export function createDrizzleProfilePersistence(
     },
 
     async withMutationProfile(rawInput, mutation) {
-      const lookup = validateWorkshopProfileLookup(rawInput);
-      const creation = validateCreation(rawInput);
+      const lookup = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawInput),
+      );
+      const creation = runWorkshopFailurePhaseSync(
+        'profile_prepare', () => validateCreation(rawInput),
+      );
       try {
-        const outcome = await execute((database) => database.transaction(
+        const outcome = await execute((database) => runProfileTransaction(
+          database,
           async (transaction) => {
             let resolved = await resolveExistingProfile(
               transaction,
@@ -485,7 +507,7 @@ export function createDrizzleProfilePersistence(
                   lastKnownDisplayName: lookup.identitySnapshot.displayName,
                   lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
                   publicDisplayName: lookup.publicDisplayName,
-          publicAvatarUrl: lookup.publicAvatarUrl,
+                  publicAvatarUrl: lookup.publicAvatarUrl,
                   publicProjectionRevision: 0,
                   publicProjectionChangedAt: lookup.requestObservedAt,
                   identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
@@ -525,11 +547,12 @@ export function createDrizzleProfilePersistence(
                 }
               }
             }
-
+            await assertProfileUsageExists(transaction, resolved.resolution.actor.profileId);
             const { resolution } = resolved;
-            await assertProfileUsageExists(transaction, resolution.actor.profileId);
-            const result = unwrapMutationDecision(
-              await mutation(resolution.actor, transaction),
+            const result = await runWorkshopFailurePhase(
+              'profile_mutation', async () => unwrapMutationDecision(
+                await mutation(resolution.actor, transaction),
+              ),
             );
             return Object.freeze({
               resolution,
@@ -538,15 +561,21 @@ export function createDrizzleProfilePersistence(
             });
           },
         ));
-        if (outcome.registryRequestId !== null) {
-          deferRegistryRequest?.(outcome.registryRequestId);
+        const { registryRequestId } = outcome;
+        if (registryRequestId !== null) {
+          runWorkshopFailurePhaseSync(
+            'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
+          );
         }
         return Object.freeze({
           resolution: outcome.resolution,
           result: outcome.result,
         });
       } catch (error) {
-        if (error instanceof WorkshopProfileMutationRollback) throw error.reason;
+        if (error instanceof WorkshopProfileMutationRollback) {
+          transferWorkshopFailurePhase(error, error.reason);
+          throw error.reason;
+        }
         return rethrowProfilePersistenceError(error);
       }
     },
