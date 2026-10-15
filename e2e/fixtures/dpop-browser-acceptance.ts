@@ -221,7 +221,7 @@ async function runDpopBrowserAcceptance(
     bridgeId,
   }), location.origin);
   await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-  facade.startConsumerLogin(config.policyId);
+  facade.startLogin('prompt', { consumerPolicyId: config.policyId });
 
   try {
     const [settled, openedUrl] = await Promise.all([result, opened]);

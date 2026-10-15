@@ -14,7 +14,6 @@ import {
   type EmbedFrameState,
 } from './embed-frame-state';
 import {
-  createAbortTimeoutSignal,
   createEmbedFrameDiagnostics,
   EMBED_FRAME_DIAGNOSTICS_STYLES,
   getHostThemeObserver,
@@ -1571,28 +1570,23 @@ function rollbackInstall(instance: InternalWidgetInstance): void {
 }
 
 async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
-  const timeout = createAbortTimeoutSignal(window, TERM_INDEX_FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(indexUrl, {
-      signal: timeout.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
-    }
+  const response = await fetch(indexUrl, {
+    signal: window.AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
+  }
 
-    let persisted: unknown;
-    try {
-      persisted = await response.json();
-      return decodeTermIndex(persisted).data;
-    } catch (error) {
-      const schemaVersion = persistedSchemaVersionLabel(persisted);
-      throw new Error(
-        `Failed to decode DaoYuan term index (schemaVersion: ${schemaVersion}).`,
-        { cause: error },
-      );
-    }
-  } finally {
-    timeout.dispose();
+  let persisted: unknown;
+  try {
+    persisted = await response.json();
+    return decodeTermIndex(persisted).data;
+  } catch (error) {
+    const schemaVersion = persistedSchemaVersionLabel(persisted);
+    throw new Error(
+      `Failed to decode DaoYuan term index (schemaVersion: ${schemaVersion}).`,
+      { cause: error },
+    );
   }
 }
 

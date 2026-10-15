@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import {
   draftStylePathSchemaV1,
-  authoringDraftDataSchemaV2,
+  authoringDraftOpeningPresetsSliceValueSchemaV2,
   labelSchema,
   normalizedTextSchema,
   type ReadonlyAuthoringDraftDataV2,
@@ -251,17 +251,20 @@ export function reorderDraftStyles(
   };
 }
 
-const updateDraftOpeningPresetsDataSchemaV2 = z.object({
-  expectedRevision: z.number().int().nonnegative().safe(),
-  openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
-  openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
-}).superRefine((value, context) => {
-  const ids = Object.keys(value.openingPresets);
-  if (ids.length !== value.openingPresetOrder.length || new Set(value.openingPresetOrder).size !== ids.length || value.openingPresetOrder.some((id) => !Object.hasOwn(value.openingPresets, id))) context.addIssue({ code: 'custom', path: ['openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
-});
+const updateDraftOpeningPresetsDataSchemaV2 =
+  authoringDraftOpeningPresetsSliceValueSchemaV2.safeExtend(
+    draftSectionMutationBodySchemaV1.shape,
+  );
 export const updateDraftOpeningPresetsBodySchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2);
 export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend({ draftId: workshopDraftIdSchema }));
 export type UpdateDraftOpeningPresetsCommandV2 = z.infer<typeof updateDraftOpeningPresetsCommandSchemaV2>;
-export function updateDraftOpeningPresets(draft: ReadonlyAuthoringDraftDataV2, value: z.infer<typeof updateDraftOpeningPresetsDataSchemaV2>) {
-  return authoringDraftDataSchemaV2.parse({ ...draft, openingPresets: value.openingPresets, ordering: { ...draft.ordering, openingPresetOrder: value.openingPresetOrder } });
+export function updateDraftOpeningPresets(
+  draft: ReadonlyAuthoringDraftDataV2,
+  value: z.infer<typeof updateDraftOpeningPresetsDataSchemaV2>,
+): ReadonlyAuthoringDraftDataV2 {
+  return {
+    ...draft,
+    openingPresets: value.openingPresets,
+    ordering: { ...draft.ordering, openingPresetOrder: value.openingPresetOrder },
+  };
 }

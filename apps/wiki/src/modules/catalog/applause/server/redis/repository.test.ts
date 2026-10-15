@@ -108,51 +108,12 @@ describe('RedisApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('reads current and previous week counters in one HMGET while preserving missing fields', async () => {
-    const currentFields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
-    const previousWeek = '2026-W27';
-    const previousFields = [1, 2, 3].map((id) => getApplauseWeekField(id, previousWeek));
-    const hmget = vi.fn(async () => ({
-      [currentFields[0]]: 12,
-      [currentFields[2]]: '7',
-      [previousFields[0]]: 4,
-      [previousFields[2]]: '6',
-    }));
-    const store = repository({ hmget } as never, 'preview');
-
-    await expect(store.readWeeklyRankingPair([1, 2, 3], periods.week, previousWeek)).resolves.toEqual({
-      current: new Map([[1, 12], [2, 0], [3, 7]]),
-      previous: new Map([[1, 4], [2, 0], [3, 6]]),
-    });
-    expect(hmget).toHaveBeenCalledWith(
-      'applause:v2:preview:counts',
-      ...currentFields,
-      ...previousFields,
-    );
-    expect(hmget).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps current rankings available when historical fields are corrupt', async () => {
-    const currentField = getApplauseWeekField(1, periods.week);
-    const previousWeek = '2026-W27';
-    const previousField = getApplauseWeekField(1, previousWeek);
-    const hmget = vi.fn(async () => ({
-      [currentField]: 8,
-      [previousField]: '-1',
-    }));
-    const store = repository({ hmget } as never, 'preview');
-
-    await expect(store.readWeeklyRankingPair([1], periods.week, previousWeek)).resolves.toEqual({
-      current: new Map([[1, 8]]),
-    });
-  });
-
-  it('fails the complete weekly read when the combined Redis command fails', async () => {
+  it('fails the complete weekly read when Redis is unavailable', async () => {
     const store = repository({
       hmget: async () => { throw new Error('redis unavailable'); },
     } as never, 'preview');
 
-    await expect(store.readWeeklyRankingPair([1], periods.week, '2026-W27'))
+    await expect(store.readWeeklyRankings([1], periods.week))
       .rejects.toThrow('Applause storage operation failed');
   });
 

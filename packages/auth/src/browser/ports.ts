@@ -184,7 +184,6 @@ export type AuthSessionBroadcastPort = Readonly<{
 }>;
 
 export type AuthLifecyclePort = Readonly<{
-  isEmbeddedContext(): boolean;
   isVisible(): boolean;
   subscribeVisible(listener: () => void): () => void;
 }>;

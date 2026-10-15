@@ -2,12 +2,6 @@ export {
   readEmbedCapabilities,
   type EmbedCapabilities,
 } from './capabilities';
-export {
-  createAbortTimeoutSignal,
-  resolveAbortTimeoutStrategy,
-  type AbortTimeoutSignal,
-  type AbortTimeoutStrategy,
-} from './abort-timeout';
 export { createEmbedRandomId } from './random-id';
 export { getHostThemeObserver, resolveHostTheme, type HostThemeObserver } from './host-theme';
 export {

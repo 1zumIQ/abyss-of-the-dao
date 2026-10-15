@@ -7,7 +7,7 @@ import {
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/catalog/applause/protocol';
-import { getBeijingPeriods, getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain';
+import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
@@ -103,11 +103,9 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
       const weekly = await this.getWeeklyCache(periods.week);
       if (weekly) return weekly;
 
-      const previousWeekId = getPreviousBeijingWeekId(asOf);
-      const weeks = await this.repository.readWeeklyRankingPair(
+      const weeks = await this.repository.readWeeklyRankings(
         ACTIVE_CHARACTER_IDS,
         periods.week,
-        previousWeekId,
       );
       const snapshot: ApplauseWeeklySnapshot = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
@@ -116,7 +114,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
         periods: { week: periods.week },
         characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
           characterId,
-          week: requireSnapshotValue(weeks.current, characterId),
+          week: requireSnapshotValue(weeks, characterId),
         })),
       };
       this.scheduleCacheWrites(() => this.cache.setWeekly(snapshot));
