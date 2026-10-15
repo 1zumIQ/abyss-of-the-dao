@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { z } from 'zod';
 import {
   adminNotificationListCodec,
   NOTIFICATION_PAGE_SIZE,
@@ -13,8 +14,8 @@ import {
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
   inboxListViewCodec,
+  inboxReadStateCodec,
   notificationDiscoveryMetadataCodec,
-  readRecordsCodec,
   readStageCodec,
   referenceExistsCodec,
   referenceLookupCodec,
@@ -97,12 +98,14 @@ function referencePage(storage: DurableObjectStorage, query: ReferenceQuery) {
 
 function countUnread(storage: DurableObjectStorage, data: UnreadCountQuery, globalOnly: boolean) {
   const reads = new Map(data.reads.map((read) => [read.notificationId, read.stage]));
+  const dismissedIds = new Set(data.dismissedIds ?? []);
   let count = 0;
   // Only compact discovery metadata is scanned. Bodies, polls and ballots stay
   // in their owner and pagination never copies them into account inboxes.
   for (const row of storage.sql.exec<{ id: string; closes_at: number | null }>(
     `SELECT id, closes_at FROM notification_references ${globalOnly ? "WHERE audience='global'" : ''}`,
   )) {
+    if (dismissedIds.has(row.id)) continue;
     const stage = row.closes_at !== null && row.closes_at <= data.now ? 2 : 1;
     if ((reads.get(row.id) ?? 0) < stage) count += 1;
   }
@@ -127,6 +130,12 @@ function readRecords(storage: DurableObjectStorage) {
     'SELECT notification_id, stage FROM notification_reads',
   ).toArray();
   return rows.map((row) => ({ notificationId: row.notification_id, stage: row.stage }));
+}
+
+function dismissalRecords(storage: DurableObjectStorage) {
+  return storage.sql.exec<{ notification_id: string }>(
+    'SELECT notification_id FROM notification_dismissals',
+  ).toArray().map((row) => row.notification_id);
 }
 
 export class SharedFeedActor extends NotificationSocketActor {
@@ -178,7 +187,7 @@ export class InboxActor extends NotificationSocketActor {
     initializeReferences(ctx.storage);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_reads (
       notification_id TEXT PRIMARY KEY, stage INTEGER NOT NULL
-    )`);
+    ); CREATE TABLE IF NOT EXISTS notification_dismissals (notification_id TEXT PRIMARY KEY)`);
   }
 
   protected override socketAuthorizer(): (accountKey: string) => boolean {
@@ -202,6 +211,7 @@ export class InboxActor extends NotificationSocketActor {
     return inboxListViewCodec.encode({
       items: referencePage(this.ctx.storage, { ...query, scope: 'inbox' }),
       reads,
+      dismissals: dismissalRecords(this.ctx.storage),
     });
   }
 
@@ -213,13 +223,24 @@ export class InboxActor extends NotificationSocketActor {
     return referenceExistsCodec.encode(containsReference(this.ctx.storage, referenceLookupCodec.decode(input).data.id, false));
   }
 
-  async readRecords() {
-    return readRecordsCodec.encode(readRecords(this.ctx.storage));
+  async readState() {
+    return inboxReadStateCodec.encode({ reads: readRecords(this.ctx.storage), dismissals: dismissalRecords(this.ctx.storage) });
   }
 
   async readStage(notificationId: string) {
     notificationIdSchema.parse(notificationId);
     return readStageCodec.encode(storedReadStage(this.ctx.storage, notificationId));
+  }
+
+  async setDismissed(notificationId: string, dismissed: boolean): Promise<void> {
+    notificationIdSchema.parse(notificationId);
+    z.boolean().parse(dismissed);
+    if (dismissed) {
+      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO notification_dismissals (notification_id) VALUES (?)', notificationId);
+    } else {
+      this.ctx.storage.sql.exec('DELETE FROM notification_dismissals WHERE notification_id = ?', notificationId);
+    }
+    this.changed();
   }
 
   async acknowledge(input: unknown) {

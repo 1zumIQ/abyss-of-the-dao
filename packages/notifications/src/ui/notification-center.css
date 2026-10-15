@@ -215,8 +215,26 @@
 }
 
 .c-notifications__entry {
+  position: relative;
   animation: c-notifications-entry-in 320ms var(--ease-standard) both;
   animation-delay: min(calc(var(--notification-stagger, 0) * 30ms), 240ms);
+}
+
+.c-notifications__dismiss {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 40.001rem) {
+  .c-notifications__dismiss {
+    opacity: 0;
+  }
+
+  .c-notifications__entry:hover .c-notifications__dismiss,
+  .c-notifications__entry:focus-within .c-notifications__dismiss {
+    opacity: 1;
+  }
 }
 
 @keyframes c-notifications-entry-in {
@@ -238,7 +256,7 @@
   gap: 0.625rem;
   width: 100%;
   margin: 0;
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem 2.5rem 0.625rem 0.75rem;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -365,8 +383,8 @@
 
 /* Give an exclusive loading, empty or error state the same minimum content
    height so the surface never jumps between loading, empty and error. */
-.c-notifications__scroll > .c-notifications__skeleton:only-child,
-.c-notifications__scroll > .c-notifications__empty:only-child,
+.c-notifications__list-view > .c-notifications__skeleton:only-child,
+.c-notifications__list-view > .c-notifications__empty:only-child,
 .c-notifications__scroll > .c-notifications__feedback:only-child {
   min-height: 13rem;
   align-content: center;

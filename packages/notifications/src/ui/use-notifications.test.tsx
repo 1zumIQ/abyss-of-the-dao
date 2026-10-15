@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
 import {
+  dismissNotificationCommandCodec,
+  dismissNotificationResultCodec,
   notificationDetailsCodec,
   notificationErrorCodec,
   notificationListCodec,
@@ -80,6 +82,131 @@ afterEach(() => {
 });
 
 describe('Notification query ownership', () => {
+  it('keeps repeated dismiss and Undo read once through socket invalidations', async () => {
+    const target = details({ title: 'Dismissible notice', polls: [], closesAt: null });
+    const other = details({ id: '88888888-8888-4888-8888-888888888888', title: 'Other notice', polls: [], closesAt: null });
+    let hidden = false;
+    let unread = true;
+    const finish: Array<() => void> = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (url.endsWith('/dismiss')) {
+        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
+        // The read acknowledgement can signal before the dismissal POST responds.
+        if (dismissed) unread = false;
+        return new Promise<Response>((resolve) => finish.push(() => {
+          hidden = dismissed;
+          resolve(json(dismissNotificationResultCodec.encode({ id, dismissed })));
+        }));
+      }
+      if (url === countPath) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: 1 + Number(unread) })));
+      const pageNumber = Number(new URL(url, 'https://test.invalid').searchParams.get('page'));
+      return Promise.resolve(json(notificationListCodec.encode({
+        page: pageNumber, hasMore: pageNumber === 0, dismissedIds: hidden ? [id] : [],
+        items: pageNumber === 0 ? notificationListFixture(other).items : hidden ? [] : notificationListFixture({ ...target, unread }).items,
+      })));
+    }));
+    const hook = mount(true);
+    await openFeeds();
+    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    await act(() => hook.result.current.loadMore());
+    expect(hook.result.current.items).toHaveLength(2);
+    const summary = hook.result.current.items.find((item) => item.id === id)!;
+    const undo = hook.result.current.restore;
+    let dismiss: Promise<void> | undefined;
+    act(() => { dismiss = hook.result.current.dismiss(summary); });
+    await waitFor(() => expect(finish).toHaveLength(1));
+    expect(hook.result.current.items.map((item) => item.id)).toEqual([other.id]);
+    expect(hook.result.current.unreadCount).toBe(1);
+    await act(() => TestSocket.connections[1].signal());
+    expect(hook.result.current.unreadCount).toBe(1);
+    expect(hook.result.current.items.map((item) => item.id)).toEqual([other.id]);
+
+    let restore: Promise<void> | undefined;
+    act(() => { restore = undo(summary); });
+    expect(hook.result.current.items.find((item) => item.id === id)?.unread).toBe(false);
+    expect(hook.result.current.unreadCount).toBe(1);
+    let repeated: Promise<void> | undefined;
+    act(() => { repeated = hook.result.current.dismiss(summary); });
+    expect(hook.result.current.items.map((item) => item.id)).toEqual([other.id]);
+    expect(hook.result.current.unreadCount).toBe(1);
+    await act(async () => { finish[0](); await dismiss; });
+    await waitFor(() => expect(finish).toHaveLength(2));
+    await act(() => TestSocket.connections[1].signal());
+    expect(hook.result.current.items.map((item) => item.id)).toEqual([other.id]);
+    await act(async () => { finish[1](); await restore; });
+    await waitFor(() => expect(finish).toHaveLength(3));
+    await act(async () => { finish[2](); await repeated; });
+    expect(hook.result.current.items.map((item) => item.id)).toEqual([other.id]);
+    expect(hook.result.current.unreadCount).toBe(1);
+
+    // Undo retains its snapshot even if refreshing clears loaded history.
+    await act(() => hook.result.current.refresh());
+    act(() => { restore = undo(summary); });
+    expect(hook.result.current.items.find((item) => item.id === id)?.unread).toBe(false);
+    await waitFor(() => expect(finish).toHaveLength(4));
+    await act(async () => { finish[3](); await restore; });
+    expect(hook.result.current.items.find((item) => item.id === id)?.unread).toBe(false);
+    expect(hook.result.current.unreadCount).toBe(1);
+  });
+
+  it('rolls a failed dismissal back into loaded history and keeps it unread on Undo', async () => {
+    const target = page(1, 'Older notice');
+    target.items[0].unread = true;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/dismiss')) return Promise.resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
+      if (url.endsWith('?page=1')) return Promise.resolve(json(notificationListCodec.encode(target)));
+      return Promise.resolve(response(url));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const hook = await mountReadyList();
+    await act(() => hook.result.current.loadMore());
+    await act(async () => { await expect(hook.result.current.dismiss(target.items[0])).rejects.toMatchObject({ code: 'UNAVAILABLE' }); });
+    expect(hook.result.current.items.find((item) => item.id === target.items[0].id)?.unread).toBe(true);
+    expect(hook.result.current.unreadCount).toBe(1);
+    await act(() => hook.result.current.restore(target.items[0]));
+    expect(hook.result.current.items.find((item) => item.id === target.items[0].id)?.unread).toBe(true);
+    expect(hook.result.current.unreadCount).toBe(1);
+  });
+
+  it('reconciles another tab’s dismissals across retained history and a delayed read response', async () => {
+    const target = details({ polls: [], closesAt: null });
+    const older = details({ id: '88888888-8888-4888-8888-888888888888', title: 'Older notice', polls: [], closesAt: null });
+    let dismissedIds: string[] = [];
+    let acknowledged = false;
+    let finishRead: (() => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/read')) return new Promise<Response>((resolve) => { finishRead = () => {
+        acknowledged = true;
+        resolve(json(notificationDetailsCodec.encode({ ...target, unread: false })));
+      }; });
+      if (url === countPath) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: dismissedIds.length > 0 ? 0 : acknowledged ? 1 : 2 })));
+      const pageNumber = Number(new URL(url, 'https://test.invalid').searchParams.get('page'));
+      const snapshot = notificationListFixture(pageNumber === 0 ? { ...target, unread: !acknowledged } : older, pageNumber, pageNumber === 0);
+      return Promise.resolve(json(notificationListCodec.encode({
+        ...snapshot, dismissedIds,
+        items: snapshot.items.filter((item) => !dismissedIds.includes(item.id)),
+      })));
+    }));
+    const hook = await mountReadyList();
+    await act(() => hook.result.current.loadMore());
+    expect(new Set(hook.result.current.items.map((item) => item.id))).toEqual(new Set([id, older.id]));
+    let read: Promise<void> | undefined;
+    act(() => { read = hook.result.current.acknowledge(id, 1); });
+    await waitFor(() => expect(finishRead).toBeDefined());
+
+    dismissedIds = [id, older.id];
+    await act(() => TestSocket.connections[1].signal());
+    await waitFor(() => expect(hook.result.current.items).toEqual([]));
+    await act(async () => { finishRead?.(); await read; });
+    expect(hook.result.current.items).toEqual([]);
+
+    // Another tab's Undo restores the authoritative homepage and retained older row.
+    dismissedIds = [];
+    await act(() => TestSocket.connections[1].signal());
+    await waitFor(() => expect(new Set(hook.result.current.items.map((item) => item.id))).toEqual(new Set([id, older.id])));
+    expect(hook.result.current.items.find((item) => item.id === id)?.unread).toBe(false);
+  });
+
   it('loads only a count while the list is closed and reads page 0 when it opens', async () => {
     const fetcher = vi.fn((url: string) => Promise.resolve(response(url)));
     vi.stubGlobal('fetch', fetcher);
