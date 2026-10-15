@@ -158,7 +158,9 @@ for (const width of [1440, 390]) {
       await input.fill('错误_名称');
       await input.press('Tab');
       await expect(input).toHaveAttribute('aria-invalid', 'true');
-      await expect(input).toHaveAccessibleDescription(/Enter a valid character name/);
+      const errorMessage = await page.getByRole('alert').innerText();
+      expect(errorMessage).toMatch(/\S/u);
+      await expect(input).toHaveAccessibleDescription(errorMessage);
       const hint = page.getByRole('button', { name: 'View Character name error', exact: true });
       await expect(hint).toBeVisible();
       // Blur creates the hint after the browser chooses its first Tab target.
@@ -172,7 +174,7 @@ for (const width of [1440, 390]) {
       await hint.press('Enter');
       const details = page.getByRole('dialog', { name: 'Character name error', exact: true });
       await expect(details).toBeVisible();
-      await expect(details).toContainText('without colons or underscores');
+      await expect(details).toContainText(errorMessage);
       await unchanged(submit, originalButton);
       await screenshot(page, 'input-open', width);
       await page.keyboard.press('Escape');
@@ -286,7 +288,7 @@ for (const width of [1440, 390]) {
       await unchanged(save, originalButton);
       await screenshot(page, 'stale', width);
       await page.getByRole('button', { name: 'View Outdated data warning', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toContainText(/Reload to continue making changes/i);
+      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeVisible();
       await expect(input).toBeDisabled();
       await unchanged(input, originalInput);
       await screenshot(page, 'stale-open', width);

@@ -163,7 +163,6 @@ describe('ChangelogTimeline', () => {
 
     expect(screen.getByRole('heading', { name: "Lore and artwork changes" })).toBeInTheDocument();
     expect(screen.getByText('Character lore updated:')).toBeInTheDocument();
-    expect(screen.queryByText('角色设定发生了改变')).not.toBeInTheDocument();
     expect(screen.getByText("Description")).toBeInTheDocument();
     expect(screen.getByText('旧势力')).toBeInTheDocument();
     expect(screen.getByText('新势力')).toBeInTheDocument();
@@ -179,7 +178,6 @@ describe('ChangelogTimeline', () => {
     renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
 
     expect(screen.getByText("Character lore updated")).toBeInTheDocument();
-    expect(screen.queryByText('角色设定发生了改变')).not.toBeInTheDocument();
     await flushPendingUpdates();
   });
 

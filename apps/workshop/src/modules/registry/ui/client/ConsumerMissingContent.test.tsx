@@ -11,8 +11,6 @@ describe('ConsumerMissingContent', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/up-to-date browser/i);
     expect(alert).toHaveTextContent(/HTTPS/i);
-    expect(alert).not.toHaveTextContent("Trust configuration mismatch");
-    expect(alert).not.toHaveTextContent("Wait for the site update");
   });
 
   it('renders checking as a busy live loading status instead of a not-found state', () => {
@@ -41,8 +39,6 @@ describe('ConsumerMissingContent', () => {
     expect(screen.getByRole('heading', {
       name: "Public directory temporarily unavailable",
     })).toBeInTheDocument();
-    expect(screen.getByText("The directory could not be loaded. Try again later."))
-      .toBeInTheDocument();
     expect(screen.getByRole('button', {
       name: "Reload public directory",
     })).toHaveAttribute('type', 'button');
@@ -70,8 +66,6 @@ describe('ConsumerMissingContent', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       "Directory verification failed",
     );
-    expect(screen.getByRole('alert')).not.toHaveTextContent('keyId');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('signature');
   });
 
   it('uses a real page heading for a settled not-found state', () => {

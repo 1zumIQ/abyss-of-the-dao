@@ -79,13 +79,11 @@ describe('EditorSectionSelect', () => {
     await flushPendingUpdates();
 
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => pendingSave.resolve({ revision: 2, changed: true }));
     await flushPendingUpdates();
 
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
@@ -100,7 +98,6 @@ describe('EditorSectionSelect', () => {
     });
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: "Version conflict" })).toBeVisible();
   });
@@ -115,7 +112,6 @@ describe('EditorSectionSelect', () => {
     fireEvent.change(select, { target: { value: 'readme' } });
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
     expect(select).toHaveValue('basic');
     expect(screen.getByRole('button', { name: "Save failed; click to retry" })).toBeVisible();

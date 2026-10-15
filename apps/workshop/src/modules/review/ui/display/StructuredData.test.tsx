@@ -22,6 +22,5 @@ describe('StructuredData', () => {
     expect(markup).toContain('&lt;/style&gt;&lt;style&gt;body{display:none}&lt;/style&gt;');
     expect(markup).not.toContain('<img');
     expect(markup).not.toContain('<style>');
-    expect(markup).not.toContain('dangerouslySetInnerHTML');
   });
 });

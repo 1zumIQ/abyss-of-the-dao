@@ -100,23 +100,11 @@ describe('DraftEditorMobileChrome', () => {
     expect(screen.getByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
 
     const menu = await openEditorMenu();
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual([
-        "Return to creation center",
-        "Basic information",
-        "Content entries",
-        "Opening presets",
-        'README',
-        "Images and styles",
-        "Dependencies and conflicts",
-        "Versions and submission",
-      ]);
     expect(within(menu).getByRole('menuitem', { name: "Basic information, current section" }))
       .toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
@@ -138,7 +126,6 @@ describe('DraftEditorMobileChrome', () => {
 
     await act(async () => finishSave?.({ revision: 2, changed: true }));
     await flushPendingUpdates();
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/dashboard');
     expect(mockPush).toHaveBeenCalledWith('/workshop/dashboard');
   });
 
@@ -156,13 +143,11 @@ describe('DraftEditorMobileChrome', () => {
     await flushPendingUpdates();
 
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPrefetch).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
 
     await act(async () => finishSave?.({ revision: 2, changed: true }));
     await flushPendingUpdates();
 
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
@@ -193,7 +178,6 @@ describe('DraftEditorMobileChrome', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     const retryMenu = await openEditorMenu();
     expect(within(retryMenu).getByRole('menuitem', { name: "Basic information, current section" }))

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { within } from '@testing-library/react';
 import {
   createPreviewDiagnosticsState,
   readPreviewDiagnosticsEnvironment,
@@ -6,7 +7,6 @@ import {
 } from './model';
 import {
   PREVIEW_DIAGNOSTICS_BUBBLE_ID,
-  PREVIEW_DIAGNOSTICS_MARKER,
   PREVIEW_DIAGNOSTICS_PANEL_ID,
   PREVIEW_DIAGNOSTICS_STYLE_ID,
   mountPreviewDiagnosticsView,
@@ -96,13 +96,10 @@ describe('preview diagnostics view', () => {
     };
     mountedView.render(snapshot);
 
-    const style = document.querySelector(`#${PREVIEW_DIAGNOSTICS_STYLE_ID}`);
     const bubble = document.querySelector<HTMLButtonElement>(`#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}`)!;
     const panel = document.querySelector<HTMLElement>(`#${PREVIEW_DIAGNOSTICS_PANEL_ID}`)!;
-    const logoutFrame = panel.querySelector<HTMLIFrameElement>(
-      '.dao-term-preview-diagnostics__logout-frame',
-    );
-    expect(style?.hasAttribute(PREVIEW_DIAGNOSTICS_MARKER)).toBe(true);
+    const view = within(panel);
+    const logoutFrame = view.getByTitle('Clear DaoYuan sign-in cookies');
     expect(logoutFrame?.getAttribute('src'))
       .toBe('https://daoyuan.mayuworld.com/embed/auth/logout');
     expect(logoutFrame?.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
@@ -121,16 +118,13 @@ describe('preview diagnostics view', () => {
       configurable: true,
       value: execCommand,
     });
-    panel.querySelector<HTMLButtonElement>('[data-action="copy"]')?.click();
+    view.getByRole('button', { name: 'Copy diagnostic results' }).click();
     expect(execCommand).toHaveBeenCalledWith('copy');
-    expect(panel.querySelector('[data-action="copy"]')?.textContent).toBe('Copied');
 
     dispatchDrag(bubble, { x: 10, y: 20 }, { x: 110, y: 140 });
     // Dragging repositions the bubble; exact offsets are fixture arithmetic.
     expect(bubble.style.left).not.toBe('');
     expect(bubble.style.top).not.toBe('');
-    expect(bubble.style.getPropertyPriority('left')).toBe('important');
-    expect(bubble.style.getPropertyPriority('top')).toBe('important');
 
     document.removeEventListener('click', countOutsideClick);
   });

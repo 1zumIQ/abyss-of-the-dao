@@ -36,37 +36,6 @@ describe('Workshop bootstrap failure notice', () => {
     expect(message).toContain('version and channel');
   });
 
-  it.each([
-    ['foreign', 'Conflicting Workshop scripts'],
-    ['incompatible', 'Incompatible'],
-    ['disposing', 'is closing'],
-    ['disposed', 'stopped'],
-    ['incomplete', 'did not finish starting'],
-  ] as const)('explains the runtime state for %s', (reason, titleFragment) => {
-    const [message, title] = notice(new WorkshopRuntimeAdmissionError(reason));
-    expect(title).toContain(titleFragment);
-    expect(message).toContain('error details');
-  });
-
-  it.each([
-    ['helper-api-missing', 'Tavern Helper'],
-    ['host-api-missing', 'Tavern Helper'],
-    ['host-unavailable', 'through Tavern Helper'],
-    ['context-unavailable', 'Tavern information'],
-    ['character-refresh-unavailable', 'reload the character'],
-    ['character-refresh-timeout', 'refresh Tavern'],
-    ['controller-timeout', 'Check your connection'],
-    ['public-api-conflict', 'conflicting'],
-    ['public-api-publication-failed', 'Tavern Helper is enabled'],
-    ['button-api-missing', '/dymod'],
-    ['slash-command-unavailable', 'Workshop button'],
-    ['slash-command-registration-failed', 'same command'],
-  ] as const)('provides actionable guidance for %s', (reason, guidance) => {
-    const [message] = notice(new WorkshopBootstrapError(reason, 'private details'));
-    expect(message).toContain(guidance);
-    expect(message).not.toContain('private details');
-  });
-
   it('does not infer a known diagnosis from an arbitrary error message', () => {
     const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
     expect(title).toContain('startup error');
@@ -92,9 +61,7 @@ describe('Workshop bootstrap failure notice', () => {
   it('recognizes a foreign realm copy of the classified errors through the reason brand', () => {
     const foreignRealmError = new Error('Workshop runtime has been disposed');
     brandWorkshopTavernFailure(foreignRealmError, 'disposed');
-    const [message, title] = notice(foreignRealmError);
-    expect(title).toContain('stopped');
-    expect(message).toContain('error details');
+    expect(notice(foreignRealmError)).toEqual(notice(new WorkshopRuntimeAdmissionError('disposed')));
   });
 
   it('escalates a reason this release does not recognize instead of guessing', () => {

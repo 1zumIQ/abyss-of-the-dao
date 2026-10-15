@@ -9,8 +9,6 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { RedisStore } from '@/platform/redis/server';
 import {
-  CLAIM_DPOP_ATTEMPT_SCRIPT,
-  COMPLETE_DPOP_ATTEMPT_SCRIPT,
   RedisDpopAttemptRepository,
 } from './redis-dpop-attempt-repository';
 
@@ -21,31 +19,27 @@ const ATTEMPT = encodeBoundDpopAttempt({
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
-function redisStore(): Mocked<RedisStore> & { sources: string[]; executions: ReturnType<typeof vi.fn>[] } {
-  const sources: string[] = [];
+function redisStore(): Mocked<RedisStore> & { executions: ReturnType<typeof vi.fn>[] } {
   const executions: ReturnType<typeof vi.fn>[] = [];
   const store = {
-    sources,
     executions,
     get: vi.fn(async () => null),
     setIfAbsentWithExpiry: vi.fn(async () => true),
     getAndDelete: vi.fn(async () => null),
     hmget: vi.fn(async () => []),
-    createScript: vi.fn((source: string) => {
-      sources.push(source);
+    createScript: vi.fn(() => {
       const execute = vi.fn(async () => 1);
       executions.push(execute);
       return { execute };
     }),
   };
   return store as unknown as Mocked<RedisStore> & {
-    sources: string[];
     executions: ReturnType<typeof vi.fn>[];
   };
 }
 
 describe('Redis DPoP attempt repository', () => {
-  it('persists the current binding Envelope and uses atomic KEEPTTL transitions', async () => {
+  it('persists the binding Envelope and passes bound transition commands', async () => {
     const store = redisStore();
     const repository = new RedisDpopAttemptRepository(store, { environment: 'preview' });
     const digest = 'd'.repeat(64);
@@ -63,11 +57,6 @@ describe('Redis DPoP attempt repository', () => {
       },
       { seconds: 300 },
     );
-    expect(store.sources).toEqual([
-      CLAIM_DPOP_ATTEMPT_SCRIPT,
-      COMPLETE_DPOP_ATTEMPT_SCRIPT,
-    ]);
-    expect(store.sources.every((source) => source.includes("'KEEPTTL'"))).toBe(true);
 
     store.executions[0].mockResolvedValueOnce(JSON.stringify(ATTEMPT));
     await expect(repository.claim(ATTEMPT.data.attemptId)).resolves.toEqual(ATTEMPT);

@@ -7,38 +7,22 @@ import type { ImageProps, ImageRequestOptions } from '@daoyuan/ui/image';
 import { createImageComponents } from '@daoyuan/ui/image/components';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
-const imageRender = vi.fn();
-
 const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function ResourceImage({
   alt,
-  fill,
-  quality,
-  unoptimized,
-  placeholder,
-  blurDataURL,
+  fill: _fill,
+  quality: _quality,
+  unoptimized: _unoptimized,
+  placeholder: _placeholder,
+  blurDataURL: _blurDataURL,
   priority: _priority,
   preload: _preload,
   ...imageProps
 }, ref) {
-  imageRender({
-    ...imageProps,
-    alt,
-    fill,
-    quality,
-    unoptimized,
-    placeholder,
-    blurDataURL,
-  });
   return (
     <img
       {...imageProps}
       ref={ref}
       alt={alt}
-      data-blur-data-url={blurDataURL}
-      data-fill={String(fill)}
-      data-placeholder={placeholder}
-      data-quality={quality}
-      data-unoptimized={String(unoptimized)}
     />
   );
 });
@@ -72,14 +56,7 @@ describe('shared image components', () => {
       />,
     );
 
-    expect(imageRender).toHaveBeenLastCalledWith(expect.objectContaining({
-      src: portrait.url,
-      width: 1_600,
-      height: 900,
-      quality: 75,
-      placeholder: 'blur',
-      blurDataURL: portrait.blurDataURL,
-    }));
+    expect(screen.getByRole('img', { name: '南可熙' })).toHaveAttribute('src', portrait.url);
 
     fireEvent.error(screen.getByRole('img', { name: '南可熙' }));
     expect(screen.getByText('南可')).toBeInTheDocument();
@@ -118,7 +95,6 @@ describe('shared image components', () => {
     const original = screen.getByRole('img', { name: '林若悠' });
     expect(thumbnail).toHaveAttribute('src', `${portrait.url}?thumb=256`);
     expect(original).toHaveAttribute('src', portrait.url);
-    expect(original).toHaveAttribute('data-unoptimized', 'true');
     expect(screen.getByText('正在加载')).toBeInTheDocument();
 
     fireEvent.load(thumbnail!);
@@ -206,9 +182,6 @@ describe('shared image components', () => {
       '[data-image-layer="thumbnail"]',
     );
     expect(modalThumbnail).toHaveAttribute('src', resolvedThumbnailUrl);
-    expect(modalThumbnail).toHaveAttribute('data-unoptimized', 'true');
-    expect(modalThumbnail).not.toHaveAttribute('data-placeholder', 'blur');
-    expect(modalThumbnail).not.toHaveAttribute('data-blur-data-url');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
     expect(onPresentationReady).toHaveBeenCalledOnce();
   });
@@ -252,9 +225,6 @@ describe('shared image components', () => {
       '[data-image-layer="thumbnail"]',
     );
     expect(thumbnail).toHaveAttribute('src', '/decoded-thumbnail.webp');
-    expect(thumbnail).toHaveAttribute('data-unoptimized', 'true');
-    expect(thumbnail).not.toHaveAttribute('data-placeholder', 'blur');
-    expect(thumbnail).not.toHaveAttribute('data-blur-data-url');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
   });
 });

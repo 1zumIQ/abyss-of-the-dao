@@ -178,7 +178,6 @@ describe('ConsumerReleaseEntryModal', () => {
       .toHaveAttribute('src', bodyImageUrl);
     expect(screen.queryByRole('img', { name: '外部图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText("Image not shown: 外部图")).toBeInTheDocument();
   });
 
   it('shows primary keywords directly and folds secondary settings', async () => {
@@ -189,12 +188,9 @@ describe('ConsumerReleaseEntryModal', () => {
     expect(screen.getByText("Enabled")).toBeInTheDocument();
     expect(screen.getByText('道源')).toBeInTheDocument();
 
-    const settings = screen.getByText("Detailed settings").closest('details');
-    expect(settings).not.toBeNull();
-    expect(within(settings as HTMLElement).getByText('次要范围'))
-      .toBeInTheDocument();
-    expect(within(settings as HTMLElement).getByText('60%'))
-      .toBeInTheDocument();
+    fireEvent.click(screen.getByText("Detailed settings"));
+    expect(screen.getByText('次要范围')).toBeVisible();
+    expect(screen.getByText('60%')).toBeVisible();
   });
 
   it('presents entry images through the shared modal media', async () => {
@@ -236,12 +232,9 @@ describe('ConsumerReleaseEntryModal', () => {
     expect(screen.getByText("Enabled")).toBeInTheDocument();
     expect(screen.getByText("Markdown only")).toBeInTheDocument();
 
-    const settings = screen.getByText("Detailed settings").closest('details');
-    expect(settings).not.toBeNull();
-    expect(within(settings as HTMLElement).getByText(/User input/))
-      .toBeInTheDocument();
-    expect(within(settings as HTMLElement).getByText('0 ~ 9'))
-      .toBeInTheDocument();
+    fireEvent.click(screen.getByText("Detailed settings"));
+    expect(screen.getByText(/User input/)).toBeVisible();
+    expect(screen.getByText('0 ~ 9')).toBeVisible();
   });
 
   it('falls back to the paged source view for oversized entries', () => {

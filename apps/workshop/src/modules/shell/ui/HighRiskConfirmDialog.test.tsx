@@ -6,18 +6,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   HighRiskConfirmDialog,
-  highRiskConfirmationDescription,
   type HighRiskConfirmationPolicy,
 } from './HighRiskConfirmDialog';
 
-const policy: HighRiskConfirmationPolicy = {
+const policy = {
   title: 'Ban publisher?',
   confirmLabel: 'Confirm ban',
   targetLabel: '@snow（pub_v1_snow）',
   consequence: 'This account will no longer be able to perform Workshop writes',
   irreversibility: 'This security action record will be retained permanently',
   selfActionWarning: 'This is your current account; confirmation will remove write access from this session',
-};
+} satisfies HighRiskConfirmationPolicy;
 
 function Harness({ onConfirm }: Readonly<{ onConfirm: () => void }>) {
   const [open, setOpen] = useState(true);
@@ -35,18 +34,15 @@ describe('HighRiskConfirmDialog', () => {
   it('presents the target, consequence, irreversibility, and self-action warning', () => {
     render(<Harness onConfirm={() => undefined} />);
 
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      highRiskConfirmationDescription(policy),
-    );
-    expect(screen.getByText(/Target: @snow/)).toHaveTextContent(
-      'Consequence: This account will no longer be able to perform Workshop writes',
-    );
-    expect(screen.getByText(/Target: @snow/)).toHaveTextContent(
-      'Irreversible: This security action record will be retained permanently',
-    );
-    expect(screen.getByText(/Target: @snow/)).toHaveTextContent(
-      'Self-action warning: This is your current account',
-    );
+    const dialog = screen.getByRole('dialog');
+    for (const detail of [
+      policy.targetLabel,
+      policy.consequence,
+      policy.irreversibility,
+      policy.selfActionWarning,
+    ]) {
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining(detail));
+    }
   });
 
   it('requires the explicit confirmation action and reports cancellation separately', () => {

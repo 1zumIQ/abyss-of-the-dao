@@ -9,7 +9,5 @@ describe('local preview no-verdict presentation', () => {
     ];
 
     expect(`${title} ${description}`).toContain("not applied");
-    expect(description).toContain("Check again");
-    expect(description).toContain("report persistent failures");
   });
 });

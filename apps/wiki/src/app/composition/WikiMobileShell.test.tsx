@@ -93,9 +93,7 @@ describe('WikiMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: "Lore" })).not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('heading', { name: 'Daoyuan WIKICharacters' })).toBeInTheDocument();
     act(() => { setClientLocale('zh'); });
-    expect(screen.getByRole('heading', { name: '道渊 WIKI人物' })).toBeInTheDocument();
     const chineseTabBar = screen.getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
     expect(within(chineseTabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
     expect(screen.getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
@@ -115,17 +113,16 @@ describe('WikiMobileShell', () => {
   });
 
   it.each([
-    ['/v52/lore', 'Lore', 'Lore'],
-    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', 'Lore', 'Lore'],
-    ['/v52/fortunes', 'Fortunes', 'Fortunes'],
-    ['/changelog', 'Changelog', 'Changelog'],
-    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Characters', 'Characters'],
-  ])('marks %s as the %s section with title %s', (pathname, tabName, title) => {
+    ['/v52/lore', 'Lore'],
+    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', 'Lore'],
+    ['/v52/fortunes', 'Fortunes'],
+    ['/changelog', 'Changelog'],
+    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Characters'],
+  ])('marks %s as the %s section', (pathname, tabName) => {
     mockUsePathname.mockReturnValue(pathname);
     render(<WikiMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: `Daoyuan WIKI${title}` })).toBeInTheDocument();
   });
 
   it('keeps registered leading actions before search and menu controls', () => {
@@ -142,10 +139,13 @@ describe('WikiMobileShell', () => {
       </WikiMobileShell>,
     );
 
-    const actions = document.querySelector('.c-mobile-topbar__actions');
-    expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
-      button.getAttribute('aria-label')
-    ))).toEqual(["Back to top", "Search characters", "Open filters and settings"]);
+    const leadingAction = screen.getByRole('button', { name: 'Back to top' });
+    const searchAction = screen.getByRole('button', { name: 'Search characters' });
+    const menuAction = screen.getByRole('button', { name: 'Open filters and settings' });
+    expect(leadingAction.compareDocumentPosition(searchAction) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(searchAction.compareDocumentPosition(menuAction) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
 
     const searchButton = screen.getByRole('button', { name: "Search characters" });
 

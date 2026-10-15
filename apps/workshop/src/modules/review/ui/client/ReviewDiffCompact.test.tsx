@@ -108,11 +108,6 @@ describe('ReviewDiffCompact', () => {
   it('implements automatic APG tab activation with roving focus', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
 
-    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      expect.stringContaining("Work information"), expect.stringContaining("Dependency"),
-      expect.stringContaining("Entry"), expect.stringContaining("Image and file information"), expect.stringContaining("Text"),
-    ]);
     const packageTab = screen.getByRole('tab', { name: /Work information/ui });
     const relationsTab = screen.getByRole('tab', { name: /Dependency/ui });
     const textTab = screen.getByRole('tab', { name: /Text/ui });

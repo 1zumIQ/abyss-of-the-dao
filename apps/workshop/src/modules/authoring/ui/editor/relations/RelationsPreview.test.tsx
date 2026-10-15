@@ -47,7 +47,6 @@ describe('RelationsPreview refresh', () => {
     view.rerender(preview(1));
     expect(screen.getByText("Checking")).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
-    expect(screen.queryByText(/正在读取已发布内容/)).not.toBeInTheDocument();
 
     projection.isValidating = false;
     view.rerender(preview(1));

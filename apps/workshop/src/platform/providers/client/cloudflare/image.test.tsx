@@ -40,12 +40,10 @@ describe('Workshop Cloudflare image readiness', () => {
     fireEvent.load(image);
     await act(async () => undefined);
     expect(onLoad).not.toHaveBeenCalled();
-    expect(image.style.backgroundImage).toContain(blurDataURL);
 
     await act(async () => decoded.resolve());
     expect(onLoad).toHaveBeenCalledOnce();
     expect(onLoad.mock.calls[0]?.[0].currentTarget).toBe(image);
-    expect(image.style.backgroundImage).not.toContain(blurDataURL);
   });
 
   it('waits for a cached image to decode even without a native load event', async () => {

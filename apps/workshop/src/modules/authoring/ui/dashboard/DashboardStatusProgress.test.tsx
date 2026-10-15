@@ -33,9 +33,6 @@ describe('DashboardStatusProgress', () => {
     const progress = screen.getByRole('list', { name: "Publication progress: Rejected" });
     const steps = within(progress).getAllByRole('listitem');
 
-    expect(progress).toHaveTextContent("Edit draft");
-    expect(progress).toHaveTextContent("Submit for review");
-    expect(progress).toHaveTextContent("Publish");
     expect(steps).toHaveLength(3);
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
   });

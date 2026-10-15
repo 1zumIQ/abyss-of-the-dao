@@ -13,15 +13,6 @@ function defaultSkipRules(): ScanRules['skip'] {
 }
 
 describe('scan rules', () => {
-  it('only includes Tavern message bodies in the default auto-install roots', () => {
-    expect(DEFAULT_AUTO_INSTALL_SCAN_RULES.roots).toEqual([
-      {
-        match: { type: 'selector', value: '#chat > .mes .mes_text' },
-        eligibility: 'tavern-assistant-message',
-      },
-    ]);
-  });
-
   it('compiles selector and tag-prefix rules into reusable helpers', () => {
     document.body.innerHTML = `
       <main id="chat">

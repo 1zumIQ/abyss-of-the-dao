@@ -122,8 +122,8 @@ describe('PublicationRetry command outcome', () => {
       name: "Reload publication status",
     }));
     await waitFor(() => {
-      expect(screen.getByText("Publication retry scheduled."))
-        .toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload publication status' }))
+        .not.toBeInTheDocument();
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -146,7 +146,8 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText('The outcome is not yet confirmed');
     confirmRetry();
-    await screen.findByText(/continue from its current progress/u);
+    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+      .toBeDisabled();
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
@@ -168,7 +169,8 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText("The current status does not allow retries");
     confirmRetry();
-    await screen.findByText(/continue from its current progress/u);
+    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+      .toBeDisabled();
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.clientRequestId)
       .toBe(ids[0]);
@@ -186,9 +188,6 @@ describe('PublicationRetry command outcome', () => {
     const dialog = screen.getByRole('dialog', { name: "Retry publication?" });
     expect(dialog).toHaveAccessibleDescription(
       new RegExp(`Target: ${targetLabel}`, 'u'),
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /this retry cannot be cancelled/u,
     );
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: "Cancel" }));

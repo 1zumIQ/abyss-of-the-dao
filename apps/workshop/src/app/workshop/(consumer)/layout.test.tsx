@@ -25,7 +25,7 @@ vi.mock(
           lifecycle.registryMounted();
           return () => lifecycle.registryUnmounted();
         }, []);
-        return <div data-testid="registry-provider">{children}</div>;
+        return children;
       },
     };
   },
@@ -43,7 +43,7 @@ vi.mock(
           lifecycle.mounted();
           return () => lifecycle.unmounted();
         }, []);
-        return <div data-testid="preview-provider">{children}</div>;
+        return children;
       },
     };
   },
@@ -62,12 +62,7 @@ describe('WorkshopConsumerLayout', () => {
       <WorkshopConsumerLayout><p>目录</p></WorkshopConsumerLayout>,
     );
 
-    expect(screen.getByTestId('preview-provider')).toContainElement(
-      screen.getByText('目录'),
-    );
-    expect(screen.getByTestId('registry-provider')).toContainElement(
-      screen.getByTestId('preview-provider'),
-    );
+    expect(screen.getByText('目录')).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: '共享预览面板' }))
       .toBeInTheDocument();
     expect(lifecycle.mounted).toHaveBeenCalledTimes(1);

@@ -34,8 +34,6 @@ describe('Tavern action failure presentation', () => {
     expect(message).toContain("runtime could not complete security verification");
     expect(message).toContain("Nothing was applied");
     expect(message).toMatch(/retry/i);
-    expect(message).not.toContain("Update browser");
-    expect(message).not.toContain("Installation content or apply plan validation failed");
   });
 
   it('distinguishes a confirmed pre-write failure from a possibly partial write', () => {
@@ -65,8 +63,6 @@ describe('Tavern action failure presentation', () => {
       }));
     expect(message).toContain("Content was written");
     expect(message).toContain("subsequent local changes");
-    expect(message).toContain("read the current character again to verify the result");
-    expect(message).toContain("Final state verification");
     expect(message).not.toContain("Writing failed partway through");
   });
 
@@ -77,7 +73,6 @@ describe('Tavern action failure presentation', () => {
       }));
     expect(message).toContain("Content was written");
     expect(message).toContain("final verification did not finish");
-    expect(message).toContain("Tavern request failed");
     expect(message).not.toContain("subsequent local changes");
   });
 

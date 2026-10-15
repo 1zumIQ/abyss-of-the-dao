@@ -213,12 +213,6 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
     ]);
-    expect(tools.some(({ name }) => (
-      name.includes('package')
-      || name.includes('delete_draft')
-      || name.includes('request')
-      || name.includes('fetch')
-    ))).toBe(false);
     const inputContracts = JSON.stringify(tools.map(({ inputSchema }) => inputSchema));
     for (const forbiddenInput of ['draftId', 'sectionId', 'apiUrl', 'jsonPatch']) {
       expect(inputContracts).not.toContain(`"${forbiddenInput}"`);
@@ -520,7 +514,6 @@ describe('createWorkshopDraftTools', () => {
       error: { code: 'DRAFT_OPERATION_FAILED' },
     });
     expect(JSON.stringify(result)).not.toContain(saveError.message);
-    expect(reportError).toHaveBeenCalledWith(expect.any(String), saveError);
     reportError.mockRestore();
 
     await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({

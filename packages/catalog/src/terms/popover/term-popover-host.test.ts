@@ -3,9 +3,9 @@ import {
   mountTermPopover,
   removeMountedTermPopovers,
   registerDaoTermPopoverElement,
-  type DaoTermPopoverElement,
   type TermPopoverRecord,
 } from '@daoyuan/catalog/terms/popover';
+import { within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 function record(overrides: Partial<TermPopoverRecord> & Pick<TermPopoverRecord, 'id' | 'title'>): TermPopoverRecord {
@@ -86,7 +86,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
       onClose: firstClose,
     });
 
-    mountTermPopover({
+    const replacement = mountTermPopover({
       anchor,
       actionLabel: 'Open',
       records: {
@@ -97,11 +97,8 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     expect(firstClose).toHaveBeenCalledTimes(1);
     expect(document.querySelectorAll('dao-term-popover')).toHaveLength(1);
-    expect(
-      (document.querySelector('dao-term-popover') as DaoTermPopoverElement)
-        .shadowRoot
-        ?.textContent,
-    ).toContain('B');
+    expect(within(replacement.shadowRoot as unknown as HTMLElement)
+      .getByRole('dialog', { name: 'B' })).toBeInTheDocument();
 
     removeMountedTermPopovers(document);
     anchor.remove();

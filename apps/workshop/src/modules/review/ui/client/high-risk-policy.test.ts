@@ -1,40 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  highRiskConfirmationDescription,
-} from '@/modules/shell/ui/HighRiskConfirmDialog';
-
-import {
   publicationRetryConfirmationPolicy,
   reviewDecisionConfirmationPolicy,
 } from './high-risk-policy';
 
 describe('review high-risk confirmation policies', () => {
   it.each([
-    ['approve', 'Approval cannot be undone'],
-    ['reject', 'Rejection cannot be undone for this submission'],
+    ['approve', /start publication/u],
+    ['reject', /reason and feedback.*new revision/u],
   ] as const)('identifies the %s target, consequence, and irreversibility', (
     action,
-    irreversibleCopy,
+    consequence,
   ) => {
-    const description = highRiskConfirmationDescription(
-      reviewDecisionConfirmationPolicy(action, 'Snow v1.2.3（submission-123）'),
-    );
+    const policy = reviewDecisionConfirmationPolicy(action, 'Snow v1.2.3（submission-123）');
 
-    expect(description).toContain('Target: Snow v1.2.3（submission-123）');
-    expect(description).toContain('Consequence: ');
-    expect(description).toContain(`Irreversible: ${irreversibleCopy}`);
+    expect(policy.targetLabel).toBe('Snow v1.2.3（submission-123）');
+    expect(policy.consequence).toMatch(consequence);
+    expect(policy.irreversibility).toMatch(/cannot be undone/u);
   });
 
   it('warns that a publication retry cannot be cancelled', () => {
-    const description = highRiskConfirmationDescription(
-      publicationRetryConfirmationPolicy(
-        'mod:pub.snow@1.2.3（publication-123）',
-      ),
-    );
+    const policy = publicationRetryConfirmationPolicy('mod:pub.snow@1.2.3（publication-123）');
 
-    expect(description).toContain('Target: mod:pub.snow@1.2.3（publication-123）');
-    expect(description).toContain('resume from its current progress');
-    expect(description).toContain("Once scheduled, this retry cannot be cancelled");
+    expect(policy.targetLabel).toBe('mod:pub.snow@1.2.3（publication-123）');
+    expect(policy.consequence).toMatch(/resume.*current progress/u);
+    expect(policy.irreversibility).toMatch(/cannot be cancelled/u);
   });
 });

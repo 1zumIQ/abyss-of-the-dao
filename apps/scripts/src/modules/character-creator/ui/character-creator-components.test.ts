@@ -49,7 +49,6 @@ describe('character creator accessible controls', () => {
   it('searches the full gallery locally and selects a source-free preset body', async () => {
     const select = vi.fn();
     const view = render(PresetGallery, { state: { status: 'ready', directory, error: null }, disabled: false, sourceUrl, onSelect: select });
-    expect(view.getByText(/显示 1 \/ 2/)).toBeTruthy();
     fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
     expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
     expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
@@ -131,7 +130,6 @@ describe('character creator secondary preset pages', () => {
     draft.protagonist.name = '林青';
     const view = renderCreator(draft);
     expect(view.getByRole('textbox', { name: /^Name/ }).getAttribute('value') ?? (view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('林青');
-    expect(view.getByRole('button', { name: 'Choose a preset for Name' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('en');
     expect(view.getByRole('button', { name: /^Next:/ })).toBeTruthy();
     fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
@@ -153,13 +151,12 @@ describe('character creator secondary preset pages', () => {
     expect(view.getByText(/Normal mode/)).toBeTruthy();
     expect(view.getByRole('button', { name: 'Complete Character and mode', description: /character’s name/ })).toBeTruthy();
   });
-  it('uses grammatical English preset names in training controls and their destination headings', async () => {
+  it('opens training presets and restores focus when returning to the editor', async () => {
     changeCreatorLocale('en');
     const view = renderCreator(createOpeningDraft());
     await clickAndRender(within(view.getByRole('navigation', { name: 'Opening setup steps' })).getByRole('button', { name: /Training and fortune/ }));
     for (const label of ['Technique presets', 'Fortune presets']) {
       const trigger = view.getByRole('button', { name: label });
-      expect(view.getByTitle(label)).toBe(trigger);
       await clickAndRender(trigger);
       expect(view.getByRole('heading', { name: label })).toBe(document.activeElement);
       await clickAndRender(view.getByRole('button', { name: 'Return to editor' }));
@@ -248,7 +245,6 @@ describe('character creator secondary preset pages', () => {
     fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
     const trigger = view.getByRole('button', { name: '选择种族预设' });
     await clickAndRender(trigger);
-    expect(view.getByText(/填入到：/)).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
     await nextTick();
     expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();

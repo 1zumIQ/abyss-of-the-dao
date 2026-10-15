@@ -35,7 +35,7 @@ function expectDenyShape(result) {
   assert.equal(typeof output.hookSpecificOutput?.permissionDecisionReason, "string");
   assert.equal(output.hookSpecificOutput?.hookEventName, "PreToolUse");
   assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
-  assert.ok(output.hookSpecificOutput.permissionDecisionReason.includes("Please use 'pnpm' instead."));
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /pnpm/);
   assert.equal("decision" in output, false);
   assert.equal("reason" in output, false);
 }

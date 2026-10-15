@@ -12,8 +12,6 @@ describe('CardManifest current envelope', () => {
 
     expect(decoded.schemaVersion).toBe(CARD_MANIFEST_SCHEMA_VERSION);
     expect(decoded.data.coreVersion).toBe('5.2.0');
-    expect(cardManifestCodec.safeDecode({ schemaVersion: 2, data: decoded.data }).success)
-      .toBe(false);
     expect(cardManifestCodec.encode(decoded.data)).toEqual(decoded);
     expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,

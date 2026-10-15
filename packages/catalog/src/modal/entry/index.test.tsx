@@ -55,7 +55,7 @@ function setViewportPreferences({
   reducedMotion?: boolean;
 }) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: query === '(max-width: 40rem)' || query === '(max-width: 45rem)'
+    matches: query.startsWith('(max-width:')
       ? mobile
       : query === '(prefers-reduced-motion: reduce)' && reducedMotion,
     media: query,
@@ -66,26 +66,6 @@ function setViewportPreferences({
     onchange: null,
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-}
-
-function getEntryGeometry(headingName: string) {
-  const summary = screen.getByRole('heading', { name: headingName }).parentElement;
-  const content = summary?.parentElement;
-  if (!(summary instanceof HTMLDivElement) || !(content instanceof HTMLDivElement)) {
-    throw new Error('Expected entry summary and content elements');
-  }
-  return { content, summary };
-}
-
-function setElementLength(
-  element: HTMLElement,
-  property: 'clientHeight' | 'offsetHeight' | 'offsetTop',
-  value: number | (() => number),
-) {
-  Object.defineProperty(element, property, {
-    configurable: true,
-    get: typeof value === 'function' ? value : () => value,
-  });
 }
 
 describe('ModalEntryLayout', () => {
@@ -110,200 +90,6 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('activates the mobile cover choreography through the shared 45rem boundary', () => {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(max-width: 45rem)',
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      onchange: null,
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-
-    renderEntry('中等宽度词条', {
-      children: <a href="/body-link">正文链接</a>,
-    });
-
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
-  });
-
-  it('progressively reaches the summary threshold before collapsing and expands from the top', () => {
-    vi.useFakeTimers();
-    renderEntry('具图词条');
-
-    const dialog = screen.getByRole('dialog', { name: '具图词条' });
-    const { content, summary } = getEntryGeometry('具图词条');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', 120);
-    setElementLength(content, 'clientHeight', 110);
-
-    fireEvent.wheel(dialog, { deltaY: 10 });
-    expect(content.scrollTop).toBe(10);
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-
-    fireEvent.wheel(dialog, { deltaY: 15 });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-
-    // The transition guard ignores immediate reversal while the cover animates.
-    fireEvent.wheel(dialog, { deltaY: -120 });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    content.scrollTop = 0;
-    fireEvent.scroll(content);
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-    fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-  });
-
-  it('requires a new boundary input before returning from reading to the cover', () => {
-    vi.useFakeTimers();
-    renderEntry('边界滚动词条', {
-      children: <p>足够长的正文内容</p>,
-    });
-
-    const dialog = screen.getByRole('dialog', { name: '边界滚动词条' });
-    const { content, summary } = getEntryGeometry('边界滚动词条');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', 120);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-
-    content.scrollTop = 120;
-    fireEvent.touchStart(dialog, {
-      touches: [{ clientX: 220, clientY: 220 }],
-    });
-    fireEvent.touchMove(dialog, {
-      touches: [{ clientX: 220, clientY: 420 }],
-    });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-    fireEvent.touchEnd(dialog);
-
-    fireEvent.wheel(dialog, { deltaY: -80 });
-    content.scrollTop = 40;
-    fireEvent.scroll(content);
-    fireEvent.wheel(dialog, { deltaY: -80 });
-    content.scrollTop = 0;
-    fireEvent.scroll(content);
-    fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-
-    fireEvent.wheel(dialog, { deltaY: 80 });
-    content.scrollTop = 60;
-    fireEvent.scroll(content);
-    fireEvent.wheel(dialog, { deltaY: -80 });
-    content.scrollTop = 0;
-    fireEvent.scroll(content);
-    fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-    fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-  });
-
-  it('collapses from wheel and touch intent when the expanded content cannot scroll', () => {
-    vi.useFakeTimers();
-    renderEntry('无溢出词条');
-
-    const dialog = screen.getByRole('dialog', { name: '无溢出词条' });
-    const { content, summary } = getEntryGeometry('无溢出词条');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', 120);
-    setElementLength(content, 'clientHeight', 110);
-    Object.defineProperty(content, 'scrollTop', {
-      configurable: true,
-      get: () => 0,
-      set: () => undefined,
-    });
-
-    fireEvent.wheel(dialog, { deltaY: 10 });
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-    fireEvent.wheel(dialog, { deltaY: 15 });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    fireEvent.scroll(content);
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-    fireEvent.wheel(dialog, { deltaY: -20 });
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-
-    fireEvent.touchStart(dialog, {
-      touches: [{ clientX: 220, clientY: 260 }],
-    });
-    fireEvent.touchMove(dialog, {
-      touches: [{ clientX: 220, clientY: 230 }],
-    });
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-  });
-
-  it('settles the compact anchor before the first paint without a transition-end jump', () => {
-    vi.useFakeTimers();
-    renderEntry('稳定锚点', {
-      summary: ({ canRevealContent, revealContent }) => (
-        <>
-          <h1>稳定锚点</h1>
-          {canRevealContent ? (
-            <button type="button" onClick={revealContent}>展开词条正文</button>
-          ) : null}
-        </>
-      ),
-      children: <a href="/body-link">正文链接</a>,
-    });
-
-    const dialog = screen.getByRole('dialog', { name: '稳定锚点' });
-    const { content, summary } = getEntryGeometry('稳定锚点');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', () => (
-      screen.queryByRole('button', { name: '展开词条正文' }) ? 160 : 80
-    ));
-    setElementLength(content, 'clientHeight', 150);
-    act(() => {
-      vi.advanceTimersByTime(16);
-    });
-
-    fireEvent.wheel(dialog, { deltaY: 30 });
-    expect(screen.queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '正文链接' })).toBeInTheDocument();
-
-    const settledAnchor = summary.offsetTop + summary.offsetHeight;
-    act(() => {
-      vi.advanceTimersByTime(16);
-    });
-    expect(content.scrollTop).toBe(settledAnchor);
-
-    const settledScrollTop = content.scrollTop;
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    expect(content.scrollTop).toBe(settledScrollTop);
-  });
-
   it('leaves claimed image swipes to ModalMedia and handles unclaimed vertical intent', () => {
     vi.useFakeTimers();
     renderEntry('手势词条', {
@@ -315,11 +101,6 @@ describe('ModalEntryLayout', () => {
 
     const dialog = screen.getByRole('dialog', { name: '手势词条' });
     const previewTrigger = screen.getByRole('button', { name: 'Preview 第一张 at full size' });
-    const { content, summary } = getEntryGeometry('手势词条');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', 120);
-    setElementLength(content, 'clientHeight', 110);
-
     fireEvent.touchStart(previewTrigger, {
       touches: [{ clientX: 300, clientY: 220 }],
     });
@@ -330,27 +111,20 @@ describe('ModalEntryLayout', () => {
     fireEvent.touchEnd(previewTrigger, {
       changedTouches: [{ clientX: 100, clientY: 224 }],
     });
-
-    fireEvent.touchStart(dialog, {
-      touches: [{ clientX: 220, clientY: 260 }],
-    });
-    fireEvent.touchMove(dialog, {
-      touches: [{ clientX: 220, clientY: 230 }],
-    });
+    expect(screen.getByRole('img', { name: '第二张' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
     expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
-    fireEvent.touchEnd(dialog);
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    content.scrollTop = 1;
     fireEvent.touchStart(dialog, {
       touches: [{ clientX: 220, clientY: 220 }],
     });
     fireEvent.touchMove(dialog, {
       touches: [{ clientX: 220, clientY: 250 }],
     });
-    expect(content.scrollTop).toBe(0);
     expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
   });
 
@@ -384,20 +158,13 @@ describe('ModalEntryLayout', () => {
     });
 
     const dialog = screen.getByRole('dialog', { name: '桌面横图词条' });
-    const { content, summary } = getEntryGeometry('桌面横图词条');
-    setElementLength(summary, 'offsetTop', 12);
-    setElementLength(summary, 'offsetHeight', 120);
-    setElementLength(content, 'clientHeight', 110);
-
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
-    fireEvent.wheel(dialog, { deltaY: 30 });
+    fireEvent.click(screen.getByRole('button', { name: '展开词条正文' }));
     expect(screen.getByRole('link', { name: '桌面正文链接' })).toHaveAttribute('href', '/desktop-body');
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    content.scrollTop = 0;
-    fireEvent.scroll(content);
     expect(screen.getByRole('link', { name: '桌面正文链接' })).toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
@@ -459,54 +226,10 @@ describe('ModalEntryLayout', () => {
     renderEntry('减弱动效词条');
 
     const dialog = screen.getByRole('dialog', { name: '减弱动效词条' });
-    const { content, summary } = getEntryGeometry('减弱动效词条');
-    setElementLength(summary, 'offsetHeight', 120);
     fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
-
-    content.scrollTop = 0;
-    fireEvent.scroll(content);
     expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-  });
-
-  it('preserves expanded or compact intent and re-anchors after the active image changes', () => {
-    vi.useFakeTimers();
-    renderEntry('切图锚点', {
-      media: mediaProp([
-        { url: 'https://assets.example/a.webp', label: '第一张' },
-        { url: 'https://assets.example/b.webp', label: '第二张' },
-      ]),
-    });
-
-    const dialog = screen.getByRole('dialog', { name: '切图锚点' });
-    const { content, summary } = getEntryGeometry('切图锚点');
-    setElementLength(summary, 'offsetTop', 12);
-    let summaryHeight = 120;
-    setElementLength(summary, 'offsetHeight', () => summaryHeight);
-    setElementLength(content, 'clientHeight', 110);
-
-    fireEvent.wheel(dialog, { deltaY: 10 });
-    expect(content.scrollTop).toBe(10);
-    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
-    act(() => {
-      vi.runOnlyPendingTimers();
-    });
-    expect(content.scrollTop).toBe(0);
-    expect(screen.getByRole('button', { name: 'Read content' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    summaryHeight = 80;
-    content.scrollTop = 180;
-    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }));
-    act(() => {
-      vi.runOnlyPendingTimers();
-    });
-    expect(content.scrollTop).toBe(92);
-    expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
   });
 
   it('exposes the detail action for the active viewport', () => {

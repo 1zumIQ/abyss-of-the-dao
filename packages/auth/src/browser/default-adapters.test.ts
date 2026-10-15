@@ -4,6 +4,7 @@ import {
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   encodeAuthSessionResponse,
   encodeDiscordAuthStartRequest,
+  encodeEmbedCookieProbeRequest,
   encodeEmbedCookieProbeResponse,
   type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
@@ -47,16 +48,18 @@ describe('default embed Cookie probe HTTP adapter', () => {
     );
 
     expect(result).toEqual({ kind: 'success', value: 'available' });
-    expect(fetch).toHaveBeenNthCalledWith(1, '/api/auth/embed/cookie-probe', expect.objectContaining({
+    expect(fetch).toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.objectContaining({
       method: 'POST',
       credentials: 'include',
       cache: 'no-store',
+      body: JSON.stringify(encodeEmbedCookieProbeRequest({ operation: 'issue' })),
       signal: expect.any(AbortSignal),
     }));
-    expect(fetch).toHaveBeenNthCalledWith(2, '/api/auth/embed/cookie-probe', expect.objectContaining({
+    expect(fetch).toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.objectContaining({
       method: 'POST',
       credentials: 'include',
       cache: 'no-store',
+      body: JSON.stringify(encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge })),
       signal: expect.any(AbortSignal),
     }));
   });

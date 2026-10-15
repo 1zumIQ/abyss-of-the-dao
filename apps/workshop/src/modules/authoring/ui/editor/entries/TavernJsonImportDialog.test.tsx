@@ -41,7 +41,7 @@ describe('TavernJsonImportDialog', () => {
     const input = screen.getByLabelText("Select Tavern JSON file");
     await user.upload(input, file);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription("The selected JSON file could not be read as UTF-8.");
+    expect(input).toHaveAccessibleDescription();
     await user.click(screen.getByRole('button', { name: "View Tavern JSON file error" }));
     expect(screen.getByRole('dialog', { name: "Tavern JSON file error" })).toHaveTextContent('UTF-8');
     await user.keyboard('{Escape}');
@@ -75,7 +75,6 @@ describe('TavernJsonImportDialog', () => {
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
     expect(screen.getByText("Complete worldbook")).toBeInTheDocument();
-    expect(screen.getByText(/Worldbook entries: 1.*Regex rules: 0/u)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('/entries/7/extra');
     expect(onImport).not.toHaveBeenCalled();
 
@@ -132,7 +131,7 @@ describe('TavernJsonImportDialog', () => {
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('line 2');
-    expect(screen.queryByRole('button', { name: /Append \d+ entries/ui })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Append/ui })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: "Cancel import" }));
     expect(onImport).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);

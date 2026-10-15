@@ -78,7 +78,7 @@ describe('BasicInformationForm package tags', () => {
     fireEvent.change(input, { target: { value: 'v1' } });
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription("Enter a three-part version number without a prefix.");
+    expect(input).toHaveAccessibleDescription();
     fireEvent.click(screen.getByRole('button', { name: "View Version error" }));
     expect(screen.getByRole('dialog', { name: "Version error" })).toHaveTextContent('three-part version number');
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });

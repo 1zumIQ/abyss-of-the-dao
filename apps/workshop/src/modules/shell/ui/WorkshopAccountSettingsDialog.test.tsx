@@ -399,8 +399,6 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
     const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/Share error reports/)).toBeInTheDocument();
-    expect(screen.getByText(/private character/)).toBeInTheDocument();
     expect(control).toHaveAccessibleDescription(/private character/);
 
     fireEvent.click(control);

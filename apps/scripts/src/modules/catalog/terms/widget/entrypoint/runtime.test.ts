@@ -336,12 +336,13 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
     const dialog = popoverRoot.querySelector<HTMLElement>('[role="dialog"][aria-label="林雪"]');
     expect(dialog?.textContent).toContain('Workshop · Character');
-    const attribution = dialog?.querySelector('cite');
-    expect(attribution?.textContent).toBe('——「雪境奇谭」');
+    expect(dialog?.textContent).toContain('雪境奇谭');
     const alternatives = Array.from(
       popoverRoot.querySelectorAll<HTMLButtonElement>('button[aria-current]'),
-    ).map((button) => button.textContent?.replace(/\s+/g, '') ?? '');
-    expect(alternatives).toEqual(['林雪Workshop·Character', '林雪Character']);
+    );
+    expect(alternatives).toHaveLength(2);
+    expect(alternatives[0]).toHaveAttribute('aria-current', 'true');
+    expect(alternatives[1]).toHaveAttribute('aria-current', 'false');
 
     popoverRoot.querySelector<HTMLButtonElement>('button[aria-label="Explore lore"]')!.click();
     expect(document.querySelector('dao-modal-frame')!.shadowRoot!
@@ -366,14 +367,13 @@ describe('DaoYuanTermWidget browser API', () => {
     await flushObserverMicrotasks();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
-      ?.querySelector('[role="dialog"]')?.textContent).toContain('Workshop · Character');
+    const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
+    expect(shadowView(popover).getByRole('dialog', { name: '林雪' })).toBeInTheDocument();
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await flushObserverMicrotasks();
 
-    expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
-      ?.querySelector('[role="dialog"]')?.textContent).toContain('Workshop · Character');
+    expect(document.querySelector('dao-term-popover')).toBe(popover);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await flushObserverMicrotasks();
@@ -1142,7 +1142,6 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(message.querySelector('dao-term')).toBeNull();
     expect(message.textContent).toBe('林雪出现');
-    expect(message.hasAttribute('data-daoyuan-term-processed')).toBe(false);
 
     message.append(document.createTextNode('，林雪再现'));
     instance.refresh();
@@ -1250,7 +1249,6 @@ describe('DaoYuanTermWidget browser API', () => {
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
       .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
-    expect(frame.shadowRoot!.querySelector('.toolbar')).toBeNull();
   });
 
   it('carries the resolved host theme on mounted popovers and syncs live changes', async () => {
@@ -1648,17 +1646,11 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-    const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
-    const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
-
-    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('Character');
-    expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('林雪');
-    expect(popoverRoot.querySelector('[data-term-popover-summary]')?.textContent).toBe('广寒宫圣女');
-    expect(popoverRoot.querySelector('img')).toBeNull();
-    expect(fullPageLink).toBeNull();
-    expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(embedButton?.getAttribute('aria-label')).toBe('Explore lore');
-    expect(embedButton?.textContent?.trim()).toBe('Explore lore');
+    const view = within(popoverRoot as unknown as HTMLElement);
+    expect(view.getByRole('dialog', { name: '林雪' })).toHaveTextContent('广寒宫圣女');
+    expect(view.queryByRole('img')).toBeNull();
+    expect(view.queryByRole('link')).toBeNull();
+    expect(view.getByRole('button', { name: 'Explore lore' })).toBeVisible();
   });
 
   it('warms a hidden embed frame after opening a popover without showing the modal yet', async () => {
