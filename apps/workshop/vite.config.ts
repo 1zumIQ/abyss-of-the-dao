@@ -10,6 +10,10 @@ import vinext from 'vinext';
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
 import { findStaticClosureModule } from './tooling/performance/static-chunk-closure';
+import {
+  WORKSHOP_DEVELOPMENT_ASSET_BASE,
+  workshopDevelopmentBase,
+} from './tooling/environment/cloudflare-development-base';
 
 resolvePlatformProvider(
   process.env,
@@ -217,7 +221,10 @@ function enforceCloudflareBundleBoundaries(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Development modules and HMR must stay inside the Workshop zone too.
+  // assetPrefix only names built assets; Vite's source URLs use base instead.
+  base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
   worker: {
     plugins: () => [enforceCloudflareBundleBoundaries()],
   },
@@ -248,6 +255,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),
     enforceCloudflareBundleBoundaries(),
     vinext({
@@ -266,4 +274,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));

@@ -3351,6 +3351,22 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/shell/ui',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/TextCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/TextCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/MarkdownCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/CssCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/CssCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/MarkdownViewTabs.tsx',
+        importPath: '@/modules/shell/ui/MarkdownViewTabs',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopFailureDetails.tsx',
         importPath: '@/modules/shell/ui/WorkshopFailureDetails',
       },
@@ -6142,9 +6158,11 @@ const notificationAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.notifications.provider', to: 'notifications.contracts' },
   { from: 'workshop.notifications.ui', to: 'notifications.contracts' },
   { from: 'workshop.notifications.ui', to: 'workshop.administration.ui' },
+  { from: 'workshop.notifications.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.notifications.ui', to: 'i18n.core' },
   { from: 'workshop.notifications.ui', to: 'i18n.react' },
   { from: 'workshop.notifications.ui', to: 'ui.button' },
+  { from: 'workshop.notifications.ui', to: 'ui.dialog' },
   { from: 'workshop.notifications.ui', to: 'ui.input' },
   { from: 'workshop.notifications.ui', to: 'ui.textarea' },
   { from: 'workshop.notifications.ui', to: 'ui.markdown' },

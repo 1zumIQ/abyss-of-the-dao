@@ -65,6 +65,7 @@ export default createNextEslintConfig(
     languageOptions: {
       parserOptions: {
         projectService: false,
+        tsconfigRootDir: projectRoot,
         project: ["./apps/wiki/tsconfig.cloudflare.json"],
       },
     },

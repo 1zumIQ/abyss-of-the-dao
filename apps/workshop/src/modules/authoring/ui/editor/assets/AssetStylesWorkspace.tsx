@@ -50,10 +50,10 @@ import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog, PromptDialog } from '../../components/confirm-dialog';
 import {
   CssCodeEditor,
-} from '../../components/text-code-editor/CssCodeEditor';
+} from '@/modules/shell/ui/text-code-editor/CssCodeEditor';
 import type {
   TextCodeEditorHandle,
-} from '../../components/text-code-editor/TextCodeEditor';
+} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,

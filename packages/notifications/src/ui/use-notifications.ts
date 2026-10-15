@@ -213,7 +213,6 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
       // The POST is already committed. An unavailable count read cannot turn a
       // saved ballot/read acknowledgement into a mutation failure.
       void count.mutate().catch(() => undefined);
-      return updated;
     } catch (error) {
       if (error instanceof NotificationRequestError && (
         error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'POLL_CLOSED'

@@ -22,4 +22,5 @@ export const notificationAdministrationBackend: NotificationAdministrationBacken
   get: (id) => notification(id).adminGet(),
   create: (id, command) => notification(id).create(command),
   edit: (id, command) => notification(id).edit(command),
+  remove: (id, command) => notification(id).remove(command),
 };

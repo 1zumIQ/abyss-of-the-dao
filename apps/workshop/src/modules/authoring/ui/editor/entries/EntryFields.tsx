@@ -45,12 +45,12 @@ import {
 import {
   TextCodeEditor,
   type TextCodeEditorHandle,
-} from '../../components/text-code-editor/TextCodeEditor';
-import { MarkdownCodeEditor } from '../../components/text-code-editor/MarkdownCodeEditor';
+} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
+import { MarkdownCodeEditor } from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
 import {
   MarkdownViewTabs,
   type MarkdownView,
-} from '../../components/markdown-view/MarkdownViewTabs';
+} from '@/modules/shell/ui/MarkdownViewTabs';
 import {
   getWorldbookAdvancedFieldMetadata,
   worldbookAdvancedControlId,

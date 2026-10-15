@@ -287,6 +287,21 @@ describe('notification consumer HTTP boundaries', () => {
     expect(next).toMatchObject({ page: 1, hasMore: false });
   });
 
+  it('keeps the visible page readable when a voting notice is deleted after its discovery snapshot', async () => {
+    const voting = { ...globalNotice, polls: [poll], closesAt: Date.now() + 60_000 };
+    const current = bindings({ global: [voting] });
+    bindingLoader.mockResolvedValue({
+      ...current,
+      NotificationActor: { getByName() { return {
+        ...actor(voting),
+        async participation() { return notificationErrorCodec.encode({ code: 'NOT_FOUND' }); },
+      }; } },
+    });
+    const response = await getNotifications(new Request(`${origin}/api/notifications`, { headers: { Cookie: await cookie() } }));
+    expect(response.status).toBe(200);
+    expect(notificationListCodec.decode(await response.json()).data.items.map((notice) => notice.id)).toEqual([personalNotice.id]);
+  });
+
   it('rejects undiscovered IDs on every consumer operation before allocating a notice owner', async () => {
     const unknownId = '39622c62-86da-4c2e-841a-094969c37b9d';
     let createdOwners = 0;

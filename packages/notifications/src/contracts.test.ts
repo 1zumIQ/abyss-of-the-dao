@@ -3,6 +3,8 @@ import {
   adminNotificationCodec,
   adminNotificationListCodec,
   createNotificationCommandCodec,
+  deleteNotificationCommandCodec,
+  deleteNotificationResultCodec,
   editNotificationCommandCodec,
   notificationChangedSignalCodec,
   notificationDetailsCodec,
@@ -32,6 +34,8 @@ const details = { ...content, id, audience: 'global' as const, contentRevision: 
 const boundaries = [
   ['create command', createNotificationCommandCodec, { ...content, notificationId: id, audience: { type: 'personal', recipientDiscordId: '123456789012345678' } }],
   ['edit command', editNotificationCommandCodec, { ...content, expectedContentRevision: 1 }],
+  ['delete command', deleteNotificationCommandCodec, { expectedContentRevision: 1 }],
+  ['delete result', deleteNotificationResultCodec, { id }],
   ['vote command', voteNotificationCommandCodec, { contentRevision: 1, pollId, selectedOptionIds: [firstOptionId] }],
   ['read command', readNotificationCommandCodec, { stage: 2 }],
   ['details', notificationDetailsCodec, details],

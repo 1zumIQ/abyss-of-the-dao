@@ -11,3 +11,6 @@ export async function GET(request: Request, context: Context): Promise<Response>
 export async function PUT(request: Request, context: Context): Promise<Response> {
   return notificationAdministrationHandlers.edit(request, (await context.params).notificationId);
 }
+export async function DELETE(request: Request, context: Context): Promise<Response> {
+  return notificationAdministrationHandlers.remove(request, (await context.params).notificationId);
+}

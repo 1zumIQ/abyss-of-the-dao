@@ -13,7 +13,6 @@ import {
   discoveryQueryCodec,
   inboxListViewCodec,
   notificationDiscoveryMetadataCodec,
-  notificationLastReadStageSchema,
   readRecordsCodec,
   readStageCodec,
   referenceExistsCodec,
@@ -21,6 +20,7 @@ import {
   unreadCountCodec,
   unreadCountQueryCodec,
   type NotificationDiscoveryMetadata,
+  type NotificationLastReadStage,
 } from '@/modules/notifications/server/contracts';
 import { NotificationSocketActor } from './socket-actor';
 
@@ -28,7 +28,7 @@ function initializeReferences(storage: DurableObjectStorage) {
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_references (
     id TEXT PRIMARY KEY, audience TEXT NOT NULL, published_at INTEGER NOT NULL,
     closes_at INTEGER, revision INTEGER NOT NULL, metadata TEXT NOT NULL
-  )`);
+  ); CREATE TABLE IF NOT EXISTS notification_removals (id TEXT PRIMARY KEY)`);
 }
 
 type DiscoveryQuery = ReturnType<typeof discoveryQueryCodec.decode>['data'];
@@ -38,6 +38,8 @@ function upsertReference(
   storage: DurableObjectStorage,
   data: NotificationDiscoveryMetadata,
 ) {
+  // A delayed edit/create RPC must not recreate a removed discovery reference.
+  if (storage.sql.exec('SELECT id FROM notification_removals WHERE id = ?', data.id).toArray().length > 0) return;
   storage.sql.exec(`INSERT INTO notification_references
     (id, audience, published_at, closes_at, revision, metadata) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET audience=excluded.audience,
@@ -46,6 +48,14 @@ function upsertReference(
     WHERE notification_references.revision <= excluded.revision`,
   data.id, data.audience, data.publishedAt, data.closesAt, data.contentRevision,
   notificationDiscoveryMetadataCodec.encodeJson(data));
+}
+
+function removeReference(storage: DurableObjectStorage, input: unknown) {
+  const { id } = referenceLookupCodec.decode(input).data;
+  storage.transactionSync(() => {
+    storage.sql.exec('INSERT OR IGNORE INTO notification_removals (id) VALUES (?)', id);
+    storage.sql.exec('DELETE FROM notification_references WHERE id = ?', id);
+  });
 }
 
 function referencePage(storage: DurableObjectStorage, data: DiscoveryQuery, globalOnly: boolean) {
@@ -77,17 +87,17 @@ function containsReference(storage: DurableObjectStorage, id: string, globalOnly
 }
 
 function storedReadStage(storage: DurableObjectStorage, notificationId: string) {
-  const row = storage.sql.exec<{ stage: number }>(
+  const row = storage.sql.exec<{ stage: NotificationLastReadStage }>(
     'SELECT stage FROM notification_reads WHERE notification_id = ?', notificationId,
   ).toArray()[0];
-  return notificationLastReadStageSchema.parse(row?.stage ?? 0);
+  return row?.stage ?? 0;
 }
 
 function readRecords(storage: DurableObjectStorage) {
-  const rows = storage.sql.exec<{ notification_id: string; stage: number }>(
+  const rows = storage.sql.exec<{ notification_id: string; stage: NotificationLastReadStage }>(
     'SELECT notification_id, stage FROM notification_reads',
   ).toArray();
-  return rows.map((row) => ({ notificationId: row.notification_id, stage: notificationLastReadStageSchema.parse(row.stage) }));
+  return rows.map((row) => ({ notificationId: row.notification_id, stage: row.stage }));
 }
 
 export class SharedFeedActor extends NotificationSocketActor {
@@ -98,6 +108,10 @@ export class SharedFeedActor extends NotificationSocketActor {
 
   async upsert(input: unknown): Promise<void> {
     upsertReference(this.ctx.storage, notificationDiscoveryMetadataCodec.decode(input).data);
+  }
+
+  async remove(input: unknown): Promise<void> {
+    removeReference(this.ctx.storage, input);
   }
 
   async discovery(input: unknown) {
@@ -146,6 +160,10 @@ export class InboxActor extends NotificationSocketActor {
     const metadata = notificationDiscoveryMetadataCodec.decode(input).data;
     if (metadata.audience !== 'personal') throw new Error('Personal inbox requires a personal notice');
     upsertReference(this.ctx.storage, metadata);
+  }
+
+  async remove(input: unknown): Promise<void> {
+    removeReference(this.ctx.storage, input);
   }
 
   async listView(input: unknown) {

@@ -1,0 +1,359 @@
+.c-notification-form {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.c-notification-form__heading,
+.c-notification-form__section-heading,
+.c-notification-form__editor-toolbar,
+.c-notification-form__poll-heading,
+.c-notification-form__option-row,
+.c-notification-form__poll-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-notification-form__heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.c-notification-form__heading h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+}
+
+.c-notification-form__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.c-notification-form__main,
+.c-notification-form__fields,
+.c-notification-form__options,
+.c-notification-form__actions {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.c-notification-form__panel {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-notification-form__panel h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.c-notification-form__fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-notification-form__field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.c-notification-form__field > span:first-child,
+.c-notification-form__label {
+  font-weight: 550;
+}
+
+.c-notification-form__field p {
+  margin: 0;
+}
+
+.c-notification-form__field select {
+  min-width: 0;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+  color: var(--text);
+  font: inherit;
+}
+
+.c-notification-form__field select:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.125rem;
+}
+
+.c-notification-form__field select:disabled {
+  opacity: 0.55;
+}
+
+.c-notification-form__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  font-weight: normal;
+}
+
+.c-notification-form__section-heading .c-notification-form__hint {
+  margin-top: var(--space-2);
+}
+
+.c-notification-form__editor-toolbar {
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+
+.c-notification-form__workspace {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.c-notification-form__workspace--split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.c-notification-form__source {
+  min-width: 0;
+  --text-code-editor-min-height: 22rem;
+  --text-code-editor-max-height: 36rem;
+}
+
+.c-notification-form__editor-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-notification-form__preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-notification-form__preview-label {
+  margin-bottom: var(--space-1);
+  color: var(--gold);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.c-notification-form__preview-card {
+  display: grid;
+  gap: var(--space-4);
+  min-height: 16rem;
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  align-content: start;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+
+.c-notification-form__preview-card .c-notification-form__preview-title {
+  font-size: var(--text-lg);
+  line-height: 1.4;
+}
+
+.c-notification-form__preview-poll {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-notification-form__preview-poll legend {
+  padding: 0 var(--space-2) 0 0;
+  font-weight: 600;
+}
+
+.c-notification-form__preview-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.c-notification-form__preview-choice input {
+  accent-color: var(--gold);
+}
+
+.c-notification-form__preview-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-notification-form__preview-images img {
+  width: min(7rem, 100%);
+  max-height: 7rem;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  margin-top: var(--space-2);
+}
+
+.c-notification-form__empty {
+  margin: 0;
+  padding: var(--space-5);
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  text-align: center;
+  font-size: var(--text-sm);
+}
+
+.c-notification-form__poll {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+
+.c-notification-form__poll legend {
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-notification-form__poll-heading {
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.c-notification-form__question {
+  flex: 1;
+  min-width: min(100%, 12rem);
+}
+
+.c-notification-form__chip {
+  padding: var(--space-1) var(--space-2);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-notification-form__options {
+  gap: var(--space-3);
+}
+
+.c-notification-form__option-number {
+  flex: 0 0 1.5rem;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-notification-form__images {
+  margin: var(--space-2) 0 0 calc(1.5rem + var(--space-3));
+}
+
+.c-notification-form__images summary {
+  width: fit-content;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.c-notification-form__images[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.c-notification-form__images .c-notification-form__hint {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.c-notification-form__publication {
+  position: sticky;
+  top: calc(var(--workshop-header-block-size, 4.5rem) + var(--space-3));
+  min-width: 0;
+}
+
+.c-notification-form__publish-hint {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-notification-form__actions {
+  gap: var(--space-2);
+}
+
+.c-notification-form__error {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-4);
+  border: 0.0625rem solid color-mix(in srgb, var(--error) 40%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--error) 7%, var(--panel));
+  color: var(--error);
+}
+
+.c-notification-form__error p {
+  margin: 0;
+}
+
+@media (max-width: 64rem) {
+  .c-notification-form__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-notification-form__publication {
+    position: static;
+  }
+}
+
+@media (max-width: 40rem) {
+  .c-notification-form__workspace--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-notification-form__section-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .c-notification-form__option-row {
+    flex-wrap: wrap;
+  }
+
+  .c-notification-form__option-row > input {
+    flex: 1;
+    width: 0;
+  }
+
+  .c-notification-form__option-row > button {
+    margin-inline-start: auto;
+  }
+}

@@ -10,7 +10,6 @@ import {
   notificationErrorCodec,
   notificationListCodec,
   notificationUnreadCountCodec,
-  type NotificationDetails,
   type NotificationList,
 } from '@daoyuan/notifications/contracts';
 import {
@@ -187,7 +186,7 @@ describe('Notification query ownership', () => {
     await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
     const before = fetcher.mock.calls.length;
     await act(async () => {
-      await expect(hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })).resolves.toEqual(saved);
+      await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
     });
     expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]);
     expect(fetcher.mock.calls.slice(before).map(([url]) => url)).toEqual([`${detailPath}/vote`, countPath]);
@@ -212,7 +211,7 @@ describe('Notification query ownership', () => {
     hook.rerender({ listVisible: false, detailId: id });
     await act(() => TestSocket.connections[2].open());
     await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
-    let vote: Promise<NotificationDetails> | undefined;
+    let vote: Promise<void> | undefined;
     act(() => { vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 }); });
     await waitFor(() => expect(finishVote).toBeDefined());
     newerHomepage = true;
@@ -244,7 +243,7 @@ describe('Notification query ownership', () => {
     hook.rerender({ listVisible: false, detailId: id });
     await act(() => TestSocket.connections[2].open());
     await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
-    let vote: Promise<NotificationDetails> | undefined;
+    let vote: Promise<void> | undefined;
     act(() => { vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 }); });
     await waitFor(() => expect(finishVote).toBeDefined());
     homepagePending = true;
@@ -253,7 +252,7 @@ describe('Notification query ownership', () => {
     const beforePost = fetcher.mock.calls.length;
     await act(async () => {
       finishVote?.(json(notificationDetailsCodec.encode(details({ participatedPolls: 1 }))));
-      await expect(vote).resolves.toMatchObject({ participatedPolls: 1 });
+      await vote;
     });
     expect(fetcher.mock.calls.slice(beforePost).map(([url]) => url).sort()).toEqual(
       ['/api/notifications?page=0', countPath].sort(),
@@ -325,4 +324,22 @@ describe('Notification query ownership', () => {
     expect(fetcher.mock.calls.slice(before).every(([url]) => url === detailPath)).toBe(true);
     expect(fetcher.mock.calls.length).toBeGreaterThan(before);
   });
+  it('keeps HTTP snapshots usable without reconnecting a rejected subscription', async () => {
+    let unreadCount = 1;
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === countPath
+      ? json(notificationUnreadCountCodec.encode({ unreadCount })) : response(url))));
+    const hook = mount();
+    await openFeeds();
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
+    vi.useFakeTimers();
+    unreadCount = 2;
+    await act(async () => {
+      TestSocket.connections[0].onclose?.(new CloseEvent('close', { code: 4403 }));
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(hook.result.current.unreadCount).toBe(2);
+    expect(hook.result.current.authRejected).toBe(false);
+    expect(TestSocket.connections).toHaveLength(2);
+  });
+
 });

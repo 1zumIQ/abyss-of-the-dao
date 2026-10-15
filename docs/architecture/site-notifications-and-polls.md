@@ -23,11 +23,12 @@ The voting capability is topic-independent. Weekly illustration-theme selection 
 | Result reminder | Original notification becomes result-unread at the deadline and moves up by deadline time. Every original recipient is eligible, regardless of participation. |
 | Editing | Notification text, question text, option labels and option illustrations can change. Poll/option IDs, order, voting type and existing ballots remain intact. |
 | Read state after edits | Editing does not reset read state. |
-| Body and UI | Markdown textarea/preview; on desktop an anchored popover lists notifications and a centered dialog shows the detail, with arrival toasts; on mobile a bottom drawer switches between list and detail views. |
+| Deletion | Administrators delete a selected notification after confirmation. Its content and votes are removed, and it disappears from recipient lists. |
+| Body and UI | Shared Workshop Markdown editor with source, preview, and split views; on desktop an anchored popover lists notifications and a centered dialog shows the detail, with arrival toasts; on mobile a bottom drawer switches between list and detail views. |
 | Updating | No polling. Each Actor subscription has a fixed read scope: count and visible list homepage for feed/inbox, current detail for its notification owner. Initial connection/reconnection and surface opening read the corresponding snapshot. |
 | History | Ordinary read rules apply: an unseen historical notification is unread. No special first-use rule. |
 
-The user repeatedly requested the simplest direct implementation. The following are implementation defaults, rather than additional interview requirements: one recipient per personal notice; a unified chronological list of global and personal notices; aggregate results plus the requesting user's own ballot; active Workshop admins manage notifications; published history remains available with bounded pagination. Batch recipients, voter lists, draft persistence, deletion/archive controls and automatic business-event integration are outside the initial scope.
+The user repeatedly requested the simplest direct implementation. The following are implementation defaults, rather than additional interview requirements: one recipient per personal notice; a unified chronological list of global and personal notices; aggregate results plus the requesting user's own ballot; active Workshop admins manage notifications; published history remains available with bounded pagination. Batch recipients, voter lists, draft persistence, archive controls and automatic business-event integration remain outside scope. Notification management includes creating, editing, previewing, and deleting one notification at a time.
 
 ## Existing architecture and reusable surfaces
 
@@ -42,7 +43,7 @@ Use the existing desktop topbar composition and the mobile collapse ("...") menu
 - Mobile carries a Notifications row in the collapse menu footer, and the menu trigger mirrors the unread count. The row opens the bottom drawer (`@daoyuan/ui/drawer`) that switches between list and detail views in place.
 - Every bottom sheet in Wiki and Workshop uses the same drag-to-close drawer. `@daoyuan/ui/sheet` remains only for right-side drawers.
 - `@daoyuan/ui/markdown` is a direct React Markdown/GFM leaf. Pass `skipHtml={true}` and retain the maintained URL transform. Do not use Workshop's asset-owning authoring preview.
-- `@daoyuan/ui/textarea` and field primitives support backend input and preview without a rich-text editor.
+- Workshop reuses its existing CodeMirror Markdown editor and view tabs from concrete `shell/ui` leaves. The authoring editor and notification form share those neutral controls; notification management does not import authoring business UI. The form loads when an administrator opens the editor. Preview uses the same safe Markdown renderer and includes a read-only poll preview.
 - Use authenticated, account-scoped SWR reads with periodic refresh disabled. Wiki's immutable public catalog fetcher omits credentials, and Workshop's private-page provider does not wrap its topbar; neither is the notification cache boundary.
 
 Relevant source: `packages/ui/src/components/{dialog,drawer,markdown,popover,textarea,toast,mobile-shell}.tsx`, `apps/workshop/src/modules/client-data/ui/provider.tsx` and `apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx`.
@@ -51,11 +52,13 @@ Keep UI strings in typed English/Chinese resources, with English as default. Aut
 
 ## Delivery and code ownership
 
-Use the existing Wiki Worker as the notification API and business DO owner. Both topbars use its main-origin API. Backend create/edit operations reuse Workshop administration and its primary-session/capability checks, invoking the notification owner through explicit bindings and shared contracts. Workshop must remain fail-closed under its existing enable flag. Do not import app source across delivery units or add another Worker.
+Use the existing Wiki Worker as the notification API and business DO owner. Both topbars use its main-origin API. Backend create/edit/delete operations reuse Workshop administration and its primary-session/capability checks, invoking the notification owner through explicit bindings and shared contracts. Workshop must remain fail-closed under its existing enable flag. Do not import app source across delivery units or add another Worker.
 
 Place genuinely shared browser-safe contracts, client behavior and business UI in `packages/notifications`, with explicit leaf exports and real Wiki/Workshop consumers. Provider-specific Actors classes, bindings and storage composition remain Wiki-owned. App-owned adapters supply each app's auth behavior. Keep ordinary notification reads and topbars free of Publication execution, Registry mutation, native normalization, editor, Tavern and Worker/WASM closures.
 
 Workshop already has an administration shell and active-admin capability enforcement. Reuse `apps/workshop/src/modules/administration/ui/admin-page.tsx`, `administration/server/access-policy.ts` and `identity/domain/authorization.ts`; add an owning notification-management capability without granting it to moderators by default.
+
+The notification page checks the existing primary-session and active-admin capability on the server before rendering management controls. Client list loading also withholds actions until the authorized result arrives. The management list reads only the requested page of summaries; editing or confirming deletion reads only the selected owner. It does not enumerate users, verify recipient existence, or prefetch every notification.
 
 The existing `CACHE_METADATA` DO is vinext infrastructure, not business storage. Existing Workshop cleanup queues/outbox are not a notification bus. Neither Neon nor a new account directory is needed for this manually authored initial scope.
 
@@ -77,13 +80,13 @@ Sources: [Durable Objects and the Actor model](https://developers.cloudflare.com
 | --- | --- | --- |
 | `SharedFeedActor` | All-notification metadata for administration; consumer discovery filters to global references | Shared discovery/ordering and change signals to logged-in global-feed subscribers; no account read records or ballots. Personal content remains audience-authorized in its owner. |
 | `InboxActor(accountKey)` | Personal references; `lastReadStage` for every authorized global or personal notification | Account discovery/read acknowledgement and private signals to that account's connected pages. |
-| `NotificationActor(notificationId)` | Initial create-intent fingerprint; current content, audience, polls/options, common `closesAt`, `contentRevision` and ballots | Authoritative details/editing/voting, signals to current detail viewers, and a one-time deadline Alarm. |
+| `NotificationActor(notificationId)` | Initial create-intent fingerprint; current content, audience, polls/options, common `closesAt`, `contentRevision` and ballots | Authoritative details/editing/voting, signals to current detail viewers, and an Alarm for deadlines or pending discovery repair. |
 
 A notification contains its own polls; cross-notification poll reuse is not required. Keep those polls in one notification object and submit each independently. This avoids cross-object poll publication and extra reads to render one notice. Do not copy global content or poll tallies into every inbox.
 
 Consumer list responses contain only `id`, `title`, `audience`, `pollCount`, `currentStage`, `unread` and `participatedPolls`; ordering timestamps and read records stay on the server. One `SharedFeedActor.discovery()` RPC reads global metadata. One `InboxActor.listView()` RPC returns personal metadata and acknowledgement records together, using the existing synchronous SQLite queries with no nested Actor calls. Both reads use the same request time and candidate limit; merge by reminder order before slicing the requested page.
 
-The Wiki consumer constructs every summary from validated discovery metadata, the Inbox read stage and that request time. Ordinary notices have `participatedPolls = 0` and never allocate or read a notification owner. Only page items with polls call `NotificationActor.participation()`: it validates the account and audience, reads that account's current ballots locally, and returns a validated count. It does not reread Inbox state or regenerate title/stage metadata. This preserves personal `k/n` without additional persisted projections or synchronization.
+The Wiki consumer constructs every summary from validated discovery metadata, the Inbox read stage and that request time. Ordinary notices have `participatedPolls = 0` and never allocate or read a notification owner. Only page items with polls call `NotificationActor.participation()`: it validates the account and audience, counts that account's current ballot rows by the existing primary key without loading ballot documents, and returns a validated count. It does not reread Inbox state or regenerate title/stage metadata. This preserves personal `k/n` without additional persisted projections or synchronization.
 
 The complete list request performs `2 + P` cross-Actor calls, including nested calls, where `P` is the number of voting notifications on the returned page. Previously it performed `3 + N`, where `N` was every page item:
 
@@ -147,6 +150,57 @@ Use one current `contentRevision` for editable voter-visible content and deadlin
 Evaluate deadline changes against the latest stored cutoff and server time in the owning operation. Change the cutoff only if the existing deadline is still in the future, and require the new deadline to be future as well. An unchanged past deadline must not prevent an otherwise allowed text edit. Reject new/replacement ballots whenever server time is at or after the current deadline.
 
 Text/deadline edits preserve read acknowledgements. Since voting cannot reopen and edits do not re-alert, `lastReadStage` 0/1/2 remains sufficient. Refresh discovery metadata after edits so list titles, cutoff-derived unread counts and ordering agree with the owner.
+
+## Deletion and retry
+
+`DELETE /workshop/api/admin/notifications/:notificationId` accepts a v1 delete
+command containing `expectedContentRevision` and returns a v1 result containing
+`id`. A changed revision returns `CONTENT_REVISION_CONFLICT`; the administrator
+reviews the current notification before attempting another deletion. The UI
+shows one confirmation with the selected title and preserves a failed command
+for retry.
+
+The owner commits an independent v1 deletion record and removes its current
+content and ballots in one SQLite transaction. Reads, votes, edits and creation
+with the same ID then return `NOT_FOUND`. The deletion record retains only
+`id`, audience routing metadata and content revision; a personal audience keeps
+its existing opaque Inbox key, never the original Discord ID. Existing owner,
+ballot, discovery and HTTP readers retain their v1 contracts.
+
+Cleanup removes the single SharedFeed reference and, for a personal notice,
+the single recipient Inbox reference. Each reference owner retains a removed-ID
+marker so a delayed create/edit upsert cannot restore it. There is no scan of
+all users or historical read records. Existing global read-stage rows can remain:
+without a discovery reference they no longer produce list items or unread counts,
+and notification IDs are never reused.
+
+A cross-Actor cleanup failure returns `DISCOVERY_UPDATE_FAILED`. Content is
+already inaccessible. Before attempting reference cleanup, the owner schedules
+its existing Alarm to retry from the deletion record after 30 seconds. Failure
+keeps another wakeup scheduled; success cancels it. Repair therefore survives
+closing the dialog, page reloads, and Actor reconstruction. The same revision
+command can also resume cleanup immediately. Success means both known references
+are removed.
+A stale reference during a partial failure can temporarily remain visible;
+opening it returns `NOT_FOUND`. A concurrent consumer list skips a deleted poll
+owner instead of failing the whole page. Deletion signals existing detail
+viewers, replaces the voting deadline with a cleanup wakeup, and signals the
+audience after reference cleanup. A late Alarm checks deletion state first and
+can safely repeat the single-ID cleanup.
+
+Deploy the Wiki deletion-aware owner before the Workshop delete client. After
+deletions occur, rollback must retain the removed-ID checks; an older create
+implementation that ignores deletion records could otherwise recreate an ID.
+Committed create/edit operations use the same Alarm to repair discovery if a
+cross-Actor update fails. Successful reconciliation restores the current voting
+deadline or cancels the Alarm for ordinary notices. Closing a form cannot strand
+a published owner outside the list. Reconciliation always uses the current owner;
+a stale operation cannot overwrite a newer revision or cancel deletion repair.
+
+Delete command/result and persisted deletion records are independent v1 lineages
+with normal retained-reader obligations across durable storage and independently
+deployed Wiki/Workshop clients. This change does not reinterpret stored owner
+or ballot bytes.
 
 ## Change signals without polling
 
@@ -238,3 +292,5 @@ Tests use the repository's shared Vitest setup and console policy. Envelope fram
 Broadcast authorization uses one owner/audience snapshot per operation, followed by attachment/expiry checks for each connection. Native verification confirmed one snapshot for two hibernating detail connections, authorized personal delivery and pruning at absolute session expiry. Unread counting reads existing SQL identity/cutoff columns rather than decoding full discovery documents. Tests share only concrete DTO and socket/response fixtures in a private non-deployed directory; they do not recreate Actor or ranking behavior.
 
 Browser verification used the production shared components with local sample responses: desktop/mobile layout, independent single/multiple submission, result updates, read stages, focus return and preservation of a surrounding page draft. This is not a live-account, deployed cross-zone test. Production/Preview deployment, remote namespace provisioning and real administrator publishing remain unperformed. Deploy the Wiki namespace owner before Workshop's external namespace consumers under separately authorized release work; no push, deployment, remote database change or CDN publication is included here.
+
+The notification-management UI and local proxy updates have a repeatable [development and Preview browser workflow](../development/notification-management-testing.md). Its current validation evidence is recorded there separately from the earlier verification above.

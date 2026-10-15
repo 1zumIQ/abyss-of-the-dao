@@ -183,8 +183,18 @@ export function createNotificationDetails(
   lastReadStage: NotificationLastReadStage,
   now: number,
 ): NotificationDetails {
+  const ballotsByPoll = notification.polls.length > 1 ? new Map<string, StoredNotificationBallot[]>() : null;
+  if (ballotsByPoll) {
+    for (const ballot of ballots) {
+      const group = ballotsByPoll.get(ballot.pollId);
+      if (group) group.push(ballot);
+      else ballotsByPoll.set(ballot.pollId, [ballot]);
+    }
+  }
   const polls: NotificationPollDetails[] = notification.polls.map((poll) => {
-    const pollBallots = ballots.filter((ballot) => ballot.pollId === poll.id);
+    const pollBallots = ballotsByPoll
+      ? ballotsByPoll.get(poll.id) ?? []
+      : ballots.filter((ballot) => ballot.pollId === poll.id);
     const own = pollBallots.find((ballot) => ballot.accountKey === accountKey);
     return {
       ...poll,

@@ -29,8 +29,12 @@ export abstract class NotificationSocketActor extends Actor<CloudflareEnv> {
 
   changed(): void {
     if (this.sockets.connections.size === 0) return;
+    this.notifyConnections(this.socketAuthorizer());
+  }
+
+  protected notifyConnections(authorize: (accountKey: string) => boolean): void {
+    if (this.sockets.connections.size === 0) return;
     const message = notificationChangedSignalCodec.encodeJson({ type: 'changed' });
-    const authorize = this.socketAuthorizer();
     for (const [connectionId, socket] of this.sockets.connections) {
       try {
         const attachment = connectionAttachmentCodec.safeDecode(socket.deserializeAttachment?.());

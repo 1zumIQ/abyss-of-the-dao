@@ -3,6 +3,7 @@
 import {
   adminNotificationCodec,
   adminNotificationListCodec,
+  deleteNotificationResultCodec,
   notificationErrorCodec,
   type AdminNotification,
   type AdminNotificationList,
@@ -55,4 +56,8 @@ export async function publishNotification(command: unknown): Promise<AdminNotifi
 }
 export async function editNotification(id: string, command: unknown): Promise<AdminNotification> {
   return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
+}
+
+export async function deleteNotification(id: string, command: unknown): Promise<void> {
+  await request(`${base}/${encodeURIComponent(id)}`, (raw) => deleteNotificationResultCodec.decode(raw).data, 'DELETE', command);
 }
