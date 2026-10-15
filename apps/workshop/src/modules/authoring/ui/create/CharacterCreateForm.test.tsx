@@ -20,7 +20,7 @@ describe('quick character creation', () => {
     const input = screen.getByRole('textbox', { name: "Character name" });
     fireEvent.change(input, { target: { value: '小_雪' } });
     fireEvent.blur(input);
-    expect(input).toHaveAccessibleDescription(/valid character name/ui);
+    expect(input).toHaveAccessibleDescription(/without colons or underscores/ui);
     fireEvent.click(screen.getByRole('button', { name: "View Character name error" }));
     expect(await screen.findByRole('dialog', { name: "Character name error" })).toHaveTextContent('without colons or underscores');
     expect(api.createWorkshopCharacter).not.toHaveBeenCalled();

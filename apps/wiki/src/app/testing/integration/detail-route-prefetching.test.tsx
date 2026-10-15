@@ -650,7 +650,9 @@ describe('LoreEntryPage detail route prefetching', () => {
     const reader = screen.getByLabelText("Lore content");
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('淬体'));
-    expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+    });
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
 

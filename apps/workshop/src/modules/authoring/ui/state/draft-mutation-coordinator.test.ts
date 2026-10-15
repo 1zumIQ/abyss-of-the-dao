@@ -78,7 +78,7 @@ describe('DraftMutationCoordinator', () => {
     await expect(coordinator.flush('basic')).rejects.toMatchObject({ status: 413 });
     expect(coordinator.read('basic')).toMatchObject({
       state: 'error', value: { title: '尚未保存的标题' },
-      message: expect.stringContaining("unpublished content quota"),
+      message: expect.stringContaining("unpublished content"),
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
@@ -518,16 +518,11 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       state: 'conflict',
-      message: expect.stringContaining('The action completed'),
+      message: expect.stringContaining('Changes applied'),
     });
   });
 
-  it.each([
-    ['http', /service is temporarily unavailable/i],
-    ['network', /network.*loaded/i],
-    ['decode', /draft response was unrecognized/i],
-    ['unknown', /Reload later/i],
-  ] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind, guidance) => {
+  it.each(['http', 'network', 'decode', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '已更新' } }),
@@ -553,12 +548,12 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
-      message: expect.stringContaining('The action completed'),
+      message: expect.stringContaining('Changes applied'),
       code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
       failureId: kind === 'unknown' ? null : failureId,
     });
     const message = coordinator.read('readme').message;
-    expect(message).toMatch(guidance);
+    expect(message).toMatch(/Changes applied.*Reload/i);
     expect(message).not.toMatch(/操作未完成|操作结果尚未确认|private read detail/u);
   });
 
@@ -746,7 +741,7 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       state: 'conflict',
-      message: expect.stringContaining('The action completed'),
+      message: expect.stringContaining('Changes applied'),
     });
   });
 

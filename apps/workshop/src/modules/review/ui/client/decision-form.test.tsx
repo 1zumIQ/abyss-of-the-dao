@@ -50,10 +50,8 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
 
-    const message = await screen.findByText(/Current publication checks failed/u);
-    expect(message).toHaveTextContent(/approval did not complete/u);
-    expect(message).toHaveTextContent(/dependencies reflect submission time/u);
-    expect(message).toHaveTextContent(/Copy diagnostics when reporting/u);
+    const message = await screen.findByText(/Approval failed the latest checks/u);
+    expect(message).toHaveTextContent(/report shows results from submission time/u);
     expect(message).toHaveTextContent(/If dependencies need changes.*reject.*author to revise/u);
     expect(message).not.toHaveTextContent(/Reload|refresh/iu);
     expect(screen.getByRole('textbox', { name: "Review notes (optional)" })).toHaveValue('保留这段审核备注');
@@ -86,9 +84,9 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
-    const message = await screen.findByText(/feedback target or location is invalid/u);
-    expect(message).toHaveTextContent(/not saved.*Select a target/u);
-    expect(message).toHaveTextContent(/remove.*overall rejection reason/u);
+    const message = await screen.findByText(/decision was not saved/u);
+    expect(message).toHaveTextContent(/Check the feedback location/u);
+    expect(message).toHaveTextContent(/overall rejection reason/u);
     expect(screen.getByRole('textbox', { name: "Overall rejection reason" })).toHaveValue('请补充作品简介');
     expect(screen.getByRole('textbox', { name: "Issue description" })).toHaveValue('这个字段需要补充');
     expect(screen.getByRole('textbox', { name: "Field path" })).toHaveValue('/missing_field');
@@ -154,7 +152,7 @@ describe('ReviewDecisionForm command outcome', () => {
     }));
 
     expect(await screen.findByText(
-      /Approval saved.*latest state could not be loaded/u,
+      /Approved.*Refresh to see the result/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
       name: "Approval decision saved",
@@ -171,7 +169,7 @@ describe('ReviewDecisionForm command outcome', () => {
       name: "Reload saved decision",
     }));
     await waitFor(() => {
-      expect(screen.getByText("Review decision saved; latest state reloaded."))
+      expect(screen.getByText("Review decision saved."))
         .toBeInTheDocument();
     });
 
@@ -199,7 +197,7 @@ describe('ReviewDecisionForm command outcome', () => {
       new RegExp(`Target: ${targetLabel}`, 'u'),
     );
     expect(dialog).toHaveAccessibleDescription(
-      /Irreversible: After approval, this submission cannot be rejected/u,
+      /Approval cannot be undone/u,
     );
     fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
@@ -270,7 +268,7 @@ describe('ReviewDecisionForm command outcome', () => {
 
     const dialog = screen.getByRole('dialog', { name: "Reject and request revisions?" });
     expect(dialog).toHaveAccessibleDescription(
-      /Consequence: The rejection reason and precise feedback are saved permanently/u,
+      /author will receive your reason and feedback/u,
     );
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));

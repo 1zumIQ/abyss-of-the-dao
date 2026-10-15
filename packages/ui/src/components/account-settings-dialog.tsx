@@ -40,7 +40,6 @@ const accountSettingsMessages = defineMessages({
     logout: 'Sign out',
     sections: 'Settings sections',
     providerAccount: '{provider} account',
-    providerConnected: '{provider} connected',
     loggingOut: 'Signing out',
     language: 'Language',
     english: 'English',
@@ -58,7 +57,6 @@ const accountSettingsMessages = defineMessages({
     logout: '退出登录',
     sections: '设置分区',
     providerAccount: '{provider} 账户',
-    providerConnected: '{provider} 已连接',
     loggingOut: '正在退出',
     language: '语言',
     english: 'English',
@@ -229,15 +227,17 @@ function DisconnectedAccount({
 
   return (
     <div className="c-settings-account c-settings-account--disconnected">
-      <p>{disconnectedDescription}</p>
-      <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
       {!loginPending && !loginContinuation ? (
-        <LegalConsent
-          checked={legalAccepted}
-          document={legalDocument}
-          version={legalVersion}
-          onCheckedChange={setLegalAccepted}
-        />
+        <>
+          <p>{disconnectedDescription}</p>
+          <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+          <LegalConsent
+            checked={legalAccepted}
+            document={legalDocument}
+            version={legalVersion}
+            onCheckedChange={setLegalAccepted}
+          />
+        </>
       ) : null}
       {loginContinuation ? (
         <LoginAction disabled={false} onLogin={loginContinuation.onContinue}>
@@ -279,7 +279,7 @@ function LanguageSettingsSection() {
       </div>
       <div className="c-settings-language">
         <div className="c-settings-language__text">
-          <label className="c-settings-language__label" htmlFor={selectId}>{t('language')}</label>
+          <label className="sr-only" htmlFor={selectId}>{t('language')}</label>
           <p id={descriptionId} className="c-settings-language__description">{t('browserLanguageDefault')}</p>
         </div>
         <NativeSelect
@@ -392,7 +392,6 @@ export function AccountSettingsDialog({
             <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
               <div className="c-settings-dialog__section-heading">
                 <div className="c-settings-dialog__section-title">
-                  <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
                   <div className="c-settings-dialog__section-title-row">
                     <h2 id={accountTitleId}>{t('providerAccount', { provider: providerLabel })}</h2>
                     {isConnected ? (
@@ -411,26 +410,17 @@ export function AccountSettingsDialog({
                 </div>
               ) : isConnected ? (
                 <div className="c-settings-account">
-                  <div className="c-settings-account__identity">
-                    {account ? (
-                      <>
-                        <AccountSettingsAvatar key={account.identityKey} account={account} />
-                        <div>
-                          <strong>{account.displayName}</strong>
-                          <span>{account.secondaryLabel}</span>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span className="c-settings-account__avatar-frame" aria-hidden="true">
-                          <UserRound />
-                        </span>
-                        <strong>{t('providerConnected', { provider: providerLabel })}</strong>
-                      </>
-                    )}
-                  </div>
+                  {account ? (
+                    <div className="c-settings-account__identity">
+                      <AccountSettingsAvatar key={account.identityKey} account={account} />
+                      <div>
+                        <strong>{account.displayName}</strong>
+                        <span>{account.secondaryLabel}</span>
+                      </div>
+                    </div>
+                  ) : null}
                   {accountSupplement}
-                  <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+                  {privacyDescription ? <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure> : null}
                   <LegalDocumentLink document={legalDocument} version={legalVersion} />
                   <button
                     type="button"

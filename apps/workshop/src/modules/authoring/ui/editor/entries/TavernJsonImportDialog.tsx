@@ -216,11 +216,11 @@ function TavernJsonImportSession({
               </div>
               <div>
                 <dt>{translateCopy("tavernjsonimportsession.entriesToImport")}</dt>
-                <dd>{preview.counts.total} {translateCopy("tavernjsonimportsession.entries")}</dd>
+                <dd>{preview.counts.total}</dd>
               </div>
               <div>
                 <dt>{translateCopy("tavernjsonimportsession.type")}</dt>
-                <dd>{translateCopy("entryworkspace.worldbook")}{preview.counts.worldbook} {translateCopy("tavernjsonimportsession.regex")}{preview.counts.regex} {translateCopy("tavernjsonimportsession.items")}</dd>
+                <dd>{translateCopy("tavernjsonimportsession.typeCounts", { value1: String(preview.counts.worldbook), value2: String(preview.counts.regex) })}</dd>
               </div>
             </dl>
 

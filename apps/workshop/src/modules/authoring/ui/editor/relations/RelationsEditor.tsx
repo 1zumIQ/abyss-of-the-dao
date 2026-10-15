@@ -583,7 +583,7 @@ export function RelationsEditor({
             </Field>
           ) : (
             <p className="c-relations-add__candidate">
-              {translateCopy("relationseditor.willSaveAs")}<code>{candidateRange}</code>
+              {translateCopy("relationseditor.willSaveAs")}{' '}<code>{candidateRange}</code>
             </p>
           )}
         </div>

@@ -116,18 +116,7 @@ function diagnosticSubject(
   });
 }
 
-/**
- * Diagnostic verdict card.
- *
- * The summary line (state badge + verdict title) stays visible so AT users and
- * sighted readers always see the verdict, and `aria-live` keeps mirroring the
- * view-model verdict so verdict flips are still announced regardless of the
- * collapse state. The supporting description and the result item list
- * live behind a toggle so an uneventfully "clear" verdict does not occupy
- * screen real estate, while action-required verdicts
- * (`warning`/`blocked`/`conflict`) present their full content by default and
- * let the user fold it back up once they have acknowledged it.
- */
+/** Keep one verdict summary visible, with expandable details only for findings. */
 export function LocalPreviewDiagnosticOverlay({
   overlay,
   verdict,
@@ -168,35 +157,35 @@ export function LocalPreviewDiagnosticOverlay({
       role="status"
     >
       <div className={styles.diagnosticOverlay__head}>
-        <Badge
-          className={styles.diagnosticOverlay__badge}
-          variant={stateBadgeVariant(overlay.state)}
-        >
-          {stateLabel(overlay.state, t)}
-        </Badge>
+        {overlay.state !== 'clear' && overlay.state !== 'checking' ? (
+          <Badge
+            className={styles.diagnosticOverlay__badge}
+            variant={stateBadgeVariant(overlay.state)}
+          >
+            {stateLabel(overlay.state, t)}
+          </Badge>
+        ) : null}
         <div className={styles.diagnosticOverlay__copy}>
           <h3 className={styles.diagnosticOverlay__title}>{copy.title}</h3>
-          {expanded ? (
+          {expanded || (diagnosticCount === 0 && overlay.state === 'no-verdict') ? (
             <p className={styles.diagnosticOverlay__description}>
               {copy.description}
             </p>
           ) : null}
         </div>
-        <Button
-          aria-controls={bodyId}
-          aria-expanded={expanded}
-          aria-label={diagnosticCount > 0
-            ? t("value_value_notices", { value1: expanded ? t("collapse") : t("expand"), value2: diagnosticCount })
-            : undefined}
-          className={styles.diagnosticOverlay__toggle}
-          data-tone={toggleTone}
-          onClick={() => setExpanded((current) => !current)}
-          size="sm"
-          type="button"
-          variant={toggleTone === 'danger' ? 'destructive' : 'outline'}
-        >
-          {expanded ? t("collapse") : t("expand")}
-          {diagnosticCount > 0 ? (
+        {diagnosticCount > 0 ? (
+          <Button
+            aria-controls={bodyId}
+            aria-expanded={expanded}
+            aria-label={t("value_value_notices", { value1: expanded ? t("collapse") : t("expand"), value2: diagnosticCount })}
+            className={styles.diagnosticOverlay__toggle}
+            data-tone={toggleTone}
+            onClick={() => setExpanded((current) => !current)}
+            size="sm"
+            type="button"
+            variant={toggleTone === 'danger' ? 'destructive' : 'outline'}
+          >
+            {expanded ? t("collapse") : t("expand")}
             <Badge
               aria-hidden="true"
               className={styles.diagnosticOverlay__toggleCount}
@@ -204,8 +193,8 @@ export function LocalPreviewDiagnosticOverlay({
             >
               {diagnosticCount}
             </Badge>
-          ) : null}
-        </Button>
+          </Button>
+        ) : null}
       </div>
 
       {expanded && overlay.items.length > 0 ? (

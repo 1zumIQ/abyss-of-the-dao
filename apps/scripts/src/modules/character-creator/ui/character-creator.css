@@ -214,7 +214,6 @@
 .cc-ready { display: flex; align-items: center; gap: .5rem; color: var(--jade); margin-block-end: 1.5rem !important; }
 .cc-overview__section { border-block-start: 1px solid var(--border); padding-block: 1.5rem; }
 .cc-overview__section h3 { margin-block: 1rem .7rem; }
-.cc-opening-preview { margin-block-start: 1.5rem; padding-block-start: .75rem; border-block-start: 1px solid var(--border); }
 .cc-feedback { padding: 1rem 2rem; background: var(--secondary); border-block-start: 1px solid var(--border); color: var(--secondary-foreground); }
 .cc-feedback ul { margin-block-start: .4rem; padding-inline-start: 1.2rem; font-size: .9rem; }
 .cc-feedback .cc-text-button { min-block-size: 2.75rem; }

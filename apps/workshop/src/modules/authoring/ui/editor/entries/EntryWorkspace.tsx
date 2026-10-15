@@ -44,6 +44,7 @@ import {
   reorderEntries,
 } from '../../api/entries';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { localizeDraftSaveMessage } from '../../failures';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -544,7 +545,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     replaceEntryUrlParam(null);
   }
 
-  const operationError = renderedMessage ?? (entryListStale ? null : listController.snapshot.message);
+  const saveMessage = localizeDraftSaveMessage(listController.snapshot.message, locale);
+  const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
@@ -567,7 +569,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           <FeedbackStatus
             className="c-entries-head__feedback"
             label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
-            message={operationError ?? renderedNotice ?? listController.snapshot.message}
+            message={operationError ?? renderedNotice ?? saveMessage}
             tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
           />
           {!batchMode ? (
@@ -625,7 +627,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     <span className="c-entries-batch__compact-label">{translateCopy("entryworkspace.selectAll")}</span>
                   </FieldLabel>
                 </Field>
-                <span className="c-entries-batch__count" role="status">{translateCopy("entryworkspace.selected")}{selectedBatchIds.length} {translateCopy("entryworkspace.items")}</span>
+                <span className="c-entries-batch__count" role="status">{translateCopy("entryworkspace.selected", { value1: String(selectedBatchIds.length) })}</span>
                 <div className="c-entries-batch__actions">
                   <Button
                     ref={batchDeleteButtonRef}
@@ -636,7 +638,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     onClick={() => setBatchDeleteOpen(true)}
                   >
                     <Trash2 aria-hidden="true" data-icon="inline-start" />
-                    {translateCopy("entryworkspace.deleteSelected")}{selectedBatchIds.length}）
+                    {translateCopy("entryworkspace.deleteSelected", { value1: String(selectedBatchIds.length) })}
                   </Button>
                   <Button size="sm" type="button" variant="ghost" aria-label={translateCopy("entryworkspace.exitBulkSelection")} disabled={batchPending !== null} onClick={exitBatchSelection}>
                     <span className="c-entries-batch__full-label">{translateCopy("entryworkspace.exitBulkSelection")}</span>

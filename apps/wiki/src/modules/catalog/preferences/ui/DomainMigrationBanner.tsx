@@ -1,6 +1,6 @@
 'use client';
-import { messages } from './messages';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { localizeMigrationError, messages } from './messages';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
@@ -123,6 +123,7 @@ export function DomainMigrationBannerContent({
   writeClipboard = async (text) => navigator.clipboard.writeText(text),
 }: DomainMigrationBannerContentProps) {
   const t = useTranslations(messages);
+  const { locale } = useLocale();
   const {
     favoriteList,
     defaultVersion,
@@ -269,7 +270,7 @@ export function DomainMigrationBannerContent({
                   </a>
                   {message.suffix}
                 </>
-              ) : message.text}
+              ) : localizeMigrationError(message.text, locale)}
             </p>
           ) : null}
         </div>

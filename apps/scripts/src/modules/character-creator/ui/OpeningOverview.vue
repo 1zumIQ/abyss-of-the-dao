@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText } from '../i18n';
+import { ccText, localizeCreatorStatus } from '../i18n';
 import { computed, useId } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
@@ -31,11 +31,11 @@ const profile = computed(() => ({
           v-for="(issue, index) in issues"
           :key="`${issue.field}:${issue.reason}`"
         >
-          <span :id="`${issueId}-${index}`">{{ issue.reason }}</span>
+          <span :id="`${issueId}-${index}`">{{ localizeCreatorStatus(issue.reason) }}</span>
           <button
             type="button"
             class="cc-text-button"
-            :aria-label="`${ccText('Complete ')}${steps[fieldStep(issue.field)]!.title}`"
+            :aria-label="ccText('Complete {section}', { section: steps[fieldStep(issue.field)]!.title })"
             :aria-describedby="`${issueId}-${index}`"
             @click="emit('edit', fieldStep(issue.field), issue.field)"
           >
@@ -63,7 +63,7 @@ const profile = computed(() => ({
         </button>
       </div>
       <p class="cc-eyebrow">
-        {{ modeLabels[draft.mode] }}{{ ccText('mode ·') }} {{ draft.protagonist.race || ccText('Race not set') }}
+        {{ ccText('{mode} mode', { mode: modeLabels[draft.mode] }) }} · {{ draft.protagonist.race || ccText('Race not set') }}
       </p>
       <PresetValueDetails :value="profile" />
     </section>

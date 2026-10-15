@@ -9,8 +9,8 @@ describe('ConsumerMissingContent', () => {
   it('offers browser guidance for unsupported verification without blaming the directory', () => {
     render(<ConsumerMissingContent unavailable failureReason="CRYPTO_ALGORITHM_UNSUPPORTED" onRetry={vi.fn()} />);
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/update your browser/i);
-    expect(alert).toHaveTextContent(/standalone browser/i);
+    expect(alert).toHaveTextContent(/up-to-date browser/i);
+    expect(alert).toHaveTextContent(/HTTPS/i);
     expect(alert).not.toHaveTextContent("Trust configuration mismatch");
     expect(alert).not.toHaveTextContent("Wait for the site update");
   });
@@ -41,7 +41,7 @@ describe('ConsumerMissingContent', () => {
     expect(screen.getByRole('heading', {
       name: "Public directory temporarily unavailable",
     })).toBeInTheDocument();
-    expect(screen.getByText("The directory status cannot be verified. Retry later; refreshing the page is unnecessary."))
+    expect(screen.getByText("The directory could not be loaded. Try again later."))
       .toBeInTheDocument();
     expect(screen.getByRole('button', {
       name: "Reload public directory",
@@ -65,10 +65,10 @@ describe('ConsumerMissingContent', () => {
     );
 
     expect(screen.getByRole('heading', {
-      name: "Public directory security validation failed",
+      name: "Directory verification failed",
     })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "directory source cannot be verified",
+      "Directory verification failed",
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('keyId');
     expect(screen.getByRole('alert')).not.toHaveTextContent('signature');

@@ -385,7 +385,7 @@ describe('FortuneGallery', () => {
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
     expect(
-      await screen.findByText("The effect description does not match this page. Refresh and try again."),
+      await screen.findByText(/latest effect description/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Reload/u }),
@@ -413,7 +413,7 @@ describe('FortuneGallery', () => {
       name: "Reload fortune details",
     })).toBeInTheDocument();
     expect(screen.queryByRole('button', {
-      name: "Reload search data",
+      name: "Retry search",
     })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 

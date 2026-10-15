@@ -147,7 +147,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         v-if="legacy.warning"
         class="cc-note"
       >
-        {{ legacy.warning }}
+        {{ localizeCreatorStatus(legacy.warning) }}
       </p>
       <p
         v-else-if="!legacy.presets.length"

@@ -75,11 +75,11 @@ describe('TavernJsonImportDialog', () => {
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
     expect(screen.getByText("Complete worldbook")).toBeInTheDocument();
-    expect(screen.getByText(/Worldbook\s*1\s*· Regex\s*0\s*items/u)).toBeInTheDocument();
+    expect(screen.getByText(/Worldbook entries: 1.*Regex rules: 0/u)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('/entries/7/extra');
     expect(onImport).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: "Append 1 entries" }));
+    await user.click(screen.getByRole('button', { name: "Append (1)" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'append',

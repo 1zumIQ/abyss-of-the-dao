@@ -9,6 +9,7 @@ import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import RandomTools from './RandomTools.vue';
+import { presetTitleFor } from './fields';
 const props = defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ add: [kind: 'techniques' | 'fortunes', item: Technique | Fortune]; replace: [kind: 'techniques' | 'fortunes', index: number, item: Technique | Fortune]; remove: [kind: 'techniques' | 'fortunes', index: number]; field: [field: 'protagonist.techniques' | 'protagonist.fortunes']; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
 const editor = ref<{ kind: 'techniques' | 'fortunes'; index?: number } | null>(null);
@@ -42,7 +43,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
       <div class="cc-item-actions">
         <PresetButton
           :disabled="disabled"
-          :label="`${kind === 'techniques' ? ccText('Techniques') : ccText('Fortunes')}${ccText(' presets')}`"
+          :label="presetTitleFor(`protagonist.${kind}`)"
           @click="emit('field', `protagonist.${kind}`)"
         />
         <button
@@ -61,7 +62,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
       v-if="!draft.protagonist[kind].length && editor?.kind !== kind"
       class="cc-muted cc-list-empty"
     >
-      {{ kind === 'techniques' ? ccText('No techniques yet') : ccText('No custom fortunes. Use the original rolls.') }}
+      {{ kind === 'techniques' ? ccText('No techniques yet') : draft.mode === 'simple' ? ccText('No fortunes yet') : ccText('No custom fortunes. Use the original rolls.') }}
     </p>
     <article
       v-for="(item, index) in draft.protagonist[kind]"

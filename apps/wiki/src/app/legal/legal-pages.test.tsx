@@ -55,10 +55,14 @@ describe('disclaimer legal page', () => {
     expect(container).not.toHaveTextContent("Privacy policy");
     expect(container).not.toHaveTextContent("laws of the mainland People's Republic of China");
     expect(container).not.toHaveTextContent("under fourteen years old");
-    expect(screen.getByRole('link', { name: "Discord personal information notice" })).toHaveAttribute(
+    const discordPrivacyLink = screen.getByRole('link', { name: "Discord privacy policy" });
+    expect(discordPrivacyLink).toHaveAttribute(
       'href',
       'https://discord.com/privacy',
     );
+    expect(within(discordPrivacyLink.closest('li')!).getByRole('link', {
+      name: /Contact Discord.*privacy team/u,
+    })).toHaveAttribute('href', 'mailto:privacy@discord.com');
     for (const internalDetail of [
       'Sentry',
       'Redis',
@@ -91,6 +95,7 @@ describe('disclaimer legal page', () => {
     }
     expect(screen.getAllByText(DAOYUAN_WIKI_LEGAL_VERSION)).toHaveLength(2);
     expect(screen.getByRole('link', { name: translate(disclaimerMessages, 'zh', 'discordPrivacyLink') })).toHaveAttribute('href', 'https://discord.com/privacy');
+    expect(screen.getByRole('link', { name: '联系 Discord 隐私团队' })).toHaveAttribute('href', 'mailto:privacy@discord.com');
   });
 
   it('shows one concise legal document title in the header', () => {

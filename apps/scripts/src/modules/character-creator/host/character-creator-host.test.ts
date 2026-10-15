@@ -719,13 +719,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
   it('shows skipped fields when recovering an opening that was already saved', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const f = await hostFixture();
     Reflect.deleteProperty(f.context.chat[0]!.variables[0]!.stat_data.主角, '容貌');
     await f.context.saveChat();
     await leaveCompletedPending(f); f.host.dispose();
     const resumed = createCharacterCreatorSession(f.adapter, window);
     await resumed.resume();
-    expect(screen.getByRole('alert').textContent).toContain('主角.容貌');
+    const notice = screen.getByRole('alert');
+    expect(notice.textContent).toContain('主角.容貌');
+    expect(notice.textContent).toContain('opening guide');
+    expect(notice.textContent).not.toContain('variable write skipped');
     expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
   it('finishes a saved opening even if the host notification fails', async () => {

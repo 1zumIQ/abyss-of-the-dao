@@ -11,8 +11,8 @@ import {
 
 describe('review high-risk confirmation policies', () => {
   it.each([
-    ['approve', 'After approval, this submission cannot be rejected'],
-    ['reject', 'After rejection, this submission cannot be approved'],
+    ['approve', 'Approval cannot be undone'],
+    ['reject', 'Rejection cannot be undone for this submission'],
   ] as const)('identifies the %s target, consequence, and irreversibility', (
     action,
     irreversibleCopy,
@@ -26,7 +26,7 @@ describe('review high-risk confirmation policies', () => {
     expect(description).toContain(`Irreversible: ${irreversibleCopy}`);
   });
 
-  it('warns that a publication retry creates an immutable new attempt', () => {
+  it('warns that a publication retry cannot be cancelled', () => {
     const description = highRiskConfirmationDescription(
       publicationRetryConfirmationPolicy(
         'mod:pub.snow@1.2.3（publication-123）',
@@ -34,7 +34,7 @@ describe('review high-risk confirmation policies', () => {
     );
 
     expect(description).toContain('Target: mod:pub.snow@1.2.3（publication-123）');
-    expect(description).toContain('starts a new attempt');
-    expect(description).toContain("The registered retry attempt cannot be cancelled or deleted");
+    expect(description).toContain('resume from its current progress');
+    expect(description).toContain("Once scheduled, this retry cannot be cancelled");
   });
 });

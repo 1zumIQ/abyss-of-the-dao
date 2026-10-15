@@ -161,7 +161,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(
-      screen.getByText("The entry does not match the current structure. Showing raw JSON only."),
+      screen.getByText("This entry cannot be previewed. You can view its JSON below."),
     ).toBeInTheDocument();
   });
 

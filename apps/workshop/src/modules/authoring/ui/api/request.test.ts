@@ -16,11 +16,11 @@ afterEach(() => {
 describe('Workshop validation admission guidance', () => {
   it.each([
     ['VALIDATION_RATE_LIMITED', 429, "Too many validation requests"],
-    ['VALIDATION_CAPACITY_EXCEEDED', 429, "queued or running validation"],
-    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, "insufficient validation quota"],
+    ['VALIDATION_CAPACITY_EXCEEDED', 429, "queued or running"],
+    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, "Not enough validation quota"],
     ['SERVICE_UNAVAILABLE', 429, "Too many requests"],
     ['FUTURE_VALIDATION_LIMIT', 429, "Too many requests"],
-    ['FUTURE_VALIDATION_QUOTA', 409, "server state has changed"],
+    ['FUTURE_VALIDATION_QUOTA', 409, "content has changed"],
   ])('decodes %s with actionable or compatible fallback guidance', async (code, status, guidance) => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({

@@ -88,7 +88,7 @@ describe('AdministrationPackagesData stale revalidation state', () => {
       actionsDisabled: true,
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Reload latest state" }));
+    fireEvent.click(screen.getByRole('button', { name: /Reload latest/u }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 });

@@ -94,6 +94,8 @@ describe('PackageModerationAction', () => {
   it('closes a portal dialog and disables its trigger when data becomes stale', () => {
     const view = renderAction();
     openAndFill();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Unlist ${packageId}`);
+    expect(screen.getByRole('heading', { name: `Unlist ${packageId}` })).toBeVisible();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     view.rerender(
@@ -162,7 +164,7 @@ describe('PackageModerationAction', () => {
 
     fireEvent.change(textarea, { target: { value: 'Different reason' } });
     submit();
-    await screen.findByText("Status registered; public directory sync pending.");
+    await screen.findByText("Status saved. The public directory will update shortly.");
     expect(mocks.sendMutation.mock.calls[2]?.[0].body).toMatchObject({
       data: { mutationId: mutationIds[1], reason: 'Different reason' },
     });
@@ -205,7 +207,7 @@ describe('PackageModerationAction', () => {
       target: { value: 'Appeal accepted' },
     });
     fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${packageId}` }));
-    await screen.findByText("Status registered; public directory sync pending.");
+    await screen.findByText("Status saved. The public directory will update shortly.");
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
@@ -228,7 +230,7 @@ describe('PackageModerationAction', () => {
 
     submit();
 
-    expect(await screen.findByText("Status registered; public directory sync pending.")).toHaveAttribute(
+    expect(await screen.findByText("Status saved. The public directory will update shortly.")).toHaveAttribute(
       'aria-live',
       'polite',
     );
@@ -250,7 +252,7 @@ describe('PackageModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      "Status registered, but the latest administration data could not be loaded. Reload to confirm sync status.",
+      "Status saved. Refresh to check the latest result.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText("Content status could not be changed. Check the reason and retry."))
@@ -267,9 +269,9 @@ describe('PackageModerationAction', () => {
     const submitButton = screen.getByRole('button', { name: `Confirm unlisting ${packageId}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /does not delete versions or files/u,
+      /Versions and files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/checks the content state shown on this page/u);
+    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
     expect(textarea).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(submitButton);
@@ -292,7 +294,7 @@ describe('PackageModerationAction', () => {
 
     submit();
     const error = await screen.findByText(
-      "This request identifier was used by another action. Confirm again before submitting.",
+      "This action could not be confirmed. Review it and submit again.",
     );
     expect(error).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -313,7 +315,7 @@ describe('PackageModerationAction', () => {
 
     openAndFill();
     submit();
-    await screen.findByText("Status registered; public directory sync pending.");
+    await screen.findByText("Status saved. The public directory will update shortly.");
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

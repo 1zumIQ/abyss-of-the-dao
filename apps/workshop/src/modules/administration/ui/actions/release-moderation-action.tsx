@@ -74,6 +74,9 @@ export function ReleaseModerationAction({
   const action = availability === 'available' ? 'yank' : 'restore';
   const reasonId = `release-reason-${releaseId}`;
   const targetLabel = `${packageId} v${version}`;
+  const actionTitle = action === 'yank'
+    ? translateCopy("releasemoderationaction.withdrawVersion", { value1: targetLabel })
+    : translateCopy("releasemoderationaction.restoreVersion", { value1: targetLabel });
 
   function changeOpen(next: boolean) {
     if (disabled || pending) return;
@@ -127,7 +130,7 @@ export function ReleaseModerationAction({
       });
       const response = await sendWorkshopMutation({
         ...mutation,
-        operationLabel: action === 'yank' ? translateCopy("releasemoderationaction.withdrawVersion") : translateCopy("releasemoderationaction.restoreVersion"),
+        operationLabel: actionTitle,
         responseSchema:
           workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
       });
@@ -194,7 +197,7 @@ export function ReleaseModerationAction({
         type="button"
         variant={action === 'yank' ? 'destructive' : 'outline'}
       >
-        {action === 'yank' ? translateCopy("releasemoderationaction.withdrawing") : translateCopy("packagemoderationaction.restoring")}
+        {action === 'yank' ? translateCopy("releasemoderationaction.withdraw") : translateCopy("packagemoderationaction.restore")}
       </Button>
       <ModerationReasonDialog
         confirmLabel={action === 'yank' ? translateCopy("releasemoderationaction.confirmWithdrawal") : translateCopy("packagemoderationaction.confirmRestoration")}
@@ -206,11 +209,11 @@ export function ReleaseModerationAction({
         open={!disabled && open}
         pending={pending}
         pendingLabel={translateCopy("packagemoderationaction.submitting")}
-        reasonDescription={translateCopy("releasemoderationaction.submissionConfirmsThatThisVersionSStateHasNot")}
+        reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
         reasonLabel={action === 'yank' ? translateCopy("releasemoderationaction.withdrawalReason") : translateCopy("packagemoderationaction.restorationReason")}
         targetLabel={targetLabel}
-        title={action === 'yank' ? translateCopy("releasemoderationaction.withdrawVersion") : translateCopy("releasemoderationaction.restoreVersion")}
+        title={actionTitle}
       />
       <ModerationActionNotice notice={notice} />
     </>

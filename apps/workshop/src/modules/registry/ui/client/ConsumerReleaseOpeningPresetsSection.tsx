@@ -21,7 +21,7 @@ export function ConsumerReleaseOpeningPresetsSection({
         <h2 id={`${regionId}-opening-title`}>{t("opening_presets")}</h2>
         <span className="c-pub-showcase__count">{t("total")} {presets.length} {t("items")}</span>
       </div>
-      <p className="c-pub-note">{t("search_for")}{packageName}{t("in_the_workshop_presets_of_daoyuan_opening_settings_to_select_it")}</p>
+      <p className="c-pub-note">{t("openingPresetSelection", { value1: packageName })}</p>
       {presetOnly ? <p className="c-pub-note" role="status">{t("contains_only_presets_and_no_installable_content_selected_presets_are_")}</p> : null}
       <ol className="c-pub-entry-list" aria-busy={pending}>
         {presets.map((preset) => (

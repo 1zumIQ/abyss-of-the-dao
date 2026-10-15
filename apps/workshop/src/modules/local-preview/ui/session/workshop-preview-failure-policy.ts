@@ -119,14 +119,14 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   presetOnlyPackage: Object.freeze({
     code: 'preset-only-package',
     category: 'action',
-    message: "This package only contains opening presets. Select them in the opening creator; installation is unnecessary.",
+    message: "Select these presets in the opening settings; no installation is needed.",
     retryable: false,
     stage: null,
   }),
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
-    message: "The character card could not be imported. Check that the file is complete, or export a fresh JSON file from Tavern and select it.",
+    message: "Import failed. Export the character card as JSON from SillyTavern and try again.",
     retryable: true,
     stage: null,
   }),
@@ -161,14 +161,14 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   checkEngineUnavailable: Object.freeze({
     code: 'check-engine-unavailable',
     category: 'resolver',
-    message: "The automatic check engine could not load. Retry, then refresh the page if it still fails.",
+    message: "Checks could not start. Retry or refresh the page.",
     retryable: true,
     stage: null,
   }),
   checkEngineFailed: Object.freeze({
     code: 'check-engine-failed',
     category: 'resolver',
-    message: "The automatic check engine failed. This adjustment was not applied; retry.",
+    message: "Checks failed. This adjustment was not applied; retry.",
     retryable: true,
     stage: null,
   }),
@@ -196,7 +196,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   tavernPlanInvalid: Object.freeze({
     code: 'tavern-plan-invalid',
     category: 'action',
-    message: "The character card entries to change cannot be identified. Read the current character again and check for duplicate or changed entries.",
+    message: "Some entries could not be identified. Read the character again and check for duplicate entries.",
     retryable: true,
     stage: null,
   }),
@@ -260,11 +260,11 @@ function registryFailurePresentation(
 
 const inputFailureMessages: Record<LocalSnapshotDecodeErrorCode, string> = {
   LOCAL_SNAPSHOT_FILE_INVALID: "The selected file is not recognized. Select a character card JSON file exported from Tavern.",
-  LOCAL_SNAPSHOT_FILE_READ_FAILED: "File reading did not finish. Check that the file is accessible and select it again.",
+  LOCAL_SNAPSHOT_FILE_READ_FAILED: "The file could not be read. Select it again.",
   LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED: "The character card file is too large. Reduce its content and export it again.",
   LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED: "The loaded character card content is too large. Reduce its content and export it again.",
-  LOCAL_SNAPSHOT_INVALID_UTF8: "The file encoding is unreadable. Save it as UTF-8 or export a fresh JSON file from Tavern.",
-  LOCAL_SNAPSHOT_INVALID_JSON: "The file is incomplete or invalid JSON, or contains duplicate fields. Export the character card again from Tavern and select it.",
+  LOCAL_SNAPSHOT_INVALID_UTF8: "The file could not be read. Export a fresh JSON file from SillyTavern.",
+  LOCAL_SNAPSHOT_INVALID_JSON: "The file format is invalid. Export the character card again from SillyTavern.",
   LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED: "Character card content is nested too deeply. Simplify it and export it again.",
   LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED: "The character card contains too much content. Remove unnecessary content and export it again.",
   LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: "A text segment in the character card is too long. Shorten it and export the card again.",
@@ -552,11 +552,11 @@ export function classifyWorkshopPreviewFailure(
       'authorization-required': WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
       'permission-denied': {
         code: 'artifact-permission-denied', category: 'action', retryable: false, stage: null,
-        message: "This account lacks download permission. Nothing was applied; check its access permissions or select installable content.",
+        message: "You do not have permission to download this content. Nothing was applied.",
       },
       'release-unavailable': {
         code: 'artifact-release-unavailable', category: 'registry', retryable: false, stage: null,
-        message: "The selected version is no longer downloadable. Nothing was applied; reload the directory and select an installable version.",
+        message: "This version is no longer available. Nothing was applied; reload the directory and choose another version.",
       },
       'rate-limited': {
         code: 'artifact-rate-limited', category: 'action', retryable: true, stage: null,
@@ -564,7 +564,7 @@ export function classifyWorkshopPreviewFailure(
       },
       'download-expired': {
         code: 'artifact-download-expired', category: 'action', retryable: true, stage: null,
-        message: "Download authorization expired or was denied. Nothing was applied; download again. If it still fails, retry later or include diagnostics in feedback.",
+        message: "Download authorization failed. Nothing was applied; try downloading again.",
       },
       'temporarily-unavailable': {
         ...WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
@@ -574,12 +574,12 @@ export function classifyWorkshopPreviewFailure(
     } satisfies Record<typeof error.reason, WorkshopPreviewUiError>;
     const artifactPresentation = recoverable[error.reason];
     const verificationMessages = {
-      http: "The download service did not return the selected content. Nothing was applied; reload the directory and retry.",
-      'response-format': "The download service returned an invalid content format. Nothing was applied; retry later and include diagnostics in feedback if it still fails.",
-      'response-decode': "Download information is unreadable. Nothing was applied; retry later and include diagnostics in feedback if it still fails.",
-      'byte-length': "The installation file is incomplete or its size does not match the directory record. Nothing was applied; download again, then reload the directory if needed.",
-      digest: "Installation content does not match the selected version's verification record. Nothing was applied; download again and include diagnostics in feedback if it still fails.",
-      'release-mismatch': "Download information does not match the selected version. Nothing was applied; reload the directory and select an installable version.",
+      http: "Download failed. Nothing was applied; reload the directory and retry.",
+      'response-format': "The downloaded content could not be read. Nothing was applied; try again later.",
+      'response-decode': "The download could not be started. Nothing was applied; try again later.",
+      'byte-length': "The download is incomplete. Nothing was applied; download again.",
+      digest: "The download could not be verified. Nothing was applied; download again.",
+      'release-mismatch': "The downloaded version does not match your selection. Nothing was applied; reload the directory and retry.",
     };
     const diagnosticCode = `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_${(error.detail ?? error.reason).toUpperCase().replaceAll('-', '_')}` as const;
     const presentation = withFailure({

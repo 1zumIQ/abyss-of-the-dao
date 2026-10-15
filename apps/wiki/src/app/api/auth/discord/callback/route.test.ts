@@ -235,7 +235,7 @@ describe('/api/auth/discord/callback', () => {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     expect(response.status).toBe(200);
-    expect(html).toContain('Discord 已连接，请返回原页面；当前页面可以关闭。');
+    expect(html).toContain('请返回原页面继续');
     expect(html).not.toContain(completion?.sessionToken);
     expect(response.headers.get('set-cookie')).toContain('__Host-daoyuan-session=');
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
@@ -326,8 +326,8 @@ describe('/api/auth/discord/callback', () => {
     expect(claims.exp).toBe((claims.iat as number) + 30 * 24 * 60 * 60);
     expect(response.status).toBe(200);
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    expect(page.body.textContent).toContain('授权已完成');
-    expect(page.body.textContent).toContain('返回原页面继续');
+    expect(page.body.textContent).toContain('Discord 已连接');
+    expect(page.body.textContent).toContain('返回原页面完成登录');
     expect(page.body.textContent).not.toContain('点赞');
     const setCookie = response.headers.get('set-cookie') ?? '';
     expect(setCookie).not.toContain('__Host-daoyuan-session=');

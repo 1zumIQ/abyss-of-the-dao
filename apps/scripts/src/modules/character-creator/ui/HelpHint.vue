@@ -35,7 +35,7 @@ function onKeydown(event: KeyboardEvent) {
       class="cc-help__trigger"
       :aria-expanded="open"
       :aria-controls="panelId"
-      :aria-label="`${ccText('View ')}${label}${ccText(' details')}`"
+      :aria-label="ccText('View {label} details', { label })"
       @click="open = !open"
     >
       <CcIcon name="help" />

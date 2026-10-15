@@ -286,14 +286,14 @@ for (const width of [1440, 390]) {
       await unchanged(save, originalButton);
       await screenshot(page, 'stale', width);
       await page.getByRole('button', { name: 'View Outdated data warning', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toContainText(/forms are paused/i);
+      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toContainText(/Reload to continue making changes/i);
       await expect(input).toBeDisabled();
       await unchanged(input, originalInput);
       await screenshot(page, 'stale-open', width);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeHidden();
       await expect(page.getByRole('button', { name: 'View Outdated data warning', exact: true })).toBeFocused();
-      const retry = page.getByRole('button', { name: "Reload latest state", exact: true });
+      const retry = page.getByRole('button', { name: "Reload latest data", exact: true });
       await expect(retry).toBeEnabled();
       await retry.focus();
       await expect(retry).toBeFocused();
@@ -330,7 +330,7 @@ test('compact stale feedback shares a narrow toolbar without clipping its action
   expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
   await unchanged(input, originalInput);
   const hint = await bounds(page.getByRole('button', { name: 'View Outdated data warning' }));
-  const retry = await bounds(page.getByRole('button', { name: "Reload latest state" }));
+  const retry = await bounds(page.getByRole('button', { name: "Reload latest data" }));
   expect(hint.x + hint.width).toBeLessThanOrEqual(retry.x);
   expect(retry.x + retry.width).toBeLessThanOrEqual(320);
   await noHorizontalOverflow(page);

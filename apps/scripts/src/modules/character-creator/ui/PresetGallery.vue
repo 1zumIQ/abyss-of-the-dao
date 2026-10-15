@@ -82,7 +82,7 @@ function summaryOf(preset: OpeningPresetData) {
       v-else-if="state.directory && !filtered.length"
       class="cc-empty"
     >
-      {{ search ? ccText('No matching presets. Try another search.') : ccText('No {scope} presets yet.', { scope: scope === 'complete' ? ccText('Complete opening') : ccText('Partial combination') }) }}
+      {{ search ? ccText('No matching presets. Try another search.') : scope === 'complete' ? ccText('No complete opening presets yet.') : ccText('No partial combination presets yet.') }}
     </p>
     <article
       v-for="preset in filtered"
@@ -146,7 +146,7 @@ function summaryOf(preset: OpeningPresetData) {
           :aria-expanded="expanded.has(`${preset.source}:${preset.entryId}`)"
           @click="toggle(`${preset.source}:${preset.entryId}`)"
         >
-          <CcIcon name="chevron" />{{ ccText(' details') }}
+          <CcIcon name="chevron" />{{ ccText('Details') }}
         </button>
       </div>
       <div
@@ -199,7 +199,7 @@ function summaryOf(preset: OpeningPresetData) {
       </div>
     </article>
     <footer class="cc-gallery__footer">
-      <span>{{ ccText('Total:') }} {{ all.length }} {{ ccText('total · showing') }} {{ filtered.length }} {{ ccText('displayed') }}</span>
+      <span>{{ ccText('Presets shown: {shown} / {total}', { shown: filtered.length, total: all.length }) }}</span>
       <button
         type="button"
         class="cc-text-button"

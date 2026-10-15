@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
@@ -63,7 +65,76 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'unclassi
   }}>{"Update structure"}</button>;
 }
 
+function StaleReadSection({ prefetched, onSave }: Readonly<{ prefetched: boolean; onSave: () => void }>) {
+  const section = useDraftSection('basic', {
+    revision: prefetched ? 1 : 2,
+    value: 'Prefetched content',
+  }, {
+    load: async () => ({ revision: 1, value: 'Older content' }),
+    save: async (_value, revision) => { onSave(); return { revision, changed: false }; },
+  });
+  return <>
+    <input aria-label="Draft text" value={section.snapshot.value} onChange={(event) => section.update(event.currentTarget.value)} />
+    <button type="button" onClick={() => { void section.reconcile().catch(() => undefined); }}>Read latest draft</button>
+  </>;
+}
+
 describe('AutosaveStatus', () => {
+  it.each([true, false])('shows Chinese stale-draft guidance and retains content without writing (prefetched=%s)', async (prefetched) => {
+    let writes = 0;
+    act(() => setClientLocale('zh'));
+    try {
+      render(<LocaleProvider>
+        <DraftEditorProvider draftId="draft-1" revision={2}>
+          <StaleReadSection prefetched={prefetched} onSave={() => { writes += 1; }} />
+          <AutosaveStatus />
+        </DraftEditorProvider>
+      </LocaleProvider>);
+      const input = screen.getByRole('textbox', { name: 'Draft text' });
+      if (!prefetched) {
+        fireEvent.change(input, { target: { value: 'Keep my changes' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Read latest draft' }));
+      }
+      fireEvent.click(await screen.findByRole('button', { name: '查看保存失败详情' }));
+      const guidance = screen.getByRole('dialog', { name: '需要重新读取草稿' });
+      expect(guidance).toHaveTextContent(/内容已过期/);
+      expect(guidance).toHaveTextContent(/未保存的更改/);
+      expect(input).toHaveValue(prefetched ? 'Prefetched content' : 'Keep my changes');
+      expect(writes).toBe(0);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+  });
+
+  it('updates visible save recovery guidance when the language changes without retrying the save', async () => {
+    let attempts = 0;
+    render(<LocaleProvider>
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <EditableSections saveBasic={async () => {
+          attempts += 1;
+          throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage');
+        }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
+        <AutosaveStatus />
+      </DraftEditorProvider>
+    </LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes now' }));
+    fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/unpublished content/i);
+    act(() => setClientLocale('zh'));
+    try {
+      const guidance = screen.getByRole('dialog', { name: '未发布内容额度不足' });
+      expect(guidance).toHaveTextContent(/缩减当前草稿/);
+      expect(guidance).toHaveTextContent(/未保存的更改/);
+      expect(screen.getByRole('button', { name: '重试保存' })).toBeEnabled();
+      expect(attempts).toBe(1);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+    expect(screen.getByRole('dialog', { name: 'Insufficient unpublished content quota' })).toHaveTextContent(/unpublished content/i);
+    expect(attempts).toBe(1);
+  });
+
   describe.each([false, true])('blocked status (compact=%s)', (compact) => {
     it.each(['reload', 'unclassified', 'cas'] as const)('uses honest %s guidance and keeps reload confirmation', async (failure) => {
       render(<DraftEditorProvider draftId="draft-1" revision={1}>
@@ -78,7 +149,7 @@ describe('AutosaveStatus', () => {
       }
       fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
       const details = await screen.findByRole('dialog', { name: "Reload the draft" });
-      if (failure !== 'cas') expect(details).toHaveTextContent(/action completed.*local content could not be refreshed/ui);
+      if (failure !== 'cas') expect(details).toHaveTextContent(/Changes applied.*Reload/ui);
       expect(details).not.toHaveTextContent(/save did not complete|action did not complete|outcome is unconfirmed/ui);
       expect(screen.queryByRole('button', { name: "Save again" })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: "Continue editing" })).not.toBeInTheDocument();

@@ -58,7 +58,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);
-        expect(result.ui?.error.message).toContain(reason === 'CRYPTO_OPERATION_FAILED' ? 'Security verification' : "Update your browser");
+        expect(result.ui?.error.message).toMatch(reason === 'CRYPTO_OPERATION_FAILED' ? /verification/i : /browser/i);
         expect(result.ui?.error.message).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
       }
     },
@@ -77,7 +77,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(current.ui?.error.message).toContain("opening creator");
+    expect(current.ui?.error.message).toContain("opening settings");
     expect(current.report).toBeNull();
   });
 
@@ -170,9 +170,9 @@ describe('local input and download recovery', () => {
     expect(local.report).not.toBeNull();
   });
   it.each([
-    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'UTF-8'],
-    ['LOCAL_SNAPSHOT_INVALID_JSON', 'JSON'],
-    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'select it again'],
+    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Export'],
+    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Export'],
+    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'Select it again'],
     ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
   ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
@@ -286,7 +286,7 @@ describe('local input and download recovery', () => {
     ['permission-denied', 'permission'],
     ['release-unavailable', "directory"],
     ['rate-limited', '12 seconds'],
-    ['download-expired', 'download again'],
+    ['download-expired', 'downloading again'],
   ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',

@@ -366,26 +366,26 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(screen.queryByText(/conflict range|minimal conflict|proof/iu)).not.toBeInTheDocument();
   });
 
-  it('collapses the diagnostic description and item list behind the toggle by default when there is nothing actionable', () => {
+  it('announces a clear verdict without an empty details control', () => {
     const overlay = clearOverlay();
     render(
       <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)} nodes={diagnosticNodes} overlay={overlay} />,
     );
 
-    expect(screen.getByRole('status')).toBeInTheDocument();
-    // verdict summary line is always rendered so AT users know the verdict;
-    // description and items live behind the toggle so the clear verdict keeps
-    // a one-line footprint instead of always-on prose.
+    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByRole('heading', { name: "Checks completed" })).toBeInTheDocument();
-    expect(screen.queryByText('No issues found.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 
-    const toggle = screen.getByRole('button', { name: "Expand" });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle);
+  it('keeps card-selection guidance visible when there are no findings to expand', () => {
+    const overlay = { ...clearOverlay(), state: 'no-verdict' as const };
+    render(
+      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)} nodes={[]} overlay={overlay} />,
+    );
 
-    expect(screen.getByText('No issues found.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Collapse" }))
-      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent(/check installed extensions/u);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('expands action-required verdicts by default but still folds back on demand', () => {

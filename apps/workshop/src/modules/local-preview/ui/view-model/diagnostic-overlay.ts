@@ -122,7 +122,7 @@ export const localPreviewDiagnosticCategoryLabelsV1 = {
   content: "Content status",
   matching: "Entry identification",
   relation: "Dependencies",
-  environment: "Runtime environment",
+  environment: "Tavern and plugins",
   coverage: "Check coverage",
 } as const;
 
@@ -144,13 +144,13 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     category: 'coverage',
-    title: "Directory lacks Tavern content fingerprints",
-    description: "The current Registry cannot verify this built-in content. Update the Registry to restore exact checks.",
+    title: "Built-in content cannot be verified",
+    description: "Verification data is unavailable. Try again after the directory is updated.",
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
     title: "Entry cannot be uniquely located",
-    description: "Check the IDs, names, and candidate locations below. Main worldbook UIDs and character Regex UUIDs must be unique. Name changes do not change entry identity. Fix the issue, then read again or select the imported file again.",
+    description: "Check the entries listed below for duplicate worldbook UIDs or Regex UUIDs, then read the character again.",
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     category: 'matching',
@@ -175,7 +175,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   CARD_COMPONENT_SELECTION_RESET: {
     category: 'content',
     title: "Component selection reset",
-    description: "The previous character card's component selection was cleared. Checks restart from the current card and extension dependencies.",
+    description: "Component selections were reset for the new character card.",
   },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',
@@ -245,22 +245,22 @@ export const localPreviewDiagnosticPresentationV1 = {
   TAVERN_INSTALLATION_DRIFT: {
     category: 'content',
     title: "Workshop installation content changed",
-    description: "Local entries differ from installation records. This content will not be overwritten.",
+    description: "Your local changes will be kept.",
   },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     category: 'content',
     title: "Workshop installation content incomplete",
-    description: "Installation records differ from the current state. Check the plan; confirmation will restore missing content or bindings according to it.",
+    description: "Review the plan before applying it. Missing content or worldbook bindings will be restored.",
   },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
-    title: "Unbound Workshop records found",
-    description: "A worldbook contains this character's installation records but is not bound to it. Review the diagnostics. Only installations verified as safe will receive restored bindings when applying the plan.",
+    title: "An installed worldbook is not bound to this character",
+    description: "Review the details. Verified worldbook bindings will be restored when you apply the plan.",
   },
   TAVERN_OWNERSHIP_AMBIGUOUS: {
     category: 'matching',
     title: "Workshop local installation cannot be verified",
-    description: "The worldbooks safe for this installation cannot be determined. Tavern will not be modified. Review worldbook names and reasons in the details, and include these diagnostics in feedback if needed.",
+    description: "Some worldbooks could not be verified. Nothing was changed; check the details before continuing.",
   },
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
     category: 'coverage',
@@ -269,8 +269,8 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   TAVERN_RESOURCE_LIMIT_EXCEEDED: {
     category: 'coverage',
-    title: "Current character exceeds safe check limits",
-    description: "Tavern parsing and writing will not continue.",
+    title: "Character content is too large to check",
+    description: "No changes will be applied. Reduce the content and try again.",
   },
   TAVERN_EXTENSION_MISSING: {
     category: 'environment',
@@ -290,7 +290,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   TAVERN_RUNTIME_VERSION_UNVERIFIED: {
     category: 'environment',
     title: "SillyTavern version cannot be verified",
-    description: "Version information has not finished loading, so compatibility cannot be checked. Verify SillyTavern and Tavern Helper are running, reopen Workshop, and read again. Report persistent failures.",
+    description: "Check that SillyTavern and Tavern Helper are running, then reopen Workshop and read the character again.",
   },
   TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
     category: 'environment',
@@ -345,7 +345,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   RESOLUTION_RESULT_INVALID: {
     category: 'coverage',
     title: "This adjustment cannot be checked automatically",
-    description: "The adjustment was not applied, and no usable plan could be generated. Check again and report persistent failures.",
+    description: "This adjustment was not applied. Run the checks again.",
   },
   DEPENDENCY_MISSING: {
     category: 'relation',
@@ -390,7 +390,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   EXTERNAL_SCOPE_UNVERIFIED: {
     category: 'coverage',
     title: "Verify the effects in SillyTavern",
-    description: "Current Tavern does not provide complete Regex, plugin, or runtime environment status.",
+    description: "Some Tavern or plugin settings could not be checked. Test the result in SillyTavern.",
   },
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,

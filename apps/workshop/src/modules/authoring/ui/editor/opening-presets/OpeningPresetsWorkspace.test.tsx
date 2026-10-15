@@ -146,7 +146,7 @@ describe('OpeningPresetsWorkspace', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Scenario description" }), { target: { value: '<script>danger()</script> 你来到山门前。' } });
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText(/<script>danger/u)).toBeTruthy();
     fireEvent.change(screen.getByRole('combobox', { name: "Opening method" }), { target: { value: 'fixed' } });
-    expect(screen.getByText(/fixed opening must use plain text/ui)).toBeTruthy();
+    expect(screen.getByText(/Use plain text or basic Markdown/ui)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: "Opening content" }), { target: { value: '**暮色渐深**，你来到山门前。' } });
     await save();
 

@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import {
@@ -18,6 +21,8 @@ beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
   await import('@/modules/registry/ui/SafeMarkdown');
 });
+
+afterEach(() => { act(() => setClientLocale('en')); });
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
@@ -146,7 +151,7 @@ function renderModal(
   }>> = {},
 ) {
   return render(
-    <ConsumerReleaseEntryModal
+    <LocaleProvider><ConsumerReleaseEntryModal
       detail={detail}
       detailOffsetCount={1}
       entryLabel={overrides.entryLabel}
@@ -154,7 +159,7 @@ function renderModal(
       onClose={overrides.onClose ?? vi.fn()}
       onPrevious={vi.fn()}
       onNext={vi.fn()}
-    />,
+    /></LocaleProvider>,
   );
 }
 
@@ -173,7 +178,7 @@ describe('ConsumerReleaseEntryModal', () => {
       .toHaveAttribute('src', bodyImageUrl);
     expect(screen.queryByRole('img', { name: '外部图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText("Image: 外部图")).toBeInTheDocument();
+    expect(screen.getByText("Image not shown: 外部图")).toBeInTheDocument();
   });
 
   it('shows primary keywords directly and folds secondary settings', async () => {
@@ -181,7 +186,7 @@ describe('ConsumerReleaseEntryModal', () => {
 
     expect(await screen.findByRole('heading', { name: "Complete worldbook" }))
       .toBeInTheDocument();
-    expect(screen.getByText("Enable")).toBeInTheDocument();
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
     expect(screen.getByText('道源')).toBeInTheDocument();
 
     const settings = screen.getByText("Detailed settings").closest('details');
@@ -228,7 +233,7 @@ describe('ConsumerReleaseEntryModal', () => {
       .toBeInTheDocument();
     expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
 
-    expect(screen.getByText("Enable")).toBeInTheDocument();
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
     expect(screen.getByText("Markdown only")).toBeInTheDocument();
 
     const settings = screen.getByText("Detailed settings").closest('details');
@@ -265,6 +270,31 @@ describe('ConsumerReleaseEntryModal', () => {
     const dialog = screen.getByRole('dialog', { name: entryId });
     expect(within(dialog).getByRole('heading', { name: entryId }))
       .toBeInTheDocument();
+  });
+
+  it.each([
+    ['en', 'Normal mode'],
+    ['zh', '普通模式'],
+  ] as const)('localizes the opening mode in the %s preview', (locale, modeLabel) => {
+    act(() => setClientLocale(locale));
+    renderModal({
+      presentation: 'opening-preset', packageId, version, entryId,
+      preset: {
+        displayName: 'Moonlit start',
+        scope: 'complete',
+        values: {
+          mode: 'normal',
+          protagonist: {
+            name: 'Traveler', identity: 'A wandering cultivator',
+            techniques: [], fortunes: [],
+          },
+          companions: [],
+          opening: { kind: 'generated', scene: 'A moonlit mountain path.' },
+        },
+      },
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Moonlit start' })).toHaveTextContent(modeLabel);
   });
 
   it('requests close from the chrome close button and Escape', () => {
