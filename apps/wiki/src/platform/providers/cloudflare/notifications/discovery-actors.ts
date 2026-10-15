@@ -11,6 +11,7 @@ import {
   acknowledgeCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
+  feedDiscoveryQueryCodec,
   inboxListViewCodec,
   notificationDiscoveryMetadataCodec,
   readRecordsCodec,
@@ -32,6 +33,10 @@ function initializeReferences(storage: DurableObjectStorage) {
 }
 
 type DiscoveryQuery = ReturnType<typeof discoveryQueryCodec.decode>['data'];
+type FeedDiscoveryQuery = ReturnType<typeof feedDiscoveryQueryCodec.decode>['data'];
+type ReferenceQuery =
+  | (DiscoveryQuery & { scope: 'inbox' | 'admin' })
+  | (FeedDiscoveryQuery & { scope: 'global' });
 type UnreadCountQuery = ReturnType<typeof unreadCountQueryCodec.decode>['data'];
 
 function upsertReference(
@@ -58,11 +63,35 @@ function removeReference(storage: DurableObjectStorage, input: unknown) {
   });
 }
 
-function referencePage(storage: DurableObjectStorage, data: DiscoveryQuery, globalOnly: boolean) {
-  const rows = storage.sql.exec<{ metadata: string }>(`SELECT metadata
-    FROM notification_references ${globalOnly ? "WHERE audience='global'" : ''}
-    ORDER BY CASE WHEN closes_at IS NOT NULL AND closes_at <= ? THEN closes_at
-    ELSE published_at END DESC, id ASC LIMIT ? OFFSET ?`, data.now, data.limit, data.offset).toArray();
+function referencePage(storage: DurableObjectStorage, query: ReferenceQuery) {
+  let readOrder = '';
+  const readBindings: string[] = [];
+  if (query.scope === 'global') {
+    const readNotificationIds: string[] = [];
+    const readResultIds: string[] = [];
+    for (const read of query.reads) {
+      if (read.stage >= 1) readNotificationIds.push(read.notificationId);
+      if (read.stage === 2) readResultIds.push(read.notificationId);
+    }
+    readOrder = `WHEN r.closes_at IS NULL AND r.id IN (SELECT value FROM json_each(?)) THEN 2
+      WHEN r.closes_at IS NOT NULL AND r.id IN (SELECT value FROM json_each(?)) THEN 2`;
+    readBindings.push(JSON.stringify(readNotificationIds), JSON.stringify(readResultIds));
+  } else if (query.scope === 'inbox') {
+    readOrder = `WHEN r.closes_at IS NULL AND COALESCE(read.stage, 0) >= 1 THEN 2
+      WHEN r.closes_at IS NOT NULL AND read.stage = 2 THEN 2`;
+  }
+  const consumerOrder = query.scope === 'admin' ? '' : `CASE WHEN r.closes_at > ? THEN 0
+    ${readOrder}
+    ELSE 1 END,`;
+  // Discovery metadata stays opaque until after LIMIT.
+  const rows = storage.sql.exec<{ metadata: string }>(`SELECT r.metadata
+    FROM notification_references AS r${query.scope === 'inbox' ? ' LEFT JOIN notification_reads AS read ON read.notification_id = r.id' : ''}
+    ${query.scope === 'global' ? "WHERE r.audience = 'global'" : ''}
+    ORDER BY ${consumerOrder}
+    CASE WHEN r.closes_at IS NOT NULL AND r.closes_at <= ? THEN r.closes_at
+    ELSE r.published_at END DESC, r.id ASC LIMIT ? OFFSET ?`,
+    ...(query.scope === 'admin' ? [] : [query.now, ...readBindings]),
+    query.now, query.limit, query.offset).toArray();
   return rows.map((row) => notificationDiscoveryMetadataCodec.decodeJson(row.metadata).data);
 }
 
@@ -115,7 +144,7 @@ export class SharedFeedActor extends NotificationSocketActor {
   }
 
   async discovery(input: unknown) {
-    return discoveryPageCodec.encode({ items: referencePage(this.ctx.storage, discoveryQueryCodec.decode(input).data, true) });
+    return discoveryPageCodec.encode({ items: referencePage(this.ctx.storage, { ...feedDiscoveryQueryCodec.decode(input).data, scope: 'global' }) });
   }
 
   async unreadCount(input: unknown) {
@@ -133,7 +162,8 @@ export class SharedFeedActor extends NotificationSocketActor {
       offset: page * NOTIFICATION_PAGE_SIZE,
       limit: NOTIFICATION_PAGE_SIZE + 1,
       now: Date.now(),
-    }, false);
+      scope: 'admin',
+    });
     return adminNotificationListCodec.encode({
       items: metadata.slice(0, NOTIFICATION_PAGE_SIZE).map(({ id, title, audience }) => ({ id, title, audience })),
       page,
@@ -167,9 +197,11 @@ export class InboxActor extends NotificationSocketActor {
   }
 
   async listView(input: unknown) {
+    const query = discoveryQueryCodec.decode(input).data;
+    const reads = readRecords(this.ctx.storage);
     return inboxListViewCodec.encode({
-      items: referencePage(this.ctx.storage, discoveryQueryCodec.decode(input).data, false),
-      reads: readRecords(this.ctx.storage),
+      items: referencePage(this.ctx.storage, { ...query, scope: 'inbox' }),
+      reads,
     });
   }
 

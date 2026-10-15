@@ -74,21 +74,23 @@ export const notificationDeletionCodec = createCurrentVersionedEnvelopeCodec({
     contentRevision: notificationContentRevisionSchema,
   }),
 });
-export const discoveryQueryCodec = createCurrentVersionedEnvelopeCodec({
+const readRecordSchema = z.object({
+  notificationId: notificationIdSchema,
+  stage: notificationLastReadStageSchema,
+});
+const discoveryQuerySchema = z.object({
+  offset: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  now: notificationTimestampSchema,
+});
+export const discoveryQueryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: discoveryQuerySchema });
+export const feedDiscoveryQueryCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
-  dataSchema: z.object({
-    offset: z.number().int().nonnegative(),
-    limit: z.number().int().positive(),
-    now: notificationTimestampSchema,
-  }),
+  dataSchema: discoveryQuerySchema.extend({ reads: z.array(readRecordSchema) }),
 });
 export const discoveryPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({ items: z.array(notificationDiscoveryMetadataSchema) }),
-});
-const readRecordSchema = z.object({
-  notificationId: notificationIdSchema,
-  stage: notificationLastReadStageSchema,
 });
 export const readRecordsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,

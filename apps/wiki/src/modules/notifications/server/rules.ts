@@ -33,15 +33,6 @@ export function getNotificationStage(
   return notification.closesAt !== null && now >= notification.closesAt ? 2 : 1;
 }
 
-export function getNotificationReminderAt(
-  notification: Pick<StoredNotification, 'closesAt' | 'publishedAt'>,
-  now: number,
-): number {
-  return getNotificationStage(notification, now) === 2
-    ? notification.closesAt!
-    : notification.publishedAt;
-}
-
 /** Rejects acknowledgement of a reminder that has not been displayed yet. */
 export function assertDisplayedNotificationStage(
   displayedStage: NotificationReadStage,
@@ -172,6 +163,8 @@ export function createNotificationSummary(
     currentStage,
     unread: lastReadStage < currentStage,
     participatedPolls,
+    publishedAt: metadata.publishedAt,
+    closesAt: metadata.closesAt,
   };
 }
 
@@ -216,10 +209,23 @@ export function createNotificationDetails(
   };
 }
 
-/** Descending reminder time, with a deterministic ID tiebreaker for pagination. */
+type ReminderMetadata = Pick<NotificationDiscoveryMetadata, 'id' | 'publishedAt' | 'closesAt'>;
+
+/** Open polls, other unread, then read; reminder time and ID order each tier. */
 export function compareNotificationReminders(
-  left: Readonly<{ reminderAt: number; id: string }>,
-  right: Readonly<{ reminderAt: number; id: string }>,
+  left: ReminderMetadata,
+  right: ReminderMetadata,
+  now: number,
+  readStages: ReadonlyMap<string, NotificationLastReadStage>,
 ): number {
-  return right.reminderAt - left.reminderAt || left.id.localeCompare(right.id, 'en');
+  const leftClosesAt = left.closesAt;
+  const rightClosesAt = right.closesAt;
+  const leftClosed = leftClosesAt !== null && now >= leftClosesAt;
+  const rightClosed = rightClosesAt !== null && now >= rightClosesAt;
+  // Validated notification content gives a deadline only to voting notices.
+  const leftTier = leftClosesAt !== null && !leftClosed ? 0 : (readStages.get(left.id) ?? 0) < (leftClosed ? 2 : 1) ? 1 : 2;
+  const rightTier = rightClosesAt !== null && !rightClosed ? 0 : (readStages.get(right.id) ?? 0) < (rightClosed ? 2 : 1) ? 1 : 2;
+  return leftTier - rightTier
+    || (rightClosed ? rightClosesAt : right.publishedAt) - (leftClosed ? leftClosesAt : left.publishedAt)
+    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }

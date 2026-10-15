@@ -10,6 +10,7 @@ import {
   notificationErrorCodec,
   notificationListCodec,
   notificationUnreadCountCodec,
+  voteNotificationCommandCodec,
   type NotificationList,
 } from '@daoyuan/notifications/contracts';
 import {
@@ -19,10 +20,11 @@ import {
   notificationId as id,
   notificationListFixture,
   notificationPollId as pollId,
+  secondNotificationOptionId as secondOptionId,
   TestNotificationSocket as TestSocket,
 } from '../../testing/fixtures';
 
-import { NotificationRequestError, useNotifications } from './use-notifications';
+import { useNotifications } from './use-notifications';
 
 const detailPath = `/api/notifications/${id}`;
 const countPath = '/api/notifications/unread-count';
@@ -33,7 +35,9 @@ function page(pageNumber: number, title = `Page ${pageNumber}`): NotificationLis
     title,
     unread: false,
   });
-  return notificationListFixture(item, pageNumber, pageNumber < 3);
+  const result = notificationListFixture(item, pageNumber, pageNumber < 3);
+  result.items[0].publishedAt = 1_750_000_000_000 - pageNumber * 60_000;
+  return result;
 }
 
 function response(url: string) {
@@ -170,8 +174,47 @@ describe('Notification query ownership', () => {
     expect(hook.result.current.loadingMore).toBe(false);
   });
 
+  it('keeps retained pages ordered after acknowledging a notice and restarts history from the new homepage', async () => {
+    const target = { ...page(1).items[0], title: 'Notice to read', pollCount: 0, unread: true, publishedAt: 300, closesAt: null };
+    const read = { ...page(2).items[0], title: 'Already read', pollCount: 0, publishedAt: 500, closesAt: null };
+    const result = { ...page(2).items[0], id: 'A1111111-1111-4111-8111-111111111111', title: 'Result A', currentStage: 2 as const, publishedAt: 100, closesAt: 600 };
+    const otherResult = { ...result, id: result.id.toLowerCase(), title: 'Result a' };
+    const acknowledgedTarget = details({ id: target.id, title: target.title, polls: [], closesAt: null, unread: false });
+    let acknowledged = false;
+    let finishHistory: ((value: Response) => void) | undefined;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith(`/${target.id}/read`)) {
+        acknowledged = true;
+        return Promise.resolve(json(notificationDetailsCodec.encode(acknowledgedTarget)));
+      }
+      if (url.endsWith('?page=1')) {
+        const items = [acknowledged ? { ...target, unread: false } : target, read, otherResult, result];
+        return Promise.resolve(json(notificationListCodec.encode({ page: 1, hasMore: !acknowledged, items })));
+      }
+      if (url.endsWith('?page=2')) return new Promise<Response>((resolve) => { finishHistory = resolve; });
+      return Promise.resolve(response(url));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const hook = await mountReadyList();
+    await act(() => hook.result.current.loadMore());
+    expect(hook.result.current.items.map((item) => item.title)).toEqual(['Page 0', 'Notice to read', 'Result A', 'Result a', 'Already read']);
+    let pending: Promise<void> | undefined;
+    act(() => { pending = hook.result.current.loadMore(); });
+    await waitFor(() => expect(finishHistory).toBeDefined());
+    await act(() => hook.result.current.acknowledge(target.id, 1));
+    expect(hook.result.current.items.map((item) => item.title)).toEqual(['Page 0', 'Result A', 'Result a', 'Already read', 'Notice to read']);
+    await act(async () => {
+      finishHistory?.(json(notificationListCodec.encode(page(2, 'Obsolete history'))));
+      await pending;
+    });
+    await waitFor(() => expect(hook.result.current.loadingMore).toBe(false));
+    await act(() => hook.result.current.loadMore());
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe('/api/notifications?page=1');
+    expect(hook.result.current.items.map((item) => item.title)).toEqual(['Page 0', 'Result A', 'Result a', 'Already read', 'Notice to read']);
+  });
+
   it('uses a committed vote response directly and keeps success when a followup count fails', async () => {
-    const saved = details({ participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId], voterCount: 1 }] });
+    const saved = details({ participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }] });
     let voted = false;
     const fetcher = vi.fn((url: string) => {
       if (url.endsWith('/vote')) { voted = true; return Promise.resolve(json(notificationDetailsCodec.encode(saved))); }
@@ -196,11 +239,15 @@ describe('Notification query ownership', () => {
 
   it('keeps a newer homepage and another detail intact when an earlier vote response arrives late', async () => {
     const nextId = '66666666-6666-4666-8666-666666666666';
+    const nextDetail = details({ id: nextId, title: 'Another vote' });
     let finishVote: ((value: Response) => void) | undefined;
     let newerHomepage = false;
     const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('/vote')) return new Promise<Response>((resolve) => { finishVote = resolve; });
-      if (url.endsWith(`/${nextId}`)) return Promise.resolve(json(notificationDetailsCodec.encode(details({ id: nextId, title: 'Another vote' }))));
+      if (url === `${detailPath}/vote`) return new Promise<Response>((resolve) => { finishVote = resolve; });
+      if (url.endsWith(`/${nextId}/vote`)) return Promise.resolve(json(notificationDetailsCodec.encode({
+        ...nextDetail, participatedPolls: 1, polls: [{ ...nextDetail.polls[0], selectedOptionIds: [optionId] }],
+      })));
+      if (url.endsWith(`/${nextId}`)) return Promise.resolve(json(notificationDetailsCodec.encode(nextDetail)));
       if (newerHomepage && url.endsWith('?page=0')) {
         return Promise.resolve(json(notificationListCodec.encode({ ...page(0), items: [...page(0).items, ...page(1, 'Newly published').items] })));
       }
@@ -220,13 +267,192 @@ describe('Notification query ownership', () => {
     hook.rerender({ listVisible: false, detailId: nextId });
     await act(() => TestSocket.connections.at(-1)?.open());
     await waitFor(() => expect(hook.result.current.detail?.id).toBe(nextId));
-    await act(async () => { finishVote?.(json(notificationDetailsCodec.encode(details({ participatedPolls: 1 })))); await vote; });
+    await act(() => hook.result.current.vote(nextId, { pollId, selectedOptionIds: [optionId], contentRevision: 1 }));
+    expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]);
+    await act(async () => {
+      finishVote?.(json(notificationDetailsCodec.encode(details({
+        participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }],
+      }))));
+      await vote;
+    });
     expect(hook.result.current.detail?.id).toBe(nextId);
     expect(hook.result.current.detail?.title).toBe('Another vote');
+    expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]);
     hook.rerender({ listVisible: true, detailId: null });
     await waitFor(() => expect(hook.result.current.items).toHaveLength(2));
     expect(hook.result.current.items.map((item) => item.title)).toEqual(['Page 0', 'Newly published']);
     expect(hook.result.current.items[0].participatedPolls).toBe(0);
+  });
+
+  it('saves a vote while an acknowledgement is pending and preserves its eventual error', async () => {
+    let finishRead: ((value: Response) => void) | undefined;
+    const saved = details({ participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }] });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/read')) return new Promise<Response>((resolve) => { finishRead = resolve; });
+      if (url.endsWith('/vote')) return Promise.resolve(json(notificationDetailsCodec.encode(saved)));
+      return Promise.resolve(response(url));
+    }));
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+    const read = hook.result.current.acknowledge(id, 1);
+    const rejectedRead = expect(read).rejects.toMatchObject({ code: 'UNAVAILABLE', status: 503 });
+    await waitFor(() => expect(finishRead).toBeDefined());
+    const vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
+    try {
+      await waitFor(() => expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]));
+    } finally {
+      await act(async () => {
+        finishRead?.(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
+        await rejectedRead;
+        await vote;
+      });
+    }
+    expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]);
+    expect(hook.result.current.detail?.participatedPolls).toBe(1);
+  });
+
+  it('aborts active mutations and never sends queued votes after the account scope closes', async () => {
+    let finishRead: ((value: Response) => void) | undefined;
+    let finishVote: ((value: Response) => void) | undefined;
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith('/read') || url.endsWith('/vote')) {
+        if (options?.signal) signals.push(options.signal);
+        return new Promise<Response>((resolve) => {
+          if (url.endsWith('/read')) finishRead = resolve;
+          else finishVote = resolve;
+        });
+      }
+      return Promise.resolve(response(url));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const hook = mount();
+    const read = hook.result.current.acknowledge(id, 1);
+    await waitFor(() => expect(finishRead).toBeDefined());
+    const vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
+    let settled: Promise<PromiseSettledResult<void>[]> = Promise.allSettled([read, vote]);
+    let settledResults: PromiseSettledResult<void>[] | undefined;
+    try {
+      await waitFor(() => expect(finishVote).toBeDefined());
+      const replacement = hook.result.current.vote(id, { pollId, selectedOptionIds: [secondOptionId], contentRevision: 1 });
+      settled = Promise.allSettled([read, vote, replacement]);
+    } finally {
+      hook.unmount();
+      finishRead?.(json(notificationDetailsCodec.encode(details({ unread: false }))));
+      finishVote?.(json(notificationDetailsCodec.encode(details({
+        participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }],
+      }))));
+      settledResults = await settled;
+    }
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(settledResults).toEqual([
+      { status: 'rejected', reason: expect.objectContaining({ name: 'AbortError' }) },
+      { status: 'rejected', reason: expect.objectContaining({ name: 'AbortError' }) },
+      { status: 'rejected', reason: expect.objectContaining({ name: 'AbortError' }) },
+    ]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${detailPath}/read`, `${detailPath}/vote`]);
+  });
+
+  it('adopts newer content returned by an acknowledgement', async () => {
+    const updated = details({
+      contentRevision: 2, title: 'Revised vote', body: 'Updated voting instructions.',
+      closesAt: Date.now() + 120_000, unread: false,
+      polls: [{ ...details().polls[0], question: 'Choose the revised theme' }],
+    });
+    const fetcher = vi.fn((url: string) => Promise.resolve(url.endsWith('/read')
+      ? json(notificationDetailsCodec.encode(updated)) : response(url)));
+    vi.stubGlobal('fetch', fetcher);
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detail?.contentRevision).toBe(1));
+    const before = fetcher.mock.calls.length;
+    await act(() => hook.result.current.acknowledge(id, 1));
+    expect(hook.result.current.detail).toMatchObject({
+      contentRevision: 2, title: updated.title, body: updated.body, closesAt: updated.closesAt,
+      unread: false, polls: [{ question: updated.polls[0].question }],
+    });
+    expect(fetcher.mock.calls.slice(before).map(([url]) => url)).toEqual([`${detailPath}/read`, countPath]);
+  });
+
+  it('keeps a newer result unread when an earlier stage acknowledgement arrives late', async () => {
+    const original = details();
+    const publishedResult = details({
+      title: 'Published result', contentRevision: 2, currentStage: 2, unread: true,
+      closesAt: Date.now() - 60_000, participatedPolls: 1,
+      polls: [{ ...original.polls[0], selectedOptionIds: [optionId] }],
+    });
+    let resultPublished = false;
+    let finishRead: ((value: Response) => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/read')) return new Promise<Response>((resolve) => { finishRead = resolve; });
+      if (url === detailPath) return Promise.resolve(json(notificationDetailsCodec.encode(resultPublished ? publishedResult : original)));
+      return Promise.resolve(response(url));
+    }));
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+    const read = hook.result.current.acknowledge(id, 1);
+    await waitFor(() => expect(finishRead).toBeDefined());
+    resultPublished = true;
+    await act(() => TestSocket.connections[2].signal());
+    await waitFor(() => expect(hook.result.current.detail?.currentStage).toBe(2));
+    await act(async () => {
+      finishRead?.(json(notificationDetailsCodec.encode({ ...original, unread: false })));
+      await read;
+    });
+    expect(hook.result.current.detail).toMatchObject({
+      title: publishedResult.title, contentRevision: 2, currentStage: 2, unread: true,
+      closesAt: publishedResult.closesAt, participatedPolls: 1,
+      polls: [{ selectedOptionIds: [optionId] }],
+    });
+  });
+
+  it.each(['saved', 'failed'] as const)('keeps replacement votes ordered after reopening a detail when the first vote is %s', async (firstOutcome) => {
+    let finishFirstVote: ((value: Response) => void) | undefined;
+    const submittedSelections: string[][] = [];
+    const fetcher = vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith('/vote')) {
+        const { selectedOptionIds } = voteNotificationCommandCodec.decodeJson(options?.body as string).data;
+        submittedSelections.push(selectedOptionIds);
+        if (submittedSelections.length === 1) return new Promise<Response>((resolve) => { finishFirstVote = resolve; });
+        return Promise.resolve(json(notificationDetailsCodec.encode(details({
+          participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds }],
+        }))));
+      }
+      return Promise.resolve(response(url));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+    const first = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
+    const settledFirst = firstOutcome === 'saved' ? first : expect(first).rejects.toMatchObject({ code: 'UNAVAILABLE', status: 503 });
+    await waitFor(() => expect(finishFirstVote).toBeDefined());
+    hook.rerender({ listVisible: true, detailId: null });
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections.at(-1)?.open());
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+    let replacement: Promise<void> | undefined;
+    await act(async () => {
+      replacement = hook.result.current.vote(id, { pollId, selectedOptionIds: [secondOptionId], contentRevision: 1 });
+      await Promise.resolve();
+    });
+    expect(submittedSelections).toEqual([[optionId]]);
+    await act(async () => {
+      finishFirstVote?.(firstOutcome === 'saved' ? json(notificationDetailsCodec.encode(details({
+        participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }],
+      }))) : json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
+      await settledFirst;
+      await replacement;
+    });
+    expect(submittedSelections).toEqual([[optionId], [secondOptionId]]);
+    expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([secondOptionId]);
   });
 
   it('keeps a newer in-flight homepage when a POST completes', async () => {
@@ -251,7 +477,9 @@ describe('Notification query ownership', () => {
     await waitFor(() => expect(finishHomepages).toHaveLength(1));
     const beforePost = fetcher.mock.calls.length;
     await act(async () => {
-      finishVote?.(json(notificationDetailsCodec.encode(details({ participatedPolls: 1 }))));
+      finishVote?.(json(notificationDetailsCodec.encode(details({
+        participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }],
+      }))));
       await vote;
     });
     expect(fetcher.mock.calls.slice(beforePost).map(([url]) => url).sort()).toEqual(
@@ -285,25 +513,128 @@ describe('Notification query ownership', () => {
     expect(hook.result.current.items).toHaveLength(2);
   });
 
-  it('refreshes only the affected detail after a vote conflict and preserves the original error', async () => {
+  it('coalesces queued detail refreshes while retaining one followup after a read starts', async () => {
     let conflict = false;
+    const finishDetails: Array<(value: Response) => void> = [];
+    const latest = details({ contentRevision: 4, title: 'Latest notification' });
     const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('/vote')) { conflict = true; return Promise.resolve(json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), 409)); }
-      if (conflict && url === detailPath) return Promise.resolve(json(notificationDetailsCodec.encode(details({ contentRevision: 2 }))));
+      if (url.endsWith('/vote')) {
+        conflict = true;
+        return Promise.resolve(json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), 409));
+      }
+      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...latest, unread: false })));
+      if (conflict && url === detailPath) return new Promise<Response>((resolve) => { finishDetails.push(resolve); });
       return Promise.resolve(response(url));
     });
     vi.stubGlobal('fetch', fetcher);
     const hook = await mountReadyList();
     hook.rerender({ listVisible: false, detailId: id });
     await act(() => TestSocket.connections[2].open());
-    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
-    const before = fetcher.mock.calls.length;
-    await act(async () => {
-      await expect(hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })).rejects.toBeInstanceOf(NotificationRequestError);
-    });
-    expect(hook.result.current.detail?.contentRevision).toBe(2);
-    expect(fetcher.mock.calls.slice(before).map(([url]) => url)).toEqual([`${detailPath}/vote`, detailPath]);
+    await waitFor(() => expect(hook.result.current.detail?.contentRevision).toBe(1));
+    const vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
+    const pending: Promise<unknown>[] = [expect(vote).rejects.toMatchObject({ code: 'CONTENT_REVISION_CONFLICT' })];
+    try {
+      await waitFor(() => expect(finishDetails).toHaveLength(1));
+      await act(() => {
+        for (let index = 0; index < 3; index += 1) {
+          TestSocket.connections[2].signal();
+          pending.push(hook.result.current.refresh().catch(() => undefined));
+        }
+      });
+      expect(finishDetails).toHaveLength(1);
+      await act(() => finishDetails[0](json(notificationDetailsCodec.encode(details({ contentRevision: 2 })))));
+      await waitFor(() => expect(finishDetails).toHaveLength(2));
+      await act(() => {
+        for (let index = 0; index < 3; index += 1) {
+          TestSocket.connections[2].signal();
+          pending.push(hook.result.current.refresh().catch(() => undefined));
+        }
+        pending.push(hook.result.current.acknowledge(id, 1).catch(() => undefined));
+      });
+      await act(() => finishDetails[1](json(notificationDetailsCodec.encode(details({ contentRevision: 3 })))));
+      await waitFor(() => expect(finishDetails).toHaveLength(3));
+      await act(() => finishDetails[2](json(notificationDetailsCodec.encode(latest))));
+      await waitFor(() => expect(hook.result.current.detail).toMatchObject({
+        contentRevision: 4, title: latest.title, unread: false,
+      }));
+      expect(fetcher.mock.calls.filter(([url]) => url === detailPath)).toHaveLength(4);
+      await Promise.all(pending);
+    } finally {
+      hook.unmount();
+      await act(async () => {
+        finishDetails.forEach((finish) => finish(json(notificationDetailsCodec.encode(latest))));
+        await Promise.allSettled(pending);
+      });
+    }
   });
+
+  it.each([
+    { code: 'CONTENT_REVISION_CONFLICT', refresh: 'socket' },
+    { code: 'POLL_CLOSED', refresh: 'manual' },
+  ] as const)(
+    'keeps the $code recovery snapshot when an acknowledgement and $refresh refresh overlap', async ({ code, refresh }) => {
+      let conflict = false;
+      let readResponseReturned = false;
+      let finishRecovery: ((value: Response) => void) | undefined;
+      let finishRefresh: ((value: Response) => void) | undefined;
+      const recovered = details({ contentRevision: 2, title: 'Updated notification', unread: false });
+      const refreshed = { ...recovered, contentRevision: 3, title: 'Latest notification' };
+      const fetcher = vi.fn((url: string) => {
+        if (url.endsWith('/vote')) { conflict = true; return Promise.resolve(json(notificationErrorCodec.encode({ code }), 409)); }
+        if (url.endsWith('/read')) return Promise.resolve().then(() => {
+          readResponseReturned = true;
+          return json(notificationDetailsCodec.encode(details({ unread: false })));
+        });
+        if (conflict && url === detailPath) return new Promise<Response>((resolve) => {
+          if (!finishRecovery) finishRecovery = resolve;
+          else finishRefresh = resolve;
+        });
+        return Promise.resolve(response(url));
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const hook = await mountReadyList();
+      hook.rerender({ listVisible: false, detailId: id });
+      await act(() => TestSocket.connections[2].open());
+      await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+      const before = fetcher.mock.calls.length;
+      const vote = hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
+      const rejectedVote = expect(vote).rejects.toMatchObject({ name: 'NotificationRequestError', code, status: 409 });
+      await waitFor(() => expect(finishRecovery).toBeDefined());
+      let manualRefresh: Promise<void> | undefined;
+      let refreshError: unknown;
+      await act(() => {
+        if (refresh === 'socket') TestSocket.connections[2].signal();
+        else manualRefresh = hook.result.current.refresh().catch((error: unknown) => { refreshError = error; });
+      });
+      const read = hook.result.current.acknowledge(id, 1);
+      try {
+        await waitFor(() => expect(readResponseReturned).toBe(true));
+        await act(async () => {
+          finishRecovery?.(json(notificationDetailsCodec.encode(recovered)));
+          await rejectedVote;
+        });
+        expect(hook.result.current.detail?.contentRevision).toBe(2);
+        expect(hook.result.current.detail?.title).toBe(recovered.title);
+        expect(hook.result.current.detail?.unread).toBe(false);
+        await waitFor(() => expect(finishRefresh).toBeDefined());
+      } finally {
+        await act(async () => {
+          finishRecovery?.(json(notificationDetailsCodec.encode(recovered)));
+          await rejectedVote;
+          finishRefresh?.(json(notificationDetailsCodec.encode(refreshed)));
+          await read;
+          await manualRefresh;
+        });
+      }
+      await waitFor(() => expect(hook.result.current.detail?.contentRevision).toBe(3));
+      expect(hook.result.current.detail?.title).toBe(refreshed.title);
+      expect(hook.result.current.detail?.unread).toBe(false);
+      expect(refreshError).toBeUndefined();
+      expect(fetcher.mock.calls.slice(before).map(([url]) => url).sort()).toEqual([
+        `${detailPath}/vote`, detailPath, detailPath, `${detailPath}/read`, countPath,
+      ].sort());
+    },
+  );
 
   it('reads only the reconnected channel snapshot and has no periodic reads', async () => {
     const fetcher = vi.fn((url: string) => Promise.resolve(response(url)));

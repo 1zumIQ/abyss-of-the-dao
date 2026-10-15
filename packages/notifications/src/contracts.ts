@@ -142,6 +142,8 @@ export const notificationSummarySchema = z.object({
   currentStage: notificationReadStageSchema,
   unread: z.boolean(),
   participatedPolls: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+  publishedAt: notificationTimestampSchema,
+  closesAt: notificationTimestampSchema.nullable(),
 });
 export const notificationListQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),

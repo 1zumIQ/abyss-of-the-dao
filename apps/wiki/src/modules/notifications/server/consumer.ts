@@ -15,11 +15,12 @@ import {
   type NotificationErrorCode,
   type NotificationSummary,
 } from '@daoyuan/notifications/contracts';
-import { compareNotificationReminders, createNotificationSummary, getNotificationReminderAt } from './rules';
+import { compareNotificationReminders, createNotificationSummary } from './rules';
 import {
   accountRequestCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
+  feedDiscoveryQueryCodec,
   inboxListViewCodec,
   readRecordsCodec,
   referenceExistsCodec,
@@ -99,18 +100,13 @@ export async function getNotifications(request: Request): Promise<Response> {
     const discovery = discoveryQueryCodec.encode({ now, offset: 0, limit: offset + NOTIFICATION_PAGE_SIZE + 1 });
     const feed = bindings.SharedFeedActor.getByName('site');
     const inbox = bindings.inbox(accountKey);
-    const [globalRaw, inboxRaw] = await Promise.all([
-      feed.discovery(discovery), inbox.listView(discovery),
-    ]);
-    const personal = inboxListViewCodec.decode(inboxRaw).data;
+    const personal = inboxListViewCodec.decode(await inbox.listView(discovery)).data;
+    const globalRaw = await feed.discovery(feedDiscoveryQueryCodec.encode({ ...discovery.data, reads: personal.reads }));
+    const readStages = new Map(personal.reads.map((read) => [read.notificationId, read.stage]));
     const metadata = [
       ...discoveryPageCodec.decode(globalRaw).data.items,
       ...personal.items,
-    ].sort((left, right) => compareNotificationReminders(
-      { id: left.id, reminderAt: getNotificationReminderAt(left, now) },
-      { id: right.id, reminderAt: getNotificationReminderAt(right, now) },
-    ));
-    const readStages = new Map(personal.reads.map((read) => [read.notificationId, read.stage]));
+    ].sort((left, right) => compareNotificationReminders(left, right, now, readStages));
     const summaries = await Promise.all(metadata.slice(offset, offset + NOTIFICATION_PAGE_SIZE).map(async (notice): Promise<NotificationSummary | null> => {
       const lastReadStage = readStages.get(notice.id) ?? 0;
       let participatedPolls = 0;

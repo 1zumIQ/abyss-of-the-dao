@@ -74,9 +74,7 @@ function NotificationChips({ item }: { item: NotificationSummary | NotificationD
   return (
     <span className="c-notifications__metadata">
       <span className="c-notifications__chip">{t(item.audience === 'global' ? 'global' : 'personal')}</span>
-      <span className={cn('c-notifications__chip', item.unread && 'c-notifications__chip--unread')}>
-        {t(item.unread ? 'unread' : 'read')}
-      </span>
+      <span className="c-notifications__sr">{t(item.unread ? 'unread' : 'read')}</span>
       {pollCount > 0 ? (
         <>
           <span className={cn('c-notifications__chip', item.currentStage === 1 && 'c-notifications__chip--active')}>
@@ -122,31 +120,54 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
       ) : null}
       {client.items.length > 0 ? (
         <ul className="c-notifications__list">
-          {client.items.map((item, index) => (
-            <li
-              key={item.id}
-              className="c-notifications__entry"
-              style={{ '--notification-stagger': Math.min(index, 8) } as CSSProperties}
-            >
-              <button
-                type="button"
-                className="c-notifications__item"
-                data-unread={item.unread || undefined}
-                ref={(element) => {
-                  if (element) itemButtons.current?.set(item.id, element);
-                  else itemButtons.current?.delete(item.id);
-                }}
-                onClick={() => onOpenDetail(item.id)}
+          {client.items.map((item, index) => {
+            // A notification with voting still open keeps attention: a thin bar shows how much
+            // of the voting window has elapsed; a read one also keeps dot and full-strength title.
+            const activePoll = item.pollCount > 0 && item.currentStage === 1;
+            const votingProgress = activePoll
+                && item.closesAt !== null
+                && item.closesAt > item.publishedAt
+              ? Math.min(1, Math.max(0, (Date.now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
+              : null;
+            return (
+              <li
+                key={item.id}
+                className="c-notifications__entry"
+                style={{ '--notification-stagger': Math.min(index, 8) } as CSSProperties}
               >
-                <span className="c-notifications__dot" aria-hidden="true" />
-                <span className="c-notifications__item-body">
-                  <span className="c-notifications__item-title">{item.title}</span>
-                  <NotificationChips item={item} />
-                </span>
-                <ChevronRight aria-hidden="true" className="c-notifications__item-chevron" />
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  className="c-notifications__item"
+                  data-unread={item.unread || undefined}
+                  data-active-poll={activePoll || undefined}
+                  ref={(element) => {
+                    if (element) itemButtons.current?.set(item.id, element);
+                    else itemButtons.current?.delete(item.id);
+                  }}
+                  onClick={() => onOpenDetail(item.id)}
+                >
+                  <span className="c-notifications__dot" aria-hidden="true" />
+                  <span className="c-notifications__item-body">
+                    <span className="c-notifications__item-title">{item.title}</span>
+                    <NotificationChips item={item} />
+                    {votingProgress !== null ? (
+                      <span
+                        className="c-notifications__item-progress"
+                        role="progressbar"
+                        aria-label={t('votingProgress')}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(votingProgress * 100)}
+                      >
+                        <span style={{ '--voting-progress': votingProgress } as CSSProperties} />
+                      </span>
+                    ) : null}
+                  </span>
+                  <ChevronRight aria-hidden="true" className="c-notifications__item-chevron" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {client.hasMore ? (

@@ -26,7 +26,7 @@ const content = {
   ] }],
 };
 const admin = { ...content, id, audience: 'global' as const, publishedAt: 1_000, contentRevision: 1 };
-const summary = { id, title: content.title, audience: 'global' as const, pollCount: 1, currentStage: 1 as const, unread: true, participatedPolls: 0 };
+const summary = { id, title: content.title, audience: 'global' as const, pollCount: 1, currentStage: 1 as const, unread: true, participatedPolls: 0, publishedAt: 1_000, closesAt: content.closesAt };
 const details = { ...content, id, audience: 'global' as const, contentRevision: 1, currentStage: 1 as const, unread: true, participatedPolls: 0,
   polls: [{ ...content.polls[0], options: content.polls[0].options.map((option) => ({ ...option, votes: 0, rank: 1 })), selectedOptionIds: [], voterCount: 0 }],
 };

@@ -79,6 +79,8 @@ export function notificationListFixture(
     items: [{
       id: item.id, title: item.title, audience: item.audience, currentStage: item.currentStage,
       unread: item.unread, pollCount: item.polls.length, participatedPolls: item.participatedPolls,
+      publishedAt: Date.now() - 3_600_000,
+      closesAt: item.closesAt,
     }],
   };
 }
