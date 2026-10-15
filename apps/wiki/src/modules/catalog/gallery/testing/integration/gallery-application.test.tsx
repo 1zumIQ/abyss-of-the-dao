@@ -272,7 +272,9 @@ describe('Gallery application integration', () => {
 
     const dialog = screen.getByRole('dialog', { name: "Opening 林若悠 details" });
     expect(dialog).toBeInTheDocument();
-    const modalThumbnail = dialog.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
+    const modalThumbnail = within(dialog).getAllByAltText('').find((image) => (
+      image.getAttribute('src') === decodedThumbnailUrl
+    ));
     expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
 
     await user.click(screen.getByRole('button', { name: "Cancel opening details" }));

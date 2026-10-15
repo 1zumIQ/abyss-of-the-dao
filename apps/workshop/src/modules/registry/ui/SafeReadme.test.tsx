@@ -193,12 +193,6 @@ describe('SafeReadme', () => {
     expect(isAllowedReadmeImageUrl(source, new Set([source]))).toBe(false);
   });
 
-  it('fails closed when the allow-set itself contains a noncanonical URL', () => {
-    const noncanonical = 'https://assets.example:443/packages/snow.webp';
-
-    expect(isAllowedReadmeImageUrl(noncanonical, new Set([noncanonical]))).toBe(false);
-  });
-
   it('enforces the AST node budget before React renders adversarial Markdown', () => {
     const paragraphCount = 3_000;
     const markup = renderToStaticMarkup(

@@ -1993,8 +1993,9 @@ describe('AuthProvider', () => {
       });
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .not.toBeNull();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+        .toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -2064,8 +2065,9 @@ describe('AuthProvider', () => {
       });
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .not.toBeNull();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+        .toBeInTheDocument();
 
       fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
       fireEvent.click(button);

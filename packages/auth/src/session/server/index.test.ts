@@ -119,12 +119,27 @@ describe('shared encrypted Discord session', () => {
   });
 
   it('rejects tokens outside the fixed issuer, audience, and JWE algorithms', async () => {
+    const claims = {
+      schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
+      data: {
+        discordUserId: identity.id,
+        username: identity.username,
+        displayName: identity.displayName,
+        avatarHash: identity.avatarHash,
+        sessionKey: 'current_session_key_1234',
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      },
+    };
+    await expect(decryptDiscordSessionToken(
+      await encryptSessionClaims(claims), config, NOW,
+    )).resolves.toMatchObject(identity);
+
     const invalidTokens = await Promise.all([
-      encryptSessionClaims(legacyClaims, { issuer: 'daoyuan:preview' }),
-      encryptSessionClaims(legacyClaims, { audience: 'not-a-daoyuan-session' }),
-      encryptSessionClaims(legacyClaims, { typ: 'not-a-daoyuan-session+jwe' }),
-      encryptSessionClaims(legacyClaims, { alg: 'A256KW' }),
-      encryptSessionClaims(legacyClaims, { enc: 'A128CBC-HS256' }),
+      encryptSessionClaims(claims, { issuer: 'daoyuan:preview' }),
+      encryptSessionClaims(claims, { audience: 'not-a-daoyuan-session' }),
+      encryptSessionClaims(claims, { typ: 'not-a-daoyuan-session+jwe' }),
+      encryptSessionClaims(claims, { alg: 'A256KW' }),
+      encryptSessionClaims(claims, { enc: 'A128CBC-HS256' }),
     ]);
 
     for (const token of invalidTokens) {

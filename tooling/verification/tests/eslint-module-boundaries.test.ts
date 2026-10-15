@@ -77,7 +77,8 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'exact public entry from e2e',
-    file: 'e2e/public-consumer.spec.ts',
+    // Type-aware fixture paths must already belong to the active TS project.
+    file: 'e2e/applause-quota.spec.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
@@ -134,9 +135,13 @@ function runLintFixtures(cases: readonly LintFixture[]): Map<string, LintDiagnos
     const output = [];
     for (const fixture of fixtures) {
       const results = await eslint.lintText(fixture.code, { filePath: fixture.file });
+      const messages = results.flatMap((result) => result.messages);
+      if (messages.some((message) => message.fatal || message.ruleId === null)) {
+        throw new Error('Lint fixture could not be analyzed: ' + fixture.name);
+      }
       output.push({
         name: fixture.name,
-        messages: results.flatMap((result) => result.messages)
+        messages: messages
           .filter((message) => message.ruleId === 'daoyuan-boundaries/path-imports')
           .map(({ ruleId, severity }) => ({ ruleId, severity })),
       });

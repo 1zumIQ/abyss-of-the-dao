@@ -8,7 +8,7 @@ import {
 type WikiFrame = { time: number; cards: WikiCardFrame[]; scroll: number; overflow: boolean };
 declare global {
   interface Window {
-    wikiSidebarClicks: number;
+    wikiSidebarExpandedStates: string[];
     wikiReflowFrames: WikiFrame[];
     wikiReflowDone: boolean;
   }
@@ -89,14 +89,21 @@ for (const top of [0, 1800]) {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
     const position = (await toggle.boundingBox())!;
     await toggle.evaluate((button) => {
-      window.wikiSidebarClicks = 0;
-      button.addEventListener('click', () => { window.wikiSidebarClicks += 1; });
+      window.wikiSidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.wikiSidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.wikiSidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await captureNextClick(page);
     await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
@@ -128,15 +135,22 @@ for (const route of ['/v54/lore', '/v54/fortunes']) {
       await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 500 });
     }).toPass();
     await toggle.evaluate((button) => {
-      window.wikiSidebarClicks = 0;
-      button.addEventListener('click', () => { window.wikiSidebarClicks += 1; });
+      window.wikiSidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.wikiSidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     const position = (await toggle.boundingBox())!;
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.wikiSidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 !== 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(await toggle.boundingBox()).toEqual(position);
   });

@@ -23,7 +23,6 @@ import {
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
-import { presentWorkshopTavernActionError } from './tavern-action-error';
 import { WorkshopTavernSessionTerminatedError } from './workshop-preview-errors';
 
 afterEach(() => {
@@ -1937,11 +1936,6 @@ describe('Workshop Tavern iframe bridge', () => {
       reason: 'apply-outcome-unknown',
       dismissible: false,
     });
-    const message = presentWorkshopTavernActionError('apply', error);
-    expect(message).toContain('may have been partially applied');
-    expect(message).toContain('Reopen Workshop');
-    expect(message).toContain('Verify the result before continuing');
-
     channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,

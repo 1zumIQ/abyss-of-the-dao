@@ -2,6 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { SWRConfig } from 'swr';
 
 import type {
   ReviewDiffDataTransportV1,
@@ -11,8 +12,7 @@ import type {
 import { ReviewDiffData } from './ReviewDiffData';
 
 const mocks = vi.hoisted(() => ({
-  enabled: vi.fn(),
-  mutate: vi.fn(),
+  getReviewSubmissionDiff: vi.fn(),
 }));
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -66,32 +66,29 @@ const diff: ReviewDiffDataTransportV1 = {
   },
 };
 
-vi.mock('./hooks', () => ({
-  useReviewSubmissionDiff: (_submissionId: string, enabled: boolean) => {
-    mocks.enabled(enabled);
-    return {
-      data: enabled ? diff : undefined,
-      error: undefined,
-      isLoading: false,
-      mutate: mocks.mutate,
-    };
-  },
+vi.mock('./client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./client')>(),
+  getReviewSubmissionDiff: mocks.getReviewSubmissionDiff,
 }));
 
 describe('ReviewDiffData', () => {
-  it('keeps the summary bounded until requested, then renders the compact tabbed diff', () => {
-    render(<ReviewDiffData metadata={metadata} submissionId={submissionId} />);
+  it('loads the complete diff only after expansion and renders the resulting content', async () => {
+    mocks.getReviewSubmissionDiff.mockResolvedValue(diff);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <ReviewDiffData metadata={metadata} submissionId={submissionId} />
+      </SWRConfig>,
+    );
 
     expect(screen.getByRole('button', { name: "View complete diff" })).toBeInTheDocument();
     expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
-    expect(mocks.enabled).toHaveBeenLastCalledWith(false);
+    expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: "View complete diff" }));
 
-    expect(mocks.enabled).toHaveBeenLastCalledWith(true);
-    // Compact diff defaults to the first changed section, work information, with row-based changes.
-    expect(screen.getByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
     expect(screen.getByText('/displayName')).toBeInTheDocument();
+    expect(mocks.getReviewSubmissionDiff).toHaveBeenCalledWith(submissionId);
   });
 });

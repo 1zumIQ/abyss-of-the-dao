@@ -159,6 +159,9 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
       });
     });
     expect(screen.getByText("Tavern connection expired")).toBeInTheDocument();
+
+    act(() => fixture.publish({ status: 'unavailable' }));
+    expect(screen.queryByText(/Tavern/u)).not.toBeInTheDocument();
   });
 
   it('follows new Tavern themes without overriding local switches between them', async () => {

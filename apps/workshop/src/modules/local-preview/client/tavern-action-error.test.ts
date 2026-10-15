@@ -4,6 +4,15 @@ import { presentWorkshopTavernActionError } from './tavern-action-error';
 import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
 describe('Tavern action failure presentation', () => {
+  it('requires verification after an apply acknowledgement times out', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('apply-outcome-unknown', true));
+
+    expect(message).toMatch(/may.*partially.*applied/i);
+    expect(message).toMatch(/reopen.*Workshop/i);
+    expect(message).toMatch(/verify.*before continuing/i);
+  });
+
   it('reports an observed-text limit in UTF-16 code units without exposing content', () => {
     const message = presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {

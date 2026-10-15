@@ -178,11 +178,6 @@ describe('persistent DPoP browser credential', () => {
     if (baseline.kind !== 'success') return;
 
     const value = await credential();
-    expect(value.privateKey.extractable).toBe(false);
-    expect(value.privateKey.usages).toEqual(['sign']);
-    await expect(crypto.subtle.exportKey('jwk', value.privateKey))
-      .rejects.toThrow();
-
     const installed = await first.writeCredential(
       baseline.state.generation,
       value,
@@ -192,9 +187,17 @@ describe('persistent DPoP browser credential', () => {
     const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
     const restored = await rebuilt.read();
     expect(restored.kind).toBe('success');
-    if (restored.kind !== 'success' || !restored.state.credential) return;
+    if (restored.kind !== 'success' || !restored.state.credential) {
+      throw new Error('Expected the persisted DPoP credential');
+    }
+    expect(restored.state.credential).toMatchObject({
+      grant: value.grant,
+      publicJwk: value.publicJwk,
+    });
     expect(restored.state.generation).not.toBe(baseline.state.generation);
     expect(restored.state.credential.privateKey.extractable).toBe(false);
+    await expect(crypto.subtle.exportKey('jwk', restored.state.credential.privateKey))
+      .rejects.toThrow();
 
     const message = new TextEncoder().encode('restored-key-can-sign');
     const signature = await crypto.subtle.sign(
@@ -202,7 +205,12 @@ describe('persistent DPoP browser credential', () => {
       restored.state.credential.privateKey,
       message,
     );
-    expect(signature.byteLength).toBe(64);
+    const publicKey = await crypto.subtle.importKey(
+      'jwk', value.publicJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
+    );
+    await expect(crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, publicKey, signature, message,
+    )).resolves.toBe(true);
     expect(Object.keys(await readRaw(factory, DPOP_ACTIVE_STATE_KEY) as object).sort())
       .toEqual(['credential', 'generation', 'schemaVersion']);
   });

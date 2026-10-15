@@ -37,6 +37,7 @@ describe('streaming CSS highlight painter', () => {
       return;
     }
 
+    const stylesBefore = Array.from(document.styleSheets);
     const painter = createStreamingHighlightPainter({
       widgetId: 'dao-widget-1',
       root: document,
@@ -63,12 +64,14 @@ describe('streaming CSS highlight painter', () => {
     expect(root.innerHTML).toBe(htmlBefore);
     expect(root.querySelector('dao-term')).toBeNull();
     expect(registry.size).toBe(2);
-    expect([...registry.values()].map((highlight) => highlight.ranges.length)).toEqual([1, 1]);
+    expect([...registry.values()].flatMap((highlight) => (
+      highlight.ranges.map((range) => range.toString())
+    ))).toEqual(['林雪', '境界']);
 
     painter.clear(1);
     expect(registry.size).toBe(0);
     painter.dispose();
-    expect(document.head.querySelector('[data-dao-stream-highlight-style]')).toBeNull();
+    expect(Array.from(document.styleSheets)).toEqual(stylesBefore);
   });
 
   it('reports unsupported when the host does not expose CSS highlights', () => {

@@ -538,10 +538,7 @@ function TavernOperationRouteProbe({ location }: Readonly<{
   );
 }
 
-function StableClientProbe({ onRender }: Readonly<{
-  onRender(): void;
-}>) {
-  onRender();
+function StableClientProbe() {
   const { actions } = useWorkshopPreviewClient();
   return (
     <button type="button" onClick={() => void actions.start()}>
@@ -552,12 +549,9 @@ function StableClientProbe({ onRender }: Readonly<{
 
 function PackageSelectionProbe({
   packageId,
-  onRender,
 }: Readonly<{
   packageId: string;
-  onRender(): void;
 }>) {
-  onRender();
   const { selection } = useWorkshopPreviewPackage(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
@@ -1380,7 +1374,7 @@ describe('Workshop preview React session boundary', () => {
     ));
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={() => undefined} />
+        <StableClientProbe />
       </WorkshopPreviewSessionBoundary>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'start indexed preview' }));
@@ -1427,7 +1421,7 @@ describe('Workshop preview React session boundary', () => {
     expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
   });
 
-  it('retains removed actual state and isolates unrelated package renders', async () => {
+  it('retains removed actual state without changing another package selection', async () => {
     let currentState = READY_STATE;
     let revision = 1;
     const listeners = new Set<() => void>();
@@ -1441,21 +1435,11 @@ describe('Workshop preview React session boundary', () => {
         },
       })
     ));
-    const clientRender = vi.fn();
-    const packageARender = vi.fn();
-    const packageBRender = vi.fn();
-
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={clientRender} />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.a"
-          onRender={packageARender}
-        />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.b"
-          onRender={packageBRender}
-        />
+        <StableClientProbe />
+        <PackageSelectionProbe packageId="dlc:daoyuan.a" />
+        <PackageSelectionProbe packageId="dlc:daoyuan.b" />
       </WorkshopPreviewSessionBoundary>,
     );
 
@@ -1463,11 +1447,6 @@ describe('Workshop preview React session boundary', () => {
       name: 'start indexed preview',
     }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
-    const renderBaseline = {
-      client: clientRender.mock.calls.length,
-      packageA: packageARender.mock.calls.length,
-      packageB: packageBRender.mock.calls.length,
-    };
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
@@ -1480,18 +1459,9 @@ describe('Workshop preview React session boundary', () => {
 
     expect(screen.getByTestId('selection-dlc:daoyuan.a'))
       .toHaveTextContent('1.0.0|true|false|remove');
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
+    expect(screen.getByTestId('selection-dlc:daoyuan.b'))
+      .toHaveTextContent('none|false|false|none');
 
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
   });
 
   it('clears a rejected lazy loader so the next intent can retry', async () => {

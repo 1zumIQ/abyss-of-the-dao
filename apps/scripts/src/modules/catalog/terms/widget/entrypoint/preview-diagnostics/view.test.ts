@@ -113,13 +113,19 @@ describe('preview diagnostics view', () => {
     expect(outsideClicks).toBe(0);
     expect(document.querySelector('#bp-switch-panel')?.getAttribute('data-open')).toBe('true');
 
-    const execCommand = vi.fn(() => true);
+    const report = view.getByRole('textbox', { name: 'Diagnostic results' }) as HTMLTextAreaElement;
+    const copiedReports: string[] = [];
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
-      value: execCommand,
+      value: (command: string) => {
+        if (command !== 'copy' || document.activeElement !== report) return false;
+        copiedReports.push(report.value.slice(report.selectionStart, report.selectionEnd));
+        return true;
+      },
     });
     view.getByRole('button', { name: 'Copy diagnostic results' }).click();
-    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(copiedReports).toEqual([report.value]);
+    expect(copiedReports[0]).toContain('dao-instance');
 
     dispatchDrag(bubble, { x: 10, y: 20 }, { x: 110, y: 140 });
     // Dragging repositions the bubble; exact offsets are fixture arithmetic.

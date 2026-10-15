@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ReviewIndexNav } from './ReviewIndexNav';
@@ -16,7 +16,7 @@ describe('ReviewIndexNav', () => {
     openingPresetCount: 1,
   };
 
-  it('renders index chips with icons, labels, and item counts', () => {
+  it('links each available section to its anchor and associates its item count', () => {
     render(
       <ReviewIndexNav
         diffCount={3}
@@ -25,47 +25,22 @@ describe('ReviewIndexNav', () => {
       />,
     );
 
-    expect(screen.getByText("Validation report")).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText("Change diff")).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText("Entry")).toBeInTheDocument();
-    expect(screen.getByText('12')).toBeInTheDocument();
-    expect(screen.getByText('README')).toBeInTheDocument();
-    expect(screen.getByText("Image asset")).toBeInTheDocument();
-    expect(screen.getByText('4')).toBeInTheDocument();
-    expect(screen.getByText("Style")).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText("Opening presets")).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText("Review decision")).toBeInTheDocument();
-  });
-
-  it('links every chip to its flat section anchor', () => {
-    render(
-      <ReviewIndexNav
-        diffCount={1}
-        summary={summary}
-        validationCount={0}
-      />,
-    );
-
-    expect(screen.getByRole('link', { name: /Entry/ui })).toHaveAttribute(
-      'href',
-      '#review-section-entries',
-    );
-    expect(screen.getByRole('link', { name: /README/u })).toHaveAttribute(
-      'href',
-      '#review-section-readme',
-    );
-    expect(screen.getByRole('link', { name: /Image asset/ui })).toHaveAttribute(
-      'href',
-      '#review-section-assets',
-    );
-    expect(screen.getByRole('link', { name: /Review decision/ui })).toHaveAttribute(
-      'href',
-      '#review-section-decision',
-    );
+    for (const [name, section, count] of [
+      [/validation/i, 'validation', 0],
+      [/diff/i, 'diff', 3],
+      [/entry/i, 'entries', 12],
+      [/image/i, 'assets', 4],
+      [/style/i, 'styles', 2],
+      [/preset/i, 'presets', 1],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', `#review-section-${section}`);
+      expect(within(link).getByText(String(count), { exact: true })).toBeVisible();
+    }
+    expect(screen.getByRole('link', { name: /README/u }))
+      .toHaveAttribute('href', '#review-section-readme');
+    expect(screen.getByRole('link', { name: /decision/i }))
+      .toHaveAttribute('href', '#review-section-decision');
   });
 
   it('omits sections the submission does not contain', () => {

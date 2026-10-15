@@ -89,15 +89,13 @@ describe('shared image components', () => {
       />,
     );
 
-    const thumbnail = document.querySelector<HTMLImageElement>(
-      '[data-image-layer="thumbnail"]',
-    );
+    const thumbnail = screen.getByAltText('');
     const original = screen.getByRole('img', { name: '林若悠' });
     expect(thumbnail).toHaveAttribute('src', `${portrait.url}?thumb=256`);
     expect(original).toHaveAttribute('src', portrait.url);
     expect(screen.getByText('正在加载')).toBeInTheDocument();
 
-    fireEvent.load(thumbnail!);
+    fireEvent.load(thumbnail);
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
     expect(onPresentationReady).toHaveBeenCalledOnce();
 
@@ -178,9 +176,7 @@ describe('shared image components', () => {
       />,
     );
 
-    const modalThumbnail = document.querySelector<HTMLImageElement>(
-      '[data-image-layer="thumbnail"]',
-    );
+    const modalThumbnail = screen.getByAltText('');
     expect(modalThumbnail).toHaveAttribute('src', resolvedThumbnailUrl);
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
     expect(onPresentationReady).toHaveBeenCalledOnce();
@@ -203,7 +199,7 @@ describe('shared image components', () => {
       />,
     );
 
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toHaveAttribute(
+    expect(screen.getByAltText('')).toHaveAttribute(
       'src',
       `${nextPortrait.url}?thumb=256`,
     );
@@ -221,9 +217,7 @@ describe('shared image components', () => {
       />,
     );
 
-    const thumbnail = document.querySelector<HTMLImageElement>(
-      '[data-image-layer="thumbnail"]',
-    );
+    const thumbnail = screen.getByAltText('');
     expect(thumbnail).toHaveAttribute('src', '/decoded-thumbnail.webp');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
   });
