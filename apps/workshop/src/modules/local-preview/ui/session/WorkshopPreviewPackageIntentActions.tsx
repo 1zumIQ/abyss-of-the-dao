@@ -68,9 +68,8 @@ function secondaryActionClassName(
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
-const REGISTRY_LOADING_TOAST_ID = 'workshop-registry-loading';
+const REGISTRY_STATUS_TOAST_ID = 'workshop-registry-status';
 const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
-const REGISTRY_STALE_TOAST_ID = 'workshop-registry-status-stale';
 
 export function PackageIntentRegistryStatus({
   failureCategory,
@@ -88,18 +87,21 @@ export function PackageIntentRegistryStatus({
   const stale = !loading && !failed && !hidden;
 
   useEffect(() => {
-    if (loading) {
+    if (loading || stale) {
       showToast({
-        id: REGISTRY_LOADING_TOAST_ID,
-        message: t("loading_public_directory"),
-        description: t("you_can_browse_current_directory_content_installation_plans_can_be_che"),
-        tone: 'info',
+        id: REGISTRY_STATUS_TOAST_ID,
+        message: loading ? t("loading_public_directory") : t("current_directory_expired"),
+        description: loading
+          ? t("you_can_browse_current_directory_content_installation_plans_can_be_che")
+          : t("refresh_the_page_before_adjusting_the_installation_plan"),
+        tone: loading ? 'info' : 'warning',
         duration: 6000,
+        persistent: stale,
       });
     } else {
-      closeToast(REGISTRY_LOADING_TOAST_ID);
+      closeToast(REGISTRY_STATUS_TOAST_ID);
     }
-  }, [loading, t, showToast, closeToast]);
+  }, [loading, stale, t, showToast, closeToast]);
 
   useEffect(() => {
     if (failed) {
@@ -120,24 +122,9 @@ export function PackageIntentRegistryStatus({
     }
   }, [failed, failureCategory, failureId, locale, t, onRetry, showToast, closeToast]);
 
-  useEffect(() => {
-    if (stale) {
-      showToast({
-        id: REGISTRY_STALE_TOAST_ID,
-        message: t("current_directory_expired"),
-        description: t("refresh_the_page_before_adjusting_the_installation_plan"),
-        tone: 'warning',
-        persistent: true,
-      });
-    } else {
-      closeToast(REGISTRY_STALE_TOAST_ID);
-    }
-  }, [stale, t, showToast, closeToast]);
-
   useEffect(() => () => {
-    closeToast(REGISTRY_LOADING_TOAST_ID);
+    closeToast(REGISTRY_STATUS_TOAST_ID);
     closeToast(REGISTRY_FAILED_TOAST_ID);
-    closeToast(REGISTRY_STALE_TOAST_ID);
   }, [closeToast]);
 
   return loading ? (

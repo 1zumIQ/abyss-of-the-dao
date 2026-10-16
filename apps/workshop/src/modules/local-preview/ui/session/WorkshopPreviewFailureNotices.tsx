@@ -60,7 +60,7 @@ export function WorkshopPreviewFailureNotices({
       persistent: true,
       onDismiss: () => setDismissed([registryError, actionError]),
     });
-  }, [active, registryError, actionError, dismissed, locale, t, showToast, closeToast]);
+  }, [active, registryError, actionError, locale, t, showToast, closeToast]);
 
   useEffect(() => () => closeToast(PREVIEW_FAILURE_TOAST_ID), [closeToast]);
 
