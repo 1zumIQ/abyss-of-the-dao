@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import VersionLoading from './(route-modal)/[version]/(gallery)/loading';
-import FortuneLoading from './[version]/fortunes/loading';
+import VersionLoading from './[locale]/(route-modal)/[version]/(gallery)/loading';
+import FortuneLoading from './[locale]/[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 

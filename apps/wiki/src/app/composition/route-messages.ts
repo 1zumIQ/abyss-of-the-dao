@@ -2,6 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
+    siteDescription: "Explore Daoyuan characters, portraits and lore across game versions, with search, filters and sharing.",
     monthlyPopularityRankings: "Monthly popularity rankings",
     monthlyPopularityHistory: "Historical monthly rankings of Daoyuan character applause.",
     monthlyRankingsPeriod: "Monthly rankings · {p0}",
@@ -24,6 +25,7 @@ export const messages = defineMessages({
     shareUnavailable: "This share link cannot be opened right now",
     retry: "Retry",
     invalidShareLink: "Invalid share link",
+    pageNotFound: "This page could not be found",
     returnToDefaultVersion: "Return to the default version",
     characterVersionNotFound: "This character was not found in this version",
     fortuneLibrary: "Fortune library",
@@ -49,6 +51,7 @@ export const messages = defineMessages({
     embedNotFoundDescription: "This embedded entry does not exist or has moved.",
   },
   zh: {
+    siteDescription: "浏览《道渊》各版本的人物、立绘与世界设定，支持搜索、筛选和分享。",
     monthlyPopularityRankings: "热度月榜",
     monthlyPopularityHistory: "《道渊》人物点赞热度的历史月榜排行。",
     monthlyRankingsPeriod: "月榜 · {p0}",
@@ -71,6 +74,7 @@ export const messages = defineMessages({
     shareUnavailable: "分享链接暂时无法打开",
     retry: "重试",
     invalidShareLink: "分享链接无效",
+    pageNotFound: "未找到这个页面",
     returnToDefaultVersion: "返回默认版本",
     characterVersionNotFound: "未找到这个版本中的人物",
     fortuneLibrary: "气运库",

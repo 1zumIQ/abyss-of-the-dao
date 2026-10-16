@@ -150,6 +150,10 @@ export function checkImportPolicy(
   }
 
   if (sourceIsTest) {
+    // Proxy is a framework delivery adapter outside app/. Its owning app's
+    // unit/integration tests must exercise the real request entry point.
+    const proxyOwner = targetPath.match(/^(apps\/[^/]+)\/src\/proxy\.[cm]?[jt]s$/u)?.[1];
+    if (!sourceIsE2e && proxyOwner && sourcePath.startsWith(`${proxyOwner}/`)) return { allowed: true };
     const sourceScope = logicalModuleScope(sourcePath);
     const targetScope = logicalModuleScope(targetPath);
     if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };

@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { renderToString } from 'react-dom/server';
+import { TestNotificationProvider, renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,6 +77,24 @@ describe('WikiMobileShell', () => {
       value: 0,
       writable: true,
     });
+  });
+
+  it.each(['/v54', '/zh/v54'])('renders public gallery navigation during SSR at %s', (pathname) => {
+    mockUsePathname.mockReturnValue(pathname);
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(
+      <LocaleProvider initialLocale="zh">
+        <TestNotificationProvider>
+          <WikiMobileShell />
+        </TestNotificationProvider>
+      </LocaleProvider>,
+    );
+
+    const navigation = within(container).getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
+    const characters = within(navigation).getByRole('link', { name: '人物' });
+    expect(characters).toHaveAttribute('aria-current', 'page');
+    expect(characters).toHaveAttribute('href', '/v54');
+    expect(within(navigation).getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v54/lore');
   });
 
   it('localizes the brand and section tabs while retaining navigation destinations', () => {

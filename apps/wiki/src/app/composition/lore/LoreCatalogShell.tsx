@@ -1,4 +1,6 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from '@/app/composition/lore/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
@@ -47,7 +49,7 @@ export function LoreCatalogShell({
   children,
 }: LoreCatalogShellProps) {
   const t = useTranslations(messages);
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
   const query = useMemo(
     () => readLoreSearchQuery(locationSearch),
@@ -61,7 +63,7 @@ export function LoreCatalogShell({
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
   const isEntryRoute = useMemo(
-    () => isLoreEntryPath(pathname ?? ''),
+    () => isLoreEntryPath(pathname),
     [pathname],
   );
   const baseEntries = useMemo(

@@ -16,7 +16,7 @@ const RUNTIME_CHROME_CLIENT_MODULE =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
 const DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
-const ROOT_LAYOUT_ENTRY = '[project]/apps/wiki/src/app/layout';
+const ROOT_LAYOUT_ENTRY = '[project]/apps/wiki/src/app/[locale]/layout';
 const rootLayoutForbiddenMarkers = [
   {
     dependency: 'Orama',
@@ -38,17 +38,17 @@ const rootLayoutForbiddenMarkers = [
 
 const routeRuntimeExpectations = [
   {
-    manifestRoute: '[version]/fortunes/page',
+    manifestRoute: '[locale]/[version]/fortunes/page',
     pathname: '/[version]/fortunes',
     includesReactMarkdown: false,
   },
   {
-    manifestRoute: '[version]/lore/page',
+    manifestRoute: '[locale]/[version]/lore/page',
     pathname: '/[version]/lore',
     includesReactMarkdown: false,
   },
   {
-    manifestRoute: '[version]/lore/[category]/[entry]/page',
+    manifestRoute: '[locale]/[version]/lore/[category]/[entry]/page',
     pathname: '/[version]/lore/[category]/[entry]',
     includesReactMarkdown: true,
   },
@@ -56,7 +56,7 @@ const routeRuntimeExpectations = [
 
 const preferencesUiClientReferenceExpectations = [
   {
-    manifestRoute: 'page',
+    manifestRoute: '[locale]/page',
     pathname: '/',
     required: [RUNTIME_CHROME_CLIENT_MODULE],
     forbidden: [
@@ -65,7 +65,7 @@ const preferencesUiClientReferenceExpectations = [
     ],
   },
   {
-    manifestRoute: 'migrate/page',
+    manifestRoute: '[locale]/migrate/page',
     pathname: '/migrate',
     required: [
       RUNTIME_CHROME_CLIENT_MODULE,
@@ -184,6 +184,7 @@ function readRootLayoutForbiddenDependencies(
     buildRoot,
     'server',
     'app',
+    '[locale]',
     'page_client-reference-manifest.js',
   );
   const manifest = parseClientReferenceManifest(manifestPath);
@@ -402,7 +403,7 @@ export function assertNextBuildFresh(
 ): void {
   const markerPath = resolveProjectLocalBuildRoot(
     appRoot,
-    path.join(distDir, 'server', 'app', 'page_client-reference-manifest.js'),
+    path.join(distDir, 'server', 'app', '[locale]', 'page_client-reference-manifest.js'),
   );
   if (!existsSync(markerPath)) {
     throw new Error(

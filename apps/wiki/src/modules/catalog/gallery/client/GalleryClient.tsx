@@ -1,10 +1,13 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from './messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Route } from 'next';
+import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import { NuqsAdapter as BrowserQueryAdapter } from 'nuqs/adapters/react';
@@ -123,7 +126,7 @@ function GalleryClientContent({
   } = useGalleryClient();
   const { showToast } = useToast();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const [fromHome, setFromHome] = useQueryState('fromHome');
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
@@ -420,7 +423,7 @@ function GalleryClientContent({
               <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={resolveLoreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={resolveFortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href="/changelog"><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
             </nav>
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
