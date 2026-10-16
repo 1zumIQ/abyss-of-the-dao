@@ -1,6 +1,6 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS Supabase
 
-Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Recovery rehearsal is deferred by the operator; monitoring activation and recovery objectives remain pending. Business restoration and production cutover have not occurred.
+Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Native PostgreSQL log collection and query/lock-error email alerts are enabled and verified. Native backup-failure coverage is blocked under the configuration-only constraint; recovery objectives remain pending. Recovery rehearsal is deferred by the operator. Business restoration and production cutover have not occurred.
 Created and last updated: 2026-10-16.
 
 The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, verified as PostgreSQL 17.11 with database `supabase_db`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
@@ -181,7 +181,7 @@ This phase adopts only PostgreSQL. Existing Wiki/Discord authentication remains 
 
 ### B0. Remote acceptance record, 2026-10-16
 
-The operator authorized phase B resource provisioning. The following facts were read back through authenticated Alibaba/Cloudflare control planes and bounded PostgreSQL sessions. Only candidate role/schema preparation and dedicated Flagship/build configuration were changed. Production and Preview application deployments, database bindings, and business data remain unchanged.
+The operator authorized phase B resource provisioning. The following facts were read back through authenticated Alibaba/Cloudflare control planes and bounded PostgreSQL sessions. Changes cover candidate role/schema preparation, dedicated Flagship/build configuration, and alert resources. Production and Preview application deployments, database bindings, and business data remain unchanged.
 
 | Item | Verified configuration / result |
 | --- | --- |
@@ -208,7 +208,7 @@ Candidate/bootstrap/runtime files remain explicit ignored operator inputs. Their
 | **B4 — Permissions / API** | Restricted roles, creator-specific defaults and isolated `drizzle` schema pass catalog checks on fresh sessions | Target has no business tables/journal yet. Actual DML success, DDL/journal denial, and API-role business-data denial remain isolated C tests; an empty target cannot prove them |
 | **B5 — Production Flagship** | Independent app/flag created, on/off and empty/user contexts tested, native binding missing-key fallback tested, local/build input populated; Preview untouched | Deploy only in an authorized later step. Opening the new app and changing active bindings are separate operations |
 | **B6 — Recovery** | Snapshot and PITR settings read back; a completed full snapshot and a concrete restore time range are available | Operator **deferred** the quoted isolated restore on 2026-10-16. No instance/order was created. RPO/RTO and a timed restore remain unaccepted |
-| **B7 — Operations** | Operator created the alert contact; provider readback shows email activation pending. Static rules and event routing are being configured | Finish email activation and real delivery verification; assign recovery/renewal owner before production acceptance |
+| **B7 — Operations** | Six instance metric rules, four RDS event types, native PostgreSQL error-log alerts and Cloudflare certificate-expiry policy are saved. Metric/API-event, scheduled log-error and Cloudflare test emails arrived. Real query-error, deadlock and lock-timeout logs were collected | Native snapshot/log-backup failure coverage is blocked: the inspected RDS configuration exposes no failure signal, and DBS event mapping is unverified. Database error-log monitoring does not cover backup-service failures |
 
 **Compatibility exceptions.** Source uses builtin `C.UTF-8/C.UTF-8`; target uses libc `C/en_US.utf8` (glibc 2.17). Multilingual C-ordering samples matched, but newer Unicode case conversion/classification differs. Current business SQL has no `lower`/`upper`/`ILIKE`/Unicode-alpha use; retain locale-sensitive coverage in C rather than claiming locale equivalence or recreating the managed database. The source has 122 `timestamptz` columns and no timestamp-without-zone columns; Workshop roles now use UTC. Both required extensions are available at the same versions (`plpgsql` 1.0, `pg_stat_statements` 1.11), but `pg_stat_statements` lives in `extensions` on the target. Exclude managed extension objects from business restore/parity.
 
@@ -259,13 +259,72 @@ Both live Workers still bind the previous app `8e5d3f69-8436-4373-8fe5-d87c714ee
 
 At inspection, the completed full snapshot ran 2026-10-16 09:30:39–09:32:40 and the available PITR range was 09:32:40–13:05:14 in console-local UTC-7. These are time-specific observations, not future recovery promises. An isolated same-specification RDS restore was quoted at CNY 0.91/hour (CNY 21.84 for 24 hours, excluding additional usage-dependent services). The operator chose not to create it yet; recheck the quote and recoverable range before an authorized restore. No restore duration/RPO/RTO is claimed. An RDS-only restore also does not reproduce all Supabase/R2/Queue/Registry services needed for the full C rehearsal.
 
-The operator has supplied an email recipient and created the contact; keep the address in the monitoring provider rather than repository configuration. Provider readback shows email activation pending. Configure exact-instance static alerts and RDS failure/backup event routing, then verify delivery after activation. Initial proposed thresholds are connections/disk 80%, CPU/IOPS 90%/80%, replication-slot WAL backlog 1 GiB and long transactions 300 seconds, using five consecutive one-minute samples where supported. Verify recipient activation and real delivery; an empty contact group is not monitoring. Query/lock failure coverage must use supported RDS/DAS metrics or application errors rather than assuming the long-transaction rule covers failures. Use existing monitoring, not a new application audit subsystem.
+The operator completed contact creation and email activation. Dedicated group `daoyuan-workshop-production` contains that one contact; the address stays in provider configuration rather than Git. Six independent exact-instance rules are saved, each using 60-second averages for five consecutive periods, 24/7 coverage, a 60-minute repeat interval, recovery notifications and KEEP_LAST_STATE on missing data. Notifications use email only, with no Webhook, SMS or phone notification:
+
+| Rule name | Trigger |
+| --- | --- |
+| `workshop-production-connections` | Connection usage >= 80% |
+| `workshop-production-disk` | Disk usage >= 80% |
+| `workshop-production-cpu` | CPU usage >= 90% |
+| `workshop-production-iops` | IOPS usage >= 80% |
+| `workshop-production-wal-slot` | Maximum replication-slot backlog >= 1024 MiB |
+| `workshop-production-long-transaction` | Longest transaction >= 300 seconds |
+
+Notification configuration `9a97d52f4c9249de97fc5ffeaa27f9ed` (`workshop-production-email`) routes to that group. Enabled subscription `b940e032e9904e90b82dabf086332568` (`workshop-production-rds-events`) matches the RDS product, any of four events (fault start/end and disk-full lock/unlock), and resource ID `pgm-j6c52vtm8j1pm48n`. Reopened provider forms retain those exact filters and email-only delivery. It uses immediate dispatch without event merging or suppression.
+
+**Notification acceptance, 2026-10-16 UTC.** API readback confirmed contact mail state `OK`, the intended group membership and exact-instance routing. The notification blacklist is empty. Email is enabled for all event severities, with no merge or suppression policy.
+
+| Probe | Observed outcome |
+| --- | --- |
+| Console system-event debug, 20:35:51 | Test `daoyuan-phase-b-20261016203544052`, `RDS / Instance_Failure_End`, was accepted. No notification history or matching email appeared |
+| Public system-event API, 20:57:24 | `SendDryRunSystemEvent` accepted the same instance/region and event with `200 / Success=true`; request `01A14681-5B80-5D72-8621-06B6AF25C89F`. Its recovery email was sent at 20:57:28 and accepted by Gmail at 20:57:32, with the matching instance and minute; it was classified as SPAM. The newer subscription notification history remained empty |
+| Metric delivery control | Temporary rule `phase-b-mail-check-20261016` used the same instance/contact group and existing CPU telemetry, with a test-only threshold of `Average >= 0`. It triggered at 21:20:25; the email arrived in the selected inbox at 21:20:30. Provider history also records successful mail dispatch |
+| Cleanup | The temporary metric rule was deleted successfully; `DescribeMetricRuleList` returned zero matches afterward. The six operational metric thresholds were unchanged. No database fault or load was injected |
+
+**Metric delivery to the inbox passes; the API-generated event email was found in spam.** This supersedes the earlier report that no system-event email arrived. The event template omitted the custom test title, so earlier title-based searches missed it. Future acceptance searches must include spam and use recipient, instance ID and time rather than relying on a test title. Gmail reports SPF, DKIM and DMARC passing; the reason for its spam classification is not exposed. The received event email proves provider-to-mailbox transport, although its exact subscription attribution is not established by the empty history page. No mailbox filter was created.
+
+**Native PostgreSQL log alerts, 2026-10-16.** The operator authorized enabling provider-native log alerts and stopped the support-ticket path; no ticket was submitted. The CloudMonitor 2.0 log-only integration supports PostgreSQL error/slow logs independently of the older SQL-audit-only CloudLens entry. The combined RDS integration requests Enterprise CloudMonitor for metrics, so use **Batch cloud-service logs → RDS error/slow logs** for this scope. No custom collector, application deployment, Enterprise CloudMonitor/Prometheus purchase, or full SQL audit was added. See [RDS log integration](https://help.aliyun.com/zh/cms/cloudmonitor-2-0/cloud-database-rds-access).
+
+| Item | Applied configuration |
+| --- | --- |
+| Workspace | `default-cms-1982418369312397-cn-hongkong`; its resource/metadata stores are provider-managed |
+| Collection policy | `workshop-production-rds-errors`, ID `policy-3990a823ab274bb5b632561711ffd3dc`; component `workshop-rds-slow-error` (batch logs v1.0.3) |
+| Scope | Current account, Hong Kong, RDS only; tag `workshop-log-alerts=pgm-j6c52vtm8j1pm48n` was added to the candidate. Entity preview returns exactly that one PostgreSQL instance |
+| Storage | `aliyun-product-data-1982418369312397-cn-hongkong / slow_error_log`, Standard Logstore, 30-day retention. Error and slow logs share this provider-defined stream; SLS usage remains metered |
+| Alert | `workshop-production-postgres-errors`, ID `alert-1792188744-160992`; enabled at 22:12:25 UTC |
+| Evaluation | Every minute, rolling previous 15 minutes, ungrouped, `error_count > 0`, one matching evaluation; no-data alert off |
+| Notification | SLS email only to the operator's separately created SLS contact `daoyuan_workshop_operator`, built-in content template, all hours, 15-minute repeat wait; contact SMS/voice disabled |
+| Recovery | Enabled when the rolling window contains no matching errors; this is not a database availability or restore-success assertion |
+
+The retained alert query counts only primary error lines, excluding routine `LOG` records and the `DETAIL`/`HINT`/`STATEMENT` lines belonging to the same error:
+
+```sql
+instance_id:pgm-j6c52vtm8j1pm48n
+| SELECT count(*) AS error_count
+  FROM log
+  WHERE regexp_like(content, '^(ERROR|FATAL|PANIC):')
+```
+
+Real runtime-role sessions generated one division-by-zero error (`22012`), one lock timeout (`55P03`), and one deadlock (`40P01`) at 21:59:23–24 UTC. Both lock tests used unique transaction-scoped advisory locks inside read-only transactions; there were no business writes or DDL. All three primary error records arrived in SLS and the retained query returned `error_count=3`. A fresh read at 22:12:51 confirmed zero remaining probe sessions. The first scheduled alert evaluation succeeded at 22:12:28 with `Condition:[3] > 0`; its SLS email arrived in the operator's inbox at 22:14:03. Once those records left the rolling window, the 22:14:28 evaluation recovered and its recovery email arrived at 22:14:34. The database error, collection, scheduled evaluation, email delivery and recovery-notification path is therefore verified, rather than inferred from a saved rule.
+
+**Native backup-failure coverage — blocked, 2026-10-16.** Read-only inspection of the existing services found the following:
+
+| Surface | Observed result |
+| --- | --- |
+| RDS native backups | The target's snapshot/log-backup settings have no failure-notification control |
+| DBS native source | Automatically synchronized source `ds-pgm-j6c52vtm8j1pm48n_cn-hongkong` mirrors the RDS backup strategy, with no notification control. The Hong Kong backup-plan list contains zero plans; this native source is not evidence of a separately configured DBS plan |
+| Live CloudMonitor event catalog | RDS has 26 event types, none for backup failure or generic task failure. DBS has 9, including `FullBackupFail` and `ContBackupFail`, but their mapping to this native PostgreSQL source remains unconfirmed |
+| Message Center | Basic reception management offers general database fault/maintenance notifications, with no separate native backup-failure topic |
+
+The [RDS monitoring FAQ](https://help.aliyun.com/zh/rds/apsaradb-rds-for-mysql/configure-an-alert-rule-for-an-apsaradb-rds-for-mysql-instance) also states that direct backup-failure alerts and corresponding RDS metrics are unavailable. That FAQ is filed under MySQL; the PostgreSQL acceptance decision here relies on the inspected target and [live event catalog](https://cms.console.aliyun.com/metric-meta/event/RDS), not assumed engine parity. [DBS alarm documentation](https://help.aliyun.com/zh/dms/alarm-rule-description) describes full/incremental backup failures without establishing that this native RDS source emits those events.
+
+Keep B7 open until the provider exposes or demonstrates a failure signal for **both existing native snapshot and log backups**, followed by scoped notification verification. A synthetic DBS event would prove transport only; a separate DBS plan or the PostgreSQL error-log alert would not prove native-backup coverage. No speculative subscription, new backup plan, monitoring task, support ticket, or backup fault injection was added. Recovery rehearsal remains deferred.
 
 Cloudflare certificate-expiry policy `3acfca0da78542c7818e1fb9d46264d1` (`daoyuan-mtls-certificate-expiry`) is enabled with the operator-selected email recipient and no webhook/PagerDuty target. The provider offers no per-certificate filter: it covers the account's uploaded custom mTLS certificates, currently only the two candidate certificates. Notifications are scheduled by the provider 30 and 14 days before expiry. One native policy test was recorded at 20:35:11 UTC and its email arrived in the selected Gmail inbox at 20:35:17 UTC. The test template says "expiring in 45 days" and uses dummy certificate/account values; it does not change the actual certificate expiry. It does not cover the local-only owner certificate, so keep its renewal paired with the runtime certificate. See [Cloudflare certificate notifications](https://developers.cloudflare.com/notifications/notification-available/).
 
-Assign the renewal owner and renew owner/runtime client certificates before 2027-09-16 (30 days before expiry). Replace and verify the Hyperdrive client certificate before retiring the old one; preserve CA/hostname validation. Rotate database credentials one role at a time, update their explicit operator/Hyperdrive inputs, and verify new connections before retiring old credentials. Workshop accounts require both password and certificate after the scoped HBA repair; bootstrap and managed platform accounts retain their separate authentication policies. Managed defaults currently report `password_encryption=md5` and minimum TLSv1, while observed sessions use TLS1.3; assess supported parameter/credential changes separately instead of claiming stronger minimums from negotiated connections. Rehearse managed minor upgrades and Basic-edition restart interruption on the isolated target before scheduling production maintenance.
+Operational ownership remains with the project operator represented by contact `daoyuan_workshop_operator`: review backup/alert health, manage recovery and credential changes, and renew owner/runtime client certificates before 2027-09-16 (30 days before expiry). Replace and verify the Hyperdrive client certificate before retiring the old one; preserve CA/hostname validation. Rotate database credentials one role at a time, update their explicit operator/Hyperdrive inputs, and verify new connections before retiring old credentials. Workshop accounts require both password and certificate after the scoped HBA repair; bootstrap and managed platform accounts retain their separate authentication policies. Managed defaults currently report `password_encryption=md5` and minimum TLSv1, while observed sessions use TLS1.3; assess supported parameter/credential changes separately instead of claiming stronger minimums from negotiated connections. Rehearse managed minor upgrades and Basic-edition restart interruption on the isolated target before scheduling production maintenance.
 
-All B/C acceptance must pass before D. The deferred restore, business permission behavior, API exposure, load/recovery checks and monitoring activation remain explicit gates; resource creation alone does not complete them.
+All B/C acceptance must pass before D. The deferred restore, business permission behavior, API exposure, load/recovery checks and remaining monitoring coverage/delivery remain explicit gates; resource creation alone does not complete them.
 
 ## 5. Phase C: migration rehearsal
 
