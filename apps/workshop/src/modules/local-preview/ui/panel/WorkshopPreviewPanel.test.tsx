@@ -439,7 +439,7 @@ describe('WorkshopPreviewPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: "Collapse preview" }));
 
       expect(screen.getByRole('button', {
-        name: status === 'prepared' ? "Confirm apply to SillyTavern" : "Verifying",
+        name: status === 'prepared' ? "Confirm save to SillyTavern" : "Verifying",
       })).toBeInTheDocument();
       expect(preview.actions.start).not.toHaveBeenCalled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
@@ -483,7 +483,7 @@ describe('WorkshopPreviewPanel', () => {
     await screen.findByRole('region', { name: "Preview" });
 
     expect(screen.getByRole('button', { name: "Expand preview" })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: "Apply to SillyTavern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Save to SillyTavern" })).not.toBeInTheDocument();
     expect(testState.preview?.actions.activateTavernBridge).not.toHaveBeenCalled();
     expect(testState.preview?.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
@@ -541,13 +541,13 @@ describe('WorkshopPreviewPanel', () => {
     );
     const view = renderWithNotices(renderPanel());
     const mobile = within(screen.getByRole('banner'));
-    fireEvent.click(await mobile.findByRole('button', { name: "Apply to SillyTavern" }));
+    fireEvent.click(await mobile.findByRole('button', { name: "Save to SillyTavern" }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: "Open dependency preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: "Preview" }))
-      .getByRole('button', { name: "Apply to SillyTavern" })).toBeEnabled();
+      .getByRole('button', { name: "Save to SillyTavern" })).toBeEnabled();
 
     testState.preview = {
       ...testState.preview,
@@ -560,7 +560,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     view.rerender(renderPanel());
-    fireEvent.click(mobile.getByRole('button', { name: "Confirm apply to SillyTavern" }));
+    fireEvent.click(mobile.getByRole('button', { name: "Confirm save to SillyTavern" }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
     expect(preview.actions.start).not.toHaveBeenCalled();
     const notice = screen.getByRole('dialog');
