@@ -127,7 +127,6 @@ describe('planHighlightDiff / differential apply', () => {
       messageId: 1,
       previous: {
         ...firstAdvance.state,
-        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
         committedSpans: firstAdvance.spans,
       },
       snapshot: secondSnap.snapshot,
@@ -300,7 +299,6 @@ describe('planHighlightDiff / differential apply', () => {
       previous: {
         ...firstAdvance.state,
         committedSpans: firstAdvance.spans,
-        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
       },
       snapshot: secondSnap.snapshot,
       matcher: shortMatcher,
@@ -530,7 +528,6 @@ describe('planHighlightDiff / differential apply', () => {
       messageId: 1,
       previous: {
         ...firstAdvance.state,
-        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
         committedSpans: firstAdvance.spans,
       },
       snapshot: secondSnap.snapshot,

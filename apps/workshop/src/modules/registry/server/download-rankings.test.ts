@@ -1,6 +1,7 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
 import { describe, expect, it, vi } from 'vitest';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 
 import {
   decodeRegistryIndexWire,
@@ -167,9 +168,10 @@ function createFixture(options: Readonly<{
     }),
   };
   const backgroundTasks: Array<() => Promise<void>> = [];
+  const loadRegistry = vi.fn(async () => snapshot);
   const service = createDownloadRankingService({
     environment: 'preview',
-    loadRegistry: vi.fn(async () => snapshot),
+    loadRegistry,
     counts,
     cache,
     background: {
@@ -183,6 +185,7 @@ function createFixture(options: Readonly<{
     backgroundTasks,
     cache,
     counts,
+    loadRegistry,
     resolveCounts: () => resolveCounts?.(),
     service,
     snapshot,
@@ -190,6 +193,21 @@ function createFixture(options: Readonly<{
 }
 
 describe('download ranking service', () => {
+  it('preserves a Registry failure and its phase before reading the count authority', async () => {
+    const fixture = createFixture();
+    const error = Object.assign(new Error('private provider URL and token'), {
+      code: 'ECONNRESET',
+    });
+    fixture.loadRegistry.mockRejectedValueOnce(error);
+
+    await expect(fixture.service.readPackages([alphaPackageId])).rejects.toBe(error);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_read', classification: 'network_connection', code: 'ECONNRESET',
+      durationMs: expect.any(Number),
+    });
+    expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
+  });
+
   it('sorts the current public projection and keeps all-yanked counts off the main ranking', async () => {
     const fixture = createFixture();
     const page = await fixture.service.readPage({

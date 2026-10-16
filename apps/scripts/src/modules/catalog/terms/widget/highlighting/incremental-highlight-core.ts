@@ -35,8 +35,6 @@ export type StreamingMessageState = {
   committedSpans: CommittedTermSpan[];
   pendingTail?: PendingTail;
   lastStableBoundaryByRunId: Record<string, number>;
-  /** Latest snapshot committed to either CSS paint or hydrated interactive DOM. */
-  lastAppliedVersionToken?: string;
   lastFallbackReason?: string;
   lastSkipReason?: string;
 };
@@ -57,8 +55,6 @@ export type HighlightAdvanceInput = {
 export type HighlightAdvanceResult = {
   state: HighlightMessageState;
   spans: CommittedTermSpan[];
-  /** True when DOM should be rewritten for the new span set / version. */
-  needsApply: boolean;
   reason: string;
 };
 
@@ -122,16 +118,6 @@ export function advanceHighlightState(input: HighlightAdvanceInput): HighlightAd
   });
 }
 
-export function markHighlightApplied(
-  state: HighlightMessageState,
-  versionToken: string,
-): HighlightMessageState {
-  return {
-    ...state,
-    lastAppliedVersionToken: versionToken,
-  };
-}
-
 function resolveReconcileReason(
   mode: HighlightAdvanceMode,
   previous: HighlightMessageState | undefined,
@@ -192,7 +178,6 @@ function fullReconcile(args: {
     committedSpans: spans,
     pendingTail: commitUnstable ? undefined : pendingTail,
     lastStableBoundaryByRunId: stableBoundaries,
-    lastAppliedVersionToken: args.previous?.lastAppliedVersionToken,
     lastFallbackReason: isFallbackReason(args.reason) ? args.reason : args.previous?.lastFallbackReason,
     lastSkipReason: undefined,
   };
@@ -202,12 +187,9 @@ function fullReconcile(args: {
     state.pendingTail = undefined;
   }
 
-  const needsApply = computeNeedsApply(args.previous, state, spans, args.reason);
-
   return {
     state,
     spans,
-    needsApply,
     reason: args.reason,
   };
 }
@@ -237,14 +219,12 @@ function incrementalAppend(args: {
     committedSpans: spans,
     pendingTail,
     lastStableBoundaryByRunId: stableBoundaries,
-    lastAppliedVersionToken: args.previous.lastAppliedVersionToken,
     lastFallbackReason: args.previous.lastFallbackReason,
   };
 
   return {
     state,
     spans,
-    needsApply: computeNeedsApply(args.previous, state, spans, 'incremental-append'),
     reason: 'incremental-append',
   };
 }
@@ -277,14 +257,12 @@ function tailOnlyFinalFlush(args: {
     committedSpans: spans,
     pendingTail: undefined,
     lastStableBoundaryByRunId: stableBoundaries,
-    lastAppliedVersionToken: args.previous.lastAppliedVersionToken,
     lastFallbackReason: args.previous.lastFallbackReason,
   };
 
   return {
     state,
     spans,
-    needsApply: computeNeedsApply(args.previous, state, spans, 'final-flush'),
     reason: 'final-flush',
   };
 }
@@ -516,33 +494,6 @@ function detectPureAppend(
   return true;
 }
 
-function computeNeedsApply(
-  previous: HighlightMessageState | undefined,
-  next: HighlightMessageState,
-  spans: readonly CommittedTermSpan[],
-  reason: string,
-): boolean {
-  if (!previous) {
-    // Empty initial message: no spans → nothing to write (avoid unwrap-only no-op thrash).
-    return spans.length > 0;
-  }
-  if (!committedSpansEqual(previous.committedSpans, spans)) {
-    return true;
-  }
-  if (reason === 'incremental-append') {
-    return false;
-  }
-  if (previous.lastAppliedVersionToken !== next.lastSnapshot.versionToken) {
-    return true;
-  }
-  // final-flush: only needs apply when the committed set actually changed
-  // (tail resolution). Equal spans → controller DOM proof is the durable gate.
-  if (reason === 'reconcile' || reason === 'dom-drift-reapply') {
-    return true;
-  }
-  return false;
-}
-
 function isFallbackReason(reason: string): boolean {
   return reason === 'non-pure-append'
     || reason === 'run-structure-changed'
@@ -573,29 +524,6 @@ function toSnapshotSummary(snapshot: NormalizedTextSnapshot): SnapshotSummary {
     })),
     versionToken: snapshot.versionToken,
   };
-}
-
-function committedSpansEqual(
-  left: readonly CommittedTermSpan[],
-  right: readonly CommittedTermSpan[],
-): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let index = 0; index < left.length; index += 1) {
-    const a = left[index];
-    const b = right[index];
-    if (
-      a.runId !== b.runId
-      || a.start !== b.start
-      || a.end !== b.end
-      || a.text !== b.text
-      || a.recordId !== b.recordId
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {

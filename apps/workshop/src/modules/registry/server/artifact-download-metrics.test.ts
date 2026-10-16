@@ -1,3 +1,4 @@
+import { errors } from '@upstash/redis';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -129,13 +130,69 @@ describe('artifact download Redis adapter', () => {
       counts: [[packageId, 1], [packageId, 2]],
     }));
     await expect(duplicate.authority.counts.readSnapshot())
-      .rejects.toThrow('duplicate packages');
+      .rejects.toMatchObject({
+        message: expect.stringContaining('duplicate packages'),
+        code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID',
+      });
 
     const future = createFixture(JSON.stringify({
       schemaVersion: 2,
       data: { kind: 'snapshot', redisNowMs, counts: [] },
     }));
     await expect(future.authority.counts.readSnapshot()).rejects.toThrow();
+  });
+
+  it.each([null, '{private provider response'])('classifies undecodable snapshot responses', async (response) => {
+    const fixture = createFixture(response);
+
+    await expect(fixture.authority.counts.readSnapshot()).rejects.toMatchObject({
+      code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID',
+    });
+  });
+
+  it('distinguishes a script rejection from an invalid snapshot timestamp', async () => {
+    const rejected = createFixture(envelope({ kind: 'failure' }));
+    await expect(rejected.authority.counts.readSnapshot()).rejects.toMatchObject({
+      code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED',
+    });
+
+    const invalid = createFixture(envelope({
+      kind: 'snapshot',
+      redisNowMs: Number.MAX_SAFE_INTEGER,
+      counts: [],
+    }));
+    await expect(invalid.authority.counts.readSnapshot()).rejects.toMatchObject({
+      name: 'RangeError',
+      code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID',
+    });
+  });
+
+  it('preserves snapshot transport errors and their codes without retrying', async () => {
+    const error = Object.assign(new Error('private transport failure'), { code: 'ECONNRESET' });
+    const fixture = createFixture(error);
+
+    await expect(fixture.authority.counts.readSnapshot()).rejects.toBe(error);
+    expect(fixture.evaluate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [new errors.UpstashError('private provider detail and command'), 'WORKSHOP_ARTIFACT_REDIS_PROVIDER_FAILED'],
+    [new errors.UpstashJSONParseError('private response body'), 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID'],
+  ])('classifies typed provider failures while preserving their identity', async (error, code) => {
+    const fixture = createFixture(error);
+
+    await expect(fixture.authority.counts.readSnapshot()).rejects.toBe(error);
+    expect(error).toMatchObject({ code });
+    expect(fixture.evaluate).toHaveBeenCalledOnce();
+  });
+
+  it('classifies the SDK request deadline consistently with the complete read deadline', async () => {
+    const fixture = createFixture(new DOMException('private request detail', 'TimeoutError'));
+
+    await expect(fixture.authority.counts.readSnapshot()).rejects.toMatchObject({
+      code: 'WORKSHOP_ARTIFACT_REDIS_TIMEOUT',
+    });
+    expect(fixture.evaluate).toHaveBeenCalledOnce();
   });
 });
 
