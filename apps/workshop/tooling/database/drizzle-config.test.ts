@@ -61,12 +61,18 @@ describe('Workshop migration connection configuration', () => {
   it('keeps the existing Neon Preview migration URL without a new manifest', () => {
     const environment = {
       STORAGE_PREVIEW_DATABASE_URL: 'postgresql://neondb_owner:secret@ep-preview-pooler.neon.tech/neondb?sslmode=require',
-      STORAGE_PREVIEW_DATABASE_URL_UNPOOLED: 'postgresql://neondb_owner:secret@ep-preview.neon.tech/neondb?sslmode=require',
+      STORAGE_PREVIEW_DATABASE_URL_UNPOOLED: 'postgresql://neondb_owner:secret@ep-preview.neon.tech/neondb?sslmode=require&channel_binding=require',
     };
     const configuration = resolveWorkshopPostgresConfiguration('preview', environment);
     expect(configuration.identity).toMatchObject({ host: 'ep-preview.neon.tech', database: 'neondb', role: 'neondb_owner' });
     expect(configuration.connectionString).toBe(environment.STORAGE_PREVIEW_DATABASE_URL_UNPOOLED);
     expect(configuration.candidate).toBe(false);
+  });
+
+  it('rejects connection options that override a Neon target', () => {
+    expect(() => resolveWorkshopPostgresConfiguration('preview', {
+      STORAGE_PREVIEW_DATABASE_URL_UNPOOLED: 'postgresql://operator:secret@ep-preview.neon.tech/neondb?sslmode=verify-full&host=other.example.com',
+    })).toThrow('WORKSHOP_DATABASE_CONNECTION_OPTIONS_INVALID');
   });
 
   it('loads through the production Node ESM entrypoint', () => {
@@ -128,7 +134,5 @@ describe('Workshop migration connection configuration', () => {
     expect((failure as Error).message).toBe(
       `Workshop migration configuration is invalid: ${variableName}`,
     );
-    expect((failure as Error).message).not.toContain(value);
-    expect((failure as Error).message).not.toContain('secret');
   });
 });
