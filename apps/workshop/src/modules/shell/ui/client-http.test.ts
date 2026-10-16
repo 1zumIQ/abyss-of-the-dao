@@ -24,6 +24,10 @@ describe('Workshop shell mutation HTTP errors', () => {
       'The action did not complete',
     )).toBe("This account does not have permission to perform this action.");
     expect(presentWorkshopMutationFailure(
+      new WorkshopMutationError('private server detail', 403, 'WORKSHOP_ACCESS_DENIED'),
+      'The action did not complete',
+    )).toMatch(/temporarily unavailable.*Try again/i);
+    expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 429),
       'The action did not complete',
     )).toBe("Too many requests. Try again later.");
@@ -94,22 +98,28 @@ describe('Workshop shell mutation HTTP errors', () => {
     });
   });
 
-  it('conservatively treats a non-JSON 5xx response as unknown', async () => {
+  it.each([
+    { kind: 'structured admission rejection', body: JSON.stringify({
+      schemaVersion: 1,
+      data: { code: 'WORKSHOP_ACCESS_UNAVAILABLE', message: 'Access could not be checked.' },
+    }), contentType: 'application/json', outcomeUnknown: false },
+    { kind: 'non-JSON failure', body: 'unavailable', contentType: 'text/plain', outcomeUnknown: true },
+  ])('preserves outcome certainty for a 503 $kind', async ({ body, contentType, outcomeUnknown }) => {
     vi.stubGlobal('window', {
       location: {
         origin: 'https://daoyuan.example',
         href: 'https://daoyuan.example/workshop/review',
       },
     });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('unavailable', {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, {
       status: 503,
-      headers: { 'Content-Type': 'text/plain' },
+      headers: { 'Content-Type': contentType },
     })));
 
     await expect(sendWorkshopMutation({
       pathname: '/workshop/api/review/publications/example/attempts',
       body: {},
       responseSchema: z.unknown(),
-    })).rejects.toMatchObject({ status: 503, outcomeUnknown: true });
+    })).rejects.toMatchObject({ status: 503, outcomeUnknown });
   });
 });

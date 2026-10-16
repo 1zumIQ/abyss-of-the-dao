@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui';
+import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 export function WorkshopAccessGateRefreshBridge() {
   const router = useRouter();

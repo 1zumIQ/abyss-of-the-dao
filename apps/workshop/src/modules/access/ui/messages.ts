@@ -1,16 +1,38 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
-  "en": {
-    "workshopaccessgatestate.daoyuanWorkshopIsGettingReady": "Workshop is in testing",
-    "workshopaccessgatestate.accessIsLimitedToTestAccountsDuringTestingSign": "Workshop is open to test accounts. Sign in with Discord in Settings.",
-    "workshopaccessgatestate.thisAccountDoesNotHaveAccess": "This account does not have access",
-    "workshopaccessgatestate.thisDiscordAccountIsNotOnTheTestAccess": "This account is not on the test list. Switch Discord accounts in Settings."
+  en: {
+    signInTitle: 'Sign in to continue to Workshop',
+    signInDescription: 'Sign in with Discord to check access for your account.',
+    deniedTitle: 'Workshop is temporarily unavailable to this account',
+    deniedDescription: 'Access is currently limited. Try again later or return to the home page.',
+    accountDeniedDescription: 'This account does not have access. Switch to a Discord account with access, or try again later.',
+    switchAccount: 'Switch Discord account',
+    unavailableTitle: 'Workshop is temporarily unavailable',
+    unavailableDescription: 'We cannot check access right now. Please try again later.',
+    signIn: 'Sign in with Discord',
+    retry: 'Try again',
+    home: 'Return to home',
+    openingSignInTitle: 'Sign in to browse opening presets',
+    entrySignInTitle: 'Sign in to view Workshop entries',
+    openingSignInDescription: 'Sign in with Discord to check access. Your opening content will be kept.',
+    entrySignInDescription: 'Sign in to Workshop in this window to continue.',
   },
-  "zh": {
-    "workshopaccessgatestate.daoyuanWorkshopIsGettingReady": "工坊测试中",
-    "workshopaccessgatestate.accessIsLimitedToTestAccountsDuringTestingSign": "目前仅向测试账户开放，请在设置中使用 Discord 登录。",
-    "workshopaccessgatestate.thisAccountDoesNotHaveAccess": "当前账户暂无访问权限",
-    "workshopaccessgatestate.thisDiscordAccountIsNotOnTheTestAccess": "当前账户尚未加入测试名单，可在设置中切换 Discord 账户。"
-  }
+  zh: {
+    signInTitle: '登录后继续访问工坊',
+    signInDescription: '请使用 Discord 登录，以确认当前账户的访问权限。',
+    deniedTitle: '工坊暂时不对当前账户开放',
+    deniedDescription: '目前访问受限，请稍后重试，或返回首页。',
+    accountDeniedDescription: '当前账户没有访问权限。请切换到有权限的 Discord 账户，或稍后重试。',
+    switchAccount: '切换 Discord 账户',
+    unavailableTitle: '工坊暂时不可用',
+    unavailableDescription: '暂时无法确认访问权限，请稍后重试。',
+    signIn: '使用 Discord 登录',
+    retry: '重试',
+    home: '返回首页',
+    openingSignInTitle: '登录后继续浏览开局预设',
+    entrySignInTitle: '登录后继续查看工坊词条',
+    openingSignInDescription: '请使用 Discord 登录以确认访问权限，已填写的开局内容会保留。',
+    entrySignInDescription: '请在当前窗口登录工坊后继续查看。',
+  },
 });

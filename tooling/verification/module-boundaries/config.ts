@@ -5112,6 +5112,8 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.access.server', to: 'shared-auth.principal-server' },
+  { from: 'workshop.access.server', to: 'workshop.observability.server' },
+  { from: 'workshop.access.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.access.server', to: 'shared-auth.session-server' },
   { from: 'workshop.access.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.resolution.domain', to: 'catalog.versioning' },

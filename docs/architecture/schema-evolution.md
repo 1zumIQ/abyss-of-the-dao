@@ -109,6 +109,10 @@ Orama persistence format 2 disables unused property-sort indexes. Queries retain
 
 ### Workshop persistence, publication, Registry, and HTTP
 
+Workshop admission rejections now return the existing v1 mutation-error envelope (`data.code/message`) instead of an empty API body, preserving HTTP 401/403/503 semantics and status-based clients. No rejection body is persisted or replayed. Page rewrites now carry those actual statuses, with distinct sign-in/denied/unavailable views and no-cache recovery. Production artifact/readiness admission changes are intentional; handler authentication and Preview admission remain intact. See the [access policy](./workshop-production-access-gate.md).
+
+Database preflight/catalog CLI observations now emit v2 reports with nullable Neon project metadata, the observed role, and a verified non-secret connection target. V1 reports remain historical operator files; repository operations consume newly queried observations, with no persisted-report decoder or path that reloads archived reports into a current operation. The separate durable rebaseline control schema is unchanged. No historical observation is rewritten or used as current target proof. See the [PostgreSQL migration operating contract](./workshop-postgres-supabase-migration-spec.md).
+
 | Boundary | Writer | Historical policy and owner |
 | --- | --- | --- |
 | Signed `.dymod` | new plans strict signed root v2 | Read v1/v2; retain original verified wire/signature, verify archive closure before normalizing. `dymod/domain/codec`, shared transport verifier |
