@@ -2,15 +2,20 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import {
   encodeWorkshopTavernSnapshotBytesV1,
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+import {
+  WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -75,6 +80,15 @@ function createBridgeHarness(
   const disconnect = bridge.connect();
   const channel = new MessageChannel();
   return { bridge, disconnect, channel };
+}
+
+function parentMessageCalls(
+  harness: ReturnType<typeof createWindowHarness>,
+  codec: { safeDecode(value: unknown): { success: boolean } } = workshopTavernFrameMessageCodec,
+) {
+  return vi.mocked(harness.parent.postMessage).mock.calls.filter(
+    ([message]) => codec.safeDecode(message).success,
+  );
 }
 
 function startReadyHost(channel: MessageChannel) {
@@ -309,6 +323,30 @@ describe('Workshop Tavern iframe bridge', () => {
     });
   });
 
+  it('keeps legacy connection offers available when discovery delivery throws', async () => {
+    const harness = createWindowHarness();
+    vi.mocked(harness.parent.postMessage).mockImplementation((message: unknown) => {
+      if (workshopTavernConnectionRequestCodec.safeDecode(message).success) {
+        throw new Error('Discovery delivery unavailable');
+      }
+    });
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
+    try {
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [channel.port1],
+        data: ready('legacy_attempt_0123456789'),
+      } as unknown as MessageEvent<unknown>);
+      await vi.waitFor(() => expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' }));
+    } finally {
+      disconnect();
+      channel.port2.close();
+    }
+  });
+
   // Host ready/snapshot shapes: shipped e69328810 (v1) and e98d71bee (v2).
   // Both historical envelopes use the same non-failure data; freeze it independently
   // of the current host encoder and its capabilities schema.
@@ -421,9 +459,10 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.stubGlobal('window', harness.target);
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
+    const consentMessages = () => parentMessageCalls(harness, workshopTavernReportingMessageCodec);
 
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+    expect(consentMessages()).toEqual([]);
     harness.dispatch('message', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -443,24 +482,27 @@ describe('Workshop Tavern iframe bridge', () => {
         enabled,
       },
     });
-    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+    expect(consentMessages().at(-1)).toEqual([
       consentMessage(true), 'https://tavern.example',
-    );
+    ]);
 
     expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
-    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+    expect(consentMessages().at(-1)).toEqual([
       consentMessage(false), 'https://tavern.example',
-    );
+    ]);
     expect(bridge.getSnapshot().status).toBe('ready');
 
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+    expect(consentMessages().at(-1)).toEqual([
       consentMessage(true), 'https://tavern.example',
-    );
+    ]);
     disconnect();
-    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
-      consentMessage(false), 'https://tavern.example',
-    );
+    expect(consentMessages()).toEqual([
+      [consentMessage(true), 'https://tavern.example'],
+      [consentMessage(false), 'https://tavern.example'],
+      [consentMessage(true), 'https://tavern.example'],
+      [consentMessage(false), 'https://tavern.example'],
+    ]);
     channel.port2.close();
   });
 
@@ -480,7 +522,7 @@ describe('Workshop Tavern iframe bridge', () => {
     } as unknown as MessageEvent<unknown>);
     await waitForBridgeStatus(bridge, 'ready');
 
-    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+    expect(parentMessageCalls(harness, workshopTavernReportingMessageCodec)).toEqual([]);
     disconnect();
     channel.port2.close();
   });
@@ -509,10 +551,9 @@ describe('Workshop Tavern iframe bridge', () => {
           expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
         });
         bridge.dismissModal();
-        expect(harness.parent.postMessage).toHaveBeenCalledOnce();
-        const [dismissEnvelope, targetOrigin] = vi.mocked(
-          harness.parent.postMessage,
-        ).mock.calls[0]!;
+        const dismissals = parentMessageCalls(harness);
+        expect(dismissals).toHaveLength(1);
+        const [dismissEnvelope, targetOrigin] = dismissals[0]!;
         expect(targetOrigin).toBe(expectedTargetOrigin);
         expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
           .toMatchObject({
@@ -632,7 +673,7 @@ describe('Workshop Tavern iframe bridge', () => {
       dismissible: false,
     });
     bridge.dismissModal();
-    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+    expect(parentMessageCalls(harness)).toEqual([]);
 
     harness.dispatch('message', {
       source: harness.parent,
@@ -653,10 +694,9 @@ describe('Workshop Tavern iframe bridge', () => {
     );
 
     bridge.dismissModal();
-    expect(harness.parent.postMessage).toHaveBeenCalledTimes(1);
-    const [dismissEnvelope, targetOrigin] = vi.mocked(
-      harness.parent.postMessage,
-    ).mock.calls[0]!;
+    const dismissals = parentMessageCalls(harness);
+    expect(dismissals).toHaveLength(1);
+    const [dismissEnvelope, targetOrigin] = dismissals[0]!;
     expect(targetOrigin).toBe('https://tavern.example');
     expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
       .toMatchObject({
@@ -692,7 +732,7 @@ describe('Workshop Tavern iframe bridge', () => {
     ) as KeyboardEvent;
     harness.dispatch('keydown', lockedEscape);
     expect(lockedEscape.defaultPrevented).toBe(false);
-    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+    expect(parentMessageCalls(harness)).toEqual([]);
 
     harness.dispatch('message', {
       source: harness.parent,
@@ -707,8 +747,9 @@ describe('Workshop Tavern iframe bridge', () => {
     harness.dispatch('keydown', readyEscape);
 
     expect(readyEscape.defaultPrevented).toBe(true);
-    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
-    const [dismissEnvelope] = vi.mocked(harness.parent.postMessage).mock.calls[0]!;
+    const dismissals = parentMessageCalls(harness);
+    expect(dismissals).toHaveLength(1);
+    const [dismissEnvelope] = dismissals[0]!;
     expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
       .toMatchObject({
         type: 'dismiss-modal',
@@ -794,7 +835,7 @@ describe('Workshop Tavern iframe bridge', () => {
 
     expect(bridge.getSnapshot()).toMatchObject({ dismissible: false });
     bridge.dismissModal();
-    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+    expect(parentMessageCalls(harness)).toEqual([]);
 
     finishMutation?.();
     await expect(apply).resolves.toMatchObject({
@@ -802,13 +843,13 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     expect(bridge.getSnapshot()).toMatchObject({ dismissible: true });
     bridge.dismissModal();
-    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
+    expect(parentMessageCalls(harness)).toHaveLength(1);
 
     disconnect();
     channel.port2.close();
   });
 
-  it('connects when the first offer precedes the listener and the host retries', async () => {
+  it('accepts legacy replacement offers when an old host ignores discovery', async () => {
     const harness = createWindowHarness();
     const lostChannel = new MessageChannel();
     harness.dispatch('message', {
@@ -822,28 +863,46 @@ describe('Workshop Tavern iframe bridge', () => {
       targetWindow: harness.target,
     });
     const disconnect = bridge.connect();
+    const unconfirmedChannel = new MessageChannel();
+    let replacedPortClosed = false;
+    unconfirmedChannel.port2.addEventListener('close', () => { replacedPortClosed = true; });
+    unconfirmedChannel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [unconfirmedChannel.port1],
+      data: ready('unconfirmed_attempt_0123456789'),
+    } as unknown as MessageEvent<unknown>);
     const retryChannel = new MessageChannel();
+    let handshakeActionId: string | null = null;
     retryChannel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
+        handshakeActionId = decoded.data.actionId;
         retryChannel.port2.postMessage(ready(decoded.data.actionId));
       }
     });
     retryChannel.port2.start();
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [retryChannel.port1],
-      data: ready('retry_attempt_0123456789'),
-    } as unknown as MessageEvent<unknown>);
+    try {
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [retryChannel.port1],
+        data: ready('retry_attempt_0123456789'),
+      } as unknown as MessageEvent<unknown>);
 
-    await waitForBridgeStatus(bridge, 'ready');
-    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
-    disconnect();
-    lostChannel.port1.close();
-    lostChannel.port2.close();
-    retryChannel.port2.close();
+      await vi.waitFor(() => expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' }));
+      expect(handshakeActionId).toBe('retry_attempt_0123456789');
+      await vi.waitFor(() => expect(replacedPortClosed).toBe(true));
+    } finally {
+      disconnect();
+      lostChannel.port1.close();
+      lostChannel.port2.close();
+      unconfirmedChannel.port1.close();
+      unconfirmedChannel.port2.close();
+      retryChannel.port2.close();
+    }
   });
 
   it('preserves safe controller diagnostics on rejected actions', async () => {
@@ -1979,7 +2038,7 @@ describe('Workshop Tavern iframe bridge', () => {
     await expect(bridge.applyPrepared('preview_retry_0123456789')).rejects
       .toMatchObject({ operation: 'apply', reason: 'unavailable' });
     bridge.dismissModal();
-    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
+    expect(parentMessageCalls(harness)).toHaveLength(1);
 
     disconnect();
     channel.port2.close();
@@ -1996,6 +2055,13 @@ describe('Workshop Tavern iframe bridge', () => {
       activateBrowserWorkshopTavernBridgeForDocument();
       const bridge = getBrowserWorkshopTavernBridgeClient();
       const releaseRouteOwner = bridge.connect();
+      expect(parentMessageCalls(harness, workshopTavernConnectionRequestCodec)).toEqual([[
+        {
+          schemaVersion: 1,
+          data: { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, type: 'request-connection' },
+        },
+        '*',
+      ]]);
       startReadyHost(channel);
       harness.dispatch('message', {
         source: harness.parent,
@@ -2008,6 +2074,7 @@ describe('Workshop Tavern iframe bridge', () => {
       releaseRouteOwner();
       activateBrowserWorkshopTavernBridgeForDocument();
 
+      expect(parentMessageCalls(harness, workshopTavernConnectionRequestCodec)).toHaveLength(1);
       expect(bridge.getSnapshot().status).toBe('ready');
       expect(harness.listenerCount('message')).toBe(1);
       expect(harness.listenerCount('pagehide')).toBe(2);
