@@ -217,6 +217,7 @@ function createSettingsFixture(
 describe('Workshop account settings consumer authorization', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
   });

@@ -5,7 +5,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LOCALE_STORAGE_KEY, setClientLocale } from '@daoyuan/i18n/browser';
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { defineMessages, selectMessage } from '@daoyuan/i18n/core';
 import { LocaleProvider, LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 
@@ -27,7 +27,7 @@ function Example() {
 
 beforeEach(() => {
   setClientLocale('en');
-  window.localStorage.clear();
+  document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
   document.documentElement.lang = 'en';
   vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('en-US');
@@ -37,36 +37,92 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   setClientLocale('en');
-  window.localStorage.clear();
+  document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
 });
 
 describe('React locale delivery', () => {
-  it.each([
-    { source: 'saved choice', languages: ['en-US'], preference: '{"schemaVersion":1,"data":{"locale":"zh"}}' },
-    { source: 'browser preference', languages: ['zh-TW'], preference: null },
-  ])('renders English on the server, then applies the $source without hydration errors', async ({ languages, preference }) => {
-    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(languages);
-    if (preference) window.localStorage.setItem(LOCALE_STORAGE_KEY, preference);
+  it('renders the request locale on the server and keeps it during hydration', async () => {
+    const onLocaleChange = vi.fn();
+    const content = <LocaleProvider initialLocale="zh" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(content);
+    expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
+    const onRecoverableError = vi.fn();
+    let root: Root | undefined;
+    try {
+      await act(() => {
+        root = hydrateRoot(container, content, { onRecoverableError });
+      });
+      expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
+      expect(document.documentElement.lang).toBe('zh');
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(onLocaleChange).not.toHaveBeenCalled();
+    } finally {
+      await act(() => root?.unmount());
+    }
+  });
+
+  it('hydrates a standalone English render before applying its saved cookie', async () => {
+    document.cookie = 'daoyuan.locale=zh; Path=/';
     const container = document.createElement('div');
     container.innerHTML = renderToString(<LocaleProvider><Example /></LocaleProvider>);
     expect(within(container).getByRole('heading', { name: 'Account' })).toBeTruthy();
     const onRecoverableError = vi.fn();
     let root: Root | undefined;
-    await act(() => {
-      root = hydrateRoot(container, <LocaleProvider><Example /></LocaleProvider>, { onRecoverableError });
-    });
-    expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
-    expect(document.documentElement.lang).toBe('zh');
-    expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe(preference);
-    await act(() => root?.unmount());
+    try {
+      await act(() => {
+        root = hydrateRoot(container, <LocaleProvider><Example /></LocaleProvider>, { onRecoverableError });
+      });
+      expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
+      expect(document.documentElement.lang).toBe('zh');
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    } finally {
+      await act(() => root?.unmount());
+    }
   });
 
-  it('updates visible copy and document language after an explicit selection', () => {
-    render(<LocaleProvider><Example /></LocaleProvider>);
-    expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
+  it('updates visible copy and requests one refresh for a persisted language change', () => {
+    const onLocaleChange = vi.fn();
+    const { rerender } = render(<LocaleProvider initialLocale="en" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Use Chinese' }));
     expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('zh');
+    expect(document.cookie).toBe('daoyuan.locale=zh');
+    expect(onLocaleChange).toHaveBeenCalledExactlyOnceWith('zh');
+
+    rerender(<LocaleProvider initialLocale="zh" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '切换为中文' }));
+    expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
+    expect(onLocaleChange).toHaveBeenCalledOnce();
+  });
+
+  it('accepts a new server locale without requesting another refresh', () => {
+    const onLocaleChange = vi.fn();
+    const { rerender } = render(<LocaleProvider initialLocale="en" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    rerender(<LocaleProvider initialLocale="zh" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
+    expect(document.documentElement.lang).toBe('zh');
+    expect(onLocaleChange).not.toHaveBeenCalled();
+  });
+
+  it('shows same-page locale changes without initiating another refresh', () => {
+    const onLocaleChange = vi.fn();
+    render(<LocaleProvider initialLocale="en" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
+    expect(document.documentElement.lang).toBe('zh');
+    expect(onLocaleChange).not.toHaveBeenCalled();
+  });
+
+  it('changes page text without refreshing when cookies cannot be saved', () => {
+    document.cookie = 'daoyuan.locale=en; Path=/';
+    vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+    const onLocaleChange = vi.fn();
+    render(<LocaleProvider initialLocale="en" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Use Chinese' }));
+    expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
+    expect(document.documentElement.lang).toBe('zh');
+    expect(document.cookie).toBe('daoyuan.locale=en');
+    expect(onLocaleChange).not.toHaveBeenCalled();
   });
 });

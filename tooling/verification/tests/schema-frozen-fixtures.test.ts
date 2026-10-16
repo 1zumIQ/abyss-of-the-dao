@@ -76,7 +76,6 @@ function scannedCodecFiles(): string[] {
 
 /** Registered production codec owners and their supported lineages. */
 const FIXTURE_FILES: Record<string, string> = {
-  'packages/i18n/src/browser.ts': 'locale preference envelope v1',
   // apps/wiki
   'apps/wiki/src/modules/auth/dpop-consumer/server/redis/redis-dpop-attempt-repository.ts':
     'DPoP attempt state v2 (created/completed variants)',
