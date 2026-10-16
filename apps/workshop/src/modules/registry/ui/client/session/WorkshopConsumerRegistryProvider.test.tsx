@@ -16,8 +16,8 @@ import {
   useWorkshopConsumerRegistry,
 } from './WorkshopConsumerRegistryContext';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+import { ToastProvider } from '@daoyuan/ui/toast';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 function Probe() {
   const registry = useWorkshopConsumerRegistry();
@@ -125,7 +125,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       listeners.forEach((listener) => listener());
     });
     expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
-    expect(screen.getByText(/directory could not be updated/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/directory could not be updated/);
 
     view.unmount();
     await act(async () => Promise.resolve());

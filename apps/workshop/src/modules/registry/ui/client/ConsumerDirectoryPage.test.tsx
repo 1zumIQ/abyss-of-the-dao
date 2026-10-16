@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -156,7 +156,7 @@ function previewSelection(
 }
 
 function renderPage(element: ReactNode) {
-  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: WorkshopNoticeRegion });
+  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: ToastProvider });
 }
 
 const detailPackageId = 'dlc:daoyuan.recovery';
@@ -497,7 +497,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Retry public directory" }))
+      expect(screen.getByRole('button', { name: "Retry public directory", hidden: true }))
         .toBeEnabled();
     });
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
@@ -506,11 +506,11 @@ describe('consumer directory Registry takeover', () => {
       .toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
-    expect(screen.getAllByRole('button', { name: "Retry public directory" }))
+    expect(screen.getAllByRole('button', { name: "Retry public directory", hidden: true }))
       .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: "Retry public directory" }));
+      fireEvent.click(screen.getByRole('button', { name: "Retry public directory", hidden: true }));
       await Promise.resolve();
     });
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
@@ -584,7 +584,7 @@ describe('consumer directory Registry takeover', () => {
       <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
         <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
       </NuqsTestingAdapter>,
-      { wrapper: WorkshopNoticeRegion },
+      { wrapper: ToastProvider },
     );
     await screen.findByRole('heading', { name: 'First Page' });
     const lastSearchParams = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;

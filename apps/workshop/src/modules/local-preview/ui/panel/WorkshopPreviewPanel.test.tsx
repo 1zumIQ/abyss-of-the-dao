@@ -31,9 +31,9 @@ import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
 import { workshopPreviewHeaderStats } from './presentation';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const testState = vi.hoisted(() => ({
   pathname: '/workshop',
@@ -444,7 +444,7 @@ describe('WorkshopPreviewPanel', () => {
       expect(preview.actions.start).not.toHaveBeenCalled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
       if (status === 'prepared') {
-        expect(screen.getByRole('status', { name: /apply status/i }))
+        expect(screen.getByRole('dialog'))
           .toHaveTextContent(/No pending adjustments/u);
       }
     },
@@ -502,12 +502,12 @@ describe('WorkshopPreviewPanel', () => {
 
     expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
+    expect(screen.getByRole('alert'))
       .toHaveTextContent("Installation content is temporarily unavailable");
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
     await screen.findByRole('region', { name: "Shared dependency graph" });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -563,12 +563,11 @@ describe('WorkshopPreviewPanel', () => {
     fireEvent.click(mobile.getByRole('button', { name: "Confirm apply to SillyTavern" }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
     expect(preview.actions.start).not.toHaveBeenCalled();
-    const notice = screen.getByRole('status', { name: "SillyTavern apply status" });
+    const notice = screen.getByRole('dialog');
     expect(notice).toHaveTextContent(/2 adjustments.*3 entries/u);
     try {
       act(() => setClientLocale('zh'));
 
-      expect(notice).toHaveAccessibleName('SillyTavern 应用状态');
       expect(notice).toHaveTextContent(/2 项调整.*3 个条目/u);
       expect(notice).toHaveTextContent(/确认后将应用/u);
       expect(notice).not.toHaveTextContent(/adjustments|entries|confirm to apply/i);

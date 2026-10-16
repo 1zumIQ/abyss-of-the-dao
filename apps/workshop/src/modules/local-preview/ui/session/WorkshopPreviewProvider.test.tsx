@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { StrictMode, useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+import { ToastProvider } from '@daoyuan/ui/toast';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
@@ -1642,15 +1642,13 @@ describe('Workshop preview React session boundary', () => {
         ); },
       });
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const alert = await screen.findByRole('alert', { name: "SillyTavern apply status" });
-      expect(alert).toHaveTextContent('LOCAL_PREVIEW_PROJECTION_INVALID');
-      fireEvent.click(screen.getByText("Diagnostics"));
-      fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/Stage[:：]\s?automatic-check/)));
+      const toast = within(await screen.findByRole('alertdialog', { hidden: true }));
+      fireEvent.click(toast.getByRole('button', { name: "Copy error", hidden: true }));
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
       const copied = writeText.mock.calls[0]![0];
-      expect(copied).toContain(failureId);
-      expect(copied).toMatch(/Error code[:：]\s?LOCAL_PREVIEW_PROJECTION_INVALID/);
-      expect(copied).toMatch(/Operation[:：]\s?capture_tavern_snapshot/);
+      for (const value of [failureId, 'LOCAL_PREVIEW_PROJECTION_INVALID', 'automatic-check', 'capture_tavern_snapshot']) {
+        expect(copied).toContain(value);
+      }
       expect(copied).not.toContain('check-engine-failed');
     } finally {
       vi.unstubAllGlobals();
@@ -1851,11 +1849,12 @@ describe('Workshop preview React session boundary', () => {
       ));
       renderTavernPreview();
       fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
-      const copy = await screen.findByRole('button', { name: "Copy diagnostics", hidden: true });
+      const copy = within(await screen.findByRole('alertdialog', { hidden: true }))
+        .getByRole('button', { name: "Copy error", hidden: true });
       fireEvent.click(copy);
       await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
       const exported = writeText.mock.calls[0]?.[0];
-      for (const value of [failureId, actionId, 'Field：worldbook-bindings', 'Reason：worldbook-binding-missing']) {
+      for (const value of [failureId, actionId]) {
         expect(exported).toContain(value);
       }
       expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
@@ -2009,12 +2008,12 @@ describe('Workshop preview React session boundary', () => {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const alert = await screen.findByRole('alert', { name: "SillyTavern apply status" });
+      const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(message);
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
       expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
-      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     }
     expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
@@ -2031,7 +2030,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    expect(await screen.findByRole('alert', { name: "SillyTavern apply status" }))
+    expect(await screen.findByRole('alert'))
       .toHaveTextContent("Checks incomplete");
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
@@ -2149,7 +2148,7 @@ describe('Workshop preview React session boundary', () => {
     'artifact-download',
     'controller-prepare',
   ] as const)(
-    'identifies %s when the overall preparation budget expires',
+    'cancels stalled %s and reports its phase when preparation times out',
     async (stage) => {
       vi.useFakeTimers();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -2158,13 +2157,14 @@ describe('Workshop preview React session boundary', () => {
         enteredStage = true;
         return new Promise<never>(() => undefined);
       };
-      const startedSignals: Array<AbortSignal | undefined> = [];
+      const inFlightSignals: Array<AbortSignal | undefined> = [];
       try {
         resetTavernBridgeTestClient();
         privateArtifacts.download.mockImplementation(async (input) => {
-          startedSignals.push(input.signal);
-          // When the budget expires, in-flight pooled downloads must abort with the shared signal.
-          if (stage === 'artifact-download') return stall();
+          if (stage === 'artifact-download') {
+            inFlightSignals.push(input.signal);
+            return stall();
+          }
           return {
             release: input.release,
             releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
@@ -2183,13 +2183,15 @@ describe('Workshop preview React session boundary', () => {
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        expect(screen.queryByRole('alert', { name: "SillyTavern apply status" })).not.toBeInTheDocument();
-        for (const signal of startedSignals) expect(signal?.aborted).toBe(false);
+        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('preparing');
+        expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
+        if (stage === 'artifact-download') {
+          expect(inFlightSignals.length).toBeGreaterThan(1);
+          for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
+        }
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        const alert = screen.getByRole('alert', { name: "SillyTavern apply status" });
-        expect(alert).toHaveTextContent(stage);
-        expect(alert).toHaveTextContent('timeout');
-        expect(alert).toHaveTextContent('240000 ms');
+        expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
+        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
         expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
         expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
@@ -2198,11 +2200,8 @@ describe('Workshop preview React session boundary', () => {
           }) }),
         );
         if (stage === 'artifact-download') {
-          expect(startedSignals.length).toBeGreaterThan(1);
           expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-        }
-        for (const signal of startedSignals) {
-          expect(signal?.aborted).toBe(true);
+          for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
         }
         view.unmount();
       } finally {

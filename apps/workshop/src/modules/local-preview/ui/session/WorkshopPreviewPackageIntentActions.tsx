@@ -19,10 +19,11 @@ import type {
 import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
+import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import {
   describePackageInstallState,
@@ -67,17 +68,9 @@ function secondaryActionClassName(
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
-function RegistryLoadingNotice() {
-  const t = useTranslations(packageInstallMessages);
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setDismissed(true), 6000);
-    return () => window.clearTimeout(timeout);
-  }, []);
-  if (dismissed) return null;
-  return <WorkshopNotice floating role="status" title={t("loading_public_directory")} onDismiss={() => setDismissed(true)}>
-    {t("you_can_browse_current_directory_content_installation_plans_can_be_che")}</WorkshopNotice>;
-}
+const REGISTRY_LOADING_TOAST_ID = 'workshop-registry-loading';
+const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
+const REGISTRY_STALE_TOAST_ID = 'workshop-registry-status-stale';
 
 export function PackageIntentRegistryStatus({
   failureCategory,
@@ -88,43 +81,71 @@ export function PackageIntentRegistryStatus({
 }: ConsumerRegistryStatusProps) {
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
-  if (status === 'not-found' || (status === 'ready' && interactive)) {
-    return null;
-  }
-  if (status === 'failed') {
-    const failure = presentWorkshopRegistryFailureCategory(failureCategory, locale);
-    return (
-      <WorkshopNotice
-        floating
-        action={(
-          <RefreshActionButton label={t("retry_public_directory")} onClick={onRetry} />
-        )}
-        role="alert"
-        title={failure.title}
-        tone="error"
-      >
-        {failure.description} {t("installation_adjustments_paused")}<WorkshopFailureDetails failureId={failureId} code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE" />
-      </WorkshopNotice>
-    );
-  }
+  const { showToast, closeToast } = useToast();
   const loading = status === 'loading';
-  return (
-    <>
-      {loading ? <RegistryLoadingNotice /> : <WorkshopNotice
-        floating
-        role="status"
-        title={t("current_directory_expired")}
-        tone="warning"
-      >
-        {t("refresh_the_page_before_adjusting_the_installation_plan")}</WorkshopNotice>}
-      {loading ? (
-        <noscript>
-          <WorkshopNotice title={t("current_directory_content_can_be_browsed")}>
-            {t("enable_javascript_to_check_and_adjust_installation_plans")}</WorkshopNotice>
-        </noscript>
-      ) : null}
-    </>
-  );
+  const failed = status === 'failed';
+  const hidden = status === 'not-found' || (status === 'ready' && interactive);
+  const stale = !loading && !failed && !hidden;
+
+  useEffect(() => {
+    if (loading) {
+      showToast({
+        id: REGISTRY_LOADING_TOAST_ID,
+        message: t("loading_public_directory"),
+        description: t("you_can_browse_current_directory_content_installation_plans_can_be_che"),
+        tone: 'info',
+        duration: 6000,
+      });
+    } else {
+      closeToast(REGISTRY_LOADING_TOAST_ID);
+    }
+  }, [loading, t, showToast, closeToast]);
+
+  useEffect(() => {
+    if (failed) {
+      const failure = presentWorkshopRegistryFailureCategory(failureCategory, locale);
+      showToast({
+        id: REGISTRY_FAILED_TOAST_ID,
+        message: failure.title,
+        description: `${failure.description} ${t("installation_adjustments_paused")}`,
+        tone: 'error',
+        persistent: true,
+        actions: <>
+          <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
+          <WorkshopCopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
+        </>,
+      });
+    } else {
+      closeToast(REGISTRY_FAILED_TOAST_ID);
+    }
+  }, [failed, failureCategory, failureId, locale, t, onRetry, showToast, closeToast]);
+
+  useEffect(() => {
+    if (stale) {
+      showToast({
+        id: REGISTRY_STALE_TOAST_ID,
+        message: t("current_directory_expired"),
+        description: t("refresh_the_page_before_adjusting_the_installation_plan"),
+        tone: 'warning',
+        persistent: true,
+      });
+    } else {
+      closeToast(REGISTRY_STALE_TOAST_ID);
+    }
+  }, [stale, t, showToast, closeToast]);
+
+  useEffect(() => () => {
+    closeToast(REGISTRY_LOADING_TOAST_ID);
+    closeToast(REGISTRY_FAILED_TOAST_ID);
+    closeToast(REGISTRY_STALE_TOAST_ID);
+  }, [closeToast]);
+
+  return loading ? (
+    <noscript>
+      <WorkshopNotice title={t("current_directory_content_can_be_browsed")}>
+        {t("enable_javascript_to_check_and_adjust_installation_plans")}</WorkshopNotice>
+    </noscript>
+  ) : null;
 }
 
 /**

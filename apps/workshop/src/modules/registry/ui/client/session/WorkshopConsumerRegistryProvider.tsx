@@ -22,7 +22,7 @@ import {
 import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@/modules/registry/client/consumer-session';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { useToast } from '@daoyuan/ui/toast';
 import {
   WorkshopConsumerRegistryContext,
   type WorkshopConsumerRegistryContextValue,
@@ -194,6 +194,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   createSession: WorkshopConsumerRegistrySessionFactory;
 }>) {
   const t = useTranslations(registryMessages);
+  const { showToast, closeToast } = useToast();
   const [session] = useState(
     () => new DeferredWorkshopConsumerRegistrySession(createSession),
   );
@@ -204,6 +205,22 @@ export function WorkshopConsumerRegistrySessionBoundary({
   );
 
   useEffect(() => session.connect(), [session]);
+
+  const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  useEffect(() => {
+    if (stale) {
+      showToast({
+        id: 'workshop-registry-stale',
+        message: t("using_the_last_successfully_loaded_content"),
+        description: t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo"),
+        tone: 'warning',
+        persistent: true,
+      });
+    } else {
+      closeToast('workshop-registry-stale');
+    }
+  }, [stale, t, showToast, closeToast]);
+  useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
     () => Object.freeze({
@@ -223,10 +240,6 @@ export function WorkshopConsumerRegistrySessionBoundary({
   return (
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
-        {snapshot.registrySnapshotSource === 'last-known-good' ? (
-          <WorkshopNotice floating label={t("public_directory_status")} role="alert" tone="warning" title={t("using_the_last_successfully_loaded_content")}>
-            {t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo")}</WorkshopNotice>
-        ) : null}
         {children}
       </Fragment>
     </WorkshopConsumerRegistryContext.Provider>
