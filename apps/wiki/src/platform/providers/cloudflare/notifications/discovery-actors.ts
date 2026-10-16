@@ -1,12 +1,12 @@
 import 'server-only';
 
-import { z } from 'zod';
 import {
   adminNotificationListCodec,
   NOTIFICATION_PAGE_SIZE,
   notificationErrorCodec,
   notificationIdSchema,
   notificationListQuerySchema,
+  notificationTimestampSchema,
 } from '@daoyuan/notifications/contracts';
 import {
   acknowledgeCodec,
@@ -14,7 +14,7 @@ import {
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
   inboxListViewCodec,
-  inboxReadStateCodec,
+  inboxUnreadStateCodec,
   notificationDiscoveryMetadataCodec,
   readStageCodec,
   referenceExistsCodec,
@@ -99,14 +99,12 @@ function referencePage(storage: DurableObjectStorage, query: ReferenceQuery) {
 
 function countUnread(storage: DurableObjectStorage, data: UnreadCountQuery, globalOnly: boolean) {
   const reads = new Map(data.reads.map((read) => [read.notificationId, read.stage]));
-  const dismissedIds = new Set(data.dismissedIds ?? []);
   let count = 0;
   // Only compact discovery metadata is scanned. Bodies, polls and ballots stay
   // in their owner and pagination never copies them into account inboxes.
   for (const row of storage.sql.exec<{ id: string; closes_at: number | null }>(
     `SELECT id, closes_at FROM notification_references ${globalOnly ? "WHERE audience='global'" : ''}`,
   )) {
-    if (dismissedIds.has(row.id)) continue;
     if ((reads.get(row.id) ?? 0) < getNotificationStage({ closesAt: row.closes_at }, data.now)) count += 1;
   }
   return count;
@@ -123,6 +121,12 @@ function storedReadStage(storage: DurableObjectStorage, notificationId: string) 
     'SELECT stage FROM notification_reads WHERE notification_id = ?', notificationId,
   ).toArray()[0];
   return row?.stage ?? 0;
+}
+
+function acknowledgeRead(storage: DurableObjectStorage, read: { notificationId: string; stage: number }) {
+  storage.sql.exec(`INSERT INTO notification_reads (notification_id, stage) VALUES (?, ?)
+    ON CONFLICT(notification_id) DO UPDATE SET stage = MAX(notification_reads.stage, excluded.stage)`,
+  read.notificationId, read.stage);
 }
 
 function readRecords(storage: DurableObjectStorage) {
@@ -215,16 +219,18 @@ export class InboxActor extends NotificationSocketActor {
     });
   }
 
-  async unreadCount(input: unknown) {
-    return unreadCountCodec.encode(countUnread(this.ctx.storage, unreadCountQueryCodec.decode(input).data, false));
-  }
-
   async contains(input: unknown) {
     return referenceExistsCodec.encode(containsReference(this.ctx.storage, referenceLookupCodec.decode(input).data.id, false));
   }
 
-  async readState() {
-    return inboxReadStateCodec.encode({ reads: readRecords(this.ctx.storage), dismissals: dismissalRecords(this.ctx.storage) });
+  /** Returns the account snapshot the shared feed count needs, plus this inbox's own unread count. */
+  async unreadState(now: number) {
+    notificationTimestampSchema.parse(now);
+    const reads = readRecords(this.ctx.storage);
+    return inboxUnreadStateCodec.encode({
+      reads,
+      unreadCount: countUnread(this.ctx.storage, { now, reads }, false),
+    });
   }
 
   async readStage(notificationId: string) {
@@ -232,23 +238,26 @@ export class InboxActor extends NotificationSocketActor {
     return readStageCodec.encode(storedReadStage(this.ctx.storage, notificationId));
   }
 
-  async setDismissed(notificationId: string, dismissed: boolean): Promise<void> {
+  async clearDismissed(notificationId: string): Promise<void> {
     notificationIdSchema.parse(notificationId);
-    z.boolean().parse(dismissed);
-    if (dismissed) {
-      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO notification_dismissals (notification_id) VALUES (?)', notificationId);
-    } else {
-      this.ctx.storage.sql.exec('DELETE FROM notification_dismissals WHERE notification_id = ?', notificationId);
-    }
+    this.ctx.storage.sql.exec('DELETE FROM notification_dismissals WHERE notification_id = ?', notificationId);
     this.changed();
   }
 
   async acknowledge(input: unknown) {
     const { data } = acknowledgeCodec.decode(input);
-    this.ctx.storage.sql.exec(`INSERT INTO notification_reads (notification_id, stage) VALUES (?, ?)
-      ON CONFLICT(notification_id) DO UPDATE SET stage = MAX(notification_reads.stage, excluded.stage)`,
-    data.notificationId, data.stage);
+    acknowledgeRead(this.ctx.storage, data);
     this.changed();
     return readStageCodec.encode(storedReadStage(this.ctx.storage, data.notificationId));
+  }
+
+  /** Acknowledges the displayed stage and hides the notice as one write with one signal. */
+  async dismiss(input: unknown): Promise<void> {
+    const { data } = acknowledgeCodec.decode(input);
+    this.ctx.storage.transactionSync(() => {
+      acknowledgeRead(this.ctx.storage, data);
+      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO notification_dismissals (notification_id) VALUES (?)', data.notificationId);
+    });
+    this.changed();
   }
 }

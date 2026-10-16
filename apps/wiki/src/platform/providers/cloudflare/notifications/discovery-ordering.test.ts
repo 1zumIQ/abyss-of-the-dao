@@ -8,7 +8,7 @@ import {
   notificationDiscoveryMetadataCodec,
   acknowledgeCodec,
   inboxListViewCodec,
-  inboxReadStateCodec,
+  inboxUnreadStateCodec,
   unreadCountCodec,
   unreadCountQueryCodec,
   type NotificationDiscoveryMetadata,
@@ -34,6 +34,8 @@ function state(database: DatabaseSync): DurableObjectState {
         return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
       },
     },
+    // Rollback is covered by deletion.test.ts; these queries exercise successful writes.
+    transactionSync: <Value>(operation: () => Value) => operation(),
   };
   return { storage } as unknown as DurableObjectState;
 }
@@ -122,9 +124,7 @@ it('persists account dismissals across wakeups and restores without changing rea
   const actorState = state(database);
   const inbox = new InboxActor(actorState, environment);
   const otherInbox = new InboxActor(state(otherDatabase), environment);
-  await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: openVote, stage: 2 }));
-  await inbox.setDismissed(openVote, true);
-  await inbox.setDismissed(openVote, true);
+  await inbox.dismiss(acknowledgeCodec.encode({ notificationId: openVote, stage: 2 }));
 
   const restored = new InboxActor(actorState, environment);
   expect(await listView(restored)).toMatchObject({
@@ -133,19 +133,20 @@ it('persists account dismissals across wakeups and restores without changing rea
   });
   expect((await listView(otherInbox)).dismissals).toEqual([]);
 
-  await restored.setDismissed(openVote, false);
-  await restored.setDismissed(openVote, false);
+  await restored.clearDismissed(openVote);
+  await restored.clearDismissed(openVote);
   expect(await listView(new InboxActor(actorState, environment))).toMatchObject({
     dismissals: [],
     reads: [{ notificationId: openVote, stage: 2 }],
   });
 });
 
-it.each(['global', 'personal'] as const)('excludes dismissed %s notices from unread counts and ignores orphan dismissals', async (audience) => {
+it.each(['global', 'personal'] as const)('keeps dismissed %s notices read after restoring them', async (audience) => {
   using inboxDatabase = new DatabaseSync(':memory:');
   using feedDatabase = new DatabaseSync(':memory:');
   const inbox = new InboxActor(state(inboxDatabase), environment);
-  const actor = audience === 'global' ? new SharedFeedActor(state(feedDatabase), environment) : inbox;
+  const feed = new SharedFeedActor(state(feedDatabase), environment);
+  const actor = audience === 'global' ? feed : inbox;
   for (const id of [openVote, freshNotice]) {
     await actor.upsert(notificationDiscoveryMetadataCodec.encode({
       id, title: 'Site update', audience, publishedAt: 1_000, closesAt: null,
@@ -153,19 +154,16 @@ it.each(['global', 'personal'] as const)('excludes dismissed %s notices from unr
     }));
   }
   async function count() {
-    const { reads, dismissals } = inboxReadStateCodec.decode(await inbox.readState()).data;
-    return unreadCountCodec.decode(await actor.unreadCount(unreadCountQueryCodec.encode({
-      now: 10_000, reads, dismissedIds: dismissals,
+    const { reads, unreadCount } = inboxUnreadStateCodec.decode(await inbox.unreadState(10_000)).data;
+    const globalCount = unreadCountCodec.decode(await feed.unreadCount(unreadCountQueryCodec.encode({
+      now: 10_000, reads,
     }))).data;
+    return unreadCount + globalCount;
   }
 
-  // Calls from an older reader omit the additive dismissals query field.
-  expect(unreadCountCodec.decode(await actor.unreadCount(unreadCountQueryCodec.encode({ now: 10_000, reads: [] }))).data).toBe(2);
-  await inbox.setDismissed(openVote, true);
+  expect(await count()).toBe(2);
+  await inbox.dismiss(acknowledgeCodec.encode({ notificationId: openVote, stage: 1 }));
   expect(await count()).toBe(1);
-  await inbox.setDismissed(openVote, false);
-  expect(await count()).toBe(2);
-
-  await inbox.setDismissed(resultReminder, true);
-  expect(await count()).toBe(2);
+  await inbox.clearDismissed(openVote);
+  expect(await count()).toBe(1);
 });

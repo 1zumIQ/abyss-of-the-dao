@@ -308,9 +308,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
       // Replacing SWR's homepage data would cancel a newer in-flight snapshot.
       // A visible list reads its authoritative page; a hidden one waits for Back.
       if (activeListVisible.current && dismissalWrites.current === 0) void mutateCache('notification-list').catch(() => undefined);
-      // The POST is already committed. An unavailable count read cannot turn a
-      // saved ballot/read acknowledgement into a mutation failure.
-      if (dismissalWrites.current === 0) void count.mutate().catch(() => undefined);
+      // A ballot cannot change the unread count. The POST is already committed,
+      // so an unavailable count read cannot turn a read into a mutation failure.
+      if (operation === 'read' && dismissalWrites.current === 0) void count.mutate().catch(() => undefined);
     });
     mutations.current.set(key, application);
     return application.finally(() => {

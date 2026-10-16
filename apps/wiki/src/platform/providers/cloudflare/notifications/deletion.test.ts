@@ -8,13 +8,16 @@ import {
   deleteNotificationResultCodec,
   dismissNotificationResultCodec,
   editNotificationCommandCodec,
+  notificationChangedSignalCodec,
   notificationErrorCodec,
   voteNotificationCommandCodec,
   type NotificationContent,
 } from '@daoyuan/notifications/contracts';
 import {
   accountRequestCodec,
-  inboxReadStateCodec,
+  connectionAttachmentCodec,
+  discoveryQueryCodec,
+  inboxListViewCodec,
   notificationDiscoveryMetadataCodec,
   participatedPollsCodec,
   referenceExistsCodec,
@@ -23,13 +26,12 @@ import {
 import { SharedFeedActor, InboxActor } from './discovery-actors';
 import { NotificationActor } from './notification-actor';
 
-// These tests exercise the actual SQL, owner and discovery methods. Socket
-// transport is a separate boundary and does not need a workerd process here.
-vi.mock('./socket-actor', () => ({
-  NotificationSocketActor: class {
+// Keep SQL, owner, discovery and socket authorization real; only the Actors
+// transport needs a workerd process.
+vi.mock('@cloudflare/actors', () => ({
+  Actor: class {
+    sockets = { connections: new Map<string, WebSocket>() };
     constructor(protected ctx: DurableObjectState, protected env: CloudflareEnv) {}
-    changed() {}
-    protected notifyConnections() {}
   },
 }));
 
@@ -109,8 +111,9 @@ const lookup = referenceLookupCodec.encode({ id });
 function setup(audience: 'global' | 'personal' = 'global', content: Partial<NotificationContent> = {}) {
   const environment = {} as CloudflareEnv;
   const ownerState = state(id);
+  const inboxState = state(accountKey);
   const feed = new SharedFeedActor(state('site'), environment);
-  const inbox = new InboxActor(state(accountKey), environment);
+  const inbox = new InboxActor(inboxState, environment);
   Object.assign(environment, {
     SharedFeedActor: { getByName: () => feed },
     InboxActor: { get: () => inbox, idFromName: identity, idFromString: identity },
@@ -131,7 +134,18 @@ function setup(audience: 'global' | 'personal' = 'global', content: Partial<Noti
     await ownerState.storage.deleteAlarm();
     await new NotificationActor(ownerState, environment).alarm();
   }
-  return { owner, ownerState, environment, feed, inbox, create, mutate, fireAlarm };
+  return { owner, ownerState, environment, feed, inbox, inboxState, create, mutate, fireAlarm };
+}
+
+function connect(actor: NotificationActor | InboxActor) {
+  const attachment = connectionAttachmentCodec.encode({ accountKey, expiresAt: Date.now() + 3_600_000 });
+  const socket = {
+    send: vi.fn(),
+    close: vi.fn(),
+    deserializeAttachment: () => attachment,
+  };
+  actor.sockets.connections.set(accountKey, socket as unknown as WebSocket);
+  return socket;
 }
 
 describe('notification deletion', () => {
@@ -291,37 +305,86 @@ describe('notification deletion', () => {
   });
 });
 
+async function accountState(inbox: InboxActor) {
+  const { reads, dismissals } = inboxListViewCodec.decode(await inbox.listView(discoveryQueryCodec.encode({
+    now: Date.now(), offset: 0, limit: 1,
+  }))).data;
+  return { reads, dismissals };
+}
+
 describe('notification dismissal', () => {
   it('authorizes dismissals, rejects open polls and acknowledges closed results before hiding', async () => {
     const { owner, inbox, create } = setup('personal', { closesAt: Date.now() + 60_000 });
     await owner.create(create);
     expect(notificationErrorCodec.decode(await owner.dismiss(accountRequestCodec.encode({ accountKey: 'another-account' }))).data.code).toBe('FORBIDDEN');
     expect(notificationErrorCodec.decode(await owner.dismiss(account)).data.code).toBe('POLL_OPEN');
-    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({ reads: [], dismissals: [] });
+    expect(await accountState(inbox)).toEqual({ reads: [], dismissals: [] });
 
     vi.spyOn(Date, 'now').mockReturnValue(create.data.closesAt! + 1);
     expect(dismissNotificationResultCodec.decode(await owner.dismiss(account)).data).toEqual({ id, dismissed: true });
-    await inbox.setDismissed(id, false);
-    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
-      reads: [{ notificationId: id, stage: 2 }], dismissals: [],
-    });
+    await inbox.clearDismissed(id);
+    expect(await accountState(inbox)).toEqual({ reads: [{ notificationId: id, stage: 2 }], dismissals: [] });
   });
 
-  it('keeps a saved acknowledgement when a later dismissal fails, and retries safely', async () => {
-    const { owner, inbox, create } = setup('global', { polls: [], closesAt: null });
+  it('saves the acknowledgement and dismissal together, signals once and retries safely', async () => {
+    const { owner, inbox, inboxState, create } = setup('global', { polls: [], closesAt: null });
     await owner.create(create);
-    vi.spyOn(inbox, 'acknowledge').mockRejectedValueOnce(new Error('Read unavailable'));
-    await expect(owner.dismiss(account)).rejects.toThrow('Read unavailable');
-    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({ reads: [], dismissals: [] });
+    const socket = connect(inbox);
+    inboxState.storage.sql.exec(`CREATE TEMP TRIGGER reject_notification_dismissal
+      BEFORE INSERT ON notification_dismissals BEGIN
+        SELECT RAISE(ABORT, 'Dismissal storage unavailable');
+      END`);
+    await expect(owner.dismiss(account)).rejects.toThrow('Dismissal storage unavailable');
+    expect(await accountState(inbox)).toEqual({ reads: [], dismissals: [] });
+    expect(socket.send).not.toHaveBeenCalled();
 
-    vi.spyOn(inbox, 'setDismissed').mockRejectedValueOnce(new Error('Dismiss unavailable'));
-    await expect(owner.dismiss(account)).rejects.toThrow('Dismiss unavailable');
-    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
-      reads: [{ notificationId: id, stage: 1 }], dismissals: [],
-    });
+    inboxState.storage.sql.exec('DROP TRIGGER reject_notification_dismissal');
     await owner.dismiss(account);
-    expect(inboxReadStateCodec.decode(await inbox.readState()).data).toEqual({
-      reads: [{ notificationId: id, stage: 1 }], dismissals: [id],
-    });
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith(notificationChangedSignalCodec.encodeJson({ type: 'changed' }));
+    await owner.dismiss(account);
+    expect(await accountState(inbox)).toEqual({ reads: [{ notificationId: id, stage: 1 }], dismissals: [id] });
+  });
+});
+
+describe('ballot signals', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('signals detail viewers at once, then coalesces a burst into one trailing signal', async () => {
+    vi.useFakeTimers();
+    const { owner, create } = setup();
+    await owner.create(create);
+    const socket = connect(owner);
+    const vote = (optionId: string) => owner.vote(account, voteNotificationCommandCodec.encode({
+      contentRevision: 1, pollId: poll.id, selectedOptionIds: [optionId],
+    }));
+    await vote(poll.options[0].id);
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith(notificationChangedSignalCodec.encodeJson({ type: 'changed' }));
+    for (const option of [...poll.options, ...poll.options]) await vote(option.id);
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    await vote(poll.options[1].id);
+    expect(socket.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('invalidates a deleted personal poll without expiring a valid viewer after a vote burst', async () => {
+    vi.useFakeTimers();
+    const { owner, create } = setup('personal');
+    await owner.create(create);
+    const socket = connect(owner);
+    for (const option of poll.options) {
+      await owner.vote(account, voteNotificationCommandCodec.encode({
+        contentRevision: 1, pollId: poll.id, selectedOptionIds: [option.id],
+      }));
+    }
+    socket.send.mockClear();
+
+    await owner.remove(removeCommand);
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith(notificationChangedSignalCodec.encodeJson({ type: 'changed' }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(socket.send).toHaveBeenCalledTimes(1);
   });
 });

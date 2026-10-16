@@ -27,7 +27,7 @@ import {
   feedDiscoveryQueryCodec,
   hasVisibleNotificationReference,
   inboxListViewCodec,
-  inboxReadStateCodec,
+  inboxUnreadStateCodec,
   participatedPollsCodec,
   unreadCountCodec,
   unreadCountQueryCodec,
@@ -79,19 +79,14 @@ async function visibleNotification(
   });
 }
 
-async function aggregateUnreadCount(bindings: NotificationBindings, accountKey: string, query: unknown): Promise<number> {
-  const [globalCount, personalCount] = await Promise.all([
-    bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(query),
-    bindings.inbox(accountKey).unreadCount(query),
-  ]);
-  return unreadCountCodec.decode(globalCount).data + unreadCountCodec.decode(personalCount).data;
-}
-
 export async function getNotificationUnreadCount(request: Request): Promise<Response> {
   return authenticated(request, async (bindings, accountKey) => {
     const now = Date.now();
-    const { reads, dismissals } = inboxReadStateCodec.decode(await bindings.inbox(accountKey).readState()).data;
-    const unreadCount = await aggregateUnreadCount(bindings, accountKey, unreadCountQueryCodec.encode({ now, reads, dismissedIds: dismissals ?? [] }));
+    const personal = inboxUnreadStateCodec.decode(await bindings.inbox(accountKey).unreadState(now)).data;
+    const globalCount = await bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(
+      unreadCountQueryCodec.encode({ now, reads: personal.reads }),
+    );
+    const unreadCount = personal.unreadCount + unreadCountCodec.decode(globalCount).data;
     return Response.json(notificationUnreadCountCodec.encode({ unreadCount }), { headers: privateHeaders });
   });
 }
@@ -170,7 +165,7 @@ export async function dismissNotification(request: Request, notificationId: stri
     if (dismissed) {
       return successOrError(await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey })), dismissNotificationResultCodec);
     }
-    await bindings.inbox(accountKey).setDismissed(id, false);
+    await bindings.inbox(accountKey).clearDismissed(id);
     return Response.json(dismissNotificationResultCodec.encode({ id, dismissed }), { headers: privateHeaders });
   });
 }
