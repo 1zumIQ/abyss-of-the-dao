@@ -100,8 +100,8 @@
     width: var(--desktop-filter-width);
     margin: 0;
     transition: var(--grid-sidebar-transition);
-    clip-path: inset(0 round 1rem);
-    border-radius: 1rem;
+    clip-path: inset(0 round var(--radius-card-lg));
+    border-radius: var(--radius-card-lg);
     overscroll-behavior: contain;
   }
 
@@ -140,7 +140,7 @@
     pointer-events: none;
     opacity: 1;
     transform: none;
-    clip-path: inset(0 100% 0 0 round 1rem);
+    clip-path: inset(0 100% 0 0 round var(--radius-card-lg));
     transition: var(--grid-sidebar-transition);
     transition-delay: var(--grid-sidebar-hide-delay);
   }
@@ -186,25 +186,25 @@
     width: var(--catalog-sidebar-width);
     height: calc(100dvh - var(--topbar-sidebar-top, var(--desktop-content-top)) - 1rem);
     transition: var(--grid-sidebar-transition);
-    clip-path: inset(0 round 1rem);
+    clip-path: inset(0 round var(--radius-card-lg));
     align-content: start;
     background: var(--panel);
     box-shadow: var(--shadow-surface);
     max-height: none;
-    border-radius: 1rem;
+    border-radius: var(--radius-card-lg);
     overflow: auto;
     overscroll-behavior: contain;
   }
 
   .c-lore-page__reader, .c-fortune-page__reader {
-    border-radius: 1rem;
+    border-radius: var(--radius-card-lg);
   }
 
   .c-wiki-route-shell--sidebar-collapsed .c-lore-directory--desktop,
   .c-wiki-route-shell--sidebar-collapsed .c-fortune-directory--desktop {
     visibility: hidden;
     pointer-events: none;
-    clip-path: inset(0 100% 0 0 round 1rem);
+    clip-path: inset(0 100% 0 0 round var(--radius-card-lg));
     transition-delay: var(--grid-sidebar-hide-delay);
   }
 
@@ -226,7 +226,7 @@
 @media (width > 45rem) {
   :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__reader-panel {
     align-content: start;
-    border-radius: 1rem;
+    border-radius: var(--radius-card-lg);
     background: var(--panel);
     box-shadow: var(--shadow-surface);
   }

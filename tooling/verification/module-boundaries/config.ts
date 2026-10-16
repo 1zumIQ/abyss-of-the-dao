@@ -106,6 +106,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/shared/ui/LoadingSkeleton',
       },
       {
+        entryFile: 'apps/wiki/src/shared/ui/PillButton.tsx',
+        importPath: '@/shared/ui/PillButton',
+      },
+      {
         entryFile: 'apps/wiki/src/shared/ui/SearchHighlight.tsx',
         importPath: '@/shared/ui/SearchHighlight',
       },

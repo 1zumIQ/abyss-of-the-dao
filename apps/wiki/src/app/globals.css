@@ -17,6 +17,7 @@
 @import "../modules/catalog/modal/embed/close-surface.css";
 @import "../shared/styles/base.css";
 @import "../shared/ui/icon-button.css";
+@import "../shared/ui/pill-button.css";
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";

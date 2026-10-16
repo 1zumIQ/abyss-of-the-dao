@@ -500,7 +500,7 @@
   min-height: 12rem;
   padding: 1rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 20%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   color: var(--text-muted);
   background: color-mix(in srgb, var(--panel) 42%, transparent);
   text-align: center;

@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Sparkles, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { cn } from '@daoyuan/ui/cn';
 
 export function FavoritesOnlyButton({
@@ -22,7 +22,7 @@ export function FavoritesOnlyButton({
   const t = useTranslations(messages);
   const label = providedLabel ?? t('favorites');
   return (
-    <Button
+    <PillButton
       id={id}
       type="button"
       variant="ghost"
@@ -34,7 +34,7 @@ export function FavoritesOnlyButton({
       title={t('favoritesOnly')}
     >
       <Star aria-hidden="true" fill={favoritesOnly ? 'currentColor' : 'none'} />
-    </Button>
+    </PillButton>
   );
 }
 
@@ -56,7 +56,7 @@ function PortraitPreferenceButton({
   children: ReactNode;
 }) {
   return (
-    <Button
+    <PillButton
       id={id}
       type="button"
       variant="ghost"
@@ -69,7 +69,7 @@ function PortraitPreferenceButton({
       disabled={disabled}
     >
       {children}
-    </Button>
+    </PillButton>
   );
 }
 

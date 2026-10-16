@@ -165,10 +165,10 @@ function renderCallbackPage(view: CallbackView, script = '', status = view.succe
     body{min-height:100dvh;margin:0;display:grid;place-items:center;padding:1.5rem;box-sizing:border-box}
     main{max-width:28rem;text-align:center;padding:2rem;border:0.0625rem solid #6f5a35;border-radius:1rem;background:#211c16}
     h1{font-size:1.25rem;margin:0 0 .75rem}p{font-size:.9375rem;line-height:1.7;margin:0;color:#c7b99f}
-    button{margin-top:1.25rem;padding:.65rem 1.1rem;border:0.0625rem solid #9d824d;border-radius:.5rem;background:#352b1c;color:inherit;font:inherit;cursor:pointer}
+    button{margin-top:1.25rem;padding:.65rem 1.1rem;border:0.0625rem solid #9d824d;border-radius:62.4375rem;background:#352b1c;color:inherit;font:inherit;cursor:pointer}
     button:focus-visible{outline:0.125rem solid #f1e6cf;outline-offset:.2rem}
     label{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.25rem;font-size:.875rem}
-    select{border:0.0625rem solid #9d824d;border-radius:.375rem;background:#352b1c;color:inherit;font:inherit;padding:.4rem .5rem}
+    select{border:0.0625rem solid #9d824d;border-radius:0.625rem;background:#352b1c;color:inherit;font:inherit;padding:.4rem .5rem}
   </style>
 </head>
 <body>
