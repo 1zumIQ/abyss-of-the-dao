@@ -24,14 +24,6 @@ export type WorkshopPreviewRegistryResourceFetch =
 
 export type WorkshopPreviewRegistryResourceFetchOptions = Readonly<{
   fetch?: WorkshopPreviewRegistryResourceFetch;
-  onMemoryUsage?(
-    usage: Readonly<{
-      retainedBytes: number;
-      reservedBytes: number;
-      liveBytes: number;
-      highWaterBytes: number;
-    }>,
-  ): void;
 }>;
 
 export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
@@ -57,31 +49,10 @@ async function fetchReleaseDocumentPlan(
   options: Readonly<{
     fetch?: WorkshopPreviewRegistryResourceFetch;
     signal: AbortSignal;
-    onMemoryUsage?: WorkshopPreviewRegistryResourceFetchOptions['onMemoryUsage'];
   }>,
 ): Promise<readonly Uint8Array[]> {
   const documents = new Array<Uint8Array>(resources.length);
   let nextIndex = 0;
-  let reservedBytes = 0;
-  let retainedBytes = 0;
-  let highWaterBytes = 0;
-  const reportMemoryUsage = (): void => {
-    const liveBytes = retainedBytes + reservedBytes;
-    if (liveBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-      throw new WorkshopPreviewReleaseDocumentReadError({
-        budget: 'releaseDocumentBytes',
-        actual: liveBytes,
-        limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-      });
-    }
-    highWaterBytes = Math.max(highWaterBytes, liveBytes);
-    options.onMemoryUsage?.(Object.freeze({
-      retainedBytes,
-      reservedBytes,
-      liveBytes,
-      highWaterBytes,
-    }));
-  };
   const fetchNext = async (): Promise<void> => {
     while (true) {
       options.signal.throwIfAborted();
@@ -89,22 +60,10 @@ async function fetchReleaseDocumentPlan(
       nextIndex += 1;
       const resource = resources[index];
       if (!resource) return;
-      reservedBytes += resource.byteLength;
-      reportMemoryUsage();
-      try {
-        const bytes = await readWorkshopAuthenticatedExactResourceBytes(
-          resource,
-          options,
-        );
-        reservedBytes -= resource.byteLength;
-        retainedBytes += bytes.byteLength;
-        documents[index] = bytes;
-        reportMemoryUsage();
-      } catch (error) {
-        reservedBytes -= resource.byteLength;
-        reportMemoryUsage();
-        throw error;
-      }
+      documents[index] = await readWorkshopAuthenticatedExactResourceBytes(
+        resource,
+        options,
+      );
     }
   };
   await Promise.all(Array.from(
@@ -155,7 +114,6 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
         return await fetchReleaseDocumentPlan(authenticated, {
           fetch: options.fetch,
           signal,
-          onMemoryUsage: options.onMemoryUsage,
         });
       } catch (error) {
         if (signal.aborted) throw error;

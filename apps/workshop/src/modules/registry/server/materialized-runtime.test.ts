@@ -10,6 +10,7 @@ import {
   buildRegistryCurrentBlobPathname,
   type WorkshopBlobReadStorePort,
 } from '@/platform/blob';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 
 import {
   createWorkshopMaterializedRegistryRuntime,
@@ -199,10 +200,32 @@ describe('Workshop materialized Registry SSR runtime', () => {
       currentPointerStore: currentPointerStore(chain.descriptorBytes, 65 * 1_024),
     });
 
-    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_current_read',
+      code: 'WORKSHOP_BLOB_READ_LIMIT_EXCEEDED',
+    });
     expect(fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it('identifies an unavailable private current pointer without exposing its locator', async () => {
+    const chain = await signedChain();
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: { access: 'private', get: async () => null },
+    });
+
+    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'MATERIALIZED_REGISTRY_READ_FAILED' });
+    expect(error).not.toHaveProperty('cause');
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_current_read',
+      classification: 'provider_response',
+      code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
+    });
   });
 
   it('allows only immutable ReleaseDocument locators with exact response length', async () => {
@@ -230,10 +253,15 @@ describe('Workshop materialized Registry SSR runtime', () => {
         signal: expect.any(AbortSignal),
       }),
     );
-    await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
+    const mismatch = await runtime.fetchReleaseDocumentBytes(documentUrl, {
       cache: 'force-cache',
       expectedByteLength: bytes.byteLength + 1,
-    })).rejects.toThrow(TypeError);
+    }).catch((error: unknown) => error);
+    expect(mismatch).toBeInstanceOf(TypeError);
+    expect(readWorkshopFailurePhase(mismatch)).toMatchObject({
+      classification: 'integrity',
+      code: 'WORKSHOP_REGISTRY_OBJECT_INVALID',
+    });
     await expect(runtime.fetchReleaseDocumentBytes(
       'https://attacker.example/release-document.json',
       { cache: 'force-cache', expectedByteLength: bytes.byteLength },
@@ -270,8 +298,14 @@ describe('Workshop materialized Registry SSR runtime', () => {
       },
     });
 
-    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_index_read',
+      classification: 'network_timeout',
+      code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT',
     });
     expect(requestSignal?.aborted).toBe(true);
   });
@@ -295,8 +329,14 @@ describe('Workshop materialized Registry SSR runtime', () => {
       },
     });
 
-    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_index_read',
+      classification: 'network_timeout',
+      code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT',
     });
     expect(requestSignal?.aborted).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
@@ -336,8 +376,14 @@ describe('Workshop materialized Registry SSR runtime', () => {
       fetch: async () => new Response(stalledBody, { status: 503 }),
     });
 
-    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_index_read',
+      classification: 'provider_response',
+      code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE',
     });
     expect(cancel).toHaveBeenCalledOnce();
   });

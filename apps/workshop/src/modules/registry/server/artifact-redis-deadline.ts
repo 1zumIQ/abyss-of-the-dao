@@ -3,6 +3,8 @@ import 'server-only';
 export const ARTIFACT_REDIS_DEADLINE_MS = 10_000;
 
 export class ArtifactRedisTimeoutError extends Error {
+  readonly code = 'WORKSHOP_ARTIFACT_REDIS_TIMEOUT' as const;
+
   constructor() {
     super('Artifact Redis operation timed out');
     this.name = 'ArtifactRedisTimeoutError';

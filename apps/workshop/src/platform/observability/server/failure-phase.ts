@@ -28,6 +28,13 @@ export type WorkshopFailurePhase =
   | 'validation_claim'
   | 'validation_finalize'
   | 'catalog_snapshot'
+  | 'registry_read'
+  | 'registry_current_read'
+  | 'registry_descriptor_verify'
+  | 'registry_index_read'
+  | 'registry_index_verify'
+  | 'download_counts_snapshot'
+  | 'download_counts_projection'
   | 'validation_snapshot'
   | 'submission_prepare'
   | 'submission_candidate'
@@ -51,6 +58,8 @@ type WorkshopFailureClassification =
   | 'database_capacity'
   | 'configuration'
   | 'schema_validation'
+  | 'integrity'
+  | 'provider_response'
   | 'response_size';
 
 type SafeFailureClassification = Readonly<{
@@ -112,6 +121,27 @@ const CODE_CLASSIFICATIONS: Readonly<Record<string, WorkshopFailureClassificatio
   WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID: 'configuration',
   WORKSHOP_IDENTITY_KEY_INDEPENDENCE_VIOLATION: 'configuration',
   WORKSHOP_BROWSER_JSON_RESPONSE_TOO_LARGE: 'response_size',
+  WORKSHOP_MATERIALIZED_REGISTRY_RUNTIME_CONFIGURATION_INVALID: 'configuration',
+  WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID: 'configuration',
+  WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID: 'configuration',
+  WORKSHOP_BLOB_PROTOCOL_INVALID: 'provider_response',
+  WORKSHOP_BLOB_OPERATION_TIMEOUT: 'network_timeout',
+  WORKSHOP_BLOB_BODY_TIMEOUT: 'network_timeout',
+  WORKSHOP_BLOB_READ_LIMIT_EXCEEDED: 'integrity',
+  WORKSHOP_BLOB_READ_SIZE_MISMATCH: 'integrity',
+  WORKSHOP_REGISTRY_OBJECT_TIMEOUT: 'network_timeout',
+  WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE: 'provider_response',
+  WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE: 'provider_response',
+  WORKSHOP_REGISTRY_OBJECT_INVALID: 'integrity',
+  REGISTRY_SNAPSHOT_SIGNATURE_INVALID: 'integrity',
+  REGISTRY_SNAPSHOT_NOT_YET_VALID: 'integrity',
+  REGISTRY_CANONICAL_WIRE_BYTES_INVALID: 'integrity',
+  REGISTRY_WIRE_SCHEMA_VERSION_UNSUPPORTED: 'schema_validation',
+  WORKSHOP_ARTIFACT_REDIS_TIMEOUT: 'network_timeout',
+  WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID: 'schema_validation',
+  WORKSHOP_ARTIFACT_REDIS_PROVIDER_FAILED: 'provider_response',
+  WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED: 'provider_response',
+  WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID: 'integrity',
 };
 
 function isObject(value: unknown): value is object {

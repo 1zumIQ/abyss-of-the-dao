@@ -532,3 +532,335 @@ than added to tests or builds.
 Stop after the single Controller repair. Revisit the rejected paths only with new consumer
 evidence or representative complete request/event CPU measurements, including internal calls
 and background work, rather than repeating these exploratory refactors.
+
+## 2026-10-16 Review catalog validation ownership follow-up
+
+This round began at clean `20c51b17f` and only removes repeated trusted-catalog parsing in
+`review/server/current-publication-policy.ts`. It does not reopen the preceding rejected paths.
+
+### Evidence and change
+
+The approval chain is `decision-operation.ts` → `WorkshopValidationCatalogPort.readCurrent()` →
+`isSubmissionCurrentlyPublishable()` → `resolveSubmissionPublicationCandidate()`. The catalog
+port already owns schema validation, canonical hashing and freezing, and explicitly requires
+callers to borrow its validated value. Approval nevertheless parsed the complete catalog at
+both policy functions. The other production caller, `read-operations.ts`, passes the persisted
+Validation snapshot's catalog to the same resolver helper. Its persistence owner first decodes
+the nested catalog with `decodeValidationSnapshotWithLineage()` and checks raw historical
+hash/length, catalog identity and submission/report lineage.
+
+The helper now accepts the existing `TrustedCatalogSnapshotDataV1` type, and both functions use
+that validated data directly. Remove only the two redundant catalog parses and their runtime
+import. Candidate validation, the resolver's own validation of the catalog with the candidate,
+duplicate-version rejection and approval's fail-closed result remain. No boundary decoder,
+historical reader, hash/lineage check, transaction, permission, public API or schema changed.
+The resolver constructs a fresh catalog projection; it does not mutate the borrowed input.
+No cache, state, helper layer, dependency or new test was introduced.
+
+### Verification and limits
+
+- The identical Review service/persistence, Validation catalog-port and pre-publication resolver
+  command passed before and after the edit: 4 files/38 tests each time. Existing cases cover
+  frozen resolution versus current catalog drift, capturing the exact current approval catalog,
+  rejecting an already published version, malformed provider catalogs and poisoned persistence.
+- Additional Validation snapshot canonical/contract checks passed: 2 files/18 tests, covering
+  historical decoding, identity/lineage checks and malformed data rejection. All four Workshop
+  TypeScript configurations passed; focused ESLint passed with zero warnings. Module boundaries
+  passed for 4212 production sources, and `git diff --check` passed.
+- Independent review returned APPROVE with no actionable findings after tracing both production
+  ingress paths, historical normalization, catalog ownership, resolver mutation behavior and
+  approval rejection semantics. The reviewer independently reran `git diff --check`, which passed.
+- Full-repository checks/builds, real-browser and remote acceptance were not rerun. There was
+  no migration, commit, push, deploy or release.
+
+This is a validation-ownership simplification, not a demonstrated production CPU hotspot.
+Test-run durations are not a performance comparison. No comparable complete operation/request
+CPU measurement was obtained, including internal invocations and background tasks, so no local
+latency, project-wide CPU or billing benefit is claimed. A read-only Cloudflare check of existing
+Workers telemetry for 2026-10-15 14:50 UTC through 2026-10-16 14:50 UTC failed at both key discovery
+and a dry-run aggregate query with API `10000 Authentication error`; ordinary resource reads
+succeeded. This is unavailable telemetry access, not evidence of low CPU or absent events.
+No observability settings or remote resources were changed.
+
+Stop after this single repair. Further performance work needs comparable invocation CPU by
+Worker, deployed version and event type, including internal calls and Workflow/Queue/cron/alarm
+work. The bounded Wiki/Notifications survey found no new issue meeting the evidence threshold;
+its separate count/list scopes and poll participation reads retain distinct live responsibilities.
+
+## 2026-10-16 unused highlight prediction follow-up
+
+The preceding Review catalog repair was committed locally as `f3495cfdd` after explicit user
+authorization. Its pre-commit hook completed successfully: typecheck/lint stage 32/32 tasks,
+test stage 19/19 tasks, including Workshop unit tests 621 files/5596 tests, Local World 9 tests
+and Cloudflare 52 tests. The working tree was clean before this round's baseline checks.
+This round's changes remain uncommitted.
+
+### Evidence and scope
+
+The production chain is the public Term Widget runtime entry → Widget installation →
+`createStreamingHighlightController()` → `advanceHighlightState()` → CSS paint or live-DOM
+proof/atomic apply. The Controller is the only production caller of `advanceHighlightState()`;
+it consumes the returned state and spans, but never reads `needsApply`. Its actual no-write gate
+is `rootMatchesCommittedSpans()`, which checks the live Widget terms against the snapshot and
+desired spans. CSS-paint success, live-DOM proof or successful atomic apply still precedes every
+presentation-state commit.
+
+Remove only the unconsumed `needsApply` prediction and its exclusive dependency closure:
+`computeNeedsApply()`, `committedSpansEqual()`, `lastAppliedVersionToken` and
+`markHighlightApplied()`. Controller commits save the same next state directly, without the
+unused applied-version parameter. The DOM applier and CSS painter also stop returning the
+applied-version field that only fed this marker. These exports are local implementation details;
+the built Widget entry exposes install/configure/uninstall APIs, not these results or state.
+Repository consumer searches include runtime source, tooling, browser fixtures and public entries.
+
+Keep `lastSnapshot.versionToken`, matching spans, unstable-tail/stable-boundary bookkeeping,
+diagnostics, CSS painting, snapshot budgets, live-DOM checks, stream activity, atomic apply,
+one-shot reconciliation and terminal cleanup. Tests stop setting or asserting the removed
+prediction API while retaining their surviving matching and DOM behavior scenarios.
+
+### Verification and limits
+
+- Before the edit, all 8 highlighting test files/116 tests passed. After migrating the removed
+  prediction contract, all 8 files/115 tests passed. The two old predictor-focused cases were
+  consolidated: duplicate stable-span retention was retired, and the zero-growth streaming
+  input moved into the existing retention case. Identical-snapshot final flush checks spans
+  and terminal stream state; run splitting starts with a committed term and verifies its removal
+  across a semantic boundary. Existing Controller DOM/painter/retry tests remain.
+- The complete Scripts unit suite passed: 70 files/977 tests. Scripts TypeScript and Vue checks
+  passed, as did focused ESLint on all eight changed source/test files with zero warnings.
+  Module boundaries passed for 4212 production sources, and `git diff --check` passed.
+- `build:script` completed before and after the change. Each corresponding current-build
+  Chromium mobile streaming/fade harness passed 2/2, using the public Widget entry and matching
+  term-index artifact closure. The baseline emitted runtime still contained the discarded
+  prediction functions. The fixture's generated scratch output is removed after verification.
+- Independent review found the two now-unconsumed renderer result fields described above;
+  these were removed within the same issue. The full Scripts suite, types, module boundaries,
+  build and browser checks all passed again after that repair. Final review returned APPROVE
+  with no remaining actionable findings. The reviewer independently reran the final 8 highlighting
+  files/115 tests and `git diff --check`, both passing, and verified all presentation commit
+  barriers, drift handling, state ownership and surviving DOM/recovery coverage.
+- Full-repository checks, application-zone builds, real Tavern host/device and remote acceptance
+  were not repeated. No push, deployment or CDN release ran; only the preceding round was
+  committed, and this round's edits remain uncommitted.
+
+This is unused prediction/state removal, not a measured production CPU hotspot. The discarded
+comparison was bounded by the existing match budget. No comparable full-pipeline CPU measurement
+was obtained, including browser background work; no local speedup, project-wide CPU or billing
+benefit is claimed. The browser smoke checks behavior and artifact closure, not comparative
+performance. The preceding Cloudflare telemetry authentication failure supplies no CPU evidence
+for this browser-local path and was not repeatedly queried.
+
+### Rejected branches and stop boundary
+
+Check IP computes its request-local network diagnostic once. WAF readback verifies successful
+managed changes and preservation of unmanaged rules; it is not an expendable duplicate read.
+The existing optional-Vercel verifier already reads one switch and dispatches once. Local preview
+process cleanup has distinct startup, abort and process-group owners. Source import closure and
+emitted static-chunk closure enforce different build contracts. None supplied a worthwhile new
+change, and ImportGraph traversal, earlier polling, catalog and Tavern work were not reopened.
+
+Stop after this one removal. Revisit the rejected scopes only with a concrete new consumer or
+representative bottleneck evidence; do not create a shared highlighting/polling/cache framework.
+
+## 2026-10-16 Preview plan budget ownership follow-up
+
+The preceding highlight cleanup was committed locally as `29c1c622a` after explicit user
+authorization. Its pre-commit hook completed successfully: 34/34 check tasks and 20/20 test
+tasks, including Scripts 70 files/977 tests. The worktree, index and untracked inventory were
+clean before this round. This round's edits remain uncommitted.
+
+### Evidence and change
+
+The production chain is Preview React store → session `#hydrateReleaseDocumentPlan()` →
+`createWorkshopPreviewRegistryResourceBytesPort().fetchReleaseDocuments()` → six-worker fetch
+plan → `readWorkshopAuthenticatedExactResourceBytes()`. Before any request starts, the port
+authenticates all resource URLs/lengths, checks the resource count and each document's limit,
+and rejects a declared aggregate above the existing ReleaseDocument byte budget. Authenticated
+resource records are copied/frozen. Each scheduler index is assigned once, and the reader
+allocates one exact declared-size output buffer and rejects short or long decoded bodies.
+
+The per-item `reservedBytes`/`retainedBytes` check therefore only recomputes a subset of the
+already accepted total. It cannot reject another production plan. `highWaterBytes` and
+`onMemoryUsage` expose this bookkeeping only to one test, with no production or tooling reader.
+Remove that callback, the counters and their exclusive reporting/error bookkeeping. Keep the
+complete upfront admission checks, six workers, output ordering, abort checks, exact reader,
+session deadline/cancellation and Worker receiving-boundary verification unchanged.
+
+The concurrency regression retains actual fetch concurrency and complete ordered byte results;
+only private accounting observations are removed. Existing invalid-plan tests still require
+zero fetches, and representation/decoded-length rejection remains at the exact reader.
+The [owning architecture](../../architecture/workshop-local-configuration-preview.md) now states
+the complete-plan budget proof instead of requiring per-item counters. No wire/schema,
+historical reader, public URL, permission, UI or deployment boundary changed.
+
+### Verification and limits
+
+- The identical fetch-port, authenticated-reader and Preview session unit/integration command
+  passed before and after the edit: 4 files/67 tests each time. Coverage includes rejecting an
+  excessive plan before fetch, six concurrent requests, ordered complete results despite
+  reversed completion, exact decoded lengths, invalid HTTP representations and session recovery.
+- All four Workshop TypeScript configurations passed. Focused ESLint on both changed TypeScript
+  files passed with zero warnings. Module boundaries passed for 4212 production sources, and
+  `git diff --check` passed.
+- Independent review returned APPROVE with no actionable findings after verifying the admitted
+  immutable plan sum, unique scheduler claims, exact output allocation, failed-read bounds,
+  callback consumer closure and unchanged cancellation/error/transfer behavior. The reviewer
+  independently passed the fetch-port and exact-reader tests: 2 files/21 tests, plus the diff check.
+- Full-repository tests/builds, real-browser/native-host and remote acceptance were not repeated.
+  No migration, push, deploy or release ran, and this round was not committed.
+
+This simplifies budget ownership; it does not establish a production hotspot or lower memory
+use. The accepted declared total bounds document output buffers for one plan, including active
+and completed reads. It does not account for browser transport chunks, existing Worker state,
+other sessions or garbage collection. No local latency, complete CPU, process-memory,
+project-wide CPU or billing gain is claimed. No new telemetry was obtained; the earlier
+Cloudflare authentication failure is recorded above. This source-level proof required no
+repeated remote query or settings change.
+
+### Rejected branches and stop boundary
+
+Wiki's Fortune response helper does repeat serialization of its factory's canonical body, but
+the sole HTTP caller is force-static and its resource is memoized by version. Without a measured
+cost or production behavior failure, another cold-path serialization cleanup did not meet this
+round's threshold. Auth generations, aborts, fresh-response checks, credential authority and
+historical channel readers retain separate live roles. A tiny write-only phase field did not
+justify a separate change. Preview protocol lineage and checking-state selection work were not
+restructured without new evidence.
+
+Stop after the plan-budget repair. Keep exact-length, aggregate and verified-closure limits;
+do not introduce another scheduler, cache, memory observer or session state machine.
+
+## 2026-10-16 download-count timeout diagnosis
+
+### MCP recovery and query scope
+
+The previous Cloudflare MCP authentication failure is historical. After the operator
+reconnected with full permissions, `whoami`, telemetry key discovery and an actual
+`dry: true` event query all succeeded for the same account. No API token, remote resource,
+deployment or application setting was changed by this investigation.
+
+The primary comparison window is 2026-10-15 16:30 UTC through 2026-10-16 16:30 UTC
+(October 15 09:30 through October 16 09:30 PDT). Production Worker
+`daoyuan-workshop` used version `7ad18113-347d-44d9-abd4-1f5294f25416` for the
+correlated failures. Wide seven-day event queries used adaptive sampling and missed rare
+events; their empty results are not absence evidence. Directory failure events were
+queried in hourly windows with `abr_level: 1`, then each request was correlated in a
+four-minute window, also at level 1. These are retained logs, not a synthetic load test.
+
+### Observed failures
+
+Five `get_package_counts` failures returned HTTP 503 in this window. They belong to
+the directory's batched `GET /workshop/api/registry/downloads/counts` read path:
+
+| Time (UTC) | Execution | Wall / CPU (ms) | Failure ID |
+| --- | --- | --- | --- |
+| October 15 21:16:10.910 | Response Store revalidation RPC | 10691 / 1114 | `891ad708-e630-413a-b5e8-54b435846601` |
+| October 16 01:35:01.671 | Counts GET | 10567 / 849 | `f1422e72-4a25-4cfc-8426-16285f5d6cc4` |
+| October 16 01:35:22.870 | Counts GET | 10218 / 12 | `64217d11-9ad9-4b7c-93da-c67fd278de9f` |
+| October 16 07:41:52.188 | Response Store revalidation RPC | 74 / 26 | `cd6252d4-9fbd-44a1-915c-68c06fd30a42` |
+| October 16 14:41:29.214 | Response Store revalidation RPC | 20148 / 7 | `97d9dd37-6d6c-4486-a84f-36632323d1bb` |
+
+Three failures occurred inside `ResponseStoreRevalidator.jsrpc`; they must not be omitted
+by a browser-request-only view. Its `outcome: ok` means the invocation completed, even
+when the route reported 503. All five application errors have `kind: UnknownFailure`.
+The current sanitizer intentionally projects unknown errors to that value, and the counts
+handler supplies no owner-defined error projection. Therefore neither the roughly
+ten-second durations nor this error kind proves a Redis timeout. The 74 ms failure also
+shows that these failures cannot all be classified as deadline expiry.
+
+The installation path had one observed artifact GET 503 in the same window, at
+October 16 14:37:00.186 UTC. Its owner projection identifies
+`admit_artifact_download`, `phase: limiter`, `classification: operation-failed`,
+and 238 ms phase duration; the complete invocation used 904 ms wall and 40 ms CPU.
+This is admission failure before file checking, signing and count writing. It is not
+an observed installation counting timeout. The bounded installation query found no
+`phase: counting` timeout in this window; this is not a guarantee about earlier history
+or client-side/network failures outside the retained Worker events.
+
+An additional retained-history check covered approximately October 9 16:35 UTC through
+October 16 16:30 UTC; the earliest boundary rolled forward with the seven-day retention
+window. Daily installation aggregations used `abr_level: 1` and interval 1. All 24
+observed `issue_private_artifact` failures belonged to `file-check / operation-failed`:
+10 on October 11 and 14 on October 15. October 11 was checked by phase/classification
+grouping; all 14 October 15 events were expanded and had 335–1896 ms phase durations.
+There were also 11 `admit_artifact_download` failures across this history; only the
+recent limiter sample above was individually classified here. None of the observed
+issuance failures provides evidence of a counting timeout. This does not identify the
+internal cause of the file-check or earlier limiter failures.
+
+### Call-path interpretation and next boundary
+
+Directory reads run current signed Registry admission, then the disposable runtime cache,
+then a single Redis snapshot `EVAL` containing `TIME + HGETALL` on a miss. Installation
+GET runs authentication, Redis limiter, current Registry/private-file admission, local
+signing, and finally synchronous atomic deduplicated count recording before returning
+the capability. HEAD does not sign or count. Actual artifact bytes travel directly from
+object storage after capability issuance. The observed directory failures and the
+installation limiter failure are separate behaviors.
+
+The installed Response Store adapter can amplify an unsuccessful read: an expired entry
+regenerates through RPC; a non-cacheable response causes lookup to fall back to a direct
+route execution. A 503, or a successful count response whose remaining shared TTL is zero,
+can cause the generic `Vinext response-stage regeneration was not cacheable` message.
+That message is a secondary cache outcome, not the originating exception. The source
+proves this possible repeated work; it does not prove that it caused these five failures.
+The revalidator supplies an execution context. Cache get, schedule and write failures are
+already contained, so a missing cache scheduler is not a supported explanation for 503.
+
+Stop this round at diagnosis. The evidence identifies the directory read path as the
+location of the observed long count failures, but does not distinguish current Registry
+I/O, Redis snapshot I/O and other exceptions within that read. A subsequent repair should
+first preserve safe owner-defined phase/error classification at this boundary, then
+reproduce the identified failing operation before changing timeout, caching or retry
+policy. Do not move installation counting to the background or return a capability after
+failed counting. The existing 10-second Redis deadline and prior decoding optimizations
+are not new candidates without new evidence.
+
+Only this existing record was updated; production code, tests and contracts are unchanged.
+No before/after speedup, project-wide CPU reduction or billing benefit is claimed. The
+table includes correlated internal RPC CPU, but it is not a project CPU total and does
+not include unrelated requests or all cache-write work.
+
+Independent review returned APPROVE with no actionable findings. The reviewer independently
+queried each of the five exact request IDs in four-minute windows at adaptive sampling
+level 1, confirmed every failure ID, version, execution kind and wall/CPU value, and checked
+the read/write call chains and diagnostic limitation. `git diff --check` passed. No code
+tests, builds or browser suites were run for this documentation-only diagnosis, and no
+commit, push, deployment or release ran.
+
+## 2026-10-16 safe download-count phase diagnostics
+
+Directory failures lost their originating exception at the Registry read boundary.
+Existing phase metadata now survives that cause-free mapping and distinguishes Registry
+current/descriptor/Index operations from Redis snapshots, count projection and runtime
+initialization. Known owner codes classify timeout, connection, configuration, schema,
+integrity and provider-response failures; unknown errors keep their phase without raw
+provider detail. The existing failure schema and historical readers are unchanged.
+
+Concurrent count misses still share one authority read. Each rejected caller receives a
+separate error identity with transferred diagnostics, allowing the existing reporter to
+return a log-matched failure ID for each HTTP response without changing global deduplication.
+Public responses, caching, verification, retries, atomic installation counting and the
+30-second Registry / 10-second Redis deadlines retain their existing behavior.
+
+The [operational tracing guide](../../operations/status-monitoring.md#download-count-failure-tracing)
+owns the phase table, response-to-log query steps, RPC correlation and sampling limits.
+
+Review removed three redundant HTTP phase wrappers: the shared JSON encoder already
+records `response_projection`. The HTTP integration now advances to the ten-second
+deadline and covers timeout, one shared Redis read, separate response/log IDs and recovery;
+the overlapping adapter deadline case was removed. SDK timeout normalization, Registry
+failure, privacy and response-projection coverage remain.
+
+Validation before cleanup passed 13 files/159 tests, all four Workshop TypeScript
+configurations, ESLint and module boundaries for 4212 production sources. Independent
+review approved the diagnostic implementation and passed 7 files/102 tests. Cleanup
+validation covers the HTTP, Redis adapter and shared JSON encoder: 3 files/39 tests,
+test-config typechecking, focused ESLint and `git diff --check`.
+
+Real Cloudflare RPC transport and Response Store regeneration remain unverified locally;
+an installed-adapter unit-test attempt reached a build-only `virtual:` loader and was
+removed without new test infrastructure. The prior MCP evidence shows RPC reaches this
+handler; new production diagnostics require separately authorized deployment/acceptance.
+No full build/browser suite, remote write, commit, push or release ran, and no performance
+or billing gain is claimed. The originating timeout still needs the new live phase evidence.
