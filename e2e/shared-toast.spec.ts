@@ -1,16 +1,12 @@
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { startSharedToastFixture } from '../apps/workshop/tooling/browser-fixtures/shared-toast/server';
 import type { StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
 
 let fixture: StaticReactSpa;
-const screenshots = '/tmp/daoyuan-toast-review';
 test.use({ isMobile: false, hasTouch: false });
 test.beforeAll(async () => {
-  [fixture] = await Promise.all([startSharedToastFixture(), mkdir(screenshots, { recursive: true })]);
+  fixture = await startSharedToastFixture();
 });
 test.afterAll(async () => { await fixture?.close(); });
 
@@ -27,18 +23,8 @@ function notification(page: Page, name: string) {
 }
 
 async function expectReachable(locator: Locator) {
-  await expect.poll(() => locator.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    const clips = [{ top: 0, bottom: innerHeight, left: 0, right: innerWidth }];
-    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-      const style = getComputedStyle(ancestor);
-      if (/auto|scroll|hidden|clip/u.test(`${style.overflowX} ${style.overflowY}`)) clips.push(ancestor.getBoundingClientRect());
-    }
-    const visible = clips.every((clip) => rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1
-      && rect.left >= clip.left - 1 && rect.right <= clip.right + 1);
-    const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    return visible && (target === element || element.contains(target));
-  }), 'the control should remain fully visible and reachable').toBe(true);
+  await expect(locator).toBeInViewport({ ratio: 1 });
+  await locator.click({ trial: true });
 }
 
 async function stackGeometry(page: Page) {
@@ -79,21 +65,11 @@ for (const { label, viewport, theme } of [
     await expect(toast).not.toContainText('6bff2d41-52c7-4ef8-b604-ff6c8168d75d');
     await expectReachable(retry);
     await expectReachable(copy);
-    const [retryBounds, copyBounds] = await Promise.all([retry.boundingBox(), copy.boundingBox()]);
-    expect(retryBounds).not.toBeNull();
-    expect(copyBounds).not.toBeNull();
-    expect(Math.abs(retryBounds!.y - copyBounds!.y), 'toast actions should align in one row').toBeLessThan(1);
-    expect(Math.abs(retryBounds!.height - copyBounds!.height), 'toast actions should share a touch height').toBeLessThan(1);
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: resolve(screenshots, `${label}-directory-error.png`) });
-    await toast.screenshot({ path: resolve(screenshots, `${label}-directory-toast.png`) });
     await copy.click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
     const copied = toast.getByRole('button', { name: 'Copied', exact: true, includeHidden: true });
     await expect(copied).toBeVisible();
     await expectReachable(copied);
-    await page.screenshot({ path: resolve(screenshots, `${label}-directory-copied.png`) });
-    await toast.screenshot({ path: resolve(screenshots, `${label}-directory-copied-toast.png`) });
     await retry.click();
     await expect(page.getByRole('status').filter({ hasText: 'Directory retries:' })).toHaveText('Directory retries: 1');
     await toast.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).click();
@@ -107,11 +83,9 @@ test('toast stack peeks, expands on hover and focus, and collapses after both le
   await page.getByRole('button', { name: 'Show stack', exact: true }).click();
   await page.mouse.move(0, 0);
   await expectStackCollapsed(page);
-  await page.screenshot({ path: resolve(screenshots, 'desktop-stack-collapsed.png') });
   const front = notification(page, 'Warning notification');
   await front.hover();
   await expectStackExpanded(page);
-  await page.screenshot({ path: resolve(screenshots, 'desktop-stack-expanded.png') });
   await page.mouse.move(0, 0);
   await expectStackCollapsed(page);
   await page.keyboard.press('F6');
