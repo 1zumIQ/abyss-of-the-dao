@@ -17,9 +17,9 @@ import { createPreviewContextFixture } from '#test/local-preview-context';
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const READY_BRIDGE = Object.freeze({
   status: 'ready' as const,
@@ -314,10 +314,10 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
       name: "Confirm apply to SillyTavern",
     })).toBeEnabled();
-    expect(screen.getByRole('status', { name: "SillyTavern apply status" }))
+    expect(screen.getByRole('dialog'))
       .toHaveTextContent("2 adjustments in total");
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
-    expect(screen.queryByRole('status', { name: "SillyTavern apply status" }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
+    expect(screen.queryByRole('dialog'))
       .not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
       name: "Confirm apply to SillyTavern",
@@ -351,15 +351,15 @@ describe('WorkshopTavernSnapshotPicker', () => {
       })).toBeDisabled();
       expect(screen.queryByRole('button', { name: "Cancel" }))
         .not.toBeInTheDocument();
-      expect(screen.getByRole('status', { name: "SillyTavern apply status" }))
+      expect(screen.getByRole('dialog'))
         .toHaveTextContent(statusText);
-      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
       view.rerender(
         <WorkshopTavernSnapshotPicker preview={preview}>
           {({ previewAction }) => previewAction}
         </WorkshopTavernSnapshotPicker>,
       );
-      expect(screen.queryByRole('status', { name: "SillyTavern apply status" }))
+      expect(screen.queryByRole('dialog'))
         .not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: "Applying to SillyTavern" }))
         .toBeDisabled();
@@ -408,7 +408,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Checks failed/i);
     expect(screen.getByLabelText("Preview status")).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
@@ -427,7 +427,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       </WorkshopTavernSnapshotPicker>
     );
     const view = renderWithNotices(renderFeedback(failed));
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     view.rerender(renderFeedback({
       ...failed,

@@ -1,20 +1,24 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
-
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+const actionFailureId = '725f2d27-bf41-4b29-9e11-dc02b01b9794';
 const cardInvalid = { kind: 'text', key: 'cardInvalid' } as const;
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Workshop preview failure feedback', () => {
   it('keeps both asynchronous failures discoverable and clears the warning on recovery', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
     const view = renderWithNotices(<WorkshopPreviewFailureNotices actionError={null} registry={{ status: 'idle', source: null, error: null }} />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     view.rerender(<WorkshopPreviewFailureNotices
@@ -22,25 +26,27 @@ describe('Workshop preview failure feedback', () => {
         code: 'registry-unavailable', category: 'registry', message: { kind: 'registry', reason: 'INDEX_SOURCE_UNAVAILABLE' },
         retryable: true, stage: null, failureId,
       } }}
-      actionError={{ code: 'card-invalid', category: 'input', message: cardInvalid, retryable: false, stage: null }}
+      actionError={{ code: 'card-invalid', category: 'input', message: cardInvalid, retryable: false, stage: null, failureId: actionFailureId }}
     />);
-    expect(screen.getByRole('alert')).toHaveTextContent("Preview directory temporarily unavailable");
-    expect(screen.getByText(/Directory connection failed.*Import failed/)).toBeInTheDocument();
-    for (const disclosure of screen.getAllByText("Diagnostics")) fireEvent.click(disclosure);
-    expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Directory connection failed.*Import failed/);
+    const toast = screen.getByRole('alertdialog', { hidden: true });
     await act(async () => {
-      view.rerender(<WorkshopPreviewFailureNotices actionError={null} registry={{ status: 'idle', source: null, error: null }} />);
+      fireEvent.click(within(toast).getByRole('button', { name: "Copy error", hidden: true }));
     });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Directory connection failed/)).not.toBeInTheDocument();
+    const copied = writeText.mock.calls[0]?.[0];
+    expect(copied).toContain(failureId);
+    expect(copied).toContain('registry-unavailable');
+    expect(copied).toContain(actionFailureId);
+    expect(copied).toContain('card-invalid');
+    view.rerender(<WorkshopPreviewFailureNotices actionError={null} registry={{ status: 'idle', source: null, error: null }} />);
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
   });
   it('dismisses the current warning and shows later failures, including after recovery', () => {
     const error = { code: 'card-invalid' as const, category: 'input' as const,
       message: cardInvalid, retryable: false, stage: null };
     const registry = { status: 'idle' as const, source: null, error: null };
     const view = renderWithNotices(<WorkshopPreviewFailureNotices actionError={error} registry={registry} />);
-    expect(screen.getByRole('region', { name: "Page notifications" })).toContainElement(screen.getByRole('alert'));
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss preview notice" }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     view.rerender(<WorkshopPreviewFailureNotices actionError={error} registry={registry} />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -59,11 +65,10 @@ describe('Workshop preview failure feedback', () => {
           } } }}
       />
     </LocaleProvider>);
-    expect(screen.getByRole('alert')).toHaveTextContent('Limit: Total worldbook and regex entries 4,096; detected 4,097.');
+    expect(screen.getByRole('alert')).toHaveTextContent(/too many worldbook and regex entries/i);
     act(() => setClientLocale('zh'));
     try {
       expect(screen.getByRole('alert')).toHaveTextContent('世界书和正则条目过多');
-      expect(screen.getByRole('alert')).toHaveTextContent('上限：世界书与正则条目总数 4,096；本次检测到 4,097。');
     } finally {
       act(() => setClientLocale('en'));
     }

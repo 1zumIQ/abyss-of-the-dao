@@ -8,6 +8,7 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,9 +36,9 @@ import {
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
@@ -240,8 +241,8 @@ describe('LocalPreviewWorkspace', () => {
 
     renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
-    expect(screen.getByRole('alert', { name: "Preview status" })).toHaveTextContent('directory temporarily unavailable');
-    const details = screen.getByRole('alert', { name: "Preview status" });
+    expect(screen.getByRole('alert')).toHaveTextContent('directory temporarily unavailable');
+    const details = screen.getByRole('alert');
     expect(details).toHaveTextContent("Directory content could not be verified");
     expect(details).toHaveTextContent("Checks failed. This adjustment was not applied; retry.");
   });
@@ -401,10 +402,10 @@ describe('LocalPreviewWorkspace', () => {
         },
       }} />);
 
-      expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
+      expect(screen.getByRole('alert'))
         .toHaveTextContent('Installation content is temporarily unavailable');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
-      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } finally {
       if (originalParent) {

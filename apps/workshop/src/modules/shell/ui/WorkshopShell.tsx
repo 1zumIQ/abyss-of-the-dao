@@ -11,7 +11,6 @@ import { cn } from '@daoyuan/ui/cn';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
-import { WorkshopNoticeRegion } from './WorkshopNotice';
 import { WorkshopHeader } from './WorkshopHeader';
 import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
@@ -41,7 +40,6 @@ export function WorkshopShell({
       directory && 'c-workshop-shell--directory',
       workspace && 'c-workshop-shell--workspace',
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
-      <WorkshopNoticeRegion>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         {translateCopy("workshopshell.skipToMainContent")}</a>
       <WorkshopNavigationProgress><WorkshopMobileShell>
@@ -56,7 +54,6 @@ export function WorkshopShell({
           {children}
         </main>
       </WorkshopMobileShell></WorkshopNavigationProgress>
-      </WorkshopNoticeRegion>
     </div>
     </WorkshopHeaderLeadingContext.Provider>
   );
