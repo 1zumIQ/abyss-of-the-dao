@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,
-  resolveWorkshopPublicSiteOrigin,
 } from './browser-mutation';
 
 const origin = 'https://daoyuan.example';

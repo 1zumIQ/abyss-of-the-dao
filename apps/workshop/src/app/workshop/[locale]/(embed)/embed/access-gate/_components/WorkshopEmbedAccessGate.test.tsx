@@ -32,6 +32,8 @@ vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 describe('Workshop embedded access gate', () => {
+  const homeOrigin = 'https://daoyuan.example';
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -42,6 +44,7 @@ describe('Workshop embedded access gate', () => {
 
   it.each(['preview', 'production'])('preserves Preview account switching in the denied embed (%s)', async (environment) => {
     vi.stubEnv('VERCEL_ENV', environment);
+    vi.stubEnv('PUBLIC_SITE_ORIGIN', homeOrigin);
     const returnTo = '/workshop/embed/opening-presets';
     render(await WorkshopEmbedAccessGatePage({
       params: Promise.resolve({ state: 'denied' }), searchParams: Promise.resolve({ returnTo }),
@@ -49,6 +52,8 @@ describe('Workshop embedded access gate', () => {
     expect(screen.queryByRole('button', { name: 'Switch Discord account' }) !== null)
       .toBe(environment === 'preview');
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', returnTo);
+    expect(screen.getByRole('link', { name: 'Return to home' }))
+      .toHaveAttribute('href', `${homeOrigin}/`);
   });
 
   it('completes the shared modal handshake before offering embedded login', () => {
@@ -63,6 +68,7 @@ describe('Workshop embedded access gate', () => {
       <WorkshopEmbedAccessGate
         state="unauthenticated"
         returnTo={returnTo}
+        homeOrigin={homeOrigin}
       />,
     );
 
@@ -94,6 +100,7 @@ describe('Workshop embedded access gate', () => {
       <WorkshopEmbedAccessGate
         state="denied"
         returnTo="https://evil.example/workshop/embed"
+        homeOrigin={homeOrigin}
       />,
     );
 
@@ -104,7 +111,11 @@ describe('Workshop embedded access gate', () => {
   });
 
   it('presents opening login as a page without a nested modal close control', () => {
-    render(<WorkshopEmbedAccessGate state="unauthenticated" returnTo="/workshop/embed/opening-presets" />);
+    render(<WorkshopEmbedAccessGate
+      state="unauthenticated"
+      returnTo="/workshop/embed/opening-presets"
+      homeOrigin={homeOrigin}
+    />);
     expect(screen.getByRole('main', { name: "Sign in to browse opening presets" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -123,6 +134,7 @@ describe('Workshop embedded access gate', () => {
       <WorkshopEmbedAccessGate
         state="unavailable"
         returnTo={returnTo}
+        homeOrigin={homeOrigin}
       />,
     );
 
@@ -133,6 +145,7 @@ describe('Workshop embedded access gate', () => {
       .toHaveAttribute('href', returnTo);
     expect(screen.queryByRole('button', { name: /Discord/u }))
       .not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Return to home' }))
+      .toHaveAttribute('href', `${homeOrigin}/`);
   });
 });

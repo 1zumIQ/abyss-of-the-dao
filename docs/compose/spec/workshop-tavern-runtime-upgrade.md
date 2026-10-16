@@ -82,9 +82,11 @@ equal this owner's references. Preserve replacement globals and unrelated
 listeners. Fully completed disposal permits a later fresh installation.
 
 The modal separates cold navigation, bridge startup and controller readiness
-using its existing lifecycle and single deadline timer. Navigation and post-load
+using its existing lifecycle and single host deadline timer. Navigation and post-load
 bridge startup each have a bounded 20-second budget; only a valid handshake starts
-the five-second controller-ready budget. One optional, independently versioned
+the host-owned five-second controller-ready budget. The frame bounds only first-offer
+discovery and retains the offered port while the host settles that deadline. One
+optional, independently versioned
 listener-ready request stops legacy offer
 rotation and preserves the final offered port through startup. Old clients retain
 750-millisecond unsolicited discovery; old hosts ignore the new request. Repeated

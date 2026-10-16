@@ -123,6 +123,24 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('x-middleware-override-headers')).toBeNull();
   });
 
+  it('localizes a rejected RSC page on a successful no-store transport', async () => {
+    const gate = localizedProxy({ kind: 'denied' });
+    const response = await gate.proxy(workshopRequest('/workshop/create?type=mod', {
+      headers: {
+        Accept: 'text/x-component',
+        'Accept-Language': 'zh',
+        RSC: '1',
+      },
+    }));
+    const destination = new URL(getRewrittenUrl(response)!);
+
+    expect(response.status).toBe(200);
+    expect(destination.pathname).toBe('/workshop/zh/access-gate/denied');
+    expect(destination.searchParams.get('returnTo')).toBe('/workshop/create?type=mod');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
   it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
     const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag' } : { kind });
     const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
@@ -339,6 +357,43 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
+  });
+
+  it.each([
+    [{ kind: 'unauthenticated' }, WORKSHOP_ACCESS_GATE_PREPARING_PATH, null],
+    [{ kind: 'denied' }, WORKSHOP_ACCESS_GATE_DENIED_PATH, null],
+    [
+      { kind: 'unavailable', reason: 'flags' },
+      WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
+      '60',
+    ],
+  ] as const)('keeps a rejected RSC page rewrite consumable by the current client', async (
+    result,
+    destination,
+    retryAfter,
+  ) => {
+    const gate = accessProxy(result);
+    const response = await gate.proxy(workshopRequest(
+      '/workshop/create?untrusted=1',
+      { headers: { Accept: 'text/x-component', RSC: '1' } },
+    ));
+
+    expect(response.status).toBe(200);
+    expect(isRewrite(response)).toBe(true);
+    expect(new URL(getRewrittenUrl(response) ?? '').pathname).toBe(destination);
+    expect(response.headers.get('retry-after')).toBe(retryAfter);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
+  it('uses the RSC media type that remains visible after Proxy strips Flight headers', async () => {
+    const gate = accessProxy({ kind: 'denied' });
+    const response = await gate.proxy(workshopRequest('/workshop/create', {
+      headers: { Accept: 'text/x-component' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it.each([

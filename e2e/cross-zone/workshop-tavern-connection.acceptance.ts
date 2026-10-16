@@ -55,7 +55,7 @@ test('connects when the real bridge chunk arrives six seconds after iframe load'
   await expectConnectedAndClose(page);
 });
 
-test('connects when handshake delivery is slower than the old offer retry interval', async ({ page }) => {
+test('connects when handshake delivery exceeds the old frame deadline', async ({ page }) => {
   await page.addInitScript(() => {
     if (window !== window.parent) return;
     // Delay only the host's handshake callback after native cross-origin delivery.
@@ -71,7 +71,7 @@ test('connects when handshake delivery is slower than the old offer retry interv
         const deliver = () => typeof listener === 'function'
           ? listener.call(this, event)
           : listener.handleEvent(event);
-        if (envelope?.data?.type === 'handshake') setTimeout(deliver, 1_000);
+        if (envelope?.data?.type === 'handshake') setTimeout(deliver, 6_100);
         else deliver();
       }, options);
     };

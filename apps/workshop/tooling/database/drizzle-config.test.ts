@@ -41,6 +41,7 @@ describe('Workshop migration connection configuration', () => {
   it.each([
     `${candidateUrl}?sslmode=disable`, `${candidateUrl}?sslmode=verify-ca`,
     `${candidateUrl}?host=other.example.com`, `${candidateUrl}?options=-crole=postgres`,
+    `${candidateUrl}?channel_binding=require`,
     `${candidateUrl}?sslmode=verify-full&sslmode=disable`,
     candidateUrl.replace('workshop_owner:', 'postgres:'),
     candidateUrl.replace('database.example.com', 'other.example.com'),
