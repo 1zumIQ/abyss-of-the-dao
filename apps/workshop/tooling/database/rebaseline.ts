@@ -519,8 +519,8 @@ export async function runWorkshopRebaseline(
   const injectedEnvironment = Object.fromEntries(Object.entries(process.env)
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   // The target-specific Cloudflare input is authoritative for Cloudflare and
-  // runtime credentials; the isolated Vercel environment supplies Neon facts
-  // that are intentionally absent from the local deployment input.
+  // runtime credentials; the database maintenance file supplies Neon facts
+  // that are intentionally absent from the deployment input.
   const environment = Object.freeze({
     ...injectedEnvironment,
     ...isolatedCloudflareEnvironment,

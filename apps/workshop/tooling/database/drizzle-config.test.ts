@@ -68,6 +68,12 @@ describe('Workshop migration connection configuration', () => {
     expect(configuration.candidate).toBe(false);
   });
 
+  it('rejects connection options that override a Neon target', () => {
+    expect(() => resolveWorkshopPostgresConfiguration('preview', {
+      STORAGE_PREVIEW_DATABASE_URL_UNPOOLED: 'postgresql://operator:secret@ep-preview.neon.tech/neondb?sslmode=verify-full&host=other.example.com',
+    })).toThrow('WORKSHOP_DATABASE_CONNECTION_OPTIONS_INVALID');
+  });
+
   it('loads through the production Node ESM entrypoint', () => {
     const result = spawnSync(
       process.execPath,
@@ -127,7 +133,5 @@ describe('Workshop migration connection configuration', () => {
     expect((failure as Error).message).toBe(
       `Workshop migration configuration is invalid: ${variableName}`,
     );
-    expect((failure as Error).message).not.toContain(value);
-    expect((failure as Error).message).not.toContain('secret');
   });
 });
