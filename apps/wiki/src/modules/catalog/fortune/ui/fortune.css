@@ -73,7 +73,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   background: var(--panel-soft);
   padding: 0.625rem 0.75rem;
   color: var(--text);
@@ -148,7 +148,7 @@
   --fortune-error-text: var(--red);
   align-content: start;
   border: 0.0625rem solid color-mix(in srgb, var(--red) 28%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   background: color-mix(in srgb, var(--red) 6%, transparent);
   padding: 0.75rem;
   color: var(--fortune-error-text);
@@ -255,7 +255,7 @@
   --fortune-btn-text: #e2d6c2;
   --fortune-btn-text-hover: #eee2cc;
   --fortune-btn-text-active: #f2deb4;
-  --fortune-btn-radius: var(--radius);
+  --fortune-btn-radius: var(--radius-card-md);
   --fortune-btn-shadow-color: color-mix(in srgb, var(--shadow-color) 82%, transparent);
   display: flex;
   align-items: center;

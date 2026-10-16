@@ -14,7 +14,7 @@
   overflow: hidden;
   padding: 0;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 34%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-md);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 5.5%, transparent), color-mix(in srgb, var(--gold-bright) 1.2%, transparent) 45%, transparent),
     var(--migration-banner-bg);
@@ -264,7 +264,7 @@
   gap: 1.125rem;
   padding: clamp(1rem, 4vw, 1.75rem);
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-md);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 4.5%, transparent), transparent 8rem),
     color-mix(in srgb, var(--panel-soft) 94%, transparent);
@@ -304,7 +304,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.875rem 1rem;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   border: 0.0625rem solid color-mix(in srgb, var(--red) 42%, transparent);
   background: color-mix(in srgb, var(--red) 12%, transparent);
   color: var(--migration-error-text);
