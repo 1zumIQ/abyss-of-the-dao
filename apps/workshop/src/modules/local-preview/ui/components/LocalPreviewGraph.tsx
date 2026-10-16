@@ -28,6 +28,7 @@ import {
   localPreviewGraphSummaryText,
   localPreviewGraphUnresolvedAccessibleText,
 } from './graph-text';
+import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-visuals.module.css';
 
 export type LocalPreviewGraphConflictAction = LocalPreviewConflictNodeAction;
@@ -108,17 +109,18 @@ function LocalPreviewComponentChoices({
             </summary>
             <ul aria-label={group.listLabel} aria-live="polite">
               {choices.map((component) => {
+                const title = localPreviewNodeLabelText(component.label, t);
                 const pending = pendingComponentId === component.ownerId;
                 const buttonLabel = pending ? group.pendingLabel : group.actionLabel;
                 return (
                   <li key={component.nodeId}>
                     <span>
-                      <span>{component.title}</span>
+                      <span>{title}</span>
                       <small>v{component.version}</small>
                     </span>
                     {component.actionable ? (
                       <Button
-                        aria-label={`${buttonLabel} ${component.title}`}
+                        aria-label={`${buttonLabel} ${title}`}
                         disabled={!selectComponent || pendingComponentId !== null}
                         onClick={() => requestSelection(component.ownerId)}
                         size="sm"
@@ -145,7 +147,7 @@ function LocalPreviewGraphLinearSummary({
   graph,
 }: Pick<LocalPreviewGraphProps, 'graph'>) {
   const t = useTranslations(localPreviewGraphMessages);
-  const titleByNodeId = new Map(graph.nodes.map(({ nodeId, title }) => [nodeId, title] as const));
+  const labelByNodeId = new Map(graph.nodes.map(({ nodeId, label }) => [nodeId, label] as const));
   return (
     <section className={styles.previewGraph__linearSummary}>
       <h3>{t("dependency_summary")}</h3>
@@ -162,8 +164,8 @@ function LocalPreviewGraphLinearSummary({
           <li key={edge.edgeId}>
             {localPreviewGraphEdgeAccessibleText(
               edge,
-              titleByNodeId.get(edge.sourceNodeId),
-              titleByNodeId.get(edge.targetNodeId),
+              labelByNodeId.get(edge.sourceNodeId),
+              labelByNodeId.get(edge.targetNodeId),
               t,
             )}
           </li>
@@ -172,7 +174,7 @@ function LocalPreviewGraphLinearSummary({
           <li key={relation.relationId}>
             {localPreviewGraphUnresolvedAccessibleText(
               relation,
-              titleByNodeId.get(relation.declaredByNodeId),
+              labelByNodeId.get(relation.declaredByNodeId),
               t,
             )}
           </li>

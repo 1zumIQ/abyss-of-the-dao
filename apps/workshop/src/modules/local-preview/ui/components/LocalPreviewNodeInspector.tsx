@@ -44,6 +44,7 @@ import {
 } from './LocalPreviewPackageIntentActions';
 import { entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
+import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-inspector.module.css';
 
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
@@ -317,6 +318,7 @@ export function LocalPreviewNodeInspector({
     );
   }
 
+  const title = localPreviewNodeLabelText(node.label, t);
   const mutationDisabled = checking || pendingOperation !== null;
   const installedVersion = node.versions.installed;
   const installedPackageVersion = node.kind === 'package'
@@ -349,7 +351,7 @@ export function LocalPreviewNodeInspector({
           <>
             {componentMembershipActionAvailable ? (
               <Button
-                aria-label={`${node.membership.next ? t("deactivate") : t("activate")} ${node.title}`}
+                aria-label={`${node.membership.next ? t("deactivate") : t("activate")} ${title}`}
                 disabled={mutationDisabled}
                 onClick={() => {
                   const selected = !node.membership.next;
@@ -372,7 +374,7 @@ export function LocalPreviewNodeInspector({
             ) : nodeSwitchAvailable ? (
               <Button
                 aria-checked={nextRuntimeActive}
-                aria-label={t("value_toggle", { value1: node.title })}
+                aria-label={t("value_toggle", { value1: title })}
                 disabled={mutationDisabled}
                 onClick={() => {
                   const checked = node.runtimeStatus.next === 'disabled';
@@ -400,7 +402,7 @@ export function LocalPreviewNodeInspector({
             )}
             {node.canResetSwitchDefaults ? (
               <Button
-                aria-label={t("restore_value_default_toggle", { value1: node.title })}
+                aria-label={t("restore_value_default_toggle", { value1: title })}
                 disabled={mutationDisabled}
                 onClick={() => {
                   void runMutation(
@@ -465,7 +467,7 @@ export function LocalPreviewNodeInspector({
             ) : null}
           </div>
         }
-        title={node.title}
+        title={title}
         titleExtras={
           <>
             <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
@@ -486,7 +488,14 @@ export function LocalPreviewNodeInspector({
 
       {node.notice ? (
         <p className={styles.nodeInspector__notice}>
-          {node.notice}
+          {[
+            node.notice.unusedAutomaticPackage
+              ? t("node.notice.unusedAutomaticPackage", { name: title })
+              : null,
+            node.notice.openingPresetCount > 0
+              ? t("node.notice.openingPresets", { count: node.notice.openingPresetCount })
+              : null,
+          ].filter(Boolean).join(t("node.notice.separator"))}
         </p>
       ) : null}
 
@@ -557,7 +566,7 @@ export function LocalPreviewNodeInspector({
       </div>
 
       <LocalPreviewEntryPager
-        label={t("value_entry_pages", { value1: node.title })}
+        label={t("value_entry_pages", { value1: title })}
         onPageChange={(nextPage) => {
           setEntryPageState({ nodeId: node.nodeId, page: nextPage });
           setDetailSelection(null);

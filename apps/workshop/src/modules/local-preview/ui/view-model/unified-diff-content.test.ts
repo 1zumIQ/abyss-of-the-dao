@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   LocalPreviewDiffV1,
   LocalPreviewPackageContentInventoryV1,
+  VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
@@ -10,6 +11,22 @@ import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 const PACKAGE_ID = 'dlc:daoyuan.content_diff';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000001';
+const LEGACY_COMPONENT_ID = 'daoyuan.regex.legacy_character_injection';
+
+function registryIndex(): VerifiedPinnedRegistryIndexV1 {
+  return {
+    current: {
+      cardManifests: [{
+        coreVersion: '5.2.0',
+        components: [{
+          id: LEGACY_COMPONENT_ID,
+          displayName: 'Legacy character pool',
+        }],
+      }],
+      packages: [],
+    },
+  } as unknown as VerifiedPinnedRegistryIndexV1;
+}
 
 function unchangedDiff(): LocalPreviewDiffV1 {
   return {
@@ -78,6 +95,7 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
 describe('local preview unified content diff', () => {
   it('presents one component replacement with expandable Regex content changes', () => {
     const diff = createLocalPreviewUnifiedDiffViewModelV1({
+      registryIndex: registryIndex(),
       diff: {
         nodes: [{
           kind: 'component',
@@ -94,7 +112,7 @@ describe('local preview unified content diff', () => {
           hardPinned: false,
           hardExcluded: false,
           provenance: null,
-          replacementFromId: 'daoyuan.regex.legacy_character_injection',
+          replacementFromId: LEGACY_COMPONENT_ID,
           replacementToId: null,
           entries: [{
             entryId: 'daoyuan.regex.pool_1.workshop',
@@ -108,7 +126,7 @@ describe('local preview unified content diff', () => {
           }],
         }, {
           kind: 'component',
-          id: 'daoyuan.regex.legacy_character_injection',
+          id: LEGACY_COMPONENT_ID,
           change: 'removed',
           beforeVersion: '5.2.0',
           afterVersion: null,
@@ -140,7 +158,6 @@ describe('local preview unified content diff', () => {
       groupId: 'added',
       items: [{
         ownerId: 'daoyuan.regex.workshop_character_injection',
-        status: { kind: 'switch', fromId: 'daoyuan.regex.legacy_character_injection' },
         entryGroups: [{
           groupId: 'content-changed',
           items: [{
@@ -153,6 +170,10 @@ describe('local preview unified content diff', () => {
     expect(diff.summary).toMatchObject({
       changedNodes: 1,
       changedEntries: 1,
+    });
+    expect(diff.groups[0]?.items[0]?.status).toEqual({
+      kind: 'switch',
+      from: { kind: 'named', name: 'Legacy character pool' },
     });
   });
 

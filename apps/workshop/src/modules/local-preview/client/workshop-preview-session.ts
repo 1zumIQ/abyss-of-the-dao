@@ -35,8 +35,8 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
@@ -222,7 +222,7 @@ type PendingAction =
   | PendingResolutionAction;
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
-  WorkshopLocalPreviewDetailResponseV1,
+  WorkshopLocalPreviewDetailResponse,
   { status: 'success' }
 >['result'];
 
@@ -958,7 +958,7 @@ export class WorkshopPreviewSession {
       requestId,
       sessionRevision,
       ...expected,
-    } as WorkshopLocalPreviewDetailRequestV1);
+    } as WorkshopLocalPreviewDetailRequest);
     const onExternalAbort = (): void => {
       this.#cancelLocalPreviewDetail(requestId);
     };

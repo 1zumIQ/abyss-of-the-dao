@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import { localPreviewGraphEdgeStatusText } from '../graph-text';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import type { DependencyGraphFlowEdge } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
@@ -30,7 +31,9 @@ const changeLabels = Object.freeze({
 export function dependencyGraphEdgeTooltip(
   data: DependencyGraphFlowEdge['data'], t: MessageTranslator = englishTranslation
 ): DependencyGraphEdgeTooltip {
-  const { viewModel, sourceTitle, targetTitle } = data!;
+  const { viewModel, sourceLabel, targetLabel } = data!;
+  const sourceTitle = sourceLabel ? localPreviewNodeLabelText(sourceLabel, t) : t("graph.accessible.unrecognizedSource");
+  const targetTitle = targetLabel ? localPreviewNodeLabelText(targetLabel, t) : t("graph.accessible.unrecognizedTarget");
   const lines: string[] = [];
   const range = viewModel.declarations.proposed[0]?.range
     ?? viewModel.declarations.actual[0]?.range

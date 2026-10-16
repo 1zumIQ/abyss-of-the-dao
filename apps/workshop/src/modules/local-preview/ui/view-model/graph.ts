@@ -25,7 +25,8 @@ import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewViewModelAccessibleNodeTitle,
+  localPreviewViewModelNodeLabel,
+  type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeKey,
   uniqueSortedViewModelText,
@@ -133,7 +134,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   ownerId: string;
   packageType: 'dlc' | 'mod' | null;
   componentRole: 'ordinary' | 'role-pool' | null;
-  title: string;
+  label: LocalPreviewViewModelNodeLabelV1;
   required: boolean;
   canChangeMembership: boolean;
   membership: Readonly<{
@@ -219,7 +220,7 @@ export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
 export type LocalPreviewGraphComponentChoiceV1 = Readonly<{
   nodeId: string;
   ownerId: string;
-  title: string;
+  label: LocalPreviewViewModelNodeLabelV1;
   version: string;
   action: 'activate' | 'switch-role-pool';
   actionable: boolean;
@@ -378,11 +379,11 @@ function nodeChange(
     : 'preserved';
 }
 
-function nodeTitle(
+function nodeLabel(
   node: GraphSideNode,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): string {
-  return localPreviewViewModelAccessibleNodeTitle(
+): LocalPreviewViewModelNodeLabelV1 {
+  return localPreviewViewModelNodeLabel(
     node.kind,
     node.ownerId,
     node.version,
@@ -437,7 +438,7 @@ function componentChoices(
         componentRole: candidate.implementation == null ? 'ordinary' : 'role-pool',
         diagnostics: [],
       };
-      const title = nodeTitle(node, index);
+      const label = nodeLabel(node, index);
       const action = candidate.implementation == null
         ? 'activate' as const
         : 'switch-role-pool' as const;
@@ -445,7 +446,7 @@ function componentChoices(
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,
-        title,
+        label,
         version: candidate.version,
         action,
         actionable,
@@ -1129,7 +1130,7 @@ export function createLocalPreviewGraphViewModelV1(
       ownerId: diff.id,
       packageType: representative.packageType,
       componentRole: representative.componentRole,
-      title: nodeTitle(representative, input.registryIndex),
+      label: nodeLabel(representative, input.registryIndex),
       required: representative.required,
       canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },

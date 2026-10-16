@@ -14,7 +14,7 @@ export function dependencyGraphNodeFixture(
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
     componentRole: kind === 'component' ? 'ordinary' : null,
-    title: nodeId,
+    label: { kind: 'named', name: nodeId },
     required: kind === 'component',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },

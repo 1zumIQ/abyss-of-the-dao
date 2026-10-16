@@ -23,6 +23,16 @@ export function enabledTone(value: boolean | null): LocalPreviewStatusPointTone 
   return 'neutral';
 }
 
+export function entryKindLabel(
+  kind: string,
+  t: MessageTranslator = englishTranslation,
+): string {
+  if (kind === 'worldbook') return t("worldbook");
+  if (kind === 'character') return t("character");
+  if (kind === 'regex') return t("regex");
+  return t("unknown_entry");
+}
+
 export function contentStatusLabel(
   status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
   t: MessageTranslator = englishTranslation,

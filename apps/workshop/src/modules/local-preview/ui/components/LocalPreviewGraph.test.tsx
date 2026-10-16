@@ -179,7 +179,7 @@ function node(
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
     componentRole: kind === 'component' ? 'ordinary' : null,
-    title: kind === 'component' ? '道源核心' : '功能包',
+    label: { kind: 'named' as const, name: kind === 'component' ? '道源核心' : '功能包' },
     required: kind === 'component',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
@@ -298,31 +298,74 @@ describe('LocalPreviewGraph', () => {
     expect(screen.getByText('v1.0.0')).toBeVisible();
   });
 
-  it('writes accessible names and the linear summary in the active locale', async () => {
+  it('updates graph labels, open tooltips and inactive controls in the active locale', async () => {
+    const authoredName = '作者自定名称 · Authored extension';
+    const graph = graphFixture([
+      {
+        ...node('component:private.missing', 'component'),
+        label: { kind: 'unrecognized', subject: 'component' },
+      },
+      {
+        ...node('package:dlc:private.withdrawn', 'package'),
+        label: { kind: 'unrecognized', subject: 'withdrawn-package' },
+      },
+      {
+        ...node('package:dlc:private.unknown', 'package'),
+        label: { kind: 'unrecognized', subject: 'package' },
+      },
+      {
+        ...node('package:dlc:private.authored', 'package'),
+        label: { kind: 'named', name: authoredName },
+      },
+    ], [{
+      nodeId: 'component:private.inactive',
+      ownerId: 'private.inactive',
+      label: { kind: 'unrecognized', subject: 'component' },
+      version: '1.0.0',
+      action: 'activate',
+      actionable: true,
+    }]);
     render(
       <LocaleProvider>
-        <LocalPreviewGraph
-          graph={graphFixture(undefined, [{
-            nodeId: 'component:daoyuan.regex.foundation',
-            ownerId: 'daoyuan.regex.foundation',
-            title: '基础正则',
-            version: '5.3.0',
-            action: 'activate',
-            actionable: false,
-          }])}
-          overlay={checkingOverlay()}
-        />
+        <LocalPreviewGraph graph={graph} overlay={checkingOverlay()} />
       </LocaleProvider>,
     );
-    act(() => setClientLocale('zh'));
+
     try {
       const canvas = await screen.findByRole('application', undefined, { timeout: 15_000 });
-      expect(within(canvas).getByRole('button', { name: '功能包，运行已启用，已安装' }))
-        .toBeInTheDocument();
-      expect(within(canvas).getByRole('button', { name: '冲突：道源核心 与 功能包；存在冲突' }))
-        .toBeInTheDocument();
-      expect(screen.getByText(/^依赖图共 2 个节点、1 条关系；准备激活组件 0 项/u)).toBeInTheDocument();
-      expect(screen.getByText('基础正则，版本 5.3.0，未激活，当前无法激活')).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: 'Unrecognized extension, Runtime enabled, Installed',
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: `${authoredName}, Runtime enabled, Installed`,
+      })).toBeInTheDocument();
+      fireEvent.mouseEnter(within(canvas).getByRole('button', {
+        name: 'Conflict: Unrecognized character card component and Withdrawn extension; Conflicting',
+      }));
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Unrecognized character card component → Withdrawn extension',
+      );
+      const inactive = screen.getByRole('group', { name: 'Inactive components' });
+      fireEvent.click(within(inactive).getByText('Inactive components'));
+      const activate = within(inactive).getByRole('button', {
+        name: 'Activate Unrecognized character card component',
+      });
+
+      act(() => setClientLocale('zh'));
+
+      expect(within(canvas).getByRole('button', {
+        name: '未识别的扩展，运行已启用，已安装',
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: `${authoredName}，运行已启用，已安装`,
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: '冲突：未识别的角色卡组件 与 已撤回的扩展；存在冲突',
+      })).toBeInTheDocument();
+      expect(screen.getByRole('tooltip')).toHaveTextContent('未识别的角色卡组件 → 已撤回的扩展');
+      expect(activate).toHaveAccessibleName('激活 未识别的角色卡组件');
+      expect(screen.getByText(/^依赖图共 4 个节点、1 条关系；准备激活组件 0 项/u)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/private\.|Unrecognized|Withdrawn extension/u);
     } finally {
       act(() => setClientLocale('en'));
     }
@@ -359,7 +402,7 @@ describe('LocalPreviewGraph', () => {
     const onSelectedNodeIdChange = vi.fn();
     const component = {
       ...node('component:daoyuan.statusbar', 'component'),
-      title: 'MVU 状态栏',
+      label: { kind: 'named' as const, name: 'MVU 状态栏' },
       required: false,
       canChangeMembership: true,
       attention: 'conflict' as const,
@@ -368,7 +411,7 @@ describe('LocalPreviewGraph', () => {
     const extension = {
       ...node('package:mod:publisher.custom-statusbar', 'package'),
       packageType: 'mod' as const,
-      title: '自定义 MVU 状态栏',
+      label: { kind: 'named' as const, name: '自定义 MVU 状态栏' },
       canChangeMembership: true,
       attention: 'conflict' as const,
       blocked: true,
@@ -412,7 +455,7 @@ describe('LocalPreviewGraph', () => {
     const removableButHealthy = {
       ...node('package:mod:publisher.healthy', 'package'),
       packageType: 'mod' as const,
-      title: '正常扩展',
+      label: { kind: 'named' as const, name: '正常扩展' },
       canChangeMembership: true,
     };
 
@@ -434,7 +477,7 @@ describe('LocalPreviewGraph', () => {
     }));
     const component = {
       ...node('component:daoyuan.statusbar', 'component'),
-      title: 'MVU 状态栏',
+      label: { kind: 'named' as const, name: 'MVU 状态栏' },
       required: false,
       canChangeMembership: true,
       attention: 'conflict' as const,
@@ -443,7 +486,7 @@ describe('LocalPreviewGraph', () => {
     const pendingExtension = {
       ...node('package:mod:publisher.pending-statusbar', 'package'),
       packageType: 'mod' as const,
-      title: '候选状态栏',
+      label: { kind: 'named' as const, name: '候选状态栏' },
       canChangeMembership: true,
       membership: { actual: false, proposed: true },
       versions: { actual: null, proposed: '1.0.0' },
@@ -547,7 +590,7 @@ describe('LocalPreviewGraph', () => {
           {
             ...node('package:mod:daoyuan.extra', 'package'),
             packageType: 'mod',
-            title: '额外功能包',
+            label: { kind: 'named' as const, name: '额外功能包' },
           },
         ])}
         overlay={checkingOverlay()}
@@ -610,7 +653,7 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.regex.foundation',
             ownerId: 'daoyuan.regex.foundation',
-            title: '基础正则',
+            label: { kind: 'named' as const, name: '基础正则' },
             version: '5.3.0',
             action: 'activate',
             actionable: true,
@@ -618,7 +661,7 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.regex.workshop_character_injection',
             ownerId: 'daoyuan.regex.workshop_character_injection',
-            title: "Workshop Character Pool Injection",
+            label: { kind: 'named' as const, name: "Workshop Character Pool Injection" },
             version: '5.3.0',
             action: 'switch-role-pool',
             actionable: true,
@@ -675,7 +718,7 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.worldbook.encounter',
             ownerId: 'daoyuan.worldbook.encounter',
-            title: '仙界动态相遇',
+            label: { kind: 'named' as const, name: '仙界动态相遇' },
             version: '5.3.0',
             action: 'activate',
             actionable: true,
@@ -683,7 +726,7 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.worldbook.unsafe',
             ownerId: 'daoyuan.worldbook.unsafe',
-            title: '待确认组件',
+            label: { kind: 'named' as const, name: '待确认组件' },
             version: '5.3.0',
             action: 'activate',
             actionable: false,

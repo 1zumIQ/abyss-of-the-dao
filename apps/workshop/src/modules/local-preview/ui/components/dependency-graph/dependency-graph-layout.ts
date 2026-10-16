@@ -14,6 +14,7 @@ import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
+  LocalPreviewViewModelNodeLabelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 /** Compact node geometry in canvas coordinates, independent of mobile layout sizing. */
@@ -65,8 +66,8 @@ export type DependencyGraphEdgeData = Record<string, unknown> & Readonly<{
   dimmed: boolean;
   /** ELK orthogonal route points, including endpoints, in canvas coordinates. */
   points: readonly DependencyGraphPoint[];
-  sourceTitle: string;
-  targetTitle: string;
+  sourceLabel: LocalPreviewViewModelNodeLabelV1 | undefined;
+  targetLabel: LocalPreviewViewModelNodeLabelV1 | undefined;
 }>;
 
 export type DependencyGraphFlowNode = Node<DependencyGraphNodeData, 'dependency-graph'> & {
@@ -179,7 +180,7 @@ export async function layoutDependencyGraph(
       (unresolvedCountByNodeId.get(relation.declaredByNodeId) ?? 0) + 1,
     );
   }
-  const titleByNodeId = new Map(sortedNodes.map((node) => [node.nodeId, node.title]));
+  const labelByNodeId = new Map(sortedNodes.map((node) => [node.nodeId, node.label]));
 
   if (sortedNodes.length === 0) {
     return Object.freeze({ nodes: Object.freeze([]), edges: Object.freeze([]) });
@@ -273,8 +274,8 @@ export async function layoutDependencyGraph(
       highlighted: false,
       dimmed: false,
       points: routedPoints.get(viewModel.edgeId) ?? [],
-      sourceTitle: titleByNodeId.get(viewModel.sourceNodeId) ?? viewModel.sourceNodeId,
-      targetTitle: titleByNodeId.get(viewModel.targetNodeId) ?? viewModel.targetNodeId,
+      sourceLabel: labelByNodeId.get(viewModel.sourceNodeId),
+      targetLabel: labelByNodeId.get(viewModel.targetNodeId),
     },
   }));
 

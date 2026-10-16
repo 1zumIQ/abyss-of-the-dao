@@ -1,10 +1,13 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   render,
   screen,
   within,
 } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import {
   describe,
   expect,
@@ -79,7 +82,7 @@ function registryIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
-  it('keeps an unknown visible package ID out of the complete projected status copy', () => {
+  it('localizes projected explanations and impact labels without exposing package IDs', () => {
     const actual = actualState();
     const initial = createLocalPreviewProposalStateV1(actual);
     const proposalState = deepFreezeLocalPreviewValue({
@@ -112,19 +115,30 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     });
 
     render(
-      <LocalPreviewDiagnosticOverlay
-        nodes={projection.graph.nodes}
-        overlay={projection.overlay}
-        verdict={projection.graph.verdict}
-      />,
+      <LocaleProvider>
+        <LocalPreviewDiagnosticOverlay
+          nodes={projection.graph.nodes}
+          overlay={projection.overlay}
+          verdict={projection.graph.verdict}
+        />
+      </LocaleProvider>,
     );
 
     const status = screen.getByRole('status');
-    expect(within(status).getByText("Impact:Unrecognized extension")).toBeInTheDocument();
-    expect(status).toHaveTextContent(
-      "“Unrecognized extension” has no available version under the current locks, removals, and version requirements.",
-    );
-    expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
+    try {
+      expect(within(status).getByText("Impact:Unrecognized extension")).toBeInTheDocument();
+      expect(status).toHaveTextContent(/Unrecognized extension.*has no available version/u);
+      expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
+
+      act(() => setClientLocale('zh'));
+
+      expect(within(status).getByText('影响：未识别的扩展')).toBeInTheDocument();
+      expect(status).toHaveTextContent(/未识别的扩展.*没有可选版本/u);
+      expect(status).not.toHaveTextContent(/Unrecognized|available version/u);
+      expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('keeps a graphless removed package ID out of the projected diff heading', () => {

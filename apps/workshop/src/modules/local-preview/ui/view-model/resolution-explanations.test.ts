@@ -9,8 +9,7 @@ import {
 } from '@/modules/local-preview/domain';
 
 import {
-  localPreviewViewModelAccessibleNodeTitle,
-  localPreviewViewModelNodeTitle,
+  localPreviewViewModelNodeLabel,
 } from './shared';
 import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
 
@@ -364,30 +363,36 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
   });
 });
 
-describe('localPreviewViewModelNodeTitle', () => {
+describe('localPreviewViewModelNodeLabel', () => {
   it('uses the latest pinned display name while a package or component version is pending', () => {
     const index = registryIndex();
 
-    expect(localPreviewViewModelNodeTitle('package', SOURCE_ID, null, index))
-      .toBe('第三版角色扩展');
-    expect(localPreviewViewModelNodeTitle('component', COMPONENT_ID, null, index))
-      .toBe('角色池组件');
+    expect(localPreviewViewModelNodeLabel('package', SOURCE_ID, null, index))
+      .toEqual({ kind: 'named', name: '第三版角色扩展' });
+    expect(localPreviewViewModelNodeLabel('component', COMPONENT_ID, null, index))
+      .toEqual({ kind: 'named', name: '角色池组件' });
+  });
+
+  it('preserves an authored name that equals its machine ID', () => {
+    const index = registryIndexWithTitles(SOURCE_ID, TARGET_ID);
+    expect(localPreviewViewModelNodeLabel('package', SOURCE_ID, '1.0.0', index))
+      .toEqual({ kind: 'named', name: SOURCE_ID });
   });
 
   it('distinguishes a withdrawn package from an unknown package', () => {
     const index = registryIndex();
 
-    expect(localPreviewViewModelAccessibleNodeTitle(
+    expect(localPreviewViewModelNodeLabel(
       'package',
       WITHDRAWN_ID,
       null,
       index,
-    )).toBe("Withdrawn extension");
-    expect(localPreviewViewModelAccessibleNodeTitle(
+    )).toEqual({ kind: 'unrecognized', subject: 'withdrawn-package' });
+    expect(localPreviewViewModelNodeLabel(
       'package',
       WITHDRAWN_ID,
       '1.0.0',
       index,
-    )).toBe("Withdrawn extension");
+    )).toEqual({ kind: 'unrecognized', subject: 'withdrawn-package' });
   });
 });

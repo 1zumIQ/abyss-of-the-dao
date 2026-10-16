@@ -19,7 +19,7 @@ function packageNode(
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
     ownerId: PACKAGE_ID,
-    title: '测试扩展',
+    label: { kind: 'named', name: '测试扩展' },
     packageType: 'dlc',
     versions: { installed: VERSION, next: VERSION },
     membership: { installed: true, next: true },

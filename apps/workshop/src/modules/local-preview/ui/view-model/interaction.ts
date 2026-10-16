@@ -17,13 +17,12 @@ import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewEnabledLabel,
   localPreviewViewModelNodeId,
+  localPreviewViewModelNodeLabelSchemaV1,
 } from './shared';
 
 const interactionOwnerIdSchema = z.string().min(1).max(512);
 const interactionNodeIdSchema = z.string().min(1).max(1_536);
-const interactionLabelSchema = z.string().min(1).max(512);
 const interactionEntryKindSchema = z.enum([
   'worldbook',
   'character',
@@ -58,14 +57,13 @@ export const localPreviewInteractionEntrySchemaV1 = z.object({
     detailAvailable: z.boolean(),
     canRestoreOriginal: z.boolean(),
   }),
-  accessibleText: z.string().min(1).max(2_048),
 }).readonly();
 
 export const localPreviewInteractionNodeSchemaV1 = z.object({
   nodeId: interactionNodeIdSchema,
   kind: z.enum(['component', 'package']),
   ownerId: interactionOwnerIdSchema,
-  title: interactionLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   packageType: z.enum(['dlc', 'mod']).nullable(),
   versions: z.object({
     installed: z.string().min(1).max(64).nullable(),
@@ -88,7 +86,10 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   canResetSwitchDefaults: z.boolean(),
   canRestoreAllOriginal: z.boolean(),
   contentStatus: interactionContentStatusSchema,
-  notice: z.string().min(1).max(2_048).nullable(),
+  notice: z.object({
+    unusedAutomaticPackage: z.boolean(),
+    openingPresetCount: z.number().int().nonnegative().safe(),
+  }).nullable(),
   entries: z.array(localPreviewInteractionEntrySchemaV1)
     .max(localPreviewViewModelProfileV1.diffEntryItems)
     .readonly(),
@@ -259,27 +260,6 @@ function publicContentStatus(
   return status === 'modified-package-content' ? 'modified' : status;
 }
 
-function accessibleContentStatus(
-  status: LocalPreviewInteractionEntryV1['content']['installedStatus'],
-): string {
-  if (status === 'exact') return "Matches original";
-  if (status === 'modified') return "Locally modified";
-  if (status === 'unverified-withdrawn') return "Withdrawn; cannot verify";
-  if (status === 'pending-verification') return "Checking";
-  if (status === 'not-applicable') return "Status available";
-  return "Cannot verify";
-}
-
-function accessibleContentFact(
-  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
-  nextStatus: LocalPreviewInteractionEntryV1['content']['nextStatus'],
-): string {
-  if (installedStatus === nextStatus) {
-    return `Content ${accessibleContentStatus(nextStatus)}`;
-  }
-  return `Content ${accessibleContentStatus(installedStatus)}, after adjustment ${accessibleContentStatus(nextStatus)}`;
-}
-
 function nodeEntries(
   input: LocalPreviewInteractionProjectionInputV1,
   node: LocalPreviewGraphViewModelV1['nodes'][number],
@@ -382,7 +362,6 @@ function nodeEntries(
         detailAvailable,
         canRestoreOriginal,
       },
-      accessibleText: `${entryId}, currently ${localPreviewEnabledLabel(installedEnabled)}, after adjustment ${localPreviewEnabledLabel(nextEnabled)}, ${accessibleContentFact(installedStatus, nextStatus)}`,
     };
   }));
 }
@@ -399,22 +378,27 @@ function nodeContentStatus(
   return 'not-applicable';
 }
 
-function automaticOrphanNotice(
+function nodeNotice(
   input: LocalPreviewInteractionProjectionInputV1,
   graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
-): string | null {
-  if (graphNode.kind !== 'package' || !graphNode.membership.proposed) return null;
-  const proposed = input.state.packages.find(({ id }) => id === graphNode.ownerId);
-  if (proposed?.installationOwnership !== 'automatic') return null;
-  const hasDependent = input.graph.edges.some((edge) => (
-    edge.kind === 'dependency'
-    && edge.targetNodeId === graphNode.nodeId
-    && edge.sourceNodeId !== graphNode.nodeId
-    && edge.declarations.proposed.length > 0
-  ));
-  return hasDependent
-    ? null
-    : `${graphNode.title} is automatically installed, but no other content currently depends on ${graphNode.title}`;
+): LocalPreviewInteractionNodeV1['notice'] {
+  if (graphNode.kind !== 'package') return null;
+  const unusedAutomaticPackage = graphNode.membership.proposed
+    && input.state.packages.find(({ id }) => id === graphNode.ownerId)?.installationOwnership === 'automatic'
+    && !input.graph.edges.some((edge) => (
+      edge.kind === 'dependency'
+      && edge.targetNodeId === graphNode.nodeId
+      && edge.sourceNodeId !== graphNode.nodeId
+      && edge.declarations.proposed.length > 0
+    ));
+  const pkg = input.registryIndex?.current.packages.find(({ packageId }) => packageId === graphNode.ownerId);
+  const version = graphNode.versions.proposed ?? graphNode.versions.actual;
+  const openingPresetCount = pkg?.availability === 'available'
+    ? pkg.releases.find((release) => release.version === version)?.counts.openingPresets ?? 0
+    : 0;
+  return unusedAutomaticPackage || openingPresetCount > 0
+    ? { unusedAutomaticPackage, openingPresetCount }
+    : null;
 }
 
 /**
@@ -442,7 +426,7 @@ export function createLocalPreviewInteractionProjectionV1(
       nodeId: localPreviewViewModelNodeId(graphNode.kind, graphNode.ownerId),
       kind: graphNode.kind,
       ownerId: graphNode.ownerId,
-      title: graphNode.title,
+      label: graphNode.label,
       packageType: graphNode.packageType,
       versions: {
         installed: graphNode.versions.actual,
@@ -471,14 +455,7 @@ export function createLocalPreviewInteractionProjectionV1(
         content.canRestoreOriginal
       )),
       contentStatus: nodeContentStatus(entries),
-      notice: [automaticOrphanNotice(input, graphNode), (() => {
-        if (graphNode.kind !== 'package') return null;
-        const pkg = input.registryIndex?.current.packages.find(pkg => pkg.packageId === graphNode.ownerId);
-        if (pkg?.availability !== 'available') return null;
-        const version = graphNode.versions.proposed ?? graphNode.versions.actual;
-        const count = pkg.releases.find(release => release.version === version)?.counts.openingPresets ?? 0;
-        return count > 0 ? `Contains ${count} opening presets selectable in the opening setup` : null;
-      })()].filter(Boolean).join('；') || null,
+      notice: nodeNotice(input, graphNode),
       entries,
     };
   });

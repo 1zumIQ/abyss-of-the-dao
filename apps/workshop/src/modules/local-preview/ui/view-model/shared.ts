@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import {
   deepFreezeLocalPreviewValue,
   type VerifiedPinnedRegistryIndexV1,
@@ -25,43 +27,18 @@ export function localPreviewViewModelNodeKey(
   return `${kind}\u0000${id}`;
 }
 
-export function localPreviewViewModelNodeTitle(
-  kind: LocalPreviewViewModelNodeKindV1,
-  ownerId: string,
-  version: string | null,
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): string {
-  if (!index) return ownerId;
-  if (kind === 'component') {
-    const manifest = version === null
-      ? [...index.current.cardManifests].reverse().find(({ components }) => (
-          components.some(({ id }) => id === ownerId)
-        ))
-      : index.current.cardManifests.find(({ coreVersion }) => (
-          coreVersion === version
-        ));
-    return manifest?.components.find(({ id }) => id === ownerId)?.displayName
-      ?? ownerId;
-  }
-  const pkg = index.current.packages.find(({ packageId }) => packageId === ownerId);
-  if (!pkg || pkg.availability !== 'available') return ownerId;
-  const release = version === null
-    ? pkg.releases[0]
-    : pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version);
-  return release
-    ?.displayName ?? ownerId;
-}
+export const localPreviewViewModelNodeLabelSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('named'), name: z.string().min(1).max(512) }),
+  z.object({
+    kind: z.literal('unrecognized'),
+    subject: z.enum(['withdrawn-package', 'package', 'component']),
+  }),
+]);
 
-/** Why a node has no Registry display name; the UI owns the wording. */
-export type LocalPreviewViewModelUnrecognizedNodeV1 =
-  | 'withdrawn-package'
-  | 'package'
-  | 'component';
-
-/** A node's Registry display name, or the reason it is shown as unrecognized. */
-export type LocalPreviewViewModelNodeLabelV1 =
-  | Readonly<{ kind: 'named'; name: string }>
-  | Readonly<{ kind: 'unrecognized'; subject: LocalPreviewViewModelUnrecognizedNodeV1 }>;
+/** A Registry display name, or a missing-name reason for the UI to translate. */
+export type LocalPreviewViewModelNodeLabelV1 = Readonly<z.infer<
+  typeof localPreviewViewModelNodeLabelSchemaV1
+>>;
 
 export function localPreviewViewModelNodeLabel(
   kind: LocalPreviewViewModelNodeKindV1,
@@ -69,40 +46,36 @@ export function localPreviewViewModelNodeLabel(
   version: string | null,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewViewModelNodeLabelV1 {
-  const name = localPreviewViewModelNodeTitle(kind, ownerId, version, index);
-  if (name !== ownerId) return { kind: 'named', name };
-  if (kind === 'component') return { kind: 'unrecognized', subject: 'component' };
+  if (kind === 'component') {
+    const manifests = index?.current.cardManifests ?? [];
+    const manifest = version === null
+      ? [...manifests].reverse().find(({ components }) => (
+          components.some(({ id }) => id === ownerId)
+        ))
+      : manifests.find(({ coreVersion }) => coreVersion === version);
+    const name = manifest?.components.find(({ id }) => id === ownerId)?.displayName;
+    return name === undefined
+      ? { kind: 'unrecognized', subject: 'component' }
+      : { kind: 'named', name };
+  }
   const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
-  return {
-    kind: 'unrecognized',
-    subject: pkg?.availability === 'withdrawn' ? 'withdrawn-package' : 'package',
-  };
-}
-
-const unrecognizedNodeTitles = {
-  'withdrawn-package': "Withdrawn extension",
-  package: "Unrecognized extension",
-  component: "Unrecognized character card component",
-} as const satisfies Readonly<Record<LocalPreviewViewModelUnrecognizedNodeV1, string>>;
-
-export function localPreviewViewModelAccessibleNodeTitle(
-  kind: LocalPreviewViewModelNodeKindV1,
-  ownerId: string,
-  version: string | null,
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): string {
-  const label = localPreviewViewModelNodeLabel(kind, ownerId, version, index);
-  return label.kind === 'named' ? label.name : unrecognizedNodeTitles[label.subject];
+  const release = pkg?.availability === 'available'
+    ? version === null
+      ? pkg.releases[0]
+      : pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version)
+    : undefined;
+  return release
+    ? { kind: 'named', name: release.displayName }
+    : {
+        kind: 'unrecognized',
+        subject: pkg?.availability === 'withdrawn' ? 'withdrawn-package' : 'package',
+      };
 }
 
 export function uniqueSortedViewModelText(
   values: Iterable<string>,
 ): readonly string[] {
   return Object.freeze([...new Set(values)].sort(compareViewModelText));
-}
-
-export function localPreviewEnabledLabel(value: boolean | null): string {
-  return value === true ? "Enable" : value === false ? "Deactivate" : "Status unconfirmed";
 }
 
 export function freezeLocalPreviewViewModel<Value>(value: Value): Readonly<Value> {

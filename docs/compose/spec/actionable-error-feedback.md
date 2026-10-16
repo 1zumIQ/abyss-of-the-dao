@@ -16,7 +16,7 @@ Copied summaries contain only audited failure IDs, stable codes and known operat
 
 ## Protocol lifecycle
 
-The diagnostics rollout introduced host/snapshot Envelope v4, retaining host v1-v3, raw snapshot v1 and snapshot Envelope v2-v3 readers; snapshot data v3 adds bounded ownership evidence. Local Preview Worker writes v2 and reads v1/v2. Apply/detail/resolver Worker lineages remain v1. These are shipped versions: later writers and readers follow [schema evolution](../../architecture/schema-evolution.md), preserving all reachable historical bytes.
+Tavern host/snapshot messages carry bounded ownership diagnostics and retain the independently released versions and historical readers listed in [schema evolution](../../architecture/schema-evolution.md). The main Local Preview Worker is current-only v3, and its selected-detail channel is current-only v2 under the same [dedicated Worker lifecycle proof](../../architecture/workshop-local-configuration-preview.md#preview-message-lifecycle). Apply/resolver Worker lineages remain shipped v1. Independently surviving contracts preserve all reachable historical bytes.
 
 Deploy readers supporting old and new versions in Workshop before publishing Scripts writers. Old pages must refresh; rollback must retain readers for versions already emitted. Installation Ledger, signed artifacts, database migrations, authorization, CAS, quotas and durable confirmation keep their owning contracts. No second error registry, telemetry framework or recovery state machine is required.
 

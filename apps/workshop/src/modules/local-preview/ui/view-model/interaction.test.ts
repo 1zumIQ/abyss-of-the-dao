@@ -75,7 +75,7 @@ function graph(
       ownerId: PACKAGE_ID,
       packageType: 'dlc',
       componentRole: null,
-      title: '交互测试包',
+      label: { kind: 'named', name: '交互测试包' },
       required: false,
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
@@ -254,7 +254,7 @@ function componentGraph(
       componentRole: ownerId === 'daoyuan.ordinary_component'
         ? 'ordinary'
         : 'role-pool',
-      title: "Workshop Character Pool Injection",
+      label: { kind: 'named', name: "Workshop Character Pool Injection" },
       canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,
@@ -291,9 +291,10 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.notice).toBe(
-      "交互测试包 is automatically installed, but no other content currently depends on 交互测试包",
-    );
+    expect(projection.nodes[0]?.notice).toEqual({
+      unusedAutomaticPackage: true,
+      openingPresetCount: 0,
+    });
   });
 
   it('does not warn while another proposed package still depends on it', () => {
@@ -559,7 +560,6 @@ describe('local preview interaction projection', () => {
           nextStatus: 'exact',
           changedFromInstalled: true,
         },
-        accessibleText: expect.stringContaining('after adjustment Matches original'),
       }],
     });
   });
@@ -652,7 +652,6 @@ describe('local preview interaction projection', () => {
           nextStatus: 'unverified',
           changedFromInstalled: false,
         },
-        accessibleText: expect.stringMatching(/content.*cannot verify/i),
       }],
     });
   });

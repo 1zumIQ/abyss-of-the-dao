@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 import { localPreviewGraphNodeAccessibleText } from '../graph-text';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import type { DependencyGraphFlowNode } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
@@ -74,7 +75,7 @@ export function DependencyGraphNode({
             data-tone={runtimeOk ? 'ok' : undefined}
           />
           <KindIcon aria-hidden className={styles.dependencyGraphNode__kind} size={13} />
-          <span className={styles.dependencyGraphNode__title}>{viewModel.title}</span>
+          <span className={styles.dependencyGraphNode__title}>{localPreviewNodeLabelText(viewModel.label, t)}</span>
         </span>
         <span className={styles.dependencyGraphNode__meta}>
           <span className={styles.dependencyGraphNode__tag}>

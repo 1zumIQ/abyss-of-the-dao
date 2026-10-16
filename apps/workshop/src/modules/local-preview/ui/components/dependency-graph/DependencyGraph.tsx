@@ -46,6 +46,7 @@ import {
   localPreviewGraphEdgeAccessibleText,
   localPreviewGraphNodeAccessibleText,
 } from '../graph-text';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import {
   focusNeighborhood,
   overlayHighlightReferences,
@@ -225,7 +226,7 @@ function DependencyGraphFlow({
           disabled: pendingConflictNodeId !== null,
           label: localPreviewConflictNodeActionLabel(
             conflictAction,
-            node.data.viewModel.title,
+            localPreviewNodeLabelText(node.data.viewModel.label, t),
             t,
           ),
           pending: pendingConflictNodeId === node.id,
@@ -246,8 +247,8 @@ function DependencyGraphFlow({
     ...edge,
     ariaLabel: localPreviewGraphEdgeAccessibleText(
       edge.data.viewModel,
-      edge.data.sourceTitle,
-      edge.data.targetTitle,
+      edge.data.sourceLabel,
+      edge.data.targetLabel,
       t,
     ),
     selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,

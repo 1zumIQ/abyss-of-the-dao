@@ -791,7 +791,7 @@ describe('local preview UI view models', () => {
       });
     expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
       ownerId: WORKSHOP_INJECTION_ID,
-      title: "Workshop Character Pool Injection",
+      label: { kind: 'named', name: "Workshop Character Pool Injection" },
       action: 'switch-role-pool',
       actionable: true,
     })]);
@@ -817,9 +817,9 @@ describe('local preview UI view models', () => {
     });
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
-      .toMatchObject({ title: '原版角色池注入' });
-    expect(graph.nodes.some(({ title }) => (
-      title === '角色池 Regex（本地自定义）'
+      .toMatchObject({ label: { kind: 'named', name: '原版角色池注入' } });
+    expect(graph.nodes.some(({ label }) => (
+      label.kind === 'named' && label.name === '角色池 Regex（本地自定义）'
     ))).toBe(false);
   });
 
@@ -849,7 +849,7 @@ describe('local preview UI view models', () => {
     expect(graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: LEGACY_INJECTION_ID,
-        title: '原版角色池注入',
+        label: { kind: 'named', name: '原版角色池注入' },
         action: 'switch-role-pool',
         actionable: true,
       }),
@@ -1253,11 +1253,11 @@ describe('local preview UI view models', () => {
         attention: 'warning',
       });
       expect(graph.nodes[0]).toMatchObject({ attention: 'warning', blocked: false });
-      expect(graph.nodes[0]!.title).not.toContain(CONTEXT_ID);
+      expect(JSON.stringify(graph.nodes[0]!.label)).not.toContain(CONTEXT_ID);
     },
   );
 
-  it('keeps machine IDs out of display titles when Registry names are unavailable', () => {
+  it('keeps machine IDs out of display labels when Registry names are unavailable', () => {
     const baseline = state();
     const proposal = deepFreezeLocalPreviewValue({
       ...baseline,
@@ -1273,14 +1273,12 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes.length).toBeGreaterThan(0);
     for (const node of graph.nodes) {
-      expect(node.title).not.toContain(node.ownerId);
-      expect(node.title).not.toMatch(/(?:package|component):/u);
+      expect(node.label).toEqual({ kind: 'unrecognized', subject: node.kind });
     }
 
     expect(graph.componentChoices).toHaveLength(1);
     for (const component of graph.componentChoices) {
-      expect(component.title).not.toContain(component.ownerId);
-      expect(component.title).not.toMatch(/(?:package|component):/u);
+      expect(component.label).toEqual({ kind: 'unrecognized', subject: 'component' });
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
@@ -1289,8 +1287,7 @@ describe('local preview UI view models', () => {
     const changedItems = unified.groups.flatMap(({ items }) => items);
     expect(changedItems.length).toBeGreaterThan(0);
     for (const item of changedItems) {
-      expect(item.title).not.toContain(item.ownerId);
-      expect(item.title).not.toMatch(/(?:package|component):/u);
+      expect(item.label).toEqual({ kind: 'unrecognized', subject: item.kind });
     }
   });
 
@@ -1504,7 +1501,7 @@ describe('local preview UI view models', () => {
     });
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
-    )).toMatchObject({ title: '可选组件' });
+    )).toMatchObject({ label: { kind: 'named', name: '可选组件' } });
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,

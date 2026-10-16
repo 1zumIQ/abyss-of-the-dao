@@ -38,8 +38,8 @@ function edgeData(
     highlighted: false,
     dimmed: false,
     points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 200, y: 40 }],
-    sourceTitle: '甲',
-    targetTitle: '乙',
+    sourceLabel: { kind: 'named', name: '甲' },
+    targetLabel: { kind: 'named', name: '乙' },
   };
 }
 
