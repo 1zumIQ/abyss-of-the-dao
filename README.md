@@ -33,6 +33,7 @@ without importing generated files directly or another app's source.
 
 ## Architecture and contracts
 
+- [Documentation guide: current owners, decisions and historical evidence](./docs/README.md)
 - [Project structure and module boundaries](./docs/architecture/project-structure.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
@@ -198,8 +199,9 @@ latest-term policy, and `cards` owns exact identities and capabilities.
    `/api/datasets` compatibility paths. Review opening support per exact card.
 4. Refresh `images.json` from the registered upstream snapshot (v53 uses
    `https://raw.githubusercontent.com/YttriumCarbide/Daoyuan/main/images.json`).
-   Preserve its complete ImageIndex v2 even when Catalog projects only character
-   images. Required replaced images go in
+   Preserve its complete ImageIndex v2. Catalog projects character images into
+   Character artifacts and sect images into exact-title Lore artifacts through
+   the shared managed-image manifest. Required replaced images go in
    `$historyImages.<version>.<portraitType>.<character>` in overrides, after current
    images, ordered/deduplicated. Synchronize images and regenerate data.
 

@@ -73,10 +73,12 @@ X-Daoyuan-Zone: wiki | workshop
 ```
 
 Historical Vercel uses `Vercel-CDN-Cache-Control`. A `503` also returns
-`Retry-After: 5`. Readiness monitors send `GET` without a query or body. The main
-domain's outer Wiki Multi-Zone layer writes `X-Daoyuan-Zone: wiki` while preserving
-`X-Daoyuan-Monitor-Component: workshop-*`; direct Workshop origins return the
-Workshop zone. Choose the expected header according to the actual entry point.
+`Retry-After: 5`. Readiness monitors send `GET` without a query or body. Checked-in
+Cloudflare routes dispatch the main domain's `/workshop*` paths directly to the
+Workshop Worker, which returns `X-Daoyuan-Zone: workshop` and its
+`X-Daoyuan-Monitor-Component: workshop-*` header. Historical Vercel composition
+passes through Wiki, whose outer response header is `X-Daoyuan-Zone: wiki`.
+Check the target's actual routing and response headers after deployment.
 
 ## Public monitor matrix
 
@@ -105,12 +107,21 @@ raised to `30` seconds and read back on 2026-09-25; its Redis deadline remains
 The account's recorded frequency choices are 3/5/10/15/30 minutes. Thirty minutes
 is this account's observed maximum, not a permanent API contract; the
 [official frequency guide](https://betterstack.com/docs/uptime/check-frequency/)
-states Free minimum three minutes and paid minimum 30 seconds. Neon suspends
-after five idle minutes. Ignoring user traffic/retries/probe duration, aligned
-30-minute checks allow up to about 83.3% suspended wall time. Three-minute
-browsing/healthz do not access Neon. Each Workshop environment has one maintenance
-Cron, `10 */2 * * *`, combining bounded asset, publication-cleanup and Registry
-services at even-hour `:10` UTC. Aligning it with probes only optimizes cost.
+states Free minimum three minutes and paid minimum 30 seconds. The recorded Neon
+idle suspension delay was five minutes. Considering monitors alone, aligned
+30-minute checks would allow up to about 83.3% suspended wall time before probe
+duration, user traffic or retries. That is not a current estimate for all runtime
+activity. Three-minute browsing/healthz do not access Neon. Checked-in Preview
+and Production Wrangler configuration has two scheduled triggers:
+
+- `10 */2 * * *` combines bounded asset, publication-cleanup and Registry
+  maintenance at even-hour `:10` UTC.
+- `*/10 * * * *` checks expired publication and validation Workflows using Neon
+  state and recovers eligible failed executors.
+
+The ten-minute recovery reads also affect database idle time. Verify deployed
+triggers and database suspension settings before estimating cost; aligning
+maintenance with probes does not remove the recovery reads.
 
 See [status-page resources](https://betterstack.com/docs/uptime/api/create-a-new-status-page-resource/)
 and [widget types](https://betterstack.com/docs/uptime/working-with-status-pages/widget-types/).
@@ -156,8 +167,9 @@ reconciliation instead of promising pointer reversal.
 
 ## Migration and remaining work
 
-Deploy the implementation and unified Cron to Preview with authorization; L1 is
-public and Production-only readiness remains `404`. Separately authorize
+For a monitoring rollout, verify the implementation, two-hour maintenance Cron
+and separate ten-minute Workflow recovery trigger in Preview with authorization;
+L1 is public and Production-only readiness remains `404`. Separately authorize
 Production, smoke L1/L2/L3, create/reuse the public three-minute API monitor, then
 switch the browsing resource. Keep old L3, rename it for internal integrity,
 remove it from the status page and lower its frequency to 30 minutes. Align the
@@ -171,7 +183,8 @@ Future access testing needs a dedicated authenticated browser account: log in,
 visit `/workshop`, reject preparing/denied redirects, and check stable directory
 content. Associate it with browsing or a separate access resource. Its credentials
 must not reuse the readiness bearer. Do not create separate monitors/heartbeats
-for the combined Cron or its three services. If periodic task heartbeats are added
+for the two-hour maintenance Cron, its three services or the ten-minute Workflow
+recovery trigger. If periodic task heartbeats are added
 later, report only after successful completion; use the
 [heartbeat contract](https://betterstack.com/docs/uptime/cron-and-heartbeat-monitor/).
 
