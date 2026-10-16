@@ -13,7 +13,9 @@ apps/workshop/.env.cloudflare.preview
 apps/workshop/.env.cloudflare.production
 apps/workshop/.env.database.production.candidate
 apps/workshop/.env.database.production.bootstrap
+apps/workshop/.env.database.production.runtime
 .certs/workshop/production/server-ca.pem
+.certs/workshop/production/server-ca.hyperdrive.pem
 .certs/workshop/production/client-ca.crt
 .certs/workshop/production/hyperdrive-client.crt
 .certs/workshop/production/hyperdrive-client.key
