@@ -5035,16 +5035,4 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.calls).toEqual([]);
   });
 
-  it('rejects a future or arbitrary message without invoking the host', async () => {
-    const harness = createHarness();
-    await harness.controller.handle({
-      ...frameBase(),
-      type: 'run-javascript',
-      actionId: 'action_invalid_0001',
-      sourceCode: 'alert(1)',
-    }, (event) => harness.emitted.push(event));
-
-    expect(harness.emitted).toEqual([]);
-    expect(harness.adapter.calls).toEqual([]);
-  });
 });

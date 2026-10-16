@@ -461,3 +461,74 @@ evidence, this round did not repeat that refactor. Work stopped here. Any subseq
 investigation should first obtain redacted actual foreground/background request distributions
 and complete CPU evidence including internal calls/background events, then decide whether a
 change is worthwhile. Do not expand this round into a unified polling framework or a new cache.
+
+## 2026-10-16 decoded Tavern command follow-up
+
+The audit began at clean `bf99b9b1e` and continued on top of the concurrent documentation-only
+cleanup `04ff64443`, preserving that work. This round fixes only redundant Controller input
+validation; it does not reopen Draft reads, catalog caching, Workflow, inactive polling or
+ImportGraph traversal.
+
+### Evidence and change
+
+The production chain is `host.ts`'s `MessageEvent<unknown>` →
+`workshopTavernFrameMessageCodec.safeDecode` → connection identity/sequencing checks →
+`WorkshopTavernController.handle` → the existing action queue. The codec already validates the
+complete message with `workshopTavernFrameMessageDataSchemaV1`, including prepare plans and
+artifact-transfer constraints. Controller immediately parsed the same decoded data with that
+same schema again. The host is the only production caller; both modules are in the same Scripts
+bundle, and the host keeps its decoded message private while the queued action consumes it.
+
+`handle` now accepts the existing `WorkshopTavernFrameMessage` type directly. Remove only the
+second parse and its unused import. The native-install fixture's untyped `send` seam explicitly
+parses its constructed input before calling Controller. No new helper, cache, state or dependency
+was added. MessagePort decoding, versions/historical readers, transfer budgets, channel/nonce
+checks, action queue/cancellation, mutation latch, signatures, artifact/Registry verification,
+source CAS, terminal replay and outbound validation remain unchanged.
+
+The arbitrary-command regression moved from the internal Controller method to the real host
+MessagePort boundary. That boundary now also covers future Envelope versions and malformed
+nested prepare plans: each displays the existing invalid-frame diagnostic without another
+current-character read. All three passed before and after removing the Controller parse.
+
+### Verification scope and limits
+
+- Scripts Controller, host and capture-read-scope regressions: 3 files/236 tests passed.
+- The complete Scripts unit suite: 70 files/978 tests passed. Shared Tavern protocol: 26 tests
+  passed. Scripts TypeScript/Vue checks and ESLint on all four changed TypeScript files passed.
+- `pnpm validate:module-boundaries` passed for 4212 production sources; `git diff --check` passed.
+- Independent final review returned APPROVE with no actionable findings, separately rerunning
+  the 236 focused Scripts tests, 26 protocol tests, Scripts TypeScript/Vue checks, focused ESLint
+  and diff hygiene checks. Its scope included the full five-file change and decoded-data ownership.
+- The first boundary-test run matched two diagnostic text nodes and failed at the query, not at
+  rejection behavior. The query now selects the exact existing error code; that run is not
+  counted as a pass.
+
+This is a validation-ownership simplification, not a demonstrated CPU hotspot or speedup. No
+comparable complete command CPU measurement, including internal calls/background work, was
+obtained, so there is no claimed local latency, project-wide CPU or billing benefit. No schema,
+workspace, route, provider or deployment boundary changed. Full-repository checks/builds,
+real-browser/native-host and remote verification were not repeated; no commit, push, deploy or
+release was performed by this round.
+
+### Rejected branches and stop boundary
+
+The rule engine's sync editor/import and async Validation consumers already share one ordered
+execution core. Cleanup administration's lock-before-recheck audit reads close a replay race
+required by its [recovery contract](../../decisions/2026-08-16-workshop-cleanup-queues.md#10-administrator-recovery).
+Wiki/Search's title-priority scan and substring supplement have different recall/ranking roles;
+substring fallback remains live production behavior. These were not collapsed.
+
+CardManifest canonicalization has another decode/encode repetition, but its published snapshots
+are memoized per exact core version. An exploratory in-memory comparison over all seven current
+manifests (1,093,047 canonical UTF-8 bytes) preserved every output byte. Four warmup pairs and
+eight alternating sample pairs gave nearest-rank P50 wall time 19.875/15.664 ms and sampled
+process user+system CPU 23.654/18.382 ms for existing/omit-encode canonicalization. This warmed
+synchronous window excludes SHA-256, source loading, database, HTTP and application background
+tasks; it is not cold-start or complete pipeline CPU evidence. It did not establish a worthwhile
+production hotspot, so that code remains unchanged. The temporary harness was removed rather
+than added to tests or builds.
+
+Stop after the single Controller repair. Revisit the rejected paths only with new consumer
+evidence or representative complete request/event CPU measurements, including internal calls
+and background work, rather than repeating these exploratory refactors.

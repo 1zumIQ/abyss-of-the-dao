@@ -6,7 +6,6 @@ import {
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
@@ -2274,10 +2273,7 @@ export class WorkshopTavernController {
     }
   }
 
-  async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV1.safeParse(input);
-    if (!decoded.success) return;
-    const message = decoded.data;
+  async handle(message: WorkshopTavernFrameMessage, emit: Emit): Promise<void> {
     if (
       message.channelId !== this.#channelId
       || message.sessionNonce !== this.#sessionNonce
