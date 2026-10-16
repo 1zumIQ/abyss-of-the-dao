@@ -532,24 +532,6 @@
   font-size: var(--text-sm);
 }
 
-/* Navigation progress. */
-.c-ed-nav-pending {
-  position: fixed;
-  z-index: 60;
-  inset-inline: 0;
-  bottom: var(--space-6);
-  width: fit-content;
-  max-width: calc(100% - 2 * var(--workshop-gutter));
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-4);
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  background: var(--popover);
-  box-shadow: var(--shadow-md);
-  font-size: var(--text-sm);
-}
-
 /* Prompt fields. */
 .c-ed-dialog__field {
   display: grid;

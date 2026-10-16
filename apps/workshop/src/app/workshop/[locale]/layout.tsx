@@ -61,7 +61,7 @@ export default async function WorkshopRootLayout({ children, params }: Readonly<
         <EmbedThemeBootstrap storageKey={THEME_STORAGE_KEY} />
         <WorkshopLocaleProvider initialLocale={locale}>
           <ThemeProvider>
-            <ToastProvider>
+            <ToastProvider limit={5}>
               <NuqsAdapter>
                 {children}
                 <ScrollToTopOnNavigation />

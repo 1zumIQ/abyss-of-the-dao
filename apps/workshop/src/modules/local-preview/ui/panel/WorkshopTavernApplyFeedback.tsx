@@ -5,19 +5,21 @@ import { presentWorkshopTavernActionError } from '@/modules/local-preview/client
 import { presentWorkshopPreviewUiMessage } from '@/modules/local-preview/ui/session/workshop-preview-failure-messages';
 import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-snapshot-messages';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { useToast } from '@daoyuan/ui/toast';
+import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
 
+const TAVERN_APPLY_TOAST_ID = 'workshop-tavern-apply';
 
-/** One operation-owned notice outside both the page flow and the dock's clipping. */
+/** One operation-owned notification outside both the page flow and the dock's clipping. */
 export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
   const { locale } = useLocale();
+  const { showToast, closeToast } = useToast();
   const { operation } = preview.tavern;
   const [dismissedOperation, setDismissedOperation] = useState<typeof operation | null>(null);
   const failed = operation.status === 'failed';
@@ -41,21 +43,26 @@ export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
             : t("rechecking_local_state")
         : null;
 
-  if (!message || dismissedOperation === operation) {
-    return null;
-  }
+  const active = message !== null && dismissedOperation !== operation;
 
-  return (
-    <WorkshopNotice
-      floating
-      label={t("sillytavern_apply_status")}
-      role={failed ? 'alert' : 'status'}
-      tone={failed ? 'warning' : 'info'}
-      onDismiss={() => setDismissedOperation(operation)}
-      dismissLabel={t("dismiss_apply_notice")}
-    >
-      {message}
-      {operation.status === 'failed' && operation.diagnostic ? <WorkshopFailureDetails {...operation.diagnostic} /> : null}
-    </WorkshopNotice>
-  );
+  useEffect(() => {
+    if (!active || message === null) {
+      closeToast(TAVERN_APPLY_TOAST_ID);
+      return;
+    }
+    showToast({
+      id: TAVERN_APPLY_TOAST_ID,
+      message,
+      actions: operation.status === 'failed' && operation.diagnostic
+        ? <WorkshopCopyErrorButton failure={operation.diagnostic} />
+        : undefined,
+      tone: failed ? 'warning' : 'info',
+      persistent: true,
+      onDismiss: () => setDismissedOperation(operation),
+    });
+  }, [active, message, failed, operation, showToast, closeToast]);
+
+  useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
+
+  return null;
 }

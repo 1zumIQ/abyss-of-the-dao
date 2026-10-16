@@ -2,6 +2,7 @@
 import { translate } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import { useToast } from '@daoyuan/ui/toast';
 import { messages } from '@/modules/authoring/ui/messages';
 
 
@@ -191,6 +192,7 @@ export function DraftEditorProvider({
   revision,
 }: DraftEditorProviderProps) {
   const translateCopy = useTranslations(messages);
+  const { showToast, closeToast } = useToast();
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
   const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
     draftId,
@@ -665,6 +667,20 @@ export function DraftEditorProvider({
     return () => document.removeEventListener('click', guardInternalNavigation, true);
   }, [coordinator, prepareProtectedNavigation]);
 
+  useEffect(() => {
+    if (flushPendingNavigation) {
+      showToast({
+        id: 'workshop-draft-nav-pending',
+        message: translateCopy("drafteditorprovider.savingChangesNavigationWillContinueAutomatically"),
+        tone: 'info',
+        persistent: true,
+      });
+    } else {
+      closeToast('workshop-draft-nav-pending');
+    }
+  }, [flushPendingNavigation, translateCopy, showToast, closeToast]);
+  useEffect(() => () => closeToast('workshop-draft-nav-pending'), [closeToast]);
+
   return (
     <DraftEditorContext.Provider value={contextValue}>
       <DraftWebMcpProvider
@@ -674,10 +690,6 @@ export function DraftEditorProvider({
       >
         {children}
       </DraftWebMcpProvider>
-      {flushPendingNavigation ? (
-        <p className="c-ed-nav-pending" role="status">
-          {translateCopy("drafteditorprovider.savingChangesNavigationWillContinueAutomatically")}</p>
-      ) : null}
       <ConfirmDialog
         open={conflictDialogOpen}
         onOpenChange={handleConflictDialogChange}
