@@ -661,3 +661,71 @@ change, and ImportGraph traversal, earlier polling, catalog and Tavern work were
 
 Stop after this one removal. Revisit the rejected scopes only with a concrete new consumer or
 representative bottleneck evidence; do not create a shared highlighting/polling/cache framework.
+
+## 2026-10-16 Preview plan budget ownership follow-up
+
+The preceding highlight cleanup was committed locally as `29c1c622a` after explicit user
+authorization. Its pre-commit hook completed successfully: 34/34 check tasks and 20/20 test
+tasks, including Scripts 70 files/977 tests. The worktree, index and untracked inventory were
+clean before this round. This round's edits remain uncommitted.
+
+### Evidence and change
+
+The production chain is Preview React store → session `#hydrateReleaseDocumentPlan()` →
+`createWorkshopPreviewRegistryResourceBytesPort().fetchReleaseDocuments()` → six-worker fetch
+plan → `readWorkshopAuthenticatedExactResourceBytes()`. Before any request starts, the port
+authenticates all resource URLs/lengths, checks the resource count and each document's limit,
+and rejects a declared aggregate above the existing ReleaseDocument byte budget. Authenticated
+resource records are copied/frozen. Each scheduler index is assigned once, and the reader
+allocates one exact declared-size output buffer and rejects short or long decoded bodies.
+
+The per-item `reservedBytes`/`retainedBytes` check therefore only recomputes a subset of the
+already accepted total. It cannot reject another production plan. `highWaterBytes` and
+`onMemoryUsage` expose this bookkeeping only to one test, with no production or tooling reader.
+Remove that callback, the counters and their exclusive reporting/error bookkeeping. Keep the
+complete upfront admission checks, six workers, output ordering, abort checks, exact reader,
+session deadline/cancellation and Worker receiving-boundary verification unchanged.
+
+The concurrency regression retains actual fetch concurrency and complete ordered byte results;
+only private accounting observations are removed. Existing invalid-plan tests still require
+zero fetches, and representation/decoded-length rejection remains at the exact reader.
+The [owning architecture](../../architecture/workshop-local-configuration-preview.md) now states
+the complete-plan budget proof instead of requiring per-item counters. No wire/schema,
+historical reader, public URL, permission, UI or deployment boundary changed.
+
+### Verification and limits
+
+- The identical fetch-port, authenticated-reader and Preview session unit/integration command
+  passed before and after the edit: 4 files/67 tests each time. Coverage includes rejecting an
+  excessive plan before fetch, six concurrent requests, ordered complete results despite
+  reversed completion, exact decoded lengths, invalid HTTP representations and session recovery.
+- All four Workshop TypeScript configurations passed. Focused ESLint on both changed TypeScript
+  files passed with zero warnings. Module boundaries passed for 4212 production sources, and
+  `git diff --check` passed.
+- Independent review returned APPROVE with no actionable findings after verifying the admitted
+  immutable plan sum, unique scheduler claims, exact output allocation, failed-read bounds,
+  callback consumer closure and unchanged cancellation/error/transfer behavior. The reviewer
+  independently passed the fetch-port and exact-reader tests: 2 files/21 tests, plus the diff check.
+- Full-repository tests/builds, real-browser/native-host and remote acceptance were not repeated.
+  No migration, push, deploy or release ran, and this round was not committed.
+
+This simplifies budget ownership; it does not establish a production hotspot or lower memory
+use. The accepted declared total bounds document output buffers for one plan, including active
+and completed reads. It does not account for browser transport chunks, existing Worker state,
+other sessions or garbage collection. No local latency, complete CPU, process-memory,
+project-wide CPU or billing gain is claimed. No new telemetry was obtained; the earlier
+Cloudflare authentication failure is recorded above. This source-level proof required no
+repeated remote query or settings change.
+
+### Rejected branches and stop boundary
+
+Wiki's Fortune response helper does repeat serialization of its factory's canonical body, but
+the sole HTTP caller is force-static and its resource is memoized by version. Without a measured
+cost or production behavior failure, another cold-path serialization cleanup did not meet this
+round's threshold. Auth generations, aborts, fresh-response checks, credential authority and
+historical channel readers retain separate live roles. A tiny write-only phase field did not
+justify a separate change. Preview protocol lineage and checking-state selection work were not
+restructured without new evidence.
+
+Stop after the plan-budget repair. Keep exact-length, aggregate and verified-closure limits;
+do not introduce another scheduler, cache, memory observer or session state machine.

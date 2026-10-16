@@ -127,17 +127,10 @@ describe('authenticated Preview closure resource fetch', () => {
       url: `https://workshop-content.example/${index}.json`,
       byteLength: 1,
     }));
-    const memoryUsage: Array<Readonly<{
-      retainedBytes: number;
-      reservedBytes: number;
-      liveBytes: number;
-      highWaterBytes: number;
-    }>> = [];
-    const observedPort = createWorkshopPreviewRegistryResourceBytesPort({
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
       fetch: fetchResource,
-      onMemoryUsage: (usage) => memoryUsage.push(usage),
     });
-    const fetching = observedPort.fetchReleaseDocuments(resources, {
+    const fetching = port.fetchReleaseDocuments(resources, {
       signal: new AbortController().signal,
     });
 
@@ -159,26 +152,6 @@ describe('authenticated Preview closure resource fetch', () => {
     expect(maximumActive).toBe(
       WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
     );
-    expect(memoryUsage).toContainEqual({
-      retainedBytes: 0,
-      reservedBytes: WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-      liveBytes: WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-      highWaterBytes: WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-    });
-    expect(memoryUsage.at(-1)).toEqual({
-      retainedBytes: resources.length,
-      reservedBytes: 0,
-      liveBytes: resources.length,
-      highWaterBytes: resources.length,
-    });
-    expect(Math.max(...memoryUsage.map(({ liveBytes }) => liveBytes))).toBe(
-      resources.length,
-    );
-    expect(memoryUsage.every(
-      ({ liveBytes }) => (
-        liveBytes <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-      ),
-    )).toBe(true);
   });
 
   it('validates decoded bytes instead of compressed Content-Length', async () => {
