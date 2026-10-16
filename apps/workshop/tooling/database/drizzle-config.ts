@@ -122,7 +122,7 @@ export function resolveWorkshopPostgresConfiguration(
       // The operator pins a direct candidate endpoint. Do not allow URL options
       // to override its host, role, or TLS certificate verification.
       for (const key of url.searchParams.keys()) {
-        if (!['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'channel_binding'].includes(key)
+        if (!['sslmode', 'sslrootcert', 'sslcert', 'sslkey'].includes(key)
           || url.searchParams.getAll(key).length !== 1) throw new Error('Unexpected option');
       }
       const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
@@ -142,7 +142,6 @@ export function resolveWorkshopPostgresConfiguration(
     candidate,
     connectionString: candidate ? url.toString() : connection.connectionString,
     providerProjectId: candidate ? null : environment[`${prefix}_NEON_PROJECT_ID`] || null,
-    environment,
   };
 }
 

@@ -11,12 +11,14 @@ import { WorkshopAccessGateRefreshBridge } from './WorkshopAccessGateRefreshBrid
 export type WorkshopAccessGateStateProps = Readonly<{
   state: 'preparing' | 'denied' | 'unavailable';
   returnTo: string;
+  homeOrigin: string | null;
   allowAccountSwitch?: boolean;
 }>;
 
 export function WorkshopAccessGateState({
   state,
   returnTo,
+  homeOrigin,
   allowAccountSwitch = false,
 }: WorkshopAccessGateStateProps) {
   const translateCopy = useTranslations(messages);
@@ -48,7 +50,11 @@ export function WorkshopAccessGateState({
               </WorkshopLoginAction>
             ) : null}
             <a className="c-button c-button--outline" href={safeReturnTo}>{translateCopy('retry')}</a>
-            <a className="c-button c-button--ghost" href="/">{translateCopy('home')}</a>
+            {homeOrigin ? (
+              <a className="c-button c-button--ghost" href={`${homeOrigin}/`}>
+                {translateCopy('home')}
+              </a>
+            ) : null}
           </div>
         )}
       />

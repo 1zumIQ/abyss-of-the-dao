@@ -205,7 +205,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
   let connectionTimer: ReturnType<typeof setTimeout> | null = null;
-  let connectionDeadlinePhase: 'initial-offer' | 'controller-ready' | null = null;
+  let connectionDeadlinePhase: 'initial-offer' | 'terminal-recovery' | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
@@ -477,7 +477,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     cancelConnectionDeadline();
     discardAttempt();
     publish(CONNECTING_STATE);
-    startConnectionDeadline();
+    startConnectionDeadline('terminal-recovery');
   }
 
   function recoverAdmittedApplyConnection(
@@ -536,7 +536,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function startConnectionDeadline(
-    phase: 'initial-offer' | 'controller-ready' = 'controller-ready',
+    phase: 'initial-offer' | 'terminal-recovery',
   ): void {
     cancelConnectionDeadline();
     connectionDeadlinePhase = phase;
@@ -874,11 +874,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     parentOrigin ??= event.origin;
     if (connectionDeadlinePhase === 'initial-offer') {
-      // The host sends its first offer after document load. A bridge listener
-      // can start earlier while images or other resources still delay load.
-      // Only the first trusted offer starts the bounded controller-ready window;
-      // replacement offers must not renew it.
-      startConnectionDeadline();
+      // The frame bounds only offer discovery. Once it sends the handshake, the
+      // host owns controller readiness and removes a failed session on its own
+      // deadline; retaining a second timer here can close the port first.
+      cancelConnectionDeadline();
     }
     discardAttempt();
     const port = event.ports[0];
