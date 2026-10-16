@@ -20,7 +20,8 @@ export async function startStaticReactSpa({
   directory = new URL('.', import.meta.url),
   conditions,
   stylesheet,
-}: { directory?: URL; conditions?: string[]; stylesheet?: URL } = {}): Promise<StaticReactSpa> {
+  compiledStyles,
+}: { directory?: URL; conditions?: string[]; stylesheet?: URL; compiledStyles?: string } = {}): Promise<StaticReactSpa> {
   const [buildResult, html] = await Promise.all([
     build({
       absWorkingDir: fileURLToPath(directory),
@@ -46,6 +47,7 @@ export async function startStaticReactSpa({
     `/${output.path.split('/').at(-1)}`,
     output.contents,
   ]));
+  if (compiledStyles !== undefined) assets.set('/styles.css', Buffer.from(compiledStyles));
   if (!assets.has('/bundle.js')) {
     throw new Error('React browser fixture did not produce bundle.js');
   }
