@@ -8,7 +8,7 @@ import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import {
   Check,
   RefreshCw,
-  Upload,
+  Save,
   X,
 } from 'lucide-react';
 import {
@@ -139,7 +139,7 @@ export function WorkshopTavernSnapshotPicker({
       {preparing ? (
         <LoadingIcon data-icon="inline-start" />
       ) : (
-        <Upload aria-hidden="true" data-icon="inline-start" />
+        <Save aria-hidden="true" data-icon="inline-start" />
       )}
       {preparing ? t("verifying") : t("apply")}
     </Button>
@@ -190,7 +190,7 @@ export function WorkshopTavernSnapshotPicker({
           {preparing ? (
             <LoadingIcon data-icon="inline-start" />
           ) : (
-            <Upload aria-hidden="true" data-icon="inline-start" />
+            <Save aria-hidden="true" data-icon="inline-start" />
           )}
         </button>
       ) : null}
