@@ -10,6 +10,7 @@ import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernFrameMessage,
@@ -243,6 +244,21 @@ async function findInstalledLegacySeed(
   throw new TypeError(`Installed character is unreachable: ${displayName}`);
 }
 
+function sendHandshake(
+  childPort: FakeMessagePort,
+  offer: Readonly<{ channelId: string; sessionNonce: string; actionId: string }>,
+): void {
+  childPort.start();
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'handshake',
+    actionId: offer.actionId,
+    capabilities: { pageOwnedChrome: true },
+  }));
+}
+
 async function completeHandshake(
   childPort: FakeMessagePort,
   offer: Readonly<{ channelId: string; sessionNonce: string; actionId: string }>,
@@ -255,39 +271,30 @@ async function completeHandshake(
       if (decoded.type === 'ready') resolve();
     });
   });
-  childPort.start();
-  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-    channelId: offer.channelId,
-    sessionNonce: offer.sessionNonce,
-    type: 'handshake',
-    actionId: offer.actionId,
-    capabilities: { pageOwnedChrome: true },
-  }));
+  sendHandshake(childPort, offer);
   await ready;
 }
 
-async function connectOpenModal(): Promise<Readonly<{
-  modal: HTMLElement;
-  iframe: HTMLIFrameElement;
-  frameWindow: Window;
-  childPort: FakeMessagePort;
-  offer: Extract<
-    ReturnType<typeof workshopTavernHostMessageCodec.decode>['data'],
-    { type: 'ready' }
-  >;
-}>> {
+function readConnectionOffer(frameWindow: Window) {
+  const call: readonly unknown[] = vi.mocked(frameWindow.postMessage).mock.calls.at(-1)!;
+  const offer = workshopTavernHostMessageCodec.decode(call[0]).data;
+  if (offer.type !== 'ready') throw new TypeError('Expected offer');
+  const [childPort] = call[2] as [FakeMessagePort];
+  return { offer, childPort };
+}
+
+function loadOpenModal() {
   const modal = document.getElementById(modalId)!;
-  const iframe = modal.querySelector('iframe')!;
+  const iframe = screen.getByTitle('DaoYuan Workshop') as HTMLIFrameElement;
   const frameWindow = stubIframeWindow(iframe);
   iframe.dispatchEvent(new Event('load'));
-  const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-  const [offerEnvelope, , transferred] = calls.at(-1)!;
-  const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-  if (offer.type !== 'ready') throw new TypeError('Expected offer');
-  const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-  await completeHandshake(childPort, offer);
-  return { modal, iframe, frameWindow, childPort, offer };
+  return { modal, iframe, frameWindow, ...readConnectionOffer(frameWindow) };
+}
+
+async function connectOpenModal() {
+  const connection = loadOpenModal();
+  await completeHandshake(connection.childPort, connection.offer);
+  return connection;
 }
 
 function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
@@ -295,6 +302,13 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
     data,
     origin: window.location.origin,
     source: frameWindow,
+  }));
+}
+
+function requestConnection(frameWindow: Window): void {
+  dispatchFrameMessage(frameWindow, workshopTavernConnectionRequestCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    type: 'request-connection',
   }));
 }
 
@@ -1134,7 +1148,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('retries a lost offer with a fresh attempt before declaring ready', async () => {
+  it('retries missed legacy offers until a late listener can connect', async () => {
     vi.useFakeTimers();
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
@@ -1148,7 +1162,7 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe.hidden).toBe(true);
     expect(FakeMessageChannel.instances).toHaveLength(1);
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(6_000);
 
     expect(FakeMessageChannel.instances.length).toBeGreaterThan(1);
     const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
@@ -1199,6 +1213,81 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe.hasAttribute('inert')).toBe(false);
   });
 
+  it('latches a pre-load request and preserves its port through slow and duplicate requests', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    requestConnection(frameWindow);
+    iframe.dispatchEvent(new Event('load'));
+    const { offer, childPort } = readConnectionOffer(frameWindow);
+
+    await vi.advanceTimersByTimeAsync(6_100);
+    requestConnection(frameWindow);
+    const connected = completeHandshake(childPort, offer);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeVisible();
+    await connected;
+  });
+
+  it('immediately answers a late listener request without waiting for the next legacy offer', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { iframe, frameWindow } = loadOpenModal();
+    await vi.advanceTimersByTimeAsync(4_750);
+    requestConnection(frameWindow);
+    const { offer, childPort } = readConnectionOffer(frameWindow);
+    await vi.advanceTimersByTimeAsync(1_100);
+    await completeHandshake(childPort, offer);
+    expect(iframe).toBeVisible();
+  });
+
+  it('bounds a requested handshake without letting duplicate requests renew startup', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { frameWindow } = loadOpenModal();
+    requestConnection(frameWindow);
+    await vi.advanceTimersByTimeAsync(19_999);
+    requestConnection(frameWindow);
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(screen.queryByTitle('DaoYuan Workshop')).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveTextContent('frame startup');
+  });
+
+  it.each(['source', 'origin'] as const)('ignores a connection request with the wrong %s', async (mismatch) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { iframe, frameWindow, offer: firstOffer } = loadOpenModal();
+    window.dispatchEvent(new MessageEvent('message', {
+      source: mismatch === 'source' ? window : frameWindow,
+      origin: mismatch === 'origin' ? 'https://other.example' : window.location.origin,
+      data: workshopTavernConnectionRequestCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        type: 'request-connection',
+      }),
+    }));
+    expect(readConnectionOffer(frameWindow).offer).toEqual(firstOffer);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    const { offer, childPort } = readConnectionOffer(frameWindow);
+    await completeHandshake(childPort, offer);
+    expect(iframe).toBeVisible();
+  });
+
   it('allows a cold frame load to complete before starting the connection deadline', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -1233,7 +1322,7 @@ describe('Workshop Tavern parent host', () => {
     expect(modal.textContent).toContain('frame loading');
   });
 
-  it('does not extend the connection deadline when an unconfirmed frame loads again', async () => {
+  it('does not extend startup when an unconfirmed frame loads again', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installBridge();
@@ -1244,15 +1333,15 @@ describe('Workshop Tavern parent host', () => {
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.advanceTimersByTimeAsync(19_000);
     iframe.dispatchEvent(new Event('load'));
     await vi.advanceTimersByTimeAsync(1_000);
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
     expect(modal.textContent).toContain('connection-timeout');
-    expect(modal.textContent).toContain('connection deadline');
+    expect(modal.textContent).toContain('frame startup');
   });
 
-  it('fails at the connection deadline and releases the unconfirmed frame', async () => {
+  it('bounds bridge startup and releases an unconfirmed frame', async () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1265,11 +1354,11 @@ describe('Workshop Tavern parent host', () => {
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(20_000);
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
     expect(modal.textContent).toContain('connection-timeout');
-    expect(modal.textContent).toContain('connection deadline');
+    expect(modal.textContent).toContain('frame startup');
     expect(modal.textContent).toContain(
       'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
     );
@@ -1290,12 +1379,12 @@ describe('Workshop Tavern parent host', () => {
       (channel) => channel.port1.closed,
     )).toBe(true);
     expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('connection deadline'),
+      expect.stringContaining('frame startup'),
       expect.objectContaining({ code: 'connection-timeout' }),
     );
     expect(consoleError.mock.calls.filter(
       ([label]) => typeof label === 'string'
-        && label.includes('connection deadline'),
+          && label.includes('frame startup'),
     )).toHaveLength(1);
   });
 
@@ -1429,7 +1518,7 @@ describe('Workshop Tavern parent host', () => {
     );
   });
 
-  it('keeps a confirmed attempt while the controller acknowledgement is pending', async () => {
+  it('gives a late handshake its own controller-ready budget without replacing its port', async () => {
     vi.useFakeTimers();
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => {
@@ -1439,29 +1528,16 @@ describe('Workshop Tavern parent host', () => {
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
-    const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
-    const frameWindow = stubIframeWindow(iframe);
-    iframe.dispatchEvent(new Event('load'));
-    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-    const [offer, , transferred] = calls.at(-1)!;
-    const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
-    if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
-    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-    childPort.start();
-    childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-      channelId: decodedOffer.channelId,
-      sessionNonce: decodedOffer.sessionNonce,
-      type: 'handshake',
-      actionId: decodedOffer.actionId,
-      capabilities: { pageOwnedChrome: true },
-    }));
+    const { modal, iframe, frameWindow } = loadOpenModal();
+    await vi.advanceTimersByTimeAsync(19_000);
+    const { childPort, offer } = readConnectionOffer(frameWindow);
+    sendHandshake(childPort, offer);
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(2_000);
 
-    expect(FakeMessageChannel.instances).toHaveLength(1);
-    expect(iframe.hidden).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    // The legacy handshake can win the race with listener-ready discovery.
+    requestConnection(frameWindow);
 
     resolveCharacter('character.png');
     await vi.runAllTimersAsync();
@@ -1470,6 +1546,59 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe.hasAttribute('inert')).toBe(false);
     expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
       .toBe(true);
+  });
+
+  it('bounds controller readiness after receiving the handshake', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge(undefined, () => new Promise<string>(() => undefined));
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { modal, childPort, offer } = loadOpenModal();
+    sendHandshake(childPort, offer);
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(screen.queryByTitle('DaoYuan Workshop')).toBeNull();
+    expect(modal).toHaveTextContent('connection-timeout');
+    expect(modal).toHaveTextContent('connection deadline');
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
+  });
+
+  it.each([
+    'close', 'requested navigation', 'handshake navigation',
+  ] as const)('keeps the old connection inactive after %s and reopening', async (transition) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let resolveCharacter!: (value: string) => void;
+    const character = new Promise<string>((resolve) => { resolveCharacter = resolve; });
+    installBridge(undefined, () => character);
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { iframe, frameWindow } = loadOpenModal();
+    if (transition !== 'handshake navigation') requestConnection(frameWindow);
+    const stale = readConnectionOffer(frameWindow);
+    if (transition === 'handshake navigation') {
+      sendHandshake(stale.childPort, stale.offer);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    if (transition === 'close') {
+      api.close();
+      api.open();
+    } else {
+      iframe.dispatchEvent(new Event('load'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('frame-load-invalid');
+      screen.getByRole('button', { name: 'Reload' }).click();
+    }
+
+    const current = loadOpenModal();
+    sendHandshake(stale.childPort, stale.offer);
+    resolveCharacter('character.png');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    await completeHandshake(current.childPort, current.offer);
+    expect(current.iframe).toBeVisible();
   });
 
   it('refreshes builtin and Mod switches on relevant saves without reading on each selection', async () => {

@@ -1,7 +1,10 @@
 import { scriptText } from '@/modules/catalog/embed/locale';
 import {
   isWorkshopTavernApplyPhaseDismissible,
+  WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
@@ -74,9 +77,8 @@ import {
 
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
-const WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS = 20_000;
-const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
-const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
+const WORKSHOP_TAVERN_TERMINAL_RETRY_MS = 750;
+const WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS = 750;
 
 type ConnectionAttempt = {
   attemptId: string;
@@ -98,6 +100,7 @@ type ActiveSession = {
     | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
+  connectionRequested: boolean;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
@@ -686,18 +689,33 @@ function receiveLifecycleMessage(
   event: MessageEvent<unknown>,
 ): void {
   const session = state.active;
-  const attempt = session?.attempt;
   if (
     !session
-    || !attempt
     || state.disposed
-    || session.phase !== 'handshake-confirmed'
+    || session.generation !== state.generation
     || session.recovery !== null
     || event.source !== session.iframe.contentWindow
     || event.origin !== state.registration.workshopOrigin
   ) {
     return;
   }
+  const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
+  if (requested.success) {
+    if (
+      event.ports.length !== 0
+      || state.mutation !== null
+      || session.connectionRequested
+      || session.attempt?.handshakeReceived
+      || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+    ) return;
+    session.connectionRequested = true;
+    // A listener may start before load. The initial document's load still owns
+    // navigation completion; a request can only accelerate an already loaded frame.
+    if (session.phase === 'offer-sent') startConnectionAttempt(state, session);
+    return;
+  }
+  const attempt = session.attempt;
+  if (!attempt || session.phase !== 'handshake-confirmed') return;
   const reporting = workshopTavernReportingMessageCodec.safeDecode(event.data);
   if (reporting.success) {
     const message = reporting.data.data;
@@ -1171,7 +1189,7 @@ function postPreservedTerminal(
 function scheduleTerminalReplay(
   state: HostState,
   session: ActiveSession,
-  delay = WORKSHOP_TAVERN_OFFER_RETRY_MS,
+  delay = WORKSHOP_TAVERN_TERMINAL_RETRY_MS,
 ): void {
   const mutation = state.mutation;
   if (
@@ -1388,6 +1406,20 @@ function failConnection(
   showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
 }
 
+function startSessionDeadline(
+  state: HostState,
+  session: ActiveSession,
+  operation: 'frame loading' | 'frame startup' | 'connection deadline',
+): void {
+  if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+  session.deadlineTimer = setTimeout(() => {
+    session.deadlineTimer = null;
+    failConnection(state, session, operation, new WorkshopTavernRuntimeError('connection-timeout'));
+  }, operation === 'connection deadline'
+    ? WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS
+    : WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS);
+}
+
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {
   if (
     state.active !== session
@@ -1583,6 +1615,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         return;
       }
       attempt.handshakeReceived = true;
+      startSessionDeadline(state, session, 'connection deadline');
       if (session.retryTimer !== null) {
         clearTimeout(session.retryTimer);
         session.retryTimer = null;
@@ -1670,9 +1703,14 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     failConnection(state, session, 'session offer delivery', error);
     return;
   }
-  session.retryTimer = setTimeout(() => {
-    startConnectionAttempt(state, session);
-  }, WORKSHOP_TAVERN_OFFER_RETRY_MS);
+  if (!session.connectionRequested) {
+    // Shipped clients cannot request an offer; preserve their discovery cadence.
+    // A requested offer is the final window message in this ordered stream and
+    // remains usable until handshake or the document's bounded startup deadline.
+    session.retryTimer = setTimeout(() => {
+      if (!session.connectionRequested) startConnectionAttempt(state, session);
+    }, WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS);
+  }
 }
 
 function startSession(state: HostState): void {
@@ -1701,6 +1739,7 @@ function startSession(state: HostState): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
+    connectionRequested: false,
     externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
@@ -1708,20 +1747,15 @@ function startSession(state: HostState): void {
     failureReported: false,
   };
   state.active = session;
-  const failAtDeadline = (): void => {
-    failConnection(
-      state,
-      session,
-      session.phase === 'frame-loading' ? 'frame loading' : 'connection deadline',
-      new WorkshopTavernRuntimeError('connection-timeout'),
-    );
-  };
-  session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS);
+  startSessionDeadline(state, session, 'frame loading');
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
     const isInitialDocumentLoad = session.phase === 'frame-loading'
-      || (session.phase === 'offer-sent' && state.mutation === null);
+      || (session.phase === 'offer-sent'
+        && !session.connectionRequested
+        && !session.attempt?.handshakeReceived
+        && state.mutation === null);
     if (!isInitialDocumentLoad) {
       failConnection(
         state,
@@ -1732,10 +1766,9 @@ function startSession(state: HostState): void {
       return;
     }
     if (session.phase === 'frame-loading') {
-      // Cold navigation has its own budget. Repeated unconfirmed loads may
-      // replace an offer, but cannot extend the bounded handshake window.
-      if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
-      session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
+      // Load does not imply that hydration or the lazy bridge has finished.
+      // Repeated loads cannot renew this document's finite startup budget.
+      startSessionDeadline(state, session, 'frame startup');
     }
     disposeExternalAuthBridge(session);
     session.externalAuthBridge = createExternalAuthHostBridge({
