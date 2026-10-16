@@ -3,7 +3,7 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -46,8 +46,8 @@ import { entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
 
-type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
 export interface LocalPreviewNodeInspectorProps {
   node: LocalPreviewInteractionNodeV1 | null;
@@ -233,7 +233,7 @@ export function LocalPreviewNodeInspector({
   loadEntryContentDetail,
   setPackageIntent,
 }: LocalPreviewNodeInspectorProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
   const [pendingOperation, setPendingOperation] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

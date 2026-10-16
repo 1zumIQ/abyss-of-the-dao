@@ -149,8 +149,6 @@ const FIXTURE_FILES: Record<string, string> = {
     'publisher administration audit v1',
   'apps/workshop/src/modules/identity/domain/audit.ts': 'security audit v1 variants',
   'apps/workshop/src/modules/identity/server/config.ts': 'identity keyring/publisher key v1 (through public readers)',
-  'apps/workshop/src/modules/local-preview/worker/protocol.ts':
-    'Preview Worker v1/v2 request/response with state projection (shipped bytes omit closure)',
   'apps/workshop/src/modules/moderation/domain/release-contracts.ts':
     'yank/restore commands, HTTP responses and audit v1',
   'apps/workshop/src/modules/moderation/domain/release-governance.ts': 'governance response v1',

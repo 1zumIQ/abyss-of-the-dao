@@ -92,8 +92,7 @@ function graph(
       blocked: availability === 'withdrawn',
       diagnosticCodes: [],
       statusTokens: ['actual', 'proposed'],
-      statusLabels: ["Installed"],
-      accessibleText: '交互测试包，已安装',
+      statusLabels: ['installed'],
     }],
     edges: [],
     unresolvedRelations: [],
@@ -113,7 +112,11 @@ function graph(
       conflictNodes: 0,
       blockedNodes: availability === 'withdrawn' ? 1 : 0,
       unresolvedRelations: 0,
-      accessibleText: '依赖图共 1 个节点',
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }
@@ -266,8 +269,7 @@ function componentGraph(
       change: runtimeStatus.actual === runtimeStatus.proposed
         ? 'preserved'
         : 'settings-changed',
-      statusLabels: ["Adjusted"],
-      accessibleText: 'Workshop 角色池注入，已调整',
+      statusLabels: ['adjusted'],
     }],
   };
 }
@@ -323,8 +325,7 @@ describe('local preview interaction projection', () => {
         satisfaction: { actual: 'absent', proposed: 'satisfied' },
         verification: 'verified',
         attention: 'none',
-        statusLabels: ["Added dependency"],
-        accessibleText: 'consumer 依赖交互测试包',
+        statusLabels: ['dependency-added'],
       }],
     };
     const projection = createLocalPreviewInteractionProjectionV1({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText, localizeCreatorStatus } from '../i18n';
+import { ccText } from '../i18n';
 import { computed, useId } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
@@ -29,9 +29,9 @@ const profile = computed(() => ({
       <ul>
         <li
           v-for="(issue, index) in issues"
-          :key="`${issue.field}:${issue.reason}`"
+          :key="`${issue.field}:${issue.code}`"
         >
-          <span :id="`${issueId}-${index}`">{{ localizeCreatorStatus(issue.reason) }}</span>
+          <span :id="`${issueId}-${index}`">{{ ccText(issue.code) }}</span>
           <button
             type="button"
             class="cc-text-button"

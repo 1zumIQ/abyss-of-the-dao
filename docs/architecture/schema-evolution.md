@@ -146,7 +146,7 @@ Orama persistence format 2 disables unused property-sort indexes. Queries retain
 | Private download capability | v1 | Shipped initial Cloudflare response; future versions reject. [Private artifact delivery](./workshop-v2-patch-1-private-artifact-delivery.md) |
 | Local file card input | third-party bounded JSON, no writer/Envelope | Zod projection, exact marker/Index/RD closure; stays browser-local |
 | Resolver request/response | shipped v1 | Exact coreVersion plus install roots/activation/replacement/candidate/pin/exclusion; selected closure/order response. Preserve reachable page/Worker v1; never infer version from name |
-| Local Preview Worker | v2 | Read v1/v2; diagnostic optional, missing availableUpdateVersion/closure becomes null. Old page/Worker/cache/CDN remains reachable |
+| Local Preview Worker | current-only v3 | Dedicated Worker, decoder, and in-memory projection share one build/session; exact hashed asset references, cross-build navigation reload, and disposal close the lifecycle. Reject v1/v2/future messages; recreate the session. [Lifecycle proof](./workshop-local-configuration-preview.md#preview-message-lifecycle) |
 | Apply/detail/resolver Worker | each shipped v1 | Read own v1; independent mixed lifecycle, future/corrupt versions reject |
 | LocalSnapshotProvider target | proposed v1, not implemented | Records target boundary only; not proof of runtime assembly |
 
@@ -218,7 +218,7 @@ Invalid public writes return stable 4xx without persistence. Invalid external/ca
 
 Every codec tests current roundtrip, literal historical normalization or representative old-version rejection, safe unknown-field stripping (strict crypto instead rejects every nested unknown member), future version, required/type/bound/corrupt cases, and Lua equivalence where applicable. Crypto also covers protected-field tamper, canonical JSON/Base64URL, key/domain rejection, and verify-before-migrate.
 
-`tooling/verification/tests/schema-frozen-fixtures.test.ts` registers production codecs and rejects stale ownership entries; actual owning tests prove each historical branch with fixed JSON/object/canonical literals. Arbitrary helper imports or variable names are not evidence. The established 74-file inventory has 72 historical-codec owners covered and two justified same-build harness exceptions (normalizer measurement/browser navigation fixture); current-only gets no speculative history matrix. Generic codec declarations are included in scanning.
+`tooling/verification/tests/schema-frozen-fixtures.test.ts` registers production historical codecs and rejects stale ownership entries; actual owning tests prove each historical branch with fixed JSON/object/canonical literals. Arbitrary helper imports or variable names are not evidence. Local resource-measurement and browser-navigation harnesses have explicit same-build exceptions; current-only codecs test rejection and regeneration instead of a speculative history matrix. Generic codec declarations are included in scanning.
 
 Graph/boundary gates reject unverified JSON/storage assertions and unencoded responses, constrain shared schema imports, and must track aliases/assignment with real schemas rather than parse/decode function names. Alias/assignment scanning remains unimplemented. Internal cross-storage routes use owning shared schema/Envelope and reject scheme-relative/backslash/control-character paths.
 

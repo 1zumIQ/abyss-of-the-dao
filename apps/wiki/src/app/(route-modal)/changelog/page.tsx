@@ -1,5 +1,5 @@
 import { messages } from '@/app/composition/route-messages';
-import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
@@ -33,14 +33,14 @@ export default function ChangelogPage() {
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
                 <div className="c-character-detail__meta-badges">
-                  <Badge variant="secondary"><LocalizedMessage messages={messages} messageKey="wikiTool" /></Badge>
-                  <Badge variant="outline"><LocalizedMessage messages={messages} messageKey="changelog" /></Badge>
+                  <Badge variant="secondary"><LocalizedMessage message={selectMessage(messages, 'wikiTool')} /></Badge>
+                  <Badge variant="outline"><LocalizedMessage message={selectMessage(messages, 'changelog')} /></Badge>
                 </div>
                 <div className="c-character-detail__title-row">
-                  <h1 id="changelog-title"><LocalizedMessage messages={messages} messageKey="versionChangelog" /></h1>
+                  <h1 id="changelog-title"><LocalizedMessage message={selectMessage(messages, 'versionChangelog')} /></h1>
                 </div>
                 <p>
-                  <LocalizedMessage messages={messages} messageKey="characterChangeTracking" /></p>
+                  <LocalizedMessage message={selectMessage(messages, 'characterChangeTracking')} /></p>
               </div>
             </div>
 
@@ -57,7 +57,7 @@ export default function ChangelogPage() {
             <div className="c-changelog__layout">
               <aside className="c-changelog__sidebar c-scroll-region">
                 <div className="c-changelog__sidebar-inner">
-                  <span className="c-changelog__sidebar-title"><LocalizedMessage messages={messages} messageKey="versionDirectory" /></span>
+                  <span className="c-changelog__sidebar-title"><LocalizedMessage message={selectMessage(messages, 'versionDirectory')} /></span>
                   <nav className="c-changelog__nav-list">
                     {changelogNavigationItems.map((item) => (
                       <a
@@ -66,7 +66,7 @@ export default function ChangelogPage() {
                         className="c-changelog__nav-link"
                       >
                         <span className="c-changelog__nav-dot" />
-                        <span className="c-changelog__nav-text">{item.label} <LocalizedMessage messages={messages} messageKey="version" /></span>
+                        <span className="c-changelog__nav-text">{item.label} <LocalizedMessage message={selectMessage(messages, 'version')} /></span>
                       </a>
                     ))}
                   </nav>

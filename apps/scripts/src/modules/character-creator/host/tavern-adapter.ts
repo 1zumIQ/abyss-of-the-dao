@@ -6,7 +6,7 @@ import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-htt
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
 import { openingMemoryJsonSchema } from './memory-json';
-import { ccText } from '../i18n';
+import { ccText, CreatorError } from '../i18n';
 
 const functionSchema = z.custom<(...args: unknown[]) => unknown>((value) => typeof value === 'function');
 const recordSchema = z.record(z.string(), z.unknown());
@@ -46,7 +46,7 @@ export function getTavernSourceWindow(frameWindow: Window): Window {
     catch { break; }
   }
   if (owner) return owner;
-  throw new Error('Cannot connect to Tavern. Reopen the creator in a Tavern chat.');
+  throw new CreatorError('Cannot connect to Tavern. Reopen the creator in a Tavern chat.');
 }
 
 export async function createTavernOpeningAdapter(frameWindow: Window) {
@@ -60,7 +60,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
   const helper = (name: string, ...args: unknown[]) => functionSchema.parse(recordSchema.parse(source.TavernHelper)[name]).call(sourceWindow, ...args);
   const identity = (): OpeningTarget => {
     const context = getContext();
-    if (context.groupId !== null && context.groupId !== undefined && context.groupId !== '') throw new Error('Group chats cannot start a game here. Create a single-character chat.');
+    if (context.groupId !== null && context.groupId !== undefined && context.groupId !== '') throw new CreatorError('Group chats cannot start a game here. Create a single-character chat.');
     const characterId = z.union([z.string(), z.number()]).parse(context.characterId);
     const characters = z.array(z.unknown()).parse(context.characters);
     const character = z.object({ name: z.string(), avatar: z.string(), chat: z.string(), data: z.object({
@@ -69,13 +69,14 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const identity = getOpeningCardIdentity(character.data.name);
     if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) {
       const supported = OPENING_CORE_VERSIONS.map((version) => `v${formatCardCoreVersionLabel(version)}`).join('／');
-      throw new Error(`Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
+      throw new CreatorError('Use a supported DaoYuan character card ({versions}).', { versions: supported },
+        `Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
     }
     const chat = z.array(z.unknown()).parse(context.chat);
-    if (!chat.length) throw new Error('The current chat has no initial message.');
+    if (!chat.length) throw new CreatorError('The current chat has no initial message.');
     const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
     const chatId = z.string().parse(functionSchema.parse(context.getCurrentChatId).call(context));
-    if (chatId !== character.chat) throw new Error('The current chat identity does not match. Reload.');
+    if (chatId !== character.chat) throw new CreatorError('The current chat identity does not match. Reload.');
     return openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
       coreVersion: identity.coreVersion,
       messageId: 0, swipeId: message.swipe_id ?? 0 });
@@ -86,7 +87,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const chat = z.array(openingMessageSchema).min(1).parse(openingMemoryJsonSchema.parse(context.chat));
     const message = chat[0]!;
     if (functionSchema.parse(frame.getCurrentMessageId).call(frameWindow) !== 0) {
-      throw new Error('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
+      throw new CreatorError('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
@@ -160,7 +161,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     },
     stopGeneration: (attemptId: string) => { helper('stopGenerationById', attemptId); },
     createEmptyWorldbook: async (name: string): Promise<void> => {
-      if (await helper('createWorldbook', name, []) !== true) throw new Error('The target worldbook already exists. Retry with another worldbook.');
+      if (await helper('createWorldbook', name, []) !== true) throw new CreatorError('The target worldbook already exists. Retry with another worldbook.');
     },
     writeWorldbook: async (name: string, worldbook: OpeningWorldbook): Promise<void> => {
       const context = getContext();

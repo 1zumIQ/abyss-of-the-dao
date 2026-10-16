@@ -140,9 +140,7 @@ describe('local preview unified content diff', () => {
       groupId: 'added',
       items: [{
         ownerId: 'daoyuan.regex.workshop_character_injection',
-        statusLabel: expect.stringContaining(
-          'daoyuan.regex.legacy_character_injection',
-        ),
+        status: { kind: 'switch', fromId: 'daoyuan.regex.legacy_character_injection' },
         entryGroups: [{
           groupId: 'content-changed',
           items: [{
@@ -171,10 +169,9 @@ describe('local preview unified content diff', () => {
       groupId: 'settings-changed',
       items: [{
         ownerId: PACKAGE_ID,
-        statusLabel: "Entry settings adjusted",
+        status: { kind: 'entries-adjusted' },
         entryGroups: [{
           groupId: 'enabled-changed',
-          label: "Entry adjusted",
           items: [{
             entryId: ENTRY_ID,
             beforeEnabled: true,

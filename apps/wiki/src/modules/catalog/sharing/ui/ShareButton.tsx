@@ -1,5 +1,6 @@
 'use client';
 import { messages } from './messages';
+import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useState, useEffect, useRef, useTransition, type CSSProperties, type ReactNode } from 'react';
@@ -80,7 +81,7 @@ export function ShareButton({
         const clipboardText = `[${linkTitle}](${result.url})`;
         await navigator.clipboard.writeText(clipboardText);
         showToast({
-          message: <LocalizedMessage messages={messages} messageKey="shareLinkCopied" />,
+          message: <LocalizedMessage message={selectMessage(messages, 'shareLinkCopied')} />,
           tone: 'success',
         });
         setDialogOpen(false);

@@ -44,7 +44,10 @@ import {
 import type { LocalPreviewClosureUsageV1 } from '@/modules/local-preview/domain';
 
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
-import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
+import {
+  createLocalPreviewResolutionExplanationsV1,
+  type LocalPreviewResolutionExplanationV1,
+} from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 export {
@@ -507,7 +510,7 @@ function evidenceForReasons(
   reasons: readonly LocalPreviewResolutionReasonV1[],
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   graph: LocalPreviewGraphViewModelV1,
-  explanations: readonly string[],
+  explanations: readonly LocalPreviewResolutionExplanationV1[],
 ): LocalPreviewDiagnosticEvidenceV1 {
   const nodeIds = new Set(reasons.flatMap(reasonNodeIds));
   const edgeIds = new Set<string>();

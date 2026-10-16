@@ -9,7 +9,7 @@ import {
   DraftRevisionConflictError,
   DraftMutationRequestError,
   getWorkshopAuthoringFailureDetails,
-  presentWorkshopAuthoringFailure as presentDraftMutationFailure,
+  type DraftSaveMessage,
 } from '../failures';
 
 export {
@@ -19,6 +19,8 @@ export {
   DraftMutationRequestError,
   presentWorkshopAuthoringFailure as presentDraftMutationFailure,
 } from '../failures';
+
+type DraftMessageKey = keyof typeof messages.en;
 
 export type DraftSaveState =
   | 'clean'
@@ -79,7 +81,7 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
-  message: string | null;
+  message: DraftSaveMessage | null;
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
@@ -129,7 +131,7 @@ type MutableSection = {
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
-  message: string | null;
+  message: DraftSaveMessage | null;
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
@@ -234,7 +236,7 @@ export class DraftMutationCoordinator {
     if (stale) {
       // A prefetched page or an independent shell read can be newer than
       // this section. Never pair old content with the newer write revision.
-      this.#block(sectionId, translate(messages, 'en', 'draftsave.olderDraft'));
+      this.#block(sectionId, 'draftsave.olderDraft');
     } else {
       this.#publish();
     }
@@ -260,7 +262,7 @@ export class DraftMutationCoordinator {
     section.dirtyOrigin = 'human';
     section.state = this.#blocked ? 'conflict' : 'dirty';
     section.message = this.#blocked
-      ? translate(messages, 'en', 'draftsave.reloadRequired')
+      ? { messageKey: 'draftsave.reloadRequired' }
       : null;
     if (!this.#blocked) {
       section.code = null;
@@ -409,7 +411,7 @@ export class DraftMutationCoordinator {
       } catch (error) {
         Object.assign(section, getWorkshopAuthoringFailureDetails(error));
         if (error instanceof DraftRevisionConflictError) {
-          return this.#conflict(sectionId, presentDraftMutationFailure(error));
+          return this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
         }
         if (error instanceof DraftMutationRequestError && error.uncertain) {
           const matched = await this.#reconcileUncertain(
@@ -421,7 +423,7 @@ export class DraftMutationCoordinator {
           return;
         }
         section.state = 'error';
-        section.message = presentDraftMutationFailure(error);
+        section.message = { error };
         this.#publish();
         throw error;
       } finally {
@@ -449,17 +451,17 @@ export class DraftMutationCoordinator {
   ): Promise<boolean> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = translate(messages, 'en', 'draftsave.confirmingSave');
+    section.message = { messageKey: 'draftsave.confirmingSave' };
     this.#publish();
     try {
       const loaded = await section.adapter.load();
       if (loaded.revision < this.#revision) {
-        this.#conflict(sectionId, translate(messages, 'en', 'draftsave.saveUnconfirmed'));
+        this.#conflict(sectionId, 'draftsave.saveUnconfirmed');
         return false;
       }
       const equal = section.adapter.equal ?? defaultEqual;
       if (!equal(loaded.value, sentValue)) {
-        this.#conflict(sectionId, translate(messages, 'en', 'draftsave.contentChanged'));
+        this.#conflict(sectionId, 'draftsave.contentChanged');
         return false;
       }
       this.#revision = loaded.revision;
@@ -473,7 +475,7 @@ export class DraftMutationCoordinator {
       this.#publish();
       return true;
     } catch {
-      this.#conflict(sectionId, translate(messages, 'en', 'draftsave.saveUnconfirmed'));
+      this.#conflict(sectionId, 'draftsave.saveUnconfirmed');
       return false;
     }
   }
@@ -485,7 +487,7 @@ export class DraftMutationCoordinator {
   ): Promise<void> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = translate(messages, 'en', 'draftsave.confirmingAction');
+    section.message = { messageKey: 'draftsave.confirmingAction' };
     this.#publish();
     try {
       const loaded = await section.adapter.load();
@@ -500,19 +502,16 @@ export class DraftMutationCoordinator {
         this.#publish();
         return;
       }
-      this.#conflict(sectionId, translate(messages, 'en', 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'));
+      this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
     } catch (reconcileError) {
       if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
-      this.#conflict(
-        sectionId,
-        translate(messages, 'en', 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'),
-      );
+      this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
     }
   }
 
   #acceptRevision(revision: number, sectionId: string): void {
     if (!Number.isSafeInteger(revision) || revision < this.#revision) {
-      this.#conflict(sectionId, translate(messages, 'en', 'draftsave.latestDraftUnconfirmed'));
+      this.#conflict(sectionId, 'draftsave.latestDraftUnconfirmed');
       throw new DraftRevisionConflictError("The server returned an invalid draft revision");
     }
     this.#revision = revision;
@@ -572,10 +571,7 @@ export class DraftMutationCoordinator {
           reloadSection.operation = operation;
           // The mutation revision has already been accepted. Even an invalid
           // refresh revision cannot undo that acknowledgement.
-          this.#block(
-            reloadId,
-            translate(messages, 'en', 'failure.reloadAfterCommit'),
-          );
+          this.#block(reloadId, 'failure.reloadAfterCommit');
           return { result, reloadFailed: true };
         }
       }
@@ -590,7 +586,7 @@ export class DraftMutationCoordinator {
     } catch (error) {
       Object.assign(section, getWorkshopAuthoringFailureDetails(error));
       if (error instanceof DraftRevisionConflictError) {
-        this.#conflict(sectionId, presentDraftMutationFailure(error));
+        this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
       }
       if (error instanceof DraftMutationRequestError && error.uncertain) {
         await this.#reconcileUncertainStructural(
@@ -601,7 +597,7 @@ export class DraftMutationCoordinator {
       }
       section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
       if (section.state === 'error') delete section.dirtyOrigin;
-      section.message = presentDraftMutationFailure(error);
+      section.message = { error };
       this.#publish();
       throw error;
     } finally {
@@ -610,12 +606,12 @@ export class DraftMutationCoordinator {
     }
   }
 
-  #conflict(sectionId: string, message: string): never {
-    this.#block(sectionId, message);
-    throw new DraftRevisionConflictError(message, this.#requireSection(sectionId).failureId);
+  #conflict(sectionId: string, messageKey: DraftMessageKey): never {
+    this.#block(sectionId, messageKey);
+    throw new DraftRevisionConflictError(translate(messages, 'en', messageKey), this.#requireSection(sectionId).failureId);
   }
 
-  #block(sectionId: string, message: string): void {
+  #block(sectionId: string, messageKey: DraftMessageKey): void {
     this.#blocked = true;
     for (const [id, section] of this.#sections) {
       section.state = 'conflict';
@@ -624,9 +620,7 @@ export class DraftMutationCoordinator {
         section.failureId = null;
         section.operation = null;
       }
-      section.message = id === sectionId
-        ? message
-        : translate(messages, 'en', 'draftsave.autosavePaused');
+      section.message = { messageKey: id === sectionId ? messageKey : 'draftsave.autosavePaused' };
     }
     this.#publish();
   }

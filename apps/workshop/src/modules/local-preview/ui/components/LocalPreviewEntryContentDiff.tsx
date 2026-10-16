@@ -3,7 +3,7 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -17,8 +17,8 @@ import {
 
 import styles from './local-preview-inspector.module.css';
 
-type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
 export type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   packageId: string;
@@ -67,7 +67,7 @@ const contentFieldLabelKeys = {
   "regex.maxDepth": "field_regex_maxDepth",
   "regex.markdownOnly": "field_regex_markdownOnly",
   "regex.promptOnly": "field_regex_promptOnly",
-} as const satisfies Record<LocalPreviewInteractionEntryContentDetailV1['fields'][number]['fieldId'], keyof typeof localPreviewMessages.en>;
+} as const satisfies Record<LocalPreviewInteractionEntryContentDetailV1['fields'][number]['fieldId'], keyof typeof localPreviewExplorerMessages.en>;
 
 type DetailState =
   | Readonly<{ requestKey: string; status: 'loading'; detail: null }>
@@ -129,7 +129,7 @@ export function LocalPreviewEntryContentDiff({
   title,
   onClose,
 }: LocalPreviewEntryContentDiffProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
   const { packageId, version, entryId } = request;
   const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;

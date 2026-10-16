@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText, creatorLocale, changeCreatorLocale, connectCreatorLocale, localizeCreatorStatus } from '../i18n';
+import { ccText, creatorLocale, changeCreatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
@@ -38,6 +38,7 @@ const saveDialog = ref(false);
 const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
 const accessClose = ref<HTMLButtonElement>();
+const globalError = computed(() => blockingError.value || saveError.value);
 const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
 let accessTrigger: HTMLElement | null = null;
 const editorHeading = ref<HTMLElement>();
@@ -118,7 +119,7 @@ function selectAtom(field: AtomicField, value: unknown) {
   try {
     if (presetPage.value?.kind === 'atomic' && presetPage.value.apply) {
       presetPage.value.apply(value);
-      status.value = 'Filled the current field. Save to apply it.';
+      status.value = { key: 'Filled the current field. Save to apply it.' };
       void closePresets();
     } else if (applyAtom(field, value, step.value === 2 ? 'companion' : 'protagonist')) {
       void closePresets();
@@ -138,18 +139,18 @@ function randomChange(next: OpeningDraft, rolled: boolean) {
   if (!canEdit.value) return;
   if (rolled) history.value = [];
   draft.value = next; flush();
-  status.value = rolled ? 'Roll completed. Used rolls cannot be refunded.' : 'Original fortune selection updated.';
+  status.value = { key: rolled ? 'Roll completed. Used rolls cannot be refunded.' : 'Original fortune selection updated.' };
 }
 function replaceItem(kind: 'techniques' | 'fortunes', index: number, item: Technique | Fortune) {
   edit((next) => { next.protagonist[kind][index] = item; }, true);
-  status.value = 'Setting saved. You can undo this change.';
+  status.value = { key: 'Setting saved. You can undo this change.' };
 }
-function removeItem(kind: 'techniques' | 'fortunes', index: number) { edit((next) => { next.protagonist[kind].splice(index, 1); }, true); status.value = 'Setting deleted. You can undo this change.'; }
-function removeCompanion(index: number) { edit((next) => { next.companions.splice(index, 1); }, true); selectedCompanion.value = draft.value.companions.length ? Math.min(index, draft.value.companions.length - 1) : undefined; status.value = 'Companion deleted. You can undo this change.'; }
+function removeItem(kind: 'techniques' | 'fortunes', index: number) { edit((next) => { next.protagonist[kind].splice(index, 1); }, true); status.value = { key: 'Setting deleted. You can undo this change.' }; }
+function removeCompanion(index: number) { edit((next) => { next.companions.splice(index, 1); }, true); selectedCompanion.value = draft.value.companions.length ? Math.min(index, draft.value.companions.length - 1) : undefined; status.value = { key: 'Companion deleted. You can undo this change.' }; }
 function switchOpening(kind: 'fixed' | 'generated') {
   if (kind === draft.value.opening.kind) return;
   edit((next) => { const text = next.opening.kind === 'fixed' ? next.opening.text : next.opening.scene; next.opening = kind === 'fixed' ? { kind, text } : { kind, scene: text }; }, true);
-  status.value = 'Opening type changed. Text is preserved and the change can be undone.';
+  status.value = { key: 'Opening type changed. Text is preserved and the change can be undone.' };
 }
 </script>
 
@@ -265,11 +266,11 @@ function switchOpening(kind: 'fixed' | 'generated') {
         </button>
       </div>
       <div
-        v-if="blockingError || saveError"
+        v-if="globalError"
         class="cc-global-note"
         role="status"
       >
-        <p>{{ localizeCreatorStatus(blockingError || saveError) }}</p>
+        <p>{{ ccText(globalError.key, globalError.params) }}</p>
         <button
           type="button"
           class="cc-text-button"
@@ -497,13 +498,15 @@ function switchOpening(kind: 'fixed' | 'generated') {
         aria-live="polite"
         aria-atomic="true"
       >
-        <p>{{ localizeCreatorStatus(status) }}</p>
+        <p v-if="status">
+          {{ ccText(status.key, status.params) }}
+        </p>
         <ul v-if="skipped.length">
           <li
             v-for="(item, index) in skipped"
             :key="index"
           >
-            {{ localizeCreatorStatus(item.reason) }}
+            {{ ccText(item.code) }}
           </li>
         </ul>
         <button

@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-snapshot-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
@@ -39,7 +39,7 @@ export function WorkshopTavernSnapshotPicker({
   children(props: WorkshopTavernSnapshotPickerRenderProps): ReactNode;
   preview: WorkshopPreviewContextValue;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(tavernSnapshotMessages);
   const initialCaptureHandled = useRef(false);
 
   useEffect(() => {

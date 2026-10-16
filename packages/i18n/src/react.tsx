@@ -13,9 +13,11 @@ import {
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
 import {
   DEFAULT_LOCALE,
+  localize,
   translate,
   type Locale,
   type LocalizedMessages,
+  type LocalizedText,
   type MessageParameters,
 } from '@daoyuan/i18n/core';
 
@@ -55,16 +57,17 @@ export function useTranslations<Key extends string>(messages: LocalizedMessages<
   ), [locale, messages]);
 }
 
-/** A text-only client leaf lets server-owned markup retain its existing structure. */
-export function LocalizedMessage<Key extends string>({
-  messages,
-  messageKey,
+/**
+ * A text-only client leaf lets server-owned markup retain its existing structure.
+ * It receives one `selectMessage` result rather than a catalog so server callers serialize only that text.
+ */
+export function LocalizedMessage({
+  message,
   params,
 }: Readonly<{
-  messages: LocalizedMessages<Key>;
-  messageKey: Key;
+  message: LocalizedText;
   params?: MessageParameters;
 }>) {
-  const t = useTranslations(messages);
-  return t(messageKey, params);
+  const { locale } = useLocale();
+  return localize(message, locale, params);
 }

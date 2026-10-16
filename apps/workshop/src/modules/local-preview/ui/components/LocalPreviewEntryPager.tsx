@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { Button } from '@daoyuan/ui/button';
 
@@ -33,7 +33,7 @@ export function LocalPreviewEntryPager({
   pageSize,
   totalEntries,
 }: Readonly<LocalPreviewEntryPagerProps>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   const pageCount = Math.max(1, Math.ceil(totalEntries / pageSize));
   if (pageCount <= 1) return null;
   const currentPage = Math.min(Math.max(page, 0), pageCount - 1);

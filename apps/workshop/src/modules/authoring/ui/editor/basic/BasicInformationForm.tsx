@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/basic/messages';
 
 
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -26,7 +26,7 @@ import {
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
@@ -158,7 +158,7 @@ export function BasicInformationForm({
           <WorkshopHelpHint label={translateCopy("basicinformationform.basicInformation")}>
             {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
+        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>
       <div className="c-panel c-basic__panel">
         {variant === 'full' ? (

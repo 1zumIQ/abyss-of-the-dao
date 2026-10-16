@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -21,6 +21,13 @@ import type {
 } from './local-preview-conflict-action';
 import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
+import {
+  localPreviewGraphComponentChoiceAccessibleText,
+  localPreviewGraphEdgeAccessibleText,
+  localPreviewGraphNodeAccessibleText,
+  localPreviewGraphSummaryText,
+  localPreviewGraphUnresolvedAccessibleText,
+} from './graph-text';
 import styles from './local-preview-visuals.module.css';
 
 export type LocalPreviewGraphConflictAction = LocalPreviewConflictNodeAction;
@@ -43,7 +50,7 @@ export type LocalPreviewGraphHeaderStat = Readonly<{
   value: string;
 }>;
 
-function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewMessages.en>>) {
+function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
   return [
   {
     action: 'activate',
@@ -72,7 +79,7 @@ function LocalPreviewComponentChoices({
   components: readonly LocalPreviewGraphComponentChoiceV1[];
   selectComponent?: LocalPreviewGraphProps['selectComponent'];
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const [pendingComponentId, setPendingComponentId] = useState<string | null>(null);
   if (components.length === 0) return null;
   const requestSelection = (componentId: string) => {
@@ -137,20 +144,38 @@ function LocalPreviewComponentChoices({
 function LocalPreviewGraphLinearSummary({
   graph,
 }: Pick<LocalPreviewGraphProps, 'graph'>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
+  const titleByNodeId = new Map(graph.nodes.map(({ nodeId, title }) => [nodeId, title] as const));
   return (
     <section className={styles.previewGraph__linearSummary}>
       <h3>{t("dependency_summary")}</h3>
-      <p>{graph.summary.accessibleText}</p>
+      <p>{localPreviewGraphSummaryText(graph.summary, t)}</p>
       <h4>{t("content")}</h4>
       <ol>
-        {graph.nodes.map((node) => <li key={node.nodeId}>{node.accessibleText}</li>)}
+        {graph.nodes.map((node) => (
+          <li key={node.nodeId}>{localPreviewGraphNodeAccessibleText(node, t)}</li>
+        ))}
       </ol>
       <h4>{t("dependencies")}</h4>
       <ul>
-        {graph.edges.map((edge) => <li key={edge.edgeId}>{edge.accessibleText}</li>)}
+        {graph.edges.map((edge) => (
+          <li key={edge.edgeId}>
+            {localPreviewGraphEdgeAccessibleText(
+              edge,
+              titleByNodeId.get(edge.sourceNodeId),
+              titleByNodeId.get(edge.targetNodeId),
+              t,
+            )}
+          </li>
+        ))}
         {graph.unresolvedRelations.map((relation) => (
-          <li key={relation.relationId}>{relation.accessibleText}</li>
+          <li key={relation.relationId}>
+            {localPreviewGraphUnresolvedAccessibleText(
+              relation,
+              titleByNodeId.get(relation.declaredByNodeId),
+              t,
+            )}
+          </li>
         ))}
       </ul>
       {componentChoiceGroups(t).map((group) => {
@@ -162,7 +187,9 @@ function LocalPreviewGraphLinearSummary({
             <h4>{group.title}</h4>
             <ul>
               {choices.map((component) => (
-                <li key={component.nodeId}>{component.accessibleText}</li>
+                <li key={component.nodeId}>
+                  {localPreviewGraphComponentChoiceAccessibleText(component, t)}
+                </li>
               ))}
             </ul>
           </section>
@@ -183,7 +210,7 @@ export function LocalPreviewGraph({
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const headingId = useId();
   return (
     <section

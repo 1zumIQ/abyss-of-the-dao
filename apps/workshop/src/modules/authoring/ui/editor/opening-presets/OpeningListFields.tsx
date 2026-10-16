@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';

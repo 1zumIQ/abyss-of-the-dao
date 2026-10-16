@@ -73,7 +73,6 @@ function createPreview(input: Readonly<{
           changedNodes: 2,
           changedEntries: 2,
           unchangedNodes: 1,
-          accessibleText: "2 adjustments in total, affecting 2 entries",
         },
       },
     },
@@ -402,12 +401,12 @@ describe('WorkshopTavernSnapshotPicker', () => {
       operation: {
         status: 'failed',
         action: 'capture',
-        message: "Read current character failed: the operation did not finish. Retry.",
+        message: { kind: 'text', key: 'checkEngineFailed' },
       },
     });
     renderPicker(preview);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/operation did not finish/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Checks failed/i);
     expect(screen.getByLabelText("Preview status")).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -420,7 +419,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
   it('shows a new failure after dismissing an earlier failure with the same message', () => {
     const failed = createPreview({ operation: {
-      status: 'failed', action: 'prepare', message: 'Verification incomplete. Retry.',
+      status: 'failed', action: 'prepare', message: { kind: 'text', key: 'checkIncomplete' },
     } });
     const renderFeedback = (preview: WorkshopPreviewContextValue) => (
       <WorkshopTavernSnapshotPicker preview={preview}>
@@ -438,7 +437,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       ...failed,
       tavern: { ...failed.tavern, operation: { ...failed.tavern.operation } },
     }));
-    expect(screen.getByRole('alert')).toHaveTextContent("Verification incomplete");
+    expect(screen.getByRole('alert')).toHaveTextContent("Checks incomplete");
   });
 
   it('delegates prepare, apply, and cancellation without owning their state', () => {

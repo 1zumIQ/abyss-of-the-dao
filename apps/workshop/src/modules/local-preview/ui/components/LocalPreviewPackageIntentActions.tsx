@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { ArrowUpCircle, Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
@@ -37,7 +37,7 @@ export function LocalPreviewPackageIntentActions({
     intent: LocalPreviewPackageIntent,
   ): Promise<boolean>;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   if (node.kind !== 'package') return null;
 
   const nextVersion = node.versions.next;

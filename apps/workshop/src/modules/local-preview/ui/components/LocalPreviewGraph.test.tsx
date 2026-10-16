@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -171,7 +173,6 @@ function node(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
-  const membershipLabel = kind === 'component' ? "Activated" : "Installed";
   return {
     nodeId,
     kind,
@@ -198,8 +199,7 @@ function node(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: ["Runtime enabled", membershipLabel],
-    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}, Runtime enabled, ${membershipLabel}`,
+    statusLabels: ['runtime-enabled', kind === 'component' ? 'activated' : 'installed'],
   };
 }
 
@@ -229,8 +229,7 @@ function graphFixture(
     satisfaction: { actual: 'absent', proposed: 'conflicting' },
     verification: 'verified',
     attention: 'conflict',
-    statusLabels: ["Conflicting"],
-    accessibleText: "Conflict: 道源核心 and 功能包; Conflicting",
+    statusLabels: ['conflicting'],
   }];
   return {
     nodes,
@@ -252,7 +251,11 @@ function graphFixture(
       conflictNodes: 0,
       blockedNodes: 0,
       unresolvedRelations: 0,
-      accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系`,
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }
@@ -260,15 +263,12 @@ function graphFixture(
 function checkingOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'checking',
-    title: "Checking",
-    description: '完整结论将在全部检查完成后显示。',
     ariaLive: 'polite',
     items: [],
     minimumConflict: null,
     highlightedNodeIds: [],
     highlightedEdgeIds: [],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '正在检查。完整结论将在全部检查完成后显示。',
   };
 }
 
@@ -296,6 +296,36 @@ describe('LocalPreviewGraph', () => {
     }]) });
     expect(screen.getByRole('img', { name: "Update available: v1.0.1" })).toBeVisible();
     expect(screen.getByText('v1.0.0')).toBeVisible();
+  });
+
+  it('writes accessible names and the linear summary in the active locale', async () => {
+    render(
+      <LocaleProvider>
+        <LocalPreviewGraph
+          graph={graphFixture(undefined, [{
+            nodeId: 'component:daoyuan.regex.foundation',
+            ownerId: 'daoyuan.regex.foundation',
+            title: '基础正则',
+            version: '5.3.0',
+            action: 'activate',
+            actionable: false,
+          }])}
+          overlay={checkingOverlay()}
+        />
+      </LocaleProvider>,
+    );
+    act(() => setClientLocale('zh'));
+    try {
+      const canvas = await screen.findByRole('application', undefined, { timeout: 15_000 });
+      expect(within(canvas).getByRole('button', { name: '功能包，运行已启用，已安装' }))
+        .toBeInTheDocument();
+      expect(within(canvas).getByRole('button', { name: '冲突：道源核心 与 功能包；存在冲突' }))
+        .toBeInTheDocument();
+      expect(screen.getByText(/^依赖图共 2 个节点、1 条关系；准备激活组件 0 项/u)).toBeInTheDocument();
+      expect(screen.getByText('基础正则，版本 5.3.0，未激活，当前无法激活')).toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('preserves keyboard focus and lets the user select a node', async () => {
@@ -584,7 +614,6 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'activate',
             actionable: true,
-            accessibleText: "基础正则, version 5.3.0, 未激活, 可以激活",
           },
           {
             nodeId: 'component:daoyuan.regex.workshop_character_injection',
@@ -593,7 +622,6 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'switch-role-pool',
             actionable: true,
-            accessibleText: "Workshop 角色池注入, version 5.3.0, 其他方案, 可以切换",
           },
         ] as readonly LocalPreviewGraphComponentChoiceV1[])}
         selectComponent={selectComponent}
@@ -651,7 +679,6 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'activate',
             actionable: true,
-            accessibleText: "仙界动态相遇, version 5.3.0, 未激活, 可以激活",
           },
           {
             nodeId: 'component:daoyuan.worldbook.unsafe',
@@ -660,7 +687,6 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'activate',
             actionable: false,
-            accessibleText: "待确认组件, version 5.3.0, 未激活, 当前无法激活",
           },
         ])}
         selectComponent={selectComponent}

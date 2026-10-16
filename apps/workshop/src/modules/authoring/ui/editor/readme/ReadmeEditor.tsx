@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/readme/messages';
 
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
@@ -22,7 +22,7 @@ import {
   saveReadmeSection,
 } from '../../api/readme';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import {
   MarkdownCodeEditor,
 } from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
@@ -163,7 +163,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           <WorkshopHelpHint label="README">
             {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</WorkshopHelpHint>
         </div>
-        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
+        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>
       <div className="c-readme__toolbar">
         <MarkdownViewTabs

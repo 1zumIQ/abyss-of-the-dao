@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 import type { Opening, OpeningPresetContent, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
 import { Badge } from '@daoyuan/ui/badge';
 import { Field, FieldLabel } from '@daoyuan/ui/field';

@@ -1,19 +1,24 @@
 import { z } from 'zod';
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec, createUnversionedLegacySchema } from '@daoyuan/schema/versioned-envelope';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import { openingIssueParams, type OpeningIssueCode } from './messages';
 
 export const OPENING_PRESET_MAX_BYTES = 64 * 1024;
 export const OPENING_PRESETS_PER_PACKAGE = 64;
 export const modeSchema = z.enum(['simple', 'normal', 'hard']);
 export type Mode = z.infer<typeof modeSchema>;
 
+// Same message as the shared text schema; the params give the preview a stable code.
+const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
+  message: 'Text must be well-formed Unicode', ...openingIssueParams('malformedText'),
+});
 const unsafeNames = new Set(['__proto__', 'prototype', 'constructor']);
 export const openingNameSchema = wellFormedUnicodeTextSchema.trim().min(1).max(128)
-  .refine((name) => !unsafeNames.has(name), 'The name cannot be used as an unsafe record key');
+  .refine((name) => !unsafeNames.has(name), { message: 'The name cannot be used as an unsafe record key', ...openingIssueParams('unsafeName') });
 const line = wellFormedUnicodeTextSchema.max(512);
 const paragraph = wellFormedUnicodeTextSchema.max(8192);
 
@@ -40,8 +45,8 @@ export const protagonistFieldsSchema = z.object({
   identity: paragraph.optional(),
   realm: line.optional(),
   spiritRoot: paragraph.optional(),
-  techniques: z.array(techniqueSchema).refine(openingUniqueNames, 'Duplicate technique name').optional(),
-  fortunes: z.array(fortuneSchema).refine(openingUniqueNames, 'Duplicate fortune name').optional(),
+  techniques: z.array(techniqueSchema).refine(openingUniqueNames, { message: 'Duplicate technique name', ...openingIssueParams('duplicateTechniqueName') }).optional(),
+  fortunes: z.array(fortuneSchema).refine(openingUniqueNames, { message: 'Duplicate fortune name', ...openingIssueParams('duplicateFortuneName') }).optional(),
 }).strict();
 export const companionFieldsSchema = z.object({
   name: openingNameSchema.optional(),
@@ -56,29 +61,31 @@ export const companionFieldsSchema = z.object({
   realm: line.optional(),
 }).strict();
 export const companionSchema = companionFieldsSchema.extend({ name: openingNameSchema });
-export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): string[] {
-  const issues: string[] = [];
-  if (!text.trim()) issues.push('Opening text cannot be empty');
-  if (text.length > 16384) issues.push('Opening text exceeds 16384 characters');
+export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): OpeningIssueCode[] {
+  const issues: OpeningIssueCode[] = [];
+  if (!text.trim()) issues.push('openingTextEmpty');
+  if (text.length > 16384) issues.push('openingTextTooLong');
   // Generated replies follow the player's Tavern preset and World Info rules.
   // Keep the shipped fixed-preset contract separate from those runtime replies.
   if (kind === 'fixed') {
-    if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('Opening text cannot contain raw HTML or variable control blocks');
-    if (/`{3,}|~{3,}/u.test(text)) issues.push('Opening text cannot contain code fences');
-    if (/\{\{/u.test(text)) issues.push('Opening text cannot contain variable controls or creator placeholders');
+    if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('openingTextHtml');
+    if (/`{3,}|~{3,}/u.test(text)) issues.push('openingTextCodeFence');
+    if (/\{\{/u.test(text)) issues.push('openingTextVariableControls');
   }
-  if (/\[重塑仙缘\]/u.test(text)) issues.push('Opening text cannot contain creator placeholders');
+  if (/\[重塑仙缘\]/u.test(text)) issues.push('openingTextCreatorPlaceholder');
   return issues;
 }
 
 export const openingSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fixed'), text: wellFormedUnicodeTextSchema.max(16384)
-    .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, 'A fixed opening must use plain text or basic Markdown') }).strict(),
+    .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, {
+      message: 'A fixed opening must use plain text or basic Markdown', ...openingIssueParams('fixedOpeningFormat'),
+    }) }).strict(),
   z.object({ kind: z.literal('generated'), scene: wellFormedUnicodeTextSchema.max(16384) }).strict(),
 ]);
 export const openingPatchSchema = z.object({
   protagonist: protagonistFieldsSchema.optional(),
-  companions: z.array(companionSchema).refine(openingUniqueNames, 'Duplicate companion name').optional(),
+  companions: z.array(companionSchema).refine(openingUniqueNames, { message: 'Duplicate companion name', ...openingIssueParams('duplicateCompanionName') }).optional(),
   opening: openingSchema.optional(),
 }).strict();
 export const openingPartialValuesSchema = openingPatchSchema.extend({
@@ -88,7 +95,7 @@ export const openingPartialValuesSchema = openingPatchSchema.extend({
   || Object.values(value.protagonist ?? {}).some((field) => field !== undefined)
   || Object.values(value.companion ?? {}).some((field) => field !== undefined)
   || (value.companions?.length ?? 0) > 0
-), 'A partial preset must provide at least one field or item');
+), { message: 'A partial preset must provide at least one field or item', ...openingIssueParams('emptyPartialPreset') });
 const completeValuesSchema = openingPatchSchema.extend({
   mode: modeSchema,
   protagonist: protagonistFieldsSchema.extend({ name: openingNameSchema }),
@@ -101,6 +108,7 @@ const partialContentSchema = z.object({
   ...metadata, scope: z.literal('partial'), values: openingPartialValuesSchema,
 }).strict();
 
+const presetSizeError = { message: 'Preset content exceeds 64 KiB', ...openingIssueParams('presetTooLarge') };
 function fitsPresetSize(value: unknown): boolean {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength <= OPENING_PRESET_MAX_BYTES;
 }
@@ -108,7 +116,7 @@ function fitsPresetSize(value: unknown): boolean {
 /** Inline MOD value: the collection key owns entryId. This is a new v2 MOD field. */
 export const openingPresetContentSchema = z.discriminatedUnion('scope', [
   completeContentSchema, partialContentSchema,
-]).refine(fitsPresetSize, 'Preset content exceeds 64 KiB');
+]).refine(fitsPresetSize, presetSizeError);
 export const openingPresetContentMapSchema = z.record(workshopDymodEntryIdSchemaV1, openingPresetContentSchema)
   .refine((presets) => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Each mod may contain at most 64 opening presets');
 
@@ -116,7 +124,7 @@ export const openingPresetContentMapSchema = z.record(workshopDymodEntryIdSchema
 export const openingPresetDataSchema = z.discriminatedUnion('scope', [
   completeContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
   partialContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
-]).refine(fitsPresetSize, 'Preset content exceeds 64 KiB');
+]).refine(fitsPresetSize, presetSizeError);
 
 // New hand-export lineages have no historical Envelope versions. Legacy card files
 // have a separate explicit importer and cannot be mistaken for a future Envelope.

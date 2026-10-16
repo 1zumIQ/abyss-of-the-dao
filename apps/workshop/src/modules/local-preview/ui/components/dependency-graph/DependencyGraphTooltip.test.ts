@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
 
 import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
 
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 import type { DependencyGraphEdgeData } from './dependency-graph-layout';
 
 import { dependencyGraphEdgeTooltip } from './DependencyGraphTooltip';
@@ -23,8 +25,7 @@ function edgeViewModel(
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: ["Dependencies"],
-    accessibleText: 'a 依赖 b',
+    statusLabels: ['dependency'],
     ...overrides,
   };
 }
@@ -55,11 +56,20 @@ describe('dependencyGraphEdgeTooltip', () => {
       edgeId: 'conflict:a<->b',
       kind: 'conflict',
       attention: 'conflict',
-      statusLabels: ["Conflicting"],
+      statusLabels: ['conflicting'],
       satisfaction: { actual: 'absent', proposed: 'conflicting' },
       change: 'added',
     }));
 
     expect(tooltip.lines).toEqual(["Conflict ^1.0.0", "Conflicting", "Added relation"]);
+  });
+
+  it('writes relation status labels in the active locale', () => {
+    const tooltip = dependencyGraphEdgeTooltip(edgeData({
+      attention: 'blocked',
+      statusLabels: ['dependency-cycle', 'action-required'],
+    }), (key, params) => translate(localPreviewGraphMessages, 'zh', key, params));
+
+    expect(tooltip.lines).toContain('依赖形成循环；需要处理');
   });
 });

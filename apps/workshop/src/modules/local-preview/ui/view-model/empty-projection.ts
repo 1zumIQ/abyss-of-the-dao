@@ -3,7 +3,6 @@ import type {
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewProjectionV1 } from './contracts';
-import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 
 function emptyList<Item>(): Item[] {
   const values: Item[] = [];
@@ -47,8 +46,11 @@ export function createEmptyLocalPreviewProjectionV1(
       conflictNodes: 0,
       blockedNodes: 0,
       unresolvedRelations: 0,
-      accessibleText:
-        "Dependency graph: 0 nodes and 0 relations; 0 components to activate, 0 character pool options to switch, 0 extensions to install, 0 components to deactivate, 0 extensions to uninstall, 0 adjustments, 0 items requiring action",
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     }),
   });
   const diff = Object.freeze({
@@ -58,21 +60,16 @@ export function createEmptyLocalPreviewProjectionV1(
       changedNodes: 0,
       changedEntries: 0,
       unchangedNodes: 0,
-      accessibleText: "No pending adjustments",
     }),
   });
-  const { title, description } = localPreviewNoVerdictPresentationV1[reason];
   const overlay = Object.freeze({
     state: reason === 'checking' ? 'checking' as const : 'no-verdict' as const,
-    title,
-    description,
     ariaLive: 'polite' as const,
     items: emptyList<LocalPreviewProjectionV1['overlay']['items'][number]>(),
     minimumConflict: null,
     highlightedNodeIds: emptyList<string>(),
     highlightedEdgeIds: emptyList<string>(),
     highlightedUnresolvedRelationIds: emptyList<string>(),
-    accessibleText: `${title}。${description}`,
   });
 
   return Object.freeze({

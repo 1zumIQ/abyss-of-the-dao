@@ -77,24 +77,15 @@ export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): strin
 }
 
 type AuthoringMessageKey = keyof typeof messages.en;
-let englishMessageKeys: ReadonlyMap<string, AuthoringMessageKey> | undefined;
 
-/** Coordinator snapshots retain English copy; localize it where the UI renders it. */
-export function localizeDraftSaveMessage(
-  message: string | null | undefined,
-  locale: Locale,
-): string | null | undefined {
-  if (!message || locale === DEFAULT_LOCALE) return message;
-  if (!englishMessageKeys) {
-    // Built once instead of scanning the catalog on every render; the first key wins.
-    const keys = new Map<string, AuthoringMessageKey>();
-    for (const key of Object.keys(messages.en) as AuthoringMessageKey[]) {
-      if (!keys.has(messages.en[key])) keys.set(messages.en[key], key);
-    }
-    englishMessageKeys = keys;
-  }
-  const key = englishMessageKeys.get(message);
-  return key === undefined ? message : translate(messages, locale, key);
+/** Coordinator snapshots carry a message key or the failure itself; the UI renders it in its locale. */
+export type DraftSaveMessage = Readonly<{ messageKey: AuthoringMessageKey }> | Readonly<{ error: unknown }>;
+
+export function presentDraftSaveMessage(message: DraftSaveMessage | null | undefined, locale: Locale): string | null {
+  if (!message) return null;
+  return 'messageKey' in message
+    ? translate(messages, locale, message.messageKey)
+    : presentWorkshopAuthoringFailure(message.error, undefined, locale);
 }
 
 export function presentWorkshopAuthoringFailure(

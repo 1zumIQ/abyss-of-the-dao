@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { packageInstallMessages } from '@/modules/local-preview/ui/session/package-install-messages';
 
 // Pure presentation model for the consumer install actions. The directory
 // card and the exact-release actions both derive their copy and intents here
@@ -51,7 +51,7 @@ export function packageInstallIntentNeedsSupportedCard(
 }
 
 function versionLabel(version: string | null, locale: Locale): string {
-  return `v${version ?? translate(localPreviewMessages, locale, 'unknown')}`;
+  return `v${version ?? translate(packageInstallMessages, locale, 'unknown')}`;
 }
 
 export function describePackageInstallState(
@@ -59,21 +59,21 @@ export function describePackageInstallState(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (!selection.actual) {
-    if (!selection.proposed) return translate(localPreviewMessages, locale, 'not_installed');
+    if (!selection.proposed) return translate(packageInstallMessages, locale, 'not_installed');
     if (selection.proposedVersion !== null) {
-      return translate(localPreviewMessages, locale, 'will_install_value', { value1: versionLabel(selection.proposedVersion, locale) });
+      return translate(packageInstallMessages, locale, 'will_install_value', { value1: versionLabel(selection.proposedVersion, locale) });
     }
     return selection.intent?.operation === 'add-unlocked'
-      ? translate(localPreviewMessages, locale, 'will_install_version_selected_automatically')
-      : translate(localPreviewMessages, locale, 'will_install_version_unconfirmed');
+      ? translate(packageInstallMessages, locale, 'will_install_version_selected_automatically')
+      : translate(packageInstallMessages, locale, 'will_install_version_unconfirmed');
   }
-  const actual = translate(localPreviewMessages, locale, 'installed_value', { value1: versionLabel(selection.actualVersion, locale) });
-  if (!selection.proposed) return translate(localPreviewMessages, locale, 'value_will_uninstall', { value1: actual });
+  const actual = translate(packageInstallMessages, locale, 'installed_value', { value1: versionLabel(selection.actualVersion, locale) });
+  if (!selection.proposed) return translate(packageInstallMessages, locale, 'value_will_uninstall', { value1: actual });
   if (
     selection.proposedVersion !== null
     && selection.proposedVersion !== selection.actualVersion
   ) {
-    return translate(localPreviewMessages, locale, 'value_will_switch_to_value', { value1: actual, value2: versionLabel(selection.proposedVersion, locale) });
+    return translate(packageInstallMessages, locale, 'value_will_switch_to_value', { value1: actual, value2: versionLabel(selection.proposedVersion, locale) });
   }
   return actual;
 }
@@ -94,9 +94,9 @@ export function installStatusText(
   commandStatus: 'idle' | 'pending' | 'failed',
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  if (commandStatus === 'failed') return translate(localPreviewMessages, locale, 'the_last_adjustment_failed_retry_it');
+  if (commandStatus === 'failed') return translate(packageInstallMessages, locale, 'the_last_adjustment_failed_retry_it');
   const note = selection.unsupportedCard
-    ? translate(localPreviewMessages, locale, 'this_character_card_version_does_not_support_installing_extensions')
+    ? translate(packageInstallMessages, locale, 'this_character_card_version_does_not_support_installing_extensions')
     : null;
   return [statusText, note].filter(Boolean).join(' · ');
 }
@@ -110,7 +110,7 @@ export function primaryWithRetry(
 ): PackageInstallPrimaryAction | null {
   if (commandStatus === 'failed' && lastIntent !== null) {
     return Object.freeze({
-      label: translate(localPreviewMessages, locale, 'retry'),
+      label: translate(packageInstallMessages, locale, 'retry'),
       icon: null,
       intent: lastIntent,
       disabled: false,
@@ -162,27 +162,27 @@ export function presentDirectoryPackageInstall(
   });
   const statusText = [
     describePackageInstallState(selection, locale),
-    ...(updateVersion ? [translate(localPreviewMessages, locale, 'update_available_vvalue', { value1: updateVersion })] : []),
+    ...(updateVersion ? [translate(packageInstallMessages, locale, 'update_available_vvalue', { value1: updateVersion })] : []),
   ].join(locale === 'zh' ? '，' : ', ');
   const removed = selection.actual && !selection.proposed;
   let primary: PackageInstallPrimaryAction;
   if (removed) {
     primary = {
-      label: translate(localPreviewMessages, locale, 'undo_uninstall'),
+      label: translate(packageInstallMessages, locale, 'undo_uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       disabled: false,
     };
   } else if (updateVersion !== null) {
     primary = {
-      label: translate(localPreviewMessages, locale, 'update'),
+      label: translate(packageInstallMessages, locale, 'update'),
       icon: 'update',
       intent: Object.freeze({ operation: 'pin' as const, version: updateVersion }),
       disabled: false,
     };
   } else if (selection.hardPinned) {
     primary = {
-      label: translate(localPreviewMessages, locale, 'unpin'),
+      label: translate(packageInstallMessages, locale, 'unpin'),
       icon: 'pin-off',
       intent: Object.freeze(
         selection.actual
@@ -194,7 +194,7 @@ export function presentDirectoryPackageInstall(
   } else if (selection.actual || selection.proposed) {
     primary = {
       label: selection.actual
-        ? translate(localPreviewMessages, locale, 'installed')
+        ? translate(packageInstallMessages, locale, 'installed')
         : selection.proposedVersion !== null
           ? versionLabel(selection.proposedVersion, locale)
           : pendingInstallLabel(selection, locale),
@@ -204,7 +204,7 @@ export function presentDirectoryPackageInstall(
     };
   } else {
     primary = {
-      label: translate(localPreviewMessages, locale, 'install'),
+      label: translate(packageInstallMessages, locale, 'install'),
       icon: null,
       intent: Object.freeze({ operation: 'add-unlocked' as const }),
       disabled: false,
@@ -214,7 +214,7 @@ export function presentDirectoryPackageInstall(
   const secondary: PackageInstallSecondaryAction[] = [];
   if (updateVersion !== null && selection.hardPinned) {
     secondary.push({
-      label: translate(localPreviewMessages, locale, 'unpin'),
+      label: translate(packageInstallMessages, locale, 'unpin'),
       icon: 'pin-off',
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',
@@ -228,14 +228,14 @@ export function presentDirectoryPackageInstall(
     )
   ) {
     secondary.push({
-      label: translate(localPreviewMessages, locale, 'cancel'),
+      label: translate(packageInstallMessages, locale, 'cancel'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',
     });
   } else if (selection.actual && selection.proposed) {
     secondary.push({
-      label: translate(localPreviewMessages, locale, 'uninstall'),
+      label: translate(packageInstallMessages, locale, 'uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'remove' as const }),
       tone: 'ghost',
@@ -260,7 +260,7 @@ export function presentReleasePackageInstall(
 
   let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease
     ? {
-      label: translate(localPreviewMessages, locale, 'undo_uninstall'),
+      label: translate(packageInstallMessages, locale, 'undo_uninstall'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       disabled: false,
@@ -269,7 +269,7 @@ export function presentReleasePackageInstall(
   if (!retainingInstalledRelease && context.availability === 'available') {
     if (selection.hardPinned && selected) {
       primary = {
-        label: translate(localPreviewMessages, locale, 'unpin'),
+        label: translate(packageInstallMessages, locale, 'unpin'),
         icon: 'pin-off',
         intent: Object.freeze(
           selection.actual
@@ -281,8 +281,8 @@ export function presentReleasePackageInstall(
     } else if (selected) {
       primary = {
         label: installed
-          ? translate(localPreviewMessages, locale, 'installed_value', { value1: versionLabel(context.version, locale) })
-          : translate(localPreviewMessages, locale, 'will_install_value', { value1: versionLabel(context.version, locale) }),
+          ? translate(packageInstallMessages, locale, 'installed_value', { value1: versionLabel(context.version, locale) })
+          : translate(packageInstallMessages, locale, 'will_install_value', { value1: versionLabel(context.version, locale) }),
         icon: null,
         intent: null,
         disabled: true,
@@ -290,8 +290,8 @@ export function presentReleasePackageInstall(
     } else {
       primary = {
         label: selection.actual || selection.proposed
-          ? translate(localPreviewMessages, locale, 'switch_version')
-          : translate(localPreviewMessages, locale, 'install'),
+          ? translate(packageInstallMessages, locale, 'switch_version')
+          : translate(packageInstallMessages, locale, 'install'),
         icon: null,
         intent: Object.freeze({ operation: 'pin' as const, version: context.version }),
         disabled: false,
@@ -302,7 +302,7 @@ export function presentReleasePackageInstall(
   const secondary: PackageInstallSecondaryAction[] = [];
   if (context.availability === 'available' && selected && !selection.hardPinned) {
     secondary.push({
-      label: translate(localPreviewMessages, locale, 'pin_this_version'),
+      label: translate(packageInstallMessages, locale, 'pin_this_version'),
       icon: 'pin',
       intent: Object.freeze({ operation: 'pin' as const, version: context.version }),
       tone: 'outline',
@@ -310,7 +310,7 @@ export function presentReleasePackageInstall(
   }
   if (selection.actual && !retainingInstalledRelease) {
     secondary.push({
-      label: removing ? translate(localPreviewMessages, locale, 'undo_uninstall') : translate(localPreviewMessages, locale, 'uninstall'),
+      label: removing ? translate(packageInstallMessages, locale, 'undo_uninstall') : translate(packageInstallMessages, locale, 'uninstall'),
       icon: null,
       intent: Object.freeze(removing
         ? { operation: 'clear' as const }
@@ -319,7 +319,7 @@ export function presentReleasePackageInstall(
     });
   } else if (selection.proposed) {
     secondary.push({
-      label: translate(localPreviewMessages, locale, 'cancel_installation'),
+      label: translate(packageInstallMessages, locale, 'cancel_installation'),
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',

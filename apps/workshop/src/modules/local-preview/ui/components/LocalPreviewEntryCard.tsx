@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -46,7 +46,7 @@ export function LocalPreviewEntryCard({
   onResetSwitchDefault,
   onRestoreOriginal,
 }: LocalPreviewEntryCardProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   const entryKindLabels = { worldbook: t("worldbook"), character: t("character"), regex: "Regex", unknown: t("unknown_entry") };
   const title = entryTitle(entry);
   const detailPanelId = useId();

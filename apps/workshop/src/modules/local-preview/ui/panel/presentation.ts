@@ -2,9 +2,7 @@ import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 
-import {
-  localPreviewAnalysisPresentationV1,
-} from '@/modules/local-preview/ui/view-model';
+import { localPreviewOverlayCopyStateV1 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
@@ -27,21 +25,20 @@ export function workshopPreviewSessionStatus(
   t: MessageTranslator = englishTranslation,
 ): WorkshopPreviewSessionStatus {
   if (state.analysis.status === 'verdict') {
+    const { overlay, graph } = state.projection;
+    const copy = localPreviewOverlayCopyStateV1(overlay, graph.verdict);
     return {
       label: state.analysis.verdict === 'invalid'
         ? t("action_required")
         : t("checks_passed"),
       detail: state.analysis.verdict === 'valid-with-warnings'
-        ? state.projection.overlay.title
-        : state.projection.overlay.description,
+        ? t(`overlay.${copy}.title`, { count: overlay.items.length })
+        : t(`overlay.${copy}.description`),
     };
   }
-  const presentation = localPreviewAnalysisPresentationV1[
-    state.analysis.reason
-  ];
   return {
-    label: presentation.title,
-    detail: presentation.description,
+    label: t(`overlay.${state.analysis.reason}.title`),
+    detail: t(`overlay.${state.analysis.reason}.description`),
   };
 }
 

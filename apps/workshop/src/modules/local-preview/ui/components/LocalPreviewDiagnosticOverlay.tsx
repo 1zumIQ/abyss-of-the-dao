@@ -3,7 +3,7 @@
 import { DEFAULT_LOCALE, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -15,19 +15,25 @@ import {
 } from 'react';
 
 import {
-  localPreviewDiagnosticPresentationV1,
+  localPreviewDiagnosticCategoriesV1,
+  localPreviewOverlayCopyStateV1,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
-import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticMessageKeys } from './diagnostic-message-keys';
+import {
+  localPreviewDiagnosticCategoryMessageKeys,
+  localPreviewDiagnosticDetailText,
+  localPreviewDiagnosticItemMessageKeys,
+} from './diagnostic-message-keys';
+import { localPreviewResolutionExplanationText } from './resolution-explanation-text';
 
 import styles from './local-preview-visuals.module.css';
 
-type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);
 
 export interface LocalPreviewDiagnosticOverlayProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
@@ -43,10 +49,7 @@ export function getLocalPreviewDiagnosticOverlayCopy(
   verdict: LocalPreviewGraphViewModelV1['verdict'],
   t: MessageTranslator,
 ): Readonly<{ title: string; description: string }> {
-  const state = overlay.state === 'conflict' ? 'conflict'
-    : verdict.status === 'no-verdict' ? verdict.reason
-      : overlay.state === 'blocked' ? 'blocked'
-        : overlay.state === 'warning' ? 'warning' : 'clear';
+  const state = localPreviewOverlayCopyStateV1(overlay, verdict);
   return {
     title: t(`overlay.${state}.title`, { count: overlay.items.length }),
     description: t(`overlay.${state}.description`),
@@ -123,7 +126,7 @@ export function LocalPreviewDiagnosticOverlay({
   nodes,
   className,
 }: LocalPreviewDiagnosticOverlayProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const { locale } = useLocale();
   const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, verdict, t);
   const bodyId = `${useId()}--body`;
@@ -208,21 +211,22 @@ export function LocalPreviewDiagnosticOverlay({
                 <h4 className={styles.diagnosticOverlay__groupTitle}>{groupTitle}</h4>
                 <ul className={styles.diagnosticOverlay__items}>
                   {items.map((item) => {
-                    const presentation = localPreviewDiagnosticPresentationV1[item.code];
+                    const category = localPreviewDiagnosticCategoriesV1[item.code];
+                    const messageKeys = localPreviewDiagnosticItemMessageKeys(item);
                     const subject = diagnosticSubject(item, titleByNodeId, locale, t);
                     return (
                       <li
-                        data-diagnostic-category={presentation.category}
+                        data-diagnostic-category={category}
                         data-diagnostic-code={item.code}
                         key={item.code}
                       >
                         <Badge
                           variant={item.severity === 'blocked' ? 'destructive' : 'outline'}
                         >
-                          {t(localPreviewDiagnosticCategoryMessageKeys[presentation.category])}
+                          {t(localPreviewDiagnosticCategoryMessageKeys[category])}
                         </Badge>
                         <div>
-                          <h5>{locale === "en" ? item.title : t(localPreviewDiagnosticMessageKeys[item.code].title)}</h5>
+                          <h5>{t(messageKeys.title)}</h5>
                           {subject ? (
                             <p className={styles.diagnosticOverlay__subject}>
                               {t("impact")}{subject}
@@ -232,16 +236,16 @@ export function LocalPreviewDiagnosticOverlay({
                             <div className={styles.diagnosticOverlay__explanationBlock}>
                               <p>{t("these_requirements_cannot_be_satisfied_together")}</p>
                               <ul className={styles.diagnosticOverlay__explanations}>
-                                {item.explanations.map((explanation) => (
-                                  <li key={explanation}>{explanation}</li>
+                                {item.explanations.map((explanation, index) => (
+                                  <li key={index}>{localPreviewResolutionExplanationText(explanation, t)}</li>
                                 ))}
                               </ul>
                             </div>
                           ) : null}
-                          <p>{locale === "en" ? item.description : t(localPreviewDiagnosticMessageKeys[item.code].description)}</p>
+                          <p>{t(messageKeys.description)}</p>
                           {(item.details?.length ?? 0) > 0 ? (
                             <ul className={styles.diagnosticOverlay__explanations} aria-label={t("location_and_environment_details")}>
-                              {item.details?.map((detail, index) => <li key={index}>{detail}</li>)}
+                              {item.details?.map((detail, index) => <li key={index}>{localPreviewDiagnosticDetailText(detail, t)}</li>)}
                             </ul>
                           ) : null}
                           {(item.omittedDetailCount ?? 0) > 0 ? (

@@ -2,42 +2,99 @@ import type { LocalPreviewDiagnosticSubjectV1 } from '@/modules/local-preview/do
 import { matchesCardEntrySourceName } from '@/modules/local-preview/domain/card-entry-name';
 
 import {
-  localPreviewDiagnosticDetailMaxLengthV1,
+  localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
 
-function label(value: string | number | null): string {
-  if (value === null) return "Unreadable";
-  const text = String(value);
-  return text.length > 160 ? `${text.slice(0, 160)}… (truncated)` : text || "Unnamed";
-}
+type OwnershipSubject = Extract<LocalPreviewDiagnosticSubjectV1, { kind: 'ownership' }>;
+type LocalPreviewOwnershipReasonV1 = OwnershipSubject['candidates'][number]['reasons'][number];
 
-const ownershipReasonLabels = {
-  unbound: "Not bound to the current character",
-  'binding-count': "Incorrect character binding record count",
-  'ledger-count': "Incorrect installation record count",
-  'invalid-binding': "Character binding record corrupt or unsupported",
-  'invalid-ledger': "Installation record corrupt or unsupported",
-  'character-mismatch': "Character mismatch",
-  'installation-mismatch': "Installation ID mismatch",
-  'name-mismatch': "Unbound worldbook name differs from the installation record",
-  'multiple-candidates': "Multiple worldbooks match the installation record; no unique match",
-} as const;
+const ownershipReasons: Readonly<Record<LocalPreviewOwnershipReasonV1, null>> = {
+  unbound: null,
+  'binding-count': null,
+  'ledger-count': null,
+  'invalid-binding': null,
+  'invalid-ledger': null,
+  'character-mismatch': null,
+  'installation-mismatch': null,
+  'name-mismatch': null,
+  'multiple-candidates': null,
+};
+export const localPreviewOwnershipReasonsV1 = Object.freeze(
+  Object.keys(ownershipReasons),
+) as readonly [LocalPreviewOwnershipReasonV1, ...LocalPreviewOwnershipReasonV1[]];
+
+/**
+ * One locale-free evidence line. Values are bounded host text: null means the
+ * host value was unreadable, and the UI supplies every surrounding word.
+ */
+export type LocalPreviewDiagnosticDetailV1 =
+  | Readonly<{
+    kind: 'ownership';
+    worldbookName: string;
+    nameTruncated: boolean;
+    bound: boolean;
+    bindingCount: number;
+    validBindingCount: number;
+    ledgerCount: number;
+    validLedgerCount: number;
+    reasons: readonly LocalPreviewOwnershipReasonV1[];
+  }>
+  | Readonly<{
+    kind: 'locator';
+    sourceType: 'worldbook' | 'regex';
+    name: string | null;
+    position: number;
+    id: string | null;
+  }>
+  | Readonly<{
+    kind: 'locator-expected';
+    sourceType: 'worldbook' | 'regex';
+    name: string;
+    id: string;
+    candidateCount: number;
+  }>
+  | Readonly<{
+    kind: 'locator-candidate';
+    expectedName: string;
+    position: number;
+    name: string | null;
+    id: string | null;
+    idMatches: boolean;
+    nameMatches: boolean;
+  }>
+  | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
+  | Readonly<{
+    kind: 'regex-conflict';
+    characterName: string;
+    scope: 'global' | 'preset';
+    externalName: string;
+    id: string;
+  }>
+  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>;
+
+function bounded(value: string | number): string;
+function bounded(value: string | number | null): string | null;
+function bounded(value: string | number | null): string | null {
+  if (value === null) return null;
+  const text = String(value);
+  return text.length > localPreviewDiagnosticDetailValueMaxLengthV1
+    ? `${text.slice(0, localPreviewDiagnosticDetailValueMaxLengthV1 - 1)}…`
+    : text;
+}
 
 /** Only locator and environment facts enter this bounded, local UI summary. */
 export function presentLocalPreviewDiagnosticSubjects(
   subjects: readonly LocalPreviewDiagnosticSubjectV1[],
-): Readonly<{ details: readonly string[]; omittedDetailCount: number }> {
-  const details: string[] = [];
+): Readonly<{ details: readonly LocalPreviewDiagnosticDetailV1[]; omittedDetailCount: number }> {
+  const details: LocalPreviewDiagnosticDetailV1[] = [];
   let omittedDetailCount = 0;
-  const add = (text: string) => {
+  const add = (detail: LocalPreviewDiagnosticDetailV1) => {
     if (details.length === localPreviewViewModelProfileV1.diagnosticDetails) {
       omittedDetailCount += 1;
       return;
     }
-    details.push(text.length > localPreviewDiagnosticDetailMaxLengthV1
-      ? `${text.slice(0, localPreviewDiagnosticDetailMaxLengthV1 - 8)}… (truncated)`
-      : text);
+    details.push(Object.freeze(detail));
   };
   for (const subject of subjects) {
     switch (subject.kind) {
@@ -46,50 +103,96 @@ export function presentLocalPreviewDiagnosticSubjects(
         for (const candidate of subject.candidates) {
           // The owner already scoped these reasons to the actual identity rules.
           // A bound book's readable name need not match the generated name.
-          add(`Worldbook "${label(candidate.worldbookName)}" ${candidate.nameTruncated ? "(name truncated)" : ''}: ${candidate.bound ? "Bound" : "Unbound"} to the current character; ${candidate.bindingCount} character binding records (${candidate.validBindingCount} readable), ${candidate.ledgerCount} installation records (${candidate.validLedgerCount} readable). ${candidate.reasons.map(reason => ownershipReasonLabels[reason]).join('；')}.`);
+          add({
+            kind: 'ownership',
+            worldbookName: bounded(candidate.worldbookName),
+            nameTruncated: candidate.nameTruncated,
+            bound: candidate.bound,
+            bindingCount: candidate.bindingCount,
+            validBindingCount: candidate.validBindingCount,
+            ledgerCount: candidate.ledgerCount,
+            validLedgerCount: candidate.validLedgerCount,
+            reasons: Object.freeze([...candidate.reasons]),
+          });
         }
         break;
       case 'entry-locator': {
-        const scope = subject.sourceType === 'worldbook' ? "Main worldbook" : "Character Regex";
+        const { sourceType, expected } = subject;
         const onlyCandidate = subject.candidates.length === 1 ? subject.candidates[0] : undefined;
-        if (onlyCandidate?.sourceId === subject.expected.sourceId
-          && matchesCardEntrySourceName(subject.sourceType, onlyCandidate.sourceName, subject.expected.sourceName)) {
-          add(`${scope} "${label(onlyCandidate.sourceName)}": read position ${onlyCandidate.sourceIndex + 1}, ID ${label(onlyCandidate.sourceId)}.`);
+        if (onlyCandidate?.sourceId === expected.sourceId
+          && matchesCardEntrySourceName(sourceType, onlyCandidate.sourceName, expected.sourceName)) {
+          add({
+            kind: 'locator',
+            sourceType,
+            name: bounded(onlyCandidate.sourceName),
+            position: onlyCandidate.sourceIndex + 1,
+            id: bounded(onlyCandidate.sourceId),
+          });
           break;
         }
-        add(`${scope} "${label(subject.expected.sourceName)}": expected ID ${label(subject.expected.sourceId)}; ${subject.candidates.length} candidates.`);
+        add({
+          kind: 'locator-expected',
+          sourceType,
+          name: bounded(expected.sourceName),
+          id: bounded(expected.sourceId),
+          candidateCount: subject.candidates.length,
+        });
         for (const candidate of subject.candidates) {
-          const idMatch = candidate.sourceId === subject.expected.sourceId;
-          const nameMatch = matchesCardEntrySourceName(subject.sourceType, candidate.sourceName, subject.expected.sourceName);
-          add(`Candidate "${label(subject.expected.sourceName)}": read position ${candidate.sourceIndex + 1}, name "${label(candidate.sourceName)}", ID ${label(candidate.sourceId)}; ID ${idMatch ? "Matches" : "Does not match"}, name ${nameMatch ? "Matches" : "Does not match"}.`);
+          add({
+            kind: 'locator-candidate',
+            expectedName: bounded(expected.sourceName),
+            position: candidate.sourceIndex + 1,
+            name: bounded(candidate.sourceName),
+            id: bounded(candidate.sourceId),
+            idMatches: candidate.sourceId === expected.sourceId,
+            nameMatches: matchesCardEntrySourceName(sourceType, candidate.sourceName, expected.sourceName),
+          });
         }
         break;
       }
       case 'extension':
-        add(`Plugin ${label(subject.id)}: current version ${label(subject.version)}; required ${label(subject.versionRange)}.`);
+        add({
+          kind: 'extension',
+          id: bounded(subject.id),
+          version: bounded(subject.version),
+          versionRange: bounded(subject.versionRange),
+        });
         break;
       case 'regex-conflict':
         for (const name of subject.characterNames) {
-          add(`Character Regex "${label(name)}" and ${subject.scope === 'global' ? "Global" : "Preset"} Regex "${label(subject.externalName)}" use the same ID ${label(subject.id)}.`);
+          add({
+            kind: 'regex-conflict',
+            characterName: bounded(name),
+            scope: subject.scope,
+            externalName: bounded(subject.externalName),
+            id: bounded(subject.id),
+          });
         }
         break;
       case 'runtime':
-        add(`Current SillyTavern version ${label(subject.version)}; supported range ${label(subject.versionRange)}.`);
+        add({
+          kind: 'runtime',
+          version: bounded(subject.version),
+          versionRange: bounded(subject.versionRange),
+        });
         break;
     }
   }
   return { details, omittedDetailCount };
 }
 
-export function locatorDiagnosticTitle(
+export type LocalPreviewLocatorTitleVariantV1 = 'id-name-mismatch' | 'multiple-candidates';
+
+/** Null keeps the diagnostic's general title. */
+export function locatorDiagnosticTitleVariant(
   subjects: readonly LocalPreviewDiagnosticSubjectV1[],
-): string {
+): LocalPreviewLocatorTitleVariantV1 | null {
   const locators = subjects.filter((subject) => subject.kind === 'entry-locator');
   if (locators.length > 0 && locators.every(({ candidates }) => candidates.length === 1)) {
-    return "Entry ID and name differ";
+    return 'id-name-mismatch';
   }
   if (locators.length > 0 && locators.every(({ candidates }) => candidates.length > 1)) {
-    return "Multiple candidate entries found";
+    return 'multiple-candidates';
   }
-  return "Entry cannot be uniquely located";
+  return null;
 }

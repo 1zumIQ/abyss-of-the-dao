@@ -1,5 +1,6 @@
 import { WorkshopDataError } from '@/modules/client-data';
 import { WorkshopAuthoringApiError } from '../api/request';
+import { presentDraftSaveMessage } from '../failures';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -124,9 +125,9 @@ describe('DraftMutationCoordinator', () => {
     await expect(coordinator.flush('basic')).rejects.toMatchObject({ status: 413 });
     expect(coordinator.read('basic')).toMatchObject({
       state: 'error', value: { title: '尚未保存的标题' },
-      message: expect.stringContaining("unpublished content"),
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
+    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain("unpublished content");
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
     expect(load).not.toHaveBeenCalled();
     await coordinator.flush('basic');
@@ -566,10 +567,8 @@ describe('DraftMutationCoordinator', () => {
       committed: true,
     });
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
-      state: 'conflict',
-      message: expect.stringContaining('Changes applied'),
-    });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'conflict' });
+    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
   it.each(['http', 'network', 'decode', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind) => {
@@ -600,12 +599,11 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
-      message: expect.stringContaining('Changes applied'),
       code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
       failureId: kind === 'unknown' ? null : failureId,
       operation: 'validate_draft',
     });
-    const message = coordinator.read('readme').message;
+    const message = presentDraftSaveMessage(coordinator.read('readme').message, 'en');
     expect(message).toMatch(/Changes applied.*Reload/i);
     expect(message).not.toMatch(/操作未完成|操作结果尚未确认|private read detail/u);
   });
@@ -817,10 +815,8 @@ describe('DraftMutationCoordinator', () => {
     )).resolves.toBeUndefined();
 
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
-      state: 'conflict',
-      message: expect.stringContaining('Changes applied'),
-    });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'conflict' });
+    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
   it('keeps a structural failure visible when a plain flush has nothing to save', async () => {

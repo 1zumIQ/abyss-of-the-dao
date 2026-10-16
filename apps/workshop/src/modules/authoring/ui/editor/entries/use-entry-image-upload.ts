@@ -2,7 +2,7 @@
 import { translate } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 
 import { v4 as uuidV4 } from 'uuid';

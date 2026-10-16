@@ -12,6 +12,7 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { localPreviewProjectionSchemaV1 } from './contracts';
+import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
 import { createLocalPreviewProjectionV1 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
@@ -199,8 +200,7 @@ describe('local preview projection historical diagnostics', () => {
         missingActualReason: 'pending-card-context',
       });
       expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
-      expect(projection.overlay.items.find((item) => item.code === code)?.description)
-        .toContain("complete backup");
+      expect(projection.overlay.items.map((item) => item.code)).toContain(code);
     },
   );
 
@@ -224,8 +224,9 @@ describe('local preview projection historical diagnostics', () => {
     });
     const item = projection.overlay.items.find(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS')!;
     expect(item.nodeIds).toEqual([]);
-    expect(item.details?.join('\n')).toContain('未选中的可选设定');
-    expect(item.details?.join('\n')).toContain('已改名的设定');
+    expect(item.details).toContainEqual(expect.objectContaining({
+      kind: 'locator-candidate', expectedName: '未选中的可选设定', name: '已改名的设定',
+    }));
     expect(item.severity).toBe('warning');
     expect(projection.capabilities.tavernApply).not.toBeNull();
   });
@@ -435,13 +436,17 @@ describe('local preview projection historical diagnostics', () => {
       code === 'DEPENDENCY_UNSATISFIABLE'
     ))).toMatchObject({
       explanations: [
-        "“角色扩展” v1.0.0 requires “Workshop Character Pool Injection” matching ^5.3.0, but no version can satisfy all current plan requirements.",
+        {
+          kind: 'dependency',
+          source: { kind: 'named', name: '角色扩展' },
+          sourceVersions: { items: ['1.0.0'], total: 1 },
+          target: { kind: 'named', name: 'Workshop Character Pool Injection' },
+          ranges: { items: ['^5.3.0'], total: 1 },
+          matchingVersions: { items: [], total: 0 },
+          targetRemoved: false,
+        },
       ],
     });
-    expect(projection.overlay.accessibleText).toContain(
-      "“角色扩展” v1.0.0 requires “Workshop Character Pool Injection” matching ^5.3.0",
-    );
-    expect(projection.overlay.accessibleText).not.toContain(CHARACTER_MOD_ID);
     expect(missingDependency).toMatchObject({ attention: 'blocked' });
     expect(projection.graph.componentChoices).toEqual([
       expect.objectContaining({
@@ -562,10 +567,7 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
-    ))).toMatchObject({
-      severity: 'blocked',
-      title: "Workshop local installation cannot be verified",
-    });
+    ))).toMatchObject({ severity: 'blocked' });
   });
 
   it('keeps direct switch changes visible when the final verdict is unavailable', () => {
@@ -646,10 +648,9 @@ describe('local preview projection historical diagnostics', () => {
         'DEPENDENCY_MISSING',
       ],
     });
-    expect(projection.overlay).toMatchObject({
-      state: 'no-verdict',
-      title: "Compatibility cannot be checked yet",
-    });
+    expect(projection.overlay.state).toBe('no-verdict');
+    expect(localPreviewOverlayCopyStateV1(projection.overlay, projection.graph.verdict))
+      .toBe('unsupported-card');
     expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
       .toMatchObject({ verification: 'verified', attention: 'conflict' });

@@ -68,6 +68,7 @@
     "./opening/directory": "./src/opening/directory.ts",
     "./opening/rules": "./src/opening/rules.ts",
     "./opening/bridge": "./src/opening/bridge.ts",
+    "./opening/messages": "./src/opening/messages.ts",
     "./modal/messages": "./src/modal/i18n/index.ts"
   },
   "scripts": {

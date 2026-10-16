@@ -8,6 +8,7 @@ import {
   validateOpeningFirstText,
 } from './contracts';
 import type { AtomicField } from './directory';
+import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from './messages';
 
 export { validateOpeningFirstText } from './contracts';
 
@@ -49,7 +50,7 @@ export const openingDraftSchema = z.object({
   random: openingRandomStateSchema,
 }).strict();
 export type OpeningDraft = z.infer<typeof openingDraftSchema>;
-export type OpeningIssue = { field: string; reason: string };
+export type OpeningIssue = { field: string; code: OpeningIssueCode };
 export type OpeningConflict = {
   id: string; field: string; name: string; existing: Fortune | Technique | Companion; incoming: unknown;
 };
@@ -97,7 +98,7 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
   const applied: string[] = complete ? ['complete'] : [];
   const skipped: OpeningIssue[] = [];
   const conflicts: OpeningConflict[] = [];
-  const skip = (field: string, reason: string) => skipped.push({ field, reason });
+  const skip = (field: string, code: OpeningIssueCode) => skipped.push({ field, code });
   const append = <T extends Fortune | Companion>(field: string, existing: T[], incoming: readonly T[]): T[] => {
     const result = [...existing];
     for (const item of incoming) {
@@ -115,25 +116,25 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
     for (const field of scalarFields) {
       const value = profile[field];
       if (value === undefined) continue;
-      if (field === 'spiritRoot' && next.mode !== 'simple') { skip('protagonist.spiritRoot', 'Spirit roots must be rolled for the current mode'); continue; }
-      if (field === 'realm' && !realmAllowed(next.mode, value)) { skip('protagonist.realm', 'Realm is not allowed in the current mode'); continue; }
+      if (field === 'spiritRoot' && next.mode !== 'simple') { skip('protagonist.spiritRoot', 'spiritRootRollRequired'); continue; }
+      if (field === 'realm' && !realmAllowed(next.mode, value)) { skip('protagonist.realm', 'realmUnavailable'); continue; }
       next.protagonist[field] = value;
       applied.push(`protagonist.${field}`);
     }
     if (profile.fortunes !== undefined) {
-      if (next.mode !== 'simple') { if (profile.fortunes.length) skip('protagonist.fortunes', 'Manual fortunes are not allowed in the current mode'); }
+      if (next.mode !== 'simple') { if (profile.fortunes.length) skip('protagonist.fortunes', 'manualFortunesUnavailable'); }
       else next.protagonist.fortunes = complete ? clone(profile.fortunes) : append('protagonist.fortunes', next.protagonist.fortunes, profile.fortunes);
     }
     if (profile.techniques !== undefined) next.protagonist.techniques = complete ? clone(profile.techniques) : append('protagonist.techniques', next.protagonist.techniques, profile.techniques);
   }
   if (values.companions !== undefined) {
-    if (next.mode !== 'simple') { if (values.companions.length) skip('companions', 'Adding companions is not allowed in the current mode'); }
+    if (next.mode !== 'simple') { if (values.companions.length) skip('companions', 'addingCompanionsUnavailable'); }
     else next.companions = complete ? clone(values.companions) : append('companions', next.companions, values.companions);
   }
   if (preset.scope === 'partial' && preset.values.companion) {
     const index = options.companionIndex;
-    if (next.mode !== 'simple') skip('companion', 'Editing companions is not allowed in the current mode');
-    else if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !next.companions[index]) skip('companion', 'Select the current companion first');
+    if (next.mode !== 'simple') skip('companion', 'editingCompanionsUnavailable');
+    else if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !next.companions[index]) skip('companion', 'companionSelectionRequired');
     else {
       const existing = next.companions[index]!;
       const incoming = companionSchema.parse({ ...existing, ...preset.values.companion });
@@ -173,7 +174,7 @@ export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, valu
   else {
     const [source, key] = field.split('.');
     const target = options.target ?? (source === 'protagonist' ? 'protagonist' : 'companion');
-    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !commonFields.has(key))) throw new Error('This field does not apply to the selected character');
+    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !commonFields.has(key))) throw new OpeningRuleError('fieldTargetMismatch');
     patch = target === 'protagonist'
       ? { protagonist: protagonistFieldsSchema.parse({ [key]: value }) }
       : { companion: companionFieldsSchema.parse({ [key]: value }) };
@@ -190,15 +191,15 @@ export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApp
   next.mode = mode;
   next.random = createOpeningRandomState();
   if (mode !== 'simple') {
-    if (next.protagonist.spiritRoot) skipped.push({ field: 'protagonist.spiritRoot', reason: 'Roll spirit roots again after changing mode' });
-    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', reason: 'Manual fortunes are not allowed in the current mode' });
-    if (next.companions.length) skipped.push({ field: 'companions', reason: 'Companions are not allowed in the current mode' });
+    if (next.protagonist.spiritRoot) skipped.push({ field: 'protagonist.spiritRoot', code: 'spiritRootRerollRequired' });
+    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', code: 'manualFortunesUnavailable' });
+    if (next.companions.length) skipped.push({ field: 'companions', code: 'companionsUnavailable' });
     next.protagonist.spiritRoot = '';
     next.protagonist.fortunes = [];
     next.companions = [];
   }
   if (!realmAllowed(mode, next.protagonist.realm)) {
-    skipped.push({ field: 'protagonist.realm', reason: 'Realm was restored to the initial value for the current mode' });
+    skipped.push({ field: 'protagonist.realm', code: 'realmReset' });
     next.protagonist.realm = createOpeningDraft(mode).protagonist.realm;
   }
   return finish(current, next, ['mode'], skipped, [], {});
@@ -213,42 +214,42 @@ export function getOpeningEffectiveFortunes(draft: OpeningDraft): Fortune[] {
 /** Shared by start validation and draws; it does not require completed character fields. */
 export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>): OpeningIssue[] {
   const issues: OpeningIssue[] = [];
-  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const rules = OPENING_MODE_RULES[mode];
-  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', 'Invalid spirit-root roll state');
-  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', 'Fortune rolls exceed the limit');
-  if (!rules.cheat && random.cheat) add('random.cheat', 'Fate changes are not allowed in hard mode');
-  if (!rules.customSelection && random.customSelection) add('random.customSelection', 'Custom fortune selection is not allowed in the current mode');
-  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'True fortunes are not allowed in hard mode');
-  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', 'Too many fortune candidates');
-  if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', 'Duplicate fortune candidates');
-  if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', 'Candidates have no roll state');
-  if (random.heavy && !random.ero) add('random.heavy', 'Explicit content requires erotic mode');
+  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', 'invalidSpiritRootRolls');
+  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', 'fortuneRollLimitExceeded');
+  if (!rules.cheat && random.cheat) add('random.cheat', 'cheatUnavailable');
+  if (!rules.customSelection && random.customSelection) add('random.customSelection', 'customSelectionUnavailable');
+  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'trueFortunesUnavailable');
+  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', 'duplicateFortuneCandidates');
+  if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (random.heavy && !random.ero) add('random.heavy', 'heavyRequiresEro');
   if (!random.customSelection) {
-    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', 'Selected fortunes must belong to the current roll candidates');
+    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', 'selectionOutsideCandidates');
     const normal = random.selected.filter((item) => item.kind === 'normal').length;
     const ero = random.selected.filter((item) => item.kind === 'ero').length;
-    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', 'Select at most one fortune from each category');
+    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', 'tooManySelectedPerCategory');
   }
   return issues;
 }
 
 export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
-  if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), reason: issue.message }));
+  if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), code: openingSchemaIssueCode(issue) }));
   const issues: OpeningIssue[] = [];
-  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { mode, protagonist, random } = draft;
-  if (!protagonist.name.trim()) add('protagonist.name', 'Enter the protagonist name');
-  if (draft.opening.kind === 'fixed') for (const reason of validateOpeningFirstText(draft.opening.text)) add('opening', reason);
-  if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', 'Realm is not allowed in the current mode');
+  if (!protagonist.name.trim()) add('protagonist.name', 'protagonistNameRequired');
+  if (draft.opening.kind === 'fixed') for (const code of validateOpeningFirstText(draft.opening.text)) add('opening', code);
+  if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', 'realmUnavailable');
   if (mode !== 'simple') {
-    if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', 'Roll spirit roots for this attempt first');
-    if (protagonist.spiritRoot) add('protagonist.spiritRoot', 'Manual spirit roots are not allowed in the current mode');
-    if (protagonist.fortunes.length) add('protagonist.fortunes', 'Manual fortunes are not allowed in the current mode');
-    if (draft.companions.length) add('companions', 'Companions are not allowed in the current mode');
+    if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', 'spiritRootRollMissing');
+    if (protagonist.spiritRoot) add('protagonist.spiritRoot', 'spiritRootRollRequired');
+    if (protagonist.fortunes.length) add('protagonist.fortunes', 'manualFortunesUnavailable');
+    if (draft.companions.length) add('companions', 'companionsUnavailable');
   }
-  if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'Selected and manual fortunes must have unique names');
+  if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'duplicateEffectiveFortunes');
   return [...issues, ...validateOpeningRandomRules(draft)];
 }
 

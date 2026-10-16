@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import '@/modules/administration/ui/administration.css';
 
@@ -18,7 +18,7 @@ export default function WorkshopAdministrationLoading() {
       <span className="c-skeleton c-admin-skel__panel" aria-hidden="true" />
       <span className="c-skeleton c-admin-skel__row" aria-hidden="true" />
       <span className="c-skeleton c-admin-skel__row" aria-hidden="true" />
-      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="loadingAdministrationArea" /></span>
+      <span className="sr-only">{translateCopy('loadingAdministrationArea')}</span>
     </div>
   );
 }

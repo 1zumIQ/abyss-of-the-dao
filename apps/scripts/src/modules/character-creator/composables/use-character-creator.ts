@@ -10,9 +10,11 @@ import {
 } from '@daoyuan/catalog/opening/rules';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningDirectoryClient } from '../directory/client';
+import { creatorMessageOf, type CreatorMessage } from '../i18n';
 
 export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
 type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
+type ChangeLabel = 'Opening loaded' | 'Combination applied' | 'Preset content selected' | 'Mode changed';
 
 export function useCharacterCreator(options: CharacterCreatorOptions) {
   const { host, directoryClient } = options;
@@ -21,15 +23,15 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
   const directory = shallowRef(directoryClient.getSnapshot());
   const saved = ref(Boolean(host.initialDraft));
-  const saveError = ref<string | null>(host.initialError);
-  const blockingError = ref<string | null>(host.initialError);
-  const status = ref('');
+  const saveError = ref<CreatorMessage | null>(host.initialError);
+  const blockingError = ref<CreatorMessage | null>(host.initialError);
+  const status = ref<CreatorMessage | null>(null);
   const busy = ref(false);
   const pending = shallowRef(host.pending());
   const targetChanged = ref(false);
   const externalChange = ref(false);
   const history = shallowRef<OpeningDraft[]>([]);
-  const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: string } | null>(null);
+  const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: ChangeLabel } | null>(null);
   const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
   const issues = computed(() => [
     ...validateOpeningStart(draft.value),
@@ -38,12 +40,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function reportError(error: unknown) { status.value = error instanceof Error ? error.message : 'The operation did not complete. Retry.'; }
+  function reportError(error: unknown) { status.value = creatorMessageOf(error, 'The operation did not complete. Retry.'); }
   function flush() {
     clearTimeout(timer);
     if (!host.target || blockingError.value || externalChange.value || targetChanged.value || pending.value) return;
     try { host.saveDraft(draft.value, step.value); saved.value = true; saveError.value = null; }
-    catch (error) { saved.value = false; saveError.value = error instanceof Error ? error.message : 'The draft is not saved. Export a backup.'; }
+    catch (error) { saved.value = false; saveError.value = creatorMessageOf(error, 'The draft is not saved. Export a backup.'); }
   }
   function edit(update: (next: OpeningDraft) => void, remember = false) {
     if (!canEdit.value) return;
@@ -54,18 +56,18 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     draft.value = next;
     if (remember) flush();
   }
-  function commit(result: OpeningApplyResult, label: string) {
+  function commit(result: OpeningApplyResult, label: ChangeLabel) {
     skipped.value = result.skipped;
     if (result.changed) {
       if (result.previous) history.value = rememberOpeningUndo(history.value, result.previous);
       draft.value = result.draft;
       selectedCompanion.value = draft.value.companions.length ? Math.min(selectedCompanion.value ?? 0, draft.value.companions.length - 1) : undefined;
-      status.value = `${label}. You can undo this change.`;
+      status.value = { key: `${label}. You can undo this change.` };
       flush();
-    } else status.value = result.skipped.length ? 'The selected content does not apply to this mode or character. The draft is unchanged.' : 'Current content was kept. No changes were made.';
+    } else status.value = { key: result.skipped.length ? 'The selected content does not apply to this mode or character. The draft is unchanged.' : 'Current content was kept. No changes were made.' };
     return result.changed || result.skipped.length === 0;
   }
-  function propose(proposal: Proposal, label: string) {
+  function propose(proposal: Proposal, label: ChangeLabel) {
     if (!canEdit.value) return;
     try {
       const result = proposal();
@@ -100,7 +102,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (!result.draft) return;
     draft.value = result.draft;
     history.value = result.history;
-    status.value = 'The last change was undone.';
+    status.value = { key: 'The last change was undone.' };
     skipped.value = [];
     flush();
   }
@@ -108,7 +110,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
     if (action === 'start') {
       step.value = 4;
-      if (issues.value.length) { status.value = 'Complete the missing details in the overview first.'; return; }
+      if (issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
     }
     flush();
     if (saveError.value) { status.value = saveError.value; return; }
@@ -117,7 +119,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       if (action === 'start') await host.start(draft.value, step.value);
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
-      status.value = 'Opening completed. You can continue the story.';
+      status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) { reportError(error); }
     finally { pending.value = host.pending(); busy.value = false; }
   }
@@ -129,7 +131,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       pending.value = host.pending();
       history.value = [];
       externalChange.value = false; blockingError.value = null; saveError.value = null;
-      saved.value = Boolean(restored); status.value = 'This chat’s draft was reloaded.';
+      saved.value = Boolean(restored); status.value = { key: 'This chat’s draft was reloaded.' };
     } catch (error) { reportError(error); }
   }
   function reset() {
@@ -137,7 +139,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       host.resetDraft();
       blockingError.value = null; saveError.value = null; externalChange.value = false;
       draft.value = createOpeningDraft(); step.value = 0; history.value = []; pending.value = null;
-      status.value = 'The current chat draft was reset.'; flush();
+      status.value = { key: 'The current chat draft was reset.' }; flush();
     } catch (error) { reportError(error); }
   }
   watch([draft, step], () => { saved.value = false; clearTimeout(timer); timer = setTimeout(flush, 400); }, { flush: 'sync' });

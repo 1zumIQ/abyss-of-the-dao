@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
@@ -15,7 +15,7 @@ export default function WorkshopNotFound() {
       description={translateCopy("thisPackageVersionOrPublisherMayNotExistOr")}
       action={(
         <Button asChild>
-          <Link href="/workshop"><LocalizedMessage messages={messages} messageKey="returnToPublicDirectory" /></Link>
+          <Link href="/workshop">{translateCopy('returnToPublicDirectory')}</Link>
         </Button>
       )}
     />

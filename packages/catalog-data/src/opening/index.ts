@@ -4,6 +4,7 @@ import {
   OPENING_MODE_RULES, openingDraftSchema, openingFortuneCandidateSchema, sameOpeningFortuneCandidate, validateOpeningRandomRules,
   type OpeningDraft, type OpeningFortuneCandidate, type OpeningIssue,
 } from '@daoyuan/catalog/opening/rules';
+import { OpeningRuleError, type OpeningIssueCode } from '@daoyuan/catalog/opening/messages';
 import rawSnapshot from './builtin-data.json';
 import rawCardIdentities from './card-identities.json';
 import { openingBuiltinSnapshotSchema, openingCoreVersionSchema, type OpeningSourceData } from '@daoyuan/catalog-data/opening/contracts';
@@ -54,7 +55,7 @@ function eroDrawPool(data: OpeningSourceData, gender: string, heavy: boolean): S
 export function drawOpeningSpiritRoot(draft: OpeningDraft, coreVersion: string, rng: OpeningRng = Math.random): OpeningDraft {
   const next = openingDraftSchema.parse(draft);
   const limit = OPENING_MODE_RULES[next.mode].spiritRootRolls;
-  if (next.random.spiritRootRolls >= limit) throw new Error('No spirit-root draws remain in the current mode');
+  if (next.random.spiritRootRolls >= limit) throw new OpeningRuleError('spiritRootRollsExhausted');
   const { spiritRootConfig } = getOpeningBuiltinData(coreVersion);
   const roll = random(rng);
   let cumulative = 0;
@@ -75,11 +76,11 @@ export function drawOpeningSpiritRoot(draft: OpeningDraft, coreVersion: string, 
 export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rng: OpeningRng = Math.random): OpeningDraft {
   const next = openingDraftSchema.parse(draft);
   const limit = OPENING_MODE_RULES[next.mode].fortuneRolls;
-  if (next.random.customSelection) throw new Error('Exit custom fortune selection before drawing');
-  if (limit !== null && next.random.fortuneRolls >= limit) throw new Error('No fortune draws remain');
+  if (next.random.customSelection) throw new OpeningRuleError('customSelectionActive');
+  if (limit !== null && next.random.fortuneRolls >= limit) throw new OpeningRuleError('fortuneRollsExhausted');
   const data = getOpeningBuiltinData(coreVersion);
   const stateIssues = [...validateOpeningRandomRules(next), ...validateOpeningRandomState(coreVersion, next)];
-  if (stateIssues.length) throw new Error(stateIssues[0]!.reason);
+  if (stateIssues.length) throw new OpeningRuleError(stateIssues[0]!.code);
   const generated: OpeningFortuneCandidate[] = [];
   const names = new Set<string>();
   const lockedNormal = next.random.selected.find((entry) => entry.kind === 'normal');
@@ -132,7 +133,7 @@ export function selectOpeningFortune(draft: OpeningDraft, input: OpeningFortuneC
   const next = openingDraftSchema.parse(draft);
   const item = openingFortuneCandidateSchema.parse(input);
   const pool = next.random.customSelection ? getOpeningSelectableFortunes(next, coreVersion) : next.random.candidates;
-  if (!pool.some((entry) => sameOpeningFortuneCandidate(entry, item))) throw new Error('This fortune is not currently selectable');
+  if (!pool.some((entry) => sameOpeningFortuneCandidate(entry, item))) throw new OpeningRuleError('fortuneUnavailable');
   const alreadySelected = next.random.selected.some((entry) => entry.fortune.name === item.fortune.name);
   if (alreadySelected) next.random.selected = next.random.selected.filter((entry) => entry.fortune.name !== item.fortune.name);
   else if (next.random.customSelection) next.random.selected.push(item);
@@ -144,8 +145,8 @@ export function setOpeningRandomOptions(draft: OpeningDraft, options: Partial<Pi
   const next = openingDraftSchema.parse(draft);
   Object.assign(next.random, options);
   const rules = OPENING_MODE_RULES[next.mode];
-  if (!rules.cheat && next.random.cheat) throw new Error('Hard mode does not allow fortune overrides');
-  if (!rules.customSelection && next.random.customSelection) throw new Error('The current mode does not allow custom fortune selection');
+  if (!rules.cheat && next.random.cheat) throw new OpeningRuleError('cheatUnavailable');
+  if (!rules.customSelection && next.random.customSelection) throw new OpeningRuleError('customSelectionUnavailable');
   if (!next.random.ero) {
     next.random.heavy = false;
     next.random.candidates = next.random.candidates.filter((entry) => entry.kind === 'normal');
@@ -159,23 +160,23 @@ export function setOpeningRandomOptions(draft: OpeningDraft, options: Partial<Pi
 export function validateOpeningRandomState(coreVersion: string, draft: OpeningDraft): OpeningIssue[] {
   const data = getOpeningBuiltinData(coreVersion);
   const issues: OpeningIssue[] = [];
-  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { random: state } = draft;
   const all = [...data.restrictedFortunePresets.map((fortune) => candidate(fortune, 'normal')), ...data.trueFortunePresets.map((fortune) => candidate(fortune, 'normal', true)), ...allEro(data).map((fortune) => candidate(fortune, 'ero'))];
   if ([...state.candidates, ...state.selected].some((item) => !all.some((entry) => sameOpeningFortuneCandidate(entry, item)))) {
-    add('random', 'The draw state contains a fortune outside the current source card');
+    add('random', 'fortuneOutsideSourceCard');
   }
   const randomTruePool = data.trueFortunePresets.slice(0, data.restrictedFortunePresets.length);
   if ([...state.candidates, ...(state.customSelection ? [] : state.selected)].some((item) =>
     item.isTrue && !randomTruePool.some((fortune) => sameOpeningFortuneCandidate(candidate(fortune, 'normal', true), item)))) {
-    add('random', 'This true fortune is outside the original random-draw index range');
+    add('random', 'trueFortuneOutsideRandomRange');
   }
   const spiritRootValues = data.spiritRootConfig.grades.flatMap((grade) => {
     const attributes = grade.name === '天品' ? data.spiritRootConfig.attributes
       : ['地品', '玄品'].includes(grade.name) ? data.spiritRootConfig.attributes.slice(0, 8) : data.spiritRootConfig.attributes.slice(0, 5);
     return attributes.map((attribute) => `${grade.name} · ${attribute} (${grade.desc})`);
   });
-  if (state.spiritRootResult !== null && !spiritRootValues.includes(state.spiritRootResult)) add('random.spiritRootResult', 'The spirit root is not an original draw result');
+  if (state.spiritRootResult !== null && !spiritRootValues.includes(state.spiritRootResult)) add('random.spiritRootResult', 'spiritRootNotOriginal');
   return issues;
 }
 

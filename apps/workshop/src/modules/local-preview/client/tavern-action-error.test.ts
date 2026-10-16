@@ -93,4 +93,16 @@ describe('Tavern action failure presentation', () => {
     expect(message).toContain("Writing failed partway through");
     expect(message).not.toContain("Content was written");
   });
+
+  it('presents the action, guidance and diagnostic in Chinese', () => {
+    const message = presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
+      }), 'zh');
+    expect(message).toContain('读取当前角色失败');
+    expect(message).toContain('4194304 个 UTF-16 代码单元');
+    expect(message).not.toMatch(/failed|Diagnostic/u);
+  });
 });

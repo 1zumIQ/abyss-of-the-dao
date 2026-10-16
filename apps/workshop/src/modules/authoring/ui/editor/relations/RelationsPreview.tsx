@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/relations/messages';
 
 
 import { Badge } from '@daoyuan/ui/badge';

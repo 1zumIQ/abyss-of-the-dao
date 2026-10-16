@@ -21,7 +21,7 @@ import {
   localPreviewRuntimeStatusV1,
 } from '@/modules/local-preview/domain';
 
-import { localPreviewDiagnosticPresentationV1 } from './diagnostic-overlay';
+import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
@@ -46,6 +46,61 @@ export const localPreviewGraphNodeStatusTokensV1 = [
 
 export type LocalPreviewGraphNodeStatusTokenV1 =
   typeof localPreviewGraphNodeStatusTokensV1[number];
+
+/**
+ * Locale-free ids for the status labels a node can carry; the UI owns the
+ * wording. `update-available` pairs with `availableUpdateVersion`.
+ */
+export const localPreviewGraphNodeStatusLabelsV1 = [
+  'switch-prepared',
+  'will-switch',
+  'runtime-enabled',
+  'runtime-mixed',
+  'runtime-disabled',
+  'runtime-unknown',
+  'role-pool-current',
+  'will-deactivate',
+  'will-uninstall',
+  'activation-prepared',
+  'installation-prepared',
+  'activated',
+  'installed',
+  'will-change-version',
+  'adjusted',
+  'version-locked',
+  'conflicting',
+  'action-required',
+  'warning-entry',
+  'warning-relation',
+  'warning-content',
+  'warning-environment',
+  'warning-coverage',
+  'warning-version',
+  'warning-unconfirmed',
+  'update-available',
+] as const;
+
+export type LocalPreviewGraphNodeStatusLabelV1 =
+  typeof localPreviewGraphNodeStatusLabelsV1[number];
+
+/** Locale-free ids for the status labels a relation edge can carry. */
+export const localPreviewGraphEdgeStatusLabelsV1 = [
+  'dependency-added',
+  'conflict-added',
+  'dependency-removed',
+  'conflict-removed',
+  'relation-changed',
+  'core-unverified',
+  'dependency-cycle',
+  'conflicting',
+  'action-required',
+  'relation-unconfirmed',
+  'dependency',
+  'conflict',
+] as const;
+
+export type LocalPreviewGraphEdgeStatusLabelV1 =
+  typeof localPreviewGraphEdgeStatusLabelsV1[number];
 
 export type LocalPreviewGraphNodeChangeV1 =
   | 'preserved'
@@ -107,8 +162,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   blocked: boolean;
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
   statusTokens: readonly LocalPreviewGraphNodeStatusTokenV1[];
-  statusLabels: readonly string[];
-  accessibleText: string;
+  statusLabels: readonly LocalPreviewGraphNodeStatusLabelV1[];
 }>;
 
 export type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
@@ -143,8 +197,7 @@ export type LocalPreviewGraphEdgeViewModelV1 = Readonly<{
   }>;
   verification: 'verified' | 'core-unverified';
   attention: LocalPreviewGraphAttentionV1;
-  statusLabels: readonly string[];
-  accessibleText: string;
+  statusLabels: readonly LocalPreviewGraphEdgeStatusLabelV1[];
 }>;
 
 export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
@@ -161,7 +214,6 @@ export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
   change: LocalPreviewGraphEdgeChangeV1;
   verification: 'verified' | 'core-unverified';
   attention: LocalPreviewGraphAttentionV1;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewGraphComponentChoiceV1 = Readonly<{
@@ -171,7 +223,6 @@ export type LocalPreviewGraphComponentChoiceV1 = Readonly<{
   version: string;
   action: 'activate' | 'switch-role-pool';
   actionable: boolean;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewGraphViewModelV1 = Readonly<{
@@ -189,7 +240,11 @@ export type LocalPreviewGraphViewModelV1 = Readonly<{
     conflictNodes: number;
     blockedNodes: number;
     unresolvedRelations: number;
-    accessibleText: string;
+    componentsToActivate: number;
+    rolePoolSwitches: number;
+    packagesToInstall: number;
+    componentsToDeactivate: number;
+    packagesToUninstall: number;
   }>;
 }>;
 
@@ -387,13 +442,6 @@ function componentChoices(
         ? 'activate' as const
         : 'switch-role-pool' as const;
       const actionable = candidate.addressable;
-      const stateLabel = action === 'activate' ? "Inactive" : "Other options";
-      let capabilityLabel: string;
-      if (action === 'activate') {
-        capabilityLabel = actionable ? "Can activate" : "Cannot activate now";
-      } else {
-        capabilityLabel = actionable ? "Can switch" : "Cannot switch now";
-      }
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,
@@ -401,12 +449,6 @@ function componentChoices(
         version: candidate.version,
         action,
         actionable,
-        accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
-          node.kind,
-          node.ownerId,
-          node.version,
-          index,
-        )}, version ${candidate.version}, ${stateLabel}, ${capabilityLabel}`,
       };
     });
 }
@@ -573,17 +615,17 @@ function edgeStatusLabels(
   attention: LocalPreviewGraphAttentionV1,
   verification: LocalPreviewGraphEdgeViewModelV1['verification'],
   dependencyCycle: boolean,
-): readonly string[] {
-  const labels: string[] = [];
-  if (change === 'added') labels.push(kind === 'dependency' ? "Added dependency" : "Added conflict declaration");
-  if (change === 'removed') labels.push(kind === 'dependency' ? "Removed dependency" : "Removed conflict declaration");
-  if (change === 'changed') labels.push("Relation adjusted");
-  if (verification === 'core-unverified') labels.push("Character card relation unconfirmed");
-  if (dependencyCycle) labels.push("Dependency cycle");
-  if (attention === 'conflict') labels.push("Conflicting");
-  if (attention === 'blocked') labels.push("Action required");
-  if (attention === 'warning' && labels.length === 0) labels.push("Relation unconfirmed");
-  if (labels.length === 0) labels.push(kind === 'dependency' ? "Dependencies" : "Conflict relation");
+): readonly LocalPreviewGraphEdgeStatusLabelV1[] {
+  const labels: LocalPreviewGraphEdgeStatusLabelV1[] = [];
+  if (change === 'added') labels.push(`${kind}-added`);
+  if (change === 'removed') labels.push(`${kind}-removed`);
+  if (change === 'changed') labels.push('relation-changed');
+  if (verification === 'core-unverified') labels.push('core-unverified');
+  if (dependencyCycle) labels.push('dependency-cycle');
+  if (attention === 'conflict') labels.push('conflicting');
+  if (attention === 'blocked') labels.push('action-required');
+  if (attention === 'warning' && labels.length === 0) labels.push('relation-unconfirmed');
+  if (labels.length === 0) labels.push(kind);
   return Object.freeze(labels);
 }
 
@@ -597,7 +639,6 @@ function buildEdges(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
   proposedCycleRelationKeys: ReadonlySet<string>,
-  accessibleTitleByNodeId: ReadonlyMap<string, string>,
 ): readonly LocalPreviewGraphEdgeViewModelV1[] {
   const accumulators = new Map<string, EdgeAccumulator>();
   addEdgeFacts(accumulators, actualFacts, 'actual');
@@ -643,7 +684,6 @@ function buildEdges(
         verification,
         attention,
         statusLabels: labels,
-        accessibleText: `${edge.kind === 'dependency' ? "Dependency" : "Conflict"}: ${accessibleTitleByNodeId.get(edge.sourceNodeId) ?? "Unrecognized relation source"} and ${accessibleTitleByNodeId.get(edge.targetNodeId) ?? "Unrecognized relation target"}; ${labels.join('；')}`,
       };
     });
 }
@@ -683,7 +723,6 @@ function unresolvedChange(
 function buildUnresolvedRelations(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
-  accessibleTitleByNodeId: ReadonlyMap<string, string>,
 ): readonly LocalPreviewGraphUnresolvedRelationV1[] {
   const accumulators = new Map<string, UnresolvedAccumulator>();
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
@@ -704,11 +743,6 @@ function buildUnresolvedRelations(
         : relation.proposed?.diagnosticCode === 'DEPENDENCY_MISSING'
           ? 'blocked' as const
           : 'none' as const;
-      const sourceTitle = accessibleTitleByNodeId.get(relation.declaredByNodeId)
-        ?? "Unrecognized relation source";
-      const targetTitle = relation.kind === 'dependency'
-        ? "Unrecognized dependency target"
-        : "Unrecognized conflict target";
       return {
         relationId,
         kind: relation.kind,
@@ -726,7 +760,6 @@ function buildUnresolvedRelations(
         ),
         verification,
         attention,
-        accessibleText: `${sourceTitle}'s ${relation.kind === 'dependency' ? "Dependency" : "Conflict"} relation targets ${targetTitle}; ${attention === 'blocked' ? "Action required" : "Relation unconfirmed"}`,
       };
     });
 }
@@ -787,24 +820,17 @@ function strongestAttention(
 function nodeWarningLabel(
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   availability: LocalPreviewProposedPackageV1['availability'] | null,
-): string {
+): LocalPreviewGraphNodeStatusLabelV1 {
   const categories = new Set(diagnosticCodes.map(
-    (code) => localPreviewDiagnosticPresentationV1[code].category,
+    (code) => localPreviewDiagnosticCategoriesV1[code],
   ));
-  if (categories.has('matching')) return "Entry unconfirmed";
-  if (categories.has('relation')) return "Relation needs attention";
-  if (categories.has('content')) return "Content needs attention";
-  if (categories.has('environment')) return "Environment needs attention";
-  if (categories.has('coverage')) return "Limited check coverage";
-  if (availability === 'unresolved') return "Version unconfirmed";
-  return "Relation unconfirmed";
-}
-
-function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
-  if (status === 'enabled') return "Runtime enabled";
-  if (status === 'mixed') return "Some entries enabled";
-  if (status === 'disabled') return "Runtime disabled";
-  return "Runtime status unconfirmed";
+  if (categories.has('matching')) return 'warning-entry';
+  if (categories.has('relation')) return 'warning-relation';
+  if (categories.has('content')) return 'warning-content';
+  if (categories.has('environment')) return 'warning-environment';
+  if (categories.has('coverage')) return 'warning-coverage';
+  if (availability === 'unresolved') return 'warning-version';
+  return 'warning-unconfirmed';
 }
 
 function nodeStatusLabels(
@@ -817,32 +843,32 @@ function nodeStatusLabels(
   proposedRuntimeStatus: LocalPreviewRuntimeStatusV1 | null,
   hardPinned: boolean,
   attention: LocalPreviewGraphAttentionV1,
-  warningLabel: string,
-): readonly string[] {
-  const labels: string[] = [];
+  warningLabel: LocalPreviewGraphNodeStatusLabelV1,
+): LocalPreviewGraphNodeStatusLabelV1[] {
+  const labels: LocalPreviewGraphNodeStatusLabelV1[] = [];
   if (kind === 'component' && componentRole === 'role-pool') {
     if (componentReplacement || !actualPresent || !proposedPresent) {
-      labels.push(proposedPresent ? "Switch prepared" : "Will switch");
+      labels.push(proposedPresent ? 'switch-prepared' : 'will-switch');
     } else if (proposedRuntimeStatus !== null) {
-      labels.push(runtimeStatusLabel(proposedRuntimeStatus), "Current character pool option");
+      labels.push(`runtime-${proposedRuntimeStatus}`, 'role-pool-current');
     }
   } else if (!proposedPresent) {
-    labels.push(kind === 'component' ? "Will deactivate" : "Will uninstall");
+    labels.push(kind === 'component' ? 'will-deactivate' : 'will-uninstall');
   } else if (!actualPresent) {
-    labels.push(kind === 'component' ? "Activation prepared" : "Installation prepared");
+    labels.push(kind === 'component' ? 'activation-prepared' : 'installation-prepared');
   } else if (proposedRuntimeStatus !== null) {
     labels.push(
-      runtimeStatusLabel(proposedRuntimeStatus),
-      kind === 'component' ? "Activated" : "Installed",
+      `runtime-${proposedRuntimeStatus}`,
+      kind === 'component' ? 'activated' : 'installed',
     );
   }
-  if (change === 'version-changed') labels.push("Will change version");
-  if (change === 'settings-changed' && !labels.includes("Adjusted")) labels.push("Adjusted");
-  if (hardPinned) labels.push("Version locked");
-  if (attention === 'conflict') labels.push("Conflicting");
-  if (attention === 'blocked') labels.push("Action required");
+  if (change === 'version-changed') labels.push('will-change-version');
+  if (change === 'settings-changed' && !labels.includes('adjusted')) labels.push('adjusted');
+  if (hardPinned) labels.push('version-locked');
+  if (attention === 'conflict') labels.push('conflicting');
+  if (attention === 'blocked') labels.push('action-required');
   if (attention === 'warning') labels.push(warningLabel);
-  return Object.freeze(labels);
+  return labels;
 }
 
 function nodeStatusTokens(
@@ -1002,20 +1028,6 @@ export function createLocalPreviewGraphViewModelV1(
     'graphRelationFactsPerSide',
     proposedFacts.length,
   );
-  const representativeByNodeId = new Map(
-    [...actualNodes].filter(([nodeId]) => visibleNodeIds.has(nodeId)),
-  );
-  for (const [nodeId, node] of proposedNodes) {
-    if (visibleNodeIds.has(nodeId)) representativeByNodeId.set(nodeId, node);
-  }
-  const accessibleTitleByNodeId = new Map([...representativeByNodeId].map(
-    ([nodeId, node]) => [nodeId, localPreviewViewModelAccessibleNodeTitle(
-      node.kind,
-      node.ownerId,
-      node.version,
-      input.registryIndex,
-    )] as const,
-  ));
   const cycleRelationKeys = relationAnalysis
     ? proposedCycleRelationKeys(relationAnalysis)
     : new Set<string>();
@@ -1023,12 +1035,10 @@ export function createLocalPreviewGraphViewModelV1(
     actualFacts,
     proposedFacts,
     cycleRelationKeys,
-    accessibleTitleByNodeId,
   );
   const unresolvedRelations = buildUnresolvedRelations(
     actualFacts,
     proposedFacts,
-    accessibleTitleByNodeId,
   );
   const relationCodesByNodeId = proposedRelationDiagnosticCodesByNodeId(
     proposedFacts,
@@ -1112,7 +1122,7 @@ export function createLocalPreviewGraphViewModelV1(
         proposedVersion: proposed?.version ?? null,
         latestAvailableVersion,
       });
-    if (availableUpdateVersion !== null) labels.push(`Update available: v${availableUpdateVersion}`);
+    if (availableUpdateVersion !== null) labels.push('update-available');
     return {
       nodeId,
       kind: diff.kind,
@@ -1153,12 +1163,6 @@ export function createLocalPreviewGraphViewModelV1(
         attention,
       ),
       statusLabels: labels,
-      accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
-        representative.kind,
-        representative.ownerId,
-        representative.version,
-        input.registryIndex,
-      )}，${labels.join('，')}`,
     };
     });
   const selectedComponentIds = new Set(
@@ -1201,7 +1205,11 @@ export function createLocalPreviewGraphViewModelV1(
     conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
     blockedNodes: nodes.filter(({ blocked }) => blocked).length,
     unresolvedRelations: unresolvedRelations.length,
-    accessibleText: `Dependency graph: ${nodes.length} nodes and ${edges.length} relations; ${activatingComponents} components to activate, ${switchingRolePool} character pool options to switch, ${installingPackages} extensions to install, ${stoppingComponents} components to deactivate, ${uninstallingPackages} extensions to uninstall, ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} adjustments, ${nodes.filter(({ blocked }) => blocked).length} items requiring action`,
+    componentsToActivate: activatingComponents,
+    rolePoolSwitches: switchingRolePool,
+    packagesToInstall: installingPackages,
+    componentsToDeactivate: stoppingComponents,
+    packagesToUninstall: uninstallingPackages,
   };
   return freezeLocalPreviewViewModel({
     nodes,

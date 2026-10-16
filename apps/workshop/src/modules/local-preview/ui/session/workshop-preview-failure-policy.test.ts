@@ -13,7 +13,14 @@ import {
   WorkshopPrivateArtifactReadError,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 
+import type { Locale } from '@daoyuan/i18n/core';
+
 import { classifyWorkshopPreviewFailure } from './workshop-preview-failure-policy';
+import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
+
+function text(result: ReturnType<typeof classifyWorkshopPreviewFailure>, locale: Locale = 'en'): string {
+  return presentWorkshopPreviewUiMessage(result.ui!.error.message, locale);
+}
 
 describe('Workshop Tavern apply-plan failure presentation', () => {
   it('retains the worker diagnostic and correlation through the import context', () => {
@@ -58,8 +65,8 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);
-        expect(result.ui?.error.message).toMatch(reason === 'CRYPTO_OPERATION_FAILED' ? /verification/i : /browser/i);
-        expect(result.ui?.error.message).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
+        expect(text(result)).toMatch(reason === 'CRYPTO_OPERATION_FAILED' ? /verification/i : /browser/i);
+        expect(text(result)).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
       }
     },
   );
@@ -77,7 +84,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(current.ui?.error.message).toContain("opening settings");
+    expect(text(current)).toContain("opening settings");
     expect(current.report).toBeNull();
   });
 
@@ -93,7 +100,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'tavern-plan-invalid', category: 'action' },
     });
-    expect(result.ui?.error.message).not.toContain("automatic check engine");
+    expect(text(result)).not.toContain("automatic check engine");
     expect(result.report?.projection.code).toBe(
       'WORKSHOP_TAVERN_APPLY_PLAN_BUILTIN_REGEX_CHANGE_INVALID',
     );
@@ -128,7 +135,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code, category },
     });
-    expect(result.ui?.error.message).not.toContain("automatic check engine");
+    expect(text(result)).not.toContain("automatic check engine");
     expect(result.report === null).toBe(reason === 'authorization-required');
   },
   );
@@ -178,7 +185,7 @@ describe('local input and download recovery', () => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
       category: 'input', code: 'CARD_INVALID', stage: null, reason,
     }));
-    expect(result.ui?.error.message).toContain(fragment);
+    expect(text(result)).toContain(fragment);
     expect(result.ui?.error.code).toBe(reason);
     expect(result.report).toBeNull();
   });
@@ -198,10 +205,10 @@ describe('local input and download recovery', () => {
       retryable: false,
       profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
     });
-    expect(result.ui?.error.message).toContain("Too much content");
-    expect(result.ui?.error.message).toContain('10,241');
-    expect(result.ui?.error.message).toContain('10,240');
-    expect(result.ui?.error.message).not.toContain("Retry");
+    expect(text(result)).toContain("Too much content");
+    expect(text(result)).toContain('10,241');
+    expect(text(result)).toContain('10,240');
+    expect(text(result)).not.toContain("Retry");
     expect(result.report).toBeNull();
   });
 
@@ -229,10 +236,23 @@ describe('local input and download recovery', () => {
       retryable: false,
       profileViolation: { budget: 'releases', actual: 769, limit: 768 },
     });
-    expect(result.ui?.error.message).toContain("Too much content");
-    expect(result.ui?.error.message).toContain("Installed extensions");
-    expect(result.ui?.error.message).toContain('769');
-    expect(result.ui?.error.message).not.toContain("Retry");
+    expect(text(result)).toContain("Too much content");
+    expect(text(result)).toContain("Installed extensions");
+    expect(text(result)).toContain('769');
+    expect(text(result)).not.toContain("Retry");
+  });
+
+  it('presents the exceeded budget in the active locale', () => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'automatic-check',
+        profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+      },
+    }));
+    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少已安装的扩展或内容后重新检查。');
   });
 
   it('describes a graph-dimension overflow with countable content', () => {
@@ -248,9 +268,9 @@ describe('local input and download recovery', () => {
       },
     }));
 
-    expect(result.ui?.error.message).toContain("Extensions and components");
-    expect(result.ui?.error.message).toContain('1,537');
-    expect(result.ui?.error.message).not.toContain('graphNodes');
+    expect(text(result)).toContain("Extensions and components");
+    expect(text(result)).toContain('1,537');
+    expect(text(result)).not.toContain('graphNodes');
     expect(result.ui?.error.retryable).toBe(false);
   });
 
@@ -268,8 +288,8 @@ describe('local input and download recovery', () => {
         },
       },
     }));
-    expect(result.ui?.error.message).toContain('65 MiB');
-    expect(result.ui?.error.message).toContain('64 MiB');
+    expect(text(result)).toContain('65 MiB');
+    expect(text(result)).toContain('64 MiB');
   });
 
   it('states the resource bound and preserves its safe diagnostic', () => {
@@ -278,7 +298,7 @@ describe('local input and download recovery', () => {
       category: 'input', code: 'CARD_INVALID', stage: null, reason: 'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED', resourceViolation,
     }));
     expect(result.ui?.error).toMatchObject({ resourceViolation, retryable: false });
-    expect(result.ui?.error.message).toContain('4,096');
+    expect(text(result)).toContain('4,096');
     expect(result.report).toBeNull();
   });
 
@@ -292,7 +312,7 @@ describe('local input and download recovery', () => {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',
     }));
     expect(result.ui?.error).toMatchObject({ status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4', stage: 'capability' });
-    expect(result.ui?.error.message).toContain(fragment);
+    expect(text(result)).toContain(fragment);
     expect(result.report).toBeNull();
   });
 });

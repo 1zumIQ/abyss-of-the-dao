@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 export default function CreatePackageLoading() {
   const translateCopy = useTranslations(messages);
@@ -25,7 +25,7 @@ export default function CreatePackageLoading() {
           <div className="c-skeleton c-create-loading__action" />
         </div>
       </div>
-      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="checkingCreationPermissions" /></span>
+      <span className="sr-only">{translateCopy('checkingCreationPermissions')}</span>
     </div>
   );
 }

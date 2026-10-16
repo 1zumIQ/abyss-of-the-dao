@@ -1,11 +1,12 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
+import { localPreviewGraphEdgeStatusText } from '../graph-text';
 import type { DependencyGraphFlowEdge } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
-type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);
 
 export type DependencyGraphEdgeTooltip = Readonly<{
   title: string;
@@ -42,7 +43,7 @@ export function dependencyGraphEdgeTooltip(
     lines.push(t(satisfactionLabels[satisfaction]));
   }
   if (viewModel.attention !== 'none' && viewModel.statusLabels.length > 0) {
-    lines.push(viewModel.statusLabels.join('；'));
+    lines.push(localPreviewGraphEdgeStatusText(viewModel, t));
   }
   if (viewModel.change !== 'preserved') {
     lines.push(t(changeLabels[viewModel.change]));

@@ -1,7 +1,7 @@
 'use client';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 import { openingPresetContentSchema, type Mode, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
 import {
   getOpeningAtomicValue,
@@ -11,6 +11,7 @@ import {
   type AtomicField,
   type DirectorySource,
 } from '@daoyuan/catalog/opening/directory';
+import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/catalog/opening/messages';
 import { applyOpeningPreset, createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -22,25 +23,28 @@ import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modu
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
-const PREVIEW_ISSUE_MESSAGE_KEYS = new Map<string, keyof typeof messages.en>([
-  ['Spirit roots must be rolled for the current mode', 'openingpresetpreview.spiritRootRollRequired'],
-  ['Realm is not allowed in the current mode', 'openingpresetpreview.realmUnavailable'],
-  ['Manual fortunes are not allowed in the current mode', 'openingpresetpreview.customFortunesUnavailable'],
-  ['Adding companions is not allowed in the current mode', 'openingpresetpreview.addingCompanionsUnavailable'],
-  ['Editing companions is not allowed in the current mode', 'openingpresetpreview.editingCompanionsUnavailable'],
-  ['Select the current companion first', 'openingpresetpreview.selectedCompanionRequired'],
-  ['Text must be well-formed Unicode', 'openingpresetpreview.reenterText'],
-  ['The name cannot be used as an unsafe record key', 'openingpresetpreview.chooseAnotherName'],
-  ['Duplicate technique name', 'openingpresetpreview.uniqueTechniqueNames'],
-  ['Duplicate fortune name', 'openingpresetpreview.uniqueFortuneNames'],
-  ['Duplicate companion name', 'openingpresetpreview.uniqueCompanionNames'],
-  ['A fixed opening must use plain text or basic Markdown', 'openingpresetpreview.plainTextOpening'],
-  ['A partial preset must provide at least one field or item', 'openingpresetpreview.selectContent'],
-  ['Preset content exceeds 64 KiB', 'openingpresetpreview.presetTooLarge'],
-]);
+const PREVIEW_ISSUE_MESSAGE_KEYS: Partial<Record<OpeningIssueCode, keyof typeof messages.en>> = {
+  spiritRootRollRequired: 'openingpresetpreview.spiritRootRollRequired',
+  realmUnavailable: 'openingpresetpreview.realmUnavailable',
+  manualFortunesUnavailable: 'openingpresetpreview.customFortunesUnavailable',
+  addingCompanionsUnavailable: 'openingpresetpreview.addingCompanionsUnavailable',
+  editingCompanionsUnavailable: 'openingpresetpreview.editingCompanionsUnavailable',
+  companionSelectionRequired: 'openingpresetpreview.selectedCompanionRequired',
+  malformedText: 'openingpresetpreview.reenterText',
+  unsafeName: 'openingpresetpreview.chooseAnotherName',
+  duplicateTechniqueName: 'openingpresetpreview.uniqueTechniqueNames',
+  duplicateFortuneName: 'openingpresetpreview.uniqueFortuneNames',
+  duplicateCompanionName: 'openingpresetpreview.uniqueCompanionNames',
+  fixedOpeningFormat: 'openingpresetpreview.plainTextOpening',
+  emptyPartialPreset: 'openingpresetpreview.selectContent',
+  presetTooLarge: 'openingpresetpreview.presetTooLarge',
+  contentTooLong: 'openingpresetpreview.contentExceedsALengthOrQuantityLimit',
+  invalidContent: 'openingpresetpreview.checkTheContentFormat',
+};
 
-function previewIssueMessage(reason: string, locale: Locale, fallback: keyof typeof messages.en): string {
-  return translate(messages, locale, PREVIEW_ISSUE_MESSAGE_KEYS.get(reason) ?? fallback);
+/** Workshop shows author-facing copy for the codes it can reach; other codes use the fallback. */
+function previewIssueMessage(code: OpeningIssueCode, locale: Locale, fallback: keyof typeof messages.en): string {
+  return translate(messages, locale, PREVIEW_ISSUE_MESSAGE_KEYS[code] ?? fallback);
 }
 
 function validationFieldLabel(field: PropertyKey | undefined, locale: Locale): string | undefined {
@@ -122,10 +126,8 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
           <ul>{preview.issues.map((issue, index) => {
             const field = issue.path.at(-1);
             const label = validationFieldLabel(field, locale);
-            const message = issue.code === 'custom' ? previewIssueMessage(issue.message, locale, 'openingpresetpreview.checkTheContentFormat')
-              : issue.code === 'too_big' ? translateCopy("openingpresetpreview.contentExceedsALengthOrQuantityLimit")
-                : issue.code === 'too_small' ? translateCopy("openingpresetpreview.enterANonEmptyNameOrAtLeastOne")
-                  : translateCopy("openingpresetpreview.checkTheContentFormat");
+            const message = issue.code === 'too_small' ? translateCopy("openingpresetpreview.enterANonEmptyNameOrAtLeastOne")
+              : previewIssueMessage(openingSchemaIssueCode(issue), locale, 'openingpresetpreview.checkTheContentFormat');
             return <li key={index}>{label ? translateCopy('openingpresetpreview.fieldIssue', { value1: label, value2: message }) : message}</li>;
           })}</ul>
         </div>
@@ -142,7 +144,7 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             <section className="c-opening-preview__section" aria-label={translateCopy("openingpresetpreview.itemsSkippedByMode")}>
               <h4>{translateCopy("applicationNotices")}</h4>
               {preview.result.skipped.length > 0 ? (
-                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{translateCopy('openingpresetpreview.fieldIssue', { value1: fieldLabel(issue.field as AtomicField, locale), value2: previewIssueMessage(issue.reason, locale, 'openingpresetpreview.settingSkipped') })}</li>)}</ul>
+                <ul className="c-opening-preview__skipped">{preview.result.skipped.map((issue, index) => <li key={`${issue.field}-${index}`}>{translateCopy('openingpresetpreview.fieldIssue', { value1: fieldLabel(issue.field as AtomicField, locale), value2: previewIssueMessage(issue.code, locale, 'openingpresetpreview.settingSkipped') })}</li>)}</ul>
               ) : null}
               {value.scope === 'complete' && value.values.mode !== 'simple' ? <p className="c-opening-note">{translateCopy("thePlayerMustStillDrawSpiritualRootsAndFortunes")}</p> : null}
             </section>

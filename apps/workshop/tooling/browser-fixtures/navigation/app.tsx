@@ -290,7 +290,7 @@ function DraftEditor({ path }: Readonly<{ path: RoutePath }>) {
         </div>
       </dl>
       {section.snapshot.message ? (
-        <p data-testid="save-message" role="status">{section.snapshot.message}</p>
+        <p data-testid="save-message" role="status">{'messageKey' in section.snapshot.message ? section.snapshot.message.messageKey : 'error'}</p>
       ) : null}
       <div className="actions">
         <button data-testid="flush" onClick={() => void section.flush().catch(() => undefined)}>

@@ -14,7 +14,7 @@ import {
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 import { ConfirmDialog } from '../components/confirm-dialog';
-import { localizeDraftSaveMessage } from '../failures';
+import { presentDraftSaveMessage } from '../failures';
 import {
   useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
@@ -77,7 +77,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
 } as const satisfies Record<keyof ReturnType<typeof getStateCopy>, string>;
   const currentState = useDraftCoordinatorSelector(selectSaveState);
   const failure = useDraftCoordinatorSelector(selectSaveFailure);
-  const message = localizeDraftSaveMessage(failure?.message, locale);
+  const message = presentDraftSaveMessage(failure?.message, locale);
   const quotaExceeded = failure?.code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED';
   const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();

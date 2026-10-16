@@ -3,6 +3,7 @@ import { createCharacterCreatorHost } from './host/character-creator-host';
 import { createOpeningDirectoryClient } from './directory/client';
 import type { CharacterCreatorOptions } from './composables/use-character-creator';
 import CharacterCreatorApp from './ui/CharacterCreatorApp.vue';
+import { ccText, creatorMessageOf } from './i18n';
 import { connectCharacterCreatorTheme } from './host/theme';
 import '@daoyuan/ui/tokens.css';
 import './ui/character-creator.css';
@@ -40,9 +41,10 @@ export async function bootstrapCharacterCreator(frameWindow: Window = window) {
     unsubscribe = host.subscribe((event) => {
       if (event.type !== 'target-changed' || disposed) return;
       unsubscribe?.(); active?.dispose(); active = undefined;
-      element!.textContent = 'Restoring the current chat draft…';
+      element!.textContent = ccText('Restoring the current chat draft…');
       void mountCurrentChat().catch((error: unknown) => {
-        element!.textContent = error instanceof Error ? error.message : 'Could not restore the current chat. Reopen the creator.';
+        const message = creatorMessageOf(error, 'Could not restore the current chat. Reopen the creator.');
+        element!.textContent = ccText(message.key, message.params);
       });
     });
   }

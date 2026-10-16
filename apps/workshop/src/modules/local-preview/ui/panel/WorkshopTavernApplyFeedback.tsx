@@ -1,7 +1,9 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
+import { presentWorkshopPreviewUiMessage } from '@/modules/local-preview/ui/session/workshop-preview-failure-messages';
+import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-snapshot-messages';
 
 import { useState } from 'react';
 
@@ -14,14 +16,23 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(tavernSnapshotMessages);
+  const { locale } = useLocale();
   const { operation } = preview.tavern;
   const [dismissedOperation, setDismissedOperation] = useState<typeof operation | null>(null);
   const failed = operation.status === 'failed';
+  const diffSummary = preview.state.projection.diff.summary;
   const message = failed
-    ? operation.message
+    ? 'error' in operation ? presentWorkshopTavernActionError(operation.action, operation.error, locale) : presentWorkshopPreviewUiMessage(operation.message, locale)
     : operation.status === 'prepared'
-      ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", { value1: preview.state.projection.diff.summary.accessibleText })
+      ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", {
+          value1: diffSummary.hasChanges
+            ? t("diff.summary.counts", {
+                adjustments: diffSummary.changedNodes,
+                entries: diffSummary.changedEntries,
+              })
+            : t("diff.summary.none"),
+        })
       : operation.status === 'applying'
         ? operation.state?.state === 'mutating'
           ? t("writing_to_sillytavern_keep_tavern_open")

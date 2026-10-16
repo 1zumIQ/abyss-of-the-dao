@@ -52,19 +52,47 @@ export function localPreviewViewModelNodeTitle(
     ?.displayName ?? ownerId;
 }
 
+/** Why a node has no Registry display name; the UI owns the wording. */
+export type LocalPreviewViewModelUnrecognizedNodeV1 =
+  | 'withdrawn-package'
+  | 'package'
+  | 'component';
+
+/** A node's Registry display name, or the reason it is shown as unrecognized. */
+export type LocalPreviewViewModelNodeLabelV1 =
+  | Readonly<{ kind: 'named'; name: string }>
+  | Readonly<{ kind: 'unrecognized'; subject: LocalPreviewViewModelUnrecognizedNodeV1 }>;
+
+export function localPreviewViewModelNodeLabel(
+  kind: LocalPreviewViewModelNodeKindV1,
+  ownerId: string,
+  version: string | null,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): LocalPreviewViewModelNodeLabelV1 {
+  const name = localPreviewViewModelNodeTitle(kind, ownerId, version, index);
+  if (name !== ownerId) return { kind: 'named', name };
+  if (kind === 'component') return { kind: 'unrecognized', subject: 'component' };
+  const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
+  return {
+    kind: 'unrecognized',
+    subject: pkg?.availability === 'withdrawn' ? 'withdrawn-package' : 'package',
+  };
+}
+
+const unrecognizedNodeTitles = {
+  'withdrawn-package': "Withdrawn extension",
+  package: "Unrecognized extension",
+  component: "Unrecognized character card component",
+} as const satisfies Readonly<Record<LocalPreviewViewModelUnrecognizedNodeV1, string>>;
+
 export function localPreviewViewModelAccessibleNodeTitle(
   kind: LocalPreviewViewModelNodeKindV1,
   ownerId: string,
   version: string | null,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): string {
-  const title = localPreviewViewModelNodeTitle(kind, ownerId, version, index);
-  if (title !== ownerId) return title;
-  if (kind === 'package') {
-    const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
-    return pkg?.availability === 'withdrawn' ? "Withdrawn extension" : "Unrecognized extension";
-  }
-  return "Unrecognized character card component";
+  const label = localPreviewViewModelNodeLabel(kind, ownerId, version, index);
+  return label.kind === 'named' ? label.name : unrecognizedNodeTitles[label.subject];
 }
 
 export function uniqueSortedViewModelText(

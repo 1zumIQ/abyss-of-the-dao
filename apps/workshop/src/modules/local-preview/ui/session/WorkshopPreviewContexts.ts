@@ -7,6 +7,7 @@ import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, 
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker/protocol';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 import type { WorkshopPreviewUiError } from './workshop-preview-failure-policy';
+import type { WorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 
 /** Visible automatic resolution outcome: whether the preview actually changed. */
@@ -79,13 +80,15 @@ export type WorkshopPreviewTavernOperation =
       preview: WorkshopTavernPreparedApplyV1;
       state: WorkshopTavernApplyStateV1 | null;
     }>
-  | Readonly<{
+  | (Readonly<{
       /** All Tavern operation failures, including local validation and readback. */
       status: 'failed';
       action: WorkshopTavernAction;
-      message: string;
       diagnostic?: WorkshopFailureDetailsData;
-    }>;
+    }> & WorkshopTavernFailure);
+
+/** Failures stay locale-free so the UI presents them in the viewer's locale. */
+export type WorkshopTavernFailure = Readonly<{ message: WorkshopPreviewUiMessage }> | Readonly<{ error: unknown }>;
 
 export type WorkshopPreviewTavernState = Readonly<{
   bridge: WorkshopTavernBridgeState;

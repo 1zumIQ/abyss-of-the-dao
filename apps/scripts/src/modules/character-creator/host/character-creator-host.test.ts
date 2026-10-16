@@ -370,7 +370,9 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
     f.state.dropSaves = true;
     f.draft.opening = { kind: 'generated', scene: '山门' };
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('saved result still needs confirmation');
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({
+      key: 'The saved result still needs confirmation.', message: expect.stringContaining('Changed fields:'),
+    });
     expect(f.server()).toEqual(persisted);
     expect(f.state.generated).toBe(1);
     expect(f.host.pending()?.firstText).toBe('晨光映入山门，你踏上新的旅途。');

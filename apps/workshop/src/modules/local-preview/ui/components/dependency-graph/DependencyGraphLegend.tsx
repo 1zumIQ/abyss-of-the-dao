@@ -1,5 +1,5 @@
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import { cn } from '@daoyuan/ui/cn';
 
@@ -45,7 +45,7 @@ function LegendSample({
 export function DependencyGraphLegend({
   defaultOpen,
 }: Readonly<{ defaultOpen: boolean }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   return (
     <div className={styles.dependencyGraphLegendShell}>
       <details

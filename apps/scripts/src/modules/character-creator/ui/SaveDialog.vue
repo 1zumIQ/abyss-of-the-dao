@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText, localizeCreatorStatus } from '../i18n';
+import { ccText, CreatorError, creatorMessageOf, type CreatorMessage } from '../i18n';
 import { ref } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
@@ -11,7 +11,7 @@ const props = defineProps<{ draft: OpeningDraft; host: CharacterCreatorHost; dis
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
 const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
 const imported = ref<OpeningPresetData[]>([]);
-const error = ref('');
+const error = ref<CreatorMessage | null>(null);
 const resetRequested = ref(false);
 const legacy = props.host.legacyPresets();
 function download(name: string, text: string) {
@@ -20,9 +20,9 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 function report(errorValue: unknown) {
-  if (errorValue instanceof SyntaxError) error.value = ccText('The file is not readable JSON. Select an exported preset file.');
-  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = ccText('The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.');
-  else error.value = errorValue instanceof Error ? errorValue.message : ccText('The file operation did not complete.');
+  if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };
+  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = { key: 'The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.' };
+  else error.value = creatorMessageOf(errorValue, 'The file operation did not complete.');
 }
 function exportDraft() {
   try {
@@ -34,7 +34,7 @@ function exportDraft() {
     const preset: OpeningPresetData = protagonist.name.trim()
       ? { ...metadata, scope: 'complete', values: { ...values, mode, protagonist } }
       : { ...metadata, scope: 'partial', values: { ...values, protagonist: { ...protagonist, name: undefined } } };
-    download(`${label.value || ccText('Opening preset')}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = '';
+    download(`${label.value || ccText('Opening preset')}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = null;
   } catch (errorValue) { report(errorValue); }
 }
 async function readFile(event: Event) {
@@ -42,14 +42,14 @@ async function readFile(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new Error('The file is too large. Select a file smaller than 4 MiB.');
-    imported.value = decodeOpeningPresetImport(await file.text()); error.value = '';
+    if (file.size > 4 * 1024 * 1024) throw new CreatorError('The file is too large. Select a file smaller than 4 MiB.');
+    imported.value = decodeOpeningPresetImport(await file.text()); error.value = null;
   } catch (errorValue) { report(errorValue); }
   finally { input.value = ''; }
 }
 function exportCollection() { try { download(ccText('opening-presets.json'), JSON.stringify(encodeOpeningPresetCollection(imported.value), null, 2)); } catch (errorValue) { report(errorValue); } }
 function backup(which: 'draft' | 'legacy') {
-  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new Error('No original content is available to export.'); download(which === 'draft' ? ccText('chat-draft-backup.json') : ccText('legacy-save-backup.json'), raw); }
+  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new CreatorError('No original content is available to export.'); download(which === 'draft' ? ccText('chat-draft-backup.json') : ccText('legacy-save-backup.json'), raw); }
   catch (errorValue) { report(errorValue); }
 }
 function select(preset: OpeningPresetData) { emit('close'); emit('select', preset); }
@@ -147,7 +147,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         v-if="legacy.warning"
         class="cc-note"
       >
-        {{ localizeCreatorStatus(legacy.warning) }}
+        {{ ccText(legacy.warning) }}
       </p>
       <p
         v-else-if="!legacy.presets.length"
@@ -224,7 +224,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
       class="cc-error"
       role="alert"
     >
-      {{ localizeCreatorStatus(error) }}
+      {{ ccText(error.key, error.params) }}
     </p>
   </CreatorDialog>
 </template>

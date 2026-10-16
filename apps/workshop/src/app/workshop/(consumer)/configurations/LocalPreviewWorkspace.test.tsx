@@ -224,7 +224,7 @@ describe('LocalPreviewWorkspace', () => {
         error: {
           code: 'registry-unavailable' as const,
           category: 'registry' as const,
-          message: "The public directory content failed validation.",
+          message: { kind: 'registry' as const, reason: 'INDEX_INTEGRITY_INVALID' as const },
           retryable: true,
           stage: 'registry-load' as const,
         },
@@ -232,7 +232,7 @@ describe('LocalPreviewWorkspace', () => {
       actionError: {
         code: 'check-engine-failed' as const,
         category: 'resolver' as const,
-        message: "The automatic check engine failed.",
+        message: { kind: 'text' as const, key: 'checkEngineFailed' as const },
         retryable: true,
         stage: 'worker-runtime' as const,
       },
@@ -242,8 +242,8 @@ describe('LocalPreviewWorkspace', () => {
 
     expect(screen.getByRole('alert', { name: "Preview status" })).toHaveTextContent('directory temporarily unavailable');
     const details = screen.getByRole('alert', { name: "Preview status" });
-    expect(details).toHaveTextContent("The public directory content failed validation.");
-    expect(details).toHaveTextContent("The automatic check engine failed.");
+    expect(details).toHaveTextContent("Directory content could not be verified");
+    expect(details).toHaveTextContent("Checks failed. This adjustment was not applied; retry.");
   });
 
   it('passes the selected File directly to the shared local session', async () => {
@@ -397,12 +397,12 @@ describe('LocalPreviewWorkspace', () => {
         ...preview.value,
         tavern: {
           ...preview.value.tavern,
-          operation: { status: 'failed', action: 'prepare', message: 'Installation content temporarily unavailable，请重试。' },
+          operation: { status: 'failed', action: 'prepare', message: { kind: 'text', key: 'artifact.unavailable' } },
         },
       }} />);
 
       expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
-        .toHaveTextContent('Installation content temporarily unavailable');
+        .toHaveTextContent('Installation content is temporarily unavailable');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
