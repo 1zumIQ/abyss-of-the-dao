@@ -31,13 +31,23 @@ const LocaleContext = createContext<LocaleContextValue>({
   setLocale: setClientLocale,
 });
 
-function getServerLocale(): Locale {
-  return DEFAULT_LOCALE;
-}
-
-export function LocaleProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const locale = useSyncExternalStore(subscribeClientLocale, getClientLocale, getServerLocale);
-  const value = useMemo(() => ({ locale, setLocale: setClientLocale }), [locale]);
+export function LocaleProvider({
+  children,
+  initialLocale,
+  onLocaleChange,
+}: Readonly<{
+  children: ReactNode;
+  initialLocale?: Locale;
+  onLocaleChange?: (locale: Locale) => void;
+}>) {
+  const getSnapshot = useCallback(() => getClientLocale(initialLocale), [initialLocale]);
+  const getServerSnapshot = useCallback(() => initialLocale ?? DEFAULT_LOCALE, [initialLocale]);
+  const locale = useSyncExternalStore(subscribeClientLocale, getSnapshot, getServerSnapshot);
+  const setLocale = useCallback((selectedLocale: Locale) => {
+    const persisted = setClientLocale(selectedLocale);
+    if (selectedLocale !== locale && persisted) onLocaleChange?.(selectedLocale);
+  }, [locale, onLocaleChange]);
+  const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;

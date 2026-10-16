@@ -54,6 +54,8 @@ Writers emit the listed current version. Reader ranges include current plus the 
 
 ### Wiki, Catalog, Scripts, and browser state
 
+I18N has not shipped to Production. Its locale preference is a current-only `en`/`zh` Cookie; the former localStorage envelope and locale event payload are retired without migration. Same-document change events carry no data. This exception does not change other shipped browser or Scripts contracts.
+
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
 | Agent search | V1 path Envelope v1; independent V2 paging path v2 | Keep V1 HTTP/decoder; V2 cannot reinterpret truncated V1 as complete pages. `catalog/agent-knowledge/contracts.ts` |
@@ -80,7 +82,6 @@ Writers emit the listed current version. Reader ranges include current plus the 
 | Redis account/source/global limiters | v2 | Tuple/positional v1 and legacy fields. Wiki applause Redis |
 | Redis Lua command/result | v1 | Legacy positional result; KEYS order is ABI. `redis/scripts/script-protocol.ts` |
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
-| Locale preference `daoyuan.locale` | Envelope v1 (`en` or `zh`) | Durable explicit preference; retain reachable v1 on future change. The stored shape and meaning remain unchanged. Absence/invalid/future values use the browser's supported language preference with English fallback, without rewriting bytes or persisting automatic detection. `@daoyuan/i18n/browser` |
 | Share/migration payload | v2 | Read flat v1, preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |
 | Dataset index | v3 | Current-only fully rebuilt generated tree. catalog-data/artifacts |

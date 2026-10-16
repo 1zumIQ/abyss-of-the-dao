@@ -6,7 +6,9 @@
   "exports": {
     "./core": "./src/core.ts",
     "./browser": "./src/browser.ts",
-    "./react": "./src/react.tsx"
+    "./routing": "./src/routing.ts",
+    "./react": "./src/react.tsx",
+    "./middleware": "./src/middleware.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -14,9 +16,12 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@daoyuan/schema": "workspace:*",
+    "cookie": "catalog:",
     "react": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "next": "catalog:",
+    "next-intl": "catalog:",
+    "server-only": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

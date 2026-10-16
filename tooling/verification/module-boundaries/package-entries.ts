@@ -113,7 +113,7 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/i18n/package.json',
     idPrefix: 'i18n',
     importPrefix: '@daoyuan/i18n',
-    runtimeKind: (key) => key === './react' ? 'client' : 'browser-safe',
+    runtimeKind: (key) => key === './react' ? 'client' : key === './middleware' ? 'server' : 'browser-safe',
     grouping: 'file',
   },
   {

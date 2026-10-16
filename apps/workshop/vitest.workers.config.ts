@@ -70,6 +70,7 @@ export default defineConfig({
   // hand-driven WorkflowStep still proves step names, retry limits/delays,
   // and fatal error mapping without sleeping.
   plugins: [workflowStepServiceDoublesPlugin()],
+  ssr: { noExternal: ['next-intl'] },
   resolve: {
     alias: [
       {

@@ -4155,6 +4155,7 @@ const workshopEntries: PublicEntryDefinition[] = [
 ]
 
 const privateAreas: PrivateAreaDefinition[] = [
+  { id: 'i18n.internal', sourceRoot: 'packages/i18n/src', runtimeKind: 'browser-safe' },
   { id: 'catalog-data.versions.build', sourceRoot: 'packages/catalog-data/src/versions', runtimeKind: 'build' },
   {
     id: 'shared.testing',
@@ -6037,7 +6038,10 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
       'catalog.terms.popover.markdown',
       'check-ip.badge.server',
       'i18n.browser',
+      'i18n.internal',
       'i18n.react',
+      'i18n.middleware',
+      'i18n.routing',
       'scripts.character-creator',
       'shared-auth.browser',
       'shared-auth.contracts',
@@ -6154,7 +6158,8 @@ const schemaAllowedEdges: AllowedEntryEdge[] = [
   ...uiEntries.filter((entry) => entry.id !== 'ui.messages').map((entry) => ({ from: entry.id, to: 'ui.messages' })),
   ...['catalog.modal.media', 'catalog.modal.frame', 'catalog.modal.entry', 'catalog.modal.portrait-controls'].map((from) => ({ from, to: 'catalog.modal.messages' })),
   { from: 'schema.canonical-json', to: 'schema.text' },
-  { from: 'i18n.browser', to: 'schema.versioned-envelope' },
+  { from: 'i18n.browser', to: 'i18n.internal' },
+  { from: 'i18n.middleware', to: 'i18n.internal' },
 ];
 
 const notificationAllowedEdges: AllowedEntryEdge[] = [

@@ -25,7 +25,7 @@ export default defineConfig({
     ],
   },
   ssr: {
-    noExternal: ['nuqs'],
+    noExternal: ['next-intl', 'nuqs'],
   },
   test: {
     globals: false,
