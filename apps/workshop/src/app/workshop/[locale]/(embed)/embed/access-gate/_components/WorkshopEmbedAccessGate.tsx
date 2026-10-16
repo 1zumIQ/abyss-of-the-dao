@@ -21,12 +21,14 @@ import {
 export type WorkshopEmbedAccessGateProps = Readonly<{
   state: 'unauthenticated' | 'denied' | 'unavailable';
   returnTo: string;
+  homeOrigin: string | null;
   allowAccountSwitch?: boolean;
 }>;
 
 export function WorkshopEmbedAccessGate({
   state,
   returnTo,
+  homeOrigin,
   allowAccountSwitch = false,
 }: WorkshopEmbedAccessGateProps) {
   const translateCopy = useTranslations(messages);
@@ -75,7 +77,11 @@ export function WorkshopEmbedAccessGate({
               </WorkshopLoginAction>
             ) : null}
             <a className="c-button c-button--outline" href={safeReturnTo}>{translateCopy('retry')}</a>
-            <a className="c-button c-button--ghost" href="/" target="_blank" rel="noopener noreferrer">{translateCopy('home')}</a>
+            {homeOrigin ? (
+              <a className="c-button c-button--ghost" href={`${homeOrigin}/`} target="_blank" rel="noopener noreferrer">
+                {translateCopy('home')}
+              </a>
+            ) : null}
           </div>
         )}
       />

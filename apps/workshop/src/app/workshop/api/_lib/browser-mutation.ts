@@ -6,8 +6,9 @@ import {
   type WorkshopFailureSubsystem,
 } from '@/platform/observability';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
-
-export const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
+import {
+  resolveWorkshopPublicSiteOrigin,
+} from '@/platform/runtime-environment';
 
 export type WorkshopBrowserMutationGuardResult =
   | Readonly<{ ok: true }>
@@ -43,10 +44,6 @@ export function reportWorkshopBrowserMutationConfigurationFailure(
   );
 }
 
-function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-}
-
 const WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS = new Set([
   'http://127.0.0.1:3001',
   'http://localhost:3001',
@@ -70,31 +67,6 @@ function isAllowedWorkshopDirectOrigin(
   return url.protocol === 'https:'
     && url.username === ''
     && url.password === '';
-}
-
-export function resolveWorkshopPublicSiteOrigin(
-  environment: Readonly<Record<string, string | undefined>>,
-): string | null {
-  const rawOrigin = environment[WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE];
-  if (!rawOrigin || rawOrigin !== rawOrigin.trim()) return null;
-
-  try {
-    const parsed = new URL(rawOrigin);
-    if (
-      parsed.origin !== rawOrigin
-      || parsed.username !== ''
-      || parsed.password !== ''
-      || (
-        parsed.protocol !== 'https:'
-        && !(parsed.protocol === 'http:' && isLoopback(parsed.hostname))
-      )
-    ) {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
 }
 
 /**

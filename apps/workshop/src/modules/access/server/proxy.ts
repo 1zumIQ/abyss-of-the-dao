@@ -175,6 +175,15 @@ function assertNever(_value: never): never {
   throw new Error('Unhandled Workshop access state');
 }
 
+function isRscTransportRequest(request: NextRequest): boolean {
+  // Next-compatible middleware removes internal Flight headers before Proxy;
+  // the negotiated response media type remains visible in current vinext.
+  return request.headers.get('Accept')
+    ?.split(',')
+    .some((value) => value.trim().split(';', 1)[0]?.toLowerCase() === 'text/x-component')
+    === true;
+}
+
 function rejectedApiResponse(
   result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
   workflowCallback: boolean,
@@ -243,7 +252,11 @@ function rejectedPageResponse(
   destination.hash = '';
   const status = result.kind === 'unavailable' ? 503 : result.kind === 'denied' ? 403 : 401;
   const response = setHeaders(
-    NextResponse.rewrite(destination, { status }),
+    NextResponse.rewrite(destination, {
+      // Current vinext treats a non-2xx Flight response as an invalid payload
+      // and hard-navigates. The full document and APIs retain their real status.
+      status: isRscTransportRequest(request) ? 200 : status,
+    }),
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
