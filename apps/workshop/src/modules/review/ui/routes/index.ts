@@ -1,3 +1,5 @@
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { Route } from 'next';
 
@@ -55,9 +57,9 @@ function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
 export function reviewQueueFilterPath(
   packageType: 'all' | 'dlc' | 'mod',
 ): Route {
-  return packageType === 'all'
+  return publicPageRoute(packageType === 'all'
     ? '/workshop/review'
-    : `/workshop/review?packageType=${packageType}` as Route;
+    : `/workshop/review?packageType=${packageType}`);
 }
 
 export function reviewQueuePagePath(query: ListReviewQueueQueryV1): Route {

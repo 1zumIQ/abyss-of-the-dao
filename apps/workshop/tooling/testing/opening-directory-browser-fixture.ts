@@ -138,7 +138,7 @@ async function main(): Promise<void> {
       import {createRoot} from 'react-dom/client';
       import {AppRouterContext} from 'next/dist/shared/lib/app-router-context.shared-runtime';
       import {z} from 'zod';
-      import {WorkshopEmbedAccessGate} from './src/app/(embed)/workshop/embed/access-gate/_components/WorkshopEmbedAccessGate';
+      import {WorkshopEmbedAccessGate} from './src/app/workshop/[locale]/(embed)/embed/access-gate/_components/WorkshopEmbedAccessGate';
       const root = document.getElementById('gate');
       const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(root.dataset.state);
       // Only the Next document refresh transport is adapted. The real gate,

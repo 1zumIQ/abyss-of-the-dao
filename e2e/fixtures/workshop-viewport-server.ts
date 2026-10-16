@@ -122,7 +122,7 @@ export async function startWorkshopViewportServer(
     );
     assets.set('/client.css', `${globals.css}
   ${await readFile(
-      `${root}apps/workshop/src/app/workshop/(consumer)/configurations/local-preview-workspace.module.css`, 'utf8',
+      `${root}apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/configurations/local-preview-workspace.module.css`, 'utf8',
     )}`);
     if (modelSystemInsets) {
       // This substitutes only UA env resolution. Production shell selectors and

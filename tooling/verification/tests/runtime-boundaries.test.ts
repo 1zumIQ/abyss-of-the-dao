@@ -15,20 +15,20 @@ import {
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 const publicEntryFiles = [
-  'apps/workshop/src/app/workshop/layout.tsx',
-  'apps/workshop/src/app/workshop/not-found.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/layout.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/page.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/not-found.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/packages/[packageId]/page.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/packages/[packageId]/releases/[version]/page.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/publishers/[publisherId]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/not-found.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/not-found.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/packages/[packageId]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/packages/[packageId]/releases/[version]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/publishers/[publisherId]/page.tsx',
 ] as const;
 
 const configurationEntryFiles = [
-  'apps/workshop/src/app/workshop/layout.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/layout.tsx',
-  'apps/workshop/src/app/workshop/(consumer)/configurations/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/configurations/page.tsx',
 ] as const;
 
 const forbiddenRuntimeBarrels = new Set([
@@ -113,21 +113,21 @@ const oldFullAssetFiles = [
 ] as const;
 
 const privateWorkshopLayouts = [
-  'apps/workshop/src/app/workshop/layout.tsx',
-  'apps/workshop/src/app/workshop/(private)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(private)/layout.tsx',
 ] as const;
 const dashboardLayouts = [
   ...privateWorkshopLayouts,
-  'apps/workshop/src/app/workshop/(private)/dashboard/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/layout.tsx',
 ] as const;
 const createLayouts = [
   ...privateWorkshopLayouts,
-  'apps/workshop/src/app/workshop/(private)/create/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/layout.tsx',
 ] as const;
 const draftEditorLayouts = [
   ...privateWorkshopLayouts,
-  'apps/workshop/src/app/workshop/(private)/drafts/layout.tsx',
-  'apps/workshop/src/app/workshop/(private)/drafts/[draftId]/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/layout.tsx',
 ] as const;
 
 const assetMaintenanceFiles = [
@@ -141,7 +141,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'private reads use read-only identity without Registry mutation assembly',
     entryFiles: [
       ...dashboardLayouts,
-      'apps/workshop/src/app/workshop/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/page.tsx',
       'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
     ],
     forbiddenFiles: [
@@ -180,10 +180,10 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     entryFiles: [
       ...dashboardLayouts,
       ...createLayouts,
-      'apps/workshop/src/app/workshop/(private)/dashboard/page.tsx',
-      'apps/workshop/src/app/workshop/(private)/create/page.tsx',
-      'apps/workshop/src/app/workshop/(private)/create/dlc/page.tsx',
-      'apps/workshop/src/app/workshop/(private)/create/character/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/dlc/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/character/page.tsx',
       'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/dlcs/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/mods/route.ts',
@@ -208,7 +208,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'editor composition stays outside Dashboard, create, and Review pages',
     entryFiles: [
       ...draftEditorLayouts,
-      'apps/workshop/src/app/workshop/(private)/drafts/[draftId]/basic/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/basic/page.tsx',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/editor/route.ts',
     ],
     forbiddenFiles: [
@@ -312,7 +312,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
       'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
       'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
-      'apps/workshop/src/app/workshop/(private)/review/error.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
     ],
     forbiddenFiles: [
       'apps/workshop/src/modules/authoring/ui/editor/',
@@ -378,7 +378,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G8',
     boundary: 'exact embed stays inside read-only Registry presentation',
     entryFiles: [
-      'apps/workshop/src/app/(embed)/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx',
     ],
     forbiddenFiles: [
       'apps/workshop/generated/resolver/',
@@ -443,7 +443,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G11',
     boundary: 'notification reads and management stay outside unrelated execution capabilities',
     entryFiles: [
-      'apps/workshop/src/app/workshop/(private)/admin/notifications/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/notifications/page.tsx',
       'apps/wiki/src/app/api/notifications/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/route.ts',
       'apps/wiki/src/app/api/notifications/[notificationId]/vote/route.ts',

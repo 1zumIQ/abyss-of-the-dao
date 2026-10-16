@@ -1,4 +1,7 @@
 'use client';
+
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
 
@@ -38,7 +41,7 @@ export function ReviewDataFailure({
         error={error}
         forbiddenActions={(
           <Button asChild variant="outline">
-            <Link href="/workshop">{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
+            <Link href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
           </Button>
         )}
         forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}

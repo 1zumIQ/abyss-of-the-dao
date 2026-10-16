@@ -29,8 +29,9 @@ import {
   type WorkshopAccessResult,
 } from '@/modules/access/server';
 
-const { config: PROXY_CONFIG } = await vi.importActual<{
+const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
   config: { matcher: readonly string[] };
+  createWorkshopLocaleProxy: typeof import('./proxy').createWorkshopLocaleProxy;
 }>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
 function workshopRequest(
@@ -65,8 +66,113 @@ function entryPathname(appRoot: string, filename: string): string {
     .replace(/\/(?:page|route)\.tsx?$/u, '')
     .split('/')
     .filter((segment) => !(segment.startsWith('(') && segment.endsWith(')')));
-  return `/${segments.map((segment) => decodeURIComponent(segment)).join('/')}`;
+  return `/${segments.filter((segment) => segment !== '[locale]').map((segment) => decodeURIComponent(segment)).join('/')}`;
 }
+
+describe('Workshop hidden locale routing', () => {
+  function localizedProxy(result: WorkshopAccessResult, enabled = 'true') {
+    const readAccess = vi.fn(async (_request: Request) => result);
+    return {
+      readAccess,
+      proxy: createWorkshopLocaleProxy(createWorkshopAccessProxy({
+        readAccess,
+        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: enabled },
+      })),
+    };
+  }
+
+  it.each([
+    ['/workshop', 'zh-CN, en;q=0.5', undefined, '/workshop/zh'],
+    ['/workshop/configurations?tab=local', 'zh', 'daoyuan.locale=en', '/workshop/en/configurations?tab=local'],
+    ['/workshop/packages/example/releases/1.0.0', 'fr', undefined, '/workshop/en/packages/example/releases/1.0.0'],
+    ['/workshop/embed/opening-presets', 'zh', undefined, '/workshop/zh/embed/opening-presets'],
+  ])('rewrites %s to the negotiated locale without an auth prerequisite', async (pathname, language, cookie, expected) => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const headers = new Headers({ 'Accept-Language': language });
+    if (cookie) headers.set('Cookie', cookie);
+
+    const response = await gate.proxy(workshopRequest(pathname, { headers }));
+
+    expect(getRewrittenUrl(response)).toBe(`https://daoyuan.example${expected}`);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('x-middleware-override-headers')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps the public auth boundary and every credential before localizing a rejected page', async () => {
+    const gate = localizedProxy({ kind: 'denied' });
+    const headers = {
+      Cookie: 'daoyuan.locale=zh; __Host-daoyuan-session=verified-session; other=value',
+      Authorization: 'DPoP client-credential',
+    };
+    const response = await gate.proxy(workshopRequest('/workshop/create?untrusted=1', { headers }));
+    const accessRequest = gate.readAccess.mock.calls[0]?.[0] as NextRequest | undefined;
+
+    expect(accessRequest?.nextUrl.pathname).toBe('/workshop/create');
+    expect(accessRequest?.headers.get('cookie')).toBe(headers.Cookie);
+    expect(accessRequest?.headers.get('authorization')).toBe(headers.Authorization);
+    expect(getRewrittenUrl(response)).toBe('https://daoyuan.example/workshop/zh/access-gate/denied');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+    expect(response.headers.get('x-middleware-override-headers')).toBeNull();
+  });
+
+  it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
+    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag' } : { kind });
+    const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
+      headers: { Cookie: 'daoyuan.locale=en; __Host-daoyuan-session=session' },
+    }));
+    const accessRequest = gate.readAccess.mock.calls[0]?.[0] as NextRequest | undefined;
+
+    expect(accessRequest?.nextUrl.pathname).toBe('/workshop/create');
+    expect(accessRequest?.headers.get('cookie')).toContain('__Host-daoyuan-session=session');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/create?type=mod');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+  });
+
+  it('localizes an embed rejection while keeping the public return URL', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/embed/private?theme=dark', {
+      headers: { 'Accept-Language': 'zh' },
+    }));
+    const destination = new URL(getRewrittenUrl(response) ?? '');
+
+    expect(destination.pathname).toBe('/workshop/zh/embed/access-gate/unauthenticated');
+    expect(destination.searchParams.get('returnTo')).toBe('/workshop/embed/private?theme=dark');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('keeps disabled internal URLs terminal before a canonical redirect', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'development' }, 'false');
+    const response = await gate.proxy(workshopRequest('/workshop/zh/create'));
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('location')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { headers: { 'Accept-Language': 'zh' } }));
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('preserves terminal API rejections without rewriting to a locale page', async () => {
+    const gate = localizedProxy({ kind: 'unavailable', reason: 'flags' });
+    const response = await gate.proxy(workshopRequest('/workshop/api/authoring/dashboard'));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('60');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+});
 
 describe('Workshop access Proxy coverage', () => {
   it.each([

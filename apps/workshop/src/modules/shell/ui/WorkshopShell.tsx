@@ -1,4 +1,6 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
 
@@ -26,7 +28,7 @@ export function WorkshopShell({
 }: WorkshopShellProps) {
   const translateCopy = useTranslations(messages);
   const safeAreaOwner = useWorkshopSafeAreaOwner();
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
   const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
     .some((root) => pathname === root || pathname.startsWith(`${root}/`));

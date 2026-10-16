@@ -1,4 +1,7 @@
 'use client';
+
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/data/messages';
 
@@ -60,11 +63,11 @@ export function AdministrationDataFailure({
       forbiddenActions={(
         <>
           <Button asChild>
-            <WorkshopNavigationLink href="/workshop/dashboard">
+            <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>
               {translateCopy("administrationdatafailure.returnToCreationCenter")}</WorkshopNavigationLink>
           </Button>
           <Button asChild variant="outline">
-            <WorkshopNavigationLink href="/workshop">
+            <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
               {translateCopy("administrationdatafailure.returnToPublicDirectory")}</WorkshopNavigationLink>
           </Button>
         </>

@@ -1,5 +1,8 @@
 'use client';
 
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
@@ -25,8 +28,8 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
     {navigation}
     {mobileChrome}
     <DirectoryFilters {...controls} links={<>
-      <WorkshopNavigationLink href="/workshop/configurations">{t("local_preview")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
-      <WorkshopNavigationLink href="/workshop/dashboard">{t("creator_center")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <WorkshopNavigationLink href={publicPageRoute('/workshop/configurations')}>{t("local_preview")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>{t("creator_center")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
     </>} />
     <div className="c-directory__main">
       {banner}

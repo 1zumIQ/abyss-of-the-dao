@@ -118,7 +118,7 @@ function writeMinimalBuild(appRoot: string): void {
   writeBuildManifest(appRoot, [], [frameworkChunk]);
 
   const rootLayoutEntry =
-    '[project]/apps/workshop/src/app/workshop/layout';
+    '[project]/apps/workshop/src/app/workshop/[locale]/(site)/layout';
   const writePageManifest = (
     route: string,
     routeChunks: readonly string[],
@@ -130,33 +130,33 @@ function writeMinimalBuild(appRoot: string): void {
     });
   };
 
-  writePageManifest('workshop/(consumer)/page', [publicChunk]);
-  writePageManifest('workshop/(consumer)/configurations/page', [
+  writePageManifest('workshop/[locale]/(site)/(consumer)/page', [publicChunk]);
+  writePageManifest('workshop/[locale]/(site)/(consumer)/configurations/page', [
     publicChunk,
     configurationChunk,
   ]);
   for (const route of [
-    'workshop/(private)/create/dlc/page',
-    'workshop/(private)/create/page',
-    'workshop/(private)/dashboard/page',
+    'workshop/[locale]/(site)/(private)/create/dlc/page',
+    'workshop/[locale]/(site)/(private)/create/page',
+    'workshop/[locale]/(site)/(private)/dashboard/page',
   ]) {
     writePageManifest(route, [authoringChunk]);
   }
   for (const route of [
-    'workshop/(private)/drafts/[draftId]/assets/page',
-    'workshop/(private)/drafts/[draftId]/basic/page',
-    'workshop/(private)/drafts/[draftId]/entries/page',
-    'workshop/(private)/drafts/[draftId]/readme/page',
-    'workshop/(private)/drafts/[draftId]/relations/page',
-    'workshop/(private)/drafts/[draftId]/release/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/assets/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/basic/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/entries/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/readme/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/relations/page',
+    'workshop/[locale]/(site)/(private)/drafts/[draftId]/release/page',
   ]) {
     writePageManifest(route, [editorChunk]);
   }
-  writeClientManifest(appRoot, 'workshop/(consumer)/resource/route', {
+  writeClientManifest(appRoot, 'workshop/[locale]/(site)/(consumer)/resource/route', {
     [rootLayoutEntry]: [sharedChunk],
   });
 
-  writeTrace(appRoot, 'workshop/(consumer)/page', {
+  writeTrace(appRoot, 'workshop/[locale]/(site)/(consumer)/page', {
     [PLAIN_MODULE]: 'public server runtime',
   });
   writeTrace(appRoot, 'workshop/api/healthz/route', {
@@ -228,11 +228,11 @@ describe('Workshop Next build structural invariants', () => {
       ],
     });
     expect(report.publicRoutes.map(({ route }) => route)).toEqual([
-      'workshop/(consumer)/configurations/page',
-      'workshop/(consumer)/page',
+      'workshop/[locale]/(site)/(consumer)/configurations/page',
+      'workshop/[locale]/(site)/(consumer)/page',
     ]);
     expect(report.functionTraces.find(({ route }) => (
-      route === 'workshop/(consumer)/page'
+      route === 'workshop/[locale]/(site)/(consumer)/page'
     ))).toMatchObject({
       category: 'public',
       includesSharp: false,

@@ -379,13 +379,20 @@ describe('WorkshopPreviewPanel', () => {
     );
   });
 
-  it('hides the duplicate dock on the full configuration route', () => {
-    testState.pathname = '/workshop/configurations';
-    renderWithNotices(<WorkshopPreviewPanel />);
+  it.each(['/workshop/configurations', '/workshop/zh/configurations'])(
+    'hides the duplicate dock on the full configuration route %s',
+    (pathname) => {
+      testState.embedMode = 'independent';
+      const view = renderWithNotices(<WorkshopPreviewPanel />);
+      expect(screen.getByRole('region', { name: "Preview" })).toBeInTheDocument();
 
-    expect(screen.queryByRole('region', { name: "Preview" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
-  });
+      testState.pathname = pathname;
+      view.rerender(<WorkshopPreviewPanel />);
+
+      expect(screen.queryByRole('region', { name: "Preview" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+    },
+  );
 
   it('starts an independent preview on its first expansion', async () => {
     testState.embedMode = 'independent';

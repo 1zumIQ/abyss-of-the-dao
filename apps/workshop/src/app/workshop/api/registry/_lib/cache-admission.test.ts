@@ -23,6 +23,7 @@ import { createWorkshopRegistryHttpHandlers } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
 import { dynamic } from '../packages/route';
 import { serviceWith, packageId, publisherId, version, packageParams, releaseParams, publisherParams } from './__tests__/registry-fixture';
+import { buildAppPageTags } from '../../../../../../node_modules/vinext/dist/server/implicit-tags.js';
 
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<string, unknown>>(
@@ -192,19 +193,24 @@ describe('published Registry final CDN responses', () => {
 
 it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then retries safely', async (rejectedCache) => {
   const queryPaths = ['/workshop/api/registry/packages?query=one', '/workshop/api/registry/packages?query=two'];
-  const cached = new Map<string, string>();
+  const cached = new Map<string, string[]>();
   for (const path of queryPaths) {
     const response = await read(path, handlers.listPackages);
-    cached.set(path, response.headers.get('cache-tag')!);
+    cached.set(path, response.headers.get('cache-tag')!.split(','));
   }
-  cached.set('/workshop', encodeCloudflareCacheTag('_N_T_/workshop/(consumer)/layout'));
-  cached.set('production', 'workshop-registry-public:v1:production');
-  const apiTag = cached.get(queryPaths[0])!;
+  for (const locale of ['en', 'zh']) {
+    cached.set(`/workshop/${locale}`, buildAppPageTags(
+      `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+    ).map(encodeCloudflareCacheTag));
+  }
+  cached.set('production', ['workshop-registry-public:v1:production']);
+  const apiTag = cached.get(queryPaths[0])![0];
+  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/layout');
   let rejectApi = true;
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {
-    if (rejectApi && tags.includes(rejectedCache === 'api' ? apiTag : encodeCloudflareCacheTag('_N_T_/workshop/(consumer)/layout'))) return { backingStoreUpdated: true, edgePurgeAccepted: false };
-    for (const [key, tag] of cached) if (tags.includes(tag)) cached.delete(key);
+    if (rejectApi && tags.includes(rejectedCache === 'api' ? apiTag : pageTag)) return { backingStoreUpdated: true, edgePurgeAccepted: false };
+    for (const [key, entryTags] of cached) if (entryTags.some(tag => tags.includes(tag))) cached.delete(key);
     return { backingStoreUpdated: true, edgePurgeAccepted: true };
   });
   const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
@@ -231,7 +237,8 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
       expect(cached.has(queryPaths[0])).toBe(true);
       expect(cached.has(queryPaths[1])).toBe(true);
     } else {
-      expect(cached.has('/workshop')).toBe(true);
+      expect(cached.has('/workshop/en')).toBe(true);
+      expect(cached.has('/workshop/zh')).toBe(true);
     }
     rejectApi = false;
     const success = await refresh();

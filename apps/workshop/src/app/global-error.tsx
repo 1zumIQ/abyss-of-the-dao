@@ -1,22 +1,29 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { LocaleProvider, useLocale, useTranslations } from '@daoyuan/i18n/react';
+
 import { messages } from '@/modules/shell/application-messages';
-
-
 import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
 import './globals.css';
 
-export default function WorkshopGlobalError({
-  error,
-  reset,
-}: Readonly<{
+type WorkshopGlobalErrorProps = Readonly<{
   error: Error & { digest?: string };
   reset: () => void;
-}>) {
+}>;
+
+export default function WorkshopGlobalError(props: WorkshopGlobalErrorProps) {
+  return (
+    <LocaleProvider>
+      <GlobalErrorDocument {...props} />
+    </LocaleProvider>
+  );
+}
+
+function GlobalErrorDocument({ error, reset }: WorkshopGlobalErrorProps) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body>
         <WorkshopRouteError
           title={translateCopy("workshopglobalerror.workshopIsTemporarilyUnavailable")}

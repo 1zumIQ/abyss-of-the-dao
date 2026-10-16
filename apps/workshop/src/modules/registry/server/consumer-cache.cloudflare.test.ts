@@ -16,6 +16,7 @@ vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<s
 ));
 
 import { revalidateWorkshopConsumerCache } from './consumer-cache';
+import { buildAppPageTags } from '../../../../node_modules/vinext/dist/server/implicit-tags.js';
 
 let previous: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => {
@@ -25,17 +26,22 @@ beforeEach(() => {
 });
 afterEach(() => { setCdnCacheAdapter(previous); vi.unstubAllEnvs(); });
 
-it('purges page and all public API variants in the same Worker cache scope', async () => {
+it('purges both page locales and public API variants in the same Worker cache scope', async () => {
   const cache = new Map([
-    ['/workshop', '_N_T_/workshop/(consumer)/layout'],
-    ['/workshop/api/registry/packages?query=one', 'workshop-registry-public:v1:preview'],
-    ['/workshop/api/registry/packages?cursor=two', 'workshop-registry-public:v1:preview'],
-    ['/workshop/api/registry/publishers/one', 'workshop-registry-public:v1:preview'],
-    ['production-api', 'workshop-registry-public:v1:production'],
-    ['immutable-rd', 'immutable-object'],
+    ...['en', 'zh'].map(locale => [
+      `/workshop/${locale}`,
+      buildAppPageTags(`/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)']),
+    ] as const),
+    ['/workshop/api/registry/packages?query=one', ['workshop-registry-public:v1:preview']],
+    ['/workshop/api/registry/packages?cursor=two', ['workshop-registry-public:v1:preview']],
+    ['/workshop/api/registry/publishers/one', ['workshop-registry-public:v1:preview']],
+    ['production-api', ['workshop-registry-public:v1:production']],
+    ['immutable-rd', ['immutable-object']],
   ]);
   installResponseStorePurge(async ({ tags = [] }) => {
-    for (const [key, tag] of cache) if (tags.includes(encodeCloudflareCacheTag(tag))) cache.delete(key);
+    for (const [key, entryTags] of cache) {
+      if (entryTags.some(tag => tags.includes(encodeCloudflareCacheTag(tag)))) cache.delete(key);
+    }
     return { backingStoreUpdated: true, edgePurgeAccepted: true };
   });
   await runWithExecutionContext({ waitUntil() {} }, revalidateWorkshopConsumerCache);
