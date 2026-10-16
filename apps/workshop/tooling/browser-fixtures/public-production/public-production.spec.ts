@@ -288,14 +288,12 @@ test('the client preview surface is responsive and keyboard operable', async ({
       .toBeVisible();
   }
 
-  // Checks and adjustments, including diagnostic expand/collapse controls, live in the bottom drawer.
-  await page.getByRole('button', { name: "Open checks and adjustments", exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: "Checks and adjustments" }),
-  ).toBeVisible();
-
-  const expand = page.getByRole('button', { name: "Expand", exact: true });
+  // The empty configuration has no diagnostic details; exercise the drawer controls.
+  const expand = page.getByRole('button', {
+    name: "Open checks and adjustments", exact: true, includeHidden: true,
+  });
   await expect(expand).toHaveCount(1);
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expand.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
@@ -304,8 +302,11 @@ test('the client preview surface is responsive and keyboard operable', async ({
     element.matches(':focus-visible')
   ))).toBe(true);
   await expand.click();
-  const collapse = page.getByRole('button', { name: "Collapse", exact: true });
-  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  const drawer = page.getByRole('dialog', { name: "Checks and adjustments", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('status')).toContainText(/select one to check/iu);
+  await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
 
   if (testInfo.project.name.startsWith('mobile-')) {
     await expectMinimumTouchTarget(collapse);
@@ -321,6 +322,10 @@ test('the client preview surface is responsive and keyboard operable', async ({
   }
 
   await saveScreenshot(page, testInfo.project.name);
+  await collapse.click();
+  await expect(drawer).toBeHidden();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(expand).toBeFocused();
   expect(browserErrors).toEqual([]);
 });
 
