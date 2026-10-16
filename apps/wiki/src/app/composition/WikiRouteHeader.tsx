@@ -1,5 +1,7 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
@@ -38,10 +40,10 @@ type BreadcrumbEntry = {
 export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
   const t = useTranslations(chromeMessages);
   const { openSettings } = useAuth();
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
-  const breadcrumbs = buildBreadcrumbs(version, section, pathname ?? '', t);
+  const breadcrumbs = buildBreadcrumbs(version, section, pathname, t);
   const mainNavigationItems = [
     {
       icon: Users,

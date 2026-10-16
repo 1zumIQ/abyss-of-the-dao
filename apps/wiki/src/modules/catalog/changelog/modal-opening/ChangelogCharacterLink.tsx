@@ -1,6 +1,7 @@
 'use client';
 
 import type { ComponentProps, MouseEvent } from 'react';
+import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
@@ -47,10 +48,10 @@ export function ChangelogCharacterLink({
         openRouteModal({
           source: 'changelog',
           targetRoute: routeTarget,
-          backgroundPath: '/changelog',
+          backgroundPath: publicWikiRoute('/changelog'),
           context: {
             variant: 'changelog',
-            closeToPath: '/changelog',
+            closeToPath: publicWikiRoute('/changelog'),
             closeStrategy: 'history-first',
             shareLanding: undefined,
             resolveRoute: resolveChangelogModalRoute,

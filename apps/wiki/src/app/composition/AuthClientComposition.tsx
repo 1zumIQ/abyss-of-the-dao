@@ -1,5 +1,7 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 
@@ -139,7 +141,7 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
 }
 
 export function AuthClientComposition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const { showToast } = useToast();
   const isEmbed = pathname.startsWith('/embed/');
 

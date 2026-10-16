@@ -86,13 +86,13 @@ export async function dispatchWeeklyCronRevalidation(
 }
 
 /**
- * Invalidates the shared Gallery page route (whose previous-week Top N
+ * Invalidates both locales of the Gallery page route (whose previous-week Top N
  * changes at the Beijing Monday boundary) and the rankings layout subtree.
  * Matching cached pages regenerate on demand; closed periods render
  * identical content and simply re-fill.
  */
 export function revalidateWeeklyApplausePages(): number {
-  revalidatePath('/(route-modal)/[version]/(gallery)', 'page');
-  revalidatePath('/(route-modal)/applause/rankings', 'layout');
+  revalidatePath('/[locale]/(route-modal)/[version]/(gallery)', 'page');
+  revalidatePath('/[locale]/(route-modal)/applause/rankings', 'layout');
   return 2;
 }

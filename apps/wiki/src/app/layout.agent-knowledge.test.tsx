@@ -14,7 +14,7 @@ vi.mock('next/font/google', () => ({
   Noto_Serif_SC: () => ({ variable: '--font-serif' }),
 }));
 
-import RootLayout from './layout';
+import RootLayout from './[locale]/layout';
 
 let root: Root;
 const registerTool = vi.fn().mockResolvedValue(undefined);
@@ -40,7 +40,8 @@ afterEach(async () => {
 describe('Wiki root Agent knowledge registration composition', () => {
   it('registers the real Wiki tools when Agent-friendly publishing is enabled', async () => {
     isAgentFriendlyEnabled.mockReturnValue(true);
-    await act(async () => root.render(<RootLayout>{null}</RootLayout>));
+    const layout = await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    await act(async () => root.render(layout));
     await waitFor(() => expect(registerTool).toHaveBeenCalledTimes(2));
     expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([
       'daoyuan.wiki.search', 'daoyuan.wiki.read',
@@ -52,7 +53,8 @@ describe('Wiki root Agent knowledge registration composition', () => {
       if (configuration === 'invalid') throw new Error('invalid flag');
       return configuration;
     });
-    await act(async () => root.render(<RootLayout>{null}</RootLayout>));
+    const layout = await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    await act(async () => root.render(layout));
     expect(registerTool).not.toHaveBeenCalled();
   });
 });

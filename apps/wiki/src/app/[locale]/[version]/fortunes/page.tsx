@@ -1,0 +1,94 @@
+import { messages } from '@/app/composition/route-messages';
+import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { Badge } from '@daoyuan/ui/badge';
+import { FortuneGalleryComposition } from '@/app/composition/FortuneGalleryComposition';
+import {
+  FortuneCountBadge,
+  FortuneDirectory,
+  FortunePageProvider,
+} from '@/modules/catalog/fortune/ui';
+import { getFortuneSummaryData } from '@/modules/catalog/fortune/query';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+
+type FortunePageParams = {
+  version: string;
+};
+
+export const dynamicParams = false;
+export const dynamic = 'force-static';
+export const revalidate = false;
+
+export function generateStaticParams() {
+  return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<FortunePageParams & { locale: string }> }): Promise<Metadata> {
+  const { locale: rawLocale, version: rawVersion } = await params;
+  const locale = parseLocale(rawLocale);
+  const version = normalizeVersionKey(rawVersion);
+  if (!locale || !version) return {};
+
+  const url = fortuneIndexPath(version);
+  return {
+    title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary'), VERSION_LABELS[version]),
+    description: translate(messages, locale, 'fortuneLibraryDescription', { p0: VERSION_LABELS[version] }),
+    alternates: {
+      canonical: url,
+    },
+    openGraph: {
+      title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary')),
+      description: translate(messages, locale, 'browseFortuneLibrary', { p0: VERSION_LABELS[version] }),
+      url,
+    },
+  };
+}
+
+export default async function FortunePage({ params }: { params: Promise<FortunePageParams> }) {
+  const { version: rawVersion } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+  const initialData = await getFortuneSummaryData(version);
+
+  return (
+    <main className="l-app-shell c-character-detail c-fortune-page" aria-labelledby="fortune-title">
+      <div className="c-character-detail__stage">
+        <article className="c-character-detail__shell c-fortune-page__shell">
+          <FortunePageProvider key={version} version={version} initialData={initialData}>
+            <FortuneDirectory />
+            <section className="c-character-detail__reader-panel c-fortune-page__reader" aria-labelledby="fortune-title">
+              <div className="c-character-detail__hero">
+                <div className="c-character-detail__title-stack">
+                  <div className="c-character-detail__meta-badges">
+                    <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                    <FortuneCountBadge />
+                  </div>
+                  <div className="c-character-detail__title-row">
+                    <h1 id="fortune-title"><LocalizedMessage message={selectMessage(messages, 'fortuneLibrary')} /></h1>
+                  </div>
+                  <p className="c-fortune-page__intro"><LocalizedMessage message={selectMessage(messages, 'fortuneLibraryIntroduction')} /></p>
+                </div>
+              </div>
+
+              <div
+                className="c-character-detail__separator"
+                role="separator"
+                aria-orientation="horizontal"
+              >
+                <div className="c-character-detail__separator-line" />
+                <span className="c-character-detail__separator-icon">✦</span>
+                <div className="c-character-detail__separator-line" />
+              </div>
+
+              <FortuneGalleryComposition />
+            </section>
+          </FortunePageProvider>
+        </article>
+      </div>
+    </main>
+  );
+}

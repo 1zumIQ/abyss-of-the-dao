@@ -237,7 +237,7 @@ describe('Wiki production route runtime boundaries', () => {
       loreIndexChunks: ['static/chunks/shared.js'],
       entryChunks: ['static/chunks/shared.js'],
     });
-    const sourcePath = path.join(staleRoot, 'src', 'app', 'layout.tsx');
+    const sourcePath = path.join(staleRoot, 'src', 'app', '[locale]', 'layout.tsx');
     mkdirSync(path.dirname(sourcePath), { recursive: true });
     writeFileSync(sourcePath, 'export default function RootLayout() {}');
     const future = new Date(Date.now() + 60_000);
@@ -286,22 +286,22 @@ function writeBuild({
   }
   writeChunk(appRoot, 'static/chunks/shared.js', rootChunkSource);
   writeChunk(appRoot, 'static/chunks/markdown.js', 'minified renderer without diagnostics');
-  writeClientManifest(appRoot, '[version]/fortunes/page', fortuneChunks);
-  writeClientManifest(appRoot, '[version]/lore/page', loreIndexChunks);
+  writeClientManifest(appRoot, '[locale]/[version]/fortunes/page', fortuneChunks);
+  writeClientManifest(appRoot, '[locale]/[version]/lore/page', loreIndexChunks);
   writeClientManifest(
     appRoot,
-    '[version]/lore/[category]/[entry]/page',
+    '[locale]/[version]/lore/[category]/[entry]/page',
     entryChunks,
   );
   writeClientManifest(
     appRoot,
-    'page',
+    '[locale]/page',
     ['static/chunks/shared.js'],
     rootClientModules,
   );
   writeClientManifest(
     appRoot,
-    'migrate/page',
+    '[locale]/migrate/page',
     ['static/chunks/shared.js'],
     migrateClientModules,
   );
@@ -339,7 +339,7 @@ function writeClientManifest(
             clientModule,
             { id: clientModule, name: '*', chunks: [], async: false },
           ])),
-          entryJSFiles: { '[project]/apps/wiki/src/app/layout': chunks },
+          entryJSFiles: { '[project]/apps/wiki/src/app/[locale]/layout': chunks },
         })
       };`,
   );

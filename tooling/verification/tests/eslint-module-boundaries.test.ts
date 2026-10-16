@@ -24,6 +24,21 @@ const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
 
 const fixtures: LintFixture[] = [
   {
+    name: 'owning app Proxy integration test',
+    file: 'apps/wiki/tooling/platform/locale-fixture.test.ts',
+    code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
+  },
+  {
+    name: 'external test Proxy import',
+    file: 'tooling/verification/tests/fixtures/proxy-consumer.test.ts',
+    code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
+  },
+  {
+    name: 'production Proxy import',
+    file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
+    code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
+  },
+  {
     name: 'external test deep import',
     file: 'tooling/verification/tests/fixtures/external-consumer.test.ts',
     code: "import registry from '@daoyuan/catalog/applause/domain/character-registry.json';\nvoid registry;\n",
@@ -99,6 +114,8 @@ const fixtures: LintFixture[] = [
 ];
 
 const rejectedFixtures = new Set([
+  'external test Proxy import',
+  'production Proxy import',
   'external test deep import',
   'external test private import',
   'external test app import',

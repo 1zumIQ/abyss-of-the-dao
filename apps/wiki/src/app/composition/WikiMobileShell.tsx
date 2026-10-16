@@ -1,5 +1,7 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
@@ -50,7 +52,7 @@ function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefin
 
 export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const t = useTranslations(chromeMessages);
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '');
   const { defaultVersion } = useUserPreferences();
   const { openSettings } = useAuth();
   const themeMenuItem = useMobileShellThemeMenuItem();

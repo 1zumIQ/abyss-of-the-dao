@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
+import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
@@ -64,7 +65,7 @@ export function ChangelogModalNavigationState({ items }: { items: ChangelogItem[
     patchModalInteractionState({
       variant: 'changelog',
       backgroundSearch: undefined,
-      closeToPath: '/changelog',
+      closeToPath: publicWikiRoute('/changelog'),
       closeStrategy: 'history-first',
       characterSequenceEntries,
       characterSequenceVersion: undefined,

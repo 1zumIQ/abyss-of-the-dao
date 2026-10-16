@@ -70,6 +70,13 @@ export type ModuleBoundaryConfig = {
 
 const corePublicEntries: PublicEntryDefinition[] = [
   {
+    id: 'platform.navigation',
+    sourceRoot: 'apps/wiki/src/platform/navigation',
+    entryFile: 'apps/wiki/src/platform/navigation/public-route.ts',
+    importPath: '@/platform/navigation/public-route',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'shared.ui',
     sourceRoot: 'apps/wiki/src/shared/ui',
     entryFile: 'apps/wiki/src/shared/ui/index.ts',
@@ -6132,6 +6139,18 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
       'workshop.shell.ui',
     ],
     targetIds: ['i18n.react'],
+  },
+  {
+    id: 'localized-public-pathnames',
+    sourceIds: [
+      'catalog.gallery.client', 'catalog.preferences.ui', 'catalog.lore.ui',
+    ],
+    targetIds: ['i18n.routing'],
+  },
+  {
+    id: 'wiki-public-navigation',
+    sourceIds: ['catalog.changelog.client', 'catalog.changelog.modal-opening', 'catalog.gallery.client'],
+    targetIds: ['platform.navigation'],
   },
   {
     id: 'ui-entry-family',

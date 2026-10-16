@@ -1,4 +1,6 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from '@/app/composition/lore/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
@@ -63,8 +65,8 @@ export function LoreDirectory({
   searchStatusLabel,
 }: LoreDirectoryProps) {
   const t = useTranslations(messages);
-  const pathname = usePathname();
-  const currentRoute = currentLoreRoute(pathname ?? '');
+  const pathname = publicPathname(usePathname() ?? '');
+  const currentRoute = currentLoreRoute(pathname);
   const [localQuery, setLocalQuery] = useState('');
   const currentQuery = query ?? localQuery;
   const setCurrentQuery = onQueryChange ?? setLocalQuery;
@@ -126,9 +128,9 @@ export function LoreMobileControls({
   searchStatusLabel,
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const router = useRouter();
-  const currentRoute = currentLoreRoute(pathname ?? '');
+  const currentRoute = currentLoreRoute(pathname);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const activeFilterCount = currentRoute.category ? 1 : 0;
   const canResetFilters = Boolean(query.trim() || currentRoute.category);

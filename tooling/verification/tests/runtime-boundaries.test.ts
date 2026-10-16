@@ -740,12 +740,12 @@ function collectRuntimeFileTargets(
   ])];
 }
 
-const rootLayout = 'apps/wiki/src/app/layout.tsx';
+const rootLayout = 'apps/wiki/src/app/[locale]/layout.tsx';
 const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
 const applauseServerRoot = 'apps/wiki/src/modules/catalog/applause/server/';
 const loreIndexRouteEntries = [
-  'apps/wiki/src/app/[version]/lore/layout.tsx',
-  'apps/wiki/src/app/[version]/lore/page.tsx',
+  'apps/wiki/src/app/[locale]/[version]/lore/layout.tsx',
+  'apps/wiki/src/app/[locale]/[version]/lore/page.tsx',
 ] as const;
 
 const markdownRuntimePackages = new Set([
