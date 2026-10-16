@@ -83,8 +83,9 @@ provider fallback。核验证据、适用范围与完整边界见
 2026-10-12 缓存运行时更新：Cloudflare 三个应用统一使用 vinext 1.1.0；Wiki 与
 Workshop 使用官方 `responseStoreAdapter({ mode: 'self-contained' })`，各自 Worker
 拥有独立的 `CACHE_BODIES` R2 bucket 和 `CACHE_METADATA` SQLite Durable Object。
-默认入口关闭 Workers Cache，以逐请求执行现有访问控制与路由；只有官方生成的
-`ResponseStoreBinding` 入口启用 Workers Cache。Preview/Production 的缓存资源隔离，
+默认入口关闭 Workers Cache，以逐请求执行现有访问控制与路由；官方生成的
+`ResponseStoreBinding` 与 Wiki 的公开图片入口 `WikiImageBinding` 启用 Workers Cache。
+图片入口复用现有规范 URL 校验与转换，仅缓存公开不可变图片。Preview/Production 的缓存资源隔离，
 开发使用本地模拟存储；Check IP 保持按访客生成的 no-store 语义，不接入共享响应缓存。
 保留 Wrangler JSONC、现有发布命令和独立交付拓扑，不新增缓存服务 Worker、分片或
 自研缓存层。远端 bucket 创建与部署仍需显式授权。

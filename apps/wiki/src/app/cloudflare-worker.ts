@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
 
 import {
@@ -8,6 +9,7 @@ import {
 } from '#wiki/provider/character-registry-asset';
 import {
   handleWikiImageOptimization,
+  resolveWikiImageOptimizationRequest,
 } from '#wiki/provider/image-optimization';
 import {
   rejectDirectModalRouteRequest,
@@ -18,6 +20,13 @@ import {
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/modules/catalog/applause/server';
+
+export class WikiImageBinding extends WorkerEntrypoint<CloudflareEnv> {
+  async fetch(request: Request): Promise<Response> {
+    return await handleWikiImageOptimization(request, this.env)
+      ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+}
 
 export default {
   async fetch(request, environment, context) {
@@ -32,8 +41,20 @@ export default {
       environment.ASSETS,
     );
     if (characterRegistryResponse) return characterRegistryResponse;
-    const imageResponse = await handleWikiImageOptimization(request, environment);
-    if (imageResponse) return imageResponse;
+    const imageRequest = resolveWikiImageOptimizationRequest(request);
+    if (imageRequest instanceof Response) return imageRequest;
+    if (imageRequest) {
+      // Images are public and independent of request headers. Validate before
+      // the cache so HEAD and malformed requests retain their existing errors.
+      const imageResponse = await context.exports.WikiImageBinding.fetch(
+        new Request(request.url),
+      );
+      const cacheStatus = imageResponse.headers.get('CF-Cache-Status');
+      if (!cacheStatus) return imageResponse;
+      const response = new Response(imageResponse.body, imageResponse);
+      response.headers.set('X-Wiki-Image-Cache', cacheStatus);
+      return response;
+    }
     return handler.fetch(request, environment, context);
   },
 
