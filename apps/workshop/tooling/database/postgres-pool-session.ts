@@ -1,8 +1,8 @@
-export type NeonPoolClient = Readonly<{
+export type PostgresPoolClient = Readonly<{
   release(error?: Error | boolean): void;
 }>;
 
-export type NeonPool<Client extends NeonPoolClient> = Readonly<{
+export type PostgresPool<Client extends PostgresPoolClient> = Readonly<{
   connect(): Promise<Client>;
   end(): Promise<void>;
 }>;
@@ -12,14 +12,14 @@ type OperationOutcome<Result> =
   | Readonly<{ ok: false; error: unknown }>;
 
 /**
- * Owns one short-lived Neon pool and preserves both the operation failure and
+ * Owns one short-lived PostgreSQL pool and preserves both the operation failure and
  * every cleanup failure. Callers add their domain-specific stage at the edge.
  */
-export async function withNeonPoolClient<
-  Client extends NeonPoolClient,
+export async function withPostgresPoolClient<
+  Client extends PostgresPoolClient,
   Result = unknown,
 >(
-  pool: NeonPool<Client>,
+  pool: PostgresPool<Client>,
   action: (client: Client) => Result | Promise<Result>,
 ): Promise<Result> {
   let client: Client | undefined;
@@ -48,7 +48,7 @@ export async function withNeonPoolClient<
   if (cleanupErrors.length > 0) {
     throw new AggregateError(
       outcome.ok ? cleanupErrors : [outcome.error, ...cleanupErrors],
-      'NEON_POOL_SESSION_CLEANUP_FAILED',
+      'POSTGRES_POOL_SESSION_CLEANUP_FAILED',
     );
   }
   if (!outcome.ok) throw outcome.error;

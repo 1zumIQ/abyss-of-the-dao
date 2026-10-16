@@ -289,41 +289,19 @@ export async function readWorkshopCatalog(
     );
     return result.rows.map((row) => JSON.stringify(row));
   };
-  const [
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
-  ] = await Promise.all([
-    readCategory('namespace'),
-    readCategory('enums'),
-    readCategory('sequences'),
-    readCategory('tables'),
-    readCategory('columns'),
-    readCategory('constraints'),
-    readCategory('indexes'),
-    readCategory('functions'),
-    readCategory('triggers'),
-    readCategory('defaultPrivileges'),
-  ]);
-
+  // A catalog snapshot uses one transaction/session. pg does not support
+  // overlapping queries on the same Client; these queries are serial anyway.
   return {
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
+    namespace: await readCategory('namespace'),
+    enums: await readCategory('enums'),
+    sequences: await readCategory('sequences'),
+    tables: await readCategory('tables'),
+    columns: await readCategory('columns'),
+    constraints: await readCategory('constraints'),
+    indexes: await readCategory('indexes'),
+    functions: await readCategory('functions'),
+    triggers: await readCategory('triggers'),
+    defaultPrivileges: await readCategory('defaultPrivileges'),
   };
 }
 
