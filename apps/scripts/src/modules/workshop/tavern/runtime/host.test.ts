@@ -511,6 +511,47 @@ afterEach(async () => {
 });
 
 describe('Workshop Tavern parent host', () => {
+  it.each(['arbitrary command', 'future version', 'invalid plan'] as const)(
+    'rejects %s at the message port without invoking Tavern',
+    async (invalidInput) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const getCurrentCharacterId = vi.fn(() => 'character.png');
+      installBridge(undefined, getCurrentCharacterId);
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { childPort, offer } = await connectOpenModal();
+      getCurrentCharacterId.mockClear();
+
+      const base = {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        actionId: 'action_invalid_0001',
+      };
+      const data = invalidInput === 'arbitrary command'
+        ? { ...base, type: 'run-javascript', sourceCode: 'alert(1)' }
+        : invalidInput === 'invalid plan'
+          ? {
+              ...base,
+              type: 'prepare-apply',
+              plan: {},
+              registrySnapshot: {
+                descriptorBytes: new Uint8Array([1]),
+                indexBytes: new Uint8Array([2]),
+              },
+              artifacts: [],
+            }
+          : { ...base, type: 'capture-snapshot' };
+      childPort.postMessage({
+        schemaVersion: invalidInput === 'future version' ? 2 : 1,
+        data,
+      });
+
+      await screen.findByText('frame-message-invalid');
+      expect(getCurrentCharacterId).not.toHaveBeenCalled();
+    },
+  );
+
   it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installBridge();
