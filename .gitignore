@@ -28,6 +28,7 @@ blob-report/
 .eslintcache
 
 # Local environment and deployment state
+/.certs/
 .env
 .env.*
 !.env.example
