@@ -17,6 +17,7 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { workshopRegistryHttpError } from './http';
@@ -43,7 +44,7 @@ function createRuntime(
 let runtime: ReturnType<typeof createRuntime> | undefined;
 
 function getRuntime() {
-  runtime ??= createRuntime();
+  runtime ??= runWorkshopFailurePhaseSync('runtime_initialization', createRuntime);
   return runtime;
 }
 

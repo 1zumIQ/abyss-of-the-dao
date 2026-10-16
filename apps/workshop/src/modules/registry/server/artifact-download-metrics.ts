@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { Redis } from '@upstash/redis';
+import { errors, Redis } from '@upstash/redis';
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
@@ -269,21 +269,49 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
         });
       },
       async readSnapshot() {
-        const decoded = countSnapshotResultSchemaV1.parse(decodeScriptJson(
-          await withArtifactRedisDeadline(snapshotScript.eval([countsKey], [])),
-        ));
+        let response: unknown;
+        try {
+          response = await withArtifactRedisDeadline(snapshotScript.eval([countsKey], []));
+        } catch (error) {
+          if (error instanceof errors.UpstashJSONParseError) {
+            Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID' as const });
+          } else if (error instanceof errors.UpstashError) {
+            Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_PROVIDER_FAILED' as const });
+          }
+          throw error;
+        }
+        let json: unknown;
+        try {
+          json = decodeScriptJson(response);
+        } catch (error) {
+          if (error instanceof TypeError || error instanceof SyntaxError) {
+            Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID' as const });
+          }
+          throw error;
+        }
+        const decoded = countSnapshotResultSchemaV1.parse(json);
         if (decoded.data.kind === 'failure') {
-          throw new Error('Artifact download count authority is unavailable');
+          throw Object.assign(new Error('Artifact download count authority is unavailable'), {
+            code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED' as const,
+          });
         }
         const counts = new Map<string, number>();
         for (const [packageId, count] of decoded.data.counts) {
           if (counts.has(packageId)) {
-            throw new TypeError('Artifact count snapshot contains duplicate packages');
+            throw Object.assign(new TypeError('Artifact count snapshot contains duplicate packages'), {
+              code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
+            });
           }
           counts.set(packageId, count);
         }
+        const asOf = new Date(decoded.data.redisNowMs);
+        if (!Number.isFinite(asOf.getTime())) {
+          throw Object.assign(new RangeError('Invalid time value'), {
+            code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
+          });
+        }
         return Object.freeze({
-          asOf: new Date(decoded.data.redisNowMs).toISOString(),
+          asOf: asOf.toISOString(),
           counts,
         });
       },

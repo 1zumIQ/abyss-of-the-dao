@@ -729,3 +729,138 @@ restructured without new evidence.
 
 Stop after the plan-budget repair. Keep exact-length, aggregate and verified-closure limits;
 do not introduce another scheduler, cache, memory observer or session state machine.
+
+## 2026-10-16 download-count timeout diagnosis
+
+### MCP recovery and query scope
+
+The previous Cloudflare MCP authentication failure is historical. After the operator
+reconnected with full permissions, `whoami`, telemetry key discovery and an actual
+`dry: true` event query all succeeded for the same account. No API token, remote resource,
+deployment or application setting was changed by this investigation.
+
+The primary comparison window is 2026-10-15 16:30 UTC through 2026-10-16 16:30 UTC
+(October 15 09:30 through October 16 09:30 PDT). Production Worker
+`daoyuan-workshop` used version `7ad18113-347d-44d9-abd4-1f5294f25416` for the
+correlated failures. Wide seven-day event queries used adaptive sampling and missed rare
+events; their empty results are not absence evidence. Directory failure events were
+queried in hourly windows with `abr_level: 1`, then each request was correlated in a
+four-minute window, also at level 1. These are retained logs, not a synthetic load test.
+
+### Observed failures
+
+Five `get_package_counts` failures returned HTTP 503 in this window. They belong to
+the directory's batched `GET /workshop/api/registry/downloads/counts` read path:
+
+| Time (UTC) | Execution | Wall / CPU (ms) | Failure ID |
+| --- | --- | --- | --- |
+| October 15 21:16:10.910 | Response Store revalidation RPC | 10691 / 1114 | `891ad708-e630-413a-b5e8-54b435846601` |
+| October 16 01:35:01.671 | Counts GET | 10567 / 849 | `f1422e72-4a25-4cfc-8426-16285f5d6cc4` |
+| October 16 01:35:22.870 | Counts GET | 10218 / 12 | `64217d11-9ad9-4b7c-93da-c67fd278de9f` |
+| October 16 07:41:52.188 | Response Store revalidation RPC | 74 / 26 | `cd6252d4-9fbd-44a1-915c-68c06fd30a42` |
+| October 16 14:41:29.214 | Response Store revalidation RPC | 20148 / 7 | `97d9dd37-6d6c-4486-a84f-36632323d1bb` |
+
+Three failures occurred inside `ResponseStoreRevalidator.jsrpc`; they must not be omitted
+by a browser-request-only view. Its `outcome: ok` means the invocation completed, even
+when the route reported 503. All five application errors have `kind: UnknownFailure`.
+The current sanitizer intentionally projects unknown errors to that value, and the counts
+handler supplies no owner-defined error projection. Therefore neither the roughly
+ten-second durations nor this error kind proves a Redis timeout. The 74 ms failure also
+shows that these failures cannot all be classified as deadline expiry.
+
+The installation path had one observed artifact GET 503 in the same window, at
+October 16 14:37:00.186 UTC. Its owner projection identifies
+`admit_artifact_download`, `phase: limiter`, `classification: operation-failed`,
+and 238 ms phase duration; the complete invocation used 904 ms wall and 40 ms CPU.
+This is admission failure before file checking, signing and count writing. It is not
+an observed installation counting timeout. The bounded installation query found no
+`phase: counting` timeout in this window; this is not a guarantee about earlier history
+or client-side/network failures outside the retained Worker events.
+
+An additional retained-history check covered approximately October 9 16:35 UTC through
+October 16 16:30 UTC; the earliest boundary rolled forward with the seven-day retention
+window. Daily installation aggregations used `abr_level: 1` and interval 1. All 24
+observed `issue_private_artifact` failures belonged to `file-check / operation-failed`:
+10 on October 11 and 14 on October 15. October 11 was checked by phase/classification
+grouping; all 14 October 15 events were expanded and had 335–1896 ms phase durations.
+There were also 11 `admit_artifact_download` failures across this history; only the
+recent limiter sample above was individually classified here. None of the observed
+issuance failures provides evidence of a counting timeout. This does not identify the
+internal cause of the file-check or earlier limiter failures.
+
+### Call-path interpretation and next boundary
+
+Directory reads run current signed Registry admission, then the disposable runtime cache,
+then a single Redis snapshot `EVAL` containing `TIME + HGETALL` on a miss. Installation
+GET runs authentication, Redis limiter, current Registry/private-file admission, local
+signing, and finally synchronous atomic deduplicated count recording before returning
+the capability. HEAD does not sign or count. Actual artifact bytes travel directly from
+object storage after capability issuance. The observed directory failures and the
+installation limiter failure are separate behaviors.
+
+The installed Response Store adapter can amplify an unsuccessful read: an expired entry
+regenerates through RPC; a non-cacheable response causes lookup to fall back to a direct
+route execution. A 503, or a successful count response whose remaining shared TTL is zero,
+can cause the generic `Vinext response-stage regeneration was not cacheable` message.
+That message is a secondary cache outcome, not the originating exception. The source
+proves this possible repeated work; it does not prove that it caused these five failures.
+The revalidator supplies an execution context. Cache get, schedule and write failures are
+already contained, so a missing cache scheduler is not a supported explanation for 503.
+
+Stop this round at diagnosis. The evidence identifies the directory read path as the
+location of the observed long count failures, but does not distinguish current Registry
+I/O, Redis snapshot I/O and other exceptions within that read. A subsequent repair should
+first preserve safe owner-defined phase/error classification at this boundary, then
+reproduce the identified failing operation before changing timeout, caching or retry
+policy. Do not move installation counting to the background or return a capability after
+failed counting. The existing 10-second Redis deadline and prior decoding optimizations
+are not new candidates without new evidence.
+
+Only this existing record was updated; production code, tests and contracts are unchanged.
+No before/after speedup, project-wide CPU reduction or billing benefit is claimed. The
+table includes correlated internal RPC CPU, but it is not a project CPU total and does
+not include unrelated requests or all cache-write work.
+
+Independent review returned APPROVE with no actionable findings. The reviewer independently
+queried each of the five exact request IDs in four-minute windows at adaptive sampling
+level 1, confirmed every failure ID, version, execution kind and wall/CPU value, and checked
+the read/write call chains and diagnostic limitation. `git diff --check` passed. No code
+tests, builds or browser suites were run for this documentation-only diagnosis, and no
+commit, push, deployment or release ran.
+
+## 2026-10-16 safe download-count phase diagnostics
+
+Directory failures lost their originating exception at the Registry read boundary.
+Existing phase metadata now survives that cause-free mapping and distinguishes Registry
+current/descriptor/Index operations from Redis snapshots, count projection and runtime
+initialization. Known owner codes classify timeout, connection, configuration, schema,
+integrity and provider-response failures; unknown errors keep their phase without raw
+provider detail. The existing failure schema and historical readers are unchanged.
+
+Concurrent count misses still share one authority read. Each rejected caller receives a
+separate error identity with transferred diagnostics, allowing the existing reporter to
+return a log-matched failure ID for each HTTP response without changing global deduplication.
+Public responses, caching, verification, retries, atomic installation counting and the
+30-second Registry / 10-second Redis deadlines retain their existing behavior.
+
+The [operational tracing guide](../../operations/status-monitoring.md#download-count-failure-tracing)
+owns the phase table, response-to-log query steps, RPC correlation and sampling limits.
+
+Review removed three redundant HTTP phase wrappers: the shared JSON encoder already
+records `response_projection`. The HTTP integration now advances to the ten-second
+deadline and covers timeout, one shared Redis read, separate response/log IDs and recovery;
+the overlapping adapter deadline case was removed. SDK timeout normalization, Registry
+failure, privacy and response-projection coverage remain.
+
+Validation before cleanup passed 13 files/159 tests, all four Workshop TypeScript
+configurations, ESLint and module boundaries for 4212 production sources. Independent
+review approved the diagnostic implementation and passed 7 files/102 tests. Cleanup
+validation covers the HTTP, Redis adapter and shared JSON encoder: 3 files/39 tests,
+test-config typechecking, focused ESLint and `git diff --check`.
+
+Real Cloudflare RPC transport and Response Store regeneration remain unverified locally;
+an installed-adapter unit-test attempt reached a build-only `virtual:` loader and was
+removed without new test infrastructure. The prior MCP evidence shows RPC reaches this
+handler; new production diagnostics require separately authorized deployment/acceptance.
+No full build/browser suite, remote write, commit, push or release ran, and no performance
+or billing gain is claimed. The originating timeout still needs the new live phase evidence.

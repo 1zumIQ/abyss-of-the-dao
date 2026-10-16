@@ -5,6 +5,7 @@ import {
   type SanitizedWorkshopFailure,
 } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { enrichWorkshopFailureContext } from '@/platform/observability/server/failure-phase';
 
 import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runtime-handler';
 import { workshopMaterializedRegistryArtifactHttpHandlers } from './materialized-artifact-runtime-handler';
@@ -62,7 +63,9 @@ describe('Registry HTTP bootstrap failure correlation', () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
     const events: SanitizedWorkshopFailure[] = [];
     installWorkshopFailureReporter((error, context) => {
-      const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+      const event = createSanitizedWorkshopFailure(
+        error, 'cloudflare-worker', enrichWorkshopFailureContext(error, context),
+      );
       if (event) events.push(event);
       return event;
     });
@@ -72,6 +75,11 @@ describe('Registry HTTP bootstrap failure correlation', () => {
     expect(events).toHaveLength(1);
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(events[0]?.failureId);
     expect(events[0]).toMatchObject({ boundary: 'http', subsystem: 'registry', operation, method, httpStatus: 503 });
+    if (operation !== 'initialize_private_artifact_download') {
+      expect(events[0]?.error).toMatchObject({
+        phase: 'runtime_initialization', classification: 'unknown', durationMs: expect.any(Number),
+      });
+    }
     expect(response.status).toBe(503);
     expect(response.body).toBeNull();
     expect(response.headers.get('cache-control')).toBe(cacheControl);
