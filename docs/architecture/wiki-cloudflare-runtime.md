@@ -303,8 +303,10 @@ Cache 分三层且 authority 不混淆：
 
 vinext 1.1.0 与 `@vinext/cloudflare` 1.1.0 使用官方
 `responseStoreAdapter({ mode: 'self-contained' })`。同一 Worker 的默认入口逐次执行
-现有 Proxy、内容协商、鉴权与 route dispatch；`ResponseStoreBinding` 是唯一启用
-Workers Cache 的入口，缓存命中不重新渲染页面，也不访问 R2/metadata Durable Object。
+现有 Proxy、内容协商、鉴权与 route dispatch；`ResponseStoreBinding` 对页面与数据启用
+Workers Cache，缓存命中不重新渲染页面，也不访问 R2/metadata Durable Object。
+公开不可变图片通过独立的 `WikiImageBinding` 命名入口使用 Workers Cache，复用既有
+图片校验与转换；默认入口仍不缓存，不扩大页面或鉴权接口的缓存范围。
 边缘 miss 从 `CACHE_BODIES` 读取持久响应，SQLite `CACHE_METADATA` 协调 revision、
 失效与重生成。官方 adapter 同时负责页面和 Next Data Cache，复用现有 tag/path
 失效操作；不新增业务 cache service、分片、双写或手工 cache-key 层。
@@ -376,17 +378,38 @@ Character UI 只依赖 `@/platform/image/client`，由 `#wiki/provider/image` �
   暴露给 Worker。不符合该不可变 Catalog 契约的 legacy/local source 安全直出，不进入
   优化 endpoint；original/handoff 同样直接使用已配置的 asset URL。
 
-Cloudflare custom Worker entry 先于 vinext handler 处理上述私有 `/_next/image` 请求：
+Cloudflare custom Worker entry 先于 vinext handler 识别上述私有 `/_next/image` 请求：
 
 1. Unpic adapter 先把请求宽度上取整到与 Next 配置一致的有限断点并生成 canonical
    `url`、`w`、`q=75` 顺序；Worker 再精确验证该完整 URL 与 hash-versioned WebP 文件名，
    非 canonical 宽度、参数或编码均失败关闭；
-2. 只向 `DAOYUAN_ASSET_ORIGIN` 对应 path 发匿名 `GET`，禁用 redirect，不转发 Cookie、
+2. 默认入口先完成现有方法与规范 URL 校验，再以不携带客户端 header 的 `GET` 调用
+   启用 Workers Cache 的 `WikiImageBinding`。非 GET（包括 HEAD）仍返回 405，非法
+   参数仍返回 400，均不进入缓存；图片内容不依赖 Cookie、Authorization 或条件 header。
+3. 图片入口缓存 miss 时，复用现有转换 handler，只向 `DAOYUAN_ASSET_ORIGIN` 对应 path 发匿名 `GET`，禁用 redirect，不转发 Cookie、
    Authorization 或客户端 header，并要求成功的 image content type；
-3. 经 `IMAGES` binding 以 `scale-down`、WebP、quality 75、禁动画输出；
-4. 成功响应使用一年 `immutable` 的浏览器与 Cloudflare CDN cache policy；
-   `wrangler.jsonc` 的 Workers Cache 根据完整 URL 缓存变体。任何校验、origin 或转换失败
-   都返回 `no-store`。
+4. 经 `IMAGES` binding 以 `scale-down`、WebP、quality 75、禁动画输出；
+5. 成功响应使用一年 `immutable` 的浏览器与 Cloudflare CDN cache policy；
+   `WikiImageBinding` 的 Workers Cache 根据完整 URL 缓存变体，命中时跳过源图读取和
+   图片转换。任何校验、origin 或转换失败都返回 `no-store`。
+
+默认入口将图片内层的 `CF-Cache-Status` 透传为可选的 `X-Wiki-Image-Cache`，用于区分
+图片命中与默认 gateway 自身的缓存状态；它不参与请求或缓存身份，旧版本缺省该 header
+仍按原图片协议处理。本地 Miniflare 不模拟原生 Workers Cache，不能以本地重复请求或
+缓存头断言代替边缘命中验收。
+
+本地 `tooling/platform/wiki-image-worker.test.ts` 使用真实 workerd loopback 与本地 Images
+实现检查 WebP 转换、错误不缓存、非 GET 拒绝及非图片请求的鉴权 header 透传。
+真实边缘验收使用已部署 origin 和已有规范图片 URL，命令只读取所选部署，不上传或部署：
+
+```sh
+pnpm --filter @daoyuan/wiki exec tsx tooling/cloudflare/verify-image-cache.ts \
+  --origin "$WIKI_ORIGIN" --image-url "$WIKI_IMAGE_URL"
+```
+
+验收要求同 POP 后续 GET 明确返回 `X-Wiki-Image-Cache: HIT`，同时检查响应字节一致性、带无效凭据的公开图片、
+非法参数/方法，以及匿名和无效 session 的 `private, no-store`。缺少可信命中信号时
+失败退出，不把外层 `CF-Cache-Status`/`Age`、页面 `X-Vinext-Cache` 或本地模拟结果当作图片命中。
 
 Cloudflare 构建不再注册 vinext `imagesOptimizer()`，避免同一 Catalog 图片存在两套转换
 与缓存 authority；非私有请求仍交回 vinext route/static handling。真实 Preview 必须验证
