@@ -19,6 +19,10 @@ import {
 import { ApplauseButton } from '@/modules/catalog/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
+import {
+  notificationListCodec,
+  notificationUnreadCountCodec,
+} from '@daoyuan/notifications/contracts';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
@@ -369,12 +373,13 @@ describe('AuthProvider', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('keeps anonymous page loads passive until settings request the session', async () => {
+  it('checks the session on page load without opening login UI', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
@@ -449,7 +454,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps cancellation visible in settings and permits a fresh consented login', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     const popup = {
@@ -498,7 +503,6 @@ describe('AuthProvider', () => {
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     await clickDiscordLogin();
     expect(submittedStarts).toHaveLength(2);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('requires fresh settings consent after closing and forwards manual confirmation for the new attempt', async () => {
@@ -1883,13 +1887,9 @@ describe('AuthProvider', () => {
   });
 
   it('keeps the notification login prompt distinct from applause login', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
     renderProvider(undefined, undefined, <><Probe /><NotificationBell /></>);
-    expect(fetchMock).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await screen.findByRole('checkbox', { name: /I have read and agree to/u });
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to view notifications' })).toBeInTheDocument();
@@ -1897,6 +1897,46 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to applaud' })).toBeInTheDocument();
+  });
+
+  it('restores the session and unread count before the first notification interaction', async () => {
+    let resolveSession!: (response: Response) => void;
+    const session = new Promise<Response>((resolve) => { resolveSession = resolve; });
+    vi.stubGlobal('WebSocket', undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return session;
+      if (url === '/api/notifications/unread-count') {
+        return Response.json(notificationUnreadCountCodec.encode({ unreadCount: 1 }));
+      }
+      if (url === '/api/notifications?page=0') {
+        return Response.json(notificationListCodec.encode({
+          page: 0,
+          hasMore: false,
+          items: [{
+            id: '11111111-1111-4111-8111-111111111111',
+            title: 'Restored account notice',
+            audience: 'global',
+            currentStage: 1,
+            unread: true,
+            pollCount: 0,
+            participatedPolls: 0,
+            publishedAt: Date.now(),
+            closesAt: null,
+          }],
+        }));
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider(undefined, undefined, <NotificationBell />);
+
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeDisabled();
+    await act(async () => { resolveSession(Response.json(AUTHENTICATED_SESSION)); });
+
+    const bell = await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(bell);
+    expect(await screen.findByRole('button', { name: /^Restored account notice/u })).toBeInTheDocument();
   });
 
   it('closes the session prompt when its iframe backdrop is clicked', async () => {
