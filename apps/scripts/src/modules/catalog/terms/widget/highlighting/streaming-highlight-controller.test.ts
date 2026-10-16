@@ -203,11 +203,10 @@ describe('streaming highlight controller + tavern adapter', () => {
     };
     const paint = vi.fn((
       _messageId: number,
-      snapshot: { versionToken: string },
+      _snapshot: unknown,
       spans: readonly unknown[],
     ) => ({
       status: 'painted' as const,
-      versionToken: snapshot.versionToken,
       paintedSpanCount: spans.length,
     }));
     const clear = vi.fn();
@@ -262,11 +261,10 @@ describe('streaming highlight controller + tavern adapter', () => {
     };
     const paint = vi.fn((
       _messageId: number,
-      snapshot: { versionToken: string },
+      _snapshot: unknown,
       spans: readonly { text: string; runId: string }[],
     ) => ({
       status: 'painted' as const,
-      versionToken: snapshot.versionToken,
       paintedSpanCount: spans.length,
     }));
     const controller = createController(bridge, {
@@ -306,10 +304,9 @@ describe('streaming highlight controller + tavern adapter', () => {
       widgetId: 'w-mvu-boundary',
       streamPainter: {
         supported: true,
-        paint(messageId, snapshot, spans) {
+        paint(_messageId, _snapshot, spans) {
           return {
             status: 'painted',
-            versionToken: snapshot.versionToken,
             paintedSpanCount: spans.length,
           };
         },
@@ -515,7 +512,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
-  it('clears empty desired set through apply when needsApply is true', () => {
+  it('clears term highlights when the desired span set becomes empty', () => {
     const { bridge } = createBridgeWithListeners();
     const controller = createController(bridge, {
       widgetId: 'w-empty',
@@ -1074,8 +1071,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       widgetId: 'w-bounded-retention',
       streamPainter: {
         supported: true,
-        paint(_messageId, snapshot, spans) {
-          return { status: 'painted', versionToken: snapshot.versionToken, paintedSpanCount: spans.length };
+        paint(_messageId, _snapshot, spans) {
+          return { status: 'painted', paintedSpanCount: spans.length };
         },
         clear(messageId) { releasedMessageIds.add(messageId); },
         dispose() {},

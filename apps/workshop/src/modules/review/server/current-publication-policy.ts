@@ -3,7 +3,7 @@ import 'server-only';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV1,
+  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 
@@ -13,9 +13,8 @@ import type {
 
 export function resolveSubmissionPublicationCandidate(
   content: SubmissionContentDataV1,
-  catalog: unknown,
+  catalog: TrustedCatalogSnapshotDataV1,
 ) {
-  const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse(catalog);
   const candidate = prePublicationPackageCandidateSchemaV1.parse({
     id: content.package.id,
     type: content.package.type,
@@ -30,7 +29,7 @@ export function resolveSubmissionPublicationCandidate(
           : entry.content.worldbook.enabled,
     })),
   });
-  return resolvePrePublicationCandidate(candidate, currentCatalog);
+  return resolvePrePublicationCandidate(candidate, catalog);
 }
 
 /**
@@ -43,7 +42,7 @@ export function isSubmissionCurrentlyPublishable(
   catalog: FrozenWorkshopValidationCatalog,
 ): boolean {
   try {
-    const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse(catalog.envelope.data);
+    const currentCatalog = catalog.envelope.data;
     const currentPackage = currentCatalog.packages.find(({ id }) => id === content.package.id);
     if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
       return false;

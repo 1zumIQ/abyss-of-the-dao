@@ -1,17 +1,29 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   downloadRankingPageCodec,
+  decodeRegistryIndexWire,
   packageDownloadCountCodec,
   packageDownloadCountsCodec,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
+  registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
 } from '@/modules/registry/server';
+import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
+import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
+import type { MaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
+import { sanitizedWorkshopFailureSchema } from '@/platform/observability';
+import { readWorkshopFailureId } from '@/platform/observability/support';
+import {
+  configureWorkshopServerObservability,
+  reportWorkshopServerFailure,
+} from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 
@@ -193,5 +205,183 @@ describe('download ranking HTTP handlers', () => {
     ));
     expect(response.status).toBe(404);
     expect(fixture.service.readPage).not.toHaveBeenCalled();
+  });
+});
+
+function createAuthorityHandlers(options: Readonly<{
+  evaluate: () => Promise<unknown>;
+  loadRegistry?: MaterializedRegistryReader;
+}>) {
+  const identity = 'c'.repeat(64);
+  const authority = createRedisArtifactDownloadAuthority({
+    environment: 'preview',
+    redis: { createScript: () => ({ eval: options.evaluate }) },
+  });
+  const service = createDownloadRankingService({
+    environment: 'preview',
+    loadRegistry: options.loadRegistry ?? (async () => ({
+      descriptor: registrySnapshotDescriptorWireSchemaV1.parse({
+        schemaVersion: 1,
+        trustDomain: 'preview',
+        generation: '42',
+        createdAt: '2026-07-20T00:00:00.000Z',
+        expiresAt: '2026-07-27T00:00:00.000Z',
+        contentBaseUrl: 'https://workshop-content.example/',
+        indexPath: `workshop-static/registry/v1/indexes/${identity}.json`,
+        indexSha256: identity,
+        indexByteLength: 1,
+        signature: {
+          algorithm: 'Ed25519',
+          keyId: 'preview-registry-v1',
+          value: 'A'.repeat(86),
+        },
+      }),
+      index: decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
+    })),
+    counts: authority.counts,
+    cache: { get: async () => null, set: async () => undefined },
+    background: { schedule: () => undefined },
+    now: () => Date.parse(asOf),
+  });
+  return createDownloadRankingHttpHandlers({
+    environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    service,
+  });
+}
+
+describe('download count failure tracing', () => {
+  beforeAll(() => configureWorkshopServerObservability());
+  beforeEach(() => {
+    installWorkshopFailureReporter((error, context) => (
+      reportWorkshopServerFailure(error, 'cloudflare-worker', context, 'test')
+    ));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function captureFailures() {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    return () => output.mock.calls.map(([serialized]) => (
+      sanitizedWorkshopFailureSchema.parse(JSON.parse(serialized as string))
+    ));
+  }
+
+  function countsRequest() {
+    return new Request(`https://private-host.example${registryPackageDownloadCountsApiUrl([packageId])}`, {
+      headers: { authorization: 'Bearer private-token', cookie: 'private-cookie' },
+    });
+  }
+
+  it('correlates each concurrent HTTP failure to a shared Redis timeout and recovers on the next read', async () => {
+    vi.useFakeTimers();
+    const failures = captureFailures();
+    const evaluate = vi.fn<() => Promise<unknown>>()
+      .mockImplementationOnce(() => new Promise<never>(() => {}))
+      .mockResolvedValue(JSON.stringify({
+        schemaVersion: 1,
+        data: { kind: 'snapshot', redisNowMs: Date.parse(asOf), counts: [] },
+      }));
+    const handlers = createAuthorityHandlers({ evaluate });
+    const pending = Promise.all([
+      handlers.packageCounts(countsRequest()),
+      handlers.packageCounts(countsRequest()),
+    ]);
+
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const responses = await pending;
+    const logs = failures();
+
+    expect(evaluate).toHaveBeenCalledOnce();
+    expect(logs).toHaveLength(2);
+    const ids = responses.map((response) => readWorkshopFailureId(response.headers));
+    expect(new Set(ids).size).toBe(2);
+    for (const response of responses) {
+      expect(response.status).toBe(503);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      const failure = logs.find(({ failureId }) => failureId === readWorkshopFailureId(response.headers));
+      expect(failure).toMatchObject({
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'get_package_counts',
+        httpStatus: 503,
+        httpCode: 'SERVICE_UNAVAILABLE',
+        error: {
+          phase: 'download_counts_snapshot',
+          classification: 'network_timeout',
+          code: 'WORKSHOP_ARTIFACT_REDIS_TIMEOUT',
+          durationMs: expect.any(Number),
+        },
+      });
+      expect(await response.json()).toEqual({
+        schemaVersion: 1,
+        data: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'The Workshop Registry is temporarily unavailable',
+        },
+      });
+    }
+    expect(JSON.stringify(logs)).not.toMatch(/private-host|private-token|private-cookie|packageId|SQL/u);
+
+    const recovered = await handlers.packageCounts(countsRequest());
+    expect(recovered.status).toBe(200);
+    expect(packageDownloadCountsCodec.decode(await recovered.json()).data.items).toEqual([]);
+    expect(evaluate).toHaveBeenCalledTimes(2);
+    expect(failures()).toHaveLength(2);
+  });
+
+  it('distinguishes Registry failures at the same HTTP reporting boundary without exposing the cause', async () => {
+    const failures = captureFailures();
+    const evaluate = vi.fn(async () => undefined);
+    const handlers = createAuthorityHandlers({
+      evaluate,
+      loadRegistry: async () => {
+        throw Object.assign(new Error('https://private-host.example/private-token SQL private-body'), {
+          code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
+        });
+      },
+    });
+
+    const response = await handlers.packageCounts(countsRequest());
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(failures()).toEqual([expect.objectContaining({
+      failureId: readWorkshopFailureId(response.headers),
+      operation: 'get_package_counts',
+      error: expect.objectContaining({
+        phase: 'registry_read',
+        classification: 'provider_response',
+        code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
+        durationMs: expect.any(Number),
+      }),
+    })]);
+    expect(JSON.stringify(failures())).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
+    expect(await response.text()).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
+    expect(evaluate).not.toHaveBeenCalled();
+  });
+
+  it('reports response validation separately from dependency reads', async () => {
+    const failures = captureFailures();
+    const fixture = createFixture();
+    fixture.service.readPackages.mockResolvedValue({
+      cache,
+      data: { asOf, items: [{ packageId, downloadCount: -1 }] },
+    });
+
+    const response = await fixture.handlers.packageCounts(countsRequest());
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(failures()).toEqual([expect.objectContaining({
+      failureId: readWorkshopFailureId(response.headers),
+      operation: 'get_package_counts',
+      error: expect.objectContaining({
+        phase: 'response_projection',
+        classification: 'schema_validation',
+        durationMs: expect.any(Number),
+      }),
+    })]);
   });
 });

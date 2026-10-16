@@ -16,7 +16,17 @@ Verify descriptor raw strict canonical bytes/signature/build trust-root/freshnes
 
 Current Index v4 restores full v3 in-memory model losslessly; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
 
-Budgets: Index 16 MiB uncompressed, 10,000 packages/releases total, 256 releases/package, 100,000 relation edges, 64 Manifests. RD 12 MiB; proposed closure 768 releases, 64 MiB accumulated verified RD, 10,240 entries. Reserve declared authenticated bytes before up to six concurrent reads; reserved+retained never exceeds budget, bytes transfer to Worker without duplicate main-thread body. Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
+Budgets: Index 16 MiB uncompressed, 10,000 packages/releases total, 256 releases/package, 100,000 relation edges, 64 Manifests. RD 12 MiB; proposed closure 768 releases, 64 MiB accumulated verified RD, 10,240 entries. Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
+
+Before the first ReleaseDocument fetch, authenticate every resource and reserve the complete
+plan's declared byte total against the existing aggregate budget. Up to six workers each read
+a distinct plan index once. The exact-byte reader allocates one output buffer of that resource's
+authenticated length and rejects shorter or longer decoded bodies. The sum of in-flight and
+completed document output capacities therefore cannot exceed the already accepted plan total;
+per-request counters add no separate admissibility check. This is a document-output budget,
+not a measurement of browser transport buffers, total process memory or garbage collection.
+Bytes transfer to Worker without a duplicate main-thread body; the Worker retains its separate
+verified-closure budgets and watermarks.
 
 ## Solve and Worker lifecycle
 
