@@ -165,6 +165,62 @@ HTTP readiness nor re-downloads the newly verified Index. Blob CAS and database
 transactions cannot roll back atomically; post-CAS failures use existing retry/
 reconciliation instead of promising pointer reversal.
 
+## Download-count failure tracing
+
+Directory count reads use `get_package_counts`; package-detail reads use
+`get_package_count`, and the ranking endpoint uses `get_download_rankings`.
+Installation uses separate `admit_artifact_download` and `issue_private_artifact`
+operations. An installation `limiter` or `file-check` failure is not a count-write
+failure; the latter has `phase: counting`.
+
+The count-read path uses the existing safe phase metadata and HTTP reporter:
+
+| Phase | Failed operation |
+| --- | --- |
+| `runtime_initialization` | Lazy HTTP runtime/configuration construction |
+| `registry_read` | Registry runtime creation or an unannotated Registry reader failure |
+| `registry_current_read` | Private current pointer and bounded body read |
+| `registry_descriptor_verify` | Descriptor decode, trust binding, signature or start-time check |
+| `registry_index_read` | Immutable Index request and bounded body read |
+| `registry_index_verify` | Original Index bytes, identity and schema verification |
+| `download_counts_snapshot` | Redis snapshot request, deadline and response decoding |
+| `download_counts_projection` | Current Registry and count snapshot projection |
+| `response_projection` | HTTP JSON response validation/encoding |
+
+`error.classification` distinguishes fixed known timeout/connection codes,
+configuration, schema validation, integrity and provider-response failures.
+Unrecognized exceptions retain `unknown` with their failing phase. The Redis SDK
+does not expose a reliable HTTP status for every provider error; do not infer
+authentication, rate limiting or timeout from provider messages. Diagnostics
+contain fixed codes and the failed step's `durationMs`, without provider messages,
+URLs, keys, commands, headers or response bodies. Existing public HTTP errors and
+cache policy remain unchanged.
+
+To follow a failure after these changes are deployed:
+
+1. Read `X-Workshop-Failure-Id` from the failed HTTP response. The existing browser
+   data client also retains it as `WorkshopDataError.failureId`.
+2. In Cloudflare Workers logs, find `event: workshop.failure` with that exact
+   `failureId`. Check `operation`, `error.phase`, `error.classification`, fixed
+   `error.code` when present, and `error.durationMs`. Each concurrent HTTP caller
+   has its own report/response ID even when its Redis read was shared.
+3. Use that event's Cloudflare `$metadata.requestId` to find its invocation event
+   and wall/CPU/outcome; follow `$metadata.traceId` when available to correlate
+   related internal calls. HTTP events may also have the application's safe
+   `requestId` from `cf-ray`. Response Store revalidation does not replay `cf-ray`,
+   so its application event may omit that field; Cloudflare's RPC metadata remains
+   the association point.
+4. Include `ResponseStoreRevalidator.jsrpc` events. A generic response-stage
+   cacheability error can follow the actual reported 503. An invocation outcome
+   of `ok` does not imply that its route returned a successful HTTP status.
+
+For MCP queries, discover the current keys/values, use `dry: true`, and check
+adaptive sampling. Narrow time windows until `abr_level: 1` for rare-event
+investigation; inspect aggregate sample intervals before treating counts as exact.
+A wide sampled query returning zero does not prove absence. This is failure
+correlation using existing logs, not a new distributed-tracing system or proof of
+delivery for every event.
+
 ## Migration and remaining work
 
 For a monitoring rollout, verify the implementation, two-hour maintenance Cron
