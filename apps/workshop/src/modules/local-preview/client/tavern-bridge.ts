@@ -2,7 +2,10 @@
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
+  WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
@@ -45,9 +48,6 @@ export {
   type WorkshopTavernBridgeOperation,
   type WorkshopTavernBridgeTransportFailure,
 } from './workshop-preview-errors';
-
-const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
-const TAVERN_INITIAL_OFFER_TIMEOUT_MS = 20_000;
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -550,8 +550,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
       }
     }, phase === 'initial-offer'
-      ? TAVERN_INITIAL_OFFER_TIMEOUT_MS
-      : TAVERN_CONNECTION_TIMEOUT_MS);
+      ? WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS
+      : WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
   }
 
   function invalidateUnknownApply(actionId: string): void {
@@ -1001,6 +1001,17 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         } else {
           publish(CONNECTING_STATE);
           startConnectionDeadline('initial-offer');
+          try {
+            options.targetWindow.parent.postMessage(
+              workshopTavernConnectionRequestCodec.encode({
+                source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+                type: 'request-connection',
+              }),
+              '*',
+            );
+          } catch {
+            // Discovery is optional: historical hosts still offer on load/retry.
+          }
         }
       }
       let connected = true;
