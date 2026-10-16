@@ -9,6 +9,7 @@ import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
 import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
+import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
   ? Object.fromEntries(Object.entries(parseEnv(
@@ -44,6 +45,7 @@ export default defineConfig({
     conditions: ['cloudflare', 'workerd', 'module', 'browser'],
   },
   plugins: [
+    wikiCloudflareBuildBoundaries(),
     vinext({
       cache: responseStoreAdapter({ mode: 'self-contained' }),
     }),

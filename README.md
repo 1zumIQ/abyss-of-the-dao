@@ -139,16 +139,33 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build:cloudflare
-pnpm build:vercel
 pnpm validate:module-boundaries
 pnpm validate:catalog-versions
 pnpm peers check
 ```
 
 Run the narrowest relevant checks first. Husky pre-commit owns
-`pnpm check:affected`; pre-push owns the complete `pnpm verify:local`. Wait for
-final exit status. Pushes, releases, remote writes and paid operations require
-explicit authorization.
+`pnpm check:affected`; pre-push owns `pnpm verify:local`. The default gate runs
+common checks, Cloudflare builds and artifact constraints, and Cloudflare HTTP
+and production browser regressions. Wait for final exit status.
+
+Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
+in the repository root `.env.local` to append them to local verification;
+missing values and values other than `true` leave them disabled. Shell values
+override the file, including `false`. Only this switch is read from the root
+file; unrelated variables are not exported to application commands.
+
+```bash
+pnpm verify:local                          # Common and Cloudflare verification
+DAOYUAN_VERIFY_VERCEL=true pnpm verify:local # Also verify Vercel artifacts
+pnpm verify:vercel                         # Explicit Vercel build/artifact checks
+pnpm build:vercel                          # Explicit Vercel build only
+```
+
+Explicit Vercel commands always run regardless of the switch. Enable Vercel
+verification when validating that target or preparing a Vercel release. This
+local preference does not change remote deployment configuration. Pushes,
+releases, remote writes and paid operations require explicit authorization.
 
 ## Agent-friendly Markdown
 

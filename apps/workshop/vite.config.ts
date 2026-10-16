@@ -9,7 +9,8 @@ import vinext from 'vinext';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from './tooling/performance/static-chunk-closure';
+import { findStaticClosureModule, isBundledPackage } from '@daoyuan/verification/static-chunk-closure';
+import { workshopCloudflareClientBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,
   workshopDevelopmentBase,
@@ -154,6 +155,12 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Node-native module: ${nodeNativeSharpModule}`,
           ].join('\n'));
         }
+        const vercelWorkflowModule = cleanModuleIds.find(moduleId => (
+          isBundledPackage(moduleId, 'workflow') || isBundledPackage(moduleId, '@workflow')
+        ));
+        if (vercelWorkflowModule !== undefined) {
+          throw new Error(`Cloudflare bundle contains Vercel Workflow: ${vercelWorkflowModule}`);
+        }
         if (!isCloudflareDevelopment) {
           const bundledDevelopmentModule = cleanModuleIds.find(
             (moduleId) => moduleId === cloudflareDevelopmentProviderRoot
@@ -170,7 +177,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
         );
         if (appBrowserEntry) {
           const optionalObservabilityModule = findStaticClosureModule(
-            output,
+            [output],
             (fileName) => {
               const importedOutput = bundle[fileName];
               return importedOutput?.type === 'chunk'
@@ -186,7 +193,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             ].join('\n'));
           }
           const localPreviewGraphDependency = findStaticClosureModule(
-            output,
+            [output],
             (fileName) => {
               const importedOutput = bundle[fileName];
               return importedOutput?.type === 'chunk'
@@ -257,6 +264,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),
+    workshopCloudflareClientBoundaries(),
     enforceCloudflareBundleBoundaries(),
     vinext({
       cache: responseStoreAdapter({ mode: 'self-contained' }),

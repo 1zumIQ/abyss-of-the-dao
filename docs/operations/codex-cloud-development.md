@@ -63,7 +63,9 @@ directory so Wrangler can write its local configuration. For historical Vercel
 Wiki builds, use nonempty `NEXT_PUBLIC_ASSET_CDN_BASE_URL=http://127.0.0.1:3002`
 as the local public asset origin; this neither starts services nor uses production
 assets. `verify:local` checks local database schema/lineage, Resolver rebuilds,
-both platform builds, HTTP semantics and browsers. It does not migrate the
+Cloudflare builds, HTTP semantics and browsers. Vercel builds and artifact checks
+are appended only with `DAOYUAN_VERIFY_VERCEL=true` (shell overrides root
+`.env.local`); explicit `pnpm verify:vercel` always runs them. It does not migrate the
 business database, deploy, or release CDN assets.
 
 Publish the environment after its checks pass, then verify versions, installation

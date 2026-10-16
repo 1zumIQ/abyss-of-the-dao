@@ -456,13 +456,18 @@ describe('monorepo operational safety', () => {
       'test:e2e:navigation',
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
-      'verify:http-semantics',
+      'verify:vercel:optional',
     ]) {
       expect(verify).toContain(required);
     }
     expect(audit).toContain('--prod');
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
+    expect(verify).not.toContain('pnpm build:vercel');
+    const vercel = rootPackage.scripts?.['verify:vercel'] ?? '';
+    expect(vercel).toContain('pnpm build:vercel');
+    expect(vercel).toContain('verify:route-runtime-boundaries --assume-fresh');
+    expect(vercel).toContain('verify:next-build-budgets --assume-fresh');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
   });

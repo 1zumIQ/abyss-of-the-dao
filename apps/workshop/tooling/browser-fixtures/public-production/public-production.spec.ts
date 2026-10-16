@@ -52,10 +52,17 @@ function captureBrowserErrors(
   return errors;
 }
 
-async function routeFixtureRegistryIndex(
+async function routePublicClientFixtures(
   page: Page,
   origin: string,
 ): Promise<void> {
+  // Wiki owns the primary session endpoint and is absent from this isolated
+  // Workshop fixture. Exercise the same missing-primary fallback on both runtimes.
+  await page.route(`${origin}/api/auth/session`, (route) => route.fulfill({
+    body: '',
+    headers: { 'cache-control': 'no-store' },
+    status: 404,
+  }));
   const fixturePath = process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE];
   if (!fixturePath) {
     throw new Error('Public production Registry fixture is unavailable');
@@ -246,7 +253,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   const sessionResponses = Promise.all(SESSION_PATHNAMES.map(
     (pathname) => page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -339,7 +346,7 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   await routeEmptyDownloadCounts(page);
 
   const response = await page.goto('/workshop?sort=downloads');
@@ -362,7 +369,7 @@ test('the mobile directory keeps variable-height cards separated while scrolling
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   await routeEmptyDownloadCounts(page);
 
   const response = await page.goto('/workshop');

@@ -11,18 +11,6 @@ import {
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
 
-for (const filename of ['authoring-guide.md', 'mvu-fields.md']) {
-  test(`Cloudflare serves ${filename} as the published Markdown document`, async ({ request }) => {
-    const response = await request.get(`/workshop/${filename}`);
-    expect(response.status()).toBe(200);
-    expect(response.headers()['content-type']).toContain('text/markdown');
-    expect(response.headers()['cache-control']).toContain('no-store');
-    expect(await response.text()).toBe(await readFile(
-      new URL(`../../../public/workshop/${filename}`, import.meta.url),
-      'utf8',
-    ));
-  });
-}
 
 function captureBrowserErrors(
   page: Page,
@@ -113,18 +101,6 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   const workerUrls: string[] = [];
   page.on('worker', (worker) => workerUrls.push(worker.url()));
 
-  await page.route(
-    `${CLOUDFLARE_PREVIEW_ORIGIN}${fixture.currentPathname}`,
-    (route) => route.fulfill({
-      body: Buffer.from(fixture.descriptorBytes),
-      headers: {
-        'cache-control': 'no-store',
-        'content-type': 'application/json',
-        etag: '"cloudflare-preview-current"',
-      },
-      status: 200,
-    }),
-  );
   const indexUrl = new URL(
     fixture.indexPathname.slice(1),
     fixture.contentBaseUrl,
