@@ -30,7 +30,6 @@ export type ToastOptions = Readonly<{
 type ToastContextValue = Readonly<{
   showToast(input: ToastOptions | string): string | undefined;
   closeToast(id: string): void;
-  updateToast(id: string, input: ToastOptions): void;
 }>;
 
 type ToastData = Readonly<{ actions?: ReactNode }>;
@@ -47,7 +46,6 @@ const TOAST_ICONS: Record<string, LucideIcon> = {
 const fallbackToastContext: ToastContextValue = {
   showToast: () => undefined,
   closeToast: () => undefined,
-  updateToast: () => undefined,
 };
 
 const ToastContext = createContext<ToastContextValue>(fallbackToastContext);
@@ -56,41 +54,32 @@ export function useToast(): ToastContextValue {
   return useContext(ToastContext);
 }
 
-function toManagerOptions(options: ToastOptions) {
-  const title = typeof options.message === 'string' ? options.message.trim() : options.message;
-  return {
-    title,
-    description: options.description,
-    type: options.tone ?? 'info',
-    priority: options.tone === 'error' || options.tone === 'warning' ? ('high' as const) : undefined,
-    timeout: options.persistent ? 0 : Math.max(0, options.duration ?? DEFAULT_TOAST_DURATION_MS),
-    actionProps: options.action
-      ? { children: options.action.label, onClick: options.action.onClick }
-      : undefined,
-    onClose: options.onDismiss,
-    data: { actions: options.actions },
-  };
-}
-
 function ToastScope({ children }: { children: ReactNode }) {
   const t = useTranslations(uiMessages);
-  const { toasts, add, close, update } = Toast.useToastManager<ToastData>();
+  const { toasts, add, close } = Toast.useToastManager<ToastData>();
   const context = useMemo<ToastContextValue>(() => ({
     showToast(input) {
       const options = typeof input === 'string' ? { message: input } : input;
-      const mapped = toManagerOptions(options);
-      if (mapped.title === '') return undefined;
-      return add({ ...mapped, id: options.id });
+      const title = typeof options.message === 'string' ? options.message.trim() : options.message;
+      if (title === '') return undefined;
+      return add({
+        id: options.id,
+        title,
+        description: options.description,
+        type: options.tone ?? 'info',
+        priority: options.tone === 'error' || options.tone === 'warning' ? 'high' : undefined,
+        timeout: options.persistent ? 0 : Math.max(0, options.duration ?? DEFAULT_TOAST_DURATION_MS),
+        actionProps: options.action
+          ? { children: options.action.label, onClick: options.action.onClick }
+          : undefined,
+        onClose: options.onDismiss,
+        data: { actions: options.actions },
+      });
     },
     closeToast(id) {
       close(id);
     },
-    updateToast(id, input) {
-      const mapped = toManagerOptions(input);
-      if (mapped.title === '') return;
-      update(id, mapped);
-    },
-  }), [add, close, update]);
+  }), [add, close]);
 
   return (
     <ToastContext value={context}>

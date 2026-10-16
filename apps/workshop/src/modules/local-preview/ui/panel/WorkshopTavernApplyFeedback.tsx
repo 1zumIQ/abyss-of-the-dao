@@ -46,7 +46,7 @@ export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   const active = message !== null && dismissedOperation !== operation;
 
   useEffect(() => {
-    if (!active || message === null) {
+    if (!active) {
       closeToast(TAVERN_APPLY_TOAST_ID);
       return;
     }
