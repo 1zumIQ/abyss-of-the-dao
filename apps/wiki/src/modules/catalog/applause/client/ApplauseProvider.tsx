@@ -1,5 +1,6 @@
 'use client';
 
+import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -217,7 +218,7 @@ function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) =>
     if (!notice || notice.id === lastNoticeIdRef.current) return;
     lastNoticeIdRef.current = notice.id;
     onNotice?.(notice.messageKey
-      ? <LocalizedMessage messages={messages} messageKey={notice.messageKey} />
+      ? <LocalizedMessage message={selectMessage(messages, notice.messageKey)} />
       : notice.message);
   }, [notice, onNotice]);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import '@/modules/authoring/ui/editor/editor.css';
 
@@ -21,7 +21,7 @@ export default function DraftEditorLoading() {
       <div className="c-ed-content" aria-hidden="true">
         <div className="c-skeleton c-ed-loading__panel" />
       </div>
-      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="loadingDraft" /></span>
+      <span className="sr-only">{translateCopy('loadingDraft')}</span>
     </div>
   );
 }

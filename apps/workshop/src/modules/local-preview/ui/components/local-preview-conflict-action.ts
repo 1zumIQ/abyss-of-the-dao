@@ -1,13 +1,13 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 
 import type {
   LocalPreviewGraphNodeViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
-type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
+type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);
 
 export type LocalPreviewConflictNodeAction =
   | Readonly<{

@@ -1,7 +1,14 @@
-import type { LocalPreviewDiagnosticOverlayItemV1 } from '@/modules/local-preview/ui/view-model';
+import type {
+  LocalPreviewDiagnosticDetailV1,
+  LocalPreviewDiagnosticOverlayItemV1,
+  LocalPreviewLocatorTitleVariantV1,
+} from '@/modules/local-preview/ui/view-model';
 
 type LocalPreviewVerdictDiagnosticCode = LocalPreviewDiagnosticOverlayItemV1['code'];
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import type { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+import type { LocalPreviewGraphTranslator } from '@/modules/local-preview/ui/components/graph-text';
+
+type GraphMessageKey = keyof typeof localPreviewGraphMessages.en;
 
 export const localPreviewDiagnosticCategoryMessageKeys = {
   content: "content_status",
@@ -220,4 +227,84 @@ export const localPreviewDiagnosticMessageKeys = {
     title: "verify_the_effects_in_sillytavern",
     description: "current_tavern_does_not_provide_complete_regex_plugin_or_runtime_envir",
   },
-} as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: keyof typeof localPreviewMessages.en; description: keyof typeof localPreviewMessages.en }>>;
+} as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
+
+const locatorTitleMessageKeys = {
+  'id-name-mismatch': "entry_id_and_name_differ",
+  'multiple-candidates': "multiple_candidate_entries_found",
+} as const satisfies Record<LocalPreviewLocatorTitleVariantV1, GraphMessageKey>;
+
+/** The single code-to-copy table for overlay findings. */
+export function localPreviewDiagnosticItemMessageKeys(
+  item: Pick<LocalPreviewDiagnosticOverlayItemV1, 'code' | 'titleVariant'>,
+): Readonly<{ title: GraphMessageKey; description: GraphMessageKey }> {
+  const keys = localPreviewDiagnosticMessageKeys[item.code];
+  return item.titleVariant ? { ...keys, title: locatorTitleMessageKeys[item.titleVariant] } : keys;
+}
+
+/** Renders one locale-free evidence line; quoted host values pass through unchanged. */
+export function localPreviewDiagnosticDetailText(
+  detail: LocalPreviewDiagnosticDetailV1,
+  t: LocalPreviewGraphTranslator,
+): string {
+  const value = (text: string | null) => (
+    text === null ? t('diagnostic.detail.unreadable') : text || t('diagnostic.detail.unnamed')
+  );
+  const match = (matches: boolean) => t(matches ? 'diagnostic.detail.matches' : 'diagnostic.detail.doesNotMatch');
+  switch (detail.kind) {
+    case 'ownership':
+      return t('diagnostic.detail.ownership', {
+        name: value(detail.worldbookName),
+        nameTruncated: detail.nameTruncated ? t('diagnostic.detail.nameTruncated') : '',
+        bound: t(detail.bound ? 'diagnostic.detail.bound' : 'diagnostic.detail.unbound'),
+        bindingCount: detail.bindingCount,
+        validBindingCount: detail.validBindingCount,
+        ledgerCount: detail.ledgerCount,
+        validLedgerCount: detail.validLedgerCount,
+        reasons: detail.reasons
+          .map((reason) => t(`diagnostic.detail.ownershipReason.${reason}`))
+          .join(t('diagnostic.detail.reasonSeparator')),
+      });
+    case 'locator':
+      return t('diagnostic.detail.locator', {
+        scope: t(`diagnostic.detail.scope.${detail.sourceType}`),
+        name: value(detail.name),
+        position: detail.position,
+        id: value(detail.id),
+      });
+    case 'locator-expected':
+      return t('diagnostic.detail.locatorExpected', {
+        scope: t(`diagnostic.detail.scope.${detail.sourceType}`),
+        name: value(detail.name),
+        id: value(detail.id),
+        count: detail.candidateCount,
+      });
+    case 'locator-candidate':
+      return t('diagnostic.detail.locatorCandidate', {
+        expectedName: value(detail.expectedName),
+        position: detail.position,
+        name: value(detail.name),
+        id: value(detail.id),
+        idMatch: match(detail.idMatches),
+        nameMatch: match(detail.nameMatches),
+      });
+    case 'extension':
+      return t('diagnostic.detail.extension', {
+        id: value(detail.id),
+        version: value(detail.version),
+        range: value(detail.versionRange),
+      });
+    case 'regex-conflict':
+      return t('diagnostic.detail.regexConflict', {
+        name: value(detail.characterName),
+        scope: t(`diagnostic.detail.regexScope.${detail.scope}`),
+        externalName: value(detail.externalName),
+        id: value(detail.id),
+      });
+    case 'runtime':
+      return t('diagnostic.detail.runtime', {
+        version: value(detail.version),
+        range: value(detail.versionRange),
+      });
+  }
+}

@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 
 import { useEffect, useRef } from 'react';

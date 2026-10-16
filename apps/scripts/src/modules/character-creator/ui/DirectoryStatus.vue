@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText, localizeCreatorStatus } from '../i18n';
+import { ccText } from '../i18n';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
 defineProps<{ state: OpeningDirectoryClientState }>();
@@ -34,7 +34,7 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     class="cc-directory-status"
     role="status"
   >
-    <p>{{ localizeCreatorStatus(state.error?.message) || ccText('The preset directory is temporarily unavailable.') }}</p>
+    <p>{{ ccText(state.error?.key ?? 'The preset directory is temporarily unavailable.') }}</p>
     <button
       type="button"
       class="cc-button"

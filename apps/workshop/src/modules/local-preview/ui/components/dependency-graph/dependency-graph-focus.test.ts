@@ -48,8 +48,6 @@ describe('overlayHighlightReferences', () => {
   function overlayFixture(): LocalPreviewDiagnosticOverlayViewModelV1 {
     return {
       state: 'conflict',
-      title: '发现需要处理的冲突',
-      description: '只高亮最小冲突关系。',
       ariaLive: 'polite',
       items: [],
       minimumConflict: {
@@ -69,7 +67,6 @@ describe('overlayHighlightReferences', () => {
         'dependency:package:dlc:daoyuan.beta->component:daoyuan.core',
       ],
       highlightedUnresolvedRelationIds: [],
-      accessibleText: '发现需要处理的冲突。只高亮最小冲突关系。',
     };
   }
 

@@ -1,11 +1,13 @@
 import { ref } from 'vue';
-import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import { defineMessages, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { OpeningRuleError, openingIssueMessages } from '@daoyuan/catalog/opening/messages';
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
 
 export const creatorLocale = ref<Locale>(getClientLocale());
 
 const messages = defineMessages({
   en: {
+    ...openingIssueMessages.en,
     "Fixed opening": "Fixed opening",
     "Generated opening": "Generated opening",
     "This mode requires random spirit root rolls. Selected spirit root presets do not apply.": "Spirit roots must be rolled in this mode; presets will not apply.",
@@ -296,8 +298,6 @@ const messages = defineMessages({
     "The preset directory version is incompatible. Update the creator and retry.": "Update the creator to load these presets.",
     "Preset directory validation failed. Current content is unchanged.": "Presets could not be loaded. Try again later.",
     "Workshop preset access": "Workshop preset access",
-    "The preset directory is unavailable (": "The preset directory is unavailable (",
-    "). Check the Workshop address or try again later.": "). Check the Workshop address or try again later.",
     "The preset directory reader is closed.": "Reopen presets to continue browsing.",
     "The character creator mount point was not found.": "The creator could not open. Refresh the chat and try again.",
     "Restoring the current chat draft…": "Restoring the current chat draft…",
@@ -307,7 +307,6 @@ const messages = defineMessages({
     "The current chat changed or was modified. This opening was stopped. Changed fields: /target.": "The chat changed, so this opening was stopped. Reopen the creator to continue.",
     "The current chat changed. Reopen the creator in the new chat.": "The current chat changed. Reopen the creator in the new chat.",
     "Another window changed this draft. Your edits are preserved. Reload to continue.": "Another window changed this draft. Your edits are preserved. Reload to continue.",
-    ". Check the current chat and retry.": ". Check the current chat and retry.",
     "The operation stopped or confirmation timed out. Check the saved result first.": "The operation stopped or confirmation timed out. Check the saved result first.",
     "Cannot save without a reliable chat identity.": "Reopen the creator in the current chat before saving.",
     "Cannot start without a reliable chat identity.": "Reopen the creator in the current chat before starting the game.",
@@ -322,9 +321,7 @@ const messages = defineMessages({
     "Saving the opening guide worldbook.": "Saving the opening guide worldbook.",
     "Writing the target worldbook is not confirmed. Retry with another worldbook.": "The worldbook may not have been saved. Retry with another worldbook.",
     "Saving the first turn and verifying the server result.": "Saving the first turn…",
-    ". Opening settings are preserved. Continue submitting the same first turn.": ". Your settings are saved. Choose Continue opening to retry.",
     "An opening is pending. Complete the same first turn first.": "Finish the pending opening before starting another.",
-    ". Check the chat and retry.": ". Check the chat and retry.",
     "Preparing the first story turn.": "Preparing the first story turn.",
     "Preparing the opening.": "Preparing the opening.",
     "The current chat has no pending opening.": "The current chat has no pending opening.",
@@ -338,7 +335,6 @@ const messages = defineMessages({
     "; variable write skipped.": "; variable write skipped.",
     "Cannot connect to Tavern. Reopen the creator in a Tavern chat.": "Cannot connect to Tavern. Reopen the creator in a Tavern chat.",
     "Group chats cannot start a game here. Create a single-character chat.": "Group chats cannot start a game here. Create a single-character chat.",
-    " alternate openings are supported. Use a supported character card.": " alternate openings are supported. Use a supported character card.",
     "The current chat has no initial message.": "The current chat has no initial message.",
     "The current chat identity does not match. Reload.": "The chat changed. Reload to continue.",
     "The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.": "Start from the initial message. Keep this save and create a new chat.",
@@ -388,47 +384,6 @@ const messages = defineMessages({
     "Complete {section}": "Complete {section}",
     "Presets shown: {shown} / {total}": "Presets shown: {shown} / {total}",
     "{mode}: {description}": "{mode}: {description}",
-    "Enter the protagonist name": "Enter your character’s name.",
-    "Spirit roots must be rolled for the current mode": "Roll spirit roots in this mode.",
-    "Realm is not allowed in the current mode": "Choose a realm available in this mode.",
-    "Manual fortunes are not allowed in the current mode": "Use fortune rolls in this mode.",
-    "Adding companions is not allowed in the current mode": "Switch to Easy mode to add companions.",
-    "Editing companions is not allowed in the current mode": "Switch to Easy mode to edit companions.",
-    "Select the current companion first": "Select a companion first.",
-    "Roll spirit roots again after changing mode": "Roll spirit roots again after changing mode.",
-    "Companions are not allowed in the current mode": "Companions are unavailable in this mode.",
-    "Realm was restored to the initial value for the current mode": "Realm reset to this mode’s starting realm.",
-    "Roll spirit roots for this attempt first": "Roll spirit roots before starting.",
-    "Manual spirit roots are not allowed in the current mode": "Roll spirit roots in this mode.",
-    "Selected and manual fortunes must have unique names": "Each fortune must have a different name.",
-    "Opening text cannot be empty": "Enter the opening text.",
-    "Opening text exceeds 16384 characters": "Keep the opening text within 16,384 characters.",
-    "Opening text cannot contain raw HTML or variable control blocks": "Remove HTML and variable controls from the opening text.",
-    "Opening text cannot contain code fences": "Remove code blocks from the opening text.",
-    "Opening text cannot contain variable controls or creator placeholders": "Remove variable controls and creator placeholders from the opening text.",
-    "Opening text cannot contain creator placeholders": "Remove creator placeholders from the opening text.",
-    "A fixed opening must use plain text or basic Markdown": "Use plain text or basic Markdown for a fixed opening.",
-    "No spirit-root draws remain in the current mode": "No spirit root rolls remain.",
-    "Exit custom fortune selection before drawing": "Turn off Free selection to roll fortunes.",
-    "No fortune draws remain": "No fortune rolls remain.",
-    "This fortune is not currently selectable": "This fortune is unavailable. Choose another.",
-    "Hard mode does not allow fortune overrides": "Defy fate is unavailable in Hard mode.",
-    "The current mode does not allow custom fortune selection": "Free selection is unavailable in this mode.",
-    "Invalid spirit-root roll state": "The spirit root result could not be verified. Check your draft.",
-    "Fortune rolls exceed the limit": "The fortune roll limit has been exceeded.",
-    "Fate changes are not allowed in hard mode": "Defy fate is unavailable in Hard mode.",
-    "Custom fortune selection is not allowed in the current mode": "Free selection is unavailable in this mode.",
-    "True fortunes are not allowed in hard mode": "True fortunes are unavailable in Hard mode.",
-    "Too many fortune candidates": "The fortune results could not be verified. Check your draft.",
-    "Duplicate fortune candidates": "The fortune results contain duplicates. Check your draft.",
-    "Candidates have no roll state": "The fortune results could not be verified. Check your draft.",
-    "Explicit content requires erotic mode": "Enable Intimacy fortune before adding extreme content.",
-    "Selected fortunes must belong to the current roll candidates": "Choose fortunes from the current roll results.",
-    "Select at most one fortune from each category": "Select at most one fortune per category.",
-    "The draw state contains a fortune outside the current source card": "Choose fortunes from the current character card.",
-    "This true fortune is outside the original random-draw index range": "This true fortune is unavailable in the current roll.",
-    "The spirit root is not an original draw result": "Use a spirit root from the original rolls.",
-    "This field does not apply to the selected character": "This preset does not apply to the selected character.",
     "Some character settings could not be applied": "Some character settings could not be applied",
     "Your full settings are saved in the opening guide.\n{fields}": "Your full settings are saved in the opening guide.\n{fields}",
     "No complete opening presets yet.": "No complete opening presets yet.",
@@ -438,6 +393,7 @@ const messages = defineMessages({
     "Ability presets": "Ability presets",
   },
   zh: {
+    ...openingIssueMessages.zh,
     "Fixed opening": "固定开场",
     "Generated opening": "情景生成",
     "This mode requires random spirit root rolls. Selected spirit root presets do not apply.": "当前模式需抽取灵根，不能使用灵根预设。",
@@ -728,8 +684,6 @@ const messages = defineMessages({
     "The preset directory version is incompatible. Update the creator and retry.": "请更新创建器后加载预设。",
     "Preset directory validation failed. Current content is unchanged.": "预设加载失败，请稍后再试。",
     "Workshop preset access": "工坊预设访问",
-    "The preset directory is unavailable (": "预设目录暂时无法读取（",
-    "). Check the Workshop address or try again later.": "），请检查工坊地址或稍后重试。",
     "The preset directory reader is closed.": "请重新打开预设后继续浏览。",
     "The character creator mount point was not found.": "创建器打开失败，请刷新聊天后重试。",
     "Restoring the current chat draft…": "正在恢复当前聊天的草稿…",
@@ -739,7 +693,6 @@ const messages = defineMessages({
     "The current chat changed or was modified. This opening was stopped. Changed fields: /target.": "聊天已发生变化，开局已停止。请重新打开创建器后继续。",
     "The current chat changed. Reopen the creator in the new chat.": "当前聊天已切换，请在新聊天重新打开创建器。",
     "Another window changed this draft. Your edits are preserved. Reload to continue.": "另一窗口修改了此草稿。当前编辑已保留，请重新载入后继续。",
-    ". Check the current chat and retry.": "。请检查当前聊天后重试。",
     "The operation stopped or confirmation timed out. Check the saved result first.": "操作已停止或确认超时，请先检查保存结果。",
     "Cannot save without a reliable chat identity.": "请在当前聊天中重新打开创建器后保存。",
     "Cannot start without a reliable chat identity.": "请在当前聊天中重新打开创建器后开始游戏。",
@@ -754,9 +707,7 @@ const messages = defineMessages({
     "Saving the opening guide worldbook.": "正在保存开局说明世界书。",
     "Writing the target worldbook is not confirmed. Retry with another worldbook.": "世界书可能未保存成功，请换一本世界书重试。",
     "Saving the first turn and verifying the server result.": "正在保存首轮…",
-    ". Opening settings are preserved. Continue submitting the same first turn.": "。设定已保留，请选择“继续开局”重试。",
     "An opening is pending. Complete the same first turn first.": "请先完成已有开局。",
-    ". Check the chat and retry.": "。请检查聊天后重试。",
     "Preparing the first story turn.": "正在准备首轮剧情。",
     "Preparing the opening.": "正在准备开局。",
     "The current chat has no pending opening.": "当前聊天没有待提交开局。",
@@ -770,7 +721,6 @@ const messages = defineMessages({
     "; variable write skipped.": "，已跳过变量写入。",
     "Cannot connect to Tavern. Reopen the creator in a Tavern chat.": "无法连接酒馆，请在酒馆聊天中重新打开创建器。",
     "Group chats cannot start a game here. Create a single-character chat.": "群聊不能在此开始游戏，请新建单角色聊天。",
-    " alternate openings are supported. Use a supported character card.": " 备用开局，请使用受支持角色卡。",
     "The current chat has no initial message.": "当前聊天尚无初始楼层。",
     "The current chat identity does not match. Reload.": "聊天已发生变化，请重新载入后继续。",
     "The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.": "请从初始消息开始，保留此存档并新建聊天。",
@@ -820,47 +770,6 @@ const messages = defineMessages({
     "Complete {section}": "去完善{section}",
     "Presets shown: {shown} / {total}": "显示 {shown} / {total} 份预设",
     "{mode}: {description}": "{mode}：{description}",
-    "Enter the protagonist name": "请填写人物姓名。",
-    "Spirit roots must be rolled for the current mode": "当前模式需要抽取灵根。",
-    "Realm is not allowed in the current mode": "请选择当前模式支持的境界。",
-    "Manual fortunes are not allowed in the current mode": "当前模式需要抽取气运。",
-    "Adding companions is not allowed in the current mode": "请切换到简单模式后添加道侣。",
-    "Editing companions is not allowed in the current mode": "请切换到简单模式后编辑道侣。",
-    "Select the current companion first": "请先选择一位道侣。",
-    "Roll spirit roots again after changing mode": "切换模式后需要重新抽取灵根。",
-    "Companions are not allowed in the current mode": "当前模式不能添加道侣。",
-    "Realm was restored to the initial value for the current mode": "境界已重置为当前模式的初始境界。",
-    "Roll spirit roots for this attempt first": "请先抽取灵根再开始游戏。",
-    "Manual spirit roots are not allowed in the current mode": "当前模式需要抽取灵根。",
-    "Selected and manual fortunes must have unique names": "气运名称不能重复。",
-    "Opening text cannot be empty": "请填写开场正文。",
-    "Opening text exceeds 16384 characters": "开场正文不能超过 16,384 字。",
-    "Opening text cannot contain raw HTML or variable control blocks": "请移除开场正文中的 HTML 和变量控制内容。",
-    "Opening text cannot contain code fences": "请移除开场正文中的代码块。",
-    "Opening text cannot contain variable controls or creator placeholders": "请移除开场正文中的变量控制内容和创建器占位符。",
-    "Opening text cannot contain creator placeholders": "请移除开场正文中的创建器占位符。",
-    "A fixed opening must use plain text or basic Markdown": "固定开场请使用纯文本或基础 Markdown。",
-    "No spirit-root draws remain in the current mode": "灵根抽取次数已用完。",
-    "Exit custom fortune selection before drawing": "请先关闭“自由选择”再抽取气运。",
-    "No fortune draws remain": "气运抽取次数已用完。",
-    "This fortune is not currently selectable": "此气运暂不可选，请选择其他气运。",
-    "Hard mode does not allow fortune overrides": "困难模式不能使用“逆天改命”。",
-    "The current mode does not allow custom fortune selection": "当前模式不能自由选择气运。",
-    "Invalid spirit-root roll state": "无法确认灵根抽取结果，请检查草稿。",
-    "Fortune rolls exceed the limit": "已超过气运抽取次数上限。",
-    "Fate changes are not allowed in hard mode": "困难模式不能使用“逆天改命”。",
-    "Custom fortune selection is not allowed in the current mode": "当前模式不能自由选择气运。",
-    "True fortunes are not allowed in hard mode": "困难模式不能选择真气运。",
-    "Too many fortune candidates": "无法确认气运抽取结果，请检查草稿。",
-    "Duplicate fortune candidates": "气运抽取结果重复，请检查草稿。",
-    "Candidates have no roll state": "无法确认气运抽取结果，请检查草稿。",
-    "Explicit content requires erotic mode": "请先开启“合欢气运”，再开启重口扩展。",
-    "Selected fortunes must belong to the current roll candidates": "请从本次抽取结果中选择气运。",
-    "Select at most one fortune from each category": "每类气运最多选择一项。",
-    "The draw state contains a fortune outside the current source card": "请选择当前角色卡中的气运。",
-    "This true fortune is outside the original random-draw index range": "本次抽取不能选择此真气运。",
-    "The spirit root is not an original draw result": "请使用原版抽取获得的灵根。",
-    "This field does not apply to the selected character": "此预设不适用于所选人物。",
     "Some character settings could not be applied": "部分人物设定未能生效",
     "Your full settings are saved in the opening guide.\n{fields}": "完整设定已保存在开局说明书中。\n{fields}",
     "No complete opening presets yet.": "暂无完整开局预设。",
@@ -871,30 +780,31 @@ const messages = defineMessages({
   },
 });
 
-export function ccText(key: keyof typeof messages.en, parameters?: Readonly<Record<string, string | number>>): string {
+export type CreatorMessageKey = keyof typeof messages.en;
+export type CreatorMessage = Readonly<{ key: CreatorMessageKey; params?: MessageParameters }>;
+
+export function ccText(key: CreatorMessageKey, parameters?: MessageParameters): string {
   return translate(messages, creatorLocale.value, key, parameters);
 }
 
-export function localizeCreatorStatus(value: string | null | undefined): string {
-  if (!value) return '';
-  if (Object.hasOwn(messages.en, value)) return ccText(value as keyof typeof messages.en);
-  if (value.startsWith('The preset directory is unavailable (')
-    && value.endsWith('). Check the Workshop address or try again later.')) {
-    return ccText('The preset directory is temporarily unavailable. Try again later.');
+/** An expected failure whose key is rendered in the current locale; `message` stays an English diagnostic. */
+export class CreatorError extends Error implements CreatorMessage {
+  readonly key: CreatorMessageKey;
+  readonly params?: MessageParameters;
+
+  constructor(key: CreatorMessageKey, params?: MessageParameters, diagnostic?: string) {
+    super(diagnostic ?? key);
+    this.name = 'CreatorError';
+    this.key = key;
+    if (params) this.params = params;
   }
-  const conflictMessages = [
-    'Cannot confirm that this chat has not started. Preserve the current save and create a new chat.',
-    'The chat changed while preparing the opening. This opening was stopped.',
-    'The target chat message was changed externally. Preserve the current record and investigate.',
-    'The saved result still needs confirmation.',
-    'The initial message cannot be replaced safely. The opening was stopped.',
-    'The original chat message changed. Continue verifying the same opening; the target worldbook cannot change.',
-  ] as const;
-  const conflictMessage = conflictMessages.find((message) => value.startsWith(`${message} Changed fields:`));
-  if (conflictMessage) return ccText(conflictMessage);
-  const supportedCard = /^Only verified DaoYuan (.+) alternate openings are supported\. Use a supported character card\.$/.exec(value);
-  if (supportedCard) return ccText('Use a supported DaoYuan character card ({versions}).', { versions: supportedCard[1]! });
-  return value;
+}
+
+/** Expected creator and opening-rule failures keep their message; anything else uses the caller's fallback. */
+export function creatorMessageOf(error: unknown, fallback: CreatorMessageKey): CreatorMessage {
+  if (error instanceof CreatorError) return error;
+  if (error instanceof OpeningRuleError) return { key: error.code };
+  return { key: fallback };
 }
 
 export function changeCreatorLocale(locale: Locale): void {

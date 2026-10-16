@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';

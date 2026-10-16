@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ccText } from '../i18n';
+import { ccText, CreatorError } from '../i18n';
 import { ref, watch } from 'vue';
 import { companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
 import PresetField from './PresetField.vue';
@@ -14,7 +14,7 @@ watch(() => [props.item, props.kind] as const, () => {
 }, { immediate: true });
 function selectField(field: string) {
   emit('field', field, (value) => {
-    if (typeof value !== 'string') throw new Error('This preset cannot fill a text field.');
+    if (typeof value !== 'string') throw new CreatorError('This preset cannot fill a text field.');
     fields.value[field] = value;
   });
 }

@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@/platform/embedded';
-import { ccText } from '../i18n';
+import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -14,7 +14,7 @@ import {
 export type OpeningDirectoryClientState = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'access-required' | 'error';
   directory: OpeningDirectoryV1 | null;
-  error: Readonly<{ code: string; message: string }> | null;
+  error: Readonly<{ code: OpeningDirectoryErrorCode; key: CreatorMessageKey }> | null;
 }>;
 export type OpeningDirectoryClient = Readonly<{
   getSnapshot(): OpeningDirectoryClientState;
@@ -25,7 +25,7 @@ export type OpeningDirectoryClient = Readonly<{
   dispose(): void;
 }>;
 
-const errorMessages: Record<OpeningDirectoryErrorCode, string> = {
+const errorMessages: Record<OpeningDirectoryErrorCode, CreatorMessageKey> = {
   unauthenticated: 'Sign in to Workshop to browse presets. Current content is preserved.',
   forbidden: 'This account has no Workshop access. Switch accounts and retry.',
   unavailable: 'The preset directory is temporarily unavailable. Try again later.',
@@ -78,11 +78,10 @@ export function createOpeningDirectoryClient({
     pending = null;
     if (request) clearTimeout(request.timeout);
     const accessRequired = code === 'unauthenticated' || code === 'forbidden';
-    const message = code === 'unavailable'
-      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.`
-      : errorMessages[code];
-    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, message } });
-    request?.reject(new Error(message));
+    const key = errorMessages[code];
+    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, key } });
+    request?.reject(new CreatorError(key, undefined, code === 'unavailable'
+      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.` : undefined));
   }
   function send() {
     if (!pending || pending.sent || !ready || !frame.contentWindow || !mounted) return;
@@ -92,7 +91,7 @@ export function createOpeningDirectoryClient({
     }), workshopOrigin);
   }
   function requestDirectory(force = false): Promise<OpeningDirectoryV1> {
-    if (disposed) return Promise.reject(new Error('The preset directory reader is closed.'));
+    if (disposed) return Promise.reject(new CreatorError('The preset directory reader is closed.'));
     if (pending) return pending.promise;
     if (!force && state.directory) return Promise.resolve(state.directory);
     let resolve!: (directory: OpeningDirectoryV1) => void;
@@ -170,7 +169,7 @@ export function createOpeningDirectoryClient({
       disposeExternalAuthBridge();
       const request = pending;
       pending = null;
-      if (request) { clearTimeout(request.timeout); request.reject(new Error('The preset directory reader is closed.')); }
+      if (request) { clearTimeout(request.timeout); request.reject(new CreatorError('The preset directory reader is closed.')); }
       frameWindow.removeEventListener('message', onMessage);
       frame.removeEventListener('load', onLoad);
       frame.remove();

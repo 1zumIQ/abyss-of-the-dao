@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
@@ -44,7 +44,7 @@ import {
   reorderEntries,
 } from '../../api/entries';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -546,7 +546,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     replaceEntryUrlParam(null);
   }
 
-  const saveMessage = localizeDraftSaveMessage(listController.snapshot.message, locale);
+  const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
   const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null

@@ -1,5 +1,5 @@
 import { messages } from '@/app/composition/route-messages';
-import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import type { Route } from 'next';
@@ -26,7 +26,7 @@ export default function ApplauseRankingsLandingPage() {
   return (
     <RankingsBoardUnavailable
       titleId="rankings-landing-unavailable"
-      title={<LocalizedMessage messages={messages} messageKey="rankings" />}
+      title={<LocalizedMessage message={selectMessage(messages, 'rankings')} />}
     />
   );
 }

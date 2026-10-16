@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import styles from './local-preview-workspace.module.css';
 
@@ -24,7 +24,7 @@ export default function ConfigurationLoading() {
           </div>
         </div>
       </div>
-      <span className="sr-only"><LocalizedMessage messages={messages} messageKey="preparingConfiguration" /></span>
+      <span className="sr-only">{translateCopy('preparingConfiguration')}</span>
     </div>
   );
 }

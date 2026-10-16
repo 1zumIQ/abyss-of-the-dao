@@ -9,6 +9,8 @@ export type MessageParameters = Readonly<Record<string, string | number>>;
 export type LocalizedMessages<Key extends string = string> = Readonly<
   Record<Locale, Readonly<Record<Key, string>>>
 >;
+/** One message in every supported locale, small enough to cross a server/client boundary. */
+export type LocalizedText = Readonly<Record<Locale, string>>;
 
 export function parseLocale(value: unknown): Locale | null {
   const parsed = localeSchema.safeParse(value);
@@ -25,6 +27,13 @@ export function defineMessages<const English extends Readonly<Record<string, str
   return messages;
 }
 
+export function selectMessage<Key extends string>(
+  messages: LocalizedMessages<Key>,
+  key: Key,
+): LocalizedText {
+  return { en: messages.en[key], zh: messages.zh[key] };
+}
+
 export function translate<Key extends string>(
   messages: LocalizedMessages<Key>,
   locale: Locale,
@@ -35,6 +44,18 @@ export function translate<Key extends string>(
   if (typeof message !== 'string') {
     throw new Error(`Missing translation: ${key}`);
   }
+  return interpolate(message, parameters);
+}
+
+export function localize(
+  text: LocalizedText,
+  locale: Locale,
+  parameters?: MessageParameters,
+): string {
+  return interpolate(text[locale] ?? text.en, parameters);
+}
+
+function interpolate(message: string, parameters?: MessageParameters): string {
   if (!parameters) return message;
   return message.replace(/\{([\w]+)\}/gu, (placeholder: string, name: string) => (
     Object.prototype.hasOwnProperty.call(parameters, name)

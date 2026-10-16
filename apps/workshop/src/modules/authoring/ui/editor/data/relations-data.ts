@@ -2,7 +2,7 @@
 import { translate } from '@daoyuan/i18n/core';
 
 
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/relations/messages';
 
 
 import { useEffect, useMemo, useState } from 'react';

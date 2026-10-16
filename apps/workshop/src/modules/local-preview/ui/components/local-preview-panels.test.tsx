@@ -1,15 +1,19 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { describe, expect, it } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewResolutionExplanationV1,
   LocalPreviewGraphViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
   LocalPreviewUnifiedEntryDiffGroupV1,
@@ -42,29 +46,21 @@ const diagnosticNodes = [{
 function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'conflict',
-    title: "Conflicts found",
-    description: "Resolve the highlighted conflicts below.",
     ariaLive: 'polite',
     items: [{
       code: 'DECLARED_CONFLICT',
       severity: 'blocked',
-      title: "Enabled content conflicts",
-      description: "Review the highlighted graph relations.",
       nodeIds: ['package:one', 'package:two'],
       edgeIds: ['conflict:one<->two'],
       unresolvedRelationIds: [],
       explanations: [],
-      accessibleText: '启用的内容互相冲突。请查看图中标出的关系。',
     }, {
       code: 'UNAVAILABLE_PACKAGE_RELEASE',
       severity: 'blocked',
-      title: "Selection includes unavailable versions",
-      description: '请移除不可用的版本。',
       nodeIds: ['package:other'],
       edgeIds: [],
       unresolvedRelationIds: [],
       explanations: [],
-      accessibleText: '选择中包含不可用版本。',
     }],
     minimumConflict: {
       explicit: true,
@@ -75,57 +71,44 @@ function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
     highlightedNodeIds: ['package:one', 'package:other', 'package:two'],
     highlightedEdgeIds: ['conflict:one<->two'],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '发现冲突。请处理下方标出的冲突。',
   };
 }
 
 function clearOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'clear',
-    title: "Checks passed",
-    description: '没有发现需要处理的问题。',
     ariaLive: 'polite',
     items: [],
     minimumConflict: null,
     highlightedNodeIds: [],
     highlightedEdgeIds: [],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '检查通过。没有发现需要处理的问题。',
   };
 }
 
 function warningOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'warning',
-    title: "2 items need attention",
-    description: "You can continue adjusting.",
     ariaLive: 'polite',
     items: [{
       code: 'MODIFIED_LOCAL_CONTENT',
       severity: 'warning',
-      title: "Extension content has local modifications",
-      description: "These modifications are retained and can be reviewed in the adjustment differences.",
       nodeIds: ['package:one'],
       edgeIds: [],
       unresolvedRelationIds: [],
       explanations: [],
-      accessibleText: '扩展内容有本地修改。这些修改会保留。',
     }, {
       code: 'EXTERNAL_SCOPE_UNVERIFIED',
       severity: 'warning',
-      title: "Verify the effects in SillyTavern",
-      description: '角色卡之外的插件和运行环境无法在这里检查。',
       nodeIds: [],
       edgeIds: [],
       unresolvedRelationIds: [],
       explanations: [],
-      accessibleText: '请在 SillyTavern 中确认效果。',
     }],
     minimumConflict: null,
     highlightedNodeIds: ['package:one'],
     highlightedEdgeIds: [],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '2 项需留意。可以继续调整。',
   };
 }
 
@@ -133,7 +116,6 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
   return {
     groups: [{
       groupId: 'version-changed',
-      label: "Will change version",
       items: [{
         nodeId: 'package:dlc:daoyuan.feature',
         kind: 'package',
@@ -152,7 +134,6 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
         provenance: 'user',
         entryGroups: [{
           groupId: 'enabled-changed',
-          label: '开关调整',
           items: [{
             entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
             kind: 'regex',
@@ -161,11 +142,9 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
             afterEnabled: false,
             beforeDefaultEnabled: true,
             afterDefaultEnabled: true,
-            accessibleText: "Change 条目 from 启用 to 停用",
           }],
         }],
-        statusLabel: "Will replace v1.0.0 with v2.0.0",
-        accessibleText: '功能包，将从 v1.0.0 更换为 v2.0.0',
+        status: { kind: 'version-changed' },
       }],
     }],
     summary: {
@@ -173,7 +152,6 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
       changedNodes: 1,
       changedEntries: 1,
       unchangedNodes: 2,
-      accessibleText: "1 adjustments in total, affecting 1 entries",
     },
   };
 }
@@ -189,7 +167,6 @@ function entryRows(
     afterEnabled: false,
     beforeDefaultEnabled: true,
     afterDefaultEnabled: true,
-    accessibleText: "Change 条目 from 启用 to 停用",
   }));
 }
 
@@ -208,11 +185,9 @@ function entryHeavyDiff(
     const split = Math.ceil(rows.length / 2);
     const groups = [{
       groupId: 'enabled-changed',
-      label: "Entry adjusted",
       items: rows.slice(0, split),
     }, {
       groupId: 'content-changed',
-      label: "Component content replaced",
       items: rows.slice(split),
     }] satisfies readonly LocalPreviewUnifiedEntryDiffGroupV1[];
     return {
@@ -236,6 +211,33 @@ function entryHeavyDiff(
   };
 }
 
+const removedDependencyExplanation: LocalPreviewResolutionExplanationV1 = {
+  kind: 'dependency',
+  source: { kind: 'named', name: '春日主题包' },
+  sourceVersions: { items: ['1.0.0'], total: 1 },
+  target: { kind: 'named', name: '夜间主题包' },
+  ranges: { items: ['^2.0.0'], total: 1 },
+  targetRemoved: true,
+  matchingVersions: { items: [], total: 0 },
+};
+
+function unsatisfiableOverlay(
+  explanations: readonly LocalPreviewResolutionExplanationV1[],
+): LocalPreviewDiagnosticOverlayViewModelV1 {
+  return {
+    ...conflictOverlay(),
+    state: 'blocked',
+    items: [{
+      code: 'DEPENDENCY_UNSATISFIABLE',
+      severity: 'blocked',
+      nodeIds: ['package:one', 'package:two'],
+      edgeIds: [],
+      unresolvedRelationIds: [],
+      explanations,
+    }],
+  };
+}
+
 describe('LocalPreviewDiagnosticOverlay', () => {
   it('separates blockers from preserved changes and shows local evidence without graph nodes', () => {
     const blocked = conflictOverlay();
@@ -244,9 +246,12 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       items: [{
         ...blocked.items[0]!,
         code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-        title: "Entry ID and name differ",
+        titleVariant: 'id-name-mismatch',
         nodeIds: [],
-        details: ['世界设定：预期 ID 7；Candidate name "我的设定"，读取位置第 3 项。'],
+        details: [{
+          kind: 'locator-candidate', expectedName: '世界设定', position: 3, name: '我的设定',
+          id: '7', idMatches: true, nameMatches: false,
+        }],
         omittedDetailCount: 2,
       }, warningOverlay().items[0]!],
     })} nodes={[]} overlay={{
@@ -254,9 +259,12 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       items: [{
         ...blocked.items[0]!,
         code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-        title: "Entry ID and name differ",
+        titleVariant: 'id-name-mismatch',
         nodeIds: [],
-        details: ['世界设定：预期 ID 7；Candidate name "我的设定"，读取位置第 3 项。'],
+        details: [{
+          kind: 'locator-candidate', expectedName: '世界设定', position: 3, name: '我的设定',
+          id: '7', idMatches: true, nameMatches: false,
+        }],
         omittedDetailCount: 2,
       }, warningOverlay().items[0]!],
     }} />);
@@ -270,58 +278,50 @@ describe('LocalPreviewDiagnosticOverlay', () => {
   });
 
   it('shows dependency resolution explanations in the existing diagnostic item', () => {
-    const overlay = conflictOverlay();
+    const overlay = unsatisfiableOverlay([removedDependencyExplanation]);
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict({
-          ...overlay,
-          state: 'blocked',
-          title: "Cannot continue yet",
-          description: '请先处理以下问题。',
-          items: [{
-            code: 'DEPENDENCY_UNSATISFIABLE',
-            severity: 'blocked',
-            title: "No compatible version combination found",
-            description: "Change versions, restore required installation items, or adjust the selection.",
-            nodeIds: ['package:one', 'package:two'],
-            edgeIds: [],
-            unresolvedRelationIds: [],
-            explanations: [
-              "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0，但后者已准备移除。",
-            ],
-            accessibleText: '找不到兼容的版本组合。以下条件无法同时满足。“春日主题包”需要“夜间主题包”。',
-          }],
-        })}
+      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)}
         nodes={diagnosticNodes}
-        overlay={{
-          ...overlay,
-          state: 'blocked',
-          title: "Cannot continue yet",
-          description: '请先处理以下问题。',
-          items: [{
-            code: 'DEPENDENCY_UNSATISFIABLE',
-            severity: 'blocked',
-            title: "No compatible version combination found",
-            description: "Change versions, restore required installation items, or adjust the selection.",
-            nodeIds: ['package:one', 'package:two'],
-            edgeIds: [],
-            unresolvedRelationIds: [],
-            explanations: [
-              "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0，但后者已准备移除。",
-            ],
-            accessibleText: '找不到兼容的版本组合。以下条件无法同时满足。“春日主题包”需要“夜间主题包”。',
-          }],
-        }}
+        overlay={overlay}
       />,
     );
 
     expect(screen.getByText(
-      "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0，但后者已准备移除。",
+      "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0, but “夜间主题包” is scheduled for removal.",
     )).toBeInTheDocument();
     expect(screen.getByText("Change versions, restore required installation items, or adjust the selection."))
       .toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0",
     );
+  });
+
+  it('writes resolution explanations in the active locale', () => {
+    const overlay = unsatisfiableOverlay([removedDependencyExplanation, {
+      kind: 'no-versions',
+      node: { kind: 'unrecognized', subject: 'package' },
+      lockedVersion: null,
+      removed: false,
+    }]);
+    render(
+      <LocaleProvider>
+        <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)}
+          nodes={diagnosticNodes}
+          overlay={overlay}
+        />
+      </LocaleProvider>,
+    );
+    act(() => setClientLocale('zh'));
+    try {
+      expect(screen.getByText(
+        '“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0，但“夜间主题包”已准备移除。',
+      )).toBeInTheDocument();
+      expect(screen.getByText(
+        '“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。',
+      )).toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('shows every actionable conflict without exposing proof internals', () => {
@@ -414,12 +414,26 @@ describe('LocalPreviewUnifiedDiff', () => {
     render(<LocalPreviewUnifiedDiff diff={changedDiff()} />);
 
     expect(screen.getByRole('heading', { name: "Will change version" })).toBeInTheDocument();
+    expect(screen.getByText("Will replace v1.0.0 with v2.0.0")).toBeInTheDocument();
     expect(screen.getByText('v1.0.0 → v2.0.0')).toBeInTheDocument();
     expect(screen.getByText("Enabled → All disabled")).toBeInTheDocument();
     expect(screen.getByText("Enable → Deactivate")).toBeInTheDocument();
     expect(screen.getByText("Version locked")).toBeInTheDocument();
     expect(screen.getByText('entry_01890d57-02d8-7cc1-98a1-123456789aba'))
       .toBeInTheDocument();
+  });
+
+  it('writes group headings, status and transitions in the active locale', () => {
+    render(<LocaleProvider><LocalPreviewUnifiedDiff diff={changedDiff()} /></LocaleProvider>);
+    act(() => setClientLocale('zh'));
+    try {
+      expect(screen.getByRole('heading', { name: '将更换版本' })).toBeInTheDocument();
+      expect(screen.getByText('将从 v1.0.0 更换为 v2.0.0')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '条目调整' })).toBeInTheDocument();
+      expect(screen.getByText('已启用 → 全部停用')).toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('describes content restoration without pretending the switch changed', () => {
@@ -460,7 +474,6 @@ describe('LocalPreviewUnifiedDiff', () => {
         changedNodes: 0,
         changedEntries: 0,
         unchangedNodes: 2,
-        accessibleText: "No pending adjustments",
       },
     }} />);
 

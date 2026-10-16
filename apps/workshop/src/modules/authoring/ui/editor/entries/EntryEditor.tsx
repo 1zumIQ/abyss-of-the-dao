@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
@@ -25,7 +25,7 @@ import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
@@ -223,7 +223,7 @@ export function EntryEditor({
             <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{initial.entryId}</code></p>
           </div>
           <div className="c-entries-editor__actions">
-            <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
+            <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
             {entry.type === 'worldbook' ? (
               <Button
                 type="button"
@@ -268,7 +268,7 @@ export function EntryEditor({
       ) : (
         <div className="c-entries-editor__title-row">
           <h3 id="entry-editor-title">{translateCopy("entryeditor.characterContent")}</h3>
-          <FeedbackHint label={translateCopy("entryeditor.characterContentSave")} message={localizeDraftSaveMessage(controller.snapshot.message, locale)} />
+          <FeedbackHint label={translateCopy("entryeditor.characterContentSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
         </div>
       )}
 

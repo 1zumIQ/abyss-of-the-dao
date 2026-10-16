@@ -41,8 +41,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
       blocked: false,
       diagnosticCodes: [],
       statusTokens: ['actual', 'proposed'],
-      statusLabels: ["Installed"],
-      accessibleText: '选择详情测试包，已安装',
+      statusLabels: ['installed'],
     }],
     edges: [],
     unresolvedRelations: [],
@@ -62,7 +61,11 @@ function graph(): LocalPreviewGraphViewModelV1 {
       conflictNodes: 0,
       blockedNodes: 0,
       unresolvedRelations: 0,
-      accessibleText: '依赖图共 1 个节点、0 条关系',
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }

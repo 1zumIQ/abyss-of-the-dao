@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import {
   ControlButton,
@@ -42,6 +42,10 @@ import {
   localPreviewConflictNodeActionLabel,
   type LocalPreviewConflictNodeAction,
 } from '../local-preview-conflict-action';
+import {
+  localPreviewGraphEdgeAccessibleText,
+  localPreviewGraphNodeAccessibleText,
+} from '../graph-text';
 import {
   focusNeighborhood,
   overlayHighlightReferences,
@@ -91,7 +95,7 @@ const reactFlowProOptions = Object.freeze({
   hideAttribution: true,
 });
 
-function createAriaLabelConfig(t: ReturnType<typeof useTranslations<keyof typeof localPreviewMessages.en>>) {
+function createAriaLabelConfig(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
   return Object.freeze({
   'node.a11yDescription.default': t("press_enter_or_space_to_select_content_use_tab_to_move_focus_between_i"),
   'node.a11yDescription.keyboardDisabled': t("dependency_content"),
@@ -149,7 +153,7 @@ function DependencyGraphFlow({
   onConflictAction?: DependencyGraphProps['onConflictAction'];
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
   const { fitView, viewportInitialized } = useReactFlow<
     DependencyGraphFlowNode,
@@ -212,6 +216,7 @@ function DependencyGraphFlow({
       : null;
     return {
       ...node,
+      ariaLabel: localPreviewGraphNodeAccessibleText(node.data.viewModel, t),
       selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
       data: {
         ...node.data,
@@ -239,12 +244,18 @@ function DependencyGraphFlow({
   ]);
   const edges = useMemo(() => highlightedLayout.edges.map((edge) => ({
     ...edge,
+    ariaLabel: localPreviewGraphEdgeAccessibleText(
+      edge.data.viewModel,
+      edge.data.sourceTitle,
+      edge.data.targetTitle,
+      t,
+    ),
     selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,
     data: {
       ...edge.data,
       dimmed: neighborhood !== null && !neighborhood.edgeIds.has(edge.id),
     },
-  })), [currentSelection, highlightedLayout.edges, neighborhood]);
+  })), [currentSelection, highlightedLayout.edges, neighborhood, t]);
 
   // Static nodes immediately supply complete geometry. After container and pan/zoom
   // mount, fit the initial and changed topology or dimensions on the next frame. Highlight, hover, and selection do not reset the viewport.
@@ -484,7 +495,7 @@ export function DependencyGraph({
   onSelectedNodeIdChange,
   children,
 }: DependencyGraphProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const layout = useDependencyGraphLayout(graph);
 
   return (

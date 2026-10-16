@@ -7,7 +7,6 @@ import {
 } from '@/modules/local-preview/domain/errors';
 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
-import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
 
 import type {
   WorkshopPreviewWorkerFailure,
@@ -27,16 +26,15 @@ import {
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/workshop-preview-errors';
-import {
-  localPreviewAnalysisPresentationV1,
-  type LocalPreviewProfileViolationV1,
-} from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/ui/view-model';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
+
 import {
-  presentWorkshopRegistryFailure,
-} from '@/modules/registry/ui/client/registry-failure-presentation';
+  workshopPreviewTextMessage as text,
+  type WorkshopPreviewUiMessage,
+} from './workshop-preview-failure-messages';
 
 export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
@@ -84,7 +82,7 @@ export type WorkshopPreviewUiError = Readonly<{
   resourceViolation?: LocalSnapshotResourceViolation;
   profileViolation?: LocalPreviewProfileViolationV1;
   category: WorkshopPreviewFailureCategory;
-  message: string;
+  message: WorkshopPreviewUiMessage;
   retryable: boolean;
   stage: WorkshopPreviewFailureStage | null;
 }>;
@@ -111,99 +109,95 @@ export type WorkshopPreviewFailureDisposition = Readonly<{
   }> | null;
 }>;
 
-const CHECK_INCOMPLETE_PRESENTATION =
-  localPreviewAnalysisPresentationV1['check-incomplete'];
-const UNKNOWN_REGISTRY_PRESENTATION = presentWorkshopRegistryFailure(null);
-
 export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   presetOnlyPackage: Object.freeze({
     code: 'preset-only-package',
     category: 'action',
-    message: "Select these presets in the opening settings; no installation is needed.",
+    message: text('presetOnlyPackage'),
     retryable: false,
     stage: null,
   }),
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
-    message: "Import failed. Export the character card as JSON from SillyTavern and try again.",
+    message: text('cardInvalid'),
     retryable: true,
     stage: null,
   }),
   registryUnavailable: Object.freeze({
     code: 'registry-unavailable',
     category: 'registry',
-    message: `${UNKNOWN_REGISTRY_PRESENTATION.title}。${UNKNOWN_REGISTRY_PRESENTATION.description}`,
+    message: Object.freeze({ kind: 'registry', reason: null }),
     retryable: true,
     stage: null,
   }),
   snapshotExpired: Object.freeze({
     code: 'snapshot-expired',
     category: 'lifecycle',
-    message: "This preview expired. Refresh the page and retry.",
+    message: text('snapshotExpired'),
     retryable: false,
     stage: null,
   }),
   sessionEnded: Object.freeze({
     code: 'session-ended',
     category: 'lifecycle',
-    message: "This preview ended. Refresh the page and retry.",
+    message: text('sessionEnded'),
     retryable: false,
     stage: null,
   }),
   checkIncomplete: Object.freeze({
     code: 'check-incomplete',
     category: 'action',
-    message: `${CHECK_INCOMPLETE_PRESENTATION.title}，${CHECK_INCOMPLETE_PRESENTATION.description}`,
+    message: text('checkIncomplete'),
     retryable: true,
     stage: null,
   }),
   checkEngineUnavailable: Object.freeze({
     code: 'check-engine-unavailable',
     category: 'resolver',
-    message: "Checks could not start. Retry or refresh the page.",
+    message: text('checkEngineUnavailable'),
     retryable: true,
     stage: null,
   }),
   checkEngineFailed: Object.freeze({
     code: 'check-engine-failed',
     category: 'resolver',
-    message: "Checks failed. This adjustment was not applied; retry.",
+    message: text('checkEngineFailed'),
     retryable: true,
     stage: null,
   }),
   artifactAuthorizationRequired: Object.freeze({
     code: 'artifact-authorization-required',
     category: 'action',
-    message: "Your login session expired. Nothing was applied; sign in again and retry.",
+    message: text('artifact.authorizationRequired'),
     retryable: true,
     stage: null,
   }),
   artifactUnavailable: Object.freeze({
     code: 'artifact-unavailable',
     category: 'registry',
-    message: "Installation content is temporarily unavailable. Nothing was applied; retry later.",
+    message: text('artifact.unavailable'),
     retryable: true,
     stage: null,
   }),
   artifactInvalid: Object.freeze({
     code: 'artifact-invalid',
     category: 'registry',
-    message: "Installation content failed validation. Nothing was applied; read it again and retry.",
+    message: text('artifact.invalid'),
     retryable: true,
     stage: null,
   }),
   tavernPlanInvalid: Object.freeze({
     code: 'tavern-plan-invalid',
     category: 'action',
-    message: "Some entries could not be identified. Read the character again and check for duplicate entries.",
+    message: text('tavernPlanInvalid'),
     retryable: true,
     stage: null,
   }),
   tavernBaselineRefreshRequired: Object.freeze({
     code: 'tavern-baseline-refresh-required',
     category: 'action',
-    message: "Applied to Tavern, but the resulting state could not be loaded. Read the current character again.",
+    message: text('tavernBaselineRefreshRequired'),
     retryable: true,
     stage: null,
   }),
@@ -238,7 +232,7 @@ function withFailure(
   presentation: WorkshopPreviewUiError,
   input: Readonly<{
     category?: WorkshopPreviewFailureCategory;
-    message?: string;
+    message?: WorkshopPreviewUiMessage;
     retryable?: boolean;
     stage?: WorkshopPreviewFailureStage | null;
     failureId?: string | null;
@@ -252,92 +246,38 @@ function withFailure(
 function registryFailurePresentation(
   reason: WorkshopRegistrySnapshotFailureReason | null,
 ): WorkshopPreviewUiError {
-  const presentation = presentWorkshopRegistryFailure(reason);
   return withFailure(WORKSHOP_PREVIEW_UI_ERRORS.registryUnavailable, {
-    message: `${presentation.title}。${presentation.description}`,
+    message: Object.freeze({ kind: 'registry', reason }),
   });
 }
-
-const inputFailureMessages: Record<LocalSnapshotDecodeErrorCode, string> = {
-  LOCAL_SNAPSHOT_FILE_INVALID: "The selected file is not recognized. Select a character card JSON file exported from Tavern.",
-  LOCAL_SNAPSHOT_FILE_READ_FAILED: "The file could not be read. Select it again.",
-  LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED: "The character card file is too large. Reduce its content and export it again.",
-  LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED: "The loaded character card content is too large. Reduce its content and export it again.",
-  LOCAL_SNAPSHOT_INVALID_UTF8: "The file could not be read. Export a fresh JSON file from SillyTavern.",
-  LOCAL_SNAPSHOT_INVALID_JSON: "The file format is invalid. Export the character card again from SillyTavern.",
-  LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED: "Character card content is nested too deeply. Simplify it and export it again.",
-  LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED: "The character card contains too much content. Remove unnecessary content and export it again.",
-  LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: "A text segment in the character card is too long. Shorten it and export the card again.",
-  LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED: "The character card contains too many worldbook and regex entries. Remove unnecessary entries and export it again.",
-  LOCAL_SNAPSHOT_CARD_INVALID: "The file does not match the character card format. Select a character card JSON file exported from Tavern.",
-};
 
 function inputFailurePresentation(
   failure: Extract<WorkshopPreviewWorkerFailure, { category: 'input' }>,
 ): WorkshopPreviewUiError {
   if (!failure.reason) return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
   const violation = failure.resourceViolation;
-  const names: Record<LocalSnapshotResourceViolation['resource'], string> = {
-    'utf8-bytes': "File bytes",
-    'json-depth': "Nesting depth",
-    'local-entries': "Total worldbook and regex entries",
-    'json-nodes': "Content items",
-    'string-utf8-bytes': "Text segment bytes",
-  };
-  const bound = violation
-    ? `Limit: ${names[violation.resource]} ${violation.limit.toLocaleString('en-US')}; detected ${violation.actual.toLocaleString('en-US')}.`
-    : '';
   return Object.freeze({
     code: failure.reason,
     category: 'input',
-    message: `${inputFailureMessages[failure.reason]}${bound}`,
+    message: Object.freeze({
+      kind: 'input',
+      reason: failure.reason,
+      resourceViolation: violation ?? null,
+    }),
     retryable: localSnapshotDecodeErrorKindByCode[failure.reason] === 'io',
     stage: violation?.stage ?? null,
     ...(violation ? { resourceViolation: violation } : {}),
   });
 }
 
-/**
- * User-facing names for the dimensions a check can report. The map is
- * exhaustive over the reported dimension set, so a budget cannot be reported
- * without a name a user can read, and an unreachable dimension cannot linger.
- */
-const profileBudgetLabels: Record<
-  LocalPreviewProfileViolationV1['budget'],
-  string
-> = {
-  releases: "Installed extensions",
-  entries: "Content entries",
-  releaseDocumentBytes: "Installation content size",
-  graphNodes: "Extensions and components",
-  graphRelationFactsPerSide: "Dependency and conflict relations",
-  packageSelections: "Installation manifest entries",
-  diffEntryItems: "Changed entries",
-};
-
-function formatProfileBudgetValue(
-  budget: LocalPreviewProfileViolationV1['budget'],
-  value: number,
-): string {
-  return budget === 'releaseDocumentBytes'
-    ? `${Math.ceil(value / (1_024 * 1_024)).toLocaleString('en-US')} MiB`
-    : value.toLocaleString('en-US');
-}
-
-/**
- * A profile limit is a deterministic capacity fact: the copy names the budget
- * and the numbers, and never invites a retry that cannot succeed.
- */
+/** A profile limit is deterministic, so it is never retryable. */
 function profileViolationPresentation(
   violation: LocalPreviewProfileViolationV1,
 ): WorkshopPreviewUiError {
-  const label = profileBudgetLabels[violation.budget];
   return Object.freeze({
     code: WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete.code,
     category: 'action',
-    message: `Too much content: ${label} reached ${formatProfileBudgetValue(violation.budget, violation.actual)}`
-      + `(limit ${formatProfileBudgetValue(violation.budget, violation.limit)}).`
-      + "Reduce installed extensions or content and check again.",
+    message: Object.freeze({ kind: 'profile-limit', violation }),
     retryable: false,
     stage: null,
     profileViolation: violation,
@@ -466,12 +406,12 @@ export function classifyWorkshopPreviewFailure(
     };
   }
   if (error instanceof WorkshopCryptoError) {
-    const presentation = presentWorkshopCryptoFailure(error.reason);
+    // Directory and installation verification share one browser-crypto copy.
     return reportableDisposition(error, {
       code: 'verification-unavailable',
       category: 'action',
-      message: `${presentation.title}。${presentation.description}`,
-      retryable: presentation.retryable,
+      message: Object.freeze({ kind: 'registry', reason: error.reason }),
+      retryable: error.reason === 'CRYPTO_OPERATION_FAILED',
       stage: null,
     }, error.code, { reason: error.reason });
   }
@@ -545,48 +485,44 @@ export function classifyWorkshopPreviewFailure(
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {
-    const retryAdvice = error.retryAfterMilliseconds !== null && error.retryAfterMilliseconds > 0
-      ? `Wait ${Math.ceil(error.retryAfterMilliseconds / 1_000).toLocaleString('en-US')} seconds and retry.`
-      : "Retry later.";
+    const retryAfterSeconds = error.retryAfterMilliseconds !== null && error.retryAfterMilliseconds > 0
+      ? Math.ceil(error.retryAfterMilliseconds / 1_000).toLocaleString('en-US')
+      : null;
     const recoverable = {
       'authorization-required': WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
       'permission-denied': {
         code: 'artifact-permission-denied', category: 'action', retryable: false, stage: null,
-        message: "You do not have permission to download this content. Nothing was applied.",
+        message: text('artifact.permissionDenied'),
       },
       'release-unavailable': {
         code: 'artifact-release-unavailable', category: 'registry', retryable: false, stage: null,
-        message: "This version is no longer available. Nothing was applied; reload the directory and choose another version.",
+        message: text('artifact.releaseUnavailable'),
       },
       'rate-limited': {
         code: 'artifact-rate-limited', category: 'action', retryable: true, stage: null,
-        message: `Download requests are too frequent. Nothing was applied; ${retryAdvice}`,
+        message: retryAfterSeconds === null
+          ? text('artifact.rateLimited')
+          : text('artifact.rateLimitedWait', { seconds: retryAfterSeconds }),
       },
       'download-expired': {
         code: 'artifact-download-expired', category: 'action', retryable: true, stage: null,
-        message: "Download authorization failed. Nothing was applied; try downloading again.",
+        message: text('artifact.downloadExpired'),
       },
       'temporarily-unavailable': {
         ...WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
-        message: `Installation content is temporarily unavailable. Nothing was applied; ${retryAdvice}`,
+        message: retryAfterSeconds === null
+          ? text('artifact.unavailable')
+          : text('artifact.unavailableWait', { seconds: retryAfterSeconds }),
       },
       'verification-failed': WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
     } satisfies Record<typeof error.reason, WorkshopPreviewUiError>;
     const artifactPresentation = recoverable[error.reason];
-    const verificationMessages = {
-      http: "Download failed. Nothing was applied; reload the directory and retry.",
-      'response-format': "The downloaded content could not be read. Nothing was applied; try again later.",
-      'response-decode': "The download could not be started. Nothing was applied; try again later.",
-      'byte-length': "The download is incomplete. Nothing was applied; download again.",
-      digest: "The download could not be verified. Nothing was applied; download again.",
-      'release-mismatch': "The downloaded version does not match your selection. Nothing was applied; reload the directory and retry.",
-    };
     const diagnosticCode = `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_${(error.detail ?? error.reason).toUpperCase().replaceAll('-', '_')}` as const;
     const presentation = withFailure({
       ...artifactPresentation,
       ...(error.detail && error.detail !== 'http' ? { code: diagnosticCode } : {}),
       ...(error.reason === 'verification-failed' && error.detail
-        ? { message: verificationMessages[error.detail] } : {}),
+        ? { message: text(`artifact.verification.${error.detail}`) } : {}),
     }, {
       stage: error.stage,
       failureId: error.failureId,

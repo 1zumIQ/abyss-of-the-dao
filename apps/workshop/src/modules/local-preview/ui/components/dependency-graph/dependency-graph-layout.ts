@@ -246,7 +246,6 @@ export async function layoutDependencyGraph(
     deletable: false,
     focusable: true,
     ariaRole: 'group',
-    ariaLabel: viewModel.accessibleText,
     data: {
       viewModel,
       highlighted: false,
@@ -268,7 +267,6 @@ export async function layoutDependencyGraph(
     deletable: false,
     focusable: true,
     ariaRole: 'group',
-    ariaLabel: viewModel.accessibleText,
     interactionWidth: 16,
     data: {
       viewModel,

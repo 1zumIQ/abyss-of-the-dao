@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
 
 import { useEffect, useState } from 'react';
 
@@ -72,7 +72,7 @@ export function LocalPreviewSelectedNodeInspector({
   loadEntryContentDetail,
   setPackageIntent,
 }: LocalPreviewSelectedNodeInspectorProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewExplorerMessages);
   const selectedGraphNode = graph.nodes.find(({ nodeId }) => (
     nodeId === selectedNodeId
   )) ?? null;

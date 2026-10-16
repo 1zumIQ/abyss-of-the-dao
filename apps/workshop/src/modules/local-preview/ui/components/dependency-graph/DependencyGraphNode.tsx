@@ -1,5 +1,5 @@
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import type { NodeProps } from '@xyflow/react';
 import { Button } from '@daoyuan/ui/button';
@@ -16,6 +16,7 @@ import {
   Unlink,
 } from 'lucide-react';
 
+import { localPreviewGraphNodeAccessibleText } from '../graph-text';
 import type { DependencyGraphFlowNode } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
@@ -44,7 +45,7 @@ export function DependencyGraphNode({
   data,
   selected,
 }: NodeProps<DependencyGraphFlowNode>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(localPreviewGraphMessages);
   const { viewModel, highlighted, unresolvedCount, dimmed } = data;
   const KindIcon = kindIcons[viewModel.kind];
   const ChangeIcon = viewModel.change === 'preserved'
@@ -62,7 +63,7 @@ export function DependencyGraphNode({
       data-highlighted={highlighted || undefined}
       data-has-action={data.conflictAction !== null || undefined}
       data-selected={selected || undefined}
-      title={viewModel.accessibleText}
+      title={localPreviewGraphNodeAccessibleText(viewModel, t)}
     >
       <span className={styles.dependencyGraphNode__body}>
         <span className={styles.dependencyGraphNode__head}>

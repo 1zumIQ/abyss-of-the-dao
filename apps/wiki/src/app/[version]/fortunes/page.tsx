@@ -1,5 +1,5 @@
 import { messages } from '@/app/composition/route-messages';
-import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -67,9 +67,9 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
                     <FortuneCountBadge />
                   </div>
                   <div className="c-character-detail__title-row">
-                    <h1 id="fortune-title"><LocalizedMessage messages={messages} messageKey="fortuneLibrary" /></h1>
+                    <h1 id="fortune-title"><LocalizedMessage message={selectMessage(messages, 'fortuneLibrary')} /></h1>
                   </div>
-                  <p className="c-fortune-page__intro"><LocalizedMessage messages={messages} messageKey="fortuneLibraryIntroduction" /></p>
+                  <p className="c-fortune-page__intro"><LocalizedMessage message={selectMessage(messages, 'fortuneLibraryIntroduction')} /></p>
                 </div>
               </div>
 

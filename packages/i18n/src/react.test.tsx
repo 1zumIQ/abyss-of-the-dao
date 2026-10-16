@@ -6,7 +6,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LOCALE_STORAGE_KEY, setClientLocale } from '@daoyuan/i18n/browser';
-import { defineMessages } from '@daoyuan/i18n/core';
+import { defineMessages, selectMessage } from '@daoyuan/i18n/core';
 import { LocaleProvider, LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 const messages = defineMessages({
@@ -19,7 +19,7 @@ function Example() {
   const { setLocale } = useLocale();
   return (
     <>
-      <h1><LocalizedMessage messages={messages} messageKey="heading" /></h1>
+      <h1><LocalizedMessage message={selectMessage(messages, 'heading')} /></h1>
       <button onClick={() => setLocale('zh')}>{t('selectChinese')}</button>
     </>
   );

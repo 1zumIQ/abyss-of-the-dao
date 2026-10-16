@@ -1,4 +1,5 @@
 
+import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import type { Metadata } from 'next';
@@ -22,9 +23,9 @@ export default async function CreateModPage() {
     <div className="c-create-page">
       <header className="c-page-head">
         <div className="c-page-head__copy">
-          <h1 className="c-page-head__title"><LocalizedMessage messages={messages} messageKey="createMod" /></h1>
+          <h1 className="c-page-head__title"><LocalizedMessage message={selectMessage(messages, 'createMod')} /></h1>
           <p className="c-page-head__description">
-            <LocalizedMessage messages={messages} messageKey="enterPublicInformationToCreateAWorkAndOpen" /></p>
+            <LocalizedMessage message={selectMessage(messages, 'enterPublicInformationToCreateAWorkAndOpen')} /></p>
         </div>
       </header>
       <PackageCreateForm type="mod" />

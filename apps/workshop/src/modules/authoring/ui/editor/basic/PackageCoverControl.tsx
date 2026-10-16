@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/basic/messages';
 
 
 import { Button } from '@daoyuan/ui/button';
@@ -20,7 +20,7 @@ import {
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import { useDraftAssets } from '../use-draft-assets';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
@@ -60,7 +60,7 @@ export function PackageCoverControl({
     (asset) => asset.path === WORKSHOP_COVER_ASSET_PATH,
   ) ?? null;
 
-  const saveMessage = localizeDraftSaveMessage(controller.snapshot.message, locale);
+  const saveMessage = presentDraftSaveMessage(controller.snapshot.message, locale);
   const committedRefreshFailed = message !== null && 'messageKey' in message && (
     message.messageKey === 'packagecovercontrol.coverUpdatedRefreshFailed'
     || message.messageKey === 'packagecovercontrol.coverRemovedRefreshFailed'

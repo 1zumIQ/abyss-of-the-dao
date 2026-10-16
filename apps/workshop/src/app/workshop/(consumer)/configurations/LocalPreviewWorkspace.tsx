@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
 
 
@@ -89,7 +89,7 @@ function LocalPreviewWorkspaceLayout({
   setup?: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
-  const translatePreview = useTranslations(localPreviewMessages);
+  const translatePreview = useTranslations(localPreviewGraphMessages);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();

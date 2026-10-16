@@ -8,7 +8,6 @@ export function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
-  const membershipLabel = kind === 'component' ? 'Activated' : 'Installed';
   return {
     nodeId,
     kind,
@@ -35,8 +34,7 @@ export function dependencyGraphNodeFixture(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: [membershipLabel],
-    accessibleText: `${nodeId}，${membershipLabel}`,
+    statusLabels: [kind === 'component' ? 'activated' : 'installed'],
   };
 }
 
@@ -60,8 +58,7 @@ export function dependencyGraphEdgeFixture(
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: ['Dependencies'],
-    accessibleText: `${sourceNodeId} depends on ${targetNodeId}`,
+    statusLabels: ['dependency'],
   };
 }
 
@@ -99,7 +96,6 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       change: 'added',
       verification: 'verified',
       attention: 'blocked',
-      accessibleText: 'Dependency targets unrecognized content; action required',
     }],
     componentChoices: [],
     verdict: {
@@ -117,7 +113,11 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       conflictNodes: 2,
       blockedNodes: 2,
       unresolvedRelations: 1,
-      accessibleText: 'Dependency graph: 4 nodes and 2 relations',
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }

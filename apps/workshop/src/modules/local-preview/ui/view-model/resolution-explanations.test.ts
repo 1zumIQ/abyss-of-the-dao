@@ -136,7 +136,7 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
 }
 
 describe('createLocalPreviewResolutionExplanationsV1', () => {
-  it('turns every current resolver reason into readable constraint facts', () => {
+  it('preserves every current resolver reason as locale-neutral constraint facts', () => {
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: reasons(),
       hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
@@ -145,13 +145,39 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: registryIndex(),
     });
 
-    expect(explanations).toEqual(expect.arrayContaining([
-      expect.stringMatching(/第一版角色扩展.*locked to v1\.0\.0.*retain this version/),
-      expect.stringMatching(/第一版角色扩展.*v1\.0\.0 requires.*依赖扩展.*matching \^2\.0\.0.*依赖扩展.*scheduled for removal/),
-      expect.stringMatching(/第一版角色扩展.*v1\.0\.0 conflicts with.*依赖扩展.*v2\.0\.0.*range \^2\.0\.0.*cannot both be retained/),
-      expect.stringMatching(/依赖扩展.*scheduled for removal.*will not select a version/),
-      expect.stringMatching(/第一版角色扩展.*依赖扩展.*角色池组件.*dependency cycle/),
-    ]));
+    expect(explanations).toEqual([{
+      kind: 'locked',
+      node: { kind: 'named', name: '第一版角色扩展' },
+      version: '1.0.0',
+    }, {
+      kind: 'dependency',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersions: { items: ['1.0.0'], total: 1 },
+      target: { kind: 'named', name: '依赖扩展' },
+      ranges: { items: ['^2.0.0'], total: 1 },
+      targetRemoved: true,
+      matchingVersions: { items: ['2.0.0'], total: 1 },
+    }, {
+      kind: 'conflict',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersion: '1.0.0',
+      target: { kind: 'named', name: '依赖扩展' },
+      targetVersions: { items: ['2.0.0'], total: 1 },
+      range: '^2.0.0',
+    }, {
+      kind: 'no-versions',
+      node: { kind: 'named', name: '依赖扩展' },
+      lockedVersion: null,
+      removed: true,
+    }, {
+      kind: 'cycle',
+      nodes: [
+        { kind: 'named', name: '第一版角色扩展' },
+        { kind: 'named', name: '依赖扩展' },
+        { kind: 'named', name: '角色池组件' },
+      ],
+      total: 3,
+    }]);
   });
 
   it('uses names from a hard pin or the reason version set instead of the latest release', () => {
@@ -184,17 +210,25 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: index,
     });
 
-    expect(pinned).toEqual([
-      expect.stringMatching(/第一版角色扩展.*locked v1\.0\.0.*unavailable.*current dependency requirements/),
-    ]);
-    expect(multiple).toEqual([
-      expect.stringMatching(/第一版角色扩展.*v1\.0\.0.*v2\.0\.0 requires.*依赖扩展.*matching \^2\.0\.0.*v2\.0\.0 matches.*cannot satisfy the other current selections/),
-    ]);
-    expect([...pinned, ...multiple].join('')).not.toContain('第三版角色扩展');
+    expect(pinned).toEqual([{
+      kind: 'no-versions',
+      node: { kind: 'named', name: '第一版角色扩展' },
+      lockedVersion: '1.0.0',
+      removed: false,
+    }]);
+    expect(multiple).toEqual([{
+      kind: 'dependency',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersions: { items: ['1.0.0', '2.0.0'], total: 2 },
+      target: { kind: 'named', name: '依赖扩展' },
+      ranges: { items: ['^2.0.0'], total: 1 },
+      targetRemoved: false,
+      matchingVersions: { items: ['2.0.0'], total: 1 },
+    }]);
   });
 
   it('keeps truncated Registry titles as well-formed Unicode', () => {
-    const boundaryTitle = `${'甲'.repeat(94)}😀后续名称`;
+    const boundaryTitle = `${'甲'.repeat(54)}😀后续名称`;
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
         schemaVersion: 1,
@@ -209,11 +243,19 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
 
     expect(explanations).toHaveLength(1);
-    expect(isWellFormedUnicode(explanations[0] ?? '')).toBe(true);
-    expect(explanations[0]).toMatch(/is unavailable under the current dependency requirements\.$/u);
+    const explanation = explanations[0];
+    expect(explanation?.kind).toBe('no-versions');
+    if (explanation?.kind !== 'no-versions' || explanation.node.kind !== 'named') {
+      throw new Error('Expected a named unavailable-version explanation');
+    }
+    expect(explanation.node.name).not.toBe(boundaryTitle);
+    expect(explanation.node.name.length).toBeLessThanOrEqual(56);
+    expect(explanation.node.name).toContain('…');
+    expect(isWellFormedUnicode(explanation.node.name)).toBe(true);
+    expect(explanation.lockedVersion).toBe('1.0.0');
   });
 
-  it('preserves the decisive conclusion when legal facts fill the text budget', () => {
+  it('bounds long facts while preserving removal and conflict evidence', () => {
     const longRange = Array.from(
       { length: 16 },
       (_, index) => `>=1.0.${index}`,
@@ -238,37 +280,52 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       targetVersions: ['2.0.0', '2.0.1', '2.0.2'],
     });
 
-    const dependencyText = createLocalPreviewResolutionExplanationsV1({
+    const dependencyExplanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [dependency],
       hardPins: [],
       hardExclusions: [TARGET_ID],
       componentExclusions: [],
       registryIndex: index,
-    })[0] ?? '';
-    const conflictText = createLocalPreviewResolutionExplanationsV1({
+    });
+    const conflictExplanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [conflict],
       hardPins: [],
       hardExclusions: [],
       componentExclusions: [],
       registryIndex: index,
-    })[0] ?? '';
-
-    expect(dependencyText.length).toBeLessThanOrEqual(280);
-    expect(conflictText.length).toBeLessThanOrEqual(280);
-    expect(isWellFormedUnicode(dependencyText)).toBe(true);
-    expect(isWellFormedUnicode(conflictText)).toBe(true);
-    expect(dependencyText).toMatch(/is scheduled for removal\.$/u);
-    expect(conflictText).toMatch(/they cannot both be retained\.$/u);
+    });
+    const dependencyExplanation = dependencyExplanations[0];
+    const conflictExplanation = conflictExplanations[0];
+    expect(dependencyExplanation?.kind).toBe('dependency');
+    expect(conflictExplanation?.kind).toBe('conflict');
+    if (dependencyExplanation?.kind !== 'dependency' || conflictExplanation?.kind !== 'conflict') {
+      throw new Error('Expected dependency and conflict explanations');
+    }
+    expect(dependencyExplanation.targetRemoved).toBe(true);
+    expect(dependencyExplanation.ranges.total).toBe(1);
+    expect(dependencyExplanation.ranges.items[0]).not.toBe(longRange);
+    expect(dependencyExplanation.ranges.items[0]).toContain('…');
+    expect(dependencyExplanation.ranges.items[0]?.length).toBeLessThanOrEqual(40);
+    expect(conflictExplanation.range).not.toBe(longRange);
+    expect(conflictExplanation.range).toContain('…');
+    expect(conflictExplanation.range.length).toBeLessThanOrEqual(40);
+    expect(dependencyExplanation.matchingVersions).toEqual({
+      items: ['2.0.0', '2.0.1', '2.0.2'], total: 3,
+    });
+    expect(conflictExplanation.sourceVersion).toBe('1.0.0');
+    expect(conflictExplanation.targetVersions).toEqual({
+      items: ['2.0.0', '2.0.1', '2.0.2'], total: 3,
+    });
   });
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
-    const manyReasons = Array.from({ length: 7 }, (_, index) => ({
+    const manyReasons = deepFreezeLocalPreviewValue(Array.from({ length: 7 }, (_, index) => ({
       schemaVersion: 1 as const,
       kind: 'presence' as const,
       nodeId: `dlc:daoyuan.missing_${index}`,
       requirement: 'hard-pin' as const,
       allowedVersions: [`1.0.${index}`],
-    }));
+    })));
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: manyReasons,
       hardPins: [],
@@ -279,10 +336,10 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(manyReasons).toHaveLength(7);
     expect(explanations).toHaveLength(6);
-    expect(explanations.at(-1)).toBe("Another 2 dependency requirements are hidden.");
+    expect(explanations.at(-1)).toEqual({ kind: 'hidden', count: 2 });
   });
 
-  it('uses a readable fallback instead of leaking an unknown machine ID', () => {
+  it('identifies an unrecognized package without leaking its machine ID', () => {
     const unknownId = 'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown';
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
@@ -297,10 +354,13 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: registryIndex(),
     });
 
-    expect(explanations).toEqual([
-      expect.stringMatching(/Unrecognized extension.*has no available version/u),
-    ]);
-    expect(explanations[0]).not.toContain(unknownId);
+    expect(explanations).toEqual([{
+      kind: 'no-versions',
+      node: { kind: 'unrecognized', subject: 'package' },
+      lockedVersion: null,
+      removed: false,
+    }]);
+    expect(JSON.stringify(explanations)).not.toContain(unknownId);
   });
 });
 

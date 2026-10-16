@@ -1,6 +1,6 @@
 'use client';
 
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 export default function DraftEditorSectionLoading() {
   const translateCopy = useTranslations(messages);
@@ -13,7 +13,7 @@ export default function DraftEditorSectionLoading() {
     >
       <span className="c-ed-section-loading__content">
         <span className="c-ed-section-loading__indicator" aria-hidden="true" />
-        <span><LocalizedMessage messages={messages} messageKey="openingEditorSection" /></span>
+        <span>{translateCopy('openingEditorSection')}</span>
       </span>
     </div>
   );

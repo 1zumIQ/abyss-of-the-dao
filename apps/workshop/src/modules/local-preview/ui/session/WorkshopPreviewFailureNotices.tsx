@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import type {
   WorkshopPreviewContextValue,
 } from './WorkshopPreviewProvider';
+import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
 
 export type WorkshopPreviewFailureNoticesProps = Pick<
   WorkshopPreviewContextValue,
@@ -21,6 +22,7 @@ export function WorkshopPreviewFailureNotices({
   registry,
 }: WorkshopPreviewFailureNoticesProps) {
   const t = useTranslations(localPreviewMessages);
+  const { locale } = useLocale();
   const registryError = registry.status === 'unavailable'
     ? registry.error
     : null;
@@ -42,7 +44,9 @@ export function WorkshopPreviewFailureNotices({
       title={registryError ? t("preview_directory_temporarily_unavailable") : t("preview_action_incomplete")}
       tone="warning"
     >
-      {errors.map((error) => error.message).join('；')}
+      {errors
+        .map((error) => presentWorkshopPreviewUiMessage(error.message, locale))
+        .join(locale === 'zh' ? '；' : ' ')}
       {errors.map((error, index) => (
         <WorkshopFailureDetails
           key={index}

@@ -110,6 +110,8 @@ import {
 import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
+import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
+import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
 import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/workshop-preview-errors';
 import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
@@ -328,7 +330,7 @@ function PreviewProbe({ location }: Readonly<{ location: string }>) {
       <button type="button" onClick={() => void preview.actions.start()}>
         start preview
       </button>
-      {error ? <p role="alert">{error.message}</p> : null}
+      {error ? <p role="alert">{presentWorkshopPreviewUiMessage(error.message, 'en')}</p> : null}
     </div>
   );
 }
@@ -348,7 +350,7 @@ function PreviewIntentProbe() {
         add package
       </button>
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );
@@ -382,12 +384,12 @@ function RegistryFailurePersistenceProbe() {
       <output data-testid="registry-status">{preview.registry.status}</output>
       {preview.registry.error ? (
         <p data-testid="registry-error" role="alert">
-          {preview.registry.error.message}
+          {presentWorkshopPreviewUiMessage(preview.registry.error.message, 'en')}
         </p>
       ) : null}
       {preview.actionError ? (
         <p data-testid="action-error" role="alert">
-          {preview.actionError.message}
+          {presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}
         </p>
       ) : null}
     </div>
@@ -409,7 +411,7 @@ function RepairOutcomeProbe() {
       </button>
       <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );
@@ -480,7 +482,9 @@ function TavernApplyProbe() {
       </output>
       <output data-testid="tavern-failure">
         {preview.tavern.operation.status === 'failed'
-          ? preview.tavern.operation.message
+          ? 'error' in preview.tavern.operation
+            ? presentWorkshopTavernActionError(preview.tavern.operation.action, preview.tavern.operation.error)
+            : presentWorkshopPreviewUiMessage(preview.tavern.operation.message, 'en')
           : 'none'}
       </output>
       {preview.tavern.operation.status === 'failed' ? (
@@ -489,7 +493,7 @@ function TavernApplyProbe() {
         </WorkshopTavernSnapshotPicker>
       ) : null}
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );

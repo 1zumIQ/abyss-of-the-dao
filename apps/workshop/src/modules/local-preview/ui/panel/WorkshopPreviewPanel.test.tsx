@@ -481,7 +481,7 @@ describe('WorkshopPreviewPanel', () => {
       ...preview,
       tavern: {
         ...preview.tavern,
-        operation: { status: 'failed', action: 'prepare', message: 'Installation content is temporarily unavailable. Retry.' },
+        operation: { status: 'failed', action: 'prepare', message: { kind: 'text', key: 'artifact.unavailable' } },
       },
     };
     renderWithNotices(<WorkshopPreviewPanel />);

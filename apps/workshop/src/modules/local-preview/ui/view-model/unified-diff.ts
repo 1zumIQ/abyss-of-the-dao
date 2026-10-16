@@ -13,7 +13,6 @@ import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewEnabledLabel,
   localPreviewViewModelAccessibleNodeTitle,
   localPreviewViewModelNodeId,
 } from './shared';
@@ -48,14 +47,28 @@ export type LocalPreviewUnifiedEntryDiffItemV1 = Readonly<{
   afterDefaultEnabled: boolean | null;
   contentChangedFromInstalled?: boolean;
   componentReplacement?: boolean;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewUnifiedEntryDiffGroupV1 = Readonly<{
   groupId: LocalPreviewUnifiedEntryDiffGroupIdV1;
-  label: string;
   items: readonly LocalPreviewUnifiedEntryDiffItemV1[];
 }>;
+
+/**
+ * What changes for a node, free of wording. Versions, runtime states and
+ * installation ownership come from the item's own before/after fields.
+ */
+export type LocalPreviewUnifiedNodeStatusV1 =
+  | Readonly<{ kind: 'switch'; fromId: string }>
+  | Readonly<{
+      kind:
+        | 'added'
+        | 'removed'
+        | 'version-changed'
+        | 'runtime-changed'
+        | 'ownership-changed'
+        | 'entries-adjusted';
+    }>;
 
 export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   nodeId: string;
@@ -74,13 +87,11 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   componentReplacement: boolean;
   provenance: LocalPreviewNodeDiffV1['provenance'];
   entryGroups: readonly LocalPreviewUnifiedEntryDiffGroupV1[];
-  statusLabel: string;
-  accessibleText: string;
+  status: LocalPreviewUnifiedNodeStatusV1;
 }>;
 
 export type LocalPreviewUnifiedNodeDiffGroupV1 = Readonly<{
   groupId: LocalPreviewUnifiedDiffGroupIdV1;
-  label: string;
   items: readonly LocalPreviewUnifiedNodeDiffItemV1[];
 }>;
 
@@ -91,7 +102,6 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
     changedNodes: number;
     changedEntries: number;
     unchangedNodes: number;
-    accessibleText: string;
   }>;
 }>;
 
@@ -101,20 +111,6 @@ export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
-
-const nodeGroupLabels = {
-  added: "Activation or installation prepared",
-  'version-changed': "Will change version",
-  removed: "Will deactivate or uninstall",
-  'settings-changed': "Settings adjusted",
-} as const satisfies Readonly<Record<LocalPreviewUnifiedDiffGroupIdV1, string>>;
-
-const entryGroupLabels = {
-  added: "Entry added",
-  removed: "Entry removed",
-  'enabled-changed': "Entry adjusted",
-  'content-changed': "Component content replaced",
-} as const satisfies Readonly<Record<LocalPreviewUnifiedEntryDiffGroupIdV1, string>>;
 
 function nodeGroupId(
   node: LocalPreviewNodeDiffV1,
@@ -130,42 +126,9 @@ function nodeGroupId(
     : null;
 }
 
-function entryAccessibleTitle(entry: LocalPreviewEntryDiffV1): string {
-  if (entry.kind === 'worldbook') return "Worldbook entry";
-  if (entry.kind === 'character') return "Character entry";
-  if (entry.kind === 'regex') return "Regex entry";
-  return "Content entry";
-}
-
-function entryAccessibleText(
-  entry: LocalPreviewEntryDiffV1,
-  contentChangedFromInstalled: boolean,
-  ownerKind: LocalPreviewNodeDiffV1['kind'],
-): string {
-  const title = entryAccessibleTitle(entry);
-  if (entry.change === 'added') {
-    return `Add ${title}, ${localPreviewEnabledLabel(entry.afterEnabled)}`;
-  }
-  if (entry.change === 'removed') {
-    return ownerKind === 'component'
-      ? `Deactivate ${title}, previously ${localPreviewEnabledLabel(entry.beforeEnabled)}`
-      : `Remove ${title}, previously ${localPreviewEnabledLabel(entry.beforeEnabled)}`;
-  }
-  const switchDescription = entry.beforeEnabled === entry.afterEnabled
-    ? null
-    : `Change ${title} from ${localPreviewEnabledLabel(entry.beforeEnabled)} to ${localPreviewEnabledLabel(entry.afterEnabled)}`;
-  const contentDescription = contentChangedFromInstalled
-    ? `${title} content was restored to the original in this preview`
-    : entry.change === 'content-changed'
-      ? `${title} content will be replaced with the selected component`
-    : null;
-  return [switchDescription, contentDescription].filter(Boolean).join('，');
-}
-
 function entryGroups(
   entries: readonly LocalPreviewEntryDiffV1[],
   packageContent: LocalPreviewPackageContentInventoryV1 | undefined,
-  ownerKind: LocalPreviewNodeDiffV1['kind'],
 ): readonly LocalPreviewUnifiedEntryDiffGroupV1[] {
   const contentChanges = new Map(packageContent?.entries
     .filter(({ contentChangedFromActual }) => contentChangedFromActual)
@@ -208,85 +171,23 @@ function entryGroups(
           afterDefaultEnabled: entry.afterDefaultEnabled,
           contentChangedFromInstalled,
           componentReplacement,
-          accessibleText: entryAccessibleText(
-            entry,
-            contentChangedFromInstalled,
-            ownerKind,
-          ),
         };
       });
-    return items.length > 0
-      ? [{
-          groupId,
-          label: groupId === 'removed' && ownerKind === 'component'
-            ? "Deactivate entry"
-            : entryGroupLabels[groupId],
-          items,
-        }]
-      : [];
+    return items.length > 0 ? [{ groupId, items }] : [];
   });
 }
 
-function statusLabel(
+function nodeStatus(
   groupId: LocalPreviewUnifiedDiffGroupIdV1,
   node: LocalPreviewNodeDiffV1,
-): string {
-  if (node.replacementFromId) {
-    return `Will switch from ${node.replacementFromId} to the current component`;
+): LocalPreviewUnifiedNodeStatusV1 {
+  if (node.replacementFromId) return { kind: 'switch', fromId: node.replacementFromId };
+  if (groupId === 'added' || groupId === 'removed' || groupId === 'version-changed') {
+    return { kind: groupId };
   }
-  if (groupId === 'added') {
-    const action = node.kind === 'component' ? "Activation prepared" : "Installation prepared";
-    return node.afterVersion ? `${action} v${node.afterVersion}` : action;
-  }
-  if (groupId === 'removed') {
-    if (node.kind === 'component') return "Will deactivate the component";
-    return node.beforeVersion ? `Will uninstall v${node.beforeVersion}` : "Will uninstall";
-  }
-  if (groupId === 'version-changed') {
-    return `Will replace v${node.beforeVersion ?? "Unknown"} with v${node.afterVersion ?? "Unknown"}`;
-  }
-  if (node.runtimeStatusChanged) {
-    return `Runtime status will change from ${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)} to ${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`;
-  }
-  if (node.installationOwnershipChanged) {
-    return node.afterInstallationOwnership === 'manual'
-      ? "Will change to manual installation"
-      : "Will change to automatic installation";
-  }
-  return "Entry settings adjusted";
-}
-
-function runtimeStatusLabel(
-  status: LocalPreviewRuntimeStatusV1 | null,
-  kind: LocalPreviewNodeDiffV1['kind'],
-): string {
-  if (status === 'enabled') return "Enabled";
-  if (status === 'mixed') return "Partly enabled";
-  if (status === 'disabled') return "All disabled";
-  if (status === 'unknown') return "Unconfirmed";
-  return kind === 'component' ? "Inactive" : "Not installed";
-}
-
-function nodeAccessibleText(
-  title: string,
-  status: string,
-  node: LocalPreviewNodeDiffV1,
-  changedEntries: number,
-): string {
-  const details = [status];
-  if (node.hardPinned) details.push("Version locked");
-  if (node.hardExcluded) {
-    details.push(node.kind === 'component' ? "Explicitly deactivated" : "Explicitly removed");
-  }
-  if (node.installationOwnershipChanged) {
-    details.push(
-      node.afterInstallationOwnership === 'manual'
-        ? "Change to manual installation"
-        : "Change to automatic installation",
-    );
-  }
-  if (changedEntries > 0) details.push(`${changedEntries} entry changes`);
-  return `${title}，${details.join('，')}`;
+  if (node.runtimeStatusChanged) return { kind: 'runtime-changed' };
+  if (node.installationOwnershipChanged) return { kind: 'ownership-changed' };
+  return { kind: 'entries-adjusted' };
 }
 
 /** Builds the one grouped, stable, screen-reader-ready current-to-adjusted diff. */
@@ -319,9 +220,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       node.afterVersion ?? node.beforeVersion,
       input.registryIndex,
     );
-    const groups = entryGroups(node.entries, packageContent, node.kind);
-    const changedEntries = groups.reduce((count, group) => count + group.items.length, 0);
-    const status = statusLabel(groupId, node);
+    const groups = entryGroups(node.entries, packageContent);
     return [{
       nodeId,
       kind: node.kind,
@@ -339,13 +238,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       componentReplacement: node.replacementFromId != null,
       provenance: node.provenance,
       entryGroups: groups,
-      statusLabel: status,
-      accessibleText: nodeAccessibleText(
-        title,
-        status,
-        node,
-        changedEntries,
-      ),
+      status: nodeStatus(groupId, node),
     }];
   });
   const groups = localPreviewUnifiedDiffGroupOrderV1.flatMap((groupId) => {
@@ -355,9 +248,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
         compareViewModelText(left.kind, right.kind)
         || compareViewModelText(left.ownerId, right.ownerId)
       ));
-    return groupItems.length > 0
-      ? [{ groupId, label: nodeGroupLabels[groupId], items: groupItems }]
-      : [];
+    return groupItems.length > 0 ? [{ groupId, items: groupItems }] : [];
   });
   const changedEntries = items.reduce((count, item) => count + item.entryGroups.reduce(
     (entryCount, group) => entryCount + group.items.length,
@@ -370,9 +261,6 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     changedNodes: items.length,
     changedEntries,
     unchangedNodes,
-    accessibleText: items.length === 0
-      ? "No pending adjustments"
-      : `${items.length} adjustments in total, affecting ${changedEntries} entries`,
   };
   return freezeLocalPreviewViewModel({ groups, summary }) as LocalPreviewUnifiedDiffViewModelV1;
 }

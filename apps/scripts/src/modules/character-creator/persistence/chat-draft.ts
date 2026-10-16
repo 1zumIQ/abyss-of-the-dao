@@ -1,10 +1,11 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import { CreatorError, type CreatorMessageKey } from '../i18n';
 import { openingChatDraftCodec, type OpeningChatDraft, type OpeningTarget } from './contracts';
 
-export class OpeningStorageError extends Error {
-  constructor(readonly code: 'unavailable' | 'quota' | 'corrupt' | 'future' | 'conflict', message: string) {
-    super(message); this.name = 'OpeningStorageError';
+export class OpeningStorageError extends CreatorError {
+  constructor(readonly code: 'unavailable' | 'quota' | 'corrupt' | 'future' | 'conflict', key: CreatorMessageKey) {
+    super(key); this.name = 'OpeningStorageError';
   }
 }
 export function openingDraftKey(target: Pick<OpeningTarget, 'avatar' | 'chatId'>): string {

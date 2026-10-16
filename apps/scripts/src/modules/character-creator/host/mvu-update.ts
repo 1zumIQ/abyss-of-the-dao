@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { jsonObjectSchema, openingMvuResultSchema } from '../persistence/contracts';
+import { CreatorError } from '../i18n';
 
 type JsonObject = z.infer<typeof jsonObjectSchema>;
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
@@ -19,7 +20,7 @@ const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
 export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu) {
   const variables = jsonObjectSchema.parse(input);
   const parsed = jsonObjectSchema.safeParse(variables.stat_data);
-  if (!parsed.success) throw new Error('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
+  if (!parsed.success) throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
   const statData = parsed.data;
   const skipped: string[] = [];
   const skip = (path: string[], reason: string) => { skipped.push(`${path.join('.')}: ${reason}; variable write skipped.`); };

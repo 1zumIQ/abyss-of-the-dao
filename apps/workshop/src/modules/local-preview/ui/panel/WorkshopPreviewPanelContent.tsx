@@ -1,5 +1,6 @@
 'use client';
 
+import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
@@ -24,7 +25,7 @@ import styles from './workshop-preview-panel.module.css';
 
 const WorkshopPreviewGraphExplorer = dynamic(
   () => import('./WorkshopPreviewGraphExplorer').then((module) => module.WorkshopPreviewGraphExplorer),
-  { loading: () => <p role="status"><LocalizedMessage messages={localPreviewMessages} messageKey="loading_preview" /></p>, ssr: false },
+  { loading: () => <p role="status"><LocalizedMessage message={selectMessage(localPreviewMessages, 'loading_preview')} /></p>, ssr: false },
 );
 
 export interface WorkshopPreviewPanelContentProps {

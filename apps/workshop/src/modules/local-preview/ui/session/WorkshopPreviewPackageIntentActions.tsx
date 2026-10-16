@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { packageInstallMessages } from '@/modules/local-preview/ui/session/package-install-messages';
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
@@ -68,7 +68,7 @@ function secondaryActionClassName(
 }
 
 function RegistryLoadingNotice() {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
     const timeout = window.setTimeout(() => setDismissed(true), 6000);
@@ -86,7 +86,7 @@ export function PackageIntentRegistryStatus({
   onRetry,
   status,
 }: ConsumerRegistryStatusProps) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   if (status === 'not-found' || (status === 'ready' && interactive)) {
     return null;
@@ -136,7 +136,7 @@ export function DirectoryPackageIntentStatus({
 }: Readonly<{
   item: ConsumerDirectoryItemV1;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection, item.latestRelease.version, locale);
@@ -162,7 +162,7 @@ export function DirectoryPackageIntentStatus({
 }
 
 function CardPlaceholderButtons() {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   return <>
     <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></button>
     <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></button>
@@ -182,7 +182,7 @@ function PinVersionSelect({
   item: ConsumerDirectoryItemV1;
   onPin(version: string): Promise<boolean>;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const [selectedVersion, setSelectedVersion] = useState('');
   return (
     <>
@@ -220,7 +220,7 @@ export function DirectoryPackageIntentAction({
   item: ConsumerDirectoryItemV1;
   interactive: boolean;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection, item.latestRelease.version, locale);
@@ -398,7 +398,7 @@ export function ExactReleaseIntentActions({
   availability: 'available' | 'yanked';
   interactive: boolean;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
   const model = presentReleasePackageInstall(selection, { version, availability }, locale);
@@ -482,7 +482,7 @@ export function UnavailablePackageIntentActions({
   packageId: string;
   interactive: boolean;
 }>) {
-  const t = useTranslations(localPreviewMessages);
+  const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
   const pending = command.state.status === 'pending';

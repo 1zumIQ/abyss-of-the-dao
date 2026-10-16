@@ -1,5 +1,5 @@
 import { messages } from '@/app/composition/route-messages';
-import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -47,12 +47,12 @@ export default async function MonthlyRankingsBoardPage({
     return (
       <RankingsBoardUnavailable
         titleId="rankings-monthly-unavailable"
-        title={<LocalizedMessage messages={messages} messageKey="monthlyRankingsPeriod" params={{ p0: monthId }} />}
+        title={<LocalizedMessage message={selectMessage(messages, 'monthlyRankingsPeriod')} params={{ p0: monthId }} />}
       />
     );
   }
   if (presentation.entries.length === 0) {
-    return <p className="c-rankings-board__empty"><LocalizedMessage messages={messages} messageKey="noApplauseInPeriod" /></p>;
+    return <p className="c-rankings-board__empty"><LocalizedMessage message={selectMessage(messages, 'noApplauseInPeriod')} /></p>;
   }
   return (
     <>

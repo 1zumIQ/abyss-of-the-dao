@@ -12,7 +12,7 @@ import { getOpeningPresets } from '../../api/opening-presets';
 import { DraftEditorProvider } from '../../state';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { OpeningPresetsWorkspace } from './OpeningPresetsWorkspace';
-import { messages } from '../messages';
+import { messages } from './messages';
 
 function LocaleControls() {
   const { setLocale } = useLocale();

@@ -1,6 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/authoring/ui/editor/messages';
+import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 
 
 import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
@@ -19,7 +19,7 @@ import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { moveByOffset } from '../../components/sortable-list';
-import { localizeDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { OpeningPresetForm } from './OpeningPresetForm';
@@ -131,7 +131,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
         <FeedbackStatus
           className="c-opening-workspace__feedback"
           label={translateCopy("openingpresetsworkspace.openingPresetActions")}
-          message={localizeDraftSaveMessage(controller.snapshot.message, locale) || (atLimit ? translateCopy("openingpresetsworkspace.thePresetLimitForThisWorkHasBeenReached") : notice ? translateCopy(notice) : '')}
+          message={presentDraftSaveMessage(controller.snapshot.message, locale) || (atLimit ? translateCopy("openingpresetsworkspace.thePresetLimitForThisWorkHasBeenReached") : notice ? translateCopy(notice) : '')}
           summary={controller.snapshot.message ? translateCopy("openingpresetsworkspace.saveFailed") : atLimit ? translateCopy("openingpresetsworkspace.limitReached") : translateCopy("openingpresetsworkspace.completed")}
           tone={controller.snapshot.message ? 'error' : atLimit ? 'info' : 'success'}
         />

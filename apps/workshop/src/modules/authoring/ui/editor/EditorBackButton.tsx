@@ -1,4 +1,5 @@
 
+import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 import { ArrowLeft } from 'lucide-react';
@@ -24,6 +25,6 @@ export function EditorBackButton({
       variant="ghost"
     >
       <ArrowLeft aria-hidden="true" data-icon="inline-start" />
-      <LocalizedMessage messages={messages} messageKey="back" /></Button>
+      <LocalizedMessage message={selectMessage(messages, 'back')} /></Button>
   );
 }

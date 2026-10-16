@@ -174,7 +174,7 @@ describe('character creator secondary preset pages', () => {
     expect(dialog.getByRole('button', { name: '导出备份：旧存档' })).toBeTruthy();
   });
   it('returns from access verification with search, focus and the mounted iframe preserved', async () => {
-    let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', message: 'Sign in to Workshop' } };
+    let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', key: 'Sign in to Workshop to browse presets. Current content is preserved.' } };
     let notify = (_state: OpeningDirectoryClientState) => {};
     const frame = document.createElement('iframe');
     frame.title = '工坊预设访问';
@@ -302,7 +302,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
     await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
-    notify({ type: 'storage-conflict', message: 'Another window changed the draft.' });
+    notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
     await nextTick();
     await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();

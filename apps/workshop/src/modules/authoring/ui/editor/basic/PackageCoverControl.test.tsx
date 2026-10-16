@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import type { DraftSaveMessage } from '../../failures';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,7 @@ const mockedApi = vi.hoisted(() => ({
 }));
 const mockedController = vi.hoisted(() => ({
   structural: vi.fn(),
-  message: null as string | null,
+  message: null as DraftSaveMessage | null,
 }));
 vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
@@ -144,7 +145,7 @@ describe('PackageCoverControl', () => {
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);
-      mockedController.message = 'Changes applied. Reload the draft to see them.';
+      mockedController.message = { messageKey: 'failure.reloadAfterCommit' };
     });
     act(() => setClientLocale('zh'));
     render(<LocaleProvider><PackageCoverControl editable initial={assets(false)} /></LocaleProvider>);
@@ -164,7 +165,7 @@ describe('PackageCoverControl', () => {
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);
-      mockedController.message = 'Changes applied. Reload the draft to see them.';
+      mockedController.message = { messageKey: 'failure.reloadAfterCommit' };
     });
     render(<PackageCoverControl editable initial={assets(true)} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
@@ -190,7 +191,7 @@ describe('PackageCoverControl', () => {
     uploadCover();
     expect(await screen.findByRole('status', { name: 'Work cover actions' })).toBeVisible();
 
-    mockedController.message = 'We could not confirm whether this completed. Reload before continuing.';
+    mockedController.message = { messageKey: 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState' };
     view.rerender(<PackageCoverControl editable initial={initial} />);
 
     const feedback = screen.getByRole('alert', { name: 'Work cover actions' });
