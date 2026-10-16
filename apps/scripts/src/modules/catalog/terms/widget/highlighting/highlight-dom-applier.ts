@@ -34,7 +34,6 @@ type ApplyFailureResult = {
 export type ApplyResult =
   | {
     status: 'applied';
-    versionToken: string;
     appliedSpanCount: number;
     /** Newly created dao-term elements from this apply (for stamp/enrichment). */
     createdTerms: Element[];
@@ -165,7 +164,6 @@ function applyDifferentialPlan(args: {
   if (args.insert.length === 0) {
     return {
       status: 'applied',
-      versionToken: args.snapshot.versionToken,
       appliedSpanCount: args.keptCount,
       createdTerms,
     };
@@ -205,7 +203,6 @@ function applyDifferentialPlan(args: {
 
   return {
     status: 'applied',
-    versionToken: args.snapshot.versionToken,
     appliedSpanCount: args.keptCount + inserted,
     createdTerms,
   };
@@ -245,7 +242,6 @@ function applyFullRebuild(
   if (options.spans.length === 0) {
     return {
       status: 'applied',
-      versionToken: options.snapshot.versionToken,
       appliedSpanCount: 0,
       createdTerms,
     };
@@ -275,7 +271,6 @@ function applyFullRebuild(
 
   return {
     status: 'applied',
-    versionToken: options.snapshot.versionToken,
     appliedSpanCount: applied,
     createdTerms,
   };

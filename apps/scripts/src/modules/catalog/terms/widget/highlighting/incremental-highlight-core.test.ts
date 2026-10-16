@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceHighlightState,
-  markHighlightApplied,
   type HighlightMessageState,
 } from './incremental-highlight-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
@@ -286,7 +285,7 @@ describe('advanceHighlightState', () => {
     expect(rolledBack.state.lastFallbackReason).toBe('non-pure-append');
   });
 
-  it('reapplies when text is unchanged but snapshot version drifts', () => {
+  it('retains matches when unchanged text has a new snapshot version', () => {
     const first = advanceHighlightState({
       messageId: 9,
       snapshot: snapshotFromText('林雪', 'v1'),
@@ -295,27 +294,21 @@ describe('advanceHighlightState', () => {
       maxMatches: 10,
     });
 
-    const applied = {
-      ...first.state,
-      lastAppliedVersionToken: 'v1',
-    };
-
     const drifted = advanceHighlightState({
       messageId: 9,
-      previous: applied,
+      previous: first.state,
       snapshot: snapshotFromText('林雪', 'v2'),
       matcher,
       mode: 'reconcile',
       maxMatches: 10,
     });
 
-    expect(drifted.needsApply).toBe(true);
     expect(drifted.spans).toEqual([
       expect.objectContaining({ text: '林雪' }),
     ]);
   });
 
-  it('retains stable committed spans across pure appends', () => {
+  it.each(['林雪说', '林雪说话了很久'])('retains stable committed spans for a pure append to %s', (text) => {
     // With only short terms, early text can commit during streaming.
     const shortMatcher = createTermMatcher({
       ...termIndex,
@@ -340,7 +333,7 @@ describe('advanceHighlightState', () => {
     const appended = advanceHighlightState({
       messageId: 11,
       previous: state,
-      snapshot: snapshotFromText('林雪说话了很久'),
+      snapshot: snapshotFromText(text),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -352,98 +345,7 @@ describe('advanceHighlightState', () => {
     ]);
   });
 
-  it('keeps needsApply false on pure append when committed spans are unchanged', () => {
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-
-    const first = advanceHighlightState({
-      messageId: 21,
-      snapshot: snapshotFromText('林雪说', 't1'),
-      matcher: shortMatcher,
-      mode: 'streaming',
-      maxMatches: 10,
-    });
-    const applied = {
-      ...first.state,
-      lastAppliedVersionToken: 't1',
-      streamingActive: true,
-    };
-
-    const appended = advanceHighlightState({
-      messageId: 21,
-      previous: applied,
-      snapshot: snapshotFromText('林雪说话了很久', 't2'),
-      matcher: shortMatcher,
-      mode: 'streaming',
-      maxMatches: 10,
-    });
-
-    expect(appended.reason).toBe('incremental-append');
-    expect(appended.spans).toEqual([
-      expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
-    ]);
-    // Host safety belongs to the live-DOM proof in the controller; the pure
-    // state machine should not force a full unwrap/reapply on text growth alone.
-    expect(appended.needsApply).toBe(false);
-  });
-
-  it('returns needsApply false for identical re-advance after markHighlightApplied', () => {
-    // Short terms so "林雪" sits fully inside the stable prefix during streaming.
-    const shortMatcher = createTermMatcher({
-      ...termIndex,
-      records: [{
-        ...termIndex.records[0],
-        terms: ['林雪'],
-      }],
-    });
-
-    const first = advanceHighlightState({
-      messageId: 22,
-      snapshot: snapshotFromText('林雪说了很久', 'same'),
-      matcher: shortMatcher,
-      mode: 'reconcile',
-      maxMatches: 10,
-    });
-
-    const applied = markHighlightApplied(first.state, 'same');
-
-    const again = advanceHighlightState({
-      messageId: 22,
-      previous: applied,
-      snapshot: snapshotFromText('林雪说了很久', 'same'),
-      matcher: shortMatcher,
-      mode: 'reconcile',
-      maxMatches: 10,
-    });
-
-    // reconcile force-applies by reason even with same token/spans.
-    expect(again.needsApply).toBe(true);
-
-    // Identical pure-append (zero growth) with equal token + equal spans → no apply.
-    const identicalStreaming = advanceHighlightState({
-      messageId: 22,
-      previous: markHighlightApplied({
-        ...first.state,
-        streamingActive: true,
-        lastSnapshot: first.state.lastSnapshot,
-        committedSpans: first.spans,
-      }, first.state.lastSnapshot.versionToken),
-      snapshot: snapshotFromText('林雪说了很久', first.state.lastSnapshot.versionToken),
-      matcher: shortMatcher,
-      mode: 'streaming',
-      maxMatches: 10,
-    });
-
-    expect(identicalStreaming.reason).toBe('incremental-append');
-    expect(identicalStreaming.needsApply).toBe(false);
-  });
-
-  it('skips needsApply on tail-only final-flush when spans and token match', () => {
+  it('preserves committed spans when final-flushing an unchanged snapshot', () => {
     const first = advanceHighlightState({
       messageId: 23,
       snapshot: snapshotFromText('林雪', 'v'),
@@ -451,20 +353,18 @@ describe('advanceHighlightState', () => {
       mode: 'reconcile',
       maxMatches: 10,
     });
-    const applied = markHighlightApplied(first.state, 'v');
 
     const flushed = advanceHighlightState({
       messageId: 23,
-      previous: applied,
+      previous: first.state,
       snapshot: snapshotFromText('林雪', 'v'),
       matcher,
       mode: 'final-flush',
       maxMatches: 10,
     });
 
-    // Equal committed set → no forced DOM write; controller root proof is the gate.
     expect(flushed.reason).toBe('final-flush');
-    expect(flushed.needsApply).toBe(false);
+    expect(flushed.spans).toEqual(first.spans);
     expect(flushed.state.streamingActive).toBe(false);
   });
 
@@ -477,14 +377,13 @@ describe('advanceHighlightState', () => {
       }, termIndex.records[1]],
     });
 
-    let state = advanceHighlightState({
+    const state = advanceHighlightState({
       messageId: 27,
       snapshot: snapshotFromText('林雪说了境界', 's1'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
     }).state;
-    state = markHighlightApplied({ ...state, streamingActive: true }, 's1');
 
     // 林雪 should be stable; 境界 may still be in the unstable window.
     expect(state.committedSpans.some((span) => span.text === '林雪')).toBe(true);
@@ -503,10 +402,9 @@ describe('advanceHighlightState', () => {
     expect(flushed.state.pendingTail).toBeUndefined();
     expect(flushed.spans.some((span) => span.text === '林雪')).toBe(true);
     expect(flushed.spans.some((span) => span.text === '境界体系')).toBe(true);
-    expect(flushed.needsApply).toBe(true);
   });
 
-  it('forces needsApply on dom-drift-reapply when text is unchanged but structure/token drifts', () => {
+  it('drops matches that cross new run boundaries during streaming', () => {
     // Same aggregate text but different matchable run geometry → not pure-append,
     // so full reconcile reports dom-drift-reapply under live streaming.
     const first = advanceHighlightState({
@@ -530,17 +428,16 @@ describe('advanceHighlightState', () => {
         versionToken: 'v1',
       },
       matcher,
-      mode: 'streaming',
+      mode: 'reconcile',
       maxMatches: 10,
     });
-    const applied = markHighlightApplied({
-      ...first.state,
-      streamingActive: true,
-    }, 'v1');
+    expect(first.spans).toEqual([
+      expect.objectContaining({ text: '林雪' }),
+    ]);
 
     const drifted = advanceHighlightState({
       messageId: 24,
-      previous: applied,
+      previous: { ...first.state, streamingActive: true },
       snapshot: {
         aggregateText: '林雪',
         segments: [
@@ -583,10 +480,10 @@ describe('advanceHighlightState', () => {
     });
 
     expect(drifted.reason).toBe('dom-drift-reapply');
-    expect(drifted.needsApply).toBe(true);
+    expect(drifted.spans).toEqual([]);
   });
 
-  it('forces needsApply when pure append commits a new span', () => {
+  it('commits a newly completed term after a pure append', () => {
     const shortMatcher = createTermMatcher({
       ...termIndex,
       records: [{
@@ -603,16 +500,12 @@ describe('advanceHighlightState', () => {
       mode: 'streaming',
       maxMatches: 10,
     });
-    const applied = markHighlightApplied({
-      ...first.state,
-      streamingActive: true,
-    }, 'a');
-    expect(applied.committedSpans).toHaveLength(0);
+    expect(first.spans).toHaveLength(0);
 
     // Pure append completes the term and enough trailing text to commit.
     const appended = advanceHighlightState({
       messageId: 25,
-      previous: applied,
+      previous: first.state,
       snapshot: snapshotFromText('林雪说了很久', 'b'),
       matcher: shortMatcher,
       mode: 'streaming',
@@ -621,7 +514,6 @@ describe('advanceHighlightState', () => {
 
     expect(appended.reason).toBe('incremental-append');
     expect(appended.spans.some((span) => span.text === '林雪')).toBe(true);
-    expect(appended.needsApply).toBe(true);
   });
 
   it('promotes 林雪 mid-stream on pure-append once stableEnd passes term end', () => {
@@ -634,7 +526,7 @@ describe('advanceHighlightState', () => {
       }],
     });
 
-    let state = advanceHighlightState({
+    const state = advanceHighlightState({
       messageId: 28,
       snapshot: snapshotFromText('林雪', 't0'),
       matcher: shortMatcher,
@@ -643,7 +535,6 @@ describe('advanceHighlightState', () => {
     }).state;
     expect(state.committedSpans).toHaveLength(0);
 
-    state = markHighlightApplied({ ...state, streamingActive: true }, 't0');
     const promoted = advanceHighlightState({
       messageId: 28,
       previous: state,
@@ -657,12 +548,11 @@ describe('advanceHighlightState', () => {
     expect(promoted.spans).toEqual([
       expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
     ]);
-    expect(promoted.needsApply).toBe(true);
   });
 
   it('retains early max-length stable term through tail-only final-flush with filler', () => {
     // maxTermLength=5 (广寒宫圣女), unstable=4. Commit term then grow with trailing filler.
-    let state = advanceHighlightState({
+    const state = advanceHighlightState({
       messageId: 29,
       snapshot: snapshotFromText('广寒宫圣女完了完了完', 'f1'),
       matcher,
@@ -673,7 +563,6 @@ describe('advanceHighlightState', () => {
     expect(state.committedSpans).toEqual([
       expect.objectContaining({ text: '广寒宫圣女', start: 0, end: 5 }),
     ]);
-    state = markHighlightApplied({ ...state, streamingActive: true }, 'f1');
 
     const flushed = advanceHighlightState({
       messageId: 29,
@@ -755,15 +644,9 @@ describe('advanceHighlightState', () => {
       expect.objectContaining({ text: '林雪', runId: 'run-0', start: 0, end: 2 }),
       expect.objectContaining({ text: '境界', runId: 'run-1', start: 0, end: 2 }),
     ]));
-    const applied = markHighlightApplied({
-      ...first.state,
-      streamingActive: true,
-      committedSpans: first.spans,
-    }, 'split-a');
-
     const resegmented = advanceHighlightState({
       messageId: 30,
-      previous: applied,
+      previous: { ...first.state, streamingActive: true },
       snapshot: {
         aggregateText: '林雪啊境界呀',
         segments: [
@@ -816,7 +699,7 @@ describe('advanceHighlightState', () => {
     expect(resegmented.spans.some((span) => span.runId === 'run-1')).toBe(false);
   });
 
-  it('does not need apply for empty initial snapshot', () => {
+  it('keeps an empty initial snapshot free of committed spans', () => {
     const empty = advanceHighlightState({
       messageId: 26,
       snapshot: snapshotFromText('', 'empty'),
@@ -826,6 +709,5 @@ describe('advanceHighlightState', () => {
     });
 
     expect(empty.spans).toHaveLength(0);
-    expect(empty.needsApply).toBe(false);
   });
 });

@@ -586,3 +586,78 @@ Stop after this single repair. Further performance work needs comparable invocat
 Worker, deployed version and event type, including internal calls and Workflow/Queue/cron/alarm
 work. The bounded Wiki/Notifications survey found no new issue meeting the evidence threshold;
 its separate count/list scopes and poll participation reads retain distinct live responsibilities.
+
+## 2026-10-16 unused highlight prediction follow-up
+
+The preceding Review catalog repair was committed locally as `f3495cfdd` after explicit user
+authorization. Its pre-commit hook completed successfully: typecheck/lint stage 32/32 tasks,
+test stage 19/19 tasks, including Workshop unit tests 621 files/5596 tests, Local World 9 tests
+and Cloudflare 52 tests. The working tree was clean before this round's baseline checks.
+This round's changes remain uncommitted.
+
+### Evidence and scope
+
+The production chain is the public Term Widget runtime entry → Widget installation →
+`createStreamingHighlightController()` → `advanceHighlightState()` → CSS paint or live-DOM
+proof/atomic apply. The Controller is the only production caller of `advanceHighlightState()`;
+it consumes the returned state and spans, but never reads `needsApply`. Its actual no-write gate
+is `rootMatchesCommittedSpans()`, which checks the live Widget terms against the snapshot and
+desired spans. CSS-paint success, live-DOM proof or successful atomic apply still precedes every
+presentation-state commit.
+
+Remove only the unconsumed `needsApply` prediction and its exclusive dependency closure:
+`computeNeedsApply()`, `committedSpansEqual()`, `lastAppliedVersionToken` and
+`markHighlightApplied()`. Controller commits save the same next state directly, without the
+unused applied-version parameter. The DOM applier and CSS painter also stop returning the
+applied-version field that only fed this marker. These exports are local implementation details;
+the built Widget entry exposes install/configure/uninstall APIs, not these results or state.
+Repository consumer searches include runtime source, tooling, browser fixtures and public entries.
+
+Keep `lastSnapshot.versionToken`, matching spans, unstable-tail/stable-boundary bookkeeping,
+diagnostics, CSS painting, snapshot budgets, live-DOM checks, stream activity, atomic apply,
+one-shot reconciliation and terminal cleanup. Tests stop setting or asserting the removed
+prediction API while retaining their surviving matching and DOM behavior scenarios.
+
+### Verification and limits
+
+- Before the edit, all 8 highlighting test files/116 tests passed. After migrating the removed
+  prediction contract, all 8 files/115 tests passed. The two old predictor-focused cases were
+  consolidated: duplicate stable-span retention was retired, and the zero-growth streaming
+  input moved into the existing retention case. Identical-snapshot final flush checks spans
+  and terminal stream state; run splitting starts with a committed term and verifies its removal
+  across a semantic boundary. Existing Controller DOM/painter/retry tests remain.
+- The complete Scripts unit suite passed: 70 files/977 tests. Scripts TypeScript and Vue checks
+  passed, as did focused ESLint on all eight changed source/test files with zero warnings.
+  Module boundaries passed for 4212 production sources, and `git diff --check` passed.
+- `build:script` completed before and after the change. Each corresponding current-build
+  Chromium mobile streaming/fade harness passed 2/2, using the public Widget entry and matching
+  term-index artifact closure. The baseline emitted runtime still contained the discarded
+  prediction functions. The fixture's generated scratch output is removed after verification.
+- Independent review found the two now-unconsumed renderer result fields described above;
+  these were removed within the same issue. The full Scripts suite, types, module boundaries,
+  build and browser checks all passed again after that repair. Final review returned APPROVE
+  with no remaining actionable findings. The reviewer independently reran the final 8 highlighting
+  files/115 tests and `git diff --check`, both passing, and verified all presentation commit
+  barriers, drift handling, state ownership and surviving DOM/recovery coverage.
+- Full-repository checks, application-zone builds, real Tavern host/device and remote acceptance
+  were not repeated. No push, deployment or CDN release ran; only the preceding round was
+  committed, and this round's edits remain uncommitted.
+
+This is unused prediction/state removal, not a measured production CPU hotspot. The discarded
+comparison was bounded by the existing match budget. No comparable full-pipeline CPU measurement
+was obtained, including browser background work; no local speedup, project-wide CPU or billing
+benefit is claimed. The browser smoke checks behavior and artifact closure, not comparative
+performance. The preceding Cloudflare telemetry authentication failure supplies no CPU evidence
+for this browser-local path and was not repeatedly queried.
+
+### Rejected branches and stop boundary
+
+Check IP computes its request-local network diagnostic once. WAF readback verifies successful
+managed changes and preservation of unmanaged rules; it is not an expendable duplicate read.
+The existing optional-Vercel verifier already reads one switch and dispatches once. Local preview
+process cleanup has distinct startup, abort and process-group owners. Source import closure and
+emitted static-chunk closure enforce different build contracts. None supplied a worthwhile new
+change, and ImportGraph traversal, earlier polling, catalog and Tavern work were not reopened.
+
+Stop after this one removal. Revisit the rejected scopes only with a concrete new consumer or
+representative bottleneck evidence; do not create a shared highlighting/polling/cache framework.

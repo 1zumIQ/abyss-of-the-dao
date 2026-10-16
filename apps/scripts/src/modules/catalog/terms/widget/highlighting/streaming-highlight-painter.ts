@@ -15,7 +15,7 @@ type HighlightRegistryLike = {
 };
 
 export type StreamingPaintResult =
-  | { status: 'painted'; versionToken: string; paintedSpanCount: number }
+  | { status: 'painted'; paintedSpanCount: number }
   | { status: 'unsupported' }
   | { status: 'fallback-needed'; reason: string };
 
@@ -139,7 +139,6 @@ export function createStreamingHighlightPainter(
       syncRegistry();
       return {
         status: 'painted',
-        versionToken: snapshot.versionToken,
         paintedSpanCount: spans.length,
       };
     },
