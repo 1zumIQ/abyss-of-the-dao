@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { withNeonPoolClient } from './neon-pool-session';
+import { withPostgresPoolClient } from './postgres-pool-session';
 
-describe('Neon pool session lifecycle', () => {
+describe('PostgreSQL pool session lifecycle', () => {
   it('returns the operation result and closes the pool', async () => {
     const release = vi.fn();
     const end = vi.fn().mockResolvedValue(undefined);
 
-    await expect(withNeonPoolClient({
+    await expect(withPostgresPoolClient({
       connect: vi.fn().mockResolvedValue({ release }),
       end,
     }, async () => 'verified')).resolves.toBe('verified');
@@ -20,7 +20,7 @@ describe('Neon pool session lifecycle', () => {
     const releaseError = new Error('release failed');
     const endError = new Error('end failed');
 
-    const failure = await withNeonPoolClient({
+    const failure = await withPostgresPoolClient({
       connect: vi.fn().mockResolvedValue({
         release: vi.fn(() => { throw releaseError; }),
       }),
@@ -39,7 +39,7 @@ describe('Neon pool session lifecycle', () => {
     const connectionError = new Error('connect failed');
     const end = vi.fn().mockResolvedValue(undefined);
 
-    await expect(withNeonPoolClient({
+    await expect(withPostgresPoolClient({
       connect: vi.fn().mockRejectedValue(connectionError),
       end,
     }, async () => undefined)).rejects.toBe(connectionError);

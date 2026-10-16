@@ -32,7 +32,7 @@ import {
   workshopTargetIdentitySql,
   type FullRecordedMigrationJournalRow,
 } from './migration-plumbing';
-import { withNeonPoolClient } from './neon-pool-session';
+import { withPostgresPoolClient } from './postgres-pool-session';
 import {
   readWorkshopRebaselineCloudflareContract,
   readWorkshopRebaselineCloudflareEvidence,
@@ -597,7 +597,7 @@ export async function runWorkshopRebaseline(
   }
 
   const pool = createPool(connection.connectionString, target, command.mode);
-  await evidenceStage('DATABASE_SESSION_FAILED', () => withNeonPoolClient<PoolClient>(
+  await evidenceStage('DATABASE_SESSION_FAILED', () => withPostgresPoolClient<PoolClient>(
     pool,
     async (client) => {
     const session = adaptPoolClient(client);

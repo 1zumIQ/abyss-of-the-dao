@@ -134,7 +134,7 @@ export function createVercelEnvironmentRunArguments(
 }
 
 export function createIsolatedVercelCliEnvironment(
-  environment: Readonly<NodeJS.ProcessEnv>,
+  environment: Readonly<Record<string, string | undefined>>,
 ): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(environment).filter(([name]) => (

@@ -76,6 +76,7 @@ function session(
             otherClientConnections: '3',
             nonIdleClientConnections: '1',
             openTransactions: '0',
+            unobservableClientConnections: '0',
           }],
         };
       }
@@ -88,6 +89,15 @@ function session(
 }
 
 describe('Workshop remote database preflight', () => {
+  it('reports observed role identity without requiring a Neon project label', async () => {
+    const evidence = await readWorkshopRemoteDatabasePreflight(session(), {
+      target: 'production', expectedDatabaseName: 'workshop_preview',
+    });
+    expect(evidence.schemaVersion).toBe(2);
+    expect(evidence.data.providerProjectId).toBeNull();
+    expect(evidence.data.roleName).toBe('workshop_owner');
+  });
+
   it('returns structured identities, journal, rows, statuses, and activity', async () => {
     const evidence = await readWorkshopRemoteDatabasePreflight(session(), {
       target: 'preview',
@@ -96,7 +106,7 @@ describe('Workshop remote database preflight', () => {
     });
 
     expect(evidence).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: expect.objectContaining({
         target: 'preview',
         providerProjectId: 'project-preview-1',
@@ -123,6 +133,7 @@ describe('Workshop remote database preflight', () => {
           otherClientConnections: 3,
           nonIdleClientConnections: 1,
           openTransactions: 0,
+          unobservableClientConnections: 0,
         },
       }),
     });
@@ -160,7 +171,7 @@ describe('Workshop remote database preflight', () => {
     await expect(readWorkshopRemoteDatabasePreflight(
       readOnlySession,
       { ...input, requiredAccess: 'read-only' },
-    )).resolves.toEqual(expect.objectContaining({ schemaVersion: 1 }));
+    )).resolves.toEqual(expect.objectContaining({ schemaVersion: 2 }));
   });
 
   it('rejects invalid provider identity and catalog count drift before reporting', async () => {
