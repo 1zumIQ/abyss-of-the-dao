@@ -7,6 +7,8 @@ import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Plugin } from 'vite';
 import vinext from 'vinext';
 
+import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
+
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
 import { findStaticClosureModule, isBundledPackage } from '@daoyuan/verification/static-chunk-closure';
@@ -273,6 +275,16 @@ export default defineConfig(({ command }) => ({
       },
     }),
     cloudflare({
+      config: (config) => {
+        if (config.vars?.DAOYUAN_ENVIRONMENT !== 'production') return;
+        return {
+          flagship: [{
+            binding: 'WORKSHOP_ACCESS_FLAGS',
+            app_id: resolveCloudflareFlagshipAppId('production', process.env),
+            remote: true,
+          }],
+        };
+      },
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
       inspectorPort: 9232,

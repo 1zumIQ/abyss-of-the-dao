@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { parse as parseDotenv } from 'dotenv';
+import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -12,10 +13,13 @@ import {
   WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
   WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
   parseCloudflareWorkersBuildInput,
+  isolatedCloudflareBuildEnvironment,
+  resolveCloudflareFlagshipAppId,
   WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE,
 } from '../../environment/cloudflare-environment';
 import {
   assertCloudflareBrowserBuildArtifact,
+  assertCloudflareDeploymentArtifact,
   assertCloudflareDevelopmentArtifact,
   cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
@@ -30,6 +34,7 @@ import {
 } from '../../database/deployment-compatibility';
 
 const ACCOUNT_ID = 'a'.repeat(32);
+const PRODUCTION_FLAGSHIP_APP_ID = '9ab359df-7abb-4e57-862f-e9fa367f6ce4';
 
 function browserBuildEnvironment(): Record<string, string> {
   return {
@@ -63,6 +68,7 @@ function deploymentEnvironment(
     CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
     CLOUDFLARE_API_TOKEN: 'cloudflare-api-token',
     DAOYUAN_ENVIRONMENT: target,
+    DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
     DAOYUAN_AUTH_ORIGIN: target === 'production'
       ? 'https://daoyuan.mayuworld.com'
       : 'https://preview.daoyuan.mayuworld.com',
@@ -185,6 +191,60 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('preserves Preview Flagship and requires a separate explicit Production application', async () => {
+    const previewAppId = resolveCloudflareFlagshipAppId('preview', {});
+    const source = parseJsonc(await readFile(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8'));
+    expect(source.env.preview.flagship).toEqual([{
+      binding: 'WORKSHOP_ACCESS_FLAGS', app_id: previewAppId, remote: true,
+    }]);
+    expect(source.env.production.flagship).toEqual([]);
+    for (const appId of [undefined, previewAppId, 'invalid']) {
+      expect(() => parseCloudflareDeploymentInput('production', {
+        ...deploymentEnvironment('production'),
+        DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: appId,
+      })).toThrow(/PRODUCTION_FLAGSHIP_APP_ID/u);
+      expect(() => parseCloudflareWorkersBuildInput({
+        ...browserBuildEnvironment(),
+        DAOYUAN_ENVIRONMENT: 'production',
+        DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: appId,
+      })).toThrow(/PRODUCTION_FLAGSHIP_APP_ID/u);
+    }
+    const input = parseCloudflareDeploymentInput('production', deploymentEnvironment('production'));
+    expect(input.flagshipAppId).toBe(PRODUCTION_FLAGSHIP_APP_ID);
+    expect(input.runtimeVariables).not.toHaveProperty('DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID');
+    const environment = await isolatedCloudflareBuildEnvironment('/nonexistent-workshop', process.env, 'production', input);
+    expect(environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID).toBe(PRODUCTION_FLAGSHIP_APP_ID);
+  });
+
+  it('rejects missing or cross-environment Flagship artifacts before publication', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-flagship-artifact-'));
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      const configPath = join(projectRoot, 'dist/server/wrangler.json');
+      const config = JSON.parse(await readFile(configPath, 'utf8'));
+      config.name = 'daoyuan-workshop';
+      config.vars.DAOYUAN_ENVIRONMENT = 'production';
+      config.queues = { producers: [], consumers: [] };
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
+        env: { preview: { queues: config.queues }, production: { queues: config.queues } },
+      }));
+      for (const appId of [undefined, resolveCloudflareFlagshipAppId('preview', {})]) {
+        config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: appId }];
+        await writeFile(configPath, JSON.stringify(config));
+        await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+          .rejects.toThrow(/Flagship binding/u);
+      }
+      config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: PRODUCTION_FLAGSHIP_APP_ID }];
+      await writeFile(configPath, JSON.stringify(config));
+      await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+        .resolves.toMatchObject({ flagship: config.flagship });
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('publishes Registry drift only after an active deployment succeeds', async () => {
     const events: string[] = [];
     const prepare = vi.fn(async () => {

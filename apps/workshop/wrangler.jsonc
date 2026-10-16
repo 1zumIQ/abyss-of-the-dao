@@ -184,13 +184,9 @@
           }
         ]
       },
-      "flagship": [
-        {
-          "binding": "WORKSHOP_ACCESS_FLAGS",
-          "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
-          "remote": true
-        }
-      ],
+      // Injected from DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID by the build.
+      // Never fall back to the Preview application.
+      "flagship": [],
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
