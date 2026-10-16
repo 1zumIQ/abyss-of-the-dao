@@ -2,7 +2,7 @@
 import { messages } from '../messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
@@ -94,8 +94,8 @@ function ModalCharacterAssetPendingState({
       <div className="c-character-modal__content c-scroll-region">
         <div className="c-state-view c-state-view--error" role="alert">
           <h2>{t('characterDetailsFailed')}</h2>
-          <Button type="button" onClick={onRetry}>
-            {t('reloadCharacterDetails')}</Button>
+          <PillButton type="button" onClick={onRetry}>
+            {t('reloadCharacterDetails')}</PillButton>
         </div>
       </div>
     </ModalFrame>

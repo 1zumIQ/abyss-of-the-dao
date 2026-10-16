@@ -116,7 +116,7 @@
   color: var(--text-muted);
   text-decoration: none;
   padding: 0.375rem 0.5rem;
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-sm);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   border: 0.0625rem solid transparent;
 }
@@ -315,7 +315,7 @@
   padding: 0.75rem;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-md);
   transition: all 0.25s ease;
   position: relative;
   overflow: hidden;
@@ -352,7 +352,7 @@
   width: 3.5rem;
   height: 4.5rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
 }
@@ -443,7 +443,7 @@
   padding: 1rem;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   position: relative;
   overflow: hidden;
   transition: all 0.25s ease;
@@ -490,7 +490,7 @@
   width: 3.5rem;
   height: 4.5rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
 }
@@ -594,7 +594,7 @@
   position: relative;
   width: 2.5rem;
   height: 3.25rem;
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);

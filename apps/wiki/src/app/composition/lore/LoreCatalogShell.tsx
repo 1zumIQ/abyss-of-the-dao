@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import {
   groupRankedLoreEntries,
 } from './lore-filtering';
@@ -225,7 +225,7 @@ function LoreSearchInlineState({
           : t('loreSearchLoadingExplanation')}
       </p>
       {isError ? (
-        <Button
+        <PillButton
           type="button"
           variant="outline"
           size="sm"
@@ -235,7 +235,7 @@ function LoreSearchInlineState({
           {recoverable
             ? isRetrying ? t('retrying') : t('reload')
             : t('refreshPage')}
-        </Button>
+        </PillButton>
       ) : null}
     </div>
   );

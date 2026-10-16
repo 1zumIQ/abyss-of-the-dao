@@ -74,7 +74,7 @@
   gap: 0.875rem;
   min-width: 0;
   border: 0.0625rem solid var(--detail-panel-edge);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-md);
   padding: 0.75rem;
   background-image:
     var(--detail-panel-surface),
@@ -91,7 +91,7 @@
   overflow: hidden;
   aspect-ratio: var(--character-image-aspect, 2 / 3);
   border: 0.0625rem solid rgba(211, 177, 99, 0.25);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-sm);
   background: var(--panel-soft);
 }
 
@@ -142,7 +142,7 @@
   min-width: 0;
   min-height: min(46rem, calc(100dvh - 5rem));
   border: 0.0625rem solid var(--detail-panel-edge);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-md);
   padding: clamp(1rem, 2.4vw, 1.625rem);
   background-image:
     var(--detail-panel-surface),
@@ -284,7 +284,7 @@
   justify-content: center;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   padding: 0.75rem 1rem;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;

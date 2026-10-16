@@ -57,7 +57,7 @@
 .c-lore-directory__home-link,
 .c-lore-directory__category-link {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.625rem 0.75rem;
 }
@@ -141,7 +141,7 @@
 .c-lore-directory__empty {
   margin: 0;
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   padding: 0.75rem;
   color: var(--text-muted);
   font-size: 0.875rem;
@@ -162,7 +162,7 @@
 .c-lore-category-card,
 .c-lore-entry-card {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-md);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.875rem 1rem;
 }

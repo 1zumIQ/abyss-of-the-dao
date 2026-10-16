@@ -2,7 +2,7 @@
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 
 export default function ShareError({
   unstable_retry,
@@ -15,8 +15,8 @@ export default function ShareError({
     <main className="l-app-shell">
       <div className="c-state-view c-state-view--error">
         <p>{t('shareUnavailable')}</p>
-        <Button type="button" onClick={() => unstable_retry()}>
-          {t('retry')}</Button>
+        <PillButton type="button" onClick={() => unstable_retry()}>
+          {t('retry')}</PillButton>
       </div>
     </main>
   );

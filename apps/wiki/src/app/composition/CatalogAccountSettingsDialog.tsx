@@ -10,7 +10,7 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -73,9 +73,9 @@ export function CatalogAccountSettingsDialog({
         connected={hasApplauseAuthorization}
         error={settings.error}
         errorAction={settings.logoutFailed && !connected ? (
-          <Button type="button" variant="outline" disabled={settings.logoutPending} onClick={settings.onLogout}>
+          <PillButton type="button" variant="outline" disabled={settings.logoutPending} onClick={settings.onLogout}>
             {t('retryLogout')}
-          </Button>
+          </PillButton>
         ) : undefined}
         notice={settings.notice}
         loginPending={settings.loginPending}
