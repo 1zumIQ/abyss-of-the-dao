@@ -3,6 +3,7 @@
 
 .c-notification-bell {
   position: relative;
+  border-radius: 62.4375rem;
 }
 
 .c-notification-bell__icon {
@@ -187,6 +188,7 @@
 
 .c-notifications__nav {
   flex-shrink: 0;
+  border-radius: 62.4375rem;
 }
 
 .c-notifications__scroll {
@@ -443,7 +445,8 @@
   opacity: 1;
 }
 
-.c-notifications__empty-action {
+.c-notifications__empty-action,
+.c-notifications__retry {
   padding-inline: 1rem;
   border-radius: 62.4375rem;
 }

@@ -157,10 +157,6 @@
   flex-wrap: wrap;
 }
 
-.c-domain-migration-banner__actions [data-slot="button"] {
-  border-radius: 0.3125rem;
-}
-
 .c-domain-migration-banner__countdown {
   min-height: 1.75rem;
   display: inline-flex;
