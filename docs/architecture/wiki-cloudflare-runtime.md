@@ -22,13 +22,26 @@ Environment/config origins are typed explicit inputs; no business host fallback.
 
 ## 6. Cache plane
 
-vinext 1.1.0 official responseStoreAdapter(mode self-contained) owns independent environment CACHE_BODIES R2 and CACHE_METADATA SQLite Durable Object. Default entry disables Workers Cache so access/routing executes on every request; only generated ResponseStoreBinding entry enables it. Store only admitted complete streamed public response after EOF. Dynamic/private/cold credentialed reads, Set-Cookie/failure/final no-store veto storage. Public static content may hit after gate execution without treating unrelated Cookie as new content identity; explicit public handlers can key query and keep Vary/credential rules.
+vinext 1.1.0 official responseStoreAdapter(mode self-contained) owns independent environment CACHE_BODIES R2 and CACHE_METADATA SQLite Durable Object. Default entry disables Workers Cache so access/routing executes on every request; the generated ResponseStoreBinding and public immutable-image WikiImageBinding entries enable it. Store only admitted complete streamed public response after EOF. Dynamic/private/cold credentialed reads, Set-Cookie/failure/final no-store veto storage. Public static content may hit after gate execution without treating unrelated Cookie as new content identity; explicit public handlers can key query and keep Vary/credential rules.
 
 Public browser policy and internal shared TTL/tags are separate. Hide internal headers; observe X-Vinext-Cache/X-Nextjs-Cache. Range/conditionals bypass storage before lookup; 206/304 never populate complete key. Invalidation updates durable data and edge store, with acknowledged failure throwing rather than false success. Preview Wiki/Workshop cache resources were enabled on 2026-10-12; Production buckets were precreated without Production deployment. Real Preview request/revalidation HIT→MISS→HIT evidence is separate from ongoing deployment authorization.
 
 ### 6.1 Image delivery
 
 UI imports a neutral image adapter: Vercel Next/image; Cloudflare Unpic responsive URL plus private Wiki endpoint/IMAGES binding/Workers Cache. Only exact configured immutable Catalog source mappings are transformable; no arbitrary URL proxy. Validate canonical source/size/format bounds before I/O and key cache by actual source/transform identity. Private source lookup, transform cache and portrait thumbnail prewarm stay Wiki-local. Optimized bytes never alter canonical Catalog object/hash identity. Reject untrusted origins/paths/query/unsupported dimensions and preserve safe fallback/accessibility.
+
+The default entry validates the image method and canonical URL before invoking the cached `WikiImageBinding` with a fresh anonymous GET. Non-GET requests, including HEAD, retain 405; malformed private image requests retain 400 and never reach the cache. On a miss, the existing handler fetches only the configured asset origin without redirects or client headers, requires an image response, and uses IMAGES to emit non-animated WebP at quality 75 with scale-down. Successful responses keep the one-year immutable browser/CDN policy and full-URL transform identity; validation, origin and transformation failures remain no-store. Other requests retain their original authentication headers and framework routing.
+
+The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Image-Cache`; the diagnostic header does not change request or cache identity. The local workerd/Images tests in `tooling/platform/wiki-image-worker.test.ts` cover transformations, rejection, failures and authentication forwarding. Miniflare does not simulate per-entry Workers Cache, so local repetition cannot prove an edge HIT.
+
+Read-only edge verification uses an existing deployment and canonical image URL:
+
+```sh
+pnpm --filter @daoyuan/wiki exec tsx tooling/cloudflare/verify-image-cache.ts \
+  --origin "$WIKI_ORIGIN" --image-url "$WIKI_IMAGE_URL"
+```
+
+The verifier requires a subsequent GET in the same POP with `X-Wiki-Image-Cache: HIT`, consistent bytes, public image access with invalid credentials, parameter/method rejection, and private no-store session responses. Missing trustworthy image HIT evidence fails verification; outer gateway `CF-Cache-Status`/`Age`, page `X-Vinext-Cache`, and local simulation are not substitutes. Cloudflare builds omit vinext `imagesOptimizer()` so the private Wiki endpoint remains the sole image transformation owner.
 
 ## Observability and delivery
 

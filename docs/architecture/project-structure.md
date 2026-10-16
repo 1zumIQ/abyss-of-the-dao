@@ -51,6 +51,8 @@ Cloudflare main-site CN restrictions include Workshop paths at the same ingress.
 
 `src/app` contains delivery adapters, not repositories, business rules, or reusable page implementations. `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` strictly selects one build/runtime family; a missing or invalid selection fails the build. Vercel generates `.next`, Next/image, Vercel analytics and Multi-Zone rewrites. Cloudflare generates vinext `dist`, Cloudflare assets/cache/analytics and the Images binding. Both adapters must not enter one runtime bundle.
 
+Wiki keeps its default Worker entry uncached so access control and routing execute on every request. The generated `ResponseStoreBinding` and public immutable-image `WikiImageBinding` entries enable Workers Cache; the image entry reuses canonical URL validation and transformation. [Wiki runtime](./wiki-cloudflare-runtime.md#61-image-delivery) owns the image-cache contract and verification.
+
 ### 4.2 Workshop
 
 `apps/workshop` owns `/workshop`, `/workshop/**`, `/workshop/api/**`, and `/workshop-static/**`, using `assetPrefix=/workshop-static`. The zone admits requests only when `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`, before authentication, route execution, or provider I/O; otherwise direct origin also returns 404.

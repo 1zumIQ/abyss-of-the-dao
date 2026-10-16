@@ -101,6 +101,15 @@ function parseImageRequest(url: URL): Readonly<{
   return { assetPath, width };
 }
 
+export function resolveWikiImageOptimizationRequest(
+  request: Request,
+): Readonly<{ assetPath: string; width: number }> | Response | undefined {
+  const url = new URL(request.url);
+  if (!isPrivateImageRequest(url)) return undefined;
+  if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
+  return parseImageRequest(url) ?? errorResponse(400, 'Invalid image request');
+}
+
 function upstreamImageRequest(assetOrigin: string, assetPath: string): Request {
   return new Request(new URL(assetPath, assetOrigin), {
     method: 'GET',
@@ -130,12 +139,8 @@ export async function handleWikiImageOptimization(
   request: Request,
   environment: WikiImageOptimizationEnvironment,
 ): Promise<Response | undefined> {
-  const url = new URL(request.url);
-  if (!isPrivateImageRequest(url)) return undefined;
-  if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
-
-  const imageRequest = parseImageRequest(url);
-  if (!imageRequest) return errorResponse(400, 'Invalid image request');
+  const imageRequest = resolveWikiImageOptimizationRequest(request);
+  if (!imageRequest || imageRequest instanceof Response) return imageRequest;
 
   const { origin: assetOrigin } = parseAssetOriginConfig(
     { DAOYUAN_ASSET_ORIGIN: environment.DAOYUAN_ASSET_ORIGIN },
