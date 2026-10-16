@@ -532,3 +532,57 @@ than added to tests or builds.
 Stop after the single Controller repair. Revisit the rejected paths only with new consumer
 evidence or representative complete request/event CPU measurements, including internal calls
 and background work, rather than repeating these exploratory refactors.
+
+## 2026-10-16 Review catalog validation ownership follow-up
+
+This round began at clean `c7279000e` and only removes repeated trusted-catalog parsing in
+`review/server/current-publication-policy.ts`. It does not reopen the preceding rejected paths.
+
+### Evidence and change
+
+The approval chain is `decision-operation.ts` → `WorkshopValidationCatalogPort.readCurrent()` →
+`isSubmissionCurrentlyPublishable()` → `resolveSubmissionPublicationCandidate()`. The catalog
+port already owns schema validation, canonical hashing and freezing, and explicitly requires
+callers to borrow its validated value. Approval nevertheless parsed the complete catalog at
+both policy functions. The other production caller, `read-operations.ts`, passes the persisted
+Validation snapshot's catalog to the same resolver helper. Its persistence owner first decodes
+the nested catalog with `decodeValidationSnapshotWithLineage()` and checks raw historical
+hash/length, catalog identity and submission/report lineage.
+
+The helper now accepts the existing `TrustedCatalogSnapshotDataV1` type, and both functions use
+that validated data directly. Remove only the two redundant catalog parses and their runtime
+import. Candidate validation, the resolver's own validation of the catalog with the candidate,
+duplicate-version rejection and approval's fail-closed result remain. No boundary decoder,
+historical reader, hash/lineage check, transaction, permission, public API or schema changed.
+The resolver constructs a fresh catalog projection; it does not mutate the borrowed input.
+No cache, state, helper layer, dependency or new test was introduced.
+
+### Verification and limits
+
+- The identical Review service/persistence, Validation catalog-port and pre-publication resolver
+  command passed before and after the edit: 4 files/38 tests each time. Existing cases cover
+  frozen resolution versus current catalog drift, capturing the exact current approval catalog,
+  rejecting an already published version, malformed provider catalogs and poisoned persistence.
+- Additional Validation snapshot canonical/contract checks passed: 2 files/18 tests, covering
+  historical decoding, identity/lineage checks and malformed data rejection. All four Workshop
+  TypeScript configurations passed; focused ESLint passed with zero warnings. Module boundaries
+  passed for 4212 production sources, and `git diff --check` passed.
+- Independent review returned APPROVE with no actionable findings after tracing both production
+  ingress paths, historical normalization, catalog ownership, resolver mutation behavior and
+  approval rejection semantics. The reviewer independently reran `git diff --check`, which passed.
+- Full-repository checks/builds, real-browser and remote acceptance were not rerun. There was
+  no migration, commit, push, deploy or release.
+
+This is a validation-ownership simplification, not a demonstrated production CPU hotspot.
+Test-run durations are not a performance comparison. No comparable complete operation/request
+CPU measurement was obtained, including internal invocations and background tasks, so no local
+latency, project-wide CPU or billing benefit is claimed. A read-only Cloudflare check of existing
+Workers telemetry for 2026-10-15 14:50 UTC through 2026-10-16 14:50 UTC failed at both key discovery
+and a dry-run aggregate query with API `10000 Authentication error`; ordinary resource reads
+succeeded. This is unavailable telemetry access, not evidence of low CPU or absent events.
+No observability settings or remote resources were changed.
+
+Stop after this single repair. Further performance work needs comparable invocation CPU by
+Worker, deployed version and event type, including internal calls and Workflow/Queue/cron/alarm
+work. The bounded Wiki/Notifications survey found no new issue meeting the evidence threshold;
+its separate count/list scopes and poll participation reads retain distinct live responsibilities.
