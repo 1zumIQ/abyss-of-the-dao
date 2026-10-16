@@ -1,9 +1,9 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS Supabase
 
-Status: phase A is implemented and verified locally. The operator has prepared a managed RDS Supabase target and candidate Hyperdrive; phase B local preparation is complete, with remote acceptance still pending. No production cutover has occurred in this work.
+Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Recovery rehearsal is deferred by the operator; monitoring activation and recovery objectives remain pending. Business restoration and production cutover have not occurred.
 Created and last updated: 2026-10-16.
 
-The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, reported as PostgreSQL 17.11 with database `example_database`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
+The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, verified as PostgreSQL 17.11 with database `example_database`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
 
 [Project structure](./project-structure.md), [Workshop runtime](./workshop-cloudflare-runtime.md), and [schema evolution](./schema-evolution.md) remain authoritative for application boundaries and shipped contracts. Approval of this plan does not authorize remote provisioning, database writes, production deployment, cutover, or retirement. Prepare and verify each operation before obtaining the applicable authorization.
 
@@ -61,8 +61,8 @@ Original entrypoint inventory used to scope phase A (the operating contract belo
 | [Migration runner](../../apps/workshop/tooling/database/run-migrations.ts), [remote preflight](../../apps/workshop/tooling/database/remote-preflight.ts), [catalog verifier](../../apps/workshop/tooling/database/remote-catalog-verifier.ts) | Use Neon WebSocket pools; preflight/catalog CLI also require Neon project variables |
 | [Migration plumbing](../../apps/workshop/tooling/database/migration-plumbing.ts), [safe runner](../../apps/workshop/tooling/database/safe-migration-runner.ts) | Require PG17, `public`, expected database identity, migration privileges, transactions, and a session advisory lock |
 | [Database catalog](../../apps/workshop/tooling/testing/database-catalog.ts) | Separates structural comparison from owner/ACL normalization; default-privilege queries can also encounter Supabase platform roles |
-| [Vercel database configuration](../../apps/workshop/src/platform/providers/vercel/database-config.ts) | Requires a Neon `-pooler.` hostname; Node administration tools indirectly use this path |
-| [Environment runner](../../apps/workshop/tooling/environment/run-vercel-workshop-command.ts) | `env:run:*` invokes Vercel CLI; production administration must not silently retrieve obsolete Neon credentials |
+| [Node database configuration](../../apps/workshop/src/platform/providers/vercel/database-config.ts) | Preview requires a Neon `-pooler.` hostname; Production accepts the selected direct PostgreSQL URL. Node administration uses this existing adapter without invoking the Vercel CLI |
+| [Environment runner](../../apps/workshop/tooling/environment/run-workshop-command.ts) | `env:run:*` reads a local database maintenance file for the selected target; no provider CLI or remote environment fallback |
 | [Worker](../../apps/workshop/src/app/cloudflare-worker.ts) | HTTP is only one writer; scheduled handlers, Queues, and validation/publication Workflows also write |
 | [Deployment provider](../../apps/workshop/tooling/deployment/providers/cloudflare.ts), [Registry hook](../../apps/workshop/tooling/deployment/registry-metadata-hook.ts) | An active deploy queues `card_manifest_reconciliation`; this must remain controlled during cutover |
 
@@ -74,7 +74,7 @@ Keep the existing business database layer and Preview operations. Replace only t
 
 - Replace Neon transport in migration, preflight, and catalog tools with standard `pg`, reusing their existing session/query ports. Keep one business database implementation; do not add provider-specific repositories or a new runtime database abstraction.
 - Adapt the existing [pool lifecycle helper](../../apps/workshop/tooling/database/postgres-pool-session.ts). Preserve bounded timeouts, connection cleanup, the original operation error, and cleanup failures without exposing DSNs or passwords.
-- Preserve PG17 checks, migration hash/journal reconciliation, per-migration transactions, mutual exclusion, and rollback. Administrative connections use direct endpoints, not Hyperdrive or transaction pooling.
+- Preserve PG17 checks, migration hash/journal reconciliation, per-migration transactions, mutual exclusion, and rollback. Migration tools and candidate administration use direct endpoints, not Hyperdrive or transaction pooling. Existing Preview administrator operations retain their pooled Neon connection.
 - Historical `rebaseline*` tools are not the transfer mechanism. Keep their existing restricted purpose and prevent their use against Supabase. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
 
 Acceptance: the same tools operate against both PG17 targets; real-session advisory locking, transaction rollback, and repeated migration no-op behavior preserve their existing contracts.
@@ -90,7 +90,7 @@ Acceptance: the same tools operate against both PG17 targets; real-session advis
 | `STORAGE_PROD_DATABASE_URL` | Production connection for Node consumers that use this variable; accept standard PostgreSQL URLs |
 | `STORAGE_PROD_DATABASE_URL_UNPOOLED` | Supabase direct migration and verification connection |
 
-Workers continue to receive only the Hyperdrive binding. Database secrets must not enter Worker vars, browser code, or artifacts. Preview keeps its current URL variables and Vercel environment injection, with no new configuration file. Track the Production candidate separately through an explicitly selected file; do not overwrite `.env.local` or active production secrets. Preserve public command names and explicit environment selection.
+Workers continue to receive only the Hyperdrive binding. Database secrets must not enter Worker vars, browser code, or artifacts. Local database maintenance uses `.env.database.preview` or `.env.database.production` as specified in A4. Local application configuration retains its runtime URL; Cloudflare deployment configuration and the explicitly selected Production candidate remain separate. Public command names and explicit environment selection remain stable.
 
 Current Neon targets retain their existing URL configuration and identity/journal checks. A Production candidate additionally pins endpoint, database, and migration role independently of the URL, with TLS identity verification. Reuse the existing migration identity query for the observed PG17/schema/primary/role checks; do not add a second session-identity implementation. A Neon project label is optional diagnostic metadata, not target proof. Read the target database from the private environment file; do not infer `postgres` from the administrator role name or retain the source database name `neondb`.
 
@@ -110,13 +110,23 @@ Acceptance requires real behavior: the runtime role can insert/read business dat
 
 Keep shipped SQL, migration metadata, and frozen references immutable. Any unavoidable business-contract change still needs an independent append-only migration and scope review.
 
-### A4. Candidate administration without changing Preview
+### A4. Database maintenance environments
 
-Keep Preview's existing `env:run:preview`, administrator commands, pooled runtime URL, and direct migration URL. Current Production operations also retain their existing environment source until a candidate is explicitly selected.
+Both `env:run:preview` and `env:run:production` use one local PostgreSQL command runner. They never invoke `vercel env run`, retrieve remote environment variables, or fall back to another source when a file is missing or invalid.
 
-`env:run:production` accepts `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` for the reviewed candidate. The candidate adapter validates its endpoint and performs the existing SQL identity check before administrator commands; it then invokes the existing business operation with the same verified target. Invalid explicit candidate configuration fails closed and never falls back to Neon. With no candidate selected, the existing Vercel injection path remains available.
+| Operation | Configuration source | Target before cutover |
+| --- | --- | --- |
+| Preview maintenance | `.env.database.preview` by default | Existing Neon Preview |
+| Production maintenance | `.env.database.production` by default | Existing Neon Production |
+| Production candidate maintenance | Explicit `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` selection of `.env.database.production.candidate` | Managed RDS candidate |
 
-Acceptance: Preview's command/configuration behavior is unchanged, candidate operations reject mismatched targets, and no new database abstraction or Supabase business-data SDK is introduced.
+Each maintenance file contains one `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED` or `STORAGE_PROD_DATABASE_URL_UNPOOLED`. Preview Node tools receive a pooled URL derived from that same Neon endpoint, with credentials, database, and TLS options preserved. Production administration uses the selected direct URL. A non-Neon Production target additionally requires `STORAGE_PROD_DATABASE_TARGET` with `host`, `port`, `database`, and `role`; its connection enforces TLS identity verification. The existing SQL identity check runs before administrator commands. Only operating-system process settings and explicitly selected operation inputs reach the child; parent database/provider credentials are discarded.
+
+Supported commands are preflight, catalog verification, migration, administrator operations, historical Neon rebaseline, and legacy Registry history adoption. Rebaseline retains its existing destructive-operation gates, uses the local maintenance file's Neon project metadata, and reads Cloudflare/R2 configuration through its existing target-specific loader. Rebaseline and legacy Registry adoption reject a Production candidate.
+
+`registry:adopt-current:*` retains its Vercel Blob source and uses the selected local file for the target's public/private Blob tokens, `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`, and `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`. The token variables are `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN` / `BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` for Production and their `WORKSHOP_PREVIEW` counterparts for Preview. Missing inputs fail before execution; they are never inherited or remotely fetched. Use `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` to select a reviewed file containing both the direct database URL and these legacy source inputs. This preserves the existing command without treating Vercel Blob as the current R2 source or enabling adoption into the RDS candidate.
+
+Acceptance: both environments use the same local configuration rules, existing Neon targets and command names are preserved, missing files and mismatched targets fail closed, and candidate preparation never implicitly changes the active Production target.
 
 ### A5. Control all writers
 
@@ -132,21 +142,23 @@ Start with focused connection, migration lock/rollback, permission, environment-
 
 ### Phase A operating contract and module scope
 
-**Candidate configuration.** Copy the [candidate example](../../apps/workshop/.env.database.production.candidate.example) to a gitignored file and explicitly select it with `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE`. It contains the direct URL and `STORAGE_PROD_DATABASE_TARGET` with only `host`, `port`, `database`, and `role`. The target roles/grants are defined in the deployment SQL, not in a configurable audit-policy model. Current Neon/Preview inputs do not require this manifest.
+**Maintenance configuration.** Populate the gitignored files from the [Preview example](../../apps/workshop/.env.database.preview.example), [active Production example](../../apps/workshop/.env.database.production.example), and [candidate example](../../apps/workshop/.env.database.production.candidate.example). Their selection rules are owned by A4. `.worktreeinclude` lists the local files explicitly. Keep maintenance-only direct credentials out of `.env.local`, while retaining local application runtime credentials. Role grants remain deployment SQL and real behavior checks, not an environment-configured policy model.
 
-A read-only candidate preflight, after preparing the file, uses:
+Read-only verification uses:
 
 ```sh
+pnpm --filter @daoyuan/workshop env:run:preview db:preflight:preview
+pnpm --filter @daoyuan/workshop env:run:production db:preflight:production
 DAOYUAN_WORKSHOP_DATABASE_ENV_FILE=/secure/path/production-candidate.env pnpm --filter @daoyuan/workshop env:run:production db:preflight:production
 ```
 
-The candidate adapter supports only migration, preflight/catalog, and administrator commands. It rejects Preview or rebaseline operations. Parent database/provider credentials are not inherited by the selected candidate child. Existing commands with no candidate selected retain the historical environment source. After cutover, every production operator must select the approved Supabase configuration; keep old Neon writers fenced, and retire or explicitly update the legacy operator entrypoint during the authorized cutover rather than allowing stale writes.
+During the authorized cutover, update `.env.database.production` to the accepted RDS identity and fence old Neon writers. Preparing the candidate file alone never changes this active maintenance configuration.
 
 **Flagship admission.** The existing `workshop-production-access` flag is the sole user admission control. Production closes the existing protected authoring/administration paths plus artifact GET/HEAD, readiness endpoints, and historical Vercel Workflow HTTP callbacks that access PostgreSQL. Published pages, materialized Registry reads, entry/opening previews, download counters, and discovery use R2/Redis without a PostgreSQL fallback and remain available. Original artifact Cookie/DPoP and readiness-secret authorization still runs after flag admission; flag allowance never grants access by itself. Preview keeps its current flag application, database, route policy, and commands.
 
 Rejected pages load through a minimal access layout without the business shell, notification/history/Tavern providers, or business database access. They distinguish sign-in, access denied, and unavailable checks, with safe retry links to the original URL; Preview denial retains its existing account-switch action. APIs return the existing v1 error-envelope shape and 401/403/503; unavailable replies include `Retry-After: 60`. Only actual check failures are reported through the existing sanitized observability path, with no user identity or provider details. See the [access policy](./workshop-production-access-gate.md).
 
-Production must explicitly supply `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID`, distinct from Preview, before an authorized build/deployment. Source Production configuration contains no shared fallback. Preparing this setting creates no resource and changes no deployed binding; confirm whether the independent app and matching flag already exist, and create only missing resources in a separately authorized platform operation.
+Production must explicitly supply `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID`, distinct from Preview, before an authorized build/deployment. Source Production configuration contains no shared fallback. B5 records the provisioned app and build input; the currently deployed Worker still uses its previous binding until an authorized deployment.
 
 Closed Production Vercel Workflow callbacks return JSON 503/Retry-After before their handlers and preserve the signed request body. Their finite delivery retry budget still requires platform drain/pause for prolonged maintenance.
 
@@ -156,7 +168,7 @@ Flagship is not a database write lock. Cloudflare Cron, Queue, Workflow events, 
 
 | Retained artifact | Actual problem, existing-tool boundary, and reason to keep it |
 | --- | --- |
-| `run-workshop-command.ts` | Selects and verifies a Production candidate without changing Preview/Vercel environment retrieval. The old runner owns remote Vercel injection, so this small operator adapter owns only explicit local candidate input and launches existing commands. |
+| `run-workshop-command.ts` | Owns local maintenance-file selection, target validation, process isolation, and invocation of existing database commands for both environments. Explicit candidate selection uses the same runner; the former Vercel environment runner has been removed. |
 | `supabase-role-grants.sql` | A fresh target needs roles/default grants before restore. The existing managed target requires inventory and a reviewed grant delta instead of replaying role creation. Business migrations remain immutable; retain the small deployment recipe and behavior tests, not an audit service. |
 | `postgres-tools.integration.test.ts` | Real `pg` sessions are needed to prove role permissions, transaction rollback, and competing migration locks. PGlite alone cannot prove the network/session behavior. The test is explicit, loopback-only, and uses disposable databases. Fixture migrations run before individual tests; temporary role passwords allow password-authenticated instances and an explicitly supplied administrator name. |
 | Existing modules extended or renamed | `drizzle-config.ts` owns the small candidate parser; `migration-plumbing.ts` owns identity checks; the renamed `postgres-pool-session.ts` preserves the existing cleanup implementation. Separate target/session and privilege-audit modules have been removed. |
@@ -167,47 +179,86 @@ The operator confirmed **Alibaba Cloud RDS Supabase**, not a self-managed Docker
 
 This phase adopts only PostgreSQL. Existing Wiki/Discord authentication remains authoritative. No Supabase anon key, service-role key, Auth SDK, or Data API is required by the application. If a later Data API exposure check needs an anon key, keep it in separately selected operator input; never use it as a database or Hyperdrive credential.
 
-### B0. Current preparation record
+### B0. Remote acceptance record, 2026-10-16
 
-Evidence as of 2026-10-16 has three distinct levels: operator-provided remote configuration, locally inspected files, and pending remote acceptance. Local parsing and certificate checks do not establish remote role privileges, actual TLS negotiation, or successful Worker queries.
+The operator authorized phase B resource provisioning. The following facts were read back through authenticated Alibaba/Cloudflare control planes and bounded PostgreSQL sessions. Only candidate role/schema preparation and dedicated Flagship/build configuration were changed. Production and Preview application deployments, database bindings, and business data remain unchanged.
 
-| Item | Current evidence | Remaining boundary |
+| Item | Verified configuration / result |
+| --- | --- |
+| Managed project | `REDACTED_RESOURCE` (`REDACTED_RESOURCE`), app kernel `20260917`; Supabase enabled, latest component status Running |
+| RDS instance | `REDACTED_RESOURCE`, the configured region, Basic edition without standby; `REDACTED_RESOURCE`, 2 CPU / 4 GiB, 100 GB high-performance disk, 0.79 GB used at inspection, maximum IOPS 7,550 |
+| Engine / network | SQL reports PostgreSQL 17.11, UTF8, primary/read-write; RDS kernel `REDACTED_RESOURCE`. VPC `REDACTED_RESOURCE`, subnet `REDACTED_RESOURCE`. Direct PG host `REDACTED_RESOURCE`; the Supabase HTTP host is not a PostgreSQL endpoint |
+| Direct TLS / authentication | Fresh owner/runtime/bootstrap connections validate CA and hostname and negotiate TLS 1.3. After the scoped HBA repair below, Workshop owner/runtime require both their password and a matching client certificate. Bootstrap retains its verified TLS/password path without a client certificate |
+| Certificates | Hyperdrive CA `REDACTED_ID`, expires 2039-01-25 UTC; dedicated client certificate `REDACTED_ID`, CN `example_runtime`, expires 2027-10-16 UTC. Owner certificate also expires 2027-10-16. Actual environment files and private keys remain ignored |
+| Candidate Hyperdrive | Existing `REDACTED_ID`, `REDACTED_RESOURCE`, `example_database` / `example_runtime`, `verify-full`, query caching disabled. API reports `origin_connection_limit=32`, superseding the earlier operator-provided value 20; it was not changed in this operation |
+| Actual Worker connection | Isolated `wrangler dev --remote` probe passed before and after HBA hardening. After restarting only the candidate Hyperdrive pool, two fresh clients passed read-only transactions and parameterized queries at 20:23:14 UTC, with UTC sessions and source-observed TLS 1.3 / client CN `example_runtime`. Both temporary sessions were cleaned up. This proves fresh connections, not failover under an injected outage |
+| Live database bindings | Production remains `REDACTED_ID`; Preview remains `REDACTED_ID`, both still Neon. Local Production Node input also remains Neon |
+| Production Flagship | Created `REDACTED_RESOURCE`, app `REDACTED_ID`, with flag `workshop-production-access`; final state disabled. Details and build wiring below |
+| Backups / maintenance | Daily full snapshots and log backups, both retained 7 days; cross-region backups off, retain-after-instance-release off. Automatic minor upgrades; maintenance 11:00–15:00 and backup window 06:00–07:00 in the inspected console's America/Los_Angeles UTC-7 timezone. Storage auto-expansion and subscription auto-renewal are off |
+
+Candidate/bootstrap/runtime files remain explicit ignored operator inputs. Their metadata does not override a Worker binding; bootstrap is not the business migration identity. Candidate administration requires explicit `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` selection; default maintenance uses the active files in A4. The obsolete `DAOYUAN_WORKSHOP_ADMISSION_PAUSED` assignment has been removed from candidate and bootstrap input.
+
+### B1-B7. Acceptance and remaining gates
+
+| Gate | Completed evidence | Remaining requirement |
 | --- | --- | --- |
-| Managed target | Operator confirms RDS Supabase, PostgreSQL 17.11; service host `REDACTED_RESOURCE` | Record project/instance IDs and verify actual engine/kernel, region, availability and storage. The service host differs from the PG endpoint and must not replace it in a connection URL |
-| Direct credentials | Local candidate/bootstrap/runtime files pin the same endpoint/database, with distinct `example_owner`, `postgres`, and `example_runtime` credentials. All three pass existing candidate configuration validation with `verify-full` | Check actual identity/privileges and direct reachability; filenames do not grant authority or prove that a role exists |
-| Client TLS | Local owner/runtime certificates have matching private keys, valid client chains/purpose, and CNs `example_owner`/`example_runtime`; both expire 2027-10-16 UTC. Environment files and private keys have mode `600` and remain ignored | Confirm source-side client-certificate verification and renewal ownership. Bootstrap currently supplies a server CA but no client certificate; verify that this admin authentication path is intentionally supported |
-| Server CA | `server-ca.hyperdrive.pem` contains one Alibaba CA, valid until 2039-01-25 UTC; it is included in the operator's 81-certificate `server-ca.pem` bundle | Hyperdrive uses the single CA. Direct tools use the configured bundle; actual hostname/chain validation still needs a connection check |
-| Candidate Hyperdrive | Operator-provided name `REDACTED_RESOURCE`, ID `REDACTED_ID`, runtime role, `verify-full`, dedicated client certificate, caching disabled, `max_size=20`. The local runtime file records the same name/ID and certificate IDs; its Cloudflare account matches Production input | Read back the remote configuration and test the candidate connection. The local metadata keys are not consumed as a Worker binding override |
-| Current database bindings | Checked-in Production `WORKSHOP_DATABASE` remains `REDACTED_ID`; Preview/local remain `REDACTED_ID`. Current Production Node configuration still points to Neon | Preserve these until the authorized cutover. Saving candidate files does not switch either environment |
-| Production Flagship | `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID` is absent from the inspected production file/process; the production parser rejects it. Other required production inputs pass offline validation when an in-memory test ID is supplied | Confirm/select an existing independent app or create it later, then record its real ID. No test ID was written to a file |
-| Local cleanup | Removed the obsolete `DAOYUAN_WORKSHOP_ADMISSION_PAUSED` assignment from candidate and bootstrap files; all other values and file modes are preserved | No local pause variable controls production admission; use the existing Flagship policy and phase D procedures |
+| **B1 — Managed instance** | Actual project, instance, network, capacity, versions and maintenance recorded above | Basic edition has no standby failover. Owner must set recovery objectives for this availability model; do not infer an HA guarantee or silently purchase an upgrade |
+| **B2 — Compatibility / ownership** | Source and target PG17.11/UTF8; source 15 applied migrations match the checked-in plan prefix. Candidate roles/default grants inspected and corrected | Restore/parity belongs to C. Migration 16 (`20261015081248_expand_discord_account_id`) is pending on the source and was not applied. Freeze the deployed commit and its journal again for C |
+| **B3 — Network / Hyperdrive** | Direct/Hyperdrive connectivity passes; scoped HBA repair closes the Workshop-role authentication gap, with 11 fresh-connection checks passing | Post-HBA Hyperdrive pool-restart verification also passed; representative load and failure recovery remain C evidence |
+| **B4 — Permissions / API** | Restricted roles, creator-specific defaults and isolated `drizzle` schema pass catalog checks on fresh sessions | Target has no business tables/journal yet. Actual DML success, DDL/journal denial, and API-role business-data denial remain isolated C tests; an empty target cannot prove them |
+| **B5 — Production Flagship** | Independent app/flag created, on/off and empty/user contexts tested, native binding missing-key fallback tested, local/build input populated; Preview untouched | Deploy only in an authorized later step. Opening the new app and changing active bindings are separate operations |
+| **B6 — Recovery** | Snapshot and PITR settings read back; a completed full snapshot and a concrete restore time range are available | Operator **deferred** the quoted isolated restore on 2026-10-16. No instance/order was created. RPO/RTO and a timed restore remain unaccepted |
+| **B7 — Operations** | Operator created the alert contact; provider readback shows email activation pending. Static rules and event routing are being configured | Finish email activation and real delivery verification; assign recovery/renewal owner before production acceptance |
 
-The runtime file records candidate connection/Hyperdrive metadata. The bootstrap file records an administrative connection. Neither is automatically loaded by the application. Administrative tools require explicit `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` selection; the bootstrap connection is not the business migration identity. The production Worker uses only its configured Hyperdrive binding.
+**Compatibility exceptions.** Source uses builtin `C.UTF-8/C.UTF-8`; target uses libc `C/en_US.utf8` (glibc 2.17). Multilingual C-ordering samples matched, but newer Unicode case conversion/classification differs. Current business SQL has no `lower`/`upper`/`ILIKE`/Unicode-alpha use; retain locale-sensitive coverage in C rather than claiming locale equivalence or recreating the managed database. The source has 122 `timestamptz` columns and no timestamp-without-zone columns; Workshop roles now use UTC. Both required extensions are available at the same versions (`plpgsql` 1.0, `pg_stat_statements` 1.11), but `pg_stat_statements` lives in `extensions` on the target. Exclude managed extension objects from business restore/parity.
 
-### B1-B7. Remaining acceptance checklist
+**Network authentication repair.** The provider now requires verified client certificates for the Workshop owner and runtime roles and rejects plaintext connections for both. Keep the exact access rules in the private operator record.
 
-- [ ] **B1 — Managed instance record.** Record Supabase project and RDS instance IDs, region/VPC, edition/HA, CPU/RAM, storage/free space/IOPS, actual PostgreSQL and AliPG kernel versions, connection limit and maintenance window. Confirm the supported failover/restart behavior. Do not assume platform-managed means a particular HA or recovery guarantee is enabled.
-- [ ] **B2 — Database compatibility and ownership.** Through an authorized read-only session, verify `example_database`, primary/read-write status, encoding, collation and extensions against a recorded Neon source snapshot. Inventory existing `public`, `drizzle` and platform objects, keeping managed Supabase accounts and schemas intact. Business lineage/catalog parity is checked after restoration in phase C and excludes managed platform objects. Inventory owner/runtime attributes, memberships and default grants before preparing any minimal grant delta; do not execute the fresh-role recipe blindly.
-- [ ] **B3 — Network, TLS and Hyperdrive.** Read back the existing candidate's origin, database, runtime role, CA/mTLS certificate IDs, `verify-full`, disabled query cache and connection setting. Verify the administrative direct path separately from Hyperdrive, including hostname verification and actual client-certificate acceptance. Record a connection budget covering Hyperdrive, operators and Supabase services. Use an authorized isolated Worker/target rehearsal to exercise queries, transactions and reconnection.
-- [ ] **B4 — Business permissions and API exposure.** Verify migration ownership of the business objects/journal and runtime DML privileges without business DDL or journal mutation. Confirm `PUBLIC`, `anon`, `authenticated` and `service_role` cannot read business data through SQL or exposed Data API paths. Inspect actual managed-platform grants and Studio/API exposure rather than assuming the local fixture represents them. Run positive-write and denied-write behavior checks only on an explicitly authorized isolated target during phase C.
-- [ ] **B5 — Production Flagship.** Record an app ID distinct from Preview and the actual boolean flag `workshop-production-access`. Verify on/off/default semantics, permitted user targeting, no-userId artifact/readiness/Workflow contexts, and unavailable-check failure behavior. Keep Preview app/key/rules unchanged. Source/artifact binding validation alone does not prove the remote app or flag exists.
-- [ ] **B6 — Backup and recovery.** Record backup/PITR enablement, retention and recoverable time range, recovery permissions/credentials, RPO/RTO, and an isolated restore destination. Retain the configuration and secrets needed outside the database. Complete and time a platform restore exercise in the authorized rehearsal; a successful backup status alone is insufficient evidence of recoverability.
-- [ ] **B7 — Operations and monitoring.** Assign alert recipients and verify coverage for connection saturation, query/lock failures, storage/WAL growth, backup failures and certificate expiry. Record credential/certificate rotation, managed upgrade/maintenance procedures, and the final configuration changes required at cutover.
+The instance returned to Running. The console account panel then failed to render its history; applied behavior was independently verified at 20:21–20:23 UTC through 11 fresh connections: correct owner/runtime certificates succeeded, both certificate omissions failed, a mismatched CN failed, a correct runtime certificate with an incorrect password failed, and both identities were rejected from the existing `postgres` database. Two plaintext StartupMessage-only probes were rejected before any authentication request; no plaintext password messages were sent. Bootstrap still connected over verified TLS without a client certificate. Global TLS minimum/password defaults remain separate platform settings; the original optional-certificate observation is superseded for these two Workshop roles.
 
-For B3, keep Hyperdrive connected directly to PostgreSQL without adding Supavisor/PgBouncer in series. Migration/dump/restore connections stay direct for session semantics. Hyperdrive requires a single appropriate CA certificate, and `verify-full` checks the origin hostname. Its `max_size=20` is a **soft limit**, so reserve capacity for temporary excursions and other clients. See [TLS certificates](https://developers.cloudflare.com/hyperdrive/configuration/tls-ssl-certificates-for-hyperdrive/) and [connection pooling](https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/).
+**Connection budget.** SQL reports `max_connections=420` with 20 superuser-reserved slots, consistent with the console's 400 ordinary connections. Reserve 64 ordinary slots for the candidate Hyperdrive (32 configured plus 32 burst headroom), 20 for operators and 80 for managed services, leaving 236 unallocated. The observed 13 service sessions are only a sample; verify peak usage in C and alert at 80% utilization. Hyperdrive's limit is soft, so this allocation is planning headroom, not enforcement. Keep direct migration sessions and avoid an extra Supavisor/PgBouncer pool. See [TLS certificates](https://developers.cloudflare.com/hyperdrive/configuration/tls-ssl-certificates-for-hyperdrive/) and [connection pooling](https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/).
 
-### Deferred resource creation and configuration sheet
+### Applied candidate permission delta
 
-This is a local preparation sheet, not an executed provisioning script. All remote creates, updates, grant changes, test writes, and deployments require a separately authorized operation. Check for existing suitable resources first.
+The existing `example_owner` unexpectedly inherited `pg_rds_superuser` and had elevated role attributes; it owned no database/platform objects. At 20:06:29 UTC the following reviewed delta committed atomically as bootstrap `postgres`, after verifying the unused target and absence of business objects. This is provisioning evidence, not an idempotent script to rerun:
 
-| Resource | Prepared specification | Next authorized action / acceptance |
-| --- | --- | --- |
-| Production Flagship app | Proposed display name `REDACTED_RESOURCE`; dedicated to Production; never reuse Preview app `REDACTED_ID` | Select an existing independent app or create only if missing. Store the real returned ID in production deployment input as `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID`; keep it out of Preview |
-| Production access flag | Existing key `workshop-production-access`; boolean default-on=`true`, off=`false`, no targeting rules initially; begin disabled until acceptance and an approved opening step | Create only if absent; do not copy Preview's targeting rules automatically. Confirm closing the flag blocks every audience, including no-userId machine contexts, and verify fail-closed errors before use |
-| Candidate Hyperdrive | Existing `REDACTED_ID` with the operator-provided settings in B0 | Inspect and accept this resource; do not create a duplicate. Prepare the exact Production binding change for phase D, without modifying current bindings now |
-| Isolated rehearsal/restore target | Managed PG17/Supabase behavior matching the final target; independent business data and R2/Registry/Queue/Workflow/cache resources where write flows require them | Inventory reusable isolated resources, then authorize only missing resources and their cost before phase C. Never repurpose Neon Preview or point write fixtures at current Production |
+```sql
+REVOKE pg_rds_superuser FROM example_owner;
+ALTER ROLE example_owner
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE SCHEMA drizzle AUTHORIZATION example_owner;
+REVOKE CREATE ON DATABASE example_database FROM example_owner;
+REVOKE ALL ON SCHEMA drizzle
+  FROM PUBLIC, anon, authenticated, service_role, example_runtime;
+ALTER ROLE example_owner IN DATABASE example_database SET timezone = 'UTC';
+ALTER ROLE example_runtime IN DATABASE example_database SET timezone = 'UTC';
+```
 
-B preparation and read-only inventory precede phase C; write-behavior and recovery evidence referenced above may be completed during its authorized isolated rehearsal. All B/C acceptance must pass before phase D. The current local-only work neither creates these resources nor performs the remote checks. Real connection and permission evidence is still pending; configuration cleanup does not imply database migration or cutover.
+Fresh owner/runtime/bootstrap sessions confirmed restricted attributes and memberships, owner CREATE on `public`/`drizzle`, runtime USAGE without CREATE on `public`, and no runtime/API access to `drizzle`. Existing owner defaults grant runtime DML/sequence/function/type privileges and no PUBLIC/API access. Managed `postgres`/`supabase_admin` defaults do grant API privileges, so restoration must really create business objects as `example_owner`. Managed role translation emitted warnings; explicit postconditions passed before SQL COMMIT and again on fresh sessions. No passwords, platform objects, business tables, migration history or source data were changed.
+
+The managed Supabase REST/GraphQL services remain enabled. Studio currently lists zero business tables; its API settings link redirects to the overview, so UI inspection did not establish exposed-schema settings. Do not treat this as a passing HTTP data-isolation test. Preserve platform schemas and test restored business objects through SQL and the actual API in C.
+
+### Flagship provisioning and deployment input
+
+The new flag has `variations={on:true, off:false}`, `default_variation=off`, and one unconditional rule (`priority=1`, `conditions=[]`, `serve_variation=on`). It has no user targeting or rollout. Flagship serves the default even when disabled: an empty rule set with default `on` would **not** close access. The unconditional rule makes enabled mean open to all contexts and disabled mean closed to all contexts. See [Flagship management semantics](https://developers.cloudflare.com/flagship/reference/wrangler-commands/).
+
+Remote API evaluation returned false/DISABLED while closed and true/TARGETING_MATCH while open, both with `{}` and a synthetic user context. The flag was then closed again. Native Worker binding evaluation returned false for both contexts; an absent key returned false with `FLAG_NOT_FOUND`, which the existing application adapter treats as unavailable. The existing focused provider/access/deployment suite passed 34 tests.
+
+The actual ID is saved in ignored `.env.cloudflare.production` and in the existing Production Workers Builds trigger `REDACTED_ID` as `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID`. That trigger targets only `main-cf`; its commands and other inputs were preserved, and no build was triggered. The next authorized deployment using this phase A code will bind the new app and deny database-dependent HTTP access while its flag stays closed. Plan that deployment/opening sequence explicitly; adding the build variable alone did not change the live Worker.
+
+Both live Workers still bind the previous app `REDACTED_ID`. Its flag/rules and Preview build configuration were not modified. Do not close that shared app as the new Production maintenance mechanism.
+
+### Deferred recovery and operations
+
+At inspection, the completed full snapshot ran 2026-10-16 09:30:39–09:32:40 and the available PITR range was 09:32:40–13:05:14 in console-local UTC-7. These are time-specific observations, not future recovery promises. An isolated same-specification RDS restore was quoted at CNY 0.91/hour (CNY 21.84 for 24 hours, excluding additional usage-dependent services). The operator chose not to create it yet; recheck the quote and recoverable range before an authorized restore. No restore duration/RPO/RTO is claimed. An RDS-only restore also does not reproduce all Supabase/R2/Queue/Registry services needed for the full C rehearsal.
+
+The operator has supplied an email recipient and created the contact; keep the address in the monitoring provider rather than repository configuration. Provider readback shows email activation pending. Configure exact-instance static alerts and RDS failure/backup event routing, then verify delivery after activation. Initial proposed thresholds are connections/disk 80%, CPU/IOPS 90%/80%, replication-slot WAL backlog 1 GiB and long transactions 300 seconds, using five consecutive one-minute samples where supported. Verify recipient activation and real delivery; an empty contact group is not monitoring. Query/lock failure coverage must use supported RDS/DAS metrics or application errors rather than assuming the long-transaction rule covers failures. Use existing monitoring, not a new application audit subsystem.
+
+The Cloudflare certificate-expiry policy is enabled with the operator-selected email recipient and no webhook/PagerDuty target. The provider offers no per-certificate filter: it covers the account's uploaded custom mTLS certificates, currently only the two candidate certificates. Notifications are scheduled by the provider 30 and 14 days before expiry. One native policy test was recorded at 20:35:11 UTC and its email arrived in the selected Gmail inbox at 20:35:17 UTC. The test template says "expiring in 45 days" and uses dummy certificate/account values; it does not change the actual certificate expiry. It does not cover the local-only owner certificate, so keep its renewal paired with the runtime certificate. See [Cloudflare certificate notifications](https://developers.cloudflare.com/notifications/notification-available/).
+
+Assign the renewal owner and renew owner/runtime client certificates before 2027-09-16 (30 days before expiry). Replace and verify the Hyperdrive client certificate before retiring the old one; preserve CA/hostname validation. Rotate database credentials one role at a time, update their explicit operator/Hyperdrive inputs, and verify new connections before retiring old credentials. Workshop accounts require both password and certificate after the scoped HBA repair; bootstrap and managed platform accounts retain their separate authentication policies. Managed defaults currently report `password_encryption=md5` and minimum TLSv1, while observed sessions use TLS1.3; assess supported parameter/credential changes separately instead of claiming stronger minimums from negotiated connections. Rehearse managed minor upgrades and Basic-edition restart interruption on the isolated target before scheduling production maintenance.
+
+All B/C acceptance must pass before D. The deferred restore, business permission behavior, API exposure, load/recovery checks and monitoring activation remain explicit gates; resource creation alone does not complete them.
 
 ## 5. Phase C: migration rehearsal
 
@@ -344,14 +395,14 @@ It creates and removes its own databases and roles, applies the unchanged lineag
 | `pnpm workshop:deploy:check:cloudflare:production` | Check deployment preparation; does not replace database or real-runtime acceptance |
 | `pnpm workshop:deploy:publish:cloudflare:production` | External deployment; include D1 write controls and Registry hook handling |
 
-Preview environment injection remains unchanged. Production commands require an explicit candidate file when operating on Supabase; an unselected candidate does not change the current Neon/Vercel command path. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
+Preview and active Production maintenance use their local database files. Supabase candidate operations require explicit file selection; neither missing configuration nor an unselected candidate triggers provider environment retrieval. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
 
 ## 8. Progress and completion evidence
 
 - [x] Confirm PG17, planned write outage, managed Alibaba Cloud RDS Supabase Production, and retained Neon Preview.
 - [x] Record planning-time database observations, code entrypoints, and the four implementation phases.
 - [x] A: standard PG tooling, candidate administration, deployment grants, and Flagship access refinements pass local verification; the Docker-specific limitation is recorded below.
-- [x] B local preparation: record the managed target, local connection/certificate checks, retired-variable cleanup, and deferred resource creation sheet.
+- [x] B provisioning/connectivity: record actual managed settings, provision candidate roles/schema and independent Flagship, and verify direct/Hyperdrive sessions without changing live database bindings.
 - [ ] B acceptance: managed PG17, networking, candidate Hyperdrive, independent Production Flagship, permissions, backup/recovery and monitoring pass B1-B7.
 - [ ] C: isolated restore, application flow, write-freeze/rollback rehearsal pass; C5 operating record is complete.
 - [ ] D: authorized production cutover succeeds; only the new database accepts production writes; Preview remains on its original Neon database.
@@ -373,8 +424,8 @@ Phase A and its scope refinement were verified on 2026-10-16 in the local workin
 
 The pinned-Docker `db:verify-current-lineage:pg17` check could not complete because the local registry/proxy failed to fetch its image. The native PG17 suite provided real-server lineage and behavior evidence; this does not claim that the Docker-specific gate passed. Retain that reproducibility check for an environment with the pinned image available.
 
-Follow-up simplification removes the CLI/Cron pause feature, merges command rejection and catalog-manifest processing, and fixes native fixture initialization/authentication. The existing Flagship policy now owns user admission and maintenance presentation. The second audit also restores Preview denied-account switching without changing Production maintenance presentation. The independent Production Flagship app remains a required configuration step; phase A did not create resources or change live bindings. The operator-provided managed target and candidate Hyperdrive are recorded separately in B0.
+Follow-up simplification removes the CLI/Cron pause feature, merges command rejection and catalog-manifest processing, and fixes native fixture initialization/authentication. The existing Flagship policy now owns user admission and maintenance presentation. The second audit also restores Preview denied-account switching without changing Production maintenance presentation. The independent Production Flagship app is now provisioned in B; phase A itself did not create resources or change live bindings. Actual managed target and candidate Hyperdrive acceptance is recorded separately in B0–B7.
 
-This local work performed no remote provisioning, database writes, deployment, or production cutover. The operator has separately reported the existing managed target and Hyperdrive; their remote acceptance remains pending. Actual Supabase platform roles/Data API exposure, direct TLS, Hyperdrive transactions, complete business flows, backup/restore, and freeze/rollback remain B/C acceptance work. The native fixture is disposable local test data, not a production-data rehearsal. Attach commit/configuration fingerprints, timestamps, and verification/evidence locations as later phases finish. Never commit secrets or production data archives.
+Phase A local work performed no remote provisioning, database writes, deployment, or production cutover. Phase B subsequently provisioned the candidate permissions and dedicated Flagship and verified direct TLS/Hyperdrive sessions, as recorded above. Actual business-role/API behavior, complete business flows, backup/restore, and freeze/rollback remain B/C acceptance work. The native fixture is disposable local test data, not a production-data rehearsal. Attach commit/configuration fingerprints, timestamps, and verification/evidence locations as later phases finish. Never commit secrets or production data archives.
 
 Future Supabase Auth adoption can use the Supabase SDK for authentication while business data access continues through Drizzle/pg. These choices are independent. Separately design Discord identity, publisherId, sessions, RBAC, and existing-user migration. Preview business data may remain on Neon, but test Auth must be isolated from production identities. This phase adds neither `auth.users` foreign keys nor business RLS tied to Supabase JWTs.
