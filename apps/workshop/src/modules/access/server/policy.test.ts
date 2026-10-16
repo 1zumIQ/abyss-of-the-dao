@@ -4,6 +4,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessPolicy } from './policy';
+import { installWorkshopFailureReporter } from '@/platform/observability/server';
 
 const request = new Request('https://workshop.example/workshop', {
   headers: {
@@ -162,5 +163,38 @@ describe('Workshop access policy', () => {
       kind: 'unavailable',
       reason: 'flags',
     });
+  });
+
+  it('checks anonymous database consumers without turning the flag into authentication', async () => {
+    const environment = { VERCEL_ENV: 'production' };
+    for (const flagValue of [false, true]) {
+      const dependencies = createDependencies(null, flagValue);
+      expect(await dependencies.policy(request, environment, { allowAnonymous: true }))
+        .toEqual(flagValue ? { kind: 'allowed', source: 'access-flag' } : { kind: 'denied' });
+      expect(dependencies.evaluateFlag).toHaveBeenCalledWith(undefined, environment);
+      expect(await dependencies.policy(request, environment)).toEqual({ kind: 'unauthenticated' });
+    }
+  });
+
+  it('reports an unavailable check without identities or provider diagnostics, but not expected rejection', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    try {
+      const dependencies = createDependencies();
+      dependencies.evaluateFlag.mockRejectedValueOnce(new Error('secret provider endpoint and identity'));
+      expect(await dependencies.policy(request, { VERCEL_ENV: 'production' }))
+        .toEqual({ kind: 'unavailable', reason: 'flags' });
+      expect(report).toHaveBeenCalledOnce();
+      const [error, context, reportedRequest] = report.mock.calls[0]!;
+      expect(context).toMatchObject({ httpStatus: 503,
+        errorProjection: { kind: 'WorkshopAccessUnavailable', reason: 'flags' } });
+      expect(`${String(error)} ${JSON.stringify(context)}`).not.toMatch(/secret provider|opaque-verified-subject/);
+      expect(reportedRequest).toBeUndefined();
+      await createDependencies(null).policy(request, { VERCEL_ENV: 'production' });
+      await createDependencies(verifiedSession(), false).policy(request, { VERCEL_ENV: 'production' });
+      expect(report).toHaveBeenCalledOnce();
+    } finally {
+      installWorkshopFailureReporter(() => undefined);
+    }
   });
 });

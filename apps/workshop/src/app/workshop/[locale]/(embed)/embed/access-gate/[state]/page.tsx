@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
 
 import {
   WorkshopEmbedAccessGate,
@@ -25,6 +26,7 @@ export default async function WorkshopEmbedAccessGatePage({
     <WorkshopEmbedAccessGate
       state={state}
       returnTo={typeof returnTo === 'string' ? returnTo : '/workshop'}
+      allowAccountSwitch={state === 'denied' && readWorkshopRuntimeEnvironment() === 'preview'}
     />
   );
 }

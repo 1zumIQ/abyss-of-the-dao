@@ -38,6 +38,9 @@ export function presentWorkshopMutationFailure(
   // These messages are authored locally by sendWorkshopMutation; they never
   // originate from a response body and preserve the command's uncertainty.
   if (error.outcomeUnknown) return error.message;
+  if (error.status === 503 || error.code === 'WORKSHOP_ACCESS_DENIED') {
+    return "The service is temporarily unavailable. Try again later.";
+  }
   switch (error.status) {
     case 401:
       return "Your session has expired. Sign in again and retry.";
@@ -52,8 +55,6 @@ export function presentWorkshopMutationFailure(
       return "The submitted content does not meet the current requirements. Check it and retry.";
     case 429:
       return "Too many requests. Try again later.";
-    case 503:
-      return "The service is temporarily unavailable. Try again later.";
     default:
       return fallback;
   }

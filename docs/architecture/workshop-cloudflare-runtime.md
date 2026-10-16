@@ -28,6 +28,10 @@ Neon owns attempts/generation/lease/failure/terminal state; Workflows owns trans
 
 Cloudflare WORKSHOP_DATABASE is environment-isolated cache-disabled Hyperdrive to Neon unpooled endpoint. Each request/scheduled invocation/Workflow operation creates fresh pg.Client/request Drizzle and connects; no module Pool/Client/Promise/transaction or cross-step connection. Runtime cleans edge connection, so application does not call client.end; Hyperdrive owns origin pooling. No Neon pooled endpoint or layered serverless driver. Historical Vercel leaf may use bounded Pool. Existing migration schema was frozen for platform switch; post-launch evolution is append-only.
 
+The accepted [Production PostgreSQL migration plan](./workshop-postgres-supabase-migration-spec.md) targets self-hosted Supabase PG17 for Production and retains Neon for Preview. Phase A tooling and Flagship admission refinements are implemented locally; remote cutover has not occurred, so this section continues to describe current Neon wiring. The plan owns infrastructure, restore rehearsal, write-freeze, and rollback gates.
+
+The existing Flagship access policy is the only user admission switch; there is no CLI or Cron pause flag. Production requires an explicitly configured Flagship app separate from unchanged Preview. PostgreSQL-dependent artifact/readiness requests join existing protected user routes behind admission; R2/Redis-only public projections remain available. See the [access policy](./workshop-production-access-gate.md) for exact behavior. Cron/Queue/Workflow drain and database writer fencing remain operator procedures. Production database operators may explicitly select a candidate file through `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE`; candidate role grants belong to deployment SQL and real behavior tests.
+
 Upstash retains REST/keyspace/TTL/Lua/environment, never TCP. Cross-provider correctness uses immutable identity, conditional version/readback, database fence/idempotency, signatures, pointer CAS, finalization and retry/reconciliation.
 
 ## 8. Cache and background plane

@@ -45,6 +45,10 @@ describe('Workshop authoring failure presentation', () => {
       "Action did not complete",
     )).toMatch(/permission/i);
     expect(presentWorkshopAuthoringFailure(
+      new WorkshopAuthoringApiError(403, 'WORKSHOP_ACCESS_DENIED', 'private server detail'),
+      "Action did not complete",
+    )).toMatch(/temporarily unavailable.*Try again/i);
+    expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
       "Action did not complete",
     )).toMatch(/could not confirm.*Reload/i);

@@ -12,7 +12,7 @@ export const WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY =
   WORKSHOP_ACCESS_FLAG_KEY;
 
 export type WorkshopAccessEntities = Readonly<{
-  user: Readonly<{
+  user?: Readonly<{
     id: string;
   }>;
 }>;
@@ -52,11 +52,11 @@ function sanitizedEvaluationRequest(): Request {
 }
 
 export async function evaluateWorkshopAccessFlag(
-  verifiedDiscordId: string,
+  verifiedDiscordId: string | undefined,
   sdkKey: string,
 ): Promise<boolean> {
   return getWorkshopAccessFlag(sdkKey).run({
-    identify: Object.freeze({
+    identify: verifiedDiscordId === undefined ? {} : Object.freeze({
       user: Object.freeze({ id: verifiedDiscordId }),
     }),
     request: sanitizedEvaluationRequest(),

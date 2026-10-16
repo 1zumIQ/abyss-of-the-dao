@@ -13,6 +13,7 @@ import {
 import type {
   WorkshopAccessFlagProvider,
 } from './provider';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 export type WorkshopAccessResult =
   | Readonly<{
@@ -41,6 +42,11 @@ const DENIED = Object.freeze({ kind: 'denied' } as const);
 function unavailable(
   reason: Extract<WorkshopAccessResult, { kind: 'unavailable' }>['reason'],
 ): WorkshopAccessResult {
+  reportWorkshopFailure(new Error('Workshop access check failed'), {
+    boundary: 'http', subsystem: 'identity', operation: 'check_workshop_access',
+    httpStatus: 503, routeType: 'proxy', retryable: true,
+    errorProjection: { kind: 'WorkshopAccessUnavailable', reason },
+  });
   return Object.freeze({ kind: 'unavailable', reason });
 }
 
@@ -53,6 +59,7 @@ export function createWorkshopAccessPolicy(
   return async function readWorkshopAccess(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> = process.env,
+    options: Readonly<{ allowAnonymous?: boolean }> = {},
   ): Promise<WorkshopAccessResult> {
     let deployment;
     try {
@@ -75,12 +82,12 @@ export function createWorkshopAccessPolicy(
     } catch {
       return unavailable('session');
     }
-    if (!session) return UNAUTHENTICATED;
-    if (session.principal.provider !== 'discord') return unavailable('session');
+    if (!session && !options.allowAnonymous) return UNAUTHENTICATED;
+    if (session && session.principal.provider !== 'discord') return unavailable('session');
 
     try {
       const allowed = await dependencies.accessProvider.evaluate(
-        session.principal.subject,
+        session?.principal.subject,
         environment,
       );
       return allowed
