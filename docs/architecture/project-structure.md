@@ -192,7 +192,7 @@ Game version definitions in Catalog alone own exact core identity/capability; so
 
 ## 10. Tasks and commands
 
-Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for historical Vercel composition, or focused `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`. Reuse matching listeners first. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Public `pnpm dev*` names and zone topology are unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` and `build:vercel` validate both targets.
+Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for historical Vercel composition, or focused `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`. Reuse matching listeners first. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Public `pnpm dev*` names and zone topology are unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target and explicit `build:vercel` validates Vercel.
 
 `check` covers typecheck/lint/unit/runtime/graph checks. `check:affected` uses an immutable merge-base with `dev-cf`, the same tasks/inputs/cache identities, and full production graph validation; a missing base fails. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks.
 
@@ -200,7 +200,7 @@ Dev, release, publish, remote synchronization, migrations, and real-provider tes
 
 Registry metadata commits ledger state before Queue wake-up. One environment-local queue drives FIFO/lease/CAS publication; two-hour Cron repairs handoff and descriptor renewal, without becoming a second task store or cross-environment relay. Rebaseline alone initializes an empty Registry under persistent read-only fence, verifies Worker/Queue configuration, waits for a signed exact snapshot and probes before releasing. Standalone reset/rebuild commands are retired.
 
-Environment files use dotenv and explicit precedence, never shell source/eval. Vercel operational runners copy only project linkage into an isolated temporary directory, invoke `vercel env run --cwd`, then return to Workshop using `pnpm --dir`; a strict parent-environment whitelist prevents local app variables/tokens from overriding target configuration. All exit paths clean up; no values are logged/copied/hashed into a second configuration store. Build/dev/request/CI/local verification never call this runner.
+Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Vercel operational runners copy only project linkage into an isolated temporary directory, invoke `vercel env run --cwd`, then return to Workshop using `pnpm --dir`; a strict parent-environment whitelist prevents local app variables/tokens from overriding target configuration. All exit paths clean up; no values are logged/copied/hashed into a second configuration store. Build/dev/request/CI/local verification never call this runner.
 
 Root deployment dry-runs include `deploy:wiki:check:preview|production` and `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
 
@@ -214,7 +214,11 @@ Current Cloudflare maintenance uses separate asset expiry, asset GC, publication
 
 Vitest tests colocate by workspace with explicit imports/cleanup and owned setup. Shared setup responsibility lives in `testing/setup/**`; normal helpers use dependency tracking. Local World workflow tests compile real workflow/step functions and mock only the business step-service port. Workshop aggregates Resolver, unit, Local World, and Cloudflare Worker suites; root tasks execute the real cached suites under a resource budget rather than duplicate aggregates.
 
-`verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, both production builds, fresh Next graph/trace assertions, HTTP semantics, and production browser flows. Pre-push waits for final exit status. Automated GitHub Quality is disabled; Workers Builds is an independent deployment control plane.
+`verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, Cloudflare builds with emitted-graph constraints, and Cloudflare HTTP/production browser flows. The HTTP and public browser regressions share a freshly built Cloudflare fixture and signed Registry data in isolated local storage.
+
+Vercel build and fresh Next graph/trace assertions are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
+
+Cloudflare build plugins join route client-boundary reachability with emitted chunks and their static imports; dynamic imports remain deferred. Next per-function trace checks stay in the optional Vercel stage. Explicit `build:vercel`, `verify:vercel`, and existing Vercel development/deployment commands always run regardless of this preference. Pre-push waits for final exit status. Automated GitHub Quality is disabled; Workers Builds is an independent deployment control plane.
 
 The sole documented high advisory exception is `braces@3.0.3` (`GHSA-vfj7-8cjw-p6xm`), through trusted-source vinext/Vite and ESLint glob construction, with no product-request/untrusted-glob consumer. A compatible upstream fix or an untrusted consumer requires removing the exception. Other unreviewed high/critical advisories block push. The gate performs no remote mutation.
 

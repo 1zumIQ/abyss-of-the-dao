@@ -283,6 +283,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/verification": "workspace:*",
     "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",

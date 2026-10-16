@@ -1161,6 +1161,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/verification':
+        specifier: workspace:*
+        version: link:../../tooling/verification
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4

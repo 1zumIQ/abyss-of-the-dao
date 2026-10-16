@@ -1,5 +1,6 @@
 import { access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import {
   workshopExactReleasePagePath,
@@ -241,6 +242,96 @@ export async function verifyWorkshopPublicRouteSemantics(
   });
 }
 
+export async function verifySharedEmbedShells(
+  origin: URL,
+  cacheHeader: 'x-nextjs-cache' | 'x-vinext-cache',
+): Promise<void> {
+  for (const pathname of EMBED_SHELL_PATHS) {
+    // Wait for the provider cache to finish populating after the first request.
+    const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
+    let cacheStatus: string | null = null;
+    do {
+      const shell = await fetch(new URL(pathname, origin), {
+        headers: { 'accept-language': 'en' },
+        signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+      });
+      assertHttp(shell.status === 200, `Cannot read ${pathname} embed shell: ${shell.status}`);
+      await shell.text();
+      assertHttp(shell.headers.get('set-cookie') === null, `Shared embed shell set a Cookie: ${shell.headers.get('set-cookie')?.split('=')[0]}`);
+      cacheStatus = shell.headers.get(cacheHeader);
+      if (cacheStatus === 'HIT') break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < deadline);
+    assertHttp(cacheStatus === 'HIT', `Embed shell did not enter ISR: ${pathname}, cache=${cacheStatus}`);
+  }
+}
+
+export async function verifyAuthoringDocuments(origin: URL): Promise<void> {
+  for (const filename of AUTHORING_DOCUMENTS) {
+    const document = await fetch(new URL(`/workshop/${filename}`, origin), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+    });
+    assertHttp(document.status === 200, `Cannot read ${filename}`);
+    assertHttp(
+      document.headers.get('content-type')?.startsWith('text/markdown') === true
+        && document.headers.get('cache-control')?.includes('no-store') === true,
+      `${filename} lost Markdown or no-store headers`,
+    );
+    assertHttp(
+      await document.text() === await readFile(
+        new URL(`../../public/workshop/${filename}`, import.meta.url),
+        'utf8',
+      ),
+      `${filename} differs from its published source`,
+    );
+  }
+}
+
+export async function verifyDisabledWorkshopResponse(origin: URL): Promise<number> {
+  const response = await fetch(new URL(CONFIGURATIONS_PATH, origin), {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+  });
+  const body = await response.text();
+  assertHttp(
+    response.status === 404,
+    `Expected the disabled Workshop gate to return 404, received ${response.status}`,
+  );
+  assertHttp(
+    body.length === 0,
+    'Disabled Workshop gate unexpectedly rendered an application body',
+  );
+  assertHttp(
+    response.headers.get('cache-control') === 'private, no-store',
+    'Disabled Workshop gate lost its private no-store policy',
+  );
+  assertHttp(
+    response.headers.get('x-daoyuan-zone') === 'workshop',
+    'Disabled Workshop gate lost the Workshop zone header',
+  );
+  assertHttp(
+    response.headers.get('location') === null,
+    'Disabled Workshop gate unexpectedly redirected',
+  );
+  for (const pathname of EMBED_SHELL_PATHS) {
+    const shell = await fetch(new URL(pathname, origin), {
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+    });
+    assertHttp(shell.status === 404 && (await shell.text()) === '', 'Disabled Workshop exposed a cached embed shell');
+    assertHttp(shell.headers.get('cache-control') === 'private, no-store', 'Disabled embed shell lost no-store');
+  }
+  for (const filename of AUTHORING_DOCUMENTS) {
+    const document = await fetch(new URL(`/workshop/${filename}`, origin), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+    });
+    assertHttp(document.status === 404, `Disabled Workshop exposed ${filename}`);
+    assertHttp((await document.text()) === '', `Disabled Workshop returned ${filename} content`);
+  }
+  return response.status;
+}
+
 async function verifyDisabledWorkshopGate(
   fixture: Awaited<ReturnType<typeof startPublicRouteRegistryFixture>>,
 ): Promise<number> {
@@ -250,46 +341,7 @@ async function verifyDisabledWorkshopGate(
     { zoneEnabled: false },
   );
   try {
-    const response = await fetch(new URL(CONFIGURATIONS_PATH, server.origin), {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-    });
-    const body = await response.text();
-    assertHttp(
-      response.status === 404,
-      `Expected the disabled Workshop gate to return 404, received ${response.status}`,
-    );
-    assertHttp(
-      body.length === 0,
-      'Disabled Workshop gate unexpectedly rendered an application body',
-    );
-    assertHttp(
-      response.headers.get('cache-control') === 'private, no-store',
-      'Disabled Workshop gate lost its private no-store policy',
-    );
-    assertHttp(
-      response.headers.get('x-daoyuan-zone') === 'workshop',
-      'Disabled Workshop gate lost the Workshop zone header',
-    );
-    assertHttp(
-      response.headers.get('location') === null,
-      'Disabled Workshop gate unexpectedly redirected',
-    );
-    for (const pathname of EMBED_SHELL_PATHS) {
-      const shell = await fetch(new URL(pathname, server.origin), {
-        signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-      });
-      assertHttp(shell.status === 404 && (await shell.text()) === '', 'Disabled Workshop exposed a cached embed shell');
-      assertHttp(shell.headers.get('cache-control') === 'private, no-store', 'Disabled embed shell lost no-store');
-    }
-    for (const filename of AUTHORING_DOCUMENTS) {
-      const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-      });
-      assertHttp(document.status === 404, `Disabled Workshop exposed ${filename}`);
-      assertHttp((await document.text()) === '', `Disabled Workshop returned ${filename} content`);
-    }
+    const status = await verifyDisabledWorkshopResponse(server.origin);
     const after = fixture.metrics();
     assertHttp(
       after.currentReads === before.currentReads
@@ -297,7 +349,7 @@ async function verifyDisabledWorkshopGate(
         && after.unexpectedRequests === before.unexpectedRequests,
       'Disabled Workshop gate performed Registry provider I/O',
     );
-    return response.status;
+    return status;
   } finally {
     await stopWorkshopProductionServer(server.child);
   }
@@ -322,48 +374,13 @@ async function main(): Promise<void> {
       let result: ProbeResult;
       try {
         const beforeShells = fixture.metrics();
-        for (const pathname of EMBED_SHELL_PATHS) {
-          // A reused build can contain an ISR entry from an earlier server.
-          // Next serves STALE while it finishes background revalidation.
-          const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
-          let cacheStatus: string | null = null;
-          do {
-            const shell = await fetch(new URL(pathname, server.origin), {
-              signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-            });
-            assertHttp(shell.status === 200, `Cannot read ${pathname} embed shell: ${shell.status}`);
-            await shell.text();
-            assertHttp(shell.headers.get('set-cookie') === null, 'Shared embed shell set a Cookie');
-            cacheStatus = shell.headers.get('x-nextjs-cache');
-            if (cacheStatus === 'HIT') break;
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          } while (Date.now() < deadline);
-          assertHttp(cacheStatus === 'HIT', `Embed shell did not enter ISR: ${pathname}, cache=${cacheStatus}`);
-        }
+        await verifySharedEmbedShells(server.origin, 'x-nextjs-cache');
         const afterShells = fixture.metrics();
         assertHttp(afterShells.currentReads === beforeShells.currentReads
           && afterShells.indexReads === beforeShells.indexReads
           && afterShells.unexpectedRequests === beforeShells.unexpectedRequests, 'Embed shell performed Registry I/O');
         result = await verifyWorkshopPublicRouteSemantics(server.origin);
-        for (const filename of AUTHORING_DOCUMENTS) {
-          const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {
-            redirect: 'manual',
-            signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-          });
-          assertHttp(document.status === 200, `Cannot read ${filename}`);
-          assertHttp(
-            document.headers.get('content-type')?.startsWith('text/markdown') === true
-              && document.headers.get('cache-control')?.includes('no-store') === true,
-            `${filename} lost Markdown or no-store headers`,
-          );
-          assertHttp(
-            await document.text() === await readFile(
-              new URL(`../../public/workshop/${filename}`, import.meta.url),
-              'utf8',
-            ),
-            `${filename} differs from its published source`,
-          );
-        }
+        await verifyAuthoringDocuments(server.origin);
       } catch (error) {
         const failedMetrics = fixture.metrics();
         const message = error instanceof Error
@@ -415,4 +432,6 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
