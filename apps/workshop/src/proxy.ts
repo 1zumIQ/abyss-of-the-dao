@@ -39,8 +39,8 @@ export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProx
 export const proxy = createWorkshopLocaleProxy();
 
 export const config = {
-  // Public reads own zone/error policy; registered artifact reads enter Proxy
-  // for the zone check, then delegate authentication to their handler.
+  // PostgreSQL-free public reads own zone/error policy. Artifact reads enter
+  // Proxy for zone/Production flag checks, then retain handler authentication.
   // Keep literal, bounded groups: Next statically reads these and vinext validates
   // their regex safety. src/proxy.test.ts checks both engines and classification.
   matcher: [

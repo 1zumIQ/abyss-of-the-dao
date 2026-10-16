@@ -11,6 +11,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/messages';
 
 import { WorkshopEmbedAccessGate } from './WorkshopEmbedAccessGate';
+import WorkshopEmbedAccessGatePage from '../[state]/page';
 
 vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/shell/ui/useWorkshopBrowserAuth')>(),
@@ -33,9 +34,21 @@ const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent
 describe('Workshop embedded access gate', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
     }
+  });
+
+  it.each(['preview', 'production'])('preserves Preview account switching in the denied embed (%s)', async (environment) => {
+    vi.stubEnv('VERCEL_ENV', environment);
+    const returnTo = '/workshop/embed/opening-presets';
+    render(await WorkshopEmbedAccessGatePage({
+      params: Promise.resolve({ state: 'denied' }), searchParams: Promise.resolve({ returnTo }),
+    }));
+    expect(screen.queryByRole('button', { name: 'Switch Discord account' }) !== null)
+      .toBe(environment === 'preview');
+    expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', returnTo);
   });
 
   it('completes the shared modal handshake before offering embedded login', () => {
@@ -71,7 +84,7 @@ describe('Workshop embedded access gate', () => {
     );
   });
 
-  it('offers account switching without trusting an external return URL', () => {
+  it('offers retry without suggesting account switching or trusting an external return URL', () => {
     Object.defineProperty(window, 'parent', {
       configurable: true,
       value: { postMessage: vi.fn() } as unknown as Window,
@@ -84,10 +97,10 @@ describe('Workshop embedded access gate', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: "This account does not have Workshop access" }))
+    expect(screen.getByRole('heading', { name: /temporarily unavailable to this account/u }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Switch Discord account" }))
-      .toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/workshop');
+    expect(screen.queryByRole('button', { name: /Discord/u })).not.toBeInTheDocument();
   });
 
   it('presents opening login as a page without a nested modal close control', () => {
@@ -114,11 +127,12 @@ describe('Workshop embedded access gate', () => {
     );
 
     expect(screen.getByRole('heading', {
-      name: "Workshop access could not be confirmed",
+      name: 'Workshop is temporarily unavailable',
     })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Try again" }))
       .toHaveAttribute('href', returnTo);
     expect(screen.queryByRole('button', { name: /Discord/u }))
       .not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Return to home' })).toHaveAttribute('href', '/');
   });
 });

@@ -14,11 +14,13 @@ export type WorkshopEmbedStatusProps = Readonly<{
   description: string;
   busy?: boolean;
   action?: ReactNode;
+  icon?: ReactNode;
   presentation?: 'modal' | 'page';
 }>;
 
 export function WorkshopEmbedStatus({
   action,
+  icon,
   busy = false,
   canonicalPath,
   description,
@@ -26,7 +28,8 @@ export function WorkshopEmbedStatus({
   presentation = 'modal',
 }: WorkshopEmbedStatusProps) {
   const content = (
-    <div className="c-workshop-embed-status__content">
+    <div className={`c-workshop-embed-status__content${icon ? ' c-workshop-embed-status__content--illustrated' : ''}`}>
+      {icon ? <div className="c-empty__illustration" aria-hidden="true">{icon}</div> : null}
       <h1 className="c-workshop-embed-status__title">{title}</h1>
       <p className="c-workshop-embed-status__description">{description}</p>
       {action}

@@ -121,6 +121,8 @@ export function presentWorkshopAuthoringFailure(
   }
   if (!(error instanceof WorkshopAuthoringApiError || error instanceof WorkshopDataError)) return fallback;
   switch (error.code) {
+    case 'WORKSHOP_ACCESS_DENIED':
+      return translate(messages, locale, "presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater");
     case 'SOURCE_BINDING_INVALID':
       return translate(messages, locale, "presentworkshopauthoringfailure.draftContentAndReferencedAssetsCouldNotBeVerified");
     case 'PACKAGE_SLUG_CONFLICT':

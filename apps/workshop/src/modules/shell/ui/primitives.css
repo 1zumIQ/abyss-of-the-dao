@@ -381,6 +381,50 @@
   margin-top: var(--space-2);
 }
 
+.c-empty--illustrated {
+  min-block-size: 100svh;
+}
+
+.c-empty__illustration {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(6rem, 18vw, 7.5rem);
+  aspect-ratio: 1;
+  margin: 0 auto var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-empty__illustration > svg {
+  inline-size: 55%;
+  block-size: 55%;
+}
+
+.c-empty--illustrated .c-empty__title {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.c-empty--illustrated .c-empty__action {
+  inline-size: min(22rem, 100%);
+}
+
+.c-workshop-access-actions {
+  display: grid;
+  gap: var(--space-3);
+  inline-size: min(22rem, 100%);
+  margin-inline: auto;
+}
+
+.c-workshop-access-actions .c-button {
+  min-block-size: 2.75rem;
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-full);
+}
+
 /* Statistic cards. */
 .c-stats {
   display: grid;
