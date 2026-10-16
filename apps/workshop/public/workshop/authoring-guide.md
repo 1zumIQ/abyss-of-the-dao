@@ -49,7 +49,7 @@ If content should apply solely according to state, use an enabled constant entry
 
 ```ejs
 @@if getvar('mod_story.stage', { defaults: 0 }) === 1
-妞妞仍在寻找小琳狐，遇见陌生狐族时会询问朋友的下落。
+Niuniu is still searching for Xiaolin Fox and asks unfamiliar foxfolk about her friend's whereabouts.
 ```
 
 Conditions and templates must handle missing variables/character records and false conditions. Read existing state to decide output. Ordinary rendering, repeated references or reopening a message must not reinitialize or overwrite saved MVU state.
@@ -60,7 +60,7 @@ Consider `getwi` only when multiple places actually need the same body. Filterin
 
 `getwi` inserts the target body at the call site without carrying over the target's native keyword activation, position, depth or other settings. The target's `@@if` does not automatically block this read path either; the caller owns its reference condition.
 
-For example, reference an entry whose name contains `勇敢妞妞`:
+For example, reference an entry whose original name contains `勇敢妞妞` (Brave Niuniu). Preserve this exact name in the lookup:
 
 ```ejs
 <%- await getwi('', /.*勇敢妞妞.*/) %>

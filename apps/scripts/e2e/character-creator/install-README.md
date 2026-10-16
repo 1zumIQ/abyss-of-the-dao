@@ -7,7 +7,8 @@ write and imports a fresh character for each version through Tavern's native
 matrix's existing characters/chats. Imported copies preserve the original Regex
 bodies and identities, retain the native MVU/ZOD scripts, and use a private copy
 of the primary worldbook. Fixture preparation changes the first greeting to
-`[重塑仙缘]` and uses Tavern's exported `allowScopedScripts` operation.
+`[重塑仙缘]` (Reshape Your Fate), preserving the exact marker matched by the
+creator Regex, and uses Tavern's exported `allowScopedScripts` operation.
 
 Build the real creator Regex first, then generate short-lived signed test input
 from `apps/workshop`:

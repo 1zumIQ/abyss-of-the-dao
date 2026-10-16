@@ -5,6 +5,8 @@
 > Status: Superseded on 2026-07-28 by the user's decision to disable automatic GitHub CI.
 >
 > Original date: 2026-07-27. Supersession date: 2026-07-28.
+>
+> Verification amendment: [Project structure](../architecture/project-structure.md#12-verification-and-invariants) owns the current local gate. Cloudflare verification is the default; Vercel verification is optional as described below. The original CI suspension and completed release evidence remain historical.
 
 ## Context
 
@@ -30,9 +32,11 @@ The user suspended GitHub CI pending a separate redesign. This decision did not 
 - Workshop `db:check`, rebaseline, and current-lineage verification;
 - Resolver WASM reproducibility and drift;
 - navigation Playwright tests;
-- repository `pnpm build` (Cloudflare) and `pnpm build:vercel`;
-- Workshop Next build structure, route-specific heavy dependencies, Sharp/Workflow ownership, and real HTTP semantics; `--assume-fresh` reads the Vercel artifacts just built by the hook;
+- repository `pnpm build` (Cloudflare), followed by Cloudflare HTTP and production-browser verification;
+- optional Vercel build and fresh Wiki/Workshop Next artifact checks when `DAOYUAN_VERIFY_VERCEL` is exactly `true`; the shell value takes precedence over root `.env.local`, and `--assume-fresh` reads the artifacts built by that optional stage;
 - desktop, 320px, 360px, no-JavaScript, forced-colors, and reduced-motion production flows.
+
+Explicit `pnpm verify:vercel` always runs the Vercel build and artifact checks, regardless of the optional-gate preference. Checked-in package commands and the current architecture specification own the exact suite inventory.
 
 ## Consequences
 

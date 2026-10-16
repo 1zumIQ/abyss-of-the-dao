@@ -1,6 +1,8 @@
 # DaoYuan MVU field reference
 
-These paths read the current story state. Each table begins with its complete prefix; append a table field to that prefix. For example, prefix `stat_data.人物.<姓名>` plus field `好感` gives `stat_data.人物.<姓名>.好感`. `<姓名>`, `<物品名>` and similar placeholders are dynamic keys: replace them with actual names rather than writing the placeholders literally.
+Field names and literal state values below preserve the original Chinese used by the character card and MVU schema. Use them exactly as written when reading or updating state; the English descriptions explain their meaning.
+
+These paths read the current story state. Each table begins with its complete prefix; append a table field to that prefix. For example, prefix `stat_data.人物.<name>` plus field `好感` gives `stat_data.人物.<name>.好感`. `<name>`, `<itemName>` and similar placeholders are dynamic keys: replace them with actual names rather than writing the placeholders literally.
 
 Use the actual name key in the state record. Do not treat a Worldbook installation title or its prefix as the character's name.
 
@@ -13,11 +15,11 @@ EJS `getvar` paths include `stat_data`. DaoYuan MVU JSON Patch starts directly i
 | EJS read path | MVU JSON Patch path |
 | --- | --- |
 | `stat_data.世界.当前地点` | `/世界/当前地点` |
-| `stat_data.人物.<姓名>.好感` | `/人物/<姓名>/好感` |
-| `stat_data.玉简.<好友姓名>.好感度` | `/玉简/<好友姓名>/好感度` |
+| `stat_data.人物.<name>.好感` | `/人物/<name>/好感` |
+| `stat_data.玉简.<friendName>.好感度` | `/玉简/<friendName>/好感度` |
 | `stat_data.$器灵台词[0]` | `/$器灵台词/0` |
 
-For example, `getvar('stat_data.世界.当前地点', { defaults: '未知' })` returns `未知` (unknown) when absent, without writing an initial value. See the [ST-Prompt-Template API](https://github.com/zonde306/ST-Prompt-Template/blob/main/docs/reference.md) for reads, scopes and special-key syntax. Numeric fields contain bare numbers without units such as `%` or `次`. Preserve sibling content when updating a specific child field.
+For example, `getvar('stat_data.世界.当前地点', { defaults: 'unknown' })` returns `unknown` when absent, without writing an initial value. See the [ST-Prompt-Template API](https://github.com/zonde306/ST-Prompt-Template/blob/main/docs/reference.md) for reads, scopes and special-key syntax. Numeric fields contain bare numbers without a percent sign or a count suffix such as `次` (times). Preserve sibling content when updating a specific child field.
 
 ## World
 
@@ -29,9 +31,9 @@ Prefix: `stat_data.世界`.
 | `当前地点` | Text | Current scene location and environment; may include region, direction, faction territory and specific place hierarchies. Default: `未知`. |
 | `危机程度` | Text | Current danger level. Rules use `无` (none), `低` (low), `中` (moderate), `高` (high) or `致命` (fatal). Default: `无`. |
 | `遭遇冷却` | Number | Remaining dynamic-encounter cooldown, 0–15; default 0. Turn rules decrement positive values and set it to 15 after a dynamic encounter. |
-| `动向` | Record | World events keyed by `<事件标题>`, with the structure below. |
+| `动向` | Record | World events keyed by `<eventTitle>`, with the structure below. |
 
-Prefix: `stat_data.世界.动向.<事件标题>`.
+Prefix: `stat_data.世界.动向.<eventTitle>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -66,16 +68,16 @@ Prefix: `stat_data.主角`.
 | `神念` | Text | Spiritual-perception range, findings or limitations. Default: `无`. |
 | `灵根` | Text | Spiritual-root aptitude. |
 | `状态` | Text | Current abnormal states; separate multiple states with the ideographic comma `、`. Default: `无异常` (no abnormality). |
-| `气运` | Record | Fortunes keyed by `<气运名>`. |
+| `气运` | Record | Fortunes keyed by `<fortuneName>`. |
 | `炼丹` | Object | Alchemy ability and crafting record. |
 | `炼器` | Object | Artifact-forging ability and crafting record. |
-| `储物袋` | Record | Inventory items keyed by `<物品名>`. |
-| `功法` | Record | Cultivation techniques keyed by `<功法名>`. |
-| `器物` | Record | Magical implements/artifacts keyed by `<器物名>`. |
+| `储物袋` | Record | Inventory items keyed by `<itemName>`. |
+| `功法` | Record | Cultivation techniques keyed by `<techniqueName>`. |
+| `器物` | Record | Magical implements/artifacts keyed by `<artifactName>`. |
 
 ### Fortunes
 
-Prefix: `stat_data.主角.气运.<气运名>`.
+Prefix: `stat_data.主角.气运.<fortuneName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -99,7 +101,7 @@ Update a specific child, such as `/主角/炼丹/熟练度`. Do not replace the 
 
 ### Inventory
 
-Prefix: `stat_data.主角.储物袋.<物品名>`.
+Prefix: `stat_data.主角.储物袋.<itemName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -110,7 +112,7 @@ Artifacts belong in `主角.器物` and sect contribution points in `主角.宗�
 
 ### Cultivation techniques
 
-Prefix: `stat_data.主角.功法.<功法名>`.
+Prefix: `stat_data.主角.功法.<techniqueName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -121,7 +123,7 @@ Prefix: `stat_data.主角.功法.<功法名>`.
 
 ### Artifacts
 
-Prefix: `stat_data.主角.器物.<器物名>`.
+Prefix: `stat_data.主角.器物.<artifactName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -133,7 +135,7 @@ Prefix: `stat_data.主角.器物.<器物名>`.
 
 ## Characters
 
-`stat_data.人物` is a record keyed by NPC name. Prefix: `stat_data.人物.<姓名>`.
+`stat_data.人物` is a record keyed by NPC name. Prefix: `stat_data.人物.<name>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -153,7 +155,7 @@ Narrative-update rules map affection 0–40, 41–70, 71–99 and 100 to `试探
 
 ## Dao companions
 
-`stat_data.道侣` is a record keyed by companion name. Prefix: `stat_data.道侣.<姓名>`.
+`stat_data.道侣` is a record keyed by companion name. Prefix: `stat_data.道侣.<name>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -175,7 +177,7 @@ Narrative-update rules map affection 0–40, 41–70, 71–99 and 100 to `试探
 
 ## Spirit pets
 
-`stat_data.灵宠` is a record keyed by spirit-pet name. Prefix: `stat_data.灵宠.<姓名>`.
+`stat_data.灵宠` is a record keyed by spirit-pet name. Prefix: `stat_data.灵宠.<name>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -194,7 +196,7 @@ Narrative-update rules map affection 0–40, 41–70, 71–99 and 100 to `试探
 
 ## Opportunities
 
-`stat_data.机遇` is a record keyed by quest name, retaining at most 20 entries. Prefix: `stat_data.机遇.<任务名>`.
+`stat_data.机遇` is a record keyed by quest name, retaining at most 20 entries. Prefix: `stat_data.机遇.<questName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -207,7 +209,7 @@ Remove opportunities after completion, failure, abandonment or invalidation; thi
 
 ## Beauty rankings
 
-`stat_data.绝色榜` is a record keyed by immortal maiden name. Prefix: `stat_data.绝色榜.<姓名>`.
+`stat_data.绝色榜` is a record keyed by immortal maiden name. Prefix: `stat_data.绝色榜.<name>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -218,7 +220,7 @@ Remove opportunities after completion, failure, abandonment or invalidation; thi
 
 ## Jade slip contacts
 
-`stat_data.玉简` is a messaging-contact record keyed by friend name. Prefix: `stat_data.玉简.<好友姓名>`.
+`stat_data.玉简` is a messaging-contact record keyed by friend name. Prefix: `stat_data.玉简.<friendName>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -226,9 +228,9 @@ Remove opportunities after completion, failure, abandonment or invalidation; thi
 | `境界` | Text | Friend's current realm. |
 | `关系` | Text | Friend's relationship to the protagonist. Default: `陌生`; the field is not `关系阶段`. |
 | `好感度` | Number | Friend's affection toward the protagonist, 0–100; default 0. The field name includes the `度` suffix. |
-| `历史记录` | Record | Messages keyed by `<消息标识>`, retaining at most 100 per friend. |
+| `历史记录` | Record | Messages keyed by `<messageId>`, retaining at most 100 per friend. |
 
-Prefix: `stat_data.玉简.<好友姓名>.历史记录.<消息标识>`.
+Prefix: `stat_data.玉简.<friendName>.历史记录.<messageId>`.
 
 | Field | Type | Meaning and usage |
 | --- | --- | --- |
@@ -236,13 +238,13 @@ Prefix: `stat_data.玉简.<好友姓名>.历史记录.<消息标识>`.
 | `时间` | Text | Time the message was sent. |
 | `内容` | Text | Message body. |
 
-Jade slip friend information must stay consistent with the corresponding character/Dao-companion state, but lives at separate paths. `人物.<姓名>.好感` and `玉简.<好友姓名>.好感度` are not interchangeable. Reading one does not automatically synchronize the other.
+Jade slip friend information must stay consistent with the corresponding character/Dao-companion state, but lives at separate paths. `人物.<name>.好感` and `玉简.<friendName>.好感度` are not interchangeable. Reading one does not automatically synchronize the other.
 
 ## Artifact spirit dialogue
 
 | Complete path | Type | Meaning and usage |
 | --- | --- | --- |
 | `stat_data.$器灵台词` | Text array | Current artifact-spirit dialogue; default empty array. Update for this round's scene without accumulating a history. |
-| `stat_data.$器灵台词[<索引>]` | Text | A single line of dialogue, indexed from 0. |
+| `stat_data.$器灵台词[<index>]` | Text | A single line of dialogue, indexed from 0. |
 
 `$` is part of the field name and must survive both reads and updates. The MVU JSON Patch path for replacing the complete array is `/$器灵台词`.

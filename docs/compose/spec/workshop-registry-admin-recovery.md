@@ -46,18 +46,3 @@ Administration keeps 401 for unauthenticated, 403 for authenticated callers with
 - The Preview Workshop runtime configuration and Git trigger must be inspected
   read-only before push. Any credential limitation must be reported explicitly
   rather than treating an unverified trigger as passing.
-
-## Tasks
-
-- [x] T1: Add the public-bucket CORS plan/apply/readback command and regression tests — acceptance: Preview and Production resolve to their canonical bucket/origin pairs, dry-run performs no write, explicit apply verifies exact remote readback, and mismatched readback fails (covers: S2)
-- [x] T2: Correct the administration forbidden state and add a regression test — acceptance: a `403` renders permission-specific copy with creation-center and public-directory actions, while `401` and `404` retain their existing behavior (covers: S2)
-- [x] T3: Apply and verify Preview CORS while inspecting Production read-only — acceptance: the Preview object response allows `https://preview.example.com`, the Preview Workshop no longer shows the registry-load warning, and Production state is reported without mutation (covers: S2; depends: T1)
-- [x] T4: Run focused and repository verification — acceptance: every relevant test, typecheck, lint, build, and browser check is recorded as PASS, FAIL, or PRE-EXISTING with observed results (covers: S2; depends: T1, T2, T3)
-- [x] T5: Synchronize the three Preview worktree origins — acceptance: each local Preview environment selects the canonical site/auth and public Blob origins without changing secret values (covers: S4)
-- [x] T6: Correct the administration API permission mapping — acceptance: an authenticated non-admin package-governance request returns `403` and renders the permission-specific management notice, while `401`, banned profiles, and genuine `404` retain their intended behavior (covers: S4)
-- [x] T7: Bind Cloudflare publication to the prepared browser trust configuration — acceptance: new v2 manifests carry only non-secret trust fingerprints, matching artifacts publish, historical or mismatched artifacts fail before Wrangler, and unknown future manifests fail closed (covers: S4)
-- [x] T8: Preserve classified RegistrySnapshot failures through retry and UI projection — acceptance: representative source, trust/freshness, and Index failures remain fail closed with stable internal reasons; the directory and paused-adjustment notices use safe category-specific copy and never expose verification material (covers: S4)
-- [x] T9: Rebuild and verify the regression amendment — acceptance: focused tests, Workshop checks, a target-specific Cloudflare build, artifact inspection, and browser evidence are recorded; no remote application deployment is performed without separate authorization (covers: S4; depends: T5, T6, T7, T8)
-- [x] T10: Stop implicit Python installation in Workers Builds — acceptance: the repository no longer exposes a Cloudflare-recognized root Python version file, while `pyproject.toml` and `uv.lock` continue to constrain intentional Python usage to Python 3.12 or newer (covers: S5)
-- [x] T11: Audit the Preview Workshop remote configuration — acceptance: runtime variables and bindings match the canonical Preview environment, and the Git trigger/build variables are either verified with an authorized control-plane credential or reported as unverified with the exact credential boundary (covers: S5)
-- [x] T12: Verify and push the build-efficiency amendment — acceptance: relevant local checks pass, an independent review finds no critical issue, and `dev-cf` is pushed only after the remote audit yields no blocking mismatch (covers: S5; depends: T10, T11)

@@ -27,7 +27,9 @@ Register the exact scheme/host/port/path, with no wildcard. Request only `identi
 never guild-list permissions. Store credentials only in owning provider settings
 or untracked local environment files and test every changed target environment.
 
-The Cloudflare Wiki Cron runs Sunday 16:05 UTC (Monday 00:05 Asia/Shanghai).
+The checked-in Wiki Wrangler configuration schedules `1 16 * * 1`: Monday
+16:01 UTC (Tuesday 00:01 Asia/Shanghai), in both Preview and Production. This
+describes repository configuration, not a readback of deployed Cron triggers.
 `scheduled()` sends `x-applause-cron-token` to
 `POST /api/cron/applause-revalidate`; only after validation does the route invalidate
 all Gallery version pages and ranking layouts. Missing token fails closed
@@ -271,10 +273,12 @@ Each pair is read-only plan then remote write. Cloudflare also accepts
 draft/publish/discard protection. Obtain authorization for each remote stage;
 verify identities/state/paths and unrelated config, then require zero-drift plan.
 
-Before release, complete local docs/code/behavior/type/lint, both builds and browser
-matrix; opt-in temporary Redis provider checks; verify rollback compatibility;
-read active WAF and separately authorize apply if needed. Historical Vercel Wiki
-builds require nonempty `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, without fallback from
+Before release, complete local docs/code/behavior/type/lint, the Cloudflare build
+and browser matrix; opt-in temporary Redis provider checks; verify rollback
+compatibility; read active WAF and separately authorize apply if needed. Append
+Vercel build/artifact verification only when `DAOYUAN_VERIFY_VERCEL=true` or the
+task explicitly targets Vercel. Explicit Vercel commands always run. Historical
+Vercel Wiki builds require nonempty `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, without fallback from
 Cloudflare `DAOYUAN_ASSET_ORIGIN`. Separately authorized `dev-cf` Preview and
 `main-cf` Production steps must follow checked-in deployment topology. Preview
 covers callback/cookies/namespaces/real embed/v1 lazy migration/WAF. Do not expose
