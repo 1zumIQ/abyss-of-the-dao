@@ -13,6 +13,7 @@ import {
 } from 'react';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+import { isWorkshopDataPaused } from '@/modules/client-data';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
 import { getEditorShell } from '../api/editor-shell';
@@ -338,11 +339,14 @@ export function DraftEditorProvider({
   useEffect(() => {
     if (!editorEnabled) return undefined;
     const refresh = () => {
+      if (isWorkshopDataPaused()) return;
       void refreshEditor().catch(() => undefined);
     };
+    document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     return () => {
+      document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
@@ -356,7 +360,7 @@ export function DraftEditorProvider({
     let timeout = window.setTimeout(() => void poll(), 5_000);
     async function poll() {
       try {
-        await refreshEditor();
+        if (!isWorkshopDataPaused()) await refreshEditor();
       } catch {
         // Focus/online and the next bounded poll remain the recovery paths.
       } finally {
