@@ -203,7 +203,7 @@ test('fresh Cloudflare dist loads the private Authoring creation route', async (
   expect(response?.status()).toBe(200);
   expect(response?.headers()['cache-control']).toContain('no-store');
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1, name: /Public content not found/u })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /unavailable/iu })).toBeVisible();
   expect(browserErrors).toEqual([]);
 });
 
