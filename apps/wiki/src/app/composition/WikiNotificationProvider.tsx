@@ -12,7 +12,7 @@ export function WikiNotificationProvider({ children }: { children: ReactNode }) 
     <NotificationProvider
       mobileMediaQuery="(max-width: 45rem)"
       auth={{
-        loading: scope === null && status === 'unknown',
+        loading: scope === null && (status === 'unknown' || status === 'loading'),
         scope,
         onRequireLogin: () => { void requireSession(); },
         onSessionExpired: () => expireSession(),

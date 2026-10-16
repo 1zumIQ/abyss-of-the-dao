@@ -283,6 +283,10 @@ export function AuthProvider({
   }, [facade]);
 
   useEffect(() => {
+    if (!isEmbed) void facade.loadSession();
+  }, [facade, isEmbed]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
     let active = true;
     void facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID).then((result) => {
