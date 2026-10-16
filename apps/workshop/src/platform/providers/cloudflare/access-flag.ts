@@ -14,9 +14,10 @@ type WorkshopFlagshipBinding = Readonly<{
 }>;
 
 export async function evaluateWorkshopAccessFlag(
-  flags: WorkshopFlagshipBinding,
+  flags: WorkshopFlagshipBinding | undefined,
   verifiedDiscordId: string,
 ): Promise<boolean> {
+  if (!flags) throw new Error('Cloudflare Flagship binding is unavailable');
   const details = await flags.getBooleanDetails(
     WORKSHOP_ACCESS_FLAG_KEY,
     false,

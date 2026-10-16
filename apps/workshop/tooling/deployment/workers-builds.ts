@@ -39,7 +39,11 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     monorepoRoot,
     runCommand: runWorkshopCommand,
   }, target);
-  await assertCloudflareDeploymentArtifact(projectRoot, target);
+  await assertCloudflareDeploymentArtifact(
+    projectRoot,
+    target,
+    input.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID,
+  );
 }
 
 async function publish(
