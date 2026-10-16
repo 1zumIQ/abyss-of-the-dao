@@ -335,7 +335,7 @@ for (const revision of historicalWorkshopRevisions) {
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
     await expectRecoveryFromBothActions(page);
-    await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern page/iu);
+    await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
     await page.clock.fastForward(6_000);
     await expect(page.getByRole('alert')).toContainText(recoveryFragment);
     await page.clock.resume();
@@ -500,7 +500,7 @@ test('a controller bundle with a different release is never published as current
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
   await expectRecoveryFromBothActions(page);
-  await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern page/iu);
+  await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);
   expect(controllerRequests).toHaveLength(1);

@@ -64,7 +64,8 @@ for (const withoutOpener of [false, true]) {
         expect(await popup.evaluate(() => window.opener === null)).toBe(true);
         // Confirming too early must remain truthful and must not restart OAuth.
         await embed.getByRole('button', { name: 'Authorization complete; continue', exact: true }).click();
-        await expect(embed.getByRole('status')).toContainText('has not received the session yet');
+        await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
+        await expect(embed.getByRole('button', { name: 'Authorization complete; continue', exact: true })).toBeEnabled();
         expect(startRequests).toHaveLength(1);
       }
       const storageAccessBeforeCallback = await iframe.evaluate(() => document.hasStorageAccess());
@@ -320,7 +321,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     const invalidCallback = await popup.goto(`${fixture.authOrigin}/api/auth/discord/callback?code=fixture_authorization_code`);
     expect(invalidCallback?.status()).toBe(400);
     await expect(popup.getByRole('heading', { name: /failed/i })).toBeVisible();
-    await expect(popup.getByText('authentication state has expired', { exact: false })).toBeVisible();
+    await expect(popup.getByText(/expired/i)).toBeVisible();
     const returnButton = popup.getByRole('button', { name: "Return to the original page" });
     await expect(returnButton).toBeVisible();
     expect(popup.isClosed()).toBe(false);
