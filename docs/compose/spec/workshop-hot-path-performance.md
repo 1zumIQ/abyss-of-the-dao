@@ -1,7 +1,7 @@
 ---
 feature: workshop-hot-path-performance
 status: delivered
-updated: 2026-10-13
+updated: 2026-10-16
 branch: codex/workshop-hot-path-performance
 ---
 
@@ -388,3 +388,65 @@ push、deploy 或 release。
 后台计时器仍可能在页面隐藏或离线时刷新；reviewer status 端点的权限不适用于作者，
 本轮没有通过误用该端点来绕开这些成本。跨组件本地规则缓存的潜在收益不足以支持
 额外共享机制，未实施。
+
+## 2026-10-16 single-issue follow-up
+
+本轮从干净的 `e5f4d88ba` 接续上一节，只修复编辑器自动状态读取绕过既有隐藏／离线
+暂停规则的问题，不重新探索已经完成的 Draft、目录缓存或 Workflow 优化。
+
+### Evidence and change
+
+实际调用链是 `DraftEditorShell` → `DraftEditorProvider` 的 focus/online 与 5 秒 poll
+→ `getEditorShell` → `GET /workshop/api/drafts/:draftId/editor` →
+`getWorkshopAuthoringEditor` → `withReadOnlyActor` → `readAuthoringEditorShell`。
+该链读取身份／权限、Draft context、validation/review/publication evidence 与内容摘要；
+它不推进发布、不启动 Workflow，也不是后台任务的恢复机制。自动请求原先没有检查
+`isWorkshopDataPaused`，与已有[重新验证政策](../../architecture/workshop-client-data-plane.md#55-重新验证)
+及 Validation/Dashboard 等读取不一致。
+
+`draft-editor-provider.tsx` 直接复用该现有判断，隐藏或离线时跳过自动读取，新增
+`visibilitychange` 到原 focus/online 回调以便返回页面立即收敛。保留前台轮询间隔、
+在途请求共享、generation/revision 栅栏、错误后下次 poll 恢复及终态停止行为。
+显式 `refreshEditor(true)`、mutation/reconcile 和自动保存不受暂停条件影响。
+没有新缓存、状态、依赖、协议、公共入口或服务层；已发出的请求不取消，原有有界
+timer 仍运行，只在 tick 时跳过读取。
+
+### Comparable evidence and limits
+
+同一个新增 HTTP 边界回归，在修改 production code 前后各运行一次：真实 Provider、
+typed API client 与响应 decoder，只有 fetch 响应及可见性／联网状态受控。固定
+`publishing` 响应、同一机器、60 秒 fake-timer 逻辑时钟，记录实际发起的 URL：
+
+| 场景 | 修改前请求数 | 修改后请求数 |
+| --- | ---: | ---: |
+| 可见且联网 | 12 | 12 |
+| 隐藏且联网 | 12 | 0 |
+| 可见但离线 | 12 | 0 |
+
+暂停期间的 focus/online/visibility 事件同样不发请求；恢复可见或联网后立即读取一次，
+显示 `published`，随后 60 秒不再轮询。显式隐藏刷新可用，卸载后事件不再触发请求。
+修改前两项暂停回归均以收到 12 次请求失败，修改后四项回归全部通过。
+复现：`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/authoring/ui/state/draft-editor-refresh.test.tsx`。
+
+这里只证明该客户端链减少了不必要的请求尝试；逻辑时钟没有模拟浏览器后台 timer
+节流，离线 transport 也使用受控响应，因此不是生产每分钟请求率或成功请求数。
+未测量包含内部调用、数据库及 Workflow/Queue/scheduled 等后台任务的完整 CPU，
+不宣称单请求加速、全项目 CPU 降幅或账单收益；后台发布任务没有被取消或转移。
+
+### Verification and next boundary
+
+- 聚焦 Provider、HTTP refresh、mutation coordinator、发布控件、Validation polling 与
+  WebMCP 回归：6 文件／82 项通过，包含已有慢请求不重叠、迟到响应及 mutation fresh-read
+  场景；新增回归不依赖私有 helper 或 DOM/CSS 实现。
+- 另补跑 client-data 及 Dashboard 既有回归：4 文件／19 项通过。一次额外筛选误指不存在的
+  `scope.test.tsx`，没有执行测试；已改用实际测试路径，不把该次空运行计作通过。
+- Workshop 四套 TypeScript 配置通过；两个变更 TSX 文件的零警告 ESLint 通过；
+  `pnpm validate:module-boundaries` 通过 4087 个 production sources；`git diff --check` 通过。
+- 独立只读复审 APPROVE，无需修改的 finding；复审另行重跑上述聚焦 82 项及 diff 检查通过。
+- 未重跑全仓测试、双平台构建或真实浏览器／远端验收；未改变 workspace、路由接线、
+  provider 或部署边界，没有迁移、commit、push、deploy 或 release。
+
+比较支线仅只读复核 ImportGraph 双遍 AST 收集；近期记录已试验后撤回合并遍历，
+缺少新瓶颈证据，本轮不重复重构。到此停止。若下一轮继续性能调查，先取得脱敏的
+实际前后台请求分布及包含内部调用／后台事件的完整 CPU 证据，再决定是否值得改动；
+不扩张本轮为统一 polling 框架或新增缓存。
