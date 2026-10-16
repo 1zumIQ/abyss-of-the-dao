@@ -1,36 +1,33 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopNotice, WorkshopNoticeRegion } from './WorkshopNotice';
+import { WorkshopNotice } from './WorkshopNotice';
 
-function Notices() {
+function InlineNotices() {
   const [open, setOpen] = useState(true);
-  return <WorkshopNoticeRegion>
-    <main>
-      <h1>Preview content</h1>
-      {open ? <WorkshopNotice floating role="alert" label="Directory error" onDismiss={() => setOpen(false)}>
-        Directory is unavailable
-      </WorkshopNotice> : null}
-      <WorkshopNotice floating role="status" label="Apply progress">Writing</WorkshopNotice>
-      <WorkshopNotice>Page description</WorkshopNotice>
-    </main>
-  </WorkshopNoticeRegion>;
+  return <main>
+    <h1>Preview content</h1>
+    {open ? <WorkshopNotice role="alert" label="Directory error" title="Directory unavailable" onDismiss={() => setOpen(false)}>
+      Try again later
+    </WorkshopNotice> : null}
+    <WorkshopNotice>Page description</WorkshopNotice>
+  </main>;
 }
 
-describe('shared Workshop notice region', () => {
-  it('keeps concurrent notices outside page content and dismisses only their owner', () => {
-    render(<Notices />);
-    const notices = within(screen.getByRole('region', { name: "Page notifications" }));
-    const content = within(screen.getByRole('main'));
-    expect(notices.getByRole('alert', { name: 'Directory error' })).toHaveTextContent('Directory is unavailable');
-    expect(notices.getByRole('status', { name: 'Apply progress' })).toHaveTextContent('Writing');
-    expect(content.queryByRole('alert')).not.toBeInTheDocument();
-    expect(content.queryByRole('status')).not.toBeInTheDocument();
-    expect(content.getByText('Page description')).toBeVisible();
-    fireEvent.click(notices.getByRole('button', { name: "Dismiss notice" }));
-    expect(notices.queryByRole('alert')).not.toBeInTheDocument();
-    expect(notices.getByRole('status')).toHaveTextContent('Writing');
+describe('inline Workshop notice', () => {
+  it('renders title and description in page flow and dismisses through its owner', () => {
+    render(<InlineNotices />);
+    const content = screen.getByRole('main');
+    expect(content).toContainElement(screen.getByRole('alert', { name: 'Directory error' }));
+    expect(screen.getByRole('alert', { name: 'Directory error' }))
+      .toHaveTextContent('Directory unavailable');
+    expect(screen.getByRole('alert', { name: 'Directory error' }))
+      .toHaveTextContent('Try again later');
+    expect(screen.getByText('Page description')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: "Dismiss notice" }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Page description')).toBeVisible();
   });
 });

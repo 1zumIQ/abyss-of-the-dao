@@ -3414,6 +3414,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/shell/ui/WorkshopFailureDetails',
       },
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopCopyErrorButton.tsx',
+        importPath: '@/modules/shell/ui/WorkshopCopyErrorButton',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopOverlay.tsx',
         importPath: '@/modules/shell/ui/WorkshopOverlay',
@@ -5232,6 +5236,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
+  { from: 'workshop.authoring.ui', to: 'ui.toast' },
   { from: 'workshop.authoring.ui', to: 'ui.window-virtualizer' },
   {
     from: 'workshop.authoring.ui',
@@ -5355,6 +5360,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.panel', to: 'ui.button' },
   { from: 'workshop.local-preview.panel', to: 'ui.grid-reflow' },
   { from: 'workshop.local-preview.panel', to: 'ui.mobile-shell' },
+  { from: 'workshop.local-preview.panel', to: 'ui.toast' },
   { from: 'workshop.local-preview.panel', to: 'workshop.shell.ui' },
   { from: 'workshop.administration.routes', to: 'workshop.content.domain' },
   { from: 'workshop.administration.routes', to: 'workshop.administration.domain' },
@@ -5599,8 +5605,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.popover' },
+  { from: 'workshop.local-preview.session', to: 'ui.toast' },
   { from: 'workshop.local-preview.components', to: 'workshop.providers.client' },
   { from: 'workshop.registry.session', to: 'ui.feedback' },
+  { from: 'workshop.registry.session', to: 'ui.toast' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
   { from: 'workshop.shell.ui', to: 'ui.drawer' },

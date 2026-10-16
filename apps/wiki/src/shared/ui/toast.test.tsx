@@ -22,6 +22,41 @@ function ToastProbe() {
   );
 }
 
+function ControlledToastProbe({ onDismiss }: { onDismiss?: () => void }) {
+  const { showToast, closeToast } = useToast();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => showToast({
+          id: 'controlled',
+          message: '目录已过期',
+          tone: 'warning',
+          persistent: true,
+          onDismiss,
+        })}
+      >
+        show persistent
+      </button>
+      <button
+        type="button"
+        onClick={() => showToast({
+          id: 'controlled',
+          message: '目录已刷新',
+          tone: 'warning',
+          persistent: true,
+          onDismiss,
+        })}
+      >
+        update persistent
+      </button>
+      <button type="button" onClick={() => closeToast('controlled')}>
+        close persistent
+      </button>
+    </>
+  );
+}
+
 describe('ToastProvider', () => {
   it('shows a toast message and expires it after its duration', () => {
     vi.useFakeTimers();
@@ -55,5 +90,55 @@ describe('ToastProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'show error toast' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('保存失败');
+  });
+
+  it('keeps persistent toasts until dismissed and announces warnings assertively', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ToastProvider>
+          <ControlledToastProbe />
+        </ToastProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'show persistent' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('目录已过期');
+
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByRole('alert')).toHaveTextContent('目录已过期');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('updates a toast in place when its id is reused', () => {
+    render(
+      <ToastProvider>
+        <ControlledToastProbe />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'show persistent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'update persistent' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('目录已刷新');
+    expect(screen.queryByText('目录已过期')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
+  });
+
+  it('closes a toast programmatically and notifies onDismiss', () => {
+    const onDismiss = vi.fn();
+    render(
+      <ToastProvider>
+        <ControlledToastProbe onDismiss={onDismiss} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'show persistent' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('目录已过期');
+
+    fireEvent.click(screen.getByRole('button', { name: 'close persistent' }));
+    expect(screen.queryByText('目录已过期')).not.toBeInTheDocument();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

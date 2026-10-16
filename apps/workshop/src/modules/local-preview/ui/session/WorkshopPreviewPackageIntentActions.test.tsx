@@ -23,9 +23,9 @@ import {
   PackageIntentRegistryStatus,
 } from './WorkshopPreviewPackageIntentActions';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const mockedPreview = vi.hoisted(() => ({
   setPackageIntent: vi.fn(),
@@ -443,11 +443,10 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent(/expired/i);
-    expect(status).toHaveTextContent("Refresh the page before adjusting the installation plan.");
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(onRetry).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/expired/i);
+    expect(alert).toHaveTextContent(/Refresh the page/i);
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it('describes ordinary registry loading without asking to enable JavaScript', () => {
@@ -460,7 +459,7 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    const status = screen.getByRole('status');
+    const status = screen.getByRole('dialog');
     expect(status).toHaveTextContent("Loading");
     expect(status).not.toHaveTextContent('JavaScript');
   });
@@ -470,13 +469,13 @@ describe('consumer package intent actions', () => {
     try {
       const props = { failureCategory: 'unknown' as const, interactive: false, onRetry: vi.fn() };
       const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="loading" />);
-      fireEvent.click(screen.getByRole('button', { name: "Dismiss notice" }));
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       view.rerender(<PackageIntentRegistryStatus {...props} status="failed" />);
       expect(screen.getByRole('alert')).toBeInTheDocument();
       view.rerender(<PackageIntentRegistryStatus {...props} status="loading" />);
       act(() => { vi.advanceTimersByTime(6500); });
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       view.rerender(<PackageIntentRegistryStatus {...props} interactive status="ready" />);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
@@ -497,7 +496,7 @@ describe('consumer package intent actions', () => {
     expect(guidance.closest('noscript')).not.toBeNull();
   });
 
-  it('keeps a classified integrity failure and offers the shared retry action', () => {
+  it('keeps a classified integrity failure and offers retry and copy actions', () => {
     const onRetry = vi.fn();
     renderWithNotices(
       <PackageIntentRegistryStatus
@@ -510,11 +509,10 @@ describe('consumer package intent actions', () => {
     );
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent("Directory content could not be verified");
-    expect(alert).toHaveTextContent('e34c4d4a-44fe-4396-b124-946c000d6f26');
+    expect(alert).toHaveTextContent(/could not be verified/i);
     expect(alert).toHaveTextContent("Installation adjustments paused");
-    const retry = screen.getByRole('button', { name: "Retry public directory" });
-    expect(retry).toHaveAttribute('title', "Retry public directory");
+    expect(screen.getByRole('button', { name: "Copy error", hidden: true })).toBeEnabled();
+    const retry = screen.getByRole('button', { name: "Retry public directory", hidden: true });
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledOnce();
   });
