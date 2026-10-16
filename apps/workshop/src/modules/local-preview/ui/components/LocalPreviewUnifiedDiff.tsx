@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import type { MessageParameters } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewWorkspaceMessages } from '@/modules/local-preview/ui/components/workspace-messages';
@@ -22,23 +22,24 @@ import {
   LOCAL_PREVIEW_ENTRY_PAGE_SIZE,
   LocalPreviewEntryPager,
 } from './LocalPreviewEntryPager';
+import { entryKindLabel } from './local-preview-entry';
+import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-visuals.module.css';
 
 type MessageTranslator = (key: keyof typeof localPreviewWorkspaceMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewWorkspaceMessages, DEFAULT_LOCALE, key, params);
 
 export interface LocalPreviewUnifiedDiffProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
   className?: string;
 }
 
-function enabledLabel(value: boolean | null, t: MessageTranslator = englishTranslation): string {
+function enabledLabel(value: boolean | null, t: MessageTranslator): string {
   if (value === true) return t("enable");
   if (value === false) return t("deactivate");
   return t("unconfirmed");
 }
 
-function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTranslator = englishTranslation): string {
+function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTranslator): string {
   if (item.beforeVersion === null && item.afterVersion === null) return t("version_unconfirmed");
   if (item.componentReplacement) return t("diff.currentOption", { version: item.afterVersion ?? '' });
   if (item.beforeVersion === null) {
@@ -52,7 +53,7 @@ function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTr
 
 function runtimeStatusLabel(
   value: LocalPreviewUnifiedNodeDiffItemV1['afterRuntimeStatus'],
-  kind: LocalPreviewUnifiedNodeDiffItemV1['kind'], t: MessageTranslator = englishTranslation
+  kind: LocalPreviewUnifiedNodeDiffItemV1['kind'], t: MessageTranslator
 ): string {
   if (value === 'enabled') return t("enabled_109");
   if (value === 'mixed') return t("partly_enabled");
@@ -69,7 +70,9 @@ function nodeStatusText(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTrans
   const { status } = item;
   switch (status.kind) {
     case 'switch':
-      return t("diff.status.switch", { fromId: status.fromId });
+      return t("diff.status.switch", {
+        from: localPreviewNodeLabelText(status.from, t),
+      });
     case 'added': {
       const action = t(item.kind === 'component'
         ? "diff.status.activationPrepared"
@@ -102,7 +105,7 @@ function nodeStatusText(item: LocalPreviewUnifiedNodeDiffItemV1, t: MessageTrans
   }
 }
 
-function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1, t: MessageTranslator = englishTranslation): string {
+function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1, t: MessageTranslator): string {
   if (item.change === 'added') return t("diff.entryAdded", { after: enabledLabel(item.afterEnabled, t) });
   if (item.change === 'removed') return t("diff.entryRemoved", { before: enabledLabel(item.beforeEnabled, t) });
   if (item.componentReplacement) return t("current_component_content_selected_component_content");
@@ -112,7 +115,7 @@ function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1, t: MessageTra
   const content = item.contentChangedFromInstalled
     ? t("local_content_original_content")
     : null;
-  return [enabled, content].filter(Boolean).join('；');
+  return [enabled, content].filter(Boolean).join(t("diff.entryTransition.separator"));
 }
 
 function groupBadgeVariant(
@@ -166,6 +169,7 @@ function LocalPreviewUnifiedDiffItem({
   resetToken: LocalPreviewUnifiedDiffViewModelV1;
 }>) {
   const t = useTranslations(localPreviewWorkspaceMessages);
+  const title = localPreviewNodeLabelText(item.label, t);
   const [entryPageState, setEntryPageState] = useState<EntryPageState | null>(null);
   const totalEntries = item.entryGroups.reduce(
     (count, group) => count + group.items.length,
@@ -188,7 +192,7 @@ function LocalPreviewUnifiedDiffItem({
           <Badge variant={item.kind === 'component' ? 'secondary' : 'outline'}>
             {item.kind === 'component' ? t("component") : t("extension")}
           </Badge>
-          <h4>{item.title}</h4>
+          <h4>{title}</h4>
         </div>
         <span className={styles.unifiedDiffItem__status}>{nodeStatusText(item, t)}</span>
       </div>
@@ -222,7 +226,7 @@ function LocalPreviewUnifiedDiffItem({
                   {items.map((entry) => (
                     <li key={`${entry.kind}:${entry.entryId}`}>
                       <code>{entry.entryId}</code>
-                      <span>{entry.kind}</span>
+                      <span>{entryKindLabel(entry.kind, t)}</span>
                       <strong>{entryTransition(entry, t)}</strong>
                     </li>
                   ))}
@@ -233,7 +237,7 @@ function LocalPreviewUnifiedDiffItem({
         </div>
       ) : null}
       <LocalPreviewEntryPager
-        label={t("value_entry_pages", { value1: item.title })}
+        label={t("value_entry_pages", { value1: title })}
         onPageChange={(nextPage) => setEntryPageState({ resetToken, page: nextPage })}
         page={page}
         pageSize={LOCAL_PREVIEW_ENTRY_PAGE_SIZE}

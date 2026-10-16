@@ -26,15 +26,14 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+import { localPreviewViewModelNodeLabelSchemaV1 } from './shared';
 
 const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
 const VIEW_MODEL_OWNER_ID_MAX_LENGTH = 512;
-const VIEW_MODEL_LABEL_MAX_LENGTH = 512;
 const VIEW_MODEL_STATUS_LABELS_MAX = 12;
 
 const viewModelIdSchema = z.string().min(1).max(VIEW_MODEL_ID_MAX_LENGTH);
 const ownerIdSchema = z.string().min(1).max(VIEW_MODEL_OWNER_ID_MAX_LENGTH);
-const viewModelLabelSchema = z.string().min(1).max(VIEW_MODEL_LABEL_MAX_LENGTH);
 const safeCountSchema = z.number().int().nonnegative().safe();
 const optionalBooleanSchema = z.boolean().nullable();
 const versionSchema = z.string()
@@ -165,7 +164,7 @@ const graphNodeSchema = z.object({
   ownerId: ownerIdSchema,
   packageType: z.enum(['dlc', 'mod']).nullable(),
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   required: z.boolean(),
   canChangeMembership: z.boolean(),
   membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),
@@ -367,7 +366,7 @@ const graphUnresolvedRelationSchema = z.object({
 const graphComponentChoiceSchema = z.object({
   nodeId: viewModelIdSchema,
   ownerId: ownerIdSchema,
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   version: versionSchema,
   action: z.enum(['activate', 'switch-role-pool']),
   actionable: z.boolean(),
@@ -591,7 +590,7 @@ const diffNodeItemSchema = z.object({
   nodeId: viewModelIdSchema,
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
   beforeVersion: versionSchema.nullable(),
   afterVersion: versionSchema.nullable(),
@@ -605,7 +604,10 @@ const diffNodeItemSchema = z.object({
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
   entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
   status: z.union([
-    z.object({ kind: z.literal('switch'), fromId: ownerIdSchema }),
+    z.object({
+      kind: z.literal('switch'),
+      from: localPreviewViewModelNodeLabelSchemaV1,
+    }),
     z.object({
       kind: z.enum([
         'added',
@@ -1096,11 +1098,10 @@ export type LocalPreviewProfileViolationV1 = z.infer<
  * observability: a client derives its water level from these numbers without
  * carrying its own copy of the closure budget or its dimension names.
  *
- * The default keeps shipped v1/v2 projection bytes decodable: the versioned
- * codec re-validates every historical message with this current schema, so a
- * required key would reject released workers outright. Constructed projections
- * still carry the counters because the inferred output type keeps them
- * required; only the decoded input treats absence as null.
+ * The counters are optional observability facts. Projections built without a
+ * hydrated release closure decode absence as null, while constructed output
+ * always includes the field. The dedicated preview channel accepts only its
+ * current protocol version.
  */
 const localPreviewClosureUsageSchemaV1 = z.strictObject({
   releases: safeCountSchema,
@@ -1292,7 +1293,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
       const matchingFields: readonly (readonly [PropertyKey, unknown, unknown])[] = [
         ['kind', item.kind, graphNode.kind],
         ['ownerId', item.ownerId, graphNode.ownerId],
-        ['title', item.title, graphNode.title],
         ['beforeVersion', item.beforeVersion, graphNode.versions.actual],
         ['afterVersion', item.afterVersion, graphNode.versions.proposed],
         ['beforeRuntimeStatus', item.beforeRuntimeStatus, graphNode.runtimeStatus.actual],

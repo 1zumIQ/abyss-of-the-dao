@@ -357,7 +357,7 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: WORKSHOP_INJECTION_ID,
-        title: "Workshop Character Pool Injection",
+        label: { kind: 'named', name: "Workshop Character Pool Injection" },
         action: 'switch-role-pool',
         actionable: true,
       }),

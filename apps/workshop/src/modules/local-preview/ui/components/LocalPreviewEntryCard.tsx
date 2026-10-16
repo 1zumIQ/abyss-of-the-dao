@@ -17,6 +17,7 @@ import {
   enabledLabel,
   enabledTone,
   entryFacts,
+  entryKindLabel,
   entryTitle,
 } from './local-preview-entry';
 import styles from './local-preview-inspector.module.css';
@@ -47,7 +48,6 @@ export function LocalPreviewEntryCard({
   onRestoreOriginal,
 }: LocalPreviewEntryCardProps) {
   const t = useTranslations(localPreviewExplorerMessages);
-  const entryKindLabels = { worldbook: t("worldbook"), character: t("character"), regex: "Regex", unknown: t("unknown_entry") };
   const title = entryTitle(entry);
   const detailPanelId = useId();
   const facts = entryFacts(entry, t);
@@ -69,7 +69,7 @@ export function LocalPreviewEntryCard({
       <div className={styles.nodeInspectorEntry__head}>
         <div className={styles.nodeInspectorEntry__identity}>
           <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
-            {entryKindLabels[entry.kind]}
+            {entryKindLabel(entry.kind, t)}
           </Badge>
           <h4 title={entry.entryId}>{title}</h4>
         </div>

@@ -13,7 +13,8 @@ import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewViewModelAccessibleNodeTitle,
+  localPreviewViewModelNodeLabel,
+  type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
 } from './shared';
 
@@ -59,7 +60,7 @@ export type LocalPreviewUnifiedEntryDiffGroupV1 = Readonly<{
  * installation ownership come from the item's own before/after fields.
  */
 export type LocalPreviewUnifiedNodeStatusV1 =
-  | Readonly<{ kind: 'switch'; fromId: string }>
+  | Readonly<{ kind: 'switch'; from: LocalPreviewViewModelNodeLabelV1 }>
   | Readonly<{
       kind:
         | 'added'
@@ -74,7 +75,7 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   nodeId: string;
   kind: LocalPreviewNodeDiffV1['kind'];
   ownerId: string;
-  title: string;
+  label: LocalPreviewViewModelNodeLabelV1;
   groupId: LocalPreviewUnifiedDiffGroupIdV1;
   beforeVersion: string | null;
   afterVersion: string | null;
@@ -180,8 +181,24 @@ function entryGroups(
 function nodeStatus(
   groupId: LocalPreviewUnifiedDiffGroupIdV1,
   node: LocalPreviewNodeDiffV1,
+  diff: LocalPreviewDiffV1,
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewUnifiedNodeStatusV1 {
-  if (node.replacementFromId) return { kind: 'switch', fromId: node.replacementFromId };
+  if (node.replacementFromId) {
+    const previous = diff.nodes.find((candidate) => (
+      candidate.kind === 'component'
+      && candidate.id === node.replacementFromId
+    ));
+    return {
+      kind: 'switch',
+      from: localPreviewViewModelNodeLabel(
+        'component',
+        node.replacementFromId,
+        previous?.beforeVersion ?? null,
+        registryIndex,
+      ),
+    };
+  }
   if (groupId === 'added' || groupId === 'removed' || groupId === 'version-changed') {
     return { kind: groupId };
   }
@@ -202,8 +219,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       ({ change }) => change !== 'unchanged',
     ).length, 0),
   );
-  const titleByNodeId = new Map((input.graph?.nodes ?? []).map(({ nodeId, title }) => (
-    [nodeId, title] as const
+  const labelByNodeId = new Map((input.graph?.nodes ?? []).map(({ nodeId, label }) => (
+    [nodeId, label] as const
   )));
   const items = input.diff.nodes.flatMap((node): LocalPreviewUnifiedNodeDiffItemV1[] => {
     const packageContent = node.kind === 'package' && node.beforeVersion !== null
@@ -214,7 +231,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const groupId = nodeGroupId(node, hasContentChanges);
     if (groupId === null) return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
-    const title = titleByNodeId.get(nodeId) ?? localPreviewViewModelAccessibleNodeTitle(
+    const label = labelByNodeId.get(nodeId) ?? localPreviewViewModelNodeLabel(
       node.kind,
       node.id,
       node.afterVersion ?? node.beforeVersion,
@@ -225,7 +242,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       nodeId,
       kind: node.kind,
       ownerId: node.id,
-      title,
+      label,
       groupId,
       beforeVersion: node.beforeVersion,
       afterVersion: node.afterVersion,
@@ -238,7 +255,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       componentReplacement: node.replacementFromId != null,
       provenance: node.provenance,
       entryGroups: groups,
-      status: nodeStatus(groupId, node),
+      status: nodeStatus(groupId, node, input.diff, input.registryIndex),
     }];
   });
   const groups = localPreviewUnifiedDiffGroupOrderV1.flatMap((groupId) => {

@@ -34,13 +34,13 @@ function overlayVerdict(overlay: LocalPreviewDiagnosticOverlayViewModelV1): Loca
 
 const diagnosticNodes = [{
   nodeId: 'package:one',
-  title: '春日主题包',
+  label: { kind: 'named' as const, name: '春日主题包' },
 }, {
   nodeId: 'package:two',
-  title: '夜间主题包',
+  label: { kind: 'named' as const, name: '夜间主题包' },
 }, {
   nodeId: 'package:other',
-  title: '旧版扩展',
+  label: { kind: 'named' as const, name: '旧版扩展' },
 }] as const;
 
 function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
@@ -120,7 +120,7 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
         nodeId: 'package:dlc:daoyuan.feature',
         kind: 'package',
         ownerId: 'dlc:daoyuan.feature',
-        title: '功能包',
+        label: { kind: 'named' as const, name: '功能包' },
         groupId: 'version-changed',
         beforeVersion: '1.0.0',
         afterVersion: '2.0.0',
@@ -193,7 +193,7 @@ function entryHeavyDiff(
     return {
       ...template,
       nodeId: `package:node-${index + 1}`,
-      title: `功能包${index + 1}`,
+      label: { kind: 'named' as const, name: `功能包${index + 1}` },
       hardPinned: false,
       entryGroups: groups.filter((entryGroup) => entryGroup.items.length > 0),
     };
@@ -423,14 +423,100 @@ describe('LocalPreviewUnifiedDiff', () => {
       .toBeInTheDocument();
   });
 
-  it('writes group headings, status and transitions in the active locale', () => {
-    render(<LocaleProvider><LocalPreviewUnifiedDiff diff={changedDiff()} /></LocaleProvider>);
-    act(() => setClientLocale('zh'));
+  it('updates headings, entry kinds and compound transitions in the active locale', () => {
+    const base = changedDiff();
+    const group = base.groups[0]!;
+    const item = group.items[0]!;
+    const entryGroup = item.entryGroups[0]!;
+    const entry = entryGroup.items[0]!;
+    const kinds = ['worldbook', 'character', 'regex', 'unknown'] as const;
+    const diff: LocalPreviewUnifiedDiffViewModelV1 = {
+      ...base,
+      groups: [{
+        ...group,
+        items: [{
+          ...item,
+          entryGroups: [{
+            ...entryGroup,
+            items: kinds.map((kind, index) => ({
+              ...entry,
+              entryId: `entry_${kind}`,
+              kind,
+              contentChangedFromInstalled: index === 0,
+            })),
+          }],
+        }],
+      }],
+      summary: { ...base.summary, changedEntries: kinds.length },
+    };
+    render(<LocaleProvider><LocalPreviewUnifiedDiff diff={diff} /></LocaleProvider>);
+
     try {
+      for (const label of ['Worldbook', 'Character', 'Regex', 'Unknown entry']) {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      }
+      expect(screen.getByText(/Enable → Deactivate; Local content → Original content/u))
+        .toBeInTheDocument();
+
+      act(() => setClientLocale('zh'));
+
       expect(screen.getByRole('heading', { name: '将更换版本' })).toBeInTheDocument();
-      expect(screen.getByText('将从 v1.0.0 更换为 v2.0.0')).toBeInTheDocument();
+      expect(screen.getByText(/从 v1.0.0 更换为 v2.0.0/u)).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: '条目调整' })).toBeInTheDocument();
       expect(screen.getByText('已启用 → 全部停用')).toBeInTheDocument();
+      for (const label of ['世界书', '角色', 'Regex', '未知条目']) {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      }
+      expect(screen.getByText(/启用 → 停用；本地正文 → 原版正文/u)).toBeInTheDocument();
+      for (const rawKind of kinds) {
+        expect(screen.queryByText(rawKind)).not.toBeInTheDocument();
+      }
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+  });
+
+  it('updates fallback headings and switch labels while preserving authored names', () => {
+    const base = changedDiff();
+    const group = base.groups[0]!;
+    const item = group.items[0]!;
+    const diff: LocalPreviewUnifiedDiffViewModelV1 = {
+      ...base,
+      groups: [{
+        ...group,
+        items: [{
+          ...item,
+          entryGroups: [],
+          status: { kind: 'switch', from: { kind: 'named', name: 'Authored legacy pool' } },
+        }, {
+          ...item,
+          nodeId: 'component:private.current-role-pool',
+          ownerId: 'private.current-role-pool',
+          kind: 'component',
+          label: { kind: 'unrecognized', subject: 'component' },
+          entryGroups: [],
+          status: { kind: 'switch', from: { kind: 'unrecognized', subject: 'component' } },
+        }],
+      }],
+      summary: { ...base.summary, changedNodes: 2, changedEntries: 0 },
+    };
+    render(<LocaleProvider><LocalPreviewUnifiedDiff diff={diff} /></LocaleProvider>);
+
+    try {
+      expect(screen.getByRole('heading', { name: '功能包' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Unrecognized character card component' }))
+        .toBeInTheDocument();
+      expect(screen.getByText(/switch from Authored legacy pool/u)).toBeInTheDocument();
+      expect(screen.getByText(/switch from Unrecognized character card component/u))
+        .toBeInTheDocument();
+
+      act(() => setClientLocale('zh'));
+
+      expect(screen.getByRole('heading', { name: '功能包' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '未识别的角色卡组件' })).toBeInTheDocument();
+      expect(screen.getByText(/从 Authored legacy pool 切换/u)).toBeInTheDocument();
+      expect(screen.getByText(/从 未识别的角色卡组件 切换/u)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/private\.|Unrecognized/u);
     } finally {
       act(() => setClientLocale('en'));
     }

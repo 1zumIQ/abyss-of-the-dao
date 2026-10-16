@@ -10,6 +10,8 @@ import type {
   LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
+import { localPreviewNodeLabelText } from './node-label-text';
+
 export type LocalPreviewPackageIntent =
   | Readonly<{ operation: 'add-unlocked' }>
   | Readonly<{ operation: 'pin'; version: string }>
@@ -40,6 +42,7 @@ export function LocalPreviewPackageIntentActions({
   const t = useTranslations(localPreviewExplorerMessages);
   if (node.kind !== 'package') return null;
 
+  const title = localPreviewNodeLabelText(node.label, t);
   const nextVersion = node.versions.next;
   const canChangePin = node.membership.next
     && nextVersion !== null
@@ -117,7 +120,7 @@ export function LocalPreviewPackageIntentActions({
             {t("keep")}</Button>
         ) : node.membership.installed ? (
           <Button
-            aria-label={t("remove_value", { value1: node.title })}
+            aria-label={t("remove_value", { value1: title })}
             disabled={disabled}
             onClick={() => {
               void runMutation(
@@ -127,7 +130,7 @@ export function LocalPreviewPackageIntentActions({
               );
             }}
             size="icon-sm"
-            title={t("remove_value", { value1: node.title })}
+            title={t("remove_value", { value1: title })}
             type="button"
             variant="destructive"
           >

@@ -13,7 +13,7 @@ const node: LocalPreviewInteractionNodeV1 = {
   nodeId: 'package:dlc:daoyuan.scrolling',
   kind: 'package',
   ownerId: 'dlc:daoyuan.scrolling',
-  title: '滚动测试包',
+  label: { kind: 'named', name: '滚动测试包' },
   packageType: 'dlc',
   versions: { installed: '1.0.0', next: '1.0.0' },
   membership: { installed: true, next: true },
@@ -39,7 +39,6 @@ const node: LocalPreviewInteractionNodeV1 = {
       installedStatus: 'modified', nextStatus: 'modified', changedFromInstalled: false,
       detailAvailable: true, canRestoreOriginal: false,
     },
-    accessibleText: `条目 ${index + 1}，正文有本地修改`,
   })),
 };
 

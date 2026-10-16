@@ -10,6 +10,8 @@ import {
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
@@ -434,6 +436,10 @@ describe('WorkshopPreviewPanel', () => {
       })).toBeInTheDocument();
       expect(preview.actions.start).not.toHaveBeenCalled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
+      if (status === 'prepared') {
+        expect(screen.getByRole('status', { name: /apply status/i }))
+          .toHaveTextContent(/No pending adjustments/u);
+      }
     },
   );
 
@@ -512,13 +518,19 @@ describe('WorkshopPreviewPanel', () => {
         projection: {
           ...preview.state.projection,
           capabilities: { repair: false, tavernApply: { mode: 'source-target' } },
+          diff: {
+            ...preview.state.projection.diff,
+            summary: { hasChanges: true, changedNodes: 2, changedEntries: 3, unchangedNodes: 0 },
+          },
         },
       },
     };
     const renderPanel = () => (
-      <MobileShell tabs={[]} title="Public directory" scrollToTop linkComponent={TestLink}>
-        <WorkshopPreviewPanel />
-      </MobileShell>
+      <LocaleProvider>
+        <MobileShell tabs={[]} title="Public directory" scrollToTop linkComponent={TestLink}>
+          <WorkshopPreviewPanel />
+        </MobileShell>
+      </LocaleProvider>
     );
     const view = renderWithNotices(renderPanel());
     const mobile = within(screen.getByRole('banner'));
@@ -544,6 +556,17 @@ describe('WorkshopPreviewPanel', () => {
     fireEvent.click(mobile.getByRole('button', { name: "Confirm apply to SillyTavern" }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
     expect(preview.actions.start).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('status', { name: "SillyTavern apply status" })).toHaveLength(1);
+    const notice = screen.getByRole('status', { name: "SillyTavern apply status" });
+    expect(notice).toHaveTextContent(/2 adjustments.*3 entries/u);
+    try {
+      act(() => setClientLocale('zh'));
+
+      expect(notice).toHaveAccessibleName('SillyTavern 应用状态');
+      expect(notice).toHaveTextContent(/2 项调整.*3 个条目/u);
+      expect(notice).toHaveTextContent(/确认后将应用/u);
+      expect(notice).not.toHaveTextContent(/adjustments|entries|confirm to apply/i);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 });

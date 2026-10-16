@@ -29,6 +29,7 @@ import {
   localPreviewDiagnosticItemMessageKeys,
 } from './diagnostic-message-keys';
 import { localPreviewResolutionExplanationText } from './resolution-explanation-text';
+import { localPreviewNodeLabelText } from './node-label-text';
 
 import styles from './local-preview-visuals.module.css';
 
@@ -38,7 +39,7 @@ const englishTranslation: MessageTranslator = (key, params) => translate(localPr
 export interface LocalPreviewDiagnosticOverlayProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   verdict: LocalPreviewGraphViewModelV1['verdict'];
-  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'title'>[];
+  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label'>[];
   className?: string;
 }
 
@@ -133,8 +134,8 @@ export function LocalPreviewDiagnosticOverlay({
   const toggleTone = diagnosticToggleTone(overlay);
   const diagnosticCount = overlay.items.length;
   const titleByNodeId = useMemo(
-    () => new Map(nodes.map(({ nodeId, title }) => [nodeId, title] as const)),
-    [nodes],
+    () => new Map(nodes.map(({ nodeId, label }) => [nodeId, localPreviewNodeLabelText(label, t)] as const)),
+    [nodes, t],
   );
   const [expanded, setExpanded] = useState(() =>
     shouldExpandByDefault(overlay.state),

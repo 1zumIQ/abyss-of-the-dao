@@ -20,13 +20,13 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
     const node = {
       nodeId: 'package:dlc:daoyuan.private',
       ownerId: 'dlc:daoyuan.private',
-      title: 'Extension display name',
+      label: { kind: 'named' as const, name: 'Extension display name' },
       statusLabels: ['action-required', 'update-available'] as const,
       availableUpdateVersion: '2.0.0',
     };
     const text = localPreviewGraphNodeAccessibleText(node, t);
 
-    expect(text).toContain(node.title);
+    expect(text).toContain(node.label.name);
     expect(text).toMatch(locale === 'en' ? /action required/i : /需要处理/u);
     expect(text).toMatch(locale === 'en' ? /update available.*v2\.0\.0/i : /更新.*v2\.0\.0/u);
     expect(text).not.toContain(node.ownerId);
@@ -41,7 +41,12 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
       kind: 'dependency' as const,
       statusLabels: ['dependency-cycle', 'action-required'] as const,
     };
-    const named = localPreviewGraphEdgeAccessibleText(edge, 'Source display name', 'Target display name', t);
+    const named = localPreviewGraphEdgeAccessibleText(
+      edge,
+      { kind: 'named', name: 'Source display name' },
+      { kind: 'named', name: 'Target display name' },
+      t,
+    );
     const fallback = localPreviewGraphEdgeAccessibleText(edge, undefined, undefined, t);
 
     expect(named).toContain('Source display name');
@@ -62,7 +67,11 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
       kind: 'dependency' as const,
       attention,
     };
-    const text = localPreviewGraphUnresolvedAccessibleText(relation, 'Source display name', t);
+    const text = localPreviewGraphUnresolvedAccessibleText(
+      relation,
+      { kind: 'named', name: 'Source display name' },
+      t,
+    );
 
     expect(text).toContain('Source display name');
     expect(text).toMatch(locale === 'en' ? /unrecognized dependency target/i : /未识别的依赖目标/u);
@@ -79,14 +88,14 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
     const choice = {
       nodeId: 'component:daoyuan.private',
       ownerId: 'daoyuan.private',
-      title: 'Component display name',
+      label: { kind: 'named' as const, name: 'Component display name' },
       version: '5.2.0',
       action,
       actionable,
     };
     const text = localPreviewGraphComponentChoiceAccessibleText(choice, t);
 
-    expect(text).toContain(choice.title);
+    expect(text).toContain(choice.label.name);
     expect(text).toContain(choice.version);
     expect(text).toMatch(locale === 'en' ? english : chinese);
     expect(text).not.toContain(choice.ownerId);

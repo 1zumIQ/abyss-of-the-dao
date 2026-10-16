@@ -4,6 +4,7 @@ import type {
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
 } from '@/modules/local-preview/ui/view-model';
+import { localPreviewNodeLabelText } from './node-label-text';
 
 /** Writes one locale-free resolution explanation as a sentence in the translator's locale. */
 export function localPreviewResolutionExplanationText(
@@ -11,7 +12,7 @@ export function localPreviewResolutionExplanationText(
   t: LocalPreviewGraphTranslator,
 ): string {
   const node = (label: LocalPreviewResolutionExplanationNodeV1) => t('explanation.quoted', {
-    name: label.kind === 'named' ? label.name : t(`explanation.unrecognized.${label.subject}`),
+    name: localPreviewNodeLabelText(label, t),
   });
   const join = (items: readonly string[], total: number) => {
     const text = items.join(t('explanation.list.separator'));

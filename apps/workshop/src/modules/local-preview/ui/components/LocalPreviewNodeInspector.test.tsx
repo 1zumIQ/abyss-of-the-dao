@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -21,7 +23,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
     ownerId: PACKAGE_ID,
-    title: '检查器测试包',
+    label: { kind: 'named', name: '检查器测试包' },
     packageType: 'dlc',
     versions: { installed: VERSION, next: VERSION },
     membership: { installed: true, next: true },
@@ -50,7 +52,6 @@ function node(): LocalPreviewInteractionNodeV1 {
         detailAvailable: true,
         canRestoreOriginal: true,
       },
-      accessibleText: '条目当前停用，正文有本地修改',
     }],
   };
 }
@@ -63,7 +64,7 @@ function ordinaryComponentNode(
     nodeId: 'component:daoyuan.inspector_component',
     kind: 'component',
     ownerId: 'daoyuan.inspector_component',
-    title: '检查器测试组件',
+    label: { kind: 'named', name: '检查器测试组件' },
     packageType: null,
     versions: { installed: VERSION, next: selected ? VERSION : null },
     membership: { installed: true, next: selected },
@@ -139,16 +140,28 @@ const inertProps = {
 } satisfies Omit<LocalPreviewNodeInspectorProps, 'node'>;
 
 describe('LocalPreviewNodeInspector', () => {
-  it('renders the automatic orphan notice supplied by the interaction projection', () => {
-    const notice = "检查器测试包 is automatically installed, but no other content currently depends on 检查器测试包";
+  it('localizes both automatic package and opening preset notices supplied by the projection', () => {
     render(
-      <LocalPreviewNodeInspector
-        {...inertProps}
-        node={{ ...node(), notice }}
-      />,
+      <LocaleProvider>
+        <LocalPreviewNodeInspector
+          {...inertProps}
+          node={{ ...node(), notice: { unusedAutomaticPackage: true, openingPresetCount: 3 } }}
+        />
+      </LocaleProvider>,
     );
 
-    expect(screen.getByText(notice)).toBeVisible();
+    try {
+      expect(screen.getByText(/Contains 3 opening presets/u))
+        .toHaveTextContent(/检查器测试包 is automatically installed/u);
+
+      act(() => setClientLocale('zh'));
+
+      expect(screen.getByText(/含 3 份开局预设/u))
+        .toHaveTextContent(/检查器测试包为自动安装/u);
+      expect(screen.queryByText(/Contains 3 opening presets/u)).not.toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('closes ordinary component membership independently from runtime status', async () => {

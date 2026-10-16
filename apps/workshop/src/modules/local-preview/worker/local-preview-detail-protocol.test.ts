@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
+  WorkshopLocalPreviewDetailMessageSchemaVersion,
 } from './local-preview-detail-protocol';
 
 const PACKAGE_ID = 'dlc:daoyuan.detail_protocol';
@@ -70,7 +72,7 @@ function node() {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package' as const,
     ownerId: PACKAGE_ID,
-    title: '详情协议测试包',
+    label: { kind: 'named' as const, name: '详情协议测试包' },
     packageType: 'dlc' as const,
     versions: { installed: VERSION, next: VERSION },
     membership: { installed: true, next: true },
@@ -84,12 +86,42 @@ function node() {
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: true,
     contentStatus: 'modified' as const,
-    notice: null,
+    notice: { unusedAutomaticPackage: true, openingPresetCount: 2 },
     entries: [],
   };
 }
 
 describe('local preview selected-detail protocol', () => {
+  it('accepts v2 and rejects frozen v1 and future responses', () => {
+    const data = {
+      channel: 'local-preview-detail' as const,
+      requestId: 'node_request_1',
+      sessionRevision: 8,
+      status: 'stale' as const,
+    };
+    const current = encodeWorkshopLocalPreviewDetailResponse(data);
+    expect(current.schemaVersion).toBe(2);
+    expect(decodeWorkshopLocalPreviewDetailResponse(current)).toEqual(data);
+    const responseV1 = `{
+      "schemaVersion": 1,
+      "data": {
+        "channel": "local-preview-detail",
+        "requestId": "node_request_1",
+        "sessionRevision": 8,
+        "status": "stale"
+      }
+    }`;
+
+    expect(() => decodeFrozenBytes(
+      { decode: decodeWorkshopLocalPreviewDetailResponse },
+      responseV1,
+    )).toThrow();
+    expect(() => decodeWorkshopLocalPreviewDetailResponse({
+      ...current,
+      schemaVersion: 3,
+    })).toThrow();
+  });
+
   it('round-trips one ID-only request and one bounded response', () => {
     const request = {
       channel: 'local-preview-detail' as const,
@@ -114,9 +146,8 @@ describe('local preview selected-detail protocol', () => {
         detail: detail(),
       },
     };
-    expect(decodeWorkshopLocalPreviewDetailResponse(
-      encodeWorkshopLocalPreviewDetailResponse(response),
-    )).toEqual(response);
+    const encoded = encodeWorkshopLocalPreviewDetailResponse(response);
+    expect(decodeWorkshopLocalPreviewDetailResponse(encoded)).toEqual(response);
   });
 
   it('returns only one selected node inventory', () => {
@@ -139,14 +170,13 @@ describe('local preview selected-detail protocol', () => {
       status: 'success' as const,
       result: { kind: 'node' as const, node: node() },
     };
-    expect(decodeWorkshopLocalPreviewDetailResponse(
-      encodeWorkshopLocalPreviewDetailResponse(response),
-    )).toEqual(response);
+    const encoded = encodeWorkshopLocalPreviewDetailResponse(response);
+    expect(decodeWorkshopLocalPreviewDetailResponse(encoded)).toEqual(response);
   });
 
   it('strips same-version additions without admitting private fields', () => {
     const decoded = decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 1,
+      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
       ignoredEnvelopeField: true,
       data: {
         channel: 'local-preview-detail',
@@ -183,7 +213,7 @@ describe('local preview selected-detail protocol', () => {
     expect(decoded.result.detail.entry).not.toHaveProperty('sourceIndex');
   });
 
-  it('fails closed on old, future outer, and future nested versions', () => {
+  it('rejects old and future requests and future nested detail versions', () => {
     const data = {
       channel: 'local-preview-detail',
       requestId: 'detail_request_3',
@@ -192,16 +222,14 @@ describe('local preview selected-detail protocol', () => {
       nodeKind: 'package',
       ownerId: PACKAGE_ID,
     };
-    expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      schemaVersion: 2,
-      data,
-    })).toThrow();
-    expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      schemaVersion: 3,
-      data,
-    })).toThrow();
+    expect(decodeWorkshopLocalPreviewDetailRequest({
+      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion, data,
+    })).toEqual(data);
+    for (const schemaVersion of [1, 3]) {
+      expect(() => decodeWorkshopLocalPreviewDetailRequest({ schemaVersion, data })).toThrow();
+    }
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 1,
+      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
       data: {
         channel: 'local-preview-detail',
         requestId: 'detail_request_3',

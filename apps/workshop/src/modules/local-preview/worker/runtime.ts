@@ -97,8 +97,8 @@ import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   type WorkshopLocalPreviewDetailErrorCodeV1,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
@@ -408,7 +408,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#handleTavernApplyRequest(tavernApplyRequest);
     }
 
-    let detailRequest: WorkshopLocalPreviewDetailRequestV1 | null = null;
+    let detailRequest: WorkshopLocalPreviewDetailRequest | null = null;
     try {
       detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
     } catch {
@@ -658,7 +658,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #handleLocalPreviewDetailRequest(
-    request: WorkshopLocalPreviewDetailRequestV1,
+    request: WorkshopLocalPreviewDetailRequest,
   ): boolean {
     if (this.#disposed) return false;
     this.#expireIfNecessary(true);
@@ -2045,7 +2045,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitLocalPreviewDetail(
-    response: WorkshopLocalPreviewDetailResponseV1,
+    response: WorkshopLocalPreviewDetailResponse,
   ): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
@@ -2063,7 +2063,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitLocalPreviewDetailError(
-    request: WorkshopLocalPreviewDetailRequestV1,
+    request: WorkshopLocalPreviewDetailRequest,
     code: WorkshopLocalPreviewDetailErrorCodeV1,
   ): void {
     this.#emitLocalPreviewDetail({
