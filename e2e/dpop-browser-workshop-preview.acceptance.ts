@@ -20,7 +20,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
       await page.goto(`${transport === 'cookie' ? fixture.authOrigin : fixture.hostOrigin}/host`);
       const app = page.frameLocator('iframe[title="Wiki login"]');
       await app.getByRole('button', { name: 'Open settings', exact: true }).click();
-      await app.getByRole('checkbox', { name: 'I have read and agree to', exact: true }).check();
+      await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
       await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
       const popupPromise = context.waitForEvent('page');
       await app.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();

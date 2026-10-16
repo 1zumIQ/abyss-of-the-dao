@@ -28,7 +28,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
         await expect(app.getByRole('heading', { name: 'Workshop authentication acceptance' })).toBeVisible();
         const entryButton = entry === 'settings' ? 'Open settings' : entry === 'inline' ? 'Show inline sign-in' : 'Download content';
         await app.getByRole('button', { name: entryButton, exact: true }).click();
-        await app.getByRole('checkbox', { name: 'I have read and agree to', exact: true }).check();
+        await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
         await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
         await expect(app.getByRole('button', { name: 'Continue Discord sign-in', exact: true })).toBeVisible();
         // Cancel prepared login before navigation. Reusing the same entry must
@@ -39,10 +39,10 @@ for (const transport of ['cookie', 'dpop'] as const) {
           await app.getByRole('button', { name: 'Close', exact: true }).click();
           await app.getByRole('button', { name: entryButton, exact: true }).click();
         }
-        await expect(app.getByRole('checkbox', { name: 'I have read and agree to', exact: true })).not.toBeChecked();
+        await expect(app.getByRole('checkbox', { name: /I have read and agree to/u })).not.toBeChecked();
         expect(context.pages()).toHaveLength(1);
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(0);
-        await app.getByRole('checkbox', { name: 'I have read and agree to', exact: true }).check();
+        await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
         await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
         const opened = context.waitForEvent('page');
         await app.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();
