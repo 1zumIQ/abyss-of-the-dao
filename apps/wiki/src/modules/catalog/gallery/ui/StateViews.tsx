@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { CircleAlert, RotateCcw, SearchX } from 'lucide-react';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 
@@ -36,18 +36,18 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
     ? <CircleAlert />
     : <SearchX />;
   const action = isError ? (
-    <Button
+    <PillButton
       type="button"
       variant="outline"
       size="sm"
       onClick={props.recoverable ? props.onRetry : props.onReload}
     >
       {props.recoverable ? t('reload') : t('refreshPage')}
-    </Button>
+    </PillButton>
   ) : props.state === 'empty' && props.onResetFilters ? (
-    <Button type="button" variant="outline" onClick={props.onResetFilters}>
+    <PillButton type="button" variant="outline" onClick={props.onResetFilters}>
       <RotateCcw data-icon="inline-start" />
-      {t('clearFilters')}</Button>
+      {t('clearFilters')}</PillButton>
   ) : null;
 
   return (
@@ -78,8 +78,8 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   return (
     <div className="c-state-view c-state-view--error">
       <p>{message}</p>
-      <Button type="button" onClick={onRetry}>
-        {t('retry')}</Button>
+      <PillButton type="button" onClick={onRetry}>
+        {t('retry')}</PillButton>
     </div>
   );
 }

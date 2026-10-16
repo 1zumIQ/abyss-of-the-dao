@@ -32,7 +32,7 @@ function RequestFeedback({ error, onRetry }: { error: unknown; onRetry(): void }
   return (
     <div className="c-notifications__feedback" role="alert">
       <p>{t(requestErrorMessage(error))}</p>
-      <Button type="button" variant="outline" onClick={onRetry}>{t('retry')}</Button>
+      <Button type="button" variant="outline" className="c-notifications__retry" onClick={onRetry}>{t('retry')}</Button>
     </div>
   );
 }
@@ -613,7 +613,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       {readFailed ? (
         <div role="alert" className="c-notifications__feedback">
           <p>{t('readFailed')}</p>
-          <Button type="button" variant="outline" onClick={() => {
+          <Button type="button" variant="outline" className="c-notifications__retry" onClick={() => {
             attempted.current.delete(`${item.id}:${item.currentStage}`);
             void acknowledgeDisplayed();
           }}>{t('retry')}</Button>
