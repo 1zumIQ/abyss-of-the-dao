@@ -35,7 +35,7 @@ import {
   workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
 } from './deployment-compatibility';
-import { withNeonPoolClient } from './neon-pool-session';
+import { withPostgresPoolClient } from './postgres-pool-session';
 import {
   projectWorkshopRebaselineError,
   throwWorkshopRebaselineOperationError,
@@ -431,7 +431,7 @@ async function verifyFreshConnectionReadOnly(
   await withWorkshopRebaselineStage({
     code: 'FRESH_CONNECTION_VERIFICATION_FAILED',
     mutationPerformed: true,
-  }, () => withNeonPoolClient<PoolClient>(pool, async (client) => {
+  }, () => withPostgresPoolClient<PoolClient>(pool, async (client) => {
     const stateResult = await client.query(`
 SELECT
   current_setting('default_transaction_read_only') AS "defaultTransactionReadOnly",

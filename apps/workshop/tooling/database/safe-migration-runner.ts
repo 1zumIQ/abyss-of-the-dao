@@ -33,6 +33,8 @@ export type WorkshopMigrationRunResult = Readonly<{
 
 export type WorkshopMigrationRunInput = Readonly<{
   expectedDatabaseName: string;
+  /** Application migrations use an already provisioned, owned drizzle schema. */
+  migrationRole?: string;
   plan: WorkshopMigrationPlan;
 }>;
 
@@ -116,6 +118,7 @@ async function readSingleRow(
 async function assertCompatibleTarget(
   session: WorkshopMigrationSession,
   expectedDatabaseName: string,
+  migrationRole?: string,
 ): Promise<void> {
   let identity: z.infer<typeof workshopTargetIdentitySchema>;
   try {
@@ -142,12 +145,22 @@ async function assertCompatibleTarget(
   if (
     !identity.hasPublicUsage
     || !identity.hasPublicCreate
-    || !identity.hasDatabaseCreate
+    || (migrationRole === undefined && !identity.hasDatabaseCreate)
   ) {
     throw new WorkshopMigrationError(
       'target-incompatible',
       'database identity, PostgreSQL major, schema, or write capability differs',
     );
+  }
+  if (migrationRole !== undefined) {
+    const result = await session.query(`SELECT EXISTS (
+      SELECT 1 FROM pg_namespace WHERE nspname = 'drizzle'
+      AND nspowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+    ) AS owned`);
+    if (identity.currentRole !== migrationRole
+      || !z.object({ owned: z.literal(true) }).safeParse(result.rows[0]).success) {
+      throw new WorkshopMigrationError('target-incompatible', 'Migration role must own the pre-provisioned drizzle schema');
+    }
   }
 }
 
@@ -229,6 +242,7 @@ async function applyMigration(
   session: WorkshopMigrationSession,
   plan: WorkshopMigrationPlan,
   index: number,
+  schemaPreProvisioned: boolean,
 ): Promise<void> {
   const migration = plan[index];
   if (migration === undefined) {
@@ -249,7 +263,7 @@ async function applyMigration(
       );
     }
 
-    await session.query('CREATE SCHEMA IF NOT EXISTS drizzle');
+    if (!schemaPreProvisioned) await session.query('CREATE SCHEMA IF NOT EXISTS drizzle');
     await session.query(createJournalSql);
     for (const statement of migration.statements) {
       await session.query(statement);
@@ -339,7 +353,7 @@ export async function runWorkshopMigrations(
   session: WorkshopMigrationSession,
   input: WorkshopMigrationRunInput,
 ): Promise<WorkshopMigrationRunResult> {
-  await assertCompatibleTarget(session, input.expectedDatabaseName);
+  await assertCompatibleTarget(session, input.expectedDatabaseName, input.migrationRole);
   await acquireMigrationLock(session);
 
   let result: WorkshopMigrationRunResult | undefined;
@@ -349,7 +363,7 @@ export async function runWorkshopMigrations(
     const initial = await reconcileDatabase(session, input.plan);
     const applied: string[] = [];
     for (let index = initial.appliedCount; index < input.plan.length; index += 1) {
-      await applyMigration(session, input.plan, index);
+      await applyMigration(session, input.plan, index, input.migrationRole !== undefined);
       applied.push(input.plan[index]!.tag);
     }
     const finalState = await reconcileDatabase(session, input.plan);

@@ -89,6 +89,7 @@ export function assertWorkshopMigrationTargetSafe<
     serverVersionNum: string | number;
     currentSchema: string | null;
     currentDatabase: string;
+    currentRole?: string;
     inRecovery: boolean;
     transactionReadOnly: 'on' | 'off';
   }>,
@@ -96,6 +97,7 @@ export function assertWorkshopMigrationTargetSafe<
   identity: Identity,
   expectedDatabaseName: string,
   requiredAccess: 'read-only' | 'read-write' = 'read-write',
+  expectedRole?: string,
 ): asserts identity is Identity & { currentSchema: 'public' } {
   const serverVersionNum = Number(identity.serverVersionNum);
   const safe = Number.isSafeInteger(serverVersionNum)
@@ -103,6 +105,7 @@ export function assertWorkshopMigrationTargetSafe<
     && serverVersionNum < 180_000
     && identity.currentSchema === 'public'
     && identity.currentDatabase === expectedDatabaseName
+    && (expectedRole === undefined || identity.currentRole === expectedRole)
     && !identity.inRecovery
     && identity.transactionReadOnly === (
       requiredAccess === 'read-only' ? 'on' : 'off'
