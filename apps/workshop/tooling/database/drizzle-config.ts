@@ -113,6 +113,10 @@ export function resolveWorkshopPostgresConfiguration(
     database: connection.databaseName, role: decodeURIComponent(url.username),
   };
   const candidate = target === 'production' && environment.STORAGE_PROD_DATABASE_TARGET !== undefined;
+  const invalidOptions = [...url.searchParams.keys()].some(key => (
+    !['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'channel_binding'].includes(key)
+    || url.searchParams.getAll(key).length !== 1
+  ));
   let identity = observed;
   if (candidate) {
     try {
@@ -121,10 +125,7 @@ export function resolveWorkshopPostgresConfiguration(
         || url.hostname.endsWith('.pooler.supabase.com')) throw new Error('Unexpected target');
       // The operator pins a direct candidate endpoint. Do not allow URL options
       // to override its host, role, or TLS certificate verification.
-      for (const key of url.searchParams.keys()) {
-        if (!['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'channel_binding'].includes(key)
-          || url.searchParams.getAll(key).length !== 1) throw new Error('Unexpected option');
-      }
+      if (invalidOptions) throw new Error('Unexpected option');
       const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
       const mode = url.searchParams.get('sslmode');
       if (!(local && mode === 'disable')) {
@@ -136,6 +137,8 @@ export function resolveWorkshopPostgresConfiguration(
     }
   } else if (!url.hostname.endsWith('.neon.tech')) {
     throw new Error('WORKSHOP_DATABASE_CANDIDATE_CONFIGURATION_REQUIRED');
+  } else if (invalidOptions) {
+    throw new Error('WORKSHOP_DATABASE_CONNECTION_OPTIONS_INVALID');
   }
   return {
     identity,
