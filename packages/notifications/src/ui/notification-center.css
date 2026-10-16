@@ -57,7 +57,7 @@
   flex-direction: column;
   width: min(24rem, calc(100vw - 2rem));
   border: 0.0625rem solid var(--line);
-  border-radius: calc(var(--radius) + 0.375rem);
+  border-radius: var(--radius-card-md);
   background: var(--popover);
   box-shadow: var(--shadow-surface);
   color: var(--popover-foreground);
@@ -258,7 +258,7 @@
   margin: 0;
   padding: 0.625rem 2.5rem 0.625rem 0.75rem;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -498,7 +498,7 @@
   margin: 0.75rem;
   padding: 1rem;
   border: 0.0625rem solid color-mix(in srgb, var(--red) 35%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   background: color-mix(in srgb, var(--red) 8%, transparent);
   color: var(--red);
   font-size: 0.875rem;
@@ -558,7 +558,7 @@
   gap: 0.875rem;
   padding: 1rem;
   border: 0.0625rem solid var(--line);
-  border-radius: calc(var(--radius) + 0.125rem);
+  border-radius: var(--radius-card-md);
   background: var(--panel-soft);
 }
 
@@ -592,7 +592,7 @@
   gap: 0.5rem;
   padding: 0.625rem 0.75rem;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card-sm);
   background: var(--panel);
   font-size: 0.875rem;
   line-height: 1.4;

@@ -45,6 +45,11 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 34%, transparent);
   --modal-backdrop: rgba(0, 0, 0, 0.78);
   --radius: 0.375rem;
+  /* Shared card radius ladder. Each step derives from --radius so the light
+     theme's larger base scales the whole ladder. */
+  --radius-card-sm: calc(var(--radius) + 0.25rem);
+  --radius-card-md: calc(var(--radius) + 0.5rem);
+  --radius-card-lg: calc(var(--radius) + 0.875rem);
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--panel);
