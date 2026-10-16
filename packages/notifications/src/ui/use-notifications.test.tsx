@@ -340,12 +340,11 @@ describe('Notification query ownership', () => {
     expect(hook.result.current.items.map((item) => item.title)).toEqual(['Page 0', 'Result A', 'Result a', 'Already read', 'Notice to read']);
   });
 
-  it('uses a committed vote response directly and keeps success when a followup count fails', async () => {
+  it('uses a committed vote response directly without rereading the unread count', async () => {
     const saved = details({ participatedPolls: 1, polls: [{ ...details().polls[0], selectedOptionIds: [optionId] }] });
     let voted = false;
     const fetcher = vi.fn((url: string) => {
       if (url.endsWith('/vote')) { voted = true; return Promise.resolve(json(notificationDetailsCodec.encode(saved))); }
-      if (voted && url === countPath) return Promise.resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
       if (voted && url.endsWith('?page=0')) return Promise.resolve(json(notificationListCodec.encode({ ...page(0), items: page(0).items.map((item) => ({ ...item, participatedPolls: 1 })) })));
       return Promise.resolve(response(url));
     });
@@ -359,7 +358,7 @@ describe('Notification query ownership', () => {
       await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 });
     });
     expect(hook.result.current.detail?.polls[0].selectedOptionIds).toEqual([optionId]);
-    expect(fetcher.mock.calls.slice(before).map(([url]) => url)).toEqual([`${detailPath}/vote`, countPath]);
+    expect(fetcher.mock.calls.slice(before).map(([url]) => url)).toEqual([`${detailPath}/vote`]);
     hook.rerender({ listVisible: true, detailId: null });
     await waitFor(() => expect(hook.result.current.items[0].participatedPolls).toBe(1));
   });
@@ -483,14 +482,18 @@ describe('Notification query ownership', () => {
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${detailPath}/read`, `${detailPath}/vote`]);
   });
 
-  it('adopts newer content returned by an acknowledgement', async () => {
+  it('adopts newer content returned by an acknowledgement and keeps success when a followup count fails', async () => {
     const updated = details({
       contentRevision: 2, title: 'Revised vote', body: 'Updated voting instructions.',
       closesAt: Date.now() + 120_000, unread: false,
       polls: [{ ...details().polls[0], question: 'Choose the revised theme' }],
     });
-    const fetcher = vi.fn((url: string) => Promise.resolve(url.endsWith('/read')
-      ? json(notificationDetailsCodec.encode(updated)) : response(url)));
+    let read = false;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) { read = true; return Promise.resolve(json(notificationDetailsCodec.encode(updated))); }
+      if (read && url === countPath) return Promise.resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
+      return Promise.resolve(response(url));
+    });
     vi.stubGlobal('fetch', fetcher);
     const hook = await mountReadyList();
     hook.rerender({ listVisible: false, detailId: id });
@@ -609,9 +612,7 @@ describe('Notification query ownership', () => {
       }))));
       await vote;
     });
-    expect(fetcher.mock.calls.slice(beforePost).map(([url]) => url).sort()).toEqual(
-      ['/api/notifications?page=0', countPath].sort(),
-    );
+    expect(fetcher.mock.calls.slice(beforePost).filter(([url]) => url === '/api/notifications?page=0')).toHaveLength(1);
     const latestPage = {
       ...page(0),
       items: [...page(0).items.map((item) => ({ ...item, participatedPolls: 1 })), ...page(1, 'Newly published').items],

@@ -46,6 +46,7 @@ import {
 import { NotificationSocketActor } from './socket-actor';
 
 const DISCOVERY_RETRY_DELAY_MS = 30_000;
+const BALLOT_SIGNAL_INTERVAL_MS = 1_000;
 
 function audienceAuthorizer(audience: StoredNotification['audience']): (accountKey: string) => boolean {
   return audience.type === 'global'
@@ -62,6 +63,8 @@ function errorResult(error: unknown) {
 export class NotificationActor extends NotificationSocketActor {
   // Ballots change only through this single-threaded instance; writes clear it.
   private decodedBallots: StoredNotificationBallot[] | null = null;
+  private ballotSignalAt = Number.NEGATIVE_INFINITY;
+  private ballotSignal: ReturnType<typeof setTimeout> | null = null;
 
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env);
@@ -162,10 +165,28 @@ export class NotificationActor extends NotificationSocketActor {
     // A closed socket or unavailable advisory dispatch cannot invalidate the
     // already committed mutation. HTTP reads recover every missed signal.
     try {
-      this.changed();
-      if (accountKey) await this.inbox(accountKey).changed();
-      else await this.signalAudience(this.notification());
+      if (accountKey) {
+        this.signalBallotViewers();
+        await this.inbox(accountKey).changed();
+      } else {
+        this.changed();
+        await this.signalAudience(this.notification());
+      }
     } catch { /* Advisory delivery recovers on the next authoritative read. */ }
+  }
+
+  private signalBallotViewers() {
+    // Every viewer rereads details on a signal, so a burst of votes signals at
+    // once and then at most once per interval, ending with the latest ballots.
+    if (this.ballotSignal) return;
+    const signal = () => {
+      this.ballotSignal = null;
+      this.ballotSignalAt = Date.now();
+      try { this.changed(); } catch { /* Advisory delivery recovers on the next authoritative read. */ }
+    };
+    const delay = this.ballotSignalAt + BALLOT_SIGNAL_INTERVAL_MS - Date.now();
+    if (delay <= 0) signal();
+    else this.ballotSignal = setTimeout(signal, delay);
   }
 
   private async scheduleDeadline(reconciledRevision: number) {
@@ -276,6 +297,10 @@ export class NotificationActor extends NotificationSocketActor {
         this.decodedBallots = null;
         return deletion;
       });
+      if (this.ballotSignal) {
+        clearTimeout(this.ballotSignal);
+        this.ballotSignal = null;
+      }
       if (!await this.finishDeletion(deleted)) return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
       return deleteNotificationResultCodec.encode({ id: deleted.id });
     } catch (error) { return errorResult(error); }
@@ -358,11 +383,9 @@ export class NotificationActor extends NotificationSocketActor {
       const { accountKey, notification } = this.authorized(account);
       const now = Date.now();
       if (notification.closesAt !== null && notification.closesAt > now) throw new NotificationDomainError('POLL_OPEN');
-      const inbox = this.inbox(accountKey);
-      await inbox.acknowledge(acknowledgeCodec.encode({
+      await this.inbox(accountKey).dismiss(acknowledgeCodec.encode({
         notificationId: notification.id, stage: getNotificationStage(notification, now),
       }));
-      await inbox.setDismissed(notification.id, true);
       return dismissNotificationResultCodec.encode({ id: notification.id, dismissed: true });
     } catch (error) { return errorResult(error); }
   }

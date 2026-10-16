@@ -18,7 +18,7 @@ import {
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
   inboxListViewCodec,
-  inboxReadStateCodec,
+  inboxUnreadStateCodec,
   referenceExistsCodec,
   referenceLookupCodec,
   participatedPollsCodec,
@@ -98,8 +98,8 @@ function bindings({
   const count = (notices: StoredNotification[], input: unknown) => {
     const query = unreadCountQueryCodec.decode(input).data;
     const stages = new Map(query.reads.map((read) => [read.notificationId, read.stage]));
-    return unreadCountCodec.encode(notices.filter((notice) => !query.dismissedIds?.includes(notice.id)
-      && createNotificationDetails(notice, [], accountKey, stages.get(notice.id) ?? 0, query.now).unread).length);
+    return unreadCountCodec.encode(notices.filter((notice) =>
+      createNotificationDetails(notice, [], accountKey, stages.get(notice.id) ?? 0, query.now).unread).length);
   };
   return {
     accountKey() { return accountKey; },
@@ -108,7 +108,7 @@ function bindings({
         calls.push('SharedFeed.discovery');
         return discoveryPageCodec.encode({ items: page(global, feedDiscoveryQueryCodec.decode(input).data) });
       },
-      async unreadCount(input) { return count(global, input); },
+      async unreadCount(input) { calls.push('SharedFeed.unreadCount'); return count(global, input); },
       async contains(input) { return referenceExistsCodec.encode(global.some((notice) => notice.id === referenceLookupCodec.decode(input).data.id)); },
     }; } },
     inbox() { return {
@@ -116,10 +116,13 @@ function bindings({
         calls.push('Inbox.listView');
         return inboxListViewCodec.encode({ items: page(personal, { ...discoveryQueryCodec.decode(input).data, reads }), reads, dismissals });
       },
-      async readState() { return inboxReadStateCodec.encode({ reads, dismissals }); },
-      async unreadCount(input) { return count(personal, input); },
+      async unreadState(now) {
+        calls.push('Inbox.unreadState');
+        const { data } = count(personal, unreadCountQueryCodec.encode({ now, reads }));
+        return inboxUnreadStateCodec.encode({ reads, unreadCount: data });
+      },
       async contains(input) { return referenceExistsCodec.encode(personal.some((notice) => notice.id === referenceLookupCodec.decode(input).data.id)); },
-      async setDismissed() {},
+      async clearDismissed() {},
     }; },
     NotificationActor: { getByName(id) {
       const notice = [...global, ...personal].find((candidate) => candidate.id === id)!;
@@ -160,8 +163,9 @@ describe('notification consumer HTTP boundaries', () => {
     expect((await operation(new Request(`${origin}${path}`, { headers: { Cookie: expired } }))).status).toBe(401);
   });
 
-  it('serves the aggregated count without listing the feed or reading notification owners', async () => {
-    const current = bindings();
+  it('serves the aggregated count with one Inbox and one feed RPC', async () => {
+    const calls: string[] = [];
+    const current = bindings({ calls });
     const feed = current.SharedFeedActor.getByName('site');
     const unexpectedRead = async () => { throw new Error('Count requests must not load notification pages'); };
     bindingLoader.mockResolvedValue({
@@ -178,6 +182,7 @@ describe('notification consumer HTTP boundaries', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vary')).toContain('Cookie');
     expect(notificationUnreadCountCodec.decode(await response.json()).data).toEqual({ unreadCount: 2 });
+    expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
   });
 
   it('preserves valid embed fallback and never exposes account routing identity', async () => {
@@ -324,6 +329,7 @@ describe('notification consumer HTTP boundaries', () => {
     const remaining = { ...globalNotice, id: noticeId(1) };
     bindingLoader.mockResolvedValue(bindings({
       global: [globalNotice, remaining], dismissals: [globalNotice.id, personalNotice.id],
+      reads: [globalNotice, personalNotice].map(({ id }) => ({ notificationId: id, stage: 1 })),
     }));
     const headers = { Cookie: await cookie() };
     const list = await getNotifications(new Request(`${origin}/api/notifications`, { headers }));
@@ -367,7 +373,10 @@ describe('notification consumer HTTP boundaries', () => {
     const notices = Array.from({ length: 22 }, (_, index): StoredNotification => ({
       ...globalNotice, id: noticeId(index + 1), publishedAt: 22 - index,
     }));
-    bindingLoader.mockResolvedValue(bindings({ global: notices, personal: [], dismissals: [notices[0].id, notices[5].id, noticeId(100)] }));
+    bindingLoader.mockResolvedValue(bindings({
+      global: notices, personal: [], dismissals: [notices[0].id, notices[5].id, noticeId(100)],
+      reads: [...notices.map(({ id }) => id), noticeId(100)].map((notificationId) => ({ notificationId, stage: 1 })),
+    }));
     const auth = await cookie();
     const page = async (index: number) => notificationListCodec.decode(await (await getNotifications(new Request(`${origin}/api/notifications?page=${index}`, {
       headers: { Cookie: auth },
@@ -382,10 +391,8 @@ describe('notification consumer HTTP boundaries', () => {
     expect(second.hasMore).toBe(false);
   });
 
-  it('accepts RPC payloads that omit the additive dismissal fields', () => {
+  it('accepts list RPC payloads that omit the additive dismissals field', () => {
     expect(inboxListViewCodec.decode({ schemaVersion: 1, data: { items: [], reads: [] } }).data.dismissals).toBeUndefined();
-    expect(inboxReadStateCodec.decode({ schemaVersion: 1, data: { reads: [] } }).data.dismissals).toBeUndefined();
-    expect(unreadCountQueryCodec.decode({ schemaVersion: 1, data: { now: 1_000, reads: [] } }).data.dismissedIds).toBeUndefined();
   });
 
   it('rejects a dismiss command without a boolean state', async () => {
