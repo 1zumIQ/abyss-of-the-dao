@@ -514,7 +514,6 @@ describe('highlight-dom-applier', () => {
       messageId: 1,
       previous: {
         ...firstAdvance.state,
-        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
         committedSpans: firstAdvance.spans,
       },
       snapshot: secondSnap.snapshot,
