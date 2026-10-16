@@ -81,13 +81,17 @@ existing settlement/disposal boundary completes, and only if their values still
 equal this owner's references. Preserve replacement globals and unrelated
 listeners. Fully completed disposal permits a later fresh installation.
 
-The modal separates cold document navigation from protocol connection using its
-existing lifecycle phase and single deadline timer. Frame loading has a bounded
-20-second budget; the first document load starts the existing five-second
-handshake budget. Retry offers and repeated pre-handshake load events cannot
-renew that handshake budget. Closing, failure and successful connection cancel
-the active timer. A slow first download is not itself a handshake failure, while
-both a never-loaded document and a silent loaded peer still fail visibly.
+The modal separates cold navigation, bridge startup and controller readiness
+using its existing lifecycle and single deadline timer. Navigation and post-load
+bridge startup each have a bounded 20-second budget; only a valid handshake starts
+the five-second controller-ready budget. One optional, independently versioned
+listener-ready request stops legacy offer
+rotation and preserves the final offered port through startup. Old clients retain
+750-millisecond unsolicited discovery; old hosts ignore the new request. Repeated
+requests/load events cannot renew startup, and navigation after a readiness request
+or accepted handshake invalidates the document. Closing, failure and successful
+connection cancel the active timer. See the current [session policy](../../architecture/workshop-tavern-integration-v2.md#session-runtime-and-public-api)
+for mixed-release limitations and recovery stages.
 
 ### Open actions and visible feedback
 

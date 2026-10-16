@@ -159,6 +159,7 @@ Review detail optional `initialSections` is emitted only when a new client expli
 | Boundary | Writer | Reader/lifecycle policy |
 | --- | --- | --- |
 | Frame commands/source-target apply plan | shipped Envelope v1 | Strict plan, signed evidence, current attempt identity; preserve v1 |
+| Tavern connection discovery | independent initial Envelope v1 | Portless `request-connection` carries only frame source/type; exact active iframe/source/origin validation, no persistence or business authority. Workshop sends once after listening; new Scripts retains a stable offer, old Scripts ignores the request, and new Scripts preserves unsolicited discovery for old pages. Cached pages and independent CDN releases require retaining this reader once shipped; business host/frame lineages are unchanged |
 | Host messages | Envelope v6 | Read v1–v6; v6 diagnostic reason/status/stage expansion cannot be inserted into strict v5. Workshop reader first, Scripts release second; rollback retains v6 |
 | Host snapshot | Envelope v5 | Read raw v1 and Envelope v2–v5; preserve original canonical identity, normalize old Worldbook defaults without inventing diagnostics. 64 MiB/16,384 observation capacity does not expand write quotas |
 | Package Installation Ledger | v2 | Read shipped v1/v2; no writes on read, next explicit apply migrates in-place; old Scripts rejects v2 |
