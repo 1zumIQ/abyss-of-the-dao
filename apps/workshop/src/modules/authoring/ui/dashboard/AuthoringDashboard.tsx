@@ -1,4 +1,7 @@
 'use client';
+
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/dashboard/messages';
@@ -180,7 +183,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 </Button>
               ) : null}
               <Button asChild variant="outline">
-                <WorkshopNavigationLink href="/workshop">
+                <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
                   {translateCopy("authoringdashboard.browsePublicDirectory")}</WorkshopNavigationLink>
               </Button>
             </div>

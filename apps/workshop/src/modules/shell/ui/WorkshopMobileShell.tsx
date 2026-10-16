@@ -1,4 +1,6 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
@@ -46,7 +48,7 @@ function resolveWorkshopMobileTitle(pathname: string, locale: Locale = DEFAULT_L
 export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';

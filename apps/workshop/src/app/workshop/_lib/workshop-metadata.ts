@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+
+import { messages } from '@/modules/shell/application-messages';
 
 export interface WorkshopMetadataEnvironment {
   publicSiteOrigin?: string;
@@ -33,6 +36,7 @@ export function isWorkshopIndexable(
 
 export function createWorkshopRootMetadata(
   environment: WorkshopMetadataEnvironment,
+  locale: Locale = DEFAULT_LOCALE,
 ): Metadata {
   const metadataBase = resolveWorkshopPublicOrigin(environment.publicSiteOrigin);
   const indexable = isWorkshopIndexable(environment);
@@ -42,11 +46,11 @@ export function createWorkshopRootMetadata(
     // Override inherited iframe policy for native login without cross-site referrers.
     referrer: 'same-origin',
     title: {
-      default: 'Daoyuan Workshop',
-      template: '%s · Daoyuan Workshop',
+      default: translate(messages, locale, 'metadata.workshopName'),
+      template: translate(messages, locale, 'metadata.titleTemplate'),
     },
-    description: 'Discover, create and validate versioned Daoyuan DLC and community mods.',
-    applicationName: 'DaoYuan Workshop',
+    description: translate(messages, locale, 'metadata.workshopDescription'),
+    applicationName: translate(messages, locale, 'metadata.workshopName'),
     robots: indexable
       ? { index: true, follow: true }
       : { index: false, follow: false, noarchive: true },

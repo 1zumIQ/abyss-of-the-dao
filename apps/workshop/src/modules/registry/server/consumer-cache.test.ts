@@ -15,7 +15,7 @@ it('invalidates the exact Workshop consumer layout route pattern', async () => {
 
   expect(revalidatePath).toHaveBeenCalledOnce();
   expect(revalidatePath).toHaveBeenCalledWith(
-    '/workshop/(consumer)',
+    '/workshop/[locale]/(site)/(consumer)',
     'layout',
   );
 });

@@ -1,4 +1,7 @@
 'use client';
+
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
 
@@ -11,7 +14,7 @@ import { X } from 'lucide-react';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { getDirectorySearchModes, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
 
-function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', searchMode, onSearchModeChange, onClearFilters }: Readonly<{
+function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute('/workshop'), searchMode, onSearchModeChange, onClearFilters }: Readonly<{
   searchMode?: DirectorySearchMode;
   onSearchModeChange?(mode: DirectorySearchMode): void;
   action?: Route;
@@ -71,7 +74,7 @@ function DirectorySearch({ action }: { action: Route }) {
   );
 }
 
-export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: Route }) {
+export function WorkshopHeaderSearch({ directory, action = publicPageRoute('/workshop') }: { directory: boolean; action?: Route }) {
   return directory
     ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;

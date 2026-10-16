@@ -1,5 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
@@ -37,7 +38,7 @@ export function DraftEditorMobileChrome({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   groups ??= getEditorSectionGroups(locale);
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const router = useRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selectedSection = editorSectionFromPathname(pathname).id;

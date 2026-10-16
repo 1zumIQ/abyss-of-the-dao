@@ -92,9 +92,14 @@ function cacheRefreshFixture() {
   const workerEnv = environment as unknown as CloudflareEnv;
   // Cache external responses by their actual framework/application tags.
   const cachedResponses = new Map([
-    ['/workshop', new Response('directory', { headers: {
-      'Cache-Tag': buildAppPageTags('/workshop', [], ['workshop', '(consumer)']).map(encodeCloudflareCacheTag).join(','),
-    } })],
+    ...['en', 'zh'].map(locale => [
+      `/workshop/${locale}`,
+      new Response(`${locale} directory`, { headers: {
+        'Cache-Tag': buildAppPageTags(
+          `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+        ).map(encodeCloudflareCacheTag).join(','),
+      } }),
+    ] as const),
     ['/workshop/api/registry/packages', new Response('packages', {
       headers: publicRegistryReadHeaders(environment),
     })],
@@ -210,7 +215,8 @@ it.each([
   const fixture = cacheRefreshFixture();
   await fixture.deliver(kind, attempts);
   expect(fixture.failures).toEqual([]);
-  expect(fixture.cachedResponses.has('/workshop')).toBe(!refresh);
+  expect(fixture.cachedResponses.has('/workshop/en')).toBe(!refresh);
+  expect(fixture.cachedResponses.has('/workshop/zh')).toBe(!refresh);
   expect(fixture.cachedResponses.has('/workshop/api/registry/packages')).toBe(!refresh);
   expect(fixture.cachedResponses.has('/unrelated')).toBe(true);
   if (refresh) {
@@ -231,7 +237,8 @@ it.each(['rejected-response', 'transport-failure'] as const)(
       fixture.dispatch.mockResolvedValueOnce(new Response(null, { status: 500 }));
     }
     await fixture.deliver('card_manifest_reconciliation');
-    expect(fixture.cachedResponses.has('/workshop')).toBe(true);
+    expect(fixture.cachedResponses.has('/workshop/en')).toBe(true);
+    expect(fixture.cachedResponses.has('/workshop/zh')).toBe(true);
     expect(fixture.cachedResponses.has('/workshop/api/registry/packages')).toBe(true);
     expect(fixture.ack).not.toHaveBeenCalled();
     expect(fixture.retry).toHaveBeenCalledOnce();

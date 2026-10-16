@@ -1,5 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
@@ -75,7 +76,7 @@ export function EditorSectionNav({ draftId, groups }: EditorSectionNavProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   groups ??= getEditorSectionGroups(locale);
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const selected = editorSectionFromPathname(pathname).id;
   const { issues } = useAuthoringValidation();
   const unsavedSectionIds = useDraftCoordinatorSelector(

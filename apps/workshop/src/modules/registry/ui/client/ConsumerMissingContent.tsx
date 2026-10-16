@@ -1,5 +1,8 @@
 'use client';
 
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
+
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
@@ -81,7 +84,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
             variant="default"
           />
         ) : null}
-        <Link className="c-button c-button--outline" href="/workshop">
+        <Link className="c-button c-button--outline" href={publicPageRoute('/workshop')}>
           {t("back_to_public_directory")}</Link>
       </div>
     </section>

@@ -1,0 +1,544 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+
+/** @vitest-environment jsdom */
+
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
+  verifyRegistryIndexCanonicalBytes,
+} from '@/modules/registry/domain';
+import { createPreviewContextFixture } from '#test/local-preview-context';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import {
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
+} from '@/modules/local-preview/ui/view-model';
+import {
+  workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewWorkerViewState,
+} from '@/modules/local-preview/worker';
+
+import {
+  WorkshopBrowserAuthProvider,
+  WorkshopMobileShell,
+} from '@/modules/shell/ui';
+
+import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
+
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
+const selectedPackageId = 'dlc:daoyuan.winter';
+const selectedVersion = '2.0.0';
+
+const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
+  analysis: {
+    status: 'no-verdict',
+    verdict: null,
+    reason: 'pending-card-context',
+  },
+  readOnly: false,
+  card: null,
+  undoDepth: 0,
+  closure: null,
+  transition: 'registry-ready',
+  packageIntentDirection: null,
+  projection: createEmptyLocalPreviewProjectionV1(),
+});
+
+async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
+  const index = registryIndexWireSchemaV1.parse({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages: [{
+      packageId: selectedPackageId,
+      type: 'dlc',
+      availability: 'available',
+      publisher: null,
+      releases: [{
+        version: selectedVersion,
+        availability: 'available',
+        displayName: '冬日扩展',
+        summary: '冬日扩展测试版本',
+        tags: ['story'],
+        publishedAt: '2026-07-20T00:00:00.000Z',
+        counts: {
+          dependencies: 1,
+          conflicts: 0,
+          worldbookEntries: 1,
+          characterEntries: 0,
+          regexEntries: 0,
+          styles: 0,
+          assets: 0,
+        },
+        artifact: {
+          sha256: 'a'.repeat(64),
+          byteLength: 2_048,
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+        },
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        thumbnail: null,
+        releaseDocument: {
+          pathname: 'packages/01890d57-02d8-7cc1-98a1-123456789ab1'
+            + `/releases/${selectedVersion}/release-document.json`,
+          sha256: 'b'.repeat(64),
+          byteLength: 1_024,
+          mediaType: 'application/json',
+        },
+      }],
+    }],
+  });
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
+  const projection = createLocalPreviewProjectionV1({
+    registryIndex: pinnedIndex,
+    actual: null,
+    closure: null,
+    packageContent: new Map(),
+    packageIntents: new Map([[selectedPackageId, {
+      operation: 'pin',
+      version: selectedVersion,
+    }]]),
+    sessionRevision: 3,
+    checking: false,
+    readOnly: false,
+    tavernInstallationPackageIds: null,
+    tavernSourcePlanReady: false,
+    missingActualReason: 'pending-card-context',
+  });
+  return workshopPreviewWorkerCurrentViewStateSchema.parse({
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'resolution-incomplete',
+    },
+    readOnly: false,
+    card: {
+      status: 'exact',
+      coverage: 'partial',
+      coreVersion: '5.2.0',
+      managedEntries: {
+        exact: 7,
+        modified: 2,
+        unverified: 0,
+        ambiguous: 1,
+        unmatched: 0,
+      },
+      diagnostics: [],
+    },
+    undoDepth: 1,
+    closure: null,
+    transition: 'intent-updated',
+    packageIntentDirection: null,
+    projection,
+  });
+}
+
+let cardState: WorkshopPreviewWorkerViewState;
+
+function createPreview(
+  state = INITIAL_STATE,
+  source: 'current' | 'last-known-good' = 'current',
+) {
+  const value = createPreviewContextFixture(state, {
+    registry: { status: 'available', source, error: null },
+  });
+  return { actions: value.actions, value };
+}
+
+describe('LocalPreviewWorkspace', () => {
+  beforeAll(async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    cardState = await createCardState();
+  });
+
+  afterAll(() => vi.unstubAllGlobals());
+
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('starts as an anonymous in-memory file shell without saved configuration UI', async () => {
+    const preview = createPreview();
+    const rendered = renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await waitFor(() => {
+      expect(preview.actions.start).toHaveBeenCalledTimes(1);
+    });
+    rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
+    expect(preview.actions.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Select JSON file")).toBeEnabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
+    expect(await screen.findByRole('dialog', { name: 'Help for Configuration' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
+    fireEvent.click(screen.getByRole('button', { name: 'View help for JSON file' }));
+    expect(await screen.findByRole('dialog', { name: 'Help for JSON file' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /active dependencies/i }))
+      .toBeInTheDocument();
+    // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
+    fireEvent.click(screen.getByRole('button', { name: "Open checks and adjustments" }));
+    expect(await screen.findByRole('heading', { name: "No adjustments yet" }))
+      .toBeInTheDocument();
+  });
+
+  it('uses one accessible page heading without nesting another main landmark', () => {
+    const preview = createPreview();
+    const rendered = renderWithNotices(
+      <main>
+        <LocalPreviewWorkspaceView preview={preview.value} />
+      </main>,
+    );
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: "Configuration" }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Configuration" }))
+      .toBeInTheDocument();
+    expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
+  });
+
+  it('keeps Registry and action failure details available from the stable warning', async () => {
+    const preview = createPreview();
+    const degradedPreview = {
+      ...preview.value,
+      registry: {
+        status: 'unavailable' as const,
+        source: null,
+        error: {
+          code: 'registry-unavailable' as const,
+          category: 'registry' as const,
+          message: { kind: 'registry' as const, reason: 'INDEX_INTEGRITY_INVALID' as const },
+          retryable: true,
+          stage: 'registry-load' as const,
+        },
+      },
+      actionError: {
+        code: 'check-engine-failed' as const,
+        category: 'resolver' as const,
+        message: { kind: 'text' as const, key: 'checkEngineFailed' as const },
+        retryable: true,
+        stage: 'worker-runtime' as const,
+      },
+    } satisfies WorkshopPreviewContextValue;
+
+    renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
+
+    expect(screen.getByRole('alert', { name: "Preview status" })).toHaveTextContent('directory temporarily unavailable');
+    const details = screen.getByRole('alert', { name: "Preview status" });
+    expect(details).toHaveTextContent("Directory content could not be verified");
+    expect(details).toHaveTextContent("Checks failed. This adjustment was not applied; retry.");
+  });
+
+  it('passes the selected File directly to the shared local session', async () => {
+    const preview = createPreview();
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+    const input = screen.getByLabelText("Select JSON file");
+    const file = new File(['{}'], '桃幽.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: { 0: file, length: 1, item: () => file },
+    });
+
+    fireEvent.change(input);
+
+    await waitFor(() => {
+      expect(preview.actions.importCardFile).toHaveBeenCalledWith(file);
+    });
+    expect(preview.actions.importCardFile).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
+  });
+
+  it('clears visible file state on bfcache pagehide and fences a pending import', async () => {
+    const preview = createPreview();
+    let finishPendingImport!: (imported: boolean) => void;
+    preview.actions.importCardFile
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+        finishPendingImport = resolve;
+      }));
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+    const input = screen.getByLabelText("Select JSON file") as HTMLInputElement;
+    const selectFile = (file: File) => {
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: { 0: file, length: 1, item: () => file },
+      });
+      fireEvent.change(input);
+    };
+
+    selectFile(new File(['{}'], '桃幽.json', { type: 'application/json' }));
+    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
+
+    selectFile(new File(['{}'], '晚雪.json', { type: 'application/json' }));
+    expect(await screen.findByLabelText("Reading locally")).toBeDisabled();
+
+    const pageHide = new Event('pagehide');
+    Object.defineProperty(pageHide, 'persisted', { value: true });
+    fireEvent(window, pageHide);
+
+    expect(screen.getByText("No file selected")).toBeInTheDocument();
+    expect(screen.queryByText('Loaded: 桃幽.json')).not.toBeInTheDocument();
+    expect(input).toHaveValue('');
+
+    await act(async () => {
+      finishPendingImport(true);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Loaded: 晚雪.json')).not.toBeInTheDocument();
+    expect(screen.getByText("No file selected")).toBeInTheDocument();
+  });
+
+  it('renders only the bounded Worker graph and diff without inventing a verdict', async () => {
+    const preview = createPreview(cardState);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    // ELK layout is asynchronous. Wait for the canvas before checking nodes and allow
+    // extra time under concurrent verification load.
+    await screen.findByRole('application', {
+      name: "Local configuration content and dependencies",
+    }, { timeout: 15_000 });
+    expect(screen.getByText("Loaded")).toBeInTheDocument();
+    expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
+    expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
+    expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
+
+    // Diagnostics and diff are visible after opening the bottom drawer.
+    fireEvent.click(screen.getByRole('button', { name: /Open checks and adjustments/i }));
+    expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+    expect(screen.getAllByText("Incomplete").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No adjustments yet")).not.toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
+  it('undoes through the shared session without duplicating Registry notices', async () => {
+    const preview = createPreview(cardState, 'last-known-good');
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+
+    expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Undo adjustment/i }));
+    expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+    await flushPendingUpdates();
+  });
+
+  it('disables file replacement and undo when the session becomes read-only', async () => {
+    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
+      ...cardState,
+      analysis: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'snapshot-expired',
+      },
+      readOnly: true,
+    }));
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+
+    expect(screen.getByLabelText("Select again after refreshing")).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Undo adjustment/i })).toBeDisabled();
+    await flushPendingUpdates();
+  });
+
+  it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
+    // Pretend this Workshop surface lives inside a parent Tavern iframe.
+    // The tavern-bridge client still can't talk to anyone in unit tests, but
+    // the embed-mode switch flips the consumer UI to the Tavern bridge picker
+    // and refuses to render the manual JSON file picker at the same time.
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview();
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
+      expect(screen.queryByText("No file selected")).not.toBeInTheDocument();
+      expect(screen.queryByText("SillyTavern character card JSON, up to 16 MiB"))
+        .not.toBeInTheDocument();
+    } finally {
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
+  it('uses the shared dismissible Tavern feedback without a duplicate page notice', () => {
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview();
+      renderWithNotices(<LocalPreviewWorkspaceView preview={{
+        ...preview.value,
+        tavern: {
+          ...preview.value.tavern,
+          operation: { status: 'failed', action: 'prepare', message: { kind: 'text', key: 'artifact.unavailable' } },
+        },
+      }} />);
+
+      expect(screen.getByRole('alert', { name: "SillyTavern apply status" }))
+        .toHaveTextContent('Installation content is temporarily unavailable');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: "Dismiss apply notice" }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
+  it('time-shares the setup bar with the auto-resolve feedback', async () => {
+    const preview = createPreview({
+      ...cardState,
+      projection: {
+        ...cardState.projection,
+        capabilities: { repair: true, tavernApply: null },
+        graph: {
+          ...cardState.projection.graph,
+          verdict: {
+            status: 'no-verdict' as const,
+            verdict: null,
+            reason: 'resolution-incomplete' as const,
+            diagnosticCodes: [],
+          },
+        },
+      },
+    });
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+
+    // The setup bar normally displays the picker detail row.
+    expect(screen.getByText("Replacing the file resets the current adjustments.")).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: "Resolve automatically",
+    }));
+
+    // Feedback temporarily replaces the detail row without changing layout height.
+    expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
+    expect(screen.queryByText("Replacing the file resets the current adjustments."))
+      .not.toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
+  it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview({
+        ...INITIAL_STATE,
+        projection: {
+          ...INITIAL_STATE.projection,
+          capabilities: { repair: true, tavernApply: null },
+        },
+      });
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      // This case tests feedback timing only. Finish lazy canvas loading before enabling fake timers
+      // so unrelated dynamic-import updates do not escape act.
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: "Dependencies" },
+        { timeout: 15_000 },
+      );
+      vi.useFakeTimers();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: "Resolve automatically" }));
+      });
+      expect(screen.getByText("Adjusted automatically.")).toHaveAttribute('role', 'status');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.queryByText("Adjusted automatically.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
+
+  it('renders the mobile file action in MobileShell and delegates click to the file input', async () => {
+    const preview = createPreview();
+    const rendered = renderWithNotices(
+      <WorkshopBrowserAuthProvider>
+        <WorkshopMobileShell>
+          <LocalPreviewWorkspaceView preview={preview.value} />
+        </WorkshopMobileShell>
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    await screen.findByRole(
+      'heading',
+      { level: 2, name: "Dependencies" },
+      { timeout: 15_000 },
+    );
+
+    const mobileButton = screen.getByRole('button', { name: "Select JSON file" });
+    expect(mobileButton).toBeEnabled();
+
+    const input = rendered.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input).not.toBeNull();
+    const inputClickSpy = vi.spyOn(input, 'click');
+
+    fireEvent.click(mobileButton);
+    expect(inputClickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the mobile action button label and disabled state with session transitions', async () => {
+    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
+      ...cardState,
+      readOnly: true,
+    }));
+    renderWithNotices(
+      <WorkshopBrowserAuthProvider>
+        <WorkshopMobileShell>
+          <LocalPreviewWorkspaceView preview={preview.value} />
+        </WorkshopMobileShell>
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+
+    const mobileButton = screen.getByRole('button', { name: "Select again after refreshing" });
+    expect(mobileButton).toBeDisabled();
+    await flushPendingUpdates();
+  });
+});

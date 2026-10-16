@@ -1,4 +1,9 @@
 'use client';
+
+import { publicPathname } from '@daoyuan/i18n/routing';
+
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
@@ -54,7 +59,7 @@ export function WorkshopHeader({
   const translateCopy = useTranslations(messages);
   const NAV_ITEMS: readonly NavItem[] = [
   {
-    href: '/workshop' as Route,
+    href: publicPageRoute('/workshop'),
     icon: 'catalog',
     label: translateCopy("navItems.publicDirectory"),
     isActive: (pathname) =>
@@ -63,13 +68,13 @@ export function WorkshopHeader({
       pathname.startsWith('/workshop/publishers'),
   },
   {
-    href: '/workshop/configurations' as Route,
+    href: publicPageRoute('/workshop/configurations'),
     icon: 'preview',
     label: translateCopy("navItems.localPreview"),
     isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
   },
   {
-    href: '/workshop/dashboard' as Route,
+    href: publicPageRoute('/workshop/dashboard'),
     icon: 'authoring',
     label: translateCopy("workshopheader.creationCenter"),
     isActive: (pathname) =>
@@ -78,7 +83,7 @@ export function WorkshopHeader({
       pathname.startsWith('/workshop/create'),
   },
   {
-    href: '/workshop/admin/packages' as Route,
+    href: publicPageRoute('/workshop/admin/packages'),
     icon: 'governance',
     label: translateCopy("navItems.administration"),
     isActive: (pathname) =>
@@ -86,7 +91,7 @@ export function WorkshopHeader({
       pathname.startsWith('/workshop/review'),
   },
 ];
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const auth = useWorkshopBrowserAuth();
   const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLDivElement | null>(null);
@@ -123,7 +128,7 @@ export function WorkshopHeader({
             </button>
           ) : null}
           <div className="c-workshop-header__brand">
-            <WorkshopNavigationLink className="c-topbar__brand" href="/workshop">
+            <WorkshopNavigationLink className="c-topbar__brand" href={publicPageRoute('/workshop')}>
               {translateCopy("workshopheader.daoyuan")}<em>{translateCopy("workshopheader.workshop")}</em>
             </WorkshopNavigationLink>
             {brandAccessory}
@@ -159,7 +164,7 @@ export function WorkshopHeader({
             {!creatorActive ? (
               <Button asChild size="sm">
                 <WorkshopNavigationLink
-                  href="/workshop/dashboard"
+                  href={publicPageRoute('/workshop/dashboard')}
                 >
                   {translateCopy("workshopheader.creationCenter")}</WorkshopNavigationLink>
               </Button>

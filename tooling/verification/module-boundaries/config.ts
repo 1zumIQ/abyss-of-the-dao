@@ -77,6 +77,13 @@ const corePublicEntries: PublicEntryDefinition[] = [
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'workshop.navigation',
+    sourceRoot: 'apps/workshop/src/platform/navigation',
+    entryFile: 'apps/workshop/src/platform/navigation/public-page-route.ts',
+    importPath: '@/platform/navigation/public-page-route',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'shared.ui',
     sourceRoot: 'apps/wiki/src/shared/ui',
     entryFile: 'apps/wiki/src/shared/ui/index.ts',
@@ -6144,6 +6151,7 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
     id: 'localized-public-pathnames',
     sourceIds: [
       'catalog.gallery.client', 'catalog.preferences.ui', 'catalog.lore.ui',
+      'workshop.shell.ui', 'workshop.authoring.ui', 'workshop.local-preview.panel', 'workshop.registry.ui.client',
     ],
     targetIds: ['i18n.routing'],
   },
@@ -6151,6 +6159,19 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
     id: 'wiki-public-navigation',
     sourceIds: ['catalog.changelog.client', 'catalog.changelog.modal-opening', 'catalog.gallery.client'],
     targetIds: ['platform.navigation'],
+  },
+  {
+    id: 'workshop-public-navigation',
+    sourceIds: [
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.local-preview.panel',
+      'workshop.registry.ui.client',
+      'workshop.review.ui.client',
+      'workshop.review.ui.routes',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['workshop.navigation'],
   },
   {
     id: 'ui-entry-family',
