@@ -35,10 +35,12 @@ export type WorkshopViewportServer = Readonly<{
 
 /** Shared compiled app/runner fixture for Playwright and native WKWebView probes. */
 export async function startWorkshopViewportServer(
-  { port = 0, modelSystemInsets = false }: Readonly<{
+  { port = 0, modelSystemInsets = false, clientAfterLoad = false }: Readonly<{
     port?: number;
     /** Desktop-only CSS environment model; native runs MUST leave this false. */
     modelSystemInsets?: boolean;
+    /** Model a bridge chunk loaded by the app after the iframe's load event. */
+    clientAfterLoad?: boolean;
   }> = {},
 ): Promise<WorkshopViewportServer> {
   const assets = new Map<string, string>();
@@ -61,7 +63,9 @@ export async function startWorkshopViewportServer(
       contentType = 'text/html';
       body = `<!doctype html><meta name="viewport" content="width=device-width,viewport-fit=cover,initial-scale=1">
         <link rel="stylesheet" href="/client.css"><style>body{margin:0}*{box-sizing:border-box}</style>
-        <div id="root"></div><script type="module" src="/client.js"></script>`;
+        <div id="root"></div>${clientAfterLoad
+          ? `<script>addEventListener('load', () => { void import('/client.js'); }, { once: true });</script>`
+          : '<script type="module" src="/client.js"></script>'}`;
     }
     response.writeHead(body === undefined ? 404 : 200, {
       'Content-Type': `${contentType}; charset=utf-8`,
