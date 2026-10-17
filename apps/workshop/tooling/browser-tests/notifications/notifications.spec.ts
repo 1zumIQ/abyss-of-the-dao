@@ -139,9 +139,10 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   await context.addCookies([accounts.member.cookie]);
   const session = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session');
   await page.goto('/workshop');
-  // The session effect marks client initialization; SSR menu buttons can be
-  // visible before their click handlers are attached.
   expect((await session).ok()).toBe(true);
+  await expect(page.getByRole('button', {
+    name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+  })).toBeEnabled();
   if (testInfo.project.name === 'mobile') {
     await page.getByRole('button', { name: 'Open filters and settings', exact: true }).click();
     await page.getByRole('menuitem', { name: /^Notifications(?:, \d+ unread)?$/ }).click();

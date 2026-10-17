@@ -260,6 +260,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
       return url.origin === origin && url.pathname === pathname;
     }),
   ));
+  const previewWorker = page.waitForEvent('worker');
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
@@ -274,6 +275,8 @@ test('the client preview surface is responsive and keyboard operable', async ({
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
+  // This page starts its preview session on mount, independently of the shell.
+  await previewWorker;
 
   // The modal drawer makes the remaining page inert. Check initial mobile
   // touch targets before opening it.

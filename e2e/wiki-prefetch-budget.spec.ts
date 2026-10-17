@@ -49,6 +49,10 @@ test.describe('production Wiki prefetch budget', () => {
 
     await page.goto('/v53/lore');
     await expect(page.getByRole('main', { name: "Lore" })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+    })).toBeEnabled();
+    // Observe the hydrated shell before exercising intent prefetch.
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
@@ -68,7 +72,9 @@ test.describe('production Wiki prefetch budget', () => {
       return url.pathname === targetPath && url.searchParams.has('_rsc');
     });
     await target.hover();
-    expect((await targetResponse).status()).toBe(200);
+    const response = await targetResponse;
+    expect(response.status()).toBe(200);
+    expect(await response.finished()).toBeNull();
 
     expect(requests).toEqual([
       expect.objectContaining({
@@ -81,7 +87,6 @@ test.describe('production Wiki prefetch budget', () => {
     await target.click();
     await expect(page).toHaveURL(targetPath!);
     await expect(page.getByRole('main', { name: 'Fortune library' })).toBeVisible();
-    await page.waitForTimeout(500);
 
     expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(1);
     expect(requests.filter(({ pathname }) => pathname === '/changelog')).toEqual([]);
@@ -98,6 +103,9 @@ test.describe('production Wiki prefetch budget', () => {
 
     await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
     await expect(page.getByRole('heading', { name: "Rankings" })).toBeVisible();
+    // Rankings registers this mobile back link from an effect, including on desktop.
+    await expect(page.getByRole('banner', { includeHidden: true })
+      .getByRole('link', { includeHidden: true }).and(page.locator('a[href^="/v"]'))).toBeAttached();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
@@ -118,6 +126,7 @@ test.describe('production Wiki prefetch budget', () => {
 
     await page.goto('/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/102-%E5%8C%96%E7%A5%9E%E6%9C%9F?q=%E6%9C%9F');
     await expect(page.getByRole('heading', { name: '化神期' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
     await page.waitForTimeout(1_500);
 
     expect(rscRequests).toEqual([]);
