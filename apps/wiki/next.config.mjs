@@ -131,6 +131,8 @@ const scriptsOrigin = platformProvider === 'vercel'
 const nextConfig = {
   ...(architectureBaselineDistDir ? { distDir: architectureBaselineDistDir } : {}),
   allowedDevOrigins: ['127.0.0.1'],
+  // Keep metadata in <head>: vinext's streamed body metadata outlives client navigation.
+  htmlLimitedBots: /.*/,
   transpilePackages: [
     '@daoyuan/auth',
     '@daoyuan/catalog',

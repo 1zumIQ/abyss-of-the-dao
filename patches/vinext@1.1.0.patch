@@ -81,9 +81,9 @@ diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +{
-+  "schemaVersion": 11,
++  "schemaVersion": 12,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.1.0",
@@ -98,7 +98,8 @@ new file mode 100644
 +      "request-interception-cache-identity",
 +      "browser-search-params-identity",
 +      "encoded-route-handler-cache-identity",
-+      "rewritten-navigation-rsc-cache"
++      "rewritten-navigation-rsc-cache",
++      "locale-independent-client-state"
 +    ]
 +  }
 +}
@@ -404,3 +405,15 @@ diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
  	const cached = getClientNavigationState()?.cachedReadonlySearchParams;
  	if (cached) return cached;
  	if (_cachedEmptyClientSearchParams === null) _cachedEmptyClientSearchParams = new ReadonlyURLSearchParams();
+diff --git a/dist/server/app-page-segment-state.js b/dist/server/app-page-segment-state.js
+--- a/dist/server/app-page-segment-state.js
++++ b/dist/server/app-page-segment-state.js
+@@ -47,6 +47,8 @@
+ function resolveSingleSegmentStateKey(segment, params) {
+ 	const param = readSegmentParam(segment);
+ 	if (!param) return segment;
++	// Locale translates the same logical page; retain its client state and loading boundaries.
++	if (param.name === "locale" && param.type === "d") return `${param.name}||${param.type}`;
+ 	return `${param.name}|${formatSegmentStateParamValue(param, params, segment)}|${param.type}`;
+ }
+ function resolveAppPageChildSegments(routeSegments, treePosition, params) {

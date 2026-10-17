@@ -53,6 +53,8 @@ const allowedOrigins = [
 const nextConfig = {
   assetPrefix: '/workshop-static',
   allowedDevOrigins: ['127.0.0.1'],
+  // Keep metadata in <head>: vinext's streamed body metadata outlives client navigation.
+  htmlLimitedBots: /.*/,
   images: {
     path: '/workshop-static/_next/image',
     qualities: [75],
