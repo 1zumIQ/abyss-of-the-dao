@@ -83,6 +83,9 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   await page.goto('/changelog');
   await expect(page.getByRole('main').getByRole('link')
     .and(page.locator('[href*="/characters/"]')).first()).toBeVisible();
+  // The existing session-loading control becomes enabled after this header hydrates.
+  await expect(page.getByRole('banner')
+    .getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
 
   await page.evaluate(() => {
     window.scrollTo({ top: 3_000, behavior: 'instant' });
