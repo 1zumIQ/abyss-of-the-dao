@@ -9,14 +9,7 @@ export {
   type ModalInteractionVariant,
 } from './ModalInteractionProvider';
 export type { ModalImageSize } from '@/modules/catalog/modal/contracts';
-export {
-  prefetchFullModalRoute,
-  prefetchFullRoute,
-  prefetchModalRoute,
-  prefetchRoute,
-  resetPrefetchedRoutes,
-  type RoutePrefetchKind,
-} from './prefetch';
+export { prefetchFullModalRoute } from './prefetch';
 export * from './modal-history';
 export {
   useModalRouteSession,

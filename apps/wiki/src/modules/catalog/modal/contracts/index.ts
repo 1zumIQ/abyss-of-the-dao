@@ -42,11 +42,6 @@ export type ScopedModalRouteTarget = {
 
 export type ModalRouteResolver = (path: string) => ScopedModalRouteTarget;
 
-export type ModalRoutePrefetchTarget = {
-  href: import('next').Route;
-  dedupeKey: string;
-};
-
 export type ModalSurfaceRouteAdapter = {
   resolveRoute: ModalRouteResolver;
   onClose?: () => void;

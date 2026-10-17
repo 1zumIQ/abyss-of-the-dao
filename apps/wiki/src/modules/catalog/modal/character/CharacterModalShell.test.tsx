@@ -21,7 +21,6 @@ import {
   consumeShareModalPendingTarget,
   ShareLandingInteractionInitializer,
 } from '@/modules/catalog/sharing/modal-opening';
-import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
 import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
@@ -419,7 +418,6 @@ describe('CharacterModalShell', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
-    resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     document.documentElement.style.overflow = '';
     document.body.style.pointerEvents = '';
@@ -1021,11 +1019,11 @@ describe('CharacterModalShell', () => {
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: "Previous character" }));
-    expect(prefetchMock).toHaveBeenCalledWith(huoPath(), { kind: 'full', onInvalidate: expect.any(Function) });
+    expect(prefetchMock).toHaveBeenCalledWith(huoPath(), { kind: 'full' });
     expect(prefetchMock).not.toHaveBeenCalledWith(qiaoPath(), expect.anything());
 
     fireEvent.touchStart(screen.getByRole('button', { name: "Next character" }));
-    expect(prefetchMock).toHaveBeenCalledWith(qiaoPath(), { kind: 'full', onInvalidate: expect.any(Function) });
+    expect(prefetchMock).toHaveBeenCalledWith(qiaoPath(), { kind: 'full' });
     expect(prefetchMock).not.toHaveBeenCalledWith(linPath(), expect.anything());
     expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
@@ -1809,7 +1807,7 @@ describe('CharacterModalShell', () => {
     expect(readModalNavigationSessionPath()).toBe(qiaoPath());
   });
 
-  it('prefetches character markdown modal routes on intent and deduplicates repeated events', async () => {
+  it('prefetches character markdown modal routes on intent', async () => {
     window.history.replaceState(
       {},
       '',
@@ -1828,13 +1826,10 @@ describe('CharacterModalShell', () => {
     const link = getCharacterMarkdownLink('阵天宗宗主');
 
     fireEvent.mouseEnter(link);
-    fireEvent.focus(link);
-    fireEvent.touchStart(link);
 
-    expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(
       qiaoPath(),
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
     expect(pushMock).not.toHaveBeenCalled();
   });
@@ -1866,14 +1861,14 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).toHaveBeenCalledWith(
       targetRouterPath,
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
     expect(pushMock).toHaveBeenCalledWith(targetRouterPath, MODAL_NAVIGATION_OPTIONS);
     expect(readModalNavigationSessionPath()).toBe(targetDisplayPath);
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(targetDisplayPath);
   });
 
-  it('prefetches lore markdown modal routes on intent and deduplicates repeated events', async () => {
+  it('prefetches lore markdown modal routes on focus', async () => {
     window.history.replaceState({}, '', linPath());
     renderShell({
       character: {
@@ -1894,14 +1889,11 @@ describe('CharacterModalShell', () => {
 
     const link = screen.getByRole('link', { name: '炼气期' });
 
-    fireEvent.mouseEnter(link);
     fireEvent.focus(link);
-    fireEvent.touchStart(link);
 
-    expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
     expect(pushMock).not.toHaveBeenCalled();
   });
@@ -2046,7 +2038,6 @@ describe('CharacterModalShell backdrop dismissal', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
-    resetPrefetchedRoutes();
     document.documentElement.style.overflow = '';
     document.body.style.pointerEvents = '';
     document.body.style.overflow = '';

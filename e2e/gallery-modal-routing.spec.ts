@@ -164,6 +164,23 @@ test('Gallery modal keeps background state across target routes and history', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
 
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('combobox', { name: 'Version', exact: true }).click();
+  await page.getByRole('option', { name: '4.9', exact: true }).click();
+  await expectLocation(page, '/v49');
+  await expect(search).toHaveValue('');
+  await search.fill(TARGET_NAME);
+  await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
+  const changedBackgroundDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+  // The same target needs its new source context, even while the first prefetch is fresh.
+  const changedContextPrefetch = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === V49_LORE_PATH && url.searchParams.has('_rsc')
+      && response.request().headers()['x-vinext-interception-context'] === '/v49';
+  });
+  await changedBackgroundDialog.getByRole('link').and(page.locator(`[href="${V49_LORE_PATH}"]`)).hover();
+  expect((await changedContextPrefetch).status()).toBe(200);
+
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);

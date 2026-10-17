@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { ThumbnailImage } from '@/platform/image/client';
 import {
   ModalInteractionProvider,
-  resetPrefetchedRoutes,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -105,7 +104,6 @@ describe('ChangelogCharacterLink', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
-    resetPrefetchedRoutes();
     document.head.innerHTML = '';
   });
 
@@ -120,7 +118,7 @@ describe('ChangelogCharacterLink', () => {
 
     expect(prefetchMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
 
     expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(0);
