@@ -1,0 +1,225 @@
+// @vitest-environment node
+
+import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
+import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/response-store-adapter.worker';
+import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
+import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
+import { runWithExecutionContext } from 'vinext/shims/request-context';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
+import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
+import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
+import { createApplauseHandlers, applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@/modules/catalog/applause/server';
+import {
+  createAppRscRequestHandler,
+  type AppRscRouteMatch,
+  type CreateAppRscHandlerOptions,
+} from '../../../../node_modules/vinext/dist/server/app-rsc-handler.js';
+import { renderAppWorkerResponseStage } from '../../../../node_modules/vinext/dist/server/app-rsc-response-stage.js';
+import { dispatchAppRouteHandler } from '../../../../node_modules/vinext/dist/server/app-route-handler-dispatch.js';
+import type { AppRouteHandlerModule } from '../../../../node_modules/vinext/dist/server/app-route-handler-policy.js';
+import {
+  isAppWorkerResponseStageProps,
+  type DispatchAppWorkerResponseStage,
+} from '../../../../node_modules/vinext/dist/server/app-worker-stages.js';
+import {
+  createWorkerCacheabilityAdmissionContext,
+  finalizeWorkerCacheabilityResponse,
+} from '../../../../node_modules/vinext/dist/server/cacheability-request.js';
+
+const stages = vi.hoisted(() => ({
+  request: vi.fn<(request: Request, dispatch: DispatchAppWorkerResponseStage) => Promise<Response>>(),
+  response: vi.fn<(request: Request, props: unknown) => Promise<Response>>(),
+  rankingsGet: vi.fn(),
+  weeklyGet: vi.fn(),
+}));
+vi.mock('vinext/server/request-stage', () => ({
+  loadVinextRequestStage: async () => ({
+    handleRequestStage: (
+      request: Request, _environment: unknown, _context: unknown,
+      dispatch: DispatchAppWorkerResponseStage,
+    ) => stages.request(request, dispatch),
+  }),
+}));
+vi.mock('vinext/server/response-stage', () => ({
+  loadVinextResponseStage: async () => ({
+    handleResponseStage: (request: Request, _environment: unknown, _context: unknown, props: unknown) => (
+      stages.response(request, props)
+    ),
+  }),
+}));
+vi.mock('@/app/composition/applause-server', () => ({
+  applauseHandlers: { rankingsGet: stages.rankingsGet, weeklyGet: stages.weeklyGet },
+  applauseMethodNotAllowed: (contract: 'rankings', method: string) => applauseMethodNotAllowed(contract, method),
+}));
+
+const rankingsPath = '/api/v1/characters/applause/rankings';
+const revision = catalogSearchRevisions.v53.slice('sha256:'.length);
+const initialTime = Date.parse('2026-07-10T12:00:00.000Z');
+type Store = Parameters<typeof createVinextResponseStoreHandler>[0];
+type Route = { pattern: string; routeHandler: AppRouteHandlerModule; routeSegments: string[]; isDynamic: boolean; forceDynamic: boolean };
+
+// Keep the installed request/response stages, route execution and admission.
+// Only durable storage and the applause snapshot service are local fixtures.
+function fixture() {
+  let now = initialTime;
+  let snapshotAt = initialTime - 4_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const unused = async (): Promise<never> => { throw new Error('Unexpected operation'); };
+  const services: ApplauseRuntimeServices = {
+    config: { environment: 'development', ipHmacSecret: new Uint8Array(32) },
+    repository: { readWeeklyRankings: unused, readRankings: unused, readQuota: unused, apply: unused },
+    identifySource: () => { throw new Error('Unexpected identity access'); },
+    authenticateAccount: unused,
+    rankingSnapshots: {
+      readWeekly: async () => ({
+        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai',
+        periods: { week: getBeijingPeriods(new Date(snapshotAt)).week },
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 0 })),
+      }),
+      readFull: async () => ({
+        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(snapshotAt)),
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
+          characterId, counts: { day: 0, week: 0, month: 0, year: 0, total: 0 },
+        })),
+      }),
+    },
+  };
+  const applause = createApplauseHandlers({ getRuntimeServices: () => services, now: () => new Date(now) });
+  stages.rankingsGet.mockImplementation(applause.rankingsGet);
+  stages.weeklyGet.mockImplementation(applause.weeklyGet);
+
+  const entries = new Map<string, { response: Response; expiresAt: number }>();
+  const sharedPolicies: string[] = [];
+  const store: Store = {
+    fetch: async request => {
+      const entry = entries.get(request.url);
+      return entry && entry.expiresAt > now ? entry.response.clone()
+        : new Response(null, { status: 404, headers: { 'X-Workers-Response-Store': 'MISS' } });
+    },
+    put: async (request, response) => {
+      const policy = response.headers.get('Cloudflare-CDN-Cache-Control') ?? response.headers.get('CDN-Cache-Control') ?? '';
+      sharedPolicies.push(policy);
+      const ttl = /(?:s-maxage|max-age)=(\d+)/u.exec(policy)?.[1];
+      if (!ttl) throw new Error('Missing public response TTL');
+      entries.set(request.url, { response: response.clone(), expiresAt: now + Number(ttl) * 1000 });
+      return { backingStoreUpdated: true, edgePurgeAccepted: true };
+    },
+    refresh: unused, invalidate: unused, purge: unused, getTagExpiration: unused,
+  };
+  const pending: Promise<unknown>[] = [];
+  const context = { waitUntil(promise: Promise<unknown>) { pending.push(promise); }, passThroughOnException() {} };
+  const handler = createVinextResponseStoreHandler(store);
+  const environment = {} as Parameters<typeof handler.fetch>[1];
+  const route = (pattern: string, routeHandler: AppRouteHandlerModule, isDynamic = false): Route => ({
+    pattern, routeHandler, isDynamic, routeSegments: pattern.split('/').filter(Boolean),
+    forceDynamic: routeHandler.dynamic === 'force-dynamic',
+  });
+  const search = route('/api/v1/catalog/[version]/search/[resource]', searchRoute, true);
+  const rankings = route(rankingsPath, rankingsRoute);
+  const weekly = route(`${rankingsPath}/weekly`, weeklyRoute);
+  const options: CreateAppRscHandlerOptions<Route> = {
+    basePath: '', buildId: 'public-json-cache-test',
+    configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
+    clearRequestContext() {}, draftModeSecret: 'public-json-cache-test', registerCacheAdapters() {},
+    i18nConfig: null, isDev: false, hasInterceptionId: () => false,
+    matchRoute(pathname): AppRscRouteMatch<Route> | null {
+      if (pathname === rankingsPath) return { route: rankings, params: {} };
+      if (pathname === `${rankingsPath}/weekly`) return { route: weekly, params: {} };
+      const match = /^\/api\/v1\/catalog\/([^/]+)\/search\/([^/]+)$/u.exec(pathname);
+      return match ? { route: search, params: { version: match[1]!, resource: match[2]! } } : null;
+    },
+    publicFiles: new Set(), staticParamsMap: {}, trailingSlash: false,
+    setNavigationContext() {}, renderNotFound: async () => new Response(null, { status: 404 }),
+    renderPagesFallback: async () => null, dispatchMatchedPage: unused,
+    dispatchMatchedRouteHandler: props => dispatchAppRouteHandler({
+      ...props, bypassSharedCache: props.bypassInterceptionContextCache,
+      clearRequestContext() {}, draftModeSecret: 'public-json-cache-test', isProduction: true,
+      isrGet: unused, isrSet: unused, isrRouteKey: pathname => pathname, scheduleBackgroundRegeneration: unused,
+    }),
+  };
+  const requestHandler = createAppRscRequestHandler(options);
+  stages.request.mockImplementation((request, dispatch) => requestHandler(request, context, false, dispatch));
+  stages.response.mockImplementation(async (request, props) => {
+    if (!isAppWorkerResponseStageProps(props)) throw new Error('Expected a matched response stage');
+    const admission = createWorkerCacheabilityAdmissionContext(context, request, undefined, undefined, true);
+    return runWithExecutionContext(admission, async () => finalizeWorkerCacheabilityResponse(
+      await renderAppWorkerResponseStage(options, request, admission, props), admission,
+    ));
+  });
+  return {
+    sharedPolicies,
+    advance(milliseconds: number) { now += milliseconds; },
+    renewSnapshot() { snapshotAt = now; },
+    async fetch(path: string, method = 'GET') {
+      const response = await handler.fetch(new Request(`https://wiki.example${path}`, { method }), environment, context);
+      const body = await response.text();
+      while (pending.length) await Promise.all(pending.splice(0));
+      return { response, body };
+    },
+  };
+}
+
+let previousAdapter: ReturnType<typeof getCdnCacheAdapter>;
+beforeEach(() => {
+  previousAdapter = getCdnCacheAdapter();
+  setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
+});
+afterEach(() => {
+  setCdnCacheAdapter(previousAdapter);
+  vi.restoreAllMocks();
+});
+
+describe('public Wiki JSON response caching', () => {
+  it.each(['manifest', 'characters.orama'])('shares immutable %s resources and leaves unavailable locators uncached', async resource => {
+    const cache = fixture();
+    const path = `/api/v1/catalog/v53/search/${resource}.${revision}.json`;
+    const first = await cache.fetch(path);
+    const hit = await cache.fetch(path);
+    expect(first.response.status).toBe(200);
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(hit.body).toBe(first.body);
+    expect(hit.response.headers.get('ETag')).toBe(first.response.headers.get('ETag'));
+    expect(hit.response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
+    expect(cache.sharedPolicies).toEqual(['public, max-age=31536000, immutable, no-transform']);
+    for (const [locator, status] of [[`${resource}.${'0'.repeat(64)}.json`, 410], ['manifest.latest.json', 404]] as const) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const unavailable = await cache.fetch(`/api/v1/catalog/v53/search/${locator}`);
+        expect(unavailable.response.status).toBe(status);
+        expect(unavailable.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
+        expect(unavailable.response.headers.get('Cache-Control')).toContain('no-store');
+      }
+    }
+  });
+
+  it.each([rankingsPath, `${rankingsPath}/weekly`])('shares %s only within the snapshot remaining TTL', async path => {
+    const cache = fixture();
+    const first = await cache.fetch(path);
+    expect(first.response.status).toBe(200);
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(first.response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
+    expect(cache.sharedPolicies).toEqual(['public, s-maxage=7']);
+    cache.advance(6_000);
+    const hit = await cache.fetch(path);
+    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(hit.body).toBe(first.body);
+    cache.advance(1_000);
+    cache.renewSnapshot();
+    const refreshed = await cache.fetch(path);
+    expect(refreshed.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(refreshed.body).not.toBe(first.body);
+    expect(cache.sharedPolicies).toEqual(['public, s-maxage=7', 'public, s-maxage=11']);
+    const head = await cache.fetch(path, 'HEAD');
+    expect(head.response.status).toBe(200);
+    expect(head.body).toBe('');
+    const rejected = await cache.fetch(`${path}?unexpected=1`);
+    expect(rejected.response.status).toBe(400);
+    expect(rejected.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
+    expect(rejected.response.headers.get('Cache-Control')).toContain('no-store');
+  });
+});
