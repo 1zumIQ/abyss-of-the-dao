@@ -1,6 +1,6 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS Supabase
 
-Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Native PostgreSQL log collection and query/lock-error email alerts are enabled and verified. Native backup-failure coverage is blocked under the configuration-only constraint; recovery objectives remain pending. Phase C local tools and operator inputs are prepared; isolated rehearsal has not started. Recovery rehearsal is deferred by the operator. Business restoration and production cutover have not occurred.
+Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Native PostgreSQL log collection and query/lock-error email alerts are enabled and verified. Native backup-failure coverage is blocked under the configuration-only constraint; recovery objectives remain pending. Phase C local preparation and read-only deployment/journal inventory are recorded; candidate exclusivity and isolated rehearsal remain unaccepted. Recovery rehearsal is deferred by the operator. Business restoration and production cutover have not occurred.
 Created and last updated: 2026-10-16.
 
 The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, verified as PostgreSQL 17.11 with database `supabase_db`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
@@ -346,12 +346,12 @@ The following prerequisites remain open:
 
 | Prerequisite | Remaining work / blocker |
 | --- | --- |
-| Frozen Production inputs | Obtain the actual deployed commit/artifact and refreshed source journal/identity/catalog. The earlier B observation found 15 applied entries, while this checkout contains 16. The current catalog CLI requires its entire local plan to match: select tooling/reference for the frozen release; do not apply the pending migration or truncate shipped metadata to make the check pass |
-| Rehearsal database and reset boundary | No dedicated rehearsal target has been selected or accepted. The candidate recorded in B may be considered after proving exclusive use and authorizing cleanup; a new paid instance is not assumed. Candidate connectivity alone does not establish safe restore/reset boundaries |
+| Frozen Production inputs | C1 now records the active commit/artifact and an exactly matching 15-entry source journal. The current checkout still contains 16 entries and later phase A code. Select the intended migration release and a matching schema reference, then arrange a release hold; do not apply the pending migration or truncate shipped metadata to make the check pass |
+| Rehearsal database and reset boundary | C1 found no Workshop business objects or active Worker binding to the candidate. It is suitable for consideration as a logical-rehearsal target, but exclusive reservation and cleanup scope remain unaccepted. Preserve the managed platform objects; a new paid instance is not assumed |
 | Application isolation | Checked-in environments point to live Production or Preview: three R2 buckets including Registry/cache objects, four queues plus DLQs, two workflows, cache Durable Objects and Wiki-owned feed/notification Actors. Review isolated bindings, Redis keyspace, test identity/origins and Flagship before mutating flows. Existing deploy helpers accept only `preview` and `production`; an extra Wrangler environment alone is not a rehearsal integration |
 | Transfer and parity evidence | No archive, reviewed object inventory/restore list, same-snapshot exact data baseline or timing exists. Refresh target schema/extension/ACL state before restoration. C2–C4 export/restore, permission/API behavior, cross-store checks, writer drain and rollback require a separately authorized isolated run |
 | Operating limits | RPO/RTO, maximum write outage, latest abort time and old-Neon retention remain unset or unmeasured. Complete C5 with the responsible operator before scheduling Production |
-| Existing B gates | Keep native backup-failure coverage open and the native recovery rehearsal deferred. The independent Production Flagship app is prepared locally but this pass does not establish its live activation; never toggle the legacy shared app to rehearse maintenance because Preview must remain unchanged |
+| Existing B gates | Keep native backup-failure coverage open and the native recovery rehearsal deferred. C1 confirms that live Production still uses the legacy Flagship app shared with Preview; the independent Production app is not bound. Never toggle the legacy shared app to rehearse maintenance |
 
 The private libpq files are one-time operator inputs because the existing environment runner intentionally permits only established database commands. They do not grant restore authorization or stop other database writers. Business export and reviewed restore commands remain C2 rehearsal outputs.
 
@@ -360,6 +360,36 @@ The private libpq files are one-time operator inputs because the existing enviro
 Prepare an isolated managed rehearsal target with matching PostgreSQL major/kernel compatibility, Supabase platform behavior, configuration, and reviewed role grants. Application write tests need isolated R2, Registry, Queue, Workflow, and cache resources. Rehearsal publication/cleanup must never access production resources. Use controlled copies of representative objects where necessary, with restricted access and a retention deadline.
 
 Record the production commit, migration set, database/connection identity, version, extensions, encoding, and collation. Reconcile the source journal against its corresponding source code first; stop on unexplained drift. An online initial rehearsal may use a consistent snapshot, but comparison with a changing live source does not prove snapshot parity.
+
+#### Read-only C1 record, 2026-10-16
+
+Authenticated Cloudflare GET requests identified the latest active deployments, then resolved each active version through its associated successful Workers Build. Database inspections used bounded `REPEATABLE READ READ ONLY` transactions and the existing target identity, journal reconciliation and journal-fingerprint helpers. Database observations at 20:41–20:45 PDT (2026-10-17 03:41–03:45 UTC) are inventory snapshots, not a release hold or a business-data freeze. No business HTTP flow, export, migration, restore, binding/flag change or resource creation was performed.
+
+| Delivery unit | Actual source commit / branch | Successful build | Active artifact |
+| --- | --- | --- | --- |
+| Workshop Production | `1db8bd12db3997346d141f223809b90fc233dce6` / `main-cf` | `43a59f9c-11e3-4c09-b8b8-5af51bc406e5` | Version 68, `7ad18113-347d-44d9-abd4-1f5294f25416`, 100% traffic |
+| Wiki Production | `1939c9028dceb6c15c53b08cc0f87bc4b2dd132d` / `main-cf` | `c2aab5e9-c6e5-4931-b234-5ebd7304752d` | Version 52, `f22b4f09-fa89-468d-aa94-c4c761a15a02`, 100% traffic |
+
+- Workshop deployment: `6e173bf9-3ba9-4836-a6e1-873459df9421`, created 2026-10-13 09:54:28 PDT. Provider artifact ETag: `a3c792fe97c1747408ae96094dc3f737bf90cf8a391c337960d3df8007090d57`. Its tag `workshop-db-cbdf0b0bdd5090d529dee7e1702a3362` matches the catalog compatibility constant at the actual source commit.
+- Wiki deployment: `9f227a36-d132-46b6-97b5-dac44ced68c2`, created 2026-10-13 06:54:20 PDT. Provider artifact ETag: `72260b9358b8100ab202824bc5342c42dde10311787207a61a042b2134983409`.
+
+These are provider version/artifact identities; no local rebuild or downloaded-bundle checksum was verified. The independent units have different deployed commits. Final readback confirmed that both Production deployments and Workshop Preview's deployment/bindings remained unchanged during this inspection.
+
+| Database / use check | Observed result |
+| --- | --- |
+| Production identity | The active Hyperdrive origin matches `.env.database.production`: direct Neon endpoint `ep-purple-brook-az8nf721.c-3.ap-southeast-1.aws.neon.tech`, `neondb` / `neondb_owner`; PG17.11, UTF8, builtin `C.UTF-8` collation/ctype; 44 Workshop tables. Only read-only transactions were opened |
+| Production journal | All 15 rows exactly match the deployed Workshop commit's migration plan. Waterline: ID `15`, `created_at=1791832123747`, tag `20261012190845_contract_trusted_catalog_identity`. Ordered `id/hash/createdAt` journal SHA-256: `ae98275334bbaa2a703e2685486dc1dd772ddb383c635a481525deccbd914206`. Final readback returned the same digest |
+| Local reference | The deployed commit's 15 SQL files and journal are copied into the ignored C1 workspace and validated by the existing migration-plan reader. The checkout's additional `20261015081248_expand_discord_account_id` remains pending on Production. No checked-in SQL or metadata was edited |
+| Candidate business namespace | RDS `supabase_db` is PG17.11 with libc `C/en_US.utf8`. `public` and owner-owned `drizzle` have zero relations; no Workshop tables/functions or migration journal exist. Owner/runtime roles exist, with no observed sessions using either role |
+| Candidate managed state | The database has 20 non-system schemas, 11 extensions and 125 public functions. Exact counts show zero Auth users/identities/sessions, Storage buckets/objects, Edge functions, Mem0 memory/task rows and graph vertices/edges in the inspected tables. Platform migrations, templates and secret records are present; no row contents or secret values were read |
+| Existing services/jobs | Two snapshots show only managed-role client sessions in `supabase_db` (13–14 clients), plus platform workers. `pg_read_all_stats` is available and no client states were hidden. One existing active pg_cron job, `minutely:update_analytics_users_id1`, targets `_supabase`; no logical subscriptions were found in `supabase_db`. Nothing was paused, disabled or removed |
+| Application references | All 9 current account Workers were checked for Hyperdrive bindings: zero reference candidate `a83f13d5e8c142d69c6897c914bbc506`. Production still uses Neon `730ee51c44634c32842d9e398dd52d5b`; Preview still uses Neon `6b1b4100c5ed44729f85372639074d42`. Both still bind legacy Flagship app `8e5d3f69-8436-4373-8fe5-d87c714ee576` |
+
+**Target assessment:** the existing candidate can be considered for Workshop business migration rehearsal, preserving its managed Supabase state. The readback found no current Workshop workload or active account Worker reference, but it does not establish exclusive reservation against other direct/API clients or future use. Confirm the operator's exclusive designation and the exact business-object cleanup boundary before accepting it as the rehearsal target. Never clear the whole database/instance, platform schemas, extensions, jobs or other managed databases to create an empty target. No additional paid instance is assumed or authorized.
+
+The actual Production release and its journal now have a matching reference. The intended migration release remains a separate decision: the current checkout contains phase A changes and the sixteenth migration/catalog reference, while the live artifact predates the independent Flagship binding. Select and verify a source-compatible migration release before any deployment; do not use the full current verifier against a 15-entry restore or bundle an unrelated business migration into this move. Full source/target catalog/data parity and actual role/API behavior remain C2/C3 work.
+
+Ignored evidence is under `scratch/workshop-postgres-rehearsal/2026-10-16/c1/`: sanitized Cloudflare metadata, source journal/target inventory, candidate counts/job metadata, final readbacks and `production-lineage/`. Session cleanup checks returned zero other inspection sessions; pools were closed. No passwords, private keys, business row contents or job commands are included. The native backup-failure gap, deferred recovery rehearsal, full application isolation, operating limits and later C2–C5 gates remain open.
 
 ### C2. Export and restore the complete business dependency set
 
@@ -498,6 +528,7 @@ Preview and active Production maintenance use their local database files. Supaba
 - [x] B provisioning/connectivity: record actual managed settings, provision candidate roles/schema and independent Flagship, and verify direct/Hyperdrive sessions without changing live database bindings.
 - [ ] B acceptance: managed PG17, networking, candidate Hyperdrive, independent Production Flagship, permissions, backup/recovery and monitoring pass B1-B7.
 - [x] C local preparation: PG17.11 clients, isolated local operator inputs, a local lineage copy and prerequisite/blocker record are ready; no database operation or remote provisioning occurred.
+- [x] C1 read-only inventory: actual Production deployment/build/commit/artifact and matching 15-entry journal recorded; candidate usage and active bindings inspected. Exclusive target designation and release hold remain open.
 - [ ] C: isolated restore, application flow, write-freeze/rollback rehearsal pass; C5 operating record is complete.
 - [ ] D: authorized production cutover succeeds; only the new database accepts production writes; Preview remains on its original Neon database.
 - [ ] Observation completes; architecture documents describe the verified deployed state; any old-production retirement is recorded separately.
