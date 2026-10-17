@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import Link from 'next/link';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -37,6 +38,8 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
   const checking = props.checking ?? false;
+  // A missing or unavailable directory is a settled failure state; checking keeps the site preloader up.
+  useAppEntranceReadiness({ ready: false, failed: !checking });
   if (checking) {
     return (
       <div className="l-container c-directory-order">

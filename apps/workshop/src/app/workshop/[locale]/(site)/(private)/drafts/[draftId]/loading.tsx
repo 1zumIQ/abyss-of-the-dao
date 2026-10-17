@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 export default function DraftEditorSectionLoading() {
   const translateCopy = useTranslations(messages);
   return (
@@ -11,6 +12,7 @@ export default function DraftEditorSectionLoading() {
       aria-live="polite"
       aria-label={translateCopy("openingEditorSection2")}
     >
+      <AppEntranceHold />
       <span className="c-ed-section-loading__content">
         <span className="c-ed-section-loading__indicator" aria-hidden="true" />
         <span>{translateCopy('openingEditorSection')}</span>

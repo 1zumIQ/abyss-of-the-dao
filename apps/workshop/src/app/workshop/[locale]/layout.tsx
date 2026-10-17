@@ -1,10 +1,11 @@
-import { parseLocale, SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
+import { parseLocale, SUPPORTED_LOCALES, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
 import { ToastProvider } from '@daoyuan/ui/toast';
@@ -12,6 +13,7 @@ import { EmbedThemeBootstrap } from '@daoyuan/catalog/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
+import { messages } from '@/modules/shell/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -59,6 +61,16 @@ export default async function WorkshopRootLayout({ children, params }: Readonly<
     <html lang={locale} className={`${notoSans.variable} ${notoSerif.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <EmbedThemeBootstrap storageKey={THEME_STORAGE_KEY} />
+        <AppEntranceBootstrap />
+        <AppEntranceOverlay
+          brand={<>{translate(messages, locale, 'entrance.brand')}<em>{translate(messages, locale, 'entrance.product')}</em></>}
+          label={translate(messages, locale, 'entrance.loading')}
+          stages={{
+            resources: translate(messages, locale, 'entrance.stage.resources'),
+            startup: translate(messages, locale, 'entrance.stage.startup'),
+            content: translate(messages, locale, 'entrance.stage.content'),
+          }}
+        />
         <WorkshopLocaleProvider initialLocale={locale}>
           <ThemeProvider>
             <ToastProvider limit={5}>

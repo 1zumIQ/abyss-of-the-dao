@@ -3,7 +3,7 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
+import { ConsumerPublisherPageFallback } from '@/modules/registry/ui/client/ConsumerPublisherPage';
 
 import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
 import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
@@ -70,7 +70,7 @@ export default async function PublisherPage({ params }: PublisherPageProps) {
   const { publisherId } = await params;
   const projection = await publisherPageData(publisherId);
   return (
-    <Suspense fallback={<ConsumerMissingContent checking />}>
+    <Suspense fallback={<ConsumerPublisherPageFallback />}>
       <WorkshopPreviewConsumerPublisherPage
         initialProjection={projection}
         publisherId={publisherId}

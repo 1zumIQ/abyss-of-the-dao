@@ -132,7 +132,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 | --- | --- | --- |
 | schema | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives | `/text`, `/canonical-json`, `/versioned-envelope` |
 | config | shared TypeScript/ESLint/PostCSS and test primitives | `/eslint/next`, `/postcss`, `/tsconfig/*`, `/testing/*` |
-| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer primitives | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random` |
+| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer and full-site preloader primitives | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance` |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
 | search | provider-neutral contracts, ranking, query/pinyin, substring/Orama adapters | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring` |
 | catalog | versioning and character/lore/fortune/terms/applause domain, shared image/modal/embed/search/agent-knowledge protocols | exact capability subpaths |

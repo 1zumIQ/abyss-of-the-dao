@@ -12,7 +12,7 @@ import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { Boxes } from 'lucide-react';
-import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
+import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
@@ -29,6 +29,18 @@ import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
+
+function DirectoryBanner() {
+  const t = useTranslations(registryMessages);
+  return <div className="c-directory__banner c-app-entrance__lead"><Boxes aria-hidden="true" />
+    <div><h1>{t("public_directory")}</h1><p>{t("browse_official_dlc_and_community_mod_then_select_content_to_check_com")}</p></div>
+  </div>;
+}
+
+/** Prerendered directory shell shown until the URL-driven page renders on the client. */
+export function ConsumerDirectoryPageFallback() {
+  return <ConsumerDirectoryLayoutFallback banner={<DirectoryBanner />} />;
+}
 
 export function ConsumerDirectoryPage({
   actionSlots,
@@ -99,9 +111,7 @@ export function ConsumerDirectoryPage({
         onScopeChange={onScopeChange}
         onInstalledScopeChange={onInstalledScopeChange}
       />}
-      banner={<div className="c-directory__banner"><Boxes aria-hidden="true" />
-        <div><h1>{t("public_directory")}</h1><p>{t("browse_official_dlc_and_community_mod_then_select_content_to_check_com")}</p></div>
-      </div>}>
+      banner={<DirectoryBanner />}>
       {result !== null ? <RegistryStatus
         failureCategory={pinned.failureCategory}
         failureId={pinned.failureId}

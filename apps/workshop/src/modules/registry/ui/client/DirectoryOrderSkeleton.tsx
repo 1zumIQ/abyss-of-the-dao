@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './directory-grid-geometry';
 import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
@@ -11,8 +12,9 @@ import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles'
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
- * The pending skeleton uses shared shimmer and progress primitives. Its outer completing state controls exit,
- * its label explains the wait, and its tile count follows the initial viewport.
+ * The pending skeleton uses the shared shimmer primitive. Its outer completing state controls exit, its label
+ * explains the wait, and its tile count follows the initial viewport. Until it exits it holds the full-site
+ * preloader, so document loads reveal the arranged grid instead of this skeleton.
  */
 export function DirectoryOrderSkeleton({
   exiting,
@@ -30,7 +32,7 @@ export function DirectoryOrderSkeleton({
       role="status"
       aria-hidden={exiting || undefined}
     >
-      <div className="c-reveal-progress c-directory-order__progress" aria-hidden="true" />
+      {exiting ? null : <AppEntranceHold />}
       <div
         ref={tilesRef}
         className="c-directory-masonry__initial c-directory-order__tiles"

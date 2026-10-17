@@ -1,4 +1,5 @@
 'use client';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
 import { useEffect, useState } from 'react';
 
@@ -26,6 +27,8 @@ export function WorkshopRouteError({
   operation,
 }: Readonly<WorkshopRouteErrorProps>) {
   const [report, setReport] = useState<Readonly<{ error: Error; failureId: string | null }> | null>(null);
+  // A route error replaces the page, so a pending site preloader must not hide its retry action.
+  useAppEntranceReadiness({ ready: false, failed: true });
   useEffect(() => {
     let active = true;
     // Keep the reporting SDK out of the error screen's initial render path.

@@ -103,6 +103,7 @@ const sources: ExportSource[] = [
       './topbar.css': 'ui.topbar-styles',
       './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
       './reveal.css': 'ui.reveal-styles',
+      './app-entrance.css': 'ui.app-entrance-styles',
       './skeleton.css': 'ui.skeleton-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
     },
