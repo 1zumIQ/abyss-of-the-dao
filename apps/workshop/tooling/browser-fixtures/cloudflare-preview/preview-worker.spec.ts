@@ -224,7 +224,7 @@ for (const embedded of [false, true]) {
   test(`modal scroll locking preserves page geometry (${embedded ? 'embedded canvas' : 'page'})`, async ({ page }) => {
     await routeMissingPrimarySession(page);
     await page.goto('/workshop/configurations');
-    await expect(page.getByRole('button', { name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
     await page.evaluate((embed) => {
       if (embed) document.documentElement.setAttribute('data-embed', '');
     }, embedded);
