@@ -75,9 +75,17 @@ describe('Workshop public page routes', () => {
       route: exactReleaseRoute,
     },
     { path: '/workshop/publishers/:publisherId', route: publisherRoute },
-  ])('declares a one-year ISR fallback for $path', ({ route }) => {
+  ])('retains the one-year revalidation interval for $path', ({ route }) => {
     expect(route.revalidate).toBe(31_536_000);
     expect('dynamic' in route).toBe(false);
+  });
+
+  it.each([
+    { page: 'package', route: packageRoute },
+    { page: 'exact release', route: exactReleaseRoute },
+    { page: 'publisher', route: publisherRoute },
+  ])('leaves $page paths for on-demand generation', ({ route }) => {
+    expect(route.generateStaticParams()).toEqual([]);
   });
 
   it('uses the route language for directory metadata while preserving its public canonical URL', async () => {

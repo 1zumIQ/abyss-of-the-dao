@@ -63,7 +63,7 @@ vi.mock('next/cache', () => import('vinext/shims/cache'));
 
 type Store = Parameters<typeof createVinextResponseStoreHandler>[0];
 type Revalidator = NonNullable<NonNullable<Parameters<Store['put']>[2]>['revalidator']>;
-type Representation = 'html' | 'rsc';
+type Representation = 'html' | 'rsc' | 'rsc-prefetch';
 const privatePath = '/legal/privacy';
 const rankingsPath = '/applause/rankings';
 const accepted = { backingStoreUpdated: true, edgePurgeAccepted: true };
@@ -170,9 +170,17 @@ function fixture() {
 
   async function fetchPage(representation: Representation, requestHeaders: HeadersInit, pathname = '/v53') {
     const requestHeadersWithRepresentation = new Headers(requestHeaders);
-    requestHeadersWithRepresentation.set('Accept', representation === 'rsc' ? 'text/x-component' : 'text/html');
-    if (representation === 'rsc') requestHeadersWithRepresentation.set('RSC', '1');
-    const path = representation === 'rsc'
+    requestHeadersWithRepresentation.set('Accept', representation === 'html' ? 'text/html' : 'text/x-component');
+    if (representation !== 'html') requestHeadersWithRepresentation.set('RSC', '1');
+    if (representation === 'rsc-prefetch') {
+      requestHeadersWithRepresentation.set('Next-Router-Prefetch', '1');
+      requestHeadersWithRepresentation.set('Next-Router-Segment-Prefetch', '1');
+      requestHeadersWithRepresentation.set('Next-Router-State-Tree', encodeURIComponent(JSON.stringify(['v53', {}])));
+      requestHeadersWithRepresentation.set('Next-Url', '/v53');
+      requestHeadersWithRepresentation.set('X-Vinext-RSC-State-Fingerprint', 'visible-route-state');
+      requestHeadersWithRepresentation.set('X-Vinext-Client-Reuse-Manifest', 'visible-client-elements');
+    }
+    const path = representation !== 'html'
       ? await createRscRequestUrl(pathname, requestHeadersWithRepresentation)
       : pathname;
     const response = await handler.fetch(new Request(new URL(path, 'https://wiki.example'), {
@@ -218,7 +226,7 @@ afterEach(() => {
 });
 
 describe('hidden locale rewrite response caching', () => {
-  it.each(['html', 'rsc'] as const)('isolates %s variants and replays each resolved locale', async representation => {
+  it.each(['html', 'rsc', 'rsc-prefetch'] as const)('isolates %s variants and replays each resolved locale', async representation => {
     const { fetchPage, replay } = fixture();
     const english = await fetchPage(representation, { 'Accept-Language': 'en' });
     const chinese = await fetchPage(representation, { Cookie: 'daoyuan.locale=zh', 'Accept-Language': 'en' });
@@ -234,6 +242,11 @@ describe('hidden locale rewrite response caching', () => {
       expect(hit.body).toBe(`${locale}:public`);
       expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
       expect(hit.response.headers.get('Location')).toBeNull();
+      if (representation === 'rsc-prefetch') {
+        const navigation = await fetchPage('rsc', { Cookie: `daoyuan.locale=${locale}` });
+        expect(navigation.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+        expect(navigation.body).toBe(`${locale}:public`);
+      }
     }
     expect(new Set(await replay())).toEqual(new Set(['en:public', 'zh:public']));
   });

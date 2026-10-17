@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 import {
   createSignedPublicRouteRegistryFixture,
+  PUBLIC_ROUTE_UPDATED_PUBLISHER_NAME,
 } from '../../http/public-route-registry-fixture';
 import {
   encodePublicRouteRegistryFixture,
@@ -15,6 +16,7 @@ import { PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE } from '../public-production/fi
 import {
   CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE,
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
+  CLOUDFLARE_PREVIEW_UPDATED_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
 
@@ -26,12 +28,22 @@ if (!fixturePath) {
     'daoyuan-workshop-cloudflare-preview-',
   ));
   fixturePath = join(fixtureDirectory, 'registry-fixture.json');
-  const fixture = await createSignedPublicRouteRegistryFixture({ directoryPackageCount: 13 });
+  const signingKeyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  if (!('privateKey' in signingKeyPair)) throw new Error('Expected a Registry fixture signing key pair');
+  const options = { directoryPackageCount: 13, createdAtEpochMilliseconds: Date.now() - 60_000, signingKeyPair };
+  const fixture = await createSignedPublicRouteRegistryFixture(options);
+  const updatedFixture = await createSignedPublicRouteRegistryFixture({
+    ...options,
+    generation: '2',
+    publisherDisplayName: PUBLIC_ROUTE_UPDATED_PUBLISHER_NAME,
+  });
   await writeFile(
     fixturePath,
     encodePublicRouteRegistryFixture(fixture),
     { encoding: 'utf8', mode: 0o600 },
   );
+  await writeFile(`${fixturePath}.updated`, encodePublicRouteRegistryFixture(updatedFixture), { encoding: 'utf8', mode: 0o600 });
+  process.env[CLOUDFLARE_PREVIEW_UPDATED_FIXTURE_PATH_VARIABLE] = `${fixturePath}.updated`;
   process.env[CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE] = fixtureDirectory;
   process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE] = fixturePath;
 }
