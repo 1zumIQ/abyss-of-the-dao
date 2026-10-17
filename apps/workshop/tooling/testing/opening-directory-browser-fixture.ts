@@ -85,7 +85,7 @@ async function main(): Promise<void> {
     [signed.descriptor.indexPath, indexIdentity.bytes],
     [locator.pathname, directory.identity.bytes],
   ]);
-  const metrics = {bridgeDocuments: 0, gateDocuments: 0, apiRequests: 0, deniedRequests: 0, pointerReads: 0, indexReads: 0, directoryReads: 0, publicObjectRequests: 0, sessionReads: 0, authTransitions: 0};
+  const metrics = {bridgeDocuments: 0, apiRequests: 0, deniedRequests: 0, pointerReads: 0, indexReads: 0, directoryReads: 0, sessionReads: 0, authTransitions: 0};
   const immutableBytes = async (url: string): Promise<Uint8Array> => {
     if (!url.startsWith(contentBaseUrl)) throw new Error('Fixture content-base mismatch');
     const pathname = url.slice(contentBaseUrl.length);
@@ -125,39 +125,33 @@ async function main(): Promise<void> {
     environment: {DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'}, loadDirectory,
     authorize: readAccess,
   });
-  const bridge = await build({
+  const bridge = authMode ? null : await build({
     absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
     entryPoints: ['src/modules/registry/ui/client/opening-directory-bridge.ts'],
     bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'OpeningDirectoryFixtureBridge', target: 'es2022', minify: true,
   });
-  const javascript = bridge.outputFiles[0]?.contents;
-  if (!javascript) throw new Error('Opening bridge compilation did not produce JavaScript');
-  const gate = authMode ? await build({
+  const javascript = bridge?.outputFiles[0]?.contents;
+  if (!authMode && !javascript) throw new Error('Opening bridge compilation did not produce JavaScript');
+  const preview = authMode ? await build({
     absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
     stdin: {resolveDir: fileURLToPath(new URL('../../', import.meta.url)), loader: 'tsx', contents: `
       import {createRoot} from 'react-dom/client';
       import {AppRouterContext} from 'next/dist/shared/lib/app-router-context.shared-runtime';
-      import {z} from 'zod';
-      import {WorkshopEmbedAccessGate} from './src/app/workshop/[locale]/(embed)/embed/access-gate/_components/WorkshopEmbedAccessGate';
-      const root = document.getElementById('gate');
-      const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(root.dataset.state);
-      // Only the Next document refresh transport is adapted. The real gate,
-      // auth facade, session subscription and bridge run unchanged. As with
-      // router.refresh(), unchanged gate state keeps the existing auth provider.
-      const router = {refresh: async () => {
-        const next = z.enum(['allowed', 'unauthenticated', 'denied', 'unavailable']).parse(
-          await (await fetch('/__fixture/auth/access', {cache: 'no-store'})).text());
-        if (next !== state) location.reload();
-      }};
+      import {WorkshopConsumerPreview} from './src/modules/registry/ui/client/WorkshopConsumerPreview';
+      const root = document.getElementById('preview');
+      // Only the Next router transport is adapted. Session broadcasts update
+      // the production provider and consumer preview without a document reload.
+      const router = {refresh: () => location.reload()};
       createRoot(root).render(<AppRouterContext.Provider value={router}>
-        <WorkshopEmbedAccessGate state={state} returnTo="/workshop/embed/opening-presets" />
+        <WorkshopConsumerPreview publicPreview={false} />
       </AppRouterContext.Provider>);
     `},
-    bundle: true, write: false, platform: 'browser', format: 'iife', target: 'es2022', minify: true, jsx: 'automatic',
+    bundle: true, write: false, outfile: '__fixture/consumer-preview.js', platform: 'browser', format: 'iife', target: 'es2022', minify: true, jsx: 'automatic',
     define: {'process.env.NODE_ENV': '"production"', 'process.env.NEXT_RUNTIME': 'undefined', 'process.env': '{}'},
   }) : null;
-  const gateJavascript = gate?.outputFiles[0]?.contents;
-  if (authMode && !gateJavascript) throw new Error('Access gate compilation did not produce JavaScript');
+  const previewJavascript = preview?.outputFiles.find(file => file.path.endsWith('.js'))?.contents;
+  const previewStyles = preview?.outputFiles.find(file => file.path.endsWith('.css'))?.contents;
+  if (authMode && (!previewJavascript || !previewStyles)) throw new Error('Consumer preview compilation did not produce browser assets');
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Local opening directory bridge</title></head><body><p>Local signed directory fixture; no CDN deployment</p><script src="/__fixture/opening-bridge.js"></script><script>OpeningDirectoryFixtureBridge.installOpeningDirectoryBridge(window);</script></body></html>';
   const send = (response: ServerResponse, status: number, contentType: string, body: string | Uint8Array) => {
     response.writeHead(status, {'Content-Type': contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow'});
@@ -168,7 +162,7 @@ async function main(): Promise<void> {
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   };
   if (process.argv.includes('--check')) {
-    process.stdout.write(`Compiled signed-directory fixture${authMode ? ' with production access gate' : ''}; no listener started.\n`);
+    process.stdout.write(`Compiled signed-directory fixture${authMode ? ' with production consumer preview' : ''}; no listener started.\n`);
     return;
   }
   const server = createServer((incoming, outgoing) => {
@@ -192,9 +186,6 @@ async function main(): Promise<void> {
         send(outgoing, 204, 'text/plain', ''); return;
       }
       if (incoming.method !== 'GET') { send(outgoing, 405, 'text/plain', 'GET only'); return; }
-      if (authMode && url.pathname === '/__fixture/auth/access') {
-        send(outgoing, 200, 'text/plain', (await readAccess(request)).kind); return;
-      }
       if (authMode && url.pathname === '/__fixture/auth/return') {
         const broadcast = JSON.stringify(encodeAuthSessionBroadcast());
         // A same-origin fixture document signals the existing public session
@@ -216,22 +207,18 @@ async function main(): Promise<void> {
       if (url.pathname === '/workshop/embed/opening-presets') {
         metrics.bridgeDocuments += 1;
         if (!authMode) outgoing.setHeader('Set-Cookie', `${cookie}; Path=/workshop; HttpOnly; SameSite=Lax`);
-        outgoing.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors http://127.0.0.1:*; base-uri 'none'");
+        outgoing.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src ${authMode ? "'self' " : ''}'unsafe-inline'; connect-src 'self'; frame-ancestors http://127.0.0.1:*; base-uri 'none'`);
         if (authMode) {
           const decision = await proxy(request);
           for (const [name, value] of decision.headers) if (!name.startsWith('x-middleware-')) outgoing.setHeader(name, value);
-          const rewrite = decision.headers.get('x-middleware-rewrite');
-          if (rewrite) {
-            metrics.gateDocuments += 1;
-            const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(new URL(rewrite).pathname.split('/').at(-1));
-            send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="en"><meta charset="utf-8"><title>Workshop access verification; local fixture</title><div id="gate" data-state="${state}"></div><script src="/__fixture/access-gate.js"></script></html>`); return;
-          }
           if (decision.headers.get('x-middleware-next') !== '1') { await sendResponse(outgoing, decision); return; }
+          send(outgoing, 200, 'text/html; charset=utf-8', '<!doctype html><html lang="en"><meta charset="utf-8"><title>Workshop consumer preview; local fixture</title><link rel="stylesheet" href="/__fixture/consumer-preview.css"><div id="preview"></div><script src="/__fixture/consumer-preview.js"></script></html>'); return;
         }
         send(outgoing, 200, 'text/html; charset=utf-8', html); return;
       }
-      if (url.pathname === '/__fixture/opening-bridge.js') { send(outgoing, 200, 'text/javascript; charset=utf-8', javascript); return; }
-      if (authMode && url.pathname === '/__fixture/access-gate.js' && gateJavascript) { send(outgoing, 200, 'text/javascript; charset=utf-8', gateJavascript); return; }
+      if (url.pathname === '/__fixture/opening-bridge.js' && javascript) { send(outgoing, 200, 'text/javascript; charset=utf-8', javascript); return; }
+      if (authMode && url.pathname === '/__fixture/consumer-preview.js' && previewJavascript) { send(outgoing, 200, 'text/javascript; charset=utf-8', previewJavascript); return; }
+      if (authMode && url.pathname === '/__fixture/consumer-preview.css' && previewStyles) { send(outgoing, 200, 'text/css; charset=utf-8', previewStyles); return; }
       if (url.pathname === '/__fixture/metrics') {
         send(outgoing, 200, 'application/json', JSON.stringify({...metrics, fixture: {kind: 'local-signed-publication', authMode, sources: directory.wire.data.sources, presets: directory.wire.data.presets.map(preset => ({entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope})), directorySha256: directory.identity.sha256}})); return;
       }
@@ -243,8 +230,6 @@ async function main(): Promise<void> {
         }
         await sendResponse(outgoing, await handleDirectory(request)); return;
       }
-      const object = objects.get(url.pathname.slice(1));
-      if (object) { metrics.publicObjectRequests += 1; send(outgoing, 200, 'application/json', object); return; }
       send(outgoing, 404, 'text/plain', 'Not found');
     })().catch((error: unknown) => {
       if (!outgoing.headersSent) send(outgoing, 500, 'text/plain', 'Fixture request failed');
