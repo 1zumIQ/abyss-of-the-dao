@@ -16,7 +16,6 @@ import {
   SettingsToggleRow,
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
-import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { ShieldAlert } from 'lucide-react';
 import {
@@ -35,7 +34,6 @@ import {
 } from '@/platform/observability/client/error-reporting-preference';
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 
-import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -53,7 +51,6 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
 
 function WorkshopErrorReportingSettings() {
   const translateCopy = useTranslations(messages);
-  const titleId = useId();
   const privacyId = useId();
   const scopeId = useId();
   const [preference, setPreference] = useState(() => ({
@@ -72,55 +69,48 @@ function WorkshopErrorReportingSettings() {
   }, []);
 
   return (
-    <div aria-labelledby={titleId}>
-      <div className="c-settings-dialog__section-heading">
-        <div className="c-settings-dialog__section-title">
-          <p className="c-settings-dialog__eyebrow">{translateCopy("workshoperrorreportingsettings.privacyPreferences")}</p>
-          <div className="c-settings-dialog__section-title-row">
-            <h2 id={titleId}>{translateCopy("workshoperrorreportingsettings.diagnostics")}</h2>
-          </div>
-        </div>
-      </div>
-      <div className="c-settings-account c-settings-account--disconnected">
-        <p>
-          {translateCopy("workshoperrorreportingsettings.whenEnabledYourBrowserAutomaticallySendsDiagnosticsToDaoyuan")}</p>
-        <SettingsToggleRow
-          label={translateCopy("workshoperrorreportingsettings.automaticallySendDiagnostics")}
-          description={translateCopy("workshoperrorreportingsettings.offByDefaultTurningThisOffStopsNewDiagnostics")}
-          aria-describedby={`${privacyId} ${scopeId}`}
-          checked={preference.enabled}
-          disabled={!reportingAvailable && !preference.enabled}
-          onCheckedChange={(enabled) => {
-            if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
-              loadWorkshopBrowserObservability(
-                process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-                process.env.NEXT_PUBLIC_SENTRY_DSN,
-              );
-            }
-            setPreference(readWorkshopErrorReportingPreference());
-          }}
+    <div className="c-settings-rows">
+      <p>{translateCopy("workshoperrorreportingsettings.whenEnabledYourBrowserAutomaticallySendsDiagnosticsToDaoyuan")}</p>
+      <SettingsToggleRow
+        label={translateCopy("workshoperrorreportingsettings.automaticallySendDiagnostics")}
+        description={translateCopy("workshoperrorreportingsettings.offByDefaultTurningThisOffStopsNewDiagnostics")}
+        aria-describedby={`${privacyId} ${scopeId}`}
+        checked={preference.enabled}
+        disabled={!reportingAvailable && !preference.enabled}
+        onCheckedChange={(enabled) => {
+          if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
+            loadWorkshopBrowserObservability(
+              process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+              process.env.NEXT_PUBLIC_SENTRY_DSN,
+            );
+          }
+          setPreference(readWorkshopErrorReportingPreference());
+        }}
+      />
+      <AccountPrivacyDisclosure id={privacyId}>
+        {translateCopy("workshoperrorreportingsettings.diagnosticsIncludeErrorDetailsLocationsAndRuntimeWarningsThey")}
+      </AccountPrivacyDisclosure>
+      <p id={scopeId}>
+        {translateCopy("workshoperrorreportingsettings.thisChoiceIsSavedInThisBrowserCheckIt")}
+      </p>
+      {!reportingAvailable ? (
+        <FeedbackStatus
+          className="justify-start"
+          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
+          tone="info"
+          summary={translateCopy("workshoperrorreportingsettings.diagnosticReportingIsUnavailable")}
+          message={translateCopy("workshoperrorreportingsettings.diagnosticsCannotBeSentRightNowYouCanContinue")}
         />
-        <AccountPrivacyDisclosure id={privacyId}>
-          {translateCopy("workshoperrorreportingsettings.diagnosticsIncludeErrorDetailsLocationsAndRuntimeWarningsThey")}</AccountPrivacyDisclosure>
-        <p id={scopeId}>
-          {translateCopy("workshoperrorreportingsettings.thisChoiceIsSavedInThisBrowserCheckIt")}</p>
-        {!reportingAvailable ? (
-          <FeedbackStatus
-            label={translateCopy("workshoperrorreportingsettings.diagnostics")}
-            tone="info"
-            summary={translateCopy("workshoperrorreportingsettings.diagnosticReportingIsUnavailable")}
-            message={translateCopy("workshoperrorreportingsettings.diagnosticsCannotBeSentRightNowYouCanContinue")}
-          />
-        ) : null}
-        {!preference.storageAvailable ? (
-          <FeedbackStatus
-            label={translateCopy("workshoperrorreportingsettings.diagnostics")}
-            tone="error"
-            summary={translateCopy("workshoperrorreportingsettings.settingNotSavedReportingStoppedOnThisPage")}
-            message={translateCopy("workshoperrorreportingsettings.theSettingCouldNotBeSavedThisPageHas")}
-          />
-        ) : null}
-      </div>
+      ) : null}
+      {!preference.storageAvailable ? (
+        <FeedbackStatus
+          className="justify-start"
+          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
+          tone="error"
+          summary={translateCopy("workshoperrorreportingsettings.settingNotSavedReportingStoppedOnThisPage")}
+          message={translateCopy("workshoperrorreportingsettings.theSettingCouldNotBeSavedThisPageHas")}
+        />
+      ) : null}
     </div>
   );
 }
@@ -238,9 +228,10 @@ export function WorkshopAccountSettingsDialog({
         id: 'error-reporting',
         label: translateCopy("workshoperrorreportingsettings.diagnostics"),
         icon: <ShieldAlert aria-hidden="true" />,
+        eyebrow: translateCopy("workshoperrorreportingsettings.privacyPreferences"),
+        title: translateCopy("workshoperrorreportingsettings.diagnostics"),
         content: <WorkshopErrorReportingSettings />,
       }]}
-      classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) cancelOwnLogin();
@@ -264,10 +255,6 @@ export function WorkshopAccountSettingsDialog({
         : translateCopy("workshopaccountsettingsdialog.signInWithDiscordToDownloadAndApplyWorkshop")}
       privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd")}
       error={error ? getAuthMessage(error, locale) : undefined}
-      errorAction={logoutFailed && !session && !hasDownloadAuthorization ? (
-        <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
-          {translateCopy("workshopaccountsettingsdialog.retrySignOut")}</Button>
-      ) : undefined}
       notice={snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined}
       loginPending={isBrowserAuthLoginPending(snapshot.flow)}
       loginContinuation={snapshot.flow.continuation ? {
@@ -277,7 +264,7 @@ export function WorkshopAccountSettingsDialog({
         onContinue: () => facade.continueLogin(),
       } : undefined}
       logoutPending={logoutPending}
-      logoutLabel={logoutFailed ? translateCopy("workshopaccountsettingsdialog.retrySignOut") : undefined}
+      logoutFailed={logoutFailed}
       onLogin={() => {
         setError(undefined);
         setLogoutFailed(false);
