@@ -9,7 +9,7 @@ const manifestPath = resolve(
 );
 
 const vinextPatchManifestSchema = z.object({
-  schemaVersion: z.literal(11),
+  schemaVersion: z.literal(12),
   data: z.object({
     package: z.literal('vinext'),
     packageVersion: z.literal('1.1.0'),
@@ -25,6 +25,7 @@ const vinextPatchManifestSchema = z.object({
       z.literal('browser-search-params-identity'),
       z.literal('encoded-route-handler-cache-identity'),
       z.literal('rewritten-navigation-rsc-cache'),
+      z.literal('locale-independent-client-state'),
     ]),
   }),
 });

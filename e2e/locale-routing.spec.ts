@@ -10,6 +10,8 @@ type Zone = {
   routes: readonly [PageRoute, PageRoute];
   noJavaScript: { browserLocale: string; cookie: Locale };
   navigation: { name: LocaleText; target: LocaleText };
+  search: LocaleText;
+  chineseDescription: RegExp;
   readyButton?: Record<Locale, RegExp>;
 };
 
@@ -30,6 +32,8 @@ const zones: readonly [Zone, Zone] = [
       name: { en: 'Daoyuan WIKI main navigation', zh: '道渊 WIKI 主导航' },
       target: { en: 'Changelog', zh: '更新日志' },
     },
+    search: { en: 'Search characters', zh: '搜索人物' },
+    chineseDescription: /^浏览《道渊》/u,
   },
   {
     name: 'Workshop',
@@ -43,6 +47,8 @@ const zones: readonly [Zone, Zone] = [
       name: { en: 'DaoYuan Workshop main navigation', zh: '道渊工坊主导航' },
       target: { en: 'Local preview', zh: '本地预览' },
     },
+    search: { en: 'Search public content', zh: '搜索公开内容' },
+    chineseDescription: /^浏览道渊官方/u,
     readyButton: { en: /^Notifications(?:, \d+ unread)?$/u, zh: /^通知(?:，\d+ 条未读)?$/u },
   },
 ];
@@ -131,14 +137,21 @@ async function navigateToTarget(page: Page, zone: Zone, locale: Locale) {
     .getByRole('link', { name: zone.navigation.target[locale], exact: true }).click();
 }
 
-async function switchToChinese(page: Page) {
+async function switchToChinese(page: Page, zone: Zone) {
   await page.getByRole('button', { name: settings.en, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: settings.en, exact: true });
   await dialog.getByRole('button', { name: 'Language', exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
+  // Searching the whole document catches stale metadata left outside <head>.
+  await expect.poll(() => page.locator('meta[name="description"]')
+    .evaluateAll(elements => elements.map(element => element.getAttribute('content'))))
+    .toEqual([expect.stringMatching(zone.chineseDescription)]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  // The refreshed route keeps the dialog and its selected section mounted.
+  const translatedDialog = page.getByRole('dialog', { name: settings.zh, exact: true });
+  await expect(translatedDialog.getByRole('combobox', { name: '语言', exact: true })).toHaveValue('zh');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: settings.zh, exact: true })).toHaveCount(0);
+  await expect(translatedDialog).toHaveCount(0);
 }
 
 for (const zone of zones) {
@@ -174,7 +187,7 @@ for (const zone of zones) {
       await navigateToTarget(page, zone, 'en');
       await expectRoute(page, zone, zone.routes[1], 'en');
       await page.goBack();
-      await switchToChinese(page);
+      await switchToChinese(page, zone);
       await expectRoute(page, zone, zone.routes[0], 'zh');
       await keepFramesFrom(page, zone.routes[0].heading.zh);
       await page.goForward();
@@ -184,6 +197,20 @@ for (const zone of zones) {
       await expectRoute(page, zone, zone.routes[0], 'zh');
       await expectLocaleFrames(page, 'zh', zone.routes);
       expect((await context.cookies(baseURL!)).find(({ name }) => name === localeCookie)?.value).toBe('zh');
+    });
+
+    test('preserves the current search input while changing language', async ({ page }) => {
+      await page.goto(zone.routes[0].path);
+      await expectRoute(page, zone, zone.routes[0], 'en');
+      const search = page.getByRole('searchbox', { name: zone.search.en, exact: true });
+      await search.fill('林若悠');
+
+      await switchToChinese(page, zone);
+
+      const translatedSearch = page.getByRole('searchbox', { name: zone.search.zh, exact: true });
+      await expect(translatedSearch).toBeVisible();
+      await expect(translatedSearch).toHaveValue('林若悠');
+      await expectRoute(page, zone, zone.routes[0], 'zh');
     });
   });
 }
