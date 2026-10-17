@@ -28,6 +28,7 @@ import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/co
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useHydrated } from '@/shared/ui/useHydrated';
+import { chunkRows, readCssLength } from '@/shared/ui/grid-metrics';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
@@ -137,31 +138,6 @@ function captureCardTargets(grid: HTMLElement): GridTarget[] {
   });
 }
 
-function getRootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
-}
-
-function parseCssLength(value: string, fallbackPx: number): number {
-  const trimmed = value.trim();
-  if (!trimmed) return fallbackPx;
-
-  if (trimmed.endsWith('rem')) {
-    return (Number.parseFloat(trimmed) || 0) * getRootFontSize() || fallbackPx;
-  }
-
-  if (trimmed.endsWith('px')) {
-    return Number.parseFloat(trimmed) || fallbackPx;
-  }
-
-  const numeric = Number.parseFloat(trimmed);
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : fallbackPx;
-}
-
-function readCssLength(style: CSSStyleDeclaration, property: string, fallbackRem: number): number {
-  return parseCssLength(style.getPropertyValue(property), fallbackRem * getRootFontSize());
-}
-
 /**
  * Featured chrome is the sum of in-flow block paddings only.
  * Inter-row spacing is owned exclusively by --character-grid-gap so featured
@@ -181,23 +157,12 @@ function measureFeaturedRowChromePx(style: CSSStyleDeclaration): number {
   return paddingStartPx + paddingEndPx;
 }
 
-function chunkCharacters(characters: GalleryCharacter[], columns: number): GalleryCharacter[][] {
-  const rows: GalleryCharacter[][] = [];
-  const safeColumns = Math.max(1, columns);
-
-  for (let index = 0; index < characters.length; index += safeColumns) {
-    rows.push(characters.slice(index, index + safeColumns));
-  }
-
-  return rows;
-}
-
 function buildGridRows(
   characters: GalleryCharacter[],
   columns: number,
   includeLoadingRow: boolean,
 ): GridRow[] {
-  const characterRows = chunkCharacters(characters, columns).map((row, characterRowIndex) => ({
+  const characterRows = chunkRows(characters, columns).map((row, characterRowIndex) => ({
     kind: 'characters' as const,
     characters: row,
     characterRowIndex,
