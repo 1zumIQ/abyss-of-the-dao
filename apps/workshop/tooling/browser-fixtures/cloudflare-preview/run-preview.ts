@@ -24,6 +24,7 @@ import {
   verifyAuthoringDocuments,
   verifyDisabledWorkshopResponse,
   verifySharedEmbedShells,
+  verifySharedPublicPages,
   verifyWorkshopPublicRouteSemantics,
 } from '../../http/verify-public-route-semantics';
 import {
@@ -225,11 +226,12 @@ try {
     httpMetadata: { contentType: 'application/json' },
   });
   await verifyWorkshopPublicRouteSemantics(origin);
+  await verifySharedPublicPages(origin, 'x-vinext-cache');
   await verifyAuthoringDocuments(origin);
   if (indexReads === 0 || unexpectedRequests.length > 0) {
     throw new Error(`Registry fixture reads failed: index=${indexReads}, unexpected=${unexpectedRequests.join(', ')}`);
   }
-  process.stdout.write('Cloudflare public HTTP semantics verified (enabled, disabled, signed Registry, shared cache, documents).\n');
+  process.stdout.write('Cloudflare public HTTP semantics verified (enabled, disabled, signed Registry, shared cache, public page ISR, documents).\n');
   await new Promise<void>((resolvePromise) => {
     process.once('SIGINT', resolvePromise);
     process.once('SIGTERM', resolvePromise);

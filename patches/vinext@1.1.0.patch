@@ -81,9 +81,9 @@ diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +{
-+  "schemaVersion": 10,
++  "schemaVersion": 11,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.1.0",
@@ -97,7 +97,8 @@ new file mode 100644
 +      "explicit-route-provider-cache-policy",
 +      "request-interception-cache-identity",
 +      "browser-search-params-identity",
-+      "encoded-route-handler-cache-identity"
++      "encoded-route-handler-cache-identity",
++      "rewritten-navigation-rsc-cache"
 +    ]
 +  }
 +}
@@ -241,6 +242,15 @@ diff --git a/dist/server/app-elements.js b/dist/server/app-elements.js
 diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
 --- a/dist/server/app-rsc-handler.js
 +++ b/dist/server/app-rsc-handler.js
+@@ -440,7 +440,7 @@
+ 		const cache = responseStageProbeMode || isOnDemandRevalidate || (props.kind === "app-page" || props.kind === "app-route-handler") && (props.bypassInterceptionContextCache || props.forceDynamic === true && responseStagePolicy === null) ? "bypass" : canUseSharedWorkerResponseStage ? "shared" : "bypass";
+ 		let dispatchRequest = props.kind === "app-page" ? prepareSharedAppPageDispatch(stageRequest, cache) : stageRequest;
+ 		let canonicalRsc = null;
+-		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && props.matchKind === "request" && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
++		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && (props.matchKind === "request" || props.matchKind === "resolved" && props.renderMode === "navigation") && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
+ 			const headers = new Headers(dispatchRequest.headers);
+ 			if (props.renderMode === "navigation" ? canonicalizePrewarmableRscRequestHeaders(headers) : props.renderMode === "prefetch-loading-shell" && props.canUseCanonicalLoadingShell ? canonicalizeLoadingShellRscRequestHeaders(headers) : false) {
+ 				canonicalRsc = {
 @@ -1129,15 +1129,18 @@
  	match = renderedRouteMatch(match);
  	const { route, params } = match;

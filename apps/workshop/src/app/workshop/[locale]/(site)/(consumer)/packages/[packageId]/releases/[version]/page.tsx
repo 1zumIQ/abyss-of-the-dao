@@ -25,6 +25,10 @@ interface ExactReleasePageProps {
 
 export const revalidate = 31_536_000;
 
+export function generateStaticParams() {
+  return [];
+}
+
 async function exactReleasePageData(packageId: string, version: string) {
   try {
     return await loadExactPublicPackageRelease(packageId, version);

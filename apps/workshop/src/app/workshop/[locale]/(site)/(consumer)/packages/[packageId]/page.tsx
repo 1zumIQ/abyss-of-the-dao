@@ -27,6 +27,10 @@ interface PackagePageProps {
 
 export const revalidate = 31_536_000;
 
+export function generateStaticParams() {
+  return [];
+}
+
 async function packagePageData(packageId: string) {
   try {
     return await loadLatestPublicPackage(packageId);

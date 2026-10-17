@@ -29,7 +29,7 @@ describe('vinext patch contract', () => {
 
   it('strips additive fields from the current manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 10,
+      schemaVersion: 11,
       ignored: true,
       data: {
         package: 'vinext',
@@ -45,6 +45,7 @@ describe('vinext patch contract', () => {
           'request-interception-cache-identity',
           'browser-search-params-identity',
           'encoded-route-handler-cache-identity',
+          'rewritten-navigation-rsc-cache',
         ],
         ignored: true,
       },
@@ -62,13 +63,14 @@ describe('vinext patch contract', () => {
         'request-interception-cache-identity',
         'browser-search-params-identity',
         'encoded-route-handler-cache-identity',
+        'rewritten-navigation-rsc-cache',
       ],
     });
   });
 
   it('rejects an incomplete patch capability set', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 10,
+      schemaVersion: 11,
       data: {
         package: 'vinext',
         packageVersion: '1.1.0',
@@ -79,7 +81,7 @@ describe('vinext patch contract', () => {
 
   it('rejects an unknown future manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 11,
+      schemaVersion: 12,
       data: {},
     }))).rejects.toThrow('capability manifest is incompatible');
   });
