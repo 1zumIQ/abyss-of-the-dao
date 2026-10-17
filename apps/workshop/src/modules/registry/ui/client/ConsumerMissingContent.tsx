@@ -15,6 +15,8 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
+import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
+import { INITIAL_VISIBLE_ITEMS } from './directory-grid-geometry';
 
 type ConsumerMissingContentProps = Readonly<{
   checking?: boolean;
@@ -37,15 +39,9 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
   const checking = props.checking ?? false;
   if (checking) {
     return (
-      <section
-        className="l-container c-empty c-pub-missing"
-        role="status"
-        aria-atomic="true"
-        aria-live="polite"
-      >
-        <h1 className="c-empty__title">{t("finding_public_content")}</h1>
-        <p className="c-empty__description">{t("looking_for_this_content")}</p>
-      </section>
+      <div className="l-container c-directory-order">
+        <DirectoryOrderSkeleton exiting={false} itemCount={INITIAL_VISIBLE_ITEMS} />
+      </div>
     );
   }
 

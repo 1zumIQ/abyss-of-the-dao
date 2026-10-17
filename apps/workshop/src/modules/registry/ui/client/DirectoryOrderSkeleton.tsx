@@ -5,8 +5,7 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { INITIAL_VISIBLE_ITEMS } from './VirtualizedPackageMasonry';
-import { readDirectoryGridGeometry } from './directory-grid-geometry';
+import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './directory-grid-geometry';
 import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;

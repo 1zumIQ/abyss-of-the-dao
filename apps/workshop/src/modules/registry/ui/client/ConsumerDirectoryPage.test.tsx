@@ -442,8 +442,10 @@ describe('consumer directory Registry takeover', () => {
       </NuqsTestingAdapter>,
     );
 
-    expect(screen.getByText("Looking for this content."))
-      .toBeInTheDocument();
+    expect(screen.getByRole('status'))
+      .toHaveTextContent("Arranging directory content");
+    expect(screen.queryByRole('heading', { name: "Finding public content" }))
+      .not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Registry Pinned/ }))
       .not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Server Next/ }))
