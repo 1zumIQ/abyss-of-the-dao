@@ -447,7 +447,7 @@ function MobileTopBar({
   }, [searchOpen]);
 
   return (
-    <header className="c-mobile-topbar">
+    <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade">
       {searchOpen && search ? (
         <MobileSearchField
           ref={searchInputRef}
@@ -903,8 +903,8 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
   };
 
   return (
-    <div className="c-mobile-navigation">
-      <nav className="c-mobile-tabbar" aria-label={navigationLabel}>
+    <div className="c-mobile-navigation c-app-entrance__navigation">
+      <nav className="c-mobile-tabbar c-app-entrance__cascade" aria-label={navigationLabel}>
         {visibleTabs.filter((tab) => !tab.standalone).map(renderTab)}
       </nav>
       {visibleTabs.filter((tab) => tab.standalone).map(renderTab)}

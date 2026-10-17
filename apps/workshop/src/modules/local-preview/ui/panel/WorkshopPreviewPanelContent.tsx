@@ -58,7 +58,8 @@ export function WorkshopPreviewPanelContent({
   const content = (
     <section
       aria-labelledby={headingId}
-      className={styles.dock}
+      // The dock joins the site entrance as its last, separate participant.
+      className={`${styles.dock} c-app-entrance__panel`}
       data-expanded={expanded}
       role="region"
     >

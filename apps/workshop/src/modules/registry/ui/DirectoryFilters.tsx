@@ -18,7 +18,7 @@ const DIRECTORY_TYPE_OPTIONS = [
 export function DirectoryFilters({ query, setQuery, setTag, setType, links, title: suppliedTitle }: Readonly<{
   title?: string;
   links?: ReactNode;
-  query: PublicDirectoryQuery;
+  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>;
   setQuery: (query: string | null) => void;
   setTag: (tag: WorkshopPackageTagId | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
@@ -28,7 +28,7 @@ export function DirectoryFilters({ query, setQuery, setTag, setType, links, titl
   const title = suppliedTitle ?? t("public_directory");
   const active = query.query !== null || query.type !== 'all' || query.tag !== null;
   return (
-    <aside className="c-directory-sidebar c-grid-reflow-sidebar" id="workshop-directory-sidebar" aria-label={t("directory_filters")}>
+    <aside className="c-directory-sidebar c-grid-reflow-sidebar c-app-entrance__sidebar c-app-entrance__cascade" id="workshop-directory-sidebar" aria-label={t("directory_filters")}>
       <div className="c-directory-sidebar__intro">
         <Boxes aria-hidden="true" />
         <h2>{title}</h2>

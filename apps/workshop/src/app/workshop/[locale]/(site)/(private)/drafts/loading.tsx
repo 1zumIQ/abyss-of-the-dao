@@ -3,11 +3,13 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import '@/modules/authoring/ui/editor/editor.css';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 export default function DraftEditorLoading() {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-ed-shell l-container" role="status" aria-label={translateCopy("loadingDraft2")}>
+      <AppEntranceHold />
       <aside className="c-ed-side" aria-hidden="true">
         <div className="c-ed-side__body">
           <div className="c-skeleton c-ed-loading__title" />
