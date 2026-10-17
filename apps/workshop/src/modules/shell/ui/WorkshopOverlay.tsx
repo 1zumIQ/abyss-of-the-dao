@@ -28,7 +28,7 @@ const WORKSHOP_OVERLAY_CHROME_CLASSES = {
   title: 'c-workshop-overlay__title',
 } as const;
 
-export const WORKSHOP_MODAL_CHROME_CLASSES = {
+const WORKSHOP_MODAL_CHROME_CLASSES = {
   ...WORKSHOP_OVERLAY_CHROME_CLASSES,
   content: 'c-workshop-overlay__surface c-workshop-overlay__surface--modal',
 } as const;

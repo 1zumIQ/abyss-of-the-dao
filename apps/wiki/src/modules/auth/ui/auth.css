@@ -69,34 +69,79 @@
 }
 
 .c-settings-account__quota {
-  padding: 0.875rem 0;
-  border-block: 0.0625rem solid color-mix(in srgb, var(--gold) 28%, transparent);
+  display: grid;
+  gap: 0.625rem;
 }
 
-.c-settings-account__quota > div {
+.c-settings-account__quota-summary {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.c-settings-account__quota span {
-  color: var(--text-muted);
-  font-size: 0.82rem;
+.c-settings-account__quota-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
-.c-settings-account__quota strong {
+.c-settings-account__quota-reset {
+  display: inline-flex;
+  height: 1.125rem;
+  align-items: center;
+  padding: 0 0.4375rem;
+  border: 0.0625rem solid var(--border);
+  border-radius: 999rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-settings-account__quota-value {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-settings-account__quota-value strong {
   color: var(--gold-bright);
   font-family: var(--font-serif);
-  font-size: 1.8rem;
-  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
-.c-settings-account__quota p {
-  margin: 0.35rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+.c-settings-account__quota[data-state='exhausted'] .c-settings-account__quota-value strong {
+  color: var(--red);
+}
+
+.c-settings-account__quota-track {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999rem;
+  background: var(--muted);
+}
+
+.c-settings-account__quota-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width 300ms ease-out;
+}
+
+.c-settings-account__quota[data-state='exhausted'] .c-settings-account__quota-fill {
+  background: var(--red);
 }
 
 .c-auth-disclosure {
@@ -243,7 +288,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-auth-button {
+  .c-auth-button,
+  .c-settings-account__quota-fill {
     transition: none;
   }
 }

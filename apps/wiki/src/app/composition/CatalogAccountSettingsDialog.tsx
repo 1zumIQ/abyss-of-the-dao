@@ -10,7 +10,6 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
-import { PillButton } from '@/shared/ui/PillButton';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -20,8 +19,10 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ImageSettingsSection } from '@/modules/catalog/preferences/ui/ImageSettingsSection';
-
+import {
+  ImageSettingsSection,
+  useImageSettingsSectionMetadata,
+} from '@/modules/catalog/preferences/ui/ImageSettingsSection';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const t = useTranslations(chromeMessages);
@@ -32,13 +33,31 @@ function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
     if (enabled) void store.ensureQuota();
   }, [enabled, store]);
 
+  const known = quota.state !== 'unknown';
+  const percent = known ? (quota.remaining / quota.limit) * 100 : 0;
+
   return (
-    <div className="c-settings-account__quota">
-      <div>
-        <span>{t('applause')}</span>
-        <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
+    <div className="c-settings-account__quota" data-state={quota.state}>
+      <div className="c-settings-account__quota-summary">
+        <span className="c-settings-account__quota-label">
+          {t('applause')}
+          <span className="c-settings-account__quota-reset">{t('refreshedDaily')}</span>
+        </span>
+        <span className="c-settings-account__quota-value">
+          <strong>{known ? quota.remaining : '…'}</strong>
+          {known ? <span> / {quota.limit}</span> : null}
+        </span>
       </div>
-      <p>{t('refreshedDaily')}</p>
+      <div
+        className="c-settings-account__quota-track"
+        role="progressbar"
+        aria-label={t('applause')}
+        aria-valuemin={0}
+        aria-valuemax={quota.limit}
+        aria-valuenow={known ? quota.remaining : undefined}
+      >
+        <span className="c-settings-account__quota-fill" style={{ width: `${percent}%` }} />
+      </div>
     </div>
   );
 }
@@ -49,6 +68,7 @@ export function CatalogAccountSettingsDialog({
   settings: AuthSettingsDialogRenderProps;
 }) {
   const t = useTranslations(chromeMessages);
+  const imageSection = useImageSettingsSectionMetadata();
   const { locale } = useLocale();
   const hasApplauseAuthorization = settings.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -72,11 +92,6 @@ export function CatalogAccountSettingsDialog({
         } : undefined}
         connected={hasApplauseAuthorization}
         error={settings.error}
-        errorAction={settings.logoutFailed && !connected ? (
-          <PillButton type="button" variant="outline" disabled={settings.logoutPending} onClick={settings.onLogout}>
-            {t('retryLogout')}
-          </PillButton>
-        ) : undefined}
         notice={settings.notice}
         loginPending={settings.loginPending}
         loginContinuation={settings.continuation ? {
@@ -86,7 +101,7 @@ export function CatalogAccountSettingsDialog({
         onLogin={settings.onLogin}
         onLogout={settings.onLogout}
         logoutPending={settings.logoutPending}
-        logoutLabel={settings.logoutFailed ? t('retryLogout') : undefined}
+        logoutFailed={settings.logoutFailed}
         accountSupplement={(
           <>
             {!settings.session ? <p>{t('applauseAvailable')}</p> : null}
@@ -99,6 +114,8 @@ export function CatalogAccountSettingsDialog({
           id: 'image',
           label: t('images'),
           icon: <ImageIcon aria-hidden="true" />,
+          eyebrow: imageSection.eyebrow,
+          title: imageSection.title,
           content: <ImageSettingsSection />,
         }]}
       />
