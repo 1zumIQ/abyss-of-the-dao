@@ -15,7 +15,6 @@ import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
@@ -40,9 +39,6 @@ const prefetchMock = vi.hoisted(() => vi.fn());
 const pendingMainNavigationHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
-const nextSearchParamsOverride = vi.hoisted(() => ({
-  current: undefined as string | undefined,
-}));
 const LATEST_RANKINGS_HREF = '/applause/rankings/weekly/2026-W31' as const;
 const gallerySearchStateOverride = vi.hoisted(() => {
   const ready = (ids: number[]): CatalogSearchState => ({
@@ -60,9 +56,7 @@ const gallerySearchStateOverride = vi.hoisted(() => {
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(
-    nextSearchParamsOverride.current ?? window.location.search,
-  ),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
 vi.mock('next/link', async () => {
@@ -441,9 +435,7 @@ describe('GalleryClient', () => {
     pushMock.mockClear();
     prefetchMock.mockClear();
     pendingMainNavigationHref.current = undefined;
-    nextSearchParamsOverride.current = undefined;
     gallerySearchStateOverride.current = null;
-    resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
@@ -545,10 +537,9 @@ describe('GalleryClient', () => {
     expect(screen.getByRole('button', { name: '韩立' })).toBeInTheDocument();
   });
 
-  it('restores ranked sorting from the browser URL when force-static hides Next search params', async () => {
+  it('restores ranked sorting from the URL and preserves it through modal opening', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
-    nextSearchParamsOverride.current = '';
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
       [han.id, 20],
@@ -578,9 +569,8 @@ describe('GalleryClient', () => {
     );
   });
 
-  it('cleans the home redirect marker from the browser URL under force-static', async () => {
+  it('cleans the home redirect marker while preserving sorting in the URL', async () => {
     window.history.replaceState({}, '', '/v51?sort=legacy&fromHome=true');
-    nextSearchParamsOverride.current = '';
 
     renderGallery();
 

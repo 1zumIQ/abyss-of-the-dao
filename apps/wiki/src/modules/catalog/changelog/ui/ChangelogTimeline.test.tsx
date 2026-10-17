@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { ChangelogTimeline, type ChangelogItem } from './ChangelogTimeline';
 import {
   ModalInteractionProvider,
-  resetPrefetchedRoutes,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -141,7 +140,6 @@ describe('ChangelogTimeline', () => {
     mockPush.mockClear();
     mockMeasureElement.mockClear();
     mockMeasure.mockClear();
-    resetPrefetchedRoutes();
     mockUseWindowVirtualizer.mockReset();
     mockUseWindowVirtualizer.mockImplementation(() => ({
       getVirtualItems: () => [{ index: 0, key: 'row-0', start: 0 }],

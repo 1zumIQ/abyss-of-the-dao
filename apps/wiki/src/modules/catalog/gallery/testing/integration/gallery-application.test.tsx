@@ -25,7 +25,6 @@ import {
   consumeShareModalPendingTarget,
   writeShareModalPendingTarget,
 } from '@/modules/catalog/sharing/modal-opening';
-import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
@@ -184,7 +183,6 @@ describe('Gallery application integration', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
-    resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
@@ -337,7 +335,7 @@ describe('Gallery application integration', () => {
 
     expect(prefetchMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
 

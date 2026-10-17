@@ -2,7 +2,7 @@
 
 ## Vinext 1.1.0
 
-`vinext@1.1.0` retains seven repository-owned capabilities:
+`vinext@1.1.0` retains nine repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -10,6 +10,10 @@
 - Resolve interception ownership from committed App Elements layout IDs.
 - Resolve prefetch interception through the browser runtime; return no context until available.
 - Reuse prepared prefetch payloads whose mounted slots match the committed state.
+- Key visited and seeded prefetch responses by their original request interception context;
+  middleware-rewritten payload paths must not replace the identity used for lookup.
+- Read the browser's committed query after hydration; retain the server query only for the
+  hydration snapshot and server-rendered page props, including rewritten queries.
 - Send only navigation-owned route graph fields to the browser.
 - Preserve the application's `no-transform` directive when replacing storage policy, keeping
   Registry pointer and search byte/ETag contracts without changing CDN admission.
@@ -45,7 +49,7 @@ boundary. Regressions use the installed adapters and substitute only storage/ren
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 8 identifies this release's seven capabilities. Old framework/browser wire readers
+Schema 9 identifies this release's nine capabilities. Old framework/browser wire readers
 and application schema readers are unchanged.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
