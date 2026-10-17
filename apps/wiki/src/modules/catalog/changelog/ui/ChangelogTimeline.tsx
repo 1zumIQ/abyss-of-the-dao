@@ -19,6 +19,7 @@ import {
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
 import { useHydrated } from '@/shared/ui/useHydrated';
+import { chunkRows, getRootFontSize, readCssLength } from '@/shared/ui/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -81,42 +82,6 @@ const UPDATED_ROW_HEIGHT_REM = 10.5;
 const MAX_UPDATED_COLUMNS = 2;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function getRootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
-}
-
-function parseCssLength(value: string, fallbackPx: number): number {
-  const trimmed = value.trim();
-  if (!trimmed) return fallbackPx;
-
-  if (trimmed.endsWith('rem')) {
-    return (Number.parseFloat(trimmed) || 0) * getRootFontSize() || fallbackPx;
-  }
-
-  if (trimmed.endsWith('px')) {
-    return Number.parseFloat(trimmed) || fallbackPx;
-  }
-
-  const numeric = Number.parseFloat(trimmed);
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : fallbackPx;
-}
-
-function readCssLength(style: CSSStyleDeclaration, property: string, fallbackRem: number): number {
-  return parseCssLength(style.getPropertyValue(property), fallbackRem * getRootFontSize());
-}
-
-function chunkItems<T>(items: T[], columns: number): T[][] {
-  const rows: T[][] = [];
-  const safeColumns = Math.max(1, columns);
-
-  for (let index = 0; index < items.length; index += safeColumns) {
-    rows.push(items.slice(index, index + safeColumns));
-  }
-
-  return rows;
-}
 
 function hasMetricChanged(current: RowMetrics, next: RowMetrics): boolean {
   return (
@@ -198,7 +163,7 @@ function useVirtualRows<T>(
     };
   }, [hydrated, items.length, options]);
 
-  const rows = useMemo(() => chunkItems(items, metrics.columns), [items, metrics.columns]);
+  const rows = useMemo(() => chunkRows(items, metrics.columns), [items, metrics.columns]);
   const hasVirtualizableItems = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
   const {
     isActive: shouldVirtualize,

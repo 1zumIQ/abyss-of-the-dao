@@ -4,10 +4,10 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Badge } from '@daoyuan/ui/badge';
-import { FortuneGalleryComposition } from '@/app/composition/FortuneGalleryComposition';
 import {
   FortuneCountBadge,
   FortuneDirectory,
+  FortuneGallery,
   FortunePageProvider,
 } from '@/modules/catalog/fortune/ui';
 import { getFortuneSummaryData } from '@/modules/catalog/fortune/query';
@@ -84,7 +84,7 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
                 <div className="c-character-detail__separator-line" />
               </div>
 
-              <FortuneGalleryComposition />
+              <FortuneGallery />
             </section>
           </FortunePageProvider>
         </article>

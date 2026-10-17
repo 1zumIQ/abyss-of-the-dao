@@ -205,20 +205,6 @@ export function AuthProvider({
         case 'redirected':
           return;
         case 'authenticated':
-          promptConsumerPolicyId.current = undefined;
-          setSettingsError(undefined);
-          setLogoutFailed(false);
-          if (result.intent === 'settings') {
-            setSettingsOpen(true);
-            return;
-          }
-          setPrompt((current) => ({
-            ...current,
-            open: false,
-            errorKey: undefined,
-              }));
-          notify?.({ message: <AuthConnectedNotice />, tone: 'success' });
-          return;
         case 'authorized':
           promptConsumerPolicyId.current = undefined;
           setSettingsError(undefined);
@@ -231,17 +217,10 @@ export function AuthProvider({
             ...current,
             open: false,
             errorKey: undefined,
-              }));
+          }));
           notify?.({ message: <AuthConnectedNotice />, tone: 'success' });
           return;
         case 'user-cancelled':
-          if (result.intent === 'settings') {
-            setSettingsOpen(true);
-            setSettingsError(result.presentation.messageKey);
-            return;
-          }
-          showPrompt('required', result.presentation.messageKey);
-          return;
         case 'failure':
           if (result.intent === 'settings') {
             setSettingsOpen(true);

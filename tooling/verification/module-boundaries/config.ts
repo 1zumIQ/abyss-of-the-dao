@@ -102,6 +102,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/shared/ui/CatalogSearchControls',
       },
       {
+        entryFile: 'apps/wiki/src/shared/ui/grid-metrics.ts',
+        importPath: '@/shared/ui/grid-metrics',
+      },
+      {
         entryFile: 'apps/wiki/src/shared/ui/LoadingSkeleton.tsx',
         importPath: '@/shared/ui/LoadingSkeleton',
       },
