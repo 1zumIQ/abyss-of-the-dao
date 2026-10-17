@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { MasonryPackageCard } from './MasonryPackageCard';
-import { readDirectoryGridGeometry, type DirectoryGridGeometry } from './directory-grid-geometry';
+import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry, type DirectoryGridGeometry } from './directory-grid-geometry';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
 import {
@@ -23,12 +23,6 @@ import {
 } from '@daoyuan/ui/live-grid-reflow';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-/**
- * Static window capacity before the grid has measurable geometry, including hydration. The skeleton later
- * derives tile count from measured viewport coverage.
- */
-export const INITIAL_VISIBLE_ITEMS = 12;
 
 type MasonryMetrics = DirectoryGridGeometry & {
   scrollMargin: number;

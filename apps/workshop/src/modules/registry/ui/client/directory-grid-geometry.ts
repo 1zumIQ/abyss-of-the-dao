@@ -1,5 +1,8 @@
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 
+/** Static first window before the masonry or skeleton has measurable geometry. */
+export const INITIAL_VISIBLE_ITEMS = 12;
+
 /**
  * Masonry and skeleton share column variables and geometry formulas, measured in the same overlay container. The
  * shared grid-geometry primitive owns arithmetic; this module owns directory CSS vocabulary.
