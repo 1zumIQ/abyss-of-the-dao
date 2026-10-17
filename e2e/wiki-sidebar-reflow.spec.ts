@@ -122,12 +122,11 @@ for (const route of ['/v54/lore', '/v54/fortunes']) {
   test(`Wiki directory sidebar is interruptible on ${route}`, async ({ page }) => {
     await page.goto(route);
     const toggle = page.getByRole('button', { name: /^(Collapse|Expand) directory sidebar$/ });
-    await expect(toggle).toBeVisible();
-    // Ensure the server-rendered control has hydrated before the input burst.
-    await expect(async () => {
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 500 });
-    }).toPass();
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u,
+    })).toBeEnabled();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.evaluate((button) => {
       window.wikiSidebarExpandedStates = [];
       new MutationObserver((records) => {
