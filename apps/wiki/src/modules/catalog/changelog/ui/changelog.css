@@ -8,9 +8,6 @@
 }
 
 .c-changelog {
-  --changelog-back-btn-bg: color-mix(in srgb, var(--bg) 40%, transparent);
-  --changelog-back-hover-text: var(--text);
-  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   --changelog-section-title-text: var(--text);
   --changelog-setting-label-text: var(--text);
   --changelog-badge-added-bg: rgba(34, 197, 94, 0.1);
@@ -30,44 +27,6 @@
   --changelog-text-tag-border: rgba(59, 130, 246, 0.15);
   padding: 1.5rem 0;
   color: var(--text-color);
-}
-
-.c-changelog__back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--gold-bright);
-  text-decoration: none;
-  margin-bottom: 2rem;
-  padding: 0.5rem 1rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
-  border-radius: 0.0625rem;
-  background-color: var(--changelog-back-btn-bg);
-  transition: all 0.2s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .c-changelog__back-btn:hover {
-    background-color: color-mix(in srgb, var(--gold) 10%, transparent);
-    color: var(--changelog-back-hover-text);
-    border-color: var(--gold-bright);
-  }
-}
-
-.c-changelog__title {
-  font-family: var(--font-serif);
-  font-size: 2.25rem;
-  font-weight: 700;
-  color: var(--gold-bright);
-  margin-bottom: 0.75rem;
-  text-shadow: var(--changelog-title-shadow);
-}
-
-.c-changelog__subtitle {
-  font-size: 1rem;
-  color: var(--text-muted);
-  margin-bottom: 3rem;
 }
 
 .c-changelog__layout {
@@ -219,11 +178,6 @@
   font-size: 1.75rem;
   font-weight: 700;
   color: var(--gold-bright);
-}
-
-.c-changelog__date {
-  font-size: 0.875rem;
-  color: var(--text-muted);
 }
 
 .c-changelog__stats {
@@ -737,7 +691,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-changelog__back-btn,
   .c-changelog__nav-link,
   .c-changelog__nav-dot,
   .c-changelog__item::before,
@@ -756,7 +709,6 @@
 /* Light theme. */
 
 [data-theme='light'] .c-changelog {
-  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
   --changelog-badge-added-bg: rgba(22, 163, 74, 0.12);
   --changelog-badge-added-text: #16a34a;
   --changelog-badge-added-border: rgba(22, 163, 74, 0.24);

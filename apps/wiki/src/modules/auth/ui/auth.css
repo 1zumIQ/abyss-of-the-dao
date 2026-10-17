@@ -210,18 +210,6 @@
   opacity: 0.72;
 }
 
-.c-auth-button--secondary {
-  justify-self: start;
-  border-color: var(--button-border);
-  background: var(--panel-soft);
-  color: var(--text-muted);
-}
-
-.c-auth-button--secondary:hover {
-  background: var(--panel-strong);
-  color: var(--text);
-}
-
 .c-auth-prompt__icon {
   display: grid;
   width: 2.5rem;
@@ -246,40 +234,15 @@
   width: 100%;
 }
 
-.c-auth-loading {
-  display: flex;
-  min-height: 10rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.625rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.c-auth-loading svg {
-  width: 1rem;
-  height: 1rem;
-  animation: c-auth-spin 900ms linear infinite;
-}
-
-@keyframes c-auth-spin {
-  to { transform: rotate(1turn); }
-}
-
 @media (max-width: 45rem) {
   .c-auth-dialog__content--prompt {
     width: min(calc(100vw - 2rem), 22rem);
     max-height: min(calc(100dvh - 2rem), 36rem);
     padding: 1.125rem;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-auth-loading svg {
-    animation: none;
-  }
-
   .c-auth-button {
     transition: none;
   }

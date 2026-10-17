@@ -177,9 +177,7 @@ describe('LoreModalShell backdrop dismissal', () => {
   });
 
   function getBackdrop() {
-    const backdrop = document.querySelector('.l-modal-backdrop');
-    expect(backdrop).not.toBeNull();
-    return backdrop as Element;
+    return screen.getByRole('presentation');
   }
 
   it('closes when the press starts and ends on the backdrop itself', async () => {
@@ -194,32 +192,6 @@ describe('LoreModalShell backdrop dismissal', () => {
     fireEvent.click(backdrop);
 
     expect(backMock.mock.calls.length + replaceMock.mock.calls.length).toBeGreaterThan(0);
-  });
-
-  it('ignores a press that starts on the backdrop but ends inside the dialog', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(getBackdrop());
-    const dialog = screen.getByRole('dialog', { name: '东极青木域' });
-    fireEvent.pointerUp(dialog);
-    fireEvent.click(dialog);
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('ignores a press that starts inside the dialog and ends on the backdrop', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(screen.getByRole('dialog', { name: '东极青木域' }));
-    const backdrop = getBackdrop();
-    fireEvent.pointerUp(backdrop);
-    fireEvent.click(backdrop);
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 });
 

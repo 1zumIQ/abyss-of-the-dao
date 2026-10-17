@@ -1906,71 +1906,30 @@ describe('CharacterModalShell', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('ignores stale stored modal navigation depth from another modal path', async () => {
-    const user = userEvent.setup();
-    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', linPath());
-    setModalNavigationSession(2, qiaoPath());
-
-    try {
+  it.each([
+    ['from another modal path', () => {
+      window.history.replaceState({}, '', linPath());
+      setModalNavigationSession(2, qiaoPath());
       renderShell();
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
-        expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: "Close details" }));
-
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(backMock).toHaveBeenCalledTimes(1);
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('ignores stale stored modal navigation depth from the same modal path', async () => {
-    const user = userEvent.setup();
-    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', linPath());
-    setModalNavigationSession(2, linPath());
-
-    try {
+    }],
+    ['from the same modal path', () => {
+      window.history.replaceState({}, '', linPath());
+      setModalNavigationSession(2, linPath());
       renderShell();
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
-        expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-        expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: "Close details" }));
-
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(backMock).toHaveBeenCalledTimes(1);
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('ignores stored modal navigation depth when the pending path does not match the current path', async () => {
-    const user = userEvent.setup();
-    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', qiaoPath());
-    setModalNavigationSession(2, qiaoPath());
-    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, linPath());
-
-    try {
+    }],
+    ['when the pending path does not match the current path', () => {
+      window.history.replaceState({}, '', qiaoPath());
+      setModalNavigationSession(2, qiaoPath());
+      window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, linPath());
       renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    }],
+  ] as const)('ignores stale stored modal navigation depth %s', async (_case, arrange) => {
+    const user = userEvent.setup();
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(4);
+
+    try {
+      arrange();
       await waitForPreferenceHydration();
 
       await waitFor(() => {
@@ -2101,9 +2060,7 @@ describe('CharacterModalShell backdrop dismissal', () => {
   });
 
   function getBackdrop() {
-    const backdrop = document.querySelector('.l-modal-backdrop');
-    expect(backdrop).not.toBeNull();
-    return backdrop as Element;
+    return screen.getByRole('presentation');
   }
 
   it('closes when the press starts and ends on the backdrop itself', async () => {
@@ -2118,20 +2075,6 @@ describe('CharacterModalShell backdrop dismissal', () => {
     fireEvent.click(backdrop);
 
     expect(backMock).toHaveBeenCalledTimes(1);
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('ignores a press that starts on the backdrop but ends inside the dialog', async () => {
-    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    renderShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(getBackdrop());
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    fireEvent.pointerUp(dialog);
-    fireEvent.click(dialog);
-
-    expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 

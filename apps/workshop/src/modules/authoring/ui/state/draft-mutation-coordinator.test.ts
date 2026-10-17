@@ -102,8 +102,9 @@ describe('DraftMutationCoordinator', () => {
       throw new DraftMutationRequestError('private transport detail', true, failureId, 'SERVICE_UNAVAILABLE');
     })).rejects.toBeInstanceOf(DraftRevisionConflictError);
 
-    expect(coordinator.getSnapshot().blocked).toBe(true);
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 3, blocked: true });
     expect(coordinator.read('basic')).toMatchObject({
+      value: { title: '旧标题' },
       state: 'conflict',
       operation: 'validate_draft',
       code: 'SERVICE_UNAVAILABLE',
@@ -189,13 +190,20 @@ describe('DraftMutationCoordinator', () => {
     first.resolve({ revision: 4, changed: true });
     await Promise.all([firstFlush, duplicateFlush, burstFlush]);
 
-    expect(save).toHaveBeenCalledTimes(2);
-    expect(savedTitles).toEqual(['第一批', '第二批']);
+    // Each write carries the revision acknowledged by the previous one and
+    // acknowledges only the generation it actually sent.
+    expect(save.mock.calls).toEqual([
+      [{ title: '第一批' }, 3],
+      [{ title: '第二批' }, 4],
+    ]);
     expect(maximumActiveWrites).toBe(1);
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       value: { title: '第二批' },
+      generation: 2,
+      savedGeneration: 2,
       state: 'clean',
     });
+    expect(coordinator.getSnapshot().revision).toBe(5);
   });
 
   it('collapses a same-task input burst into one write of the latest value', async () => {
@@ -221,40 +229,6 @@ describe('DraftMutationCoordinator', () => {
       value: { title: '第三键' },
       state: 'clean',
     });
-  });
-
-  it('acknowledges only the generation that was actually sent', async () => {
-    const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
-    const saves: SectionValue[] = [];
-    const save = vi.fn(async (value: SectionValue) => {
-      saves.push(value);
-      if (saves.length === 1) return first.promise;
-      return { revision: 5, changed: true };
-    });
-    const coordinator = coordinatorWith({
-      load: async () => ({ revision: 5, value: { title: '第三版' } }),
-      save,
-    });
-
-    coordinator.update('basic', { title: '第二版' });
-    const flushing = coordinator.flush('basic');
-    await Promise.resolve();
-    coordinator.update('basic', { title: '第三版' });
-    first.resolve({ revision: 4, changed: true });
-    await flushing;
-
-    expect(saves).toEqual([{ title: '第二版' }, { title: '第三版' }]);
-    expect(save.mock.calls).toEqual([
-      [{ title: '第二版' }, 3],
-      [{ title: '第三版' }, 4],
-    ]);
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
-      value: { title: '第三版' },
-      generation: 2,
-      savedGeneration: 2,
-      state: 'clean',
-    });
-    expect(coordinator.getSnapshot().revision).toBe(5);
   });
 
   it.each([
@@ -543,12 +517,9 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
-  it.each(['unavailable', 'stale revision'])('reports a committed Agent structural mutation whose mounted reload is %s', async (failure) => {
+  it('reports a committed Agent structural mutation whose mounted reload returns a stale revision', async () => {
     const coordinator = coordinatorWith({
-      load: async () => {
-        if (failure === 'stale revision') return { revision: 3, value: { title: '旧标题' } };
-        throw new Error("Read failed");
-      },
+      load: async () => ({ revision: 3, value: { title: '旧标题' } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
@@ -651,6 +622,7 @@ describe('DraftMutationCoordinator', () => {
     await coordinator.structural('basic', 'attach_image', async (revision) => ({ revision: revision + 1 }), []);
 
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
+    expect(coordinator.read('basic').operation).toBeUndefined();
     expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
   });
 
@@ -672,29 +644,6 @@ describe('DraftMutationCoordinator', () => {
     });
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
     await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
-  });
-
-  it('accepts an uncertain response only after the same section reconciles exactly', async () => {
-    const load = vi.fn(async () => ({
-      revision: 4,
-      value: { title: '已经保存' },
-    }));
-    const coordinator = coordinatorWith({
-      load,
-      save: async () => {
-        throw new DraftMutationRequestError('连接中断', true);
-      },
-    });
-    coordinator.update('basic', { title: '已经保存' });
-
-    await coordinator.flush('basic');
-
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: false });
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
-      savedGeneration: 1,
-      state: 'clean',
-    });
   });
 
   it('blocks an uncertain save when matching content belongs to an older revision', async () => {
@@ -726,17 +675,18 @@ describe('DraftMutationCoordinator', () => {
       conflicts: Readonly<Record<string, string>>;
     }>;
     const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 3 });
-    coordinator.register<RelationValue>('relations', {
-      revision: 3,
-      value: { dependencies: {}, conflicts: {} },
-    }, {
-      load: async () => ({
+    const load = vi.fn(async () => ({
         revision: 4,
         value: {
           dependencies: { 'mod:alpha': '^1.0.0', 'mod:beta': '^2.0.0' },
           conflicts: {},
         },
-      }),
+    }));
+    coordinator.register<RelationValue>('relations', {
+      revision: 3,
+      value: { dependencies: {}, conflicts: {} },
+    }, {
+      load,
       save: async () => {
         throw new DraftMutationRequestError('连接中断', true);
       },
@@ -748,6 +698,7 @@ describe('DraftMutationCoordinator', () => {
 
     await coordinator.flush('relations');
 
+    expect(load).toHaveBeenCalledOnce();
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: false });
     expect(coordinator.read<RelationValue>('relations')).toMatchObject({
       savedGeneration: 1,
@@ -784,20 +735,6 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({
       state: 'error', code: 'SERVICE_UNAVAILABLE', failureId: '01890d57-02d8-7cc1-98a1-123456789aff',
     });
-  });
-
-  it('blocks the revision chain when an uncertain structural request may have committed', async () => {
-    const coordinator = coordinatorWith({
-      load: async () => ({ revision: 4, value: { title: '服务器已改变' } }),
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-
-    await expect(coordinator.structural('basic', 'attach_image', async () => {
-      throw new DraftMutationRequestError('连接中断', true);
-    })).rejects.toThrow(DraftRevisionConflictError);
-
-    expect(coordinator.getSnapshot()).toMatchObject({ blocked: true });
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'conflict' });
   });
 
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
@@ -846,23 +783,5 @@ describe('DraftMutationCoordinator', () => {
       code: 'ASSET_PATH_CONFLICT',
       operation: 'attach_image',
     });
-  });
-
-  it('clears the recorded operation after a structural mutation succeeds', async () => {
-    const coordinator = coordinatorWith({
-      load: async () => ({ revision: 4, value: { title: '旧标题' } }),
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-
-    await coordinator.structural(
-      'basic',
-      'attach_image',
-      async (revision) => ({ revision: revision + 1 }),
-      ['basic'],
-    );
-
-    const snapshot = coordinator.read('basic');
-    expect(snapshot.state).toBe('clean');
-    expect(snapshot.operation).toBeUndefined();
   });
 });

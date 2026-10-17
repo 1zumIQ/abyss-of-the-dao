@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+  isModalNavigationPendingStale,
+  readModalCloseToPath,
+  readModalNavigationPendingPath,
   readModalNavigationState,
 } from './modal-history';
 
@@ -25,7 +28,32 @@ function expectFrozenSession(raw: string, session: {
 
 describe('modal navigation storage readers', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     window.sessionStorage.clear();
+  });
+
+  it('preserves stored navigation when legacy normalization cannot persist', () => {
+    const stored = {
+      [DEPTH_STORAGE_KEY]: '2',
+      [SESSION_STORAGE_KEY]: '"/characters/2"',
+      daoyuan_modal_navigation_pending_path: '/characters/2',
+      daoyuan_modal_navigation_pending_at: '1000',
+      daoyuan_modal_close_to_path: '/changelog',
+    };
+    for (const [key, raw] of Object.entries(stored)) window.sessionStorage.setItem(key, raw);
+    vi.spyOn(Date, 'now').mockReturnValue(1001);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+    });
+
+    expect(readModalNavigationState()).toEqual({
+      depth: 2,
+      session: { currentPath: '/characters/2', pathStack: ['/characters/2'] },
+    });
+    expect(readModalNavigationPendingPath()).toBe('/characters/2');
+    expect(isModalNavigationPendingStale()).toBe(false);
+    expect(readModalCloseToPath()).toBe('/changelog');
+    for (const [key, raw] of Object.entries(stored)) expect(window.sessionStorage.getItem(key)).toBe(raw);
   });
 
   it('decodes the shipped scalar depth bytes as frozen literals and lazily normalizes them', () => {
@@ -74,6 +102,7 @@ describe('modal navigation storage readers', () => {
 
   it('drops sessions and depths written by unsupported future versions', () => {
     expectFrozenSession('{"schemaVersion":3,"data":{"currentPath":"/characters/2","pathStack":["/characters/2"]}}', null);
+    expectFrozenSession('{"schemaVersion":3,"currentPath":"/characters/2","data":{"currentPath":"/characters/2","pathStack":["/characters/2"]}}', null);
     expectFrozenDepth('{"schemaVersion":2,"data":12}', 0);
   });
 });

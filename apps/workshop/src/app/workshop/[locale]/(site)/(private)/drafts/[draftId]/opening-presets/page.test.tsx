@@ -15,10 +15,10 @@ const firstId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
 const secondId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.openings`;
 
-function bundle(frozen = false) {
+function bundle(editable = true) {
   return {
     packageId,
-    editable: !frozen,
+    editable,
     basic: ({ version: '1.0.0', displayName: '仙缘合集' }),
     openingPresets: ({
       draftId,
@@ -43,13 +43,21 @@ describe('Opening preset editor page', () => {
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林白')).toBeTruthy();
   });
 
-  it('keeps frozen drafts read-only and rejects an invalid preset selector', async () => {
-    loadBundle.mockResolvedValue(bundle(true));
+  it('falls back to the first preset for an invalid preset selector', async () => {
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: ['unexpected', firstId] }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林青');
+  });
+
+  it('keeps the selected preset and creation controls read-only for a frozen draft', async () => {
+    loadBundle.mockResolvedValue(bundle(false));
+    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
+    render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Create complete opening" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create complete opening' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete preset' })).toBeDisabled();
   });
 
   it('returns the existing not-found behavior when the identity-scoped bundle is unavailable', async () => {

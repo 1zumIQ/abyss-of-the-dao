@@ -31,15 +31,18 @@ const request = new Request('https://daoyuan.example/workshop/api/assets/upload-
 });
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
-function requestIdentity(events: string[]): WorkshopRequestIdentity<typeof transaction> {
+function requestIdentity(
+  events: string[],
+  mutationActor: WorkshopActor = actor,
+): WorkshopRequestIdentity<typeof transaction> {
   return {
-    readActor: vi.fn(async () => actor),
+    readActor: vi.fn(async () => mutationActor),
     async withMutationActor(_request, mutation) {
-      const decision = await mutation(actor, transaction);
+      const decision = await mutation(mutationActor, transaction);
       if (decision.status === 'rollback') throw decision.error;
       events.push('committed');
       return {
-        actor,
+        actor: mutationActor,
         created: false,
         lookupKeyRotated: false,
         result: decision.value,
@@ -52,6 +55,31 @@ function requestIdentity(events: string[]): WorkshopRequestIdentity<typeof trans
 }
 
 describe('Workshop image asset request cleanup handoffs', () => {
+  it('rejects an inactive actor before image persistence or cleanup handoff', async () => {
+    const events: string[] = [];
+    const beginUpload = vi.fn();
+    const deferCleanupOutbox = vi.fn();
+    const operations = createWorkshopImageUploadOperations({
+      persistence: { beginUpload },
+      requestIdentity: requestIdentity(events, { ...actor, status: 'banned' }),
+      environment: 'preview',
+      deferCleanupOutbox,
+    });
+
+    await expect(operations.beginUpload(request, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+      },
+    }, environment)).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    expect(beginUpload).not.toHaveBeenCalled();
+    expect(deferCleanupOutbox).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
   it('commits the three-minute reservation before deferring its exact expiry handoff', async () => {
     const events: string[] = [];
     const deferCleanupOutbox = vi.fn((outboxId: string) => {

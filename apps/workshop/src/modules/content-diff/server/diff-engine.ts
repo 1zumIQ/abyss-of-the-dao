@@ -17,7 +17,6 @@ import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 
 import {
   projectSubmissionForReviewDiff,
-  reviewDiffProjectionSchemaV1,
   type ReviewDiffAssetProjectionV1,
   type ReviewDiffEntryProjectionV1,
   type ReviewDiffProjectionV1,
@@ -300,9 +299,7 @@ function relationChanges(
           afterRange: null,
         }];
       }
-      if (!before || !after || structuredDiffer.diff(before.range, after.range) === undefined) {
-        return [];
-      }
+      if (!before || !after || before.range === after.range) return [];
       return [{
         kind: 'changed' as const,
         relation: after.relation,
@@ -330,28 +327,29 @@ function assetChanges(
       if (before && !after) {
         return [{ kind: 'removed' as const, assetId, before: publicAsset(before) }];
       }
-      if (!before || !after) return [];
-      const beforeValue = publicAsset(before);
-      const afterValue = publicAsset(after);
-      const delta = structuredDiffer.diff(beforeValue, afterValue);
-      if (delta === undefined) return [];
-      const metadataBefore = { label: before.label };
-      const metadataAfter = { label: after.label };
-      const metadataDelta = structuredDiffer.diff(metadataBefore, metadataAfter);
+      if (
+        !before
+        || !after
+        || (
+          before.label === after.label
+          && before.path === after.path
+          && before.blobId === after.blobId
+        )
+      ) return [];
       return [{
         kind: 'changed' as const,
         assetId,
-        before: beforeValue,
-        after: afterValue,
+        before: publicAsset(before),
+        after: publicAsset(after),
         pathChange: before.path === after.path
           ? null
           : { before: before.path, after: after.path },
         contentChange: before.blobId === after.blobId
           ? null
           : { before: before.blobId, after: after.blobId },
-        metadataChanges: metadataDelta === undefined
+        metadataChanges: before.label === after.label
           ? []
-          : mapStructuredDelta(metadataDelta, metadataBefore, metadataAfter),
+          : [changeFromTerminalDelta([before.label, after.label], '/label')],
       }];
     });
 }
@@ -431,17 +429,14 @@ export function createReviewDiff(input: Readonly<{
 }
 
 /**
- * Shared deterministic engine for trusted authoring and immutable submission
- * projections. Callers still cross a strict Zod boundary before diffing.
+ * Shared deterministic engine for already validated projections: callers parse
+ * untrusted or incomplete content with `reviewDiffProjectionSchemaV1` first.
  */
 export function createReviewDiffFromProjections(input: Readonly<{
   baseline: ReviewDiffProjectionV1 | null;
   current: ReviewDiffProjectionV1;
 }>): ReviewDiffDataV1 {
-  return reviewDiffDataSchemaV1.parse(calculateReviewDiff({
-    baseline: input.baseline === null ? null : reviewDiffProjectionSchemaV1.parse(input.baseline),
-    current: reviewDiffProjectionSchemaV1.parse(input.current),
-  }, true));
+  return reviewDiffDataSchemaV1.parse(calculateReviewDiff(input, true));
 }
 
 function calculateReviewDiff({ baseline, current }: Readonly<{

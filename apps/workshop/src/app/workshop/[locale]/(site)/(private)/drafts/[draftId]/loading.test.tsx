@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import DraftEditorSectionLoading from './loading';
 
 describe('DraftEditorSectionLoading', () => {
-  it('renders a content-only fallback so the persistent editor shell stays visible', () => {
+  it('announces section loading without replacing the persistent editor landmarks', () => {
     render(<DraftEditorSectionLoading />);
 
     expect(screen.getByRole('status', { name: 'Opening editor section' }))

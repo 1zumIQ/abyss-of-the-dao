@@ -15,6 +15,8 @@ import { AutosaveStatus } from '../AutosaveStatus';
 import { AssetStylesWorkspace } from './AssetStylesWorkspace';
 
 const api = vi.hoisted(() => ({
+  deleteStyle: vi.fn(),
+  getStyleList: vi.fn(),
   reorderStyles: vi.fn(),
   uploadAndAttachImage: vi.fn(),
   getAssets: vi.fn(),
@@ -22,6 +24,8 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../api/assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/assets')>()),
+  deleteStyle: api.deleteStyle,
+  getStyleList: api.getStyleList,
   reorderStyles: api.reorderStyles,
   getAssets: api.getAssets,
 }));
@@ -141,6 +145,8 @@ describe('AssetStylesWorkspace asset library', () => {
 
 describe('AssetStylesWorkspace style ordering', () => {
   beforeEach(() => {
+    api.deleteStyle.mockReset();
+    api.getStyleList.mockReset();
     api.reorderStyles.mockReset();
     api.reorderStyles.mockImplementation(async (input: Readonly<{
       expectedRevision: number;
@@ -199,6 +205,41 @@ describe('AssetStylesWorkspace style ordering', () => {
       expectedRevision: 1,
       styleOrder: ['assets/b.css', 'assets/c.css', 'assets/a.css'],
     });
+  });
+
+  it('saves pending CSS order before deleting a style and removes its path from the list', async () => {
+    api.deleteStyle.mockResolvedValue({ revision: 3, changed: true });
+    api.getStyleList.mockResolvedValue({
+      draftId,
+      revision: 3,
+      styles: styles.styles.slice(1),
+    });
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace
+          assets={assets}
+          editable
+          selectedStyle={{ draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 }}
+          styles={styles}
+        />
+      </DraftEditorProvider>,
+    );
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Move assets/a.css down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete style' }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    });
+
+    expect(api.reorderStyles).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      styleOrder: ['assets/b.css', 'assets/a.css', 'assets/c.css'],
+    });
+    expect(api.deleteStyle).toHaveBeenCalledWith({ draftId, expectedRevision: 2, path: 'assets/a.css' });
+    expect(screen.queryByRole('button', { name: 'Move assets/a.css down' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move assets/b.css up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move assets/c.css down' })).toBeDisabled();
   });
 });
 
@@ -298,16 +339,6 @@ describe('AssetStylesWorkspace upload path handling', () => {
     await act(async () => { await Promise.resolve(); });
   }
 
-  it('prefills the create path with the next free asset path', async () => {
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
-    await flushGallery();
-    expect(screen.getByRole('textbox', { name: "File path" })).toHaveValue('assets/image-2.webp');
-  });
-
   it('refuses to upload a path that is already taken', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={1}>
@@ -319,6 +350,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
       target: { value: '第二张' },
     });
     const pathInput = screen.getByRole('textbox', { name: "File path" });
+    expect(pathInput).toHaveValue('assets/image-2.webp');
     fireEvent.change(pathInput, { target: { value: 'assets/image.webp' } });
 
     expect(pathInput).toHaveAttribute('aria-invalid', 'true');

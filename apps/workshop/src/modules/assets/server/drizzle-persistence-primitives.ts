@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
+  sameNormalizedPrivateImageMetadata,
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
   WorkshopImageError,
@@ -260,14 +261,7 @@ export function sameObjectPlan(
     && object.packageRecordId === record.claim.packageRecordId
     && object.environment === record.claim.environment
     && object.pathname === record.pathname
-    && object.metadata.normalizerVersion === record.metadata.normalizerVersion
-    && object.metadata.blobId === record.metadata.blobId
-    && object.metadata.sha256 === record.metadata.sha256
-    && object.metadata.mimeType === record.metadata.mimeType
-    && object.metadata.width === record.metadata.width
-    && object.metadata.height === record.metadata.height
-    && object.metadata.byteLength === record.metadata.byteLength
-    && object.metadata.blurDataURL === record.metadata.blurDataURL;
+    && sameNormalizedPrivateImageMetadata(object.metadata, record.metadata);
 }
 
 export async function lockClaimLineage(

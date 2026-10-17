@@ -8,7 +8,6 @@ import {
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   parseAuthoringDraftSlice,
-  type AuthoringDraftDataV2,
   type AuthoringDraftSliceAddressV2,
   type AuthoringDraftSliceDataV1,
   type ParsedAuthoringDraftSliceV1,
@@ -41,9 +40,7 @@ export type MaterializedAuthoringDraftStorage = Readonly<{
   basePayloadBytes: number;
 }>;
 
-export type MaterializedAuthoringDraft = DecodedAuthoringDraft & Readonly<{
-  baseData: AuthoringDraftDataV2;
-}>;
+export type MaterializedAuthoringDraft = DecodedAuthoringDraft;
 
 export type EncodedAuthoringDraftSlice = Readonly<{
   envelope: ReturnType<typeof authoringDraftSliceCodec.encode>;
@@ -199,7 +196,6 @@ export function materializeAuthoringDraftFromStorage(
   return Object.freeze({
     ...base,
     data,
-    baseData: base.data,
     envelope,
   });
 }

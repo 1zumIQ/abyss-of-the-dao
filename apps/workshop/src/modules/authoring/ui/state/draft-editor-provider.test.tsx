@@ -223,37 +223,6 @@ describe('DraftEditorProvider section subscriptions', () => {
     expect(api.getEditorShell).toHaveBeenCalledWith(initial.draft.draftId);
   });
 
-  it('polls only while publication is transient and stops after a stable stage', async () => {
-    vi.useFakeTimers();
-    try {
-      const initial = editor({ stage: 'approved' });
-      api.getEditorShell.mockReset();
-      api.getEditorShell.mockResolvedValue(editor({ stage: 'published' }));
-      render(
-        <DraftEditorProvider
-          draftId={initial.draft.draftId}
-          editor={initial}
-          revision={initial.draft.revision}
-        >
-          <EditorLifecycleProbe />
-        </DraftEditorProvider>,
-      );
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_000);
-      });
-      expect(screen.getByText('published:false:当前标题')).toBeVisible();
-      expect(api.getEditorShell).toHaveBeenCalledOnce();
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000);
-      });
-      expect(api.getEditorShell).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('keeps submission frozen when an older editor refresh completes last', async () => {
     const initial = editor();
     const oldRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
@@ -352,7 +321,7 @@ describe('DraftEditorProvider section subscriptions', () => {
     expect(screen.getByText('published:true:当前标题')).toBeVisible();
   });
 
-  it('does not overlap slow publication polls', async () => {
+  it('does not overlap slow approved-stage polls and stops after a stable stage', async () => {
     vi.useFakeTimers();
     try {
       const initial = editor({ stage: 'approved' });
@@ -382,6 +351,11 @@ describe('DraftEditorProvider section subscriptions', () => {
       });
       expect(api.getEditorShell).toHaveBeenCalledTimes(2);
       expect(screen.getByText('published:false:当前标题')).toBeVisible();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(api.getEditorShell).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

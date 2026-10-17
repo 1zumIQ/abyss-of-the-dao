@@ -29,11 +29,6 @@ export {
   lockModalPageScrollWithReplayGuard,
   type DeferredModalCleanup,
 } from './modal-page-scroll-lock';
-export {
-  focusWithoutPageScroll,
-  useModalFocusContainment,
-  type UseModalFocusContainmentOptions,
-} from './useModalFocusContainment';
 export { useBackdropDismiss } from './useBackdropDismiss';
 export { ModalBackdrop } from './ModalBackdrop';
 export {
