@@ -10,7 +10,6 @@ import type { Route } from 'next';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
-import { NuqsAdapter as BrowserQueryAdapter } from 'nuqs/adapters/react';
 import {
   ArrowUpRight,
   Users,
@@ -96,11 +95,9 @@ export interface GalleryClientProps {
 
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <BrowserQueryAdapter>
-      <ApplauseCoreBoundary>
-        <GalleryClientContent {...props} />
-      </ApplauseCoreBoundary>
-    </BrowserQueryAdapter>
+    <ApplauseCoreBoundary>
+      <GalleryClientContent {...props} />
+    </ApplauseCoreBoundary>
   );
 }
 
