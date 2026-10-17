@@ -242,28 +242,44 @@ export async function verifyWorkshopPublicRouteSemantics(
   });
 }
 
-export async function verifySharedEmbedShells(
+type CacheHeader = 'x-nextjs-cache' | 'x-vinext-cache';
+
+async function verifySharedResponses(
   origin: URL,
-  cacheHeader: 'x-nextjs-cache' | 'x-vinext-cache',
+  pathnames: readonly string[],
+  cacheHeader: CacheHeader,
 ): Promise<void> {
-  for (const pathname of EMBED_SHELL_PATHS) {
+  for (const pathname of pathnames) {
     // Wait for the provider cache to finish populating after the first request.
     const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
     let cacheStatus: string | null = null;
     do {
-      const shell = await fetch(new URL(pathname, origin), {
+      const response = await fetch(new URL(pathname, origin), {
         headers: { 'accept-language': 'en' },
         signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
       });
-      assertHttp(shell.status === 200, `Cannot read ${pathname} embed shell: ${shell.status}`);
-      await shell.text();
-      assertHttp(shell.headers.get('set-cookie') === null, `Shared embed shell set a Cookie: ${shell.headers.get('set-cookie')?.split('=')[0]}`);
-      cacheStatus = shell.headers.get(cacheHeader);
+      assertHttp(response.status === 200, `Cannot read ${pathname}: ${response.status}`);
+      await response.text();
+      assertHttp(response.headers.get('set-cookie') === null, `Shared response ${pathname} set a Cookie: ${response.headers.get('set-cookie')?.split('=')[0]}`);
+      cacheStatus = response.headers.get(cacheHeader);
       if (cacheStatus === 'HIT') break;
       await new Promise((resolve) => setTimeout(resolve, 50));
     } while (Date.now() < deadline);
-    assertHttp(cacheStatus === 'HIT', `Embed shell did not enter ISR: ${pathname}, cache=${cacheStatus}`);
+    assertHttp(cacheStatus === 'HIT', `${pathname} did not enter ISR: cache=${cacheStatus}`);
   }
+}
+
+export async function verifySharedEmbedShells(origin: URL, cacheHeader: CacheHeader): Promise<void> {
+  await verifySharedResponses(origin, EMBED_SHELL_PATHS, cacheHeader);
+}
+
+// Detail pages have no build-time params; the first request generates them on demand.
+export async function verifySharedPublicPages(origin: URL, cacheHeader: CacheHeader): Promise<void> {
+  await verifySharedResponses(
+    origin,
+    [FIXTURE_PACKAGE_PATH, FIXTURE_RELEASE_PATH, FIXTURE_PUBLISHER_PATH],
+    cacheHeader,
+  );
 }
 
 export async function verifyAuthoringDocuments(origin: URL): Promise<void> {

@@ -68,16 +68,19 @@ describe('Workshop public page routes', () => {
   });
 
   it.each([
-    { path: '/workshop', route: workshopDirectoryRoute },
-    { path: '/workshop/packages/:packageId', route: packageRoute },
+    { path: '/workshop', route: workshopDirectoryRoute, staticParams: undefined },
+    { path: '/workshop/packages/:packageId', route: packageRoute, staticParams: [] },
     {
       path: '/workshop/packages/:packageId/releases/:version',
       route: exactReleaseRoute,
+      staticParams: [],
     },
-    { path: '/workshop/publishers/:publisherId', route: publisherRoute },
-  ])('declares a one-year ISR fallback for $path', ({ route }) => {
+    { path: '/workshop/publishers/:publisherId', route: publisherRoute, staticParams: [] },
+  ])('declares a one-year ISR fallback for $path', ({ route, staticParams }) => {
     expect(route.revalidate).toBe(31_536_000);
     expect('dynamic' in route).toBe(false);
+    expect('generateStaticParams' in route ? route.generateStaticParams() : undefined)
+      .toEqual(staticParams);
   });
 
   it('uses the route language for directory metadata while preserving its public canonical URL', async () => {

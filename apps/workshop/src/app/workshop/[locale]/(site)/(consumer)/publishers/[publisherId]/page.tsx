@@ -27,6 +27,10 @@ interface PublisherPageProps {
 
 export const revalidate = 31_536_000;
 
+export function generateStaticParams() {
+  return [];
+}
+
 async function publisherPageData(publisherId: string) {
   try {
     return await loadPublicPublisher(publisherId, null);
