@@ -24,6 +24,8 @@ Environment/config origins are typed explicit inputs; no business host fallback.
 
 vinext 1.1.0 official responseStoreAdapter(mode self-contained) owns independent environment CACHE_BODIES R2 and CACHE_METADATA SQLite Durable Object. Default entry disables Workers Cache so access/routing executes on every request; the generated ResponseStoreBinding and public immutable-image WikiImageBinding entries enable it. Store only admitted complete streamed public response after EOF. Dynamic/private/cold credentialed reads, Set-Cookie/failure/final no-store veto storage. Public static content may hit after gate execution without treating unrelated Cookie as new content identity; explicit public handlers can key query and keep Vary/credential rules.
 
+Hashed search JSON and applause rankings use the default route mode so their explicit response policies reach the shared response stage. They do not set route-level revalidation: search resources retain one-year immutable caching, while rankings retain only the snapshot's remaining shared freshness (at most 11 seconds within the 15-second propagation budget). Invalid resource locators and rejected requests remain no-store.
+
 Public browser policy and internal shared TTL/tags are separate. Hide internal headers; observe X-Vinext-Cache/X-Nextjs-Cache. Range/conditionals bypass storage before lookup; 206/304 never populate complete key. Invalidation updates durable data and edge store, with acknowledged failure throwing rather than false success. Preview Wiki/Workshop cache resources were enabled on 2026-10-12; Production buckets were precreated without Production deployment. Real Preview request/revalidation HIT→MISS→HIT evidence is separate from ongoing deployment authorization.
 
 ### 6.1 Image delivery
