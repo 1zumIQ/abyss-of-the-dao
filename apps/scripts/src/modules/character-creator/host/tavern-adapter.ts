@@ -185,7 +185,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
         if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
         Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
       }
-      await functionSchema.parse(context.saveChat).call(context, { withMetadata: metadata });
+      await functionSchema.parse(context.saveChat).call(context);
     },
     subscribe: (listener: () => void): (() => void) => {
       const emitter = getContext().eventSource;
