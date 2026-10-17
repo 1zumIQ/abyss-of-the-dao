@@ -13,14 +13,15 @@ describe('ConsumerMissingContent', () => {
     expect(alert).toHaveTextContent(/HTTPS/i);
   });
 
-  it('renders checking as a busy live loading status instead of a not-found state', () => {
+  it('renders checking as the directory loading status without the old text placeholder', () => {
     render(<ConsumerMissingContent checking />);
 
     const status = screen.getByRole('status');
-    expect(status).not.toHaveAttribute('aria-busy');
-    expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByRole('heading', { name: "Finding public content" }))
-      .toBeInTheDocument();
+    expect(status).toHaveTextContent("Arranging directory content");
+    expect(screen.queryByRole('heading', { name: "Finding public content" }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText("Looking for this content."))
+      .not.toBeInTheDocument();
     expect(screen.queryByText("Public content not found"))
       .not.toBeInTheDocument();
     expect(screen.queryByText("Public directory temporarily unavailable"))
