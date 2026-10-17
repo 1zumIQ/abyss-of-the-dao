@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
 vi.mock('next/font/google', () => ({
   Noto_Sans_SC: () => ({ variable: '--font-sans' }),
@@ -20,4 +23,16 @@ it('localizes the root description without changing the site identity', async ()
   expect(chinese.description).toContain('浏览《道渊》');
   expect(chinese.title).toBe(english.title);
   expect(chinese.metadataBase).toEqual(english.metadataBase);
+});
+
+it('uses the shared metadata base and the generated favicon assets', async () => {
+  const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
+
+  expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
+  expect(metadata.title).toBe('Daoyuan WIKI');
+  expect(metadata.icons).toMatchObject({
+    icon: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  });
+  expect(existsSync(join(resolve(import.meta.dirname, '../..'), 'public/favicon.ico'))).toBe(true);
 });

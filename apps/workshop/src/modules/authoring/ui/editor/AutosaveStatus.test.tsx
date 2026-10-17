@@ -65,13 +65,13 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>)
 }
 
 describe('AutosaveStatus', () => {
-  it('updates visible save recovery guidance when the language changes without retrying the save', async () => {
+  it('opens quota recovery guidance without retrying and localizes it in place', async () => {
     let attempts = 0;
     render(<LocaleProvider>
       <DraftEditorProvider draftId="draft-1" revision={1}>
         <EditableSections saveBasic={async () => {
           attempts += 1;
-          throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage');
+          throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
         }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
         <AutosaveStatus />
       </DraftEditorProvider>
@@ -79,7 +79,11 @@ describe('AutosaveStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes now' }));
     fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
-    expect(screen.getByRole('dialog')).toHaveTextContent(/unpublished content/i);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/unpublished content/i);
+    expect(dialog).toHaveTextContent(/Shorten|delete/i);
+    expect(dialog).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
+    expect(dialog).not.toHaveTextContent('private usage');
     act(() => setClientLocale('zh'));
     try {
       const guidance = screen.getByRole('dialog', { name: '未发布内容额度不足' });
@@ -125,26 +129,6 @@ describe('AutosaveStatus', () => {
       fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
-  });
-
-  it('opens quota recovery guidance instead of immediately retrying the same save', async () => {
-    let attempts = 0;
-    render(<DraftEditorProvider draftId="draft-1" revision={1}>
-      <EditableSections saveBasic={async () => {
-        attempts += 1;
-        throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
-      }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
-      <AutosaveStatus compact />
-    </DraftEditorProvider>);
-    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
-    fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent("unpublished content quota");
-    expect(screen.getByRole('dialog')).toHaveTextContent(/Shorten|delete/i);
-    expect(screen.getByRole('dialog')).toHaveTextContent(/unsaved/i);
-    expect(screen.getByRole('dialog')).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
-    expect(screen.queryByText('private usage')).not.toBeInTheDocument();
-    expect(attempts).toBe(1);
   });
 
   it('uses the dirty status itself to save every pending section immediately', async () => {

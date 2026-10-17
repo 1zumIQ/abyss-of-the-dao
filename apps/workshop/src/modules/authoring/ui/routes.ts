@@ -84,7 +84,8 @@ export function editorSectionFromPathname(pathname: string): DraftEditorSectionD
   return EDITOR_SECTIONS.find(({ id }) => id === routeSection) ?? EDITOR_SECTIONS[0]!;
 }
 
-function pointerSegments(pointer: string | undefined): readonly string[] {
+/** Decodes RFC 6901 pointer segments; an absent pointer has no segments. */
+export function pointerSegments(pointer: string | undefined): readonly string[] {
   if (!pointer) return [];
   return pointer.slice(1).split('/').map((segment) => (
     segment.replaceAll('~1', '/').replaceAll('~0', '~')

@@ -54,25 +54,6 @@
     margin-top: 0;
   }
 
-  .c-page-header__version-select-wrapper {
-    display: none;
-  }
-
-  .c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {
-    right: 0;
-    top: calc(100% + 0.5rem);
-    flex-direction: column;
-    transform-origin: top center;
-  }
-
-  .c-page-header__action-menu.c-action-drawer--expand-left .c-action-drawer__panel {
-    transform: translateY(-0.5rem) scale(0.94);
-  }
-
-  .c-page-header__action-menu.c-action-drawer--expand-left .c-action-drawer__panel[data-open="true"] {
-    transform: translateY(0) scale(1);
-  }
-
   .c-filter-panel__toolbar {
     gap: 0.625rem;
     padding: 0.75rem;

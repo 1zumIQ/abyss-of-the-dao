@@ -15,14 +15,14 @@ import {
   createWorkshopAuthoringDraftDiffService,
 } from './draft-diff';
 import {
-  createDrizzleWorkshopAuthoringDraftDiffPersistence,
-} from './drizzle-draft-diff';
+  createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
+} from './drizzle-current-draft-source';
 
 function createWorkshopAuthoringDraftDiffRuntime(
   requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopAuthoringDraftDiffRequestService> {
   const service = createWorkshopAuthoringDraftDiffService({
-    persistence: createDrizzleWorkshopAuthoringDraftDiffPersistence(),
+    persistence: createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
     baseline: createDrizzleWorkshopContentDiffBaselinePort(),
   });
   return createWorkshopAuthoringDraftDiffRequestService(requestIdentity, service);

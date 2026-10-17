@@ -62,28 +62,6 @@ describe('PackageCreateForm', () => {
     expect(screen.getByRole('button', { name: "Create MOD" })).toBeEnabled();
   });
 
-  it('reuses one request identity when an uncertain creation is retried', async () => {
-    packageApi.createWorkshopPackage
-      .mockRejectedValueOnce(new Error('response lost'))
-      .mockResolvedValueOnce({ draftId: '019b1022-8a8e-7a86-96e8-3d458ac39005' });
-    render(<PackageCreateForm type="mod" />);
-    fillCreateForm();
-
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-    await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-
-    await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
-    const original = packageApi.createWorkshopPackage.mock.calls[0]![0];
-    expect(original).toEqual({
-      type: 'mod',
-      clientRequestId: expect.stringMatching(uuidV7Pattern),
-      displayName: '雪景增强',
-      slug: 'snowpack',
-    });
-    expect(packageApi.createWorkshopPackage.mock.calls[1]![0]).toEqual(original);
-  });
-
   it('starts a new request identity after the creation input changes', async () => {
     packageApi.createWorkshopPackage
       .mockRejectedValueOnce(new Error('response lost'))

@@ -10,8 +10,7 @@
 }
 
 .c-character-modal,
-.c-modal-wrapper__desktop-nav-btn,
-.c-modal-wrapper__mobile-nav-row {
+.c-modal-wrapper__desktop-nav-btn {
   pointer-events: auto;
 }
 
@@ -65,14 +64,6 @@
   margin-left: 1.5rem;
 }
 
-.c-modal-wrapper__mobile-nav-row {
-  display: none;
-}
-
-.c-modal-wrapper__mobile-nav-overlay-btn {
-  display: none;
-}
-
 /* Responsive adjustment for narrower desktop viewports */
 @media (max-width: 86.5rem) {
   .c-modal-wrapper__desktop-nav-btn--prev {
@@ -104,28 +95,6 @@
 
   .c-modal-wrapper__desktop-nav-btn {
     display: none;
-  }
-
-  .c-modal-wrapper__mobile-nav-overlay-btn {
-    display: none;
-  }
-
-  .c-modal-wrapper__mobile-nav-overlay-btn:active:not(:disabled) {
-    transform: translateY(-50%) scale(0.92);
-    background: color-mix(in srgb, var(--panel) 85%, transparent);
-  }
-
-  .c-modal-wrapper__mobile-nav-overlay-btn:disabled {
-    opacity: 0.25;
-    cursor: not-allowed;
-  }
-
-  .c-modal-wrapper__mobile-nav-overlay-btn--prev {
-    left: 0.5rem;
-  }
-
-  .c-modal-wrapper__mobile-nav-overlay-btn--next {
-    right: 0.5rem;
   }
 }
 

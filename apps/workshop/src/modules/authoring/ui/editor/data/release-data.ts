@@ -5,7 +5,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
@@ -75,6 +75,11 @@ export function useValidationRunPolling(
   // Poll responses repeat while a run stays queued/running; owners only need
   // to hear about identity or progress transitions, not every identical tick.
   const lastNotified = useRef<WorkshopAuthorValidationRunTransportV1 | null>(null);
+  const retryOwner = useRef<string | null>(null);
+  useEffect(() => {
+    retryOwner.current = validationRunId;
+    return () => { retryOwner.current = null; };
+  }, [validationRunId]);
 
   const state = useSWR(
     validationRunId
@@ -97,6 +102,7 @@ export function useValidationRunPolling(
         // cache holds an error, so a dropped retry here would stall polling
         // silently until a manual reload.
         const attemptRevalidate = () => {
+          if (retryOwner.current !== validationRunId) return;
           if (isWorkshopDataPaused()) {
             window.setTimeout(attemptRevalidate, delay);
             return;

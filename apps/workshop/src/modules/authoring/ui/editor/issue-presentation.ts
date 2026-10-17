@@ -2,18 +2,15 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 
-import { editorSectionForLocator, type DraftEditorSection } from '../routes';
+import {
+  editorSectionForLocator,
+  pointerSegments,
+  type DraftEditorSection,
+} from '../routes';
 import type { DraftSectionSnapshot } from '../state/draft-mutation-coordinator';
 
 function locatorPointer(locator: ValidationLocatorV1): string | undefined {
   return 'pointer' in locator ? locator.pointer : undefined;
-}
-
-function pointerSegments(pointer: string | undefined): readonly string[] {
-  if (!pointer) return [];
-  return pointer.slice(1).split('/').map((segment) => (
-    segment.replaceAll('~1', '/').replaceAll('~0', '~')
-  ));
 }
 
 /** Short human label for an issue deep link, such as Entry · ID or Style file · path. */

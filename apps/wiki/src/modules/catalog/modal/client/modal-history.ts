@@ -145,6 +145,14 @@ function parseModalNavigationSession(value: string | null): {
   };
 }
 
+function persistNormalizedHistoryValue(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Valid stored history remains usable when lazy normalization cannot persist.
+  }
+}
+
 export function readModalNavigationState(): { depth: number; session: ModalNavigationSession | null } {
   if (typeof window === 'undefined') return { depth: 0, session: null };
 
@@ -157,19 +165,15 @@ export function readModalNavigationState(): { depth: number; session: ModalNavig
     if (storedDepth && parsedDepth?.success) {
       const normalizedDepth = nonNegativeSafeIntegerStorageCodec.encodeJson(parsedDepth.data.data);
       if (storedDepth !== normalizedDepth) {
-        window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, normalizedDepth);
+        persistNormalizedHistoryValue(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, normalizedDepth);
       }
     }
     const parsedSession = parseModalNavigationSession(storedSession);
     if (parsedSession?.needsMigration) {
-      try {
-        window.sessionStorage.setItem(
-          MODAL_NAVIGATION_SESSION_STORAGE_KEY,
-          modalNavigationSessionCodec.encodeJson(parsedSession.session),
-        );
-      } catch {
-        // The normalized in-memory session remains usable when lazy persistence fails.
-      }
+      persistNormalizedHistoryValue(
+        MODAL_NAVIGATION_SESSION_STORAGE_KEY,
+        modalNavigationSessionCodec.encodeJson(parsedSession.session),
+      );
     }
     return {
       depth: parsedDepth?.success ? normalizeModalNavigationDepth(parsedDepth.data.data) : 0,
@@ -190,7 +194,7 @@ export function readModalNavigationPendingPath(): string | null {
     if (!parsed.success) return null;
     const normalizedPath = internalRoutePathStorageCodec.encodeJson(parsed.data.data);
     if (raw !== normalizedPath) {
-      window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, normalizedPath);
+      persistNormalizedHistoryValue(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, normalizedPath);
     }
     return parsed.data.data;
   } catch {
@@ -208,7 +212,7 @@ function readModalNavigationPendingAt(): number | null {
     if (!timestamp.success) return null;
     const normalizedTimestamp = nonNegativeSafeIntegerStorageCodec.encodeJson(timestamp.data.data);
     if (value !== normalizedTimestamp) {
-      window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, normalizedTimestamp);
+      persistNormalizedHistoryValue(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, normalizedTimestamp);
     }
     return timestamp.data.data;
   } catch {
@@ -311,7 +315,7 @@ export function readModalCloseToPath(): import('next').Route | undefined {
     if (!value.success) return undefined;
     const normalizedPath = internalRoutePathStorageCodec.encodeJson(value.data.data);
     if (raw !== normalizedPath) {
-      window.sessionStorage.setItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY, normalizedPath);
+      persistNormalizedHistoryValue(MODAL_CLOSE_TO_PATH_STORAGE_KEY, normalizedPath);
     }
     return value.data.data as import('next').Route;
   } catch {

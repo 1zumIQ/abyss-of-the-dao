@@ -21,6 +21,12 @@ import {
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 import { isWorkshopDataPaused } from '@/modules/client-data';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
+import {
+  sessionHistoryMarker,
+  sessionHistoryMarkersEqual,
+  sessionHistoryTraversalDelta,
+  type SessionHistoryMarker,
+} from '@/platform/browser/session-history';
 
 import { getEditorShell } from '../api/editor-shell';
 import { ConfirmDialog } from '../components/confirm-dialog';
@@ -35,14 +41,10 @@ import {
   type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
 import {
-  draftHistoryMarker,
-  draftHistoryMarkersEqual,
-  draftHistoryTraversalDelta,
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
-  draftTraverseNavigationTarget,
+  draftTraverseNavigationKey,
   installWorkshopHistoryTracker,
-  type DraftHistoryMarker,
 } from './navigation-guard';
 
 type BrowserNavigateEvent = Event & Readonly<{
@@ -51,7 +53,6 @@ type BrowserNavigateEvent = Event & Readonly<{
   destination: Readonly<{
     sameDocument: boolean;
     key: string;
-    index: number;
   }>;
   info: unknown;
 }>;
@@ -395,24 +396,23 @@ export function DraftEditorProvider({
 
   useEffect(() => {
     let active = true;
+    /** Resolves true only when the intended traversal may be replayed. */
     const prepareTraversal = async (
       reason: 'dirty' | 'saving' | 'conflict',
-    ): Promise<'continue' | 'discard' | null> => {
+    ): Promise<boolean> => {
       if (reason === 'conflict') {
         // Conflict cannot be fixed by saving: the confirm dialog either reloads
         // the page (handleConflictConfirm) or keeps the author in place, so the
         // traversal itself is always abandoned here.
         await requestConflictDecision();
-        return null;
+        return false;
       }
       try {
         await savePendingChanges();
-        return draftNavigationBlockReason(coordinator.getSnapshot()) === null
-          ? 'continue'
-          : null;
+        return draftNavigationBlockReason(coordinator.getSnapshot()) === null;
       } catch {
         // The coordinator retains the local value and publishes the failure state.
-        return null;
+        return false;
       }
     };
 
@@ -421,8 +421,8 @@ export function DraftEditorProvider({
       const bypassToken = {};
       const navigate = (rawEvent: Event) => {
         const event = rawEvent as BrowserNavigateEvent;
-        const target = draftTraverseNavigationTarget(event);
-        if (!target || event.info === bypassToken) return;
+        const targetKey = draftTraverseNavigationKey(event);
+        if (!targetKey || event.info === bypassToken) return;
         if (navigationPending.current) {
           event.preventDefault();
           return;
@@ -436,23 +436,16 @@ export function DraftEditorProvider({
         navigationPending.current = true;
         if (reason !== 'conflict') setFlushPendingNavigation(true);
         void (async () => {
-          const decision = await prepareTraversal(reason);
-          if (!decision || !active) return;
-          const discard = decision === 'discard';
-          if (discard) discardOnUnmount.current = true;
-          try {
-            // Chromium rejects traverseTo(destination.key) while the canceled
-            // navigate dispatch is still settling, even though the key remains
-            // in navigation.entries(). Replay from the next task instead.
-            await waitForCanceledNavigationToSettle(window);
-            if (!active) return;
-            const result = navigation.traverseTo(target.key, { info: bypassToken });
-            await result.committed;
-            void result.finished.catch(() => undefined);
-          } catch {
-            if (discard) discardOnUnmount.current = false;
-          }
-        })().finally(() => {
+          if (!await prepareTraversal(reason) || !active) return;
+          // Chromium rejects traverseTo(destination.key) while the canceled
+          // navigate dispatch is still settling, even though the key remains
+          // in navigation.entries(). Replay from the next task instead.
+          await waitForCanceledNavigationToSettle(window);
+          if (!active) return;
+          const result = navigation.traverseTo(targetKey, { info: bypassToken });
+          await result.committed;
+          void result.finished.catch(() => undefined);
+        })().catch(() => undefined).finally(() => {
           navigationPending.current = false;
           setFlushPendingNavigation(false);
         });
@@ -469,27 +462,27 @@ export function DraftEditorProvider({
     // navigation. Calling again keeps direct component rendering defensive.
     const tracker = installWorkshopHistoryTracker(window);
     const history = window.history;
-    let currentMarker = tracker.current ?? draftHistoryMarker(history.state);
-    let reboundTarget: DraftHistoryMarker | null = null;
+    let currentMarker = tracker.current ?? sessionHistoryMarker(history.state);
+    let reboundTarget: SessionHistoryMarker | null = null;
     type PendingTraversal = {
-      target: DraftHistoryMarker;
+      target: SessionHistoryMarker;
       resolve: () => void;
       reject: () => void;
     };
     let restoring: PendingTraversal | null = null;
     let replaying: PendingTraversal | null = null;
 
-    const setCurrentMarker = (marker: DraftHistoryMarker | null) => {
+    const setCurrentMarker = (marker: SessionHistoryMarker | null) => {
       currentMarker = marker;
       tracker.current = marker;
     };
 
     const redirectToMarker = (
       event: PopStateEvent,
-      from: DraftHistoryMarker | null,
-      target: DraftHistoryMarker,
+      from: SessionHistoryMarker | null,
+      target: SessionHistoryMarker,
     ): boolean => {
-      const correction = draftHistoryTraversalDelta(from, target);
+      const correction = sessionHistoryTraversalDelta(from, target);
       if (correction === null) return false;
       event.stopImmediatePropagation();
       if (correction !== 0) history.go(correction);
@@ -497,10 +490,10 @@ export function DraftEditorProvider({
     };
 
     const popState = (event: PopStateEvent) => {
-      const destination = draftHistoryMarker(event.state);
+      const destination = sessionHistoryMarker(event.state);
 
       if (replaying) {
-        if (draftHistoryMarkersEqual(destination, replaying.target)) {
+        if (sessionHistoryMarkersEqual(destination, replaying.target)) {
           const { resolve } = replaying;
           replaying = null;
           setCurrentMarker(destination);
@@ -516,7 +509,7 @@ export function DraftEditorProvider({
       }
 
       if (restoring) {
-        if (draftHistoryMarkersEqual(destination, restoring.target)) {
+        if (sessionHistoryMarkersEqual(destination, restoring.target)) {
           event.stopImmediatePropagation();
           const { resolve } = restoring;
           restoring = null;
@@ -533,7 +526,7 @@ export function DraftEditorProvider({
       }
 
       if (reboundTarget) {
-        if (draftHistoryMarkersEqual(destination, reboundTarget)) {
+        if (sessionHistoryMarkersEqual(destination, reboundTarget)) {
           event.stopImmediatePropagation();
           setCurrentMarker(destination);
           reboundTarget = null;
@@ -545,7 +538,7 @@ export function DraftEditorProvider({
         return;
       }
 
-      const delta = draftHistoryTraversalDelta(currentMarker, destination);
+      const delta = sessionHistoryTraversalDelta(currentMarker, destination);
       if (delta === null || delta === 0) {
         // popstate is post-commit. Without two markers from the same tracked
         // segment, direction is unknowable; never fabricate a delta. Ordinary
@@ -578,13 +571,9 @@ export function DraftEditorProvider({
       });
       history.go(-delta);
 
-      let discard = false;
       void (async () => {
         await restored;
-        const decision = await prepareTraversal(reason);
-        if (!decision || !active) return;
-        discard = decision === 'discard';
-        if (discard) discardOnUnmount.current = true;
+        if (!await prepareTraversal(reason) || !active) return;
         const replayed = new Promise<void>((resolve, reject) => {
           replaying = {
             target: intendedDestination,
@@ -594,9 +583,7 @@ export function DraftEditorProvider({
         });
         history.go(delta);
         await replayed;
-      })().catch(() => {
-        if (discard) discardOnUnmount.current = false;
-      }).finally(() => {
+      })().catch(() => undefined).finally(() => {
         navigationPending.current = false;
         setFlushPendingNavigation(false);
       });

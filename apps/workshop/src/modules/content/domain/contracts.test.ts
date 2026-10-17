@@ -12,7 +12,7 @@ import {
   draftSourceImageSchemaV1,
   type AuthoringDraftDataV2,
 } from './draft';
-import type { WorldbookEntryV1 } from './entries';
+import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from './entries';
 import { validateManifestSemanticsV1 } from './manifest-semantic-validation';
 import {
   dymodManifestSchemaV1,
@@ -226,6 +226,9 @@ describe('authoring draft codec', () => {
       },
     };
     expect(authoringDraftDataSchemaV2.safeParse(draft).success).toBe(true);
+    // The release gate stays strict for the same unfinished numeric fields.
+    expect(worldbookEntrySchemaV1.safeParse(draft.entries[entryId].content.worldbook).success)
+      .toBe(false);
   });
 
   it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {

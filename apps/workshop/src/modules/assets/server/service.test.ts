@@ -664,7 +664,7 @@ describe('Workshop image preview streaming', () => {
             mimeType: 'image/webp',
             width: 1,
             height: 1,
-            byteLength: normalizedMetadata.byteLength,
+            byteLength: expected.byteLength,
             etag: 'etag',
           },
         } as const)),

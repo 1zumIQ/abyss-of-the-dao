@@ -24,40 +24,10 @@
   gap: 0.875rem;
 }
 
-.c-character-detail__nav,
-.c-character-detail__nav-meta,
 .c-character-detail__hero,
-.c-character-detail__title-row,
-.c-character-detail__portrait-caption {
+.c-character-detail__title-row {
   display: flex;
   align-items: center;
-}
-
-.c-character-detail__nav {
-  justify-content: space-between;
-  gap: 0.75rem;
-  color: var(--muted-foreground);
-}
-
-.c-character-detail__back-btn {
-  border-color: var(--detail-chip-border);
-  background: var(--detail-chip-bg);
-  color: var(--text);
-}
-
-.c-character-detail__back-btn:hover {
-  background: color-mix(in srgb, var(--gold-bright) 12%, transparent);
-}
-
-.c-character-detail__nav-meta {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.c-character-detail__nav-meta [data-slot="badge"] {
-  border-radius: 0.3125rem;
-  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
 }
 
 .c-character-detail__shell {

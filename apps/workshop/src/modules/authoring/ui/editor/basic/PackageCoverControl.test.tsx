@@ -2,7 +2,6 @@
 
 import type { DraftSaveMessage } from '../../failures';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -23,15 +22,6 @@ const mockedController = vi.hoisted(() => ({
 vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
 }));
-vi.mock('../../api/asset-preview', () => ({
-  draftAssetPreviewPath: (target: {
-    draftId: string;
-    assetId: string;
-    contentVersion: string;
-  }) => (
-    `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
-  ),
-}));
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: mockedApi.uploadAndAttachImage,
 }));
@@ -45,22 +35,6 @@ vi.mock('../use-draft-assets', () => ({
   }),
 }));
 
-vi.mock('@daoyuan/ui/button', () => ({
-  Button: ({ children, ...props }: ComponentProps<'button'>) => (
-    <button {...props}>{children}</button>
-  ),
-}));
-
-vi.mock('../../components/confirm-dialog', () => ({
-  ConfirmDialog: ({
-    onConfirm,
-    open,
-  }: Readonly<{ onConfirm: () => void; open: boolean }>) => (
-    open
-      ? <button type="button" onClick={onConfirm}>{"Remove cover"}</button>
-      : null
-  ),
-}));
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const assetId = 'asset_018f0000-0000-7000-8000-000000000002';

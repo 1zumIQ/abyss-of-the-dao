@@ -131,7 +131,6 @@
   /* Specific Component Z-Indices */
   --z-local-bg: 0;
   --z-local-fg: 1;
-  --z-modal-bg: 1;
   --z-modal-fg: 2;
   --z-modal-absolute: 12;
   --z-modal-drawer: 13;
@@ -139,7 +138,6 @@
   --z-modal-popover: 15;
   --z-modal-scroll-arrow: 20;
   --z-modal-nav: 21;
-  --z-page-header-action-menu: 30;
   --z-preview-overlay: 9999;
   --z-preview-close: 10000;
   --z-preview-tip: 10000;

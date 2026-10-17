@@ -35,7 +35,6 @@ import {
   authoringValidationFromRun,
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
-  validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
 import { validationFindingMessage } from './issue-presentation';
@@ -144,12 +143,12 @@ export function AuthoringIssuesProvider({
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
     observedEditorValidation: editor.validation,
-    value: validationViewFromEditor(editor.validation),
+    value: editor.validation,
   }));
   if (validationState.observedEditorValidation !== editor.validation) {
     setValidationState({
       observedEditorValidation: editor.validation,
-      value: validationViewFromEditor(editor.validation),
+      value: editor.validation,
     });
   }
   const validation = validationState.value;

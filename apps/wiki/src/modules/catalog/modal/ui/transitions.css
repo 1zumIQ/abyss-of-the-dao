@@ -28,16 +28,6 @@
   opacity: 1;
 }
 
-.c-character-modal.c-character-modal--bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  z-index: var(--z-modal-bg);
-  pointer-events: none;
-}
-
 .c-character-modal.c-character-modal--fg {
   position: relative;
   z-index: var(--z-modal-fg);

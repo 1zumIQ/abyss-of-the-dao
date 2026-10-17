@@ -157,21 +157,6 @@ function relationRangeErrorId(relation: RelationLocator): string {
   return `${relationFieldId(relation)}-error`;
 }
 
-function sortedRelationEntries(record: Readonly<Record<string, string>>) {
-  return Object.entries(record).sort(([left], [right]) => left.localeCompare(right));
-}
-
-export function relationsEqual(left: RelationsValue, right: RelationsValue): boolean {
-  return (['dependencies', 'conflicts'] as const).every((kind) => {
-    const leftEntries = sortedRelationEntries(left[kind]);
-    const rightEntries = sortedRelationEntries(right[kind]);
-    return leftEntries.length === rightEntries.length
-      && leftEntries.every(([targetId, range], index) => (
-        targetId === rightEntries[index]?.[0] && range === rightEntries[index]?.[1]
-      ));
-  });
-}
-
 function RelationTargetName({ targetId }: Readonly<{ targetId: string }>) {
   const { locale } = useLocale();
   const name = commonRelationName(targetId, locale);
@@ -219,7 +204,6 @@ export function RelationsEditor({
     save: (value: RelationsValue, expectedRevision: number) => (
       saveRelationsSection(initial.draftId, expectedRevision, value)
     ),
-    equal: relationsEqual,
   }), [initial.draftId]);
   const controller = useDraftSection<RelationsValue>('relations', {
     revision: initial.revision,

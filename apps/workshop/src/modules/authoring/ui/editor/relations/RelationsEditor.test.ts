@@ -2,22 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import {
-  RegistryTargetCoreDependencyPath,
-  relationsEqual,
-} from './RelationsEditor';
+import { RegistryTargetCoreDependencyPath } from './RelationsEditor';
 
-describe('RelationsEditor navigation and reconciliation', () => {
-  it('compares relation records semantically instead of by insertion order', () => {
-    expect(relationsEqual({
-      dependencies: { 'mod:beta': '^2.0.0', 'mod:alpha': '^1.0.0' },
-      conflicts: {},
-    }, {
-      dependencies: { 'mod:alpha': '^1.0.0', 'mod:beta': '^2.0.0' },
-      conflicts: {},
-    })).toBe(true);
-  });
-
+describe('RegistryTargetCoreDependencyPath', () => {
   it('renders the trusted Registry dependency path without deriving a replacement', () => {
     const markup = renderToStaticMarkup(
       createElement(RegistryTargetCoreDependencyPath, { target: {

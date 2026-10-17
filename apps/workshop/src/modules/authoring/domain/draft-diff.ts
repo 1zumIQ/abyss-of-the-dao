@@ -41,10 +41,10 @@ export const workshopAuthoringDraftDiffTransportResponseSchemaV1 =
     workshopAuthoringDraftDiffTransportSchemaV1,
   );
 
+/** The bounded diff projector validates the full diff; the transport schema bounds the result. */
 export function projectWorkshopAuthoringDraftDiffTransport(
-  raw: WorkshopAuthoringDraftDiffReadModelV1,
+  model: WorkshopAuthoringDraftDiffReadModelV1,
 ): WorkshopAuthoringDraftDiffTransportV1 {
-  const model = workshopAuthoringDraftDiffReadModelSchemaV1.parse(raw);
   return workshopAuthoringDraftDiffTransportSchemaV1.parse({
     draftId: model.draftId,
     revision: model.revision,

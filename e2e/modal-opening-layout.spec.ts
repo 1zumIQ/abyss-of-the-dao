@@ -91,35 +91,39 @@ function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetr
 test('optimistic modal shell preserves real modal frame and summary metrics on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 414, height: 896 });
 
-  let delayedModalRoute = false;
-  await page.route('**/modal/v51/characters/**', async (route) => {
-    if (!delayedModalRoute) {
-      delayedModalRoute = true;
-      await new Promise((resolve) => setTimeout(resolve, 700));
-    }
-
+  const targetName = '龙傲飞';
+  const targetPath = `/v51/characters/${encodeURIComponent(targetName)}`;
+  let releaseTargetResponse!: () => void;
+  const targetResponseGate = new Promise<void>((resolve) => {
+    releaseTargetResponse = resolve;
+  });
+  let targetRequestStarted = false;
+  await page.route((url) => (
+    url.pathname === targetPath
+    && url.searchParams.has('_rsc')
+  ), async (route) => {
+    targetRequestStarted = true;
+    await targetResponseGate;
     await route.continue();
   });
 
-  await page.goto('/v51');
-  await expect(page.getByRole('heading', { name: 'Daoyuan character catalog' })).toBeVisible();
+  await page.goto(`/v51?q=${encodeURIComponent(targetName)}`);
 
-  const targetName = '龙傲飞';
-  await page.getByRole('button', { name: "Search characters" }).click();
-  await page.getByRole('searchbox', { name: "Search characters" }).fill(targetName);
-  await page.waitForURL(`**/v51?q=${encodeURIComponent(targetName)}`);
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) });
-  await expect(card).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  let loadingMetrics: ModalMetrics;
+  try {
+    await page.getByRole('link').and(page.locator(`[href="${targetPath}"]`)).click();
+    await expect.poll(() => targetRequestStarted).toBe(true);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('aria-busy', 'true');
+    loadingMetrics = await readModalMetrics(dialog);
+  } finally {
+    releaseTargetResponse();
+  }
 
-  await card.getByRole('link', { name: `View ${targetName} details` }).click();
-
-  const loadingDialog = page.locator('.c-character-modal--loading');
-  await expect(loadingDialog).toBeVisible();
-  const loadingMetrics = await readModalMetrics(loadingDialog);
-
-  const realDialog = page.locator('.c-character-modal:not(.c-character-modal--loading)');
-  await expect(realDialog).toBeVisible();
-  const realMetrics = await readModalMetrics(realDialog);
+  await expect(page).toHaveURL(targetPath);
+  await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
+  const realMetrics = await readModalMetrics(dialog);
 
   expectMetricParity(realMetrics, loadingMetrics);
 });
