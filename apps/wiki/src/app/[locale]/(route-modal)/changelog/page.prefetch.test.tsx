@@ -79,6 +79,8 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByText("Version directory")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Version changelog" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^5\.4\b/u })).toHaveAttribute('href', '#version-v54');
+    expect(screen.getByRole('link', { name: /^4\.9\b/u })).toHaveAttribute('href', '#version-v49');
   });
 
 });

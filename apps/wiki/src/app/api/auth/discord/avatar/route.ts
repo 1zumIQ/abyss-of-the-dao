@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     if (!requestSession?.session.avatarHash) {
       return new Response(null, { status: requestSession ? 404 : 401, headers: AUTH_NO_STORE_HEADERS });
     }
-    return fetchDiscordAvatar({
+    return await fetchDiscordAvatar({
       id: requestSession.session.id,
       avatarHash: requestSession.session.avatarHash,
     });

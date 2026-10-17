@@ -9,7 +9,6 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 
-import { editorSectionFromPathname } from '../routes';
 import {
   DraftEditorProvider,
   DraftRevisionConflictError,
@@ -108,7 +107,10 @@ describe('DraftEditorMobileChrome', () => {
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
-  it('waits for pending edits to save before leaving the editor', async () => {
+  it.each([
+    ['Return to creation center', '/workshop/dashboard'],
+    ['README', '/workshop/drafts/draft-1/readme'],
+  ])('saves pending edits before navigating to %s', async (label, destination) => {
     let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
     mockSave.mockImplementationOnce(() => new Promise((resolve) => {
       finishSave = resolve;
@@ -118,37 +120,15 @@ describe('DraftEditorMobileChrome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
     const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Return to creation center" }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: label }));
     await flushPendingUpdates();
 
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/dashboard');
+    expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => finishSave?.({ revision: 2, changed: true }));
     await flushPendingUpdates();
-    expect(mockPush).toHaveBeenCalledWith('/workshop/dashboard');
-  });
-
-  it('waits for pending edits before switching editor sections', async () => {
-    let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
-    mockSave.mockImplementationOnce(() => new Promise((resolve) => {
-      finishSave = resolve;
-    }));
-    renderChrome({ editable: true });
-    await flushPendingUpdates();
-
-    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
-    await flushPendingUpdates();
-
-    expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
-
-    await act(async () => finishSave?.({ revision: 2, changed: true }));
-    await flushPendingUpdates();
-
-    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockPush).toHaveBeenCalledWith(destination);
   });
 
   it('keeps a conflicted draft in place when leaving from the mobile menu', async () => {
@@ -168,26 +148,22 @@ describe('DraftEditorMobileChrome', () => {
     expect(screen.getByRole('dialog', { name: "Version conflict" })).toBeVisible();
   });
 
-  it('keeps the current section in place when saving fails', async () => {
+  it('keeps the current section in place when saving fails and retries on the next navigation', async () => {
     mockSave.mockRejectedValueOnce(new Error('save unavailable'));
     renderChrome({ editable: true });
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     const menu = await openEditorMenu();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
 
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockPush).not.toHaveBeenCalled();
     const retryMenu = await openEditorMenu();
-    expect(within(retryMenu).getByRole('menuitem', { name: "Basic information, current section" }))
-      .toBeVisible();
-  });
-
-  it('resolves known sections and fails closed to basic for an unknown draft suffix', () => {
-    expect(editorSectionFromPathname('/workshop/drafts/draft-1/release').id)
-      .toBe('release');
-    expect(editorSectionFromPathname('/workshop/drafts/draft-1/unknown').id)
-      .toBe('basic');
+    expect(within(retryMenu).getByRole('menuitem', { name: 'Basic information, current section' })).toBeVisible();
+    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: 'README' }));
+    await flushPendingUpdates();
+    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockSave).toHaveBeenLastCalledWith({ text: 'changed' }, 1);
   });
 });

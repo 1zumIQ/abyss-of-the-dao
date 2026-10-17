@@ -4,6 +4,12 @@ import {
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
+import {
+  requireWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 
 import type { WorkshopImagePersistenceResult } from './persistence';
 
@@ -38,6 +44,24 @@ export function unwrapImagePersistenceResult<Value>(
 ): Value {
   if (result.ok) return result.value;
   throw new WorkshopImageError(result.code, failureMessages[result.code]);
+}
+
+/** Runs one image mutation for an actor allowed to edit owned MODs, then commits it. */
+export async function runCommittedImageMutation<Transaction, Result>(
+  requestIdentity: WorkshopRequestIdentity<Transaction>,
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> | undefined,
+  mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+): Promise<Result> {
+  const outcome = await requestIdentity.withMutationActor(
+    request,
+    async (actor, transaction) => {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      return commitWorkshopProfileMutation(await mutation(actor, transaction));
+    },
+    environment,
+  );
+  return outcome.result;
 }
 
 export type WorkshopImageTransactionRunner<Transaction> = <Result>(

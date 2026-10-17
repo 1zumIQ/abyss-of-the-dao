@@ -23,7 +23,6 @@ import { messages } from '../composition/route-messages';
 import '../globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
-export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
 // Preserve background scroll for both directions of modal navigation.
 const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;

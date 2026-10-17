@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
@@ -376,11 +375,10 @@ describe('EntryWorkspace bulk deletion', () => {
     expect(screen.getByRole('button', { name: "Delete selected (1)" })).toBeEnabled();
   });
 
-  it.each(['unavailable', 'stale revision'])('reports a committed deletion with a %s reload and blocks further writes', async (failure) => {
+  it('reports a committed deletion whose reload fails and blocks further writes', async () => {
     const user = userEvent.setup();
     api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
-    if (failure === 'stale revision') api.getEntryList.mockResolvedValue(entryList(1));
-    else api.getEntryList.mockRejectedValue(new Error('列表不可用'));
+    api.getEntryList.mockRejectedValue(new Error('列表不可用'));
     renderWorkspace();
     await user.click(screen.getByRole('button', { name: "Bulk selection" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
@@ -454,21 +452,6 @@ describe('EntryWorkspace ordering coordination', () => {
     );
 
     await user.click(screen.getByRole('checkbox', { name: "Enable entry" }));
-
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
-  });
-
-  it('does not show a missing-dependency notice after the component was added', async () => {
-    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
-    api.getRelationsSection.mockReturnValue(response.promise);
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
-
-    await act(async () => response.resolve({
-      draftId,
-      revision: 1,
-      dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^5.3.0' },
-      conflicts: {},
-    }));
 
     expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
   });

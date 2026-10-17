@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { validationLocatorPath } from './routes';
+import { editorSectionFromPathname, validationLocatorPath } from './routes';
 
 describe('validationLocatorPath', () => {
   const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -81,5 +81,12 @@ describe('validationLocatorPath', () => {
       target: { kind: 'package' },
       pointer,
     })).toBe(`/workshop/drafts/${draftId}/${section}?focus=${encodeURIComponent(pointer)}`);
+  });
+});
+
+describe('editorSectionFromPathname', () => {
+  it('resolves known sections and fails closed to basic for an unknown draft suffix', () => {
+    expect(editorSectionFromPathname('/workshop/drafts/draft-1/release').id).toBe('release');
+    expect(editorSectionFromPathname('/workshop/drafts/draft-1/unknown').id).toBe('basic');
   });
 });

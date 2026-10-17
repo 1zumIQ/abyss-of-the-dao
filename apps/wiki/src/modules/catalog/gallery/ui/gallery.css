@@ -111,20 +111,6 @@
   margin-top: 0.5rem;
 }
 
-.c-page-header__action-menu {
-  position: relative;
-  z-index: var(--z-page-header-action-menu);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-}
-
-.c-icon-button.c-page-header__action-menu-trigger {
-  --icon-button-size: var(--page-header-action-size);
-  --icon-button-icon-size: var(--page-header-action-icon-size);
-}
-
 /* Circular theme, rankings, and menu controls reuse icon-button surfaces, borders, and shadows. */
 .c-page-header__version-control .c-theme-toggle {
   --icon-button-size: var(--page-header-action-size);
@@ -151,25 +137,6 @@
 
 .c-page-header__version-control > .c-page-header__utility-link:hover {
   box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
-}
-
-.c-page-header__action-drawer {
-  position: absolute;
-  z-index: var(--z-page-header-action-menu);
-  display: flex;
-  gap: 0.625rem;
-}
-
-.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {
-  right: calc(100% + 0.625rem);
-  top: 50%;
-  flex-direction: row;
-  transform-origin: center right;
-}
-
-.c-page-header__action-drawer[data-open="true"] .c-page-header__utility-link,
-.c-page-header__action-menu-trigger.is-open {
-  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 
 .c-filter-panel {
@@ -598,8 +565,7 @@
 .c-image-version-control__heading svg,
 .c-filter-panel__scroll-top svg,
 .c-filter-panel__portrait-option svg,
-.c-filter-panel__favorites svg,
-.c-filter-panel__favorites-filter svg {
+.c-filter-panel__favorites svg {
   flex: none;
   width: 0.95rem;
   height: 0.95rem;
@@ -785,8 +751,7 @@
   transform: rotate(180deg);
 }
 
-.c-filter-group__accordion-label,
-.c-filter-panel__favorites-filter>[data-slot="field-legend"] {
+.c-filter-group__accordion-label {
   display: flex;
   align-items: baseline;
   gap: 0.375rem;
@@ -977,14 +942,12 @@
 }
 
 .c-filter-option [data-slot="checkbox"],
-.c-filter-panel__favorites [data-slot="checkbox"],
-.c-filter-panel__favorites-filter [data-slot="checkbox"] {
+.c-filter-panel__favorites [data-slot="checkbox"] {
   border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
 }
 
 .c-filter-option [data-slot="field-label"],
-.c-filter-panel__favorites [data-slot="field-label"],
-.c-filter-panel__favorites-filter [data-slot="field-label"] {
+.c-filter-panel__favorites [data-slot="field-label"] {
   width: auto;
   color: var(--text);
   font-size: 0.85rem;
@@ -992,19 +955,10 @@
   white-space: nowrap;
 }
 
-.c-filter-panel__favorites [data-slot="field-label"],
-.c-filter-panel__favorites-filter [data-slot="field-label"] {
+.c-filter-panel__favorites [data-slot="field-label"] {
   display: inline-flex;
   align-items: center;
   gap: 0.4375rem;
-}
-
-.c-filter-panel__favorites-filter {
-  min-height: 0;
-}
-
-.c-filter-panel__favorites-filter [data-slot="field"] {
-  align-items: center;
 }
 
 .c-filter-sheet {

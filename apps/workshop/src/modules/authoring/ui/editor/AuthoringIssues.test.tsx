@@ -34,6 +34,7 @@ import {
   useAuthoringValidation,
 } from './AuthoringIssues';
 import { DraftEditorProvider } from '../state';
+import { LoadMoreFindingsButton } from './LoadMoreFindingsButton';
 
 const api = vi.hoisted(() => ({
   getDraftDiff: vi.fn(),
@@ -124,12 +125,14 @@ function FindingsProbe() {
           <li key={item.message}>{item.message}</li>
         ))}
       </ul>
-      <button
-        onClick={() => { void state.loadMoreFindings(); }}
-        type="button"
-      >
-        more
-      </button>
+      {state.nextOffset !== null ? (
+        <LoadMoreFindingsButton
+          displayed={state.findings.length}
+          total={state.totalFindings}
+          pending={state.loadingMore}
+          onLoad={() => { void state.loadMoreFindings(); }}
+        />
+      ) : null}
       <button
         onClick={() => state.replaceValidationRun(validation(secondRunId))}
         type="button"
@@ -157,8 +160,11 @@ function ValidationProbe() {
 describe('Authoring validation findings', () => {
   it('keeps pages within one run and drops them when the run identity changes', async () => {
     let currentRunId = firstRunId;
+    let finishSecondPage!: () => void;
+    const secondPage = new Promise<void>((resolve) => { finishSecondPage = resolve; });
     api.getValidationFindings.mockImplementation(
       async (_draftId: string, offset: number) => {
+        if (currentRunId === firstRunId && offset === 1) await secondPage;
         const page: WorkshopAuthoringValidationFindingsPageV1 =
           currentRunId === firstRunId
             ? {
@@ -188,8 +194,14 @@ describe('Authoring validation findings', () => {
     );
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'more' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Load more issues/ }));
+    const pending = await screen.findByRole('button', { name: /^Loading more issues/ });
+    expect(pending).toBeDisabled();
+    fireEvent.click(pending);
+    expect(api.getValidationFindings.mock.calls).toEqual([[draftId, 0], [draftId, 1]]);
+    await act(async () => { finishSecondPage(); });
     expect(await screen.findByText('second page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Load more issues/ })).not.toBeInTheDocument();
 
     currentRunId = secondRunId;
     fireEvent.click(screen.getByRole('button', { name: 'next run' }));

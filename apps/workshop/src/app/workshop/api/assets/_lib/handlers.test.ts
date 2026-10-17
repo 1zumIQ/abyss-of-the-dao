@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WorkshopImageError,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  normalizedImageUploadSchemaV1,
   type AttachedNormalizedImageV1,
   type BegunImageUploadV1,
   type CancelledImageUploadV1,
@@ -501,9 +500,7 @@ describe('Workshop asset HTTP handlers', () => {
     const normalizeResponse = await handlers.normalizeUpload(request, params);
 
     expect(normalizeResponse.status).toBe(200);
-    const normalizedBody = normalizedImageUploadSchemaV1.parse(
-      await normalizeResponse.json(),
-    );
+    const normalizedBody = await normalizeResponse.json();
     expect(normalizedBody).toEqual(normalized);
     expect(authorizeNormalization).toHaveBeenCalledWith(
       request,

@@ -138,6 +138,17 @@ type MutableSection = {
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
+/** Clears the visible failure diagnostics, optionally naming the operation in flight. */
+function resetDiagnostics(
+  section: MutableSection,
+  operation: DraftDiagnosticOperation | null = null,
+): void {
+  section.message = null;
+  section.code = null;
+  section.failureId = null;
+  section.operation = operation;
+}
+
 function defaultEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   try {
@@ -212,10 +223,7 @@ export class DraftMutationCoordinator {
       if (current.generation === current.savedGeneration && read.revision >= this.#revision) {
         current.value = read.value;
         current.state = 'clean';
-        current.message = null;
-        current.code = null;
-        current.failureId = null;
-        current.operation = null;
+        resetDiagnostics(current);
         delete current.dirtyOrigin;
         this.#revision = read.revision;
       }
@@ -260,14 +268,12 @@ export class DraftMutationCoordinator {
     section.value = value;
     section.generation += 1;
     section.dirtyOrigin = 'human';
-    section.state = this.#blocked ? 'conflict' : 'dirty';
-    section.message = this.#blocked
-      ? { messageKey: 'draftsave.reloadRequired' }
-      : null;
-    if (!this.#blocked) {
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+    if (this.#blocked) {
+      section.state = 'conflict';
+      section.message = { messageKey: 'draftsave.reloadRequired' };
+    } else {
+      section.state = 'dirty';
+      resetDiagnostics(section);
     }
     this.#publish();
   }
@@ -298,10 +304,7 @@ export class DraftMutationCoordinator {
       section.generation += 1;
       section.dirtyOrigin = 'agent';
       section.state = 'dirty';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       this.#publish();
       await this.#flushNow(input.sectionId);
 
@@ -396,10 +399,7 @@ export class DraftMutationCoordinator {
       const sentGeneration = section.generation;
       const sentValue = section.value;
       section.state = 'saving';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = 'draft_save';
+      resetDiagnostics(section, 'draft_save');
       this.#activeSection = sectionId;
       this.#publish();
 
@@ -435,10 +435,7 @@ export class DraftMutationCoordinator {
     // An ordinary save retry must not present an unresolved operation failure as saved.
     if (section.state !== 'error') {
       section.state = 'clean';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       delete section.dirtyOrigin;
     }
     this.#publish();
@@ -468,10 +465,7 @@ export class DraftMutationCoordinator {
       section.savedGeneration = sentGeneration;
       if (section.generation === sentGeneration) delete section.dirtyOrigin;
       section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       this.#publish();
       return true;
     } catch {
@@ -538,10 +532,7 @@ export class DraftMutationCoordinator {
     if (this.#blocked) throw new DraftRevisionConflictError();
     const section = this.#requireSection(sectionId);
     section.state = 'saving';
-    section.message = null;
-    section.code = null;
-    section.failureId = null;
-    section.operation = operation;
+    resetDiagnostics(section, operation);
     this.#activeSection = sectionId;
     this.#publish();
 
@@ -577,10 +568,7 @@ export class DraftMutationCoordinator {
       }
       section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
       if (section.state === 'clean') delete section.dirtyOrigin;
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
@@ -615,11 +603,7 @@ export class DraftMutationCoordinator {
     this.#blocked = true;
     for (const [id, section] of this.#sections) {
       section.state = 'conflict';
-      if (id !== sectionId) {
-        section.code = null;
-        section.failureId = null;
-        section.operation = null;
-      }
+      if (id !== sectionId) resetDiagnostics(section);
       section.message = { messageKey: id === sectionId ? messageKey : 'draftsave.autosavePaused' };
     }
     this.#publish();

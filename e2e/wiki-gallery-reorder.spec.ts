@@ -44,7 +44,7 @@ test.use({ isMobile: false, hasTouch: false, viewport: { width: 1730, height: 10
 
 async function openGallery(page: Page) {
   await page.goto('/v54');
-  const grid = page.getByRole('region', { name: "Character list", exact: true });
+  const grid = page.getByRole('region').filter({ has: page.getByRole('article') });
   await expect(grid).toBeVisible();
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
@@ -53,7 +53,6 @@ async function openGallery(page: Page) {
   // anything: cards start animating only from a settled frame.
   const settled = await settleCards(page);
   expect(settled.length).toBeGreaterThan(12);
-  return grid;
 }
 
 /** Samples frames and long tasks around one interaction, from inside the page. */
@@ -163,8 +162,8 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
   };
 
   // Sorting replaces the mounted window; movement and fade-in both demonstrate managed reflow.
-  const sortSample = await sampleInteraction(page, 'sort-legacy', async () => {
-    await page.getByRole('radio', { name: "Traditional sorting" }).click();
+  const sortSample = await sampleInteraction(page, 'sort', async () => {
+    await page.getByRole('radio', { checked: false }).first().click();
   });
   const sortCards = await settleCards(page);
   record(sortSample);
@@ -175,8 +174,8 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
   assertInteractionBudget(sortSample, sortCards);
 
   // Filtering retains surviving cards, which must show a real position transition.
-  const filterSample = await sampleInteraction(page, 'filter-gender', async () => {
-    await page.getByRole('checkbox', { name: "Male" }).click();
+  const filterSample = await sampleInteraction(page, 'filter', async () => {
+    await page.getByRole('checkbox', { checked: true }).first().uncheck();
   });
   const filterCards = await settleCards(page);
   record(filterSample);

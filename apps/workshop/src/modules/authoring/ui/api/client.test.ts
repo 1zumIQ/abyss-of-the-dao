@@ -95,7 +95,7 @@ describe('Workshop authoring validation client', () => {
         schemaVersion: 1, data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
       }), { status: 422, headers: header ? { [WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
       await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
-        name: 'WorkshopAuthoringApiError', code: 'SOURCE_BINDING_INVALID',
+        name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
         failureId: header === failureId ? failureId : null,
       });
     },
@@ -119,17 +119,6 @@ describe('Workshop authoring validation client', () => {
       schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
     }), { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     await expect(getBasicSection(draftId)).rejects.toMatchObject({ failureId, status: 503 });
-  });
-
-  it('keeps a rejected source binding distinct from an uncertain submission', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
-      schemaVersion: 1,
-      data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
-    }), { status: 422 }));
-
-    await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
-      name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
-    });
   });
 
   it.each([

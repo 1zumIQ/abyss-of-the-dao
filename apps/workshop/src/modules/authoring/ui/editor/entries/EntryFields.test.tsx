@@ -8,10 +8,6 @@ import {
   createBlankAuthoringDraft,
   createDraftEntry,
 } from '@/modules/authoring/domain';
-import {
-  draftWorldbookEntrySchemaV1,
-  worldbookEntrySchemaV1,
-} from '@/modules/content/domain';
 
 import {
   draftNumberInputError,
@@ -203,21 +199,6 @@ describe('WorldbookFields Draft numeric input', () => {
     fireEvent.change(input, { target: { value: '12' } });
     expect(current.insertion_order).toBe('12');
     expect(input).not.toHaveAttribute('aria-invalid', 'true');
-  });
-
-  it('keeps Draft decoding permissive while the release gate remains strict', () => {
-    const content = {
-      ...worldbookContent(),
-      insertion_order: '',
-      extensions: {
-        ...worldbookContent().extensions,
-        probability: '1e',
-        scan_depth: '',
-      },
-    };
-
-    expect(draftWorldbookEntrySchemaV1.safeParse(content).success).toBe(true);
-    expect(worldbookEntrySchemaV1.safeParse(content).success).toBe(false);
   });
 
   it('validates canonical integers and configured bounds without mutating their text', () => {

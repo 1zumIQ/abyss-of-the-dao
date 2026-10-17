@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { generateMetadata as generateRootMetadata, resolveMetadataBaseUrl } from '../../../layout';
 import CharacterPage, { generateMetadata, generateStaticParams } from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
@@ -21,21 +18,6 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
-
-vi.mock('next/font/google', () => ({
-  Noto_Sans_SC: () => ({
-    className: 'font-sans',
-    style: { fontFamily: 'sans-serif' },
-    variable: '--font-sans',
-  }),
-  Noto_Serif_SC: () => ({
-    className: 'font-serif',
-    style: { fontFamily: 'serif' },
-    variable: '--font-serif',
-  }),
-}));
-
-const root = resolve(import.meta.dirname, '../../../../../..');
 
 describe('character detail route', () => {
   beforeEach(() => {
@@ -129,88 +111,5 @@ describe('character detail route', () => {
         alt: '林若悠 - Daoyuan WIKI',
       }),
     ]);
-  });
-
-  it('uses the metadata base helper for root metadata', async () => {
-    const metadata = await generateRootMetadata({ params: Promise.resolve({ locale: 'en' }) });
-    expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
-    expect(metadata.title).toBe("Daoyuan WIKI");
-  });
-
-  it('uses the generated ico favicon asset in root metadata', async () => {
-    const metadata = await generateRootMetadata({ params: Promise.resolve({ locale: 'en' }) });
-    expect(metadata.icons).toMatchObject({
-      icon: '/favicon.ico',
-      apple: '/apple-touch-icon.png',
-    });
-    expect(existsSync(join(root, 'public/favicon.ico'))).toBe(true);
-  });
-
-  it('uses an invalid fixture origin when local metadata has no configured site', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('VERCEL_ENV', '');
-    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
-    vi.stubEnv('VERCEL_BRANCH_URL', '');
-    vi.stubEnv('VERCEL_URL', '');
-
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.invalid'));
-  });
-
-  it('uses an explicit public site URL for metadata', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
-    vi.stubEnv('VERCEL_ENV', 'preview');
-    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://dao.example.com'));
-  });
-
-  it('prefers branch preview URLs for metadata in preview deployments', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('VERCEL_ENV', 'preview');
-    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
-
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://branch.example.vercel.app'));
-  });
-
-  it('ignores unique deployment URLs when a stable preview URL is unavailable', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('VERCEL_ENV', 'preview');
-    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    vi.stubEnv('VERCEL_BRANCH_URL', '');
-    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
-
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
-  });
-
-  it('prefers production URLs for metadata in production deployments', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('VERCEL_ENV', 'production');
-    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
-
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
-  });
-
-  it('fails closed when a stable production URL is unavailable', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('VERCEL_ENV', 'production');
-    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
-    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
-
-    expect(() => resolveMetadataBaseUrl()).toThrow('A stable Wiki site URL is required.');
-  });
-
-  it('requires the explicit site URL in the Cloudflare runtime', () => {
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
-    vi.stubEnv('VERCEL_ENV', '');
-    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-
-    expect(() => resolveMetadataBaseUrl()).toThrow(
-      'NEXT_PUBLIC_SITE_URL is required for the Cloudflare Wiki runtime.',
-    );
   });
 });

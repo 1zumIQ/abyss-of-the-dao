@@ -106,6 +106,7 @@ interface StyleEditorProps {
 
 function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, textPosition }: StyleEditorProps) {
   const translateCopy = useTranslations(messages);
+  const coordinator = useDraftCoordinator();
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getStyle(draftId, initial.path);
@@ -157,6 +158,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
     if (deleting) return;
     setDeleting(true);
     try {
+      await coordinator.flush('style-list');
       await controller.structural(
         'delete_draft_style',
         (expectedRevision) => deleteStyle({ draftId, expectedRevision, path: initial.path }),
