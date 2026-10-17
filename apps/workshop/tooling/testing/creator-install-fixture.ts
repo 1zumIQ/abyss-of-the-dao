@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { computeCardManifestHash, loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import { regexEntrySchemaV1 } from '@/modules/content/domain';
@@ -19,7 +20,7 @@ const [regexPath, outputPath] = process.argv.slice(2);
 if (!regexPath || !outputPath) throw new Error('Usage: creator-install-fixture.ts <compiled Regex JSON> <output JSON>');
 const regex = regexEntrySchemaV1.parse(JSON.parse(await readFile(regexPath, 'utf8')));
 const creatorId = 'daoyuan.character_creator';
-const manifests = await Promise.all((['5.2.0', '5.3.0'] as const).map(loadPublishedCardManifest));
+const manifests = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest));
 const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
 const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const fixture = createDymodTestBuild();
@@ -28,7 +29,7 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const identity = { ...fixture.packageIdentity, id: `${fixture.packageIdentity.id}_${kind}`, name: `${fixture.packageIdentity.name}_${kind}`, displayName: kind === 'creator' ? 'Compiled creator acceptance' : 'Retained ordinary content' };
   const content = submissionContentCodec.encode({
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
-    dependencies: { 'daoyuan.worldbook.core.mvu': '5.2.0 || 5.3.0' }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
+    dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
     entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
     openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [] }, readme: null, styles: {}, assets: {},
   }).data;

@@ -34,12 +34,21 @@ test.beforeAll(async () => {
     window.getCurrentMessageId = () => 0;`;
   const html = built.regex.replaceString.slice('```html\n'.length, -'\n```'.length)
     .replace('<head>', '<head><script src="/vue.js"></script><script src="/zod.js"></script><script src="/host.js"></script>');
+  const creators = '<iframe title="First creator" src="/" width="1000" height="900"></iframe>'
+    + '<iframe title="Second creator" src="/" width="1000" height="900"></iframe>';
   server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store');
-    if (request.url === '/vue.js' || request.url === '/zod.js' || request.url === '/host.js') {
+    const url = new URL(request.url!, 'http://localhost');
+    if (url.pathname === '/vue.js' || url.pathname === '/zod.js' || url.pathname === '/host.js') {
       response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-      response.end(request.url === '/vue.js' ? runtime : request.url === '/zod.js' ? zodShim : host);
-    } else if (request.url === '/') {
+      response.end(url.pathname === '/vue.js' ? runtime : url.pathname === '/zod.js' ? zodShim : host);
+    } else if (url.pathname === '/shared-host' || url.pathname === '/creator-container') {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      const content = url.searchParams.get('layout') === 'nested'
+        ? '<iframe title="Creator container" src="/creator-container" width="1050" height="1850"></iframe>'
+        : creators;
+      response.end(`<!doctype html><html lang="en"><head>${url.pathname === '/shared-host' ? '<script src="/host.js"></script>' : ''}</head><body>${content}</body></html>`);
+    } else if (url.pathname === '/') {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       response.end(html);
     } else {
@@ -94,6 +103,46 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
     expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
     await page.screenshot({ path: info.outputPath('restored-draft.png'), fullPage: true });
     await info.attach('browser-capabilities', { body: JSON.stringify(capabilities), contentType: 'application/json' });
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const layout of ['sibling', 'nested']) {
+  test(`production creators recover after shared-owner storage changes in ${layout} frames`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${port}/shared-host?layout=${layout}`);
+    const container = layout === 'nested' ? page.frameLocator('iframe[title="Creator container"]') : page;
+    const first = container.frameLocator('iframe[title="First creator"]');
+    const second = container.frameLocator('iframe[title="Second creator"]');
+    const firstName = first.getByRole('textbox', { name: 'Name', exact: true });
+    const secondName = second.getByRole('textbox', { name: 'Name', exact: true });
+    const firstReload = first.getByRole('button', { name: 'Reload draft', exact: true });
+    const secondReload = second.getByRole('button', { name: 'Reload draft', exact: true });
+    await expect(firstName).toBeEditable();
+    await expect(secondName).toBeEditable();
+
+    await firstName.fill('First saved name');
+    await first.getByRole('button', { name: 'Save and import', exact: true }).first().click();
+    await first.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await first.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(secondReload).toBeVisible();
+    await expect(secondName).toHaveValue('');
+    await expect(firstReload).toHaveCount(0);
+    await secondReload.click();
+    await expect(secondName).toHaveValue('First saved name');
+    await expect(secondReload).toHaveCount(0);
+
+    await secondName.fill('Second saved name');
+    await second.getByRole('button', { name: 'Save and import', exact: true }).first().click();
+    await second.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await second.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(firstReload).toBeVisible();
+    await expect(firstName).toHaveValue('First saved name');
+    await expect(secondReload).toHaveCount(0);
+    await firstReload.click();
+    await expect(firstName).toHaveValue('Second saved name');
+    await expect(firstReload).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }
