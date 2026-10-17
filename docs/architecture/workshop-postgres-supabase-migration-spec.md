@@ -1,6 +1,6 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS Supabase
 
-Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Native PostgreSQL log collection and query/lock-error email alerts are enabled and verified. Native backup-failure coverage is blocked under the configuration-only constraint; recovery objectives remain pending. Recovery rehearsal is deferred by the operator. Business restoration and production cutover have not occurred.
+Status: phase A is implemented and verified locally. Phase B has provisioned the independent Production Flagship app and candidate database permissions, and verified direct/Hyperdrive connectivity. Native PostgreSQL log collection and query/lock-error email alerts are enabled and verified. Native backup-failure coverage is blocked under the configuration-only constraint; recovery objectives remain pending. Phase C local tools and operator inputs are prepared; isolated rehearsal has not started. Recovery rehearsal is deferred by the operator. Business restoration and production cutover have not occurred.
 Created and last updated: 2026-10-16.
 
 The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, verified as PostgreSQL 17.11 with database `supabase_db`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
@@ -328,6 +328,33 @@ All B/C acceptance must pass before D. The deferred restore, business permission
 
 ## 5. Phase C: migration rehearsal
 
+### C0. Local preparation record, 2026-10-16
+
+The operator authorized prerequisite review and local preparation only. No remote control-plane or database session was opened in this pass, and no business export, migration, restore, deployment, Flagship change, or resource creation occurred. The native backup-failure gap remains open and the native backup/PITR restore rehearsal remains deferred. C1–C5 are not complete.
+
+| Local preparation | Verified result |
+| --- | --- |
+| PG17 client tools | Installed Homebrew `libpq@17` 17.11; `pg_dump`, `pg_restore` and `psql` report 17.11 under `/opt/homebrew/opt/libpq@17/bin`. Use these absolute paths; the default PG18 clients and shell profile are unchanged |
+| Existing maintenance inputs | All five active/candidate role files pass the existing configuration parser. Production and Preview select different Neon direct endpoints. Candidate owner/runtime/bootstrap select the recorded RDS endpoint and `supabase_db`; no environment file was changed |
+| TLS material | Referenced files exist; candidate owner/runtime certificates match their role CNs and private keys and are unexpired. Maintenance files and private keys are `0600`. This offline check does not reverify server TLS or database privileges |
+| Local lineage copy | Existing `freezeWorkshopMigrationLineage` copied all 16 local migrations and the journal without applying them. Preparation commit `9c26e1bf1e62`; copied journal SHA-256 `359a6a36739e2a46d10bbbba702a073c856fbbddbd3a4c54985069a37d7e4609`. This is not the deployed Production freeze |
+| Operator workspace | Ignored `scratch/workshop-postgres-rehearsal/2026-10-16/` contains the local inventory, lineage copy, operator checklist and libpq service/password files. Directory mode `0700`; private files `0600`. No business archive exists |
+| libpq inputs | Only `source-production-readonly` and `candidate-owner-readonly` services are prepared, with direct endpoints, `verify-full`, an exact-target password file and read-only session defaults. No Preview or restore service is prepared. See PostgreSQL [service-file](https://www.postgresql.org/docs/17/libpq-pgservice.html) and [password-file](https://www.postgresql.org/docs/17/libpq-pgpass.html) formats; regenerate after credential/configuration changes |
+| Local checks | `db:check` passes for 16 entries; existing configuration, command-isolation and migration-contract suites pass 3 files / 44 tests. Input/Wrangler fingerprints are unchanged and operator files are ignored. No native/PGlite lineage-application check was run because this pass excludes executing migrations |
+
+The following prerequisites remain open:
+
+| Prerequisite | Remaining work / blocker |
+| --- | --- |
+| Frozen Production inputs | Obtain the actual deployed commit/artifact and refreshed source journal/identity/catalog. The earlier B observation found 15 applied entries, while this checkout contains 16. The current catalog CLI requires its entire local plan to match: select tooling/reference for the frozen release; do not apply the pending migration or truncate shipped metadata to make the check pass |
+| Rehearsal database and reset boundary | No dedicated rehearsal target has been selected or accepted. The candidate recorded in B may be considered after proving exclusive use and authorizing cleanup; a new paid instance is not assumed. Candidate connectivity alone does not establish safe restore/reset boundaries |
+| Application isolation | Checked-in environments point to live Production or Preview: three R2 buckets including Registry/cache objects, four queues plus DLQs, two workflows, cache Durable Objects and Wiki-owned feed/notification Actors. Review isolated bindings, Redis keyspace, test identity/origins and Flagship before mutating flows. Existing deploy helpers accept only `preview` and `production`; an extra Wrangler environment alone is not a rehearsal integration |
+| Transfer and parity evidence | No archive, reviewed object inventory/restore list, same-snapshot exact data baseline or timing exists. Refresh target schema/extension/ACL state before restoration. C2–C4 export/restore, permission/API behavior, cross-store checks, writer drain and rollback require a separately authorized isolated run |
+| Operating limits | RPO/RTO, maximum write outage, latest abort time and old-Neon retention remain unset or unmeasured. Complete C5 with the responsible operator before scheduling Production |
+| Existing B gates | Keep native backup-failure coverage open and the native recovery rehearsal deferred. The independent Production Flagship app is prepared locally but this pass does not establish its live activation; never toggle the legacy shared app to rehearse maintenance because Preview must remain unchanged |
+
+The private libpq files are one-time operator inputs because the existing environment runner intentionally permits only established database commands. They do not grant restore authorization or stop other database writers. Business export and reviewed restore commands remain C2 rehearsal outputs.
+
 ### C1. Isolate resources and freeze inputs
 
 Prepare an isolated managed rehearsal target with matching PostgreSQL major/kernel compatibility, Supabase platform behavior, configuration, and reviewed role grants. Application write tests need isolated R2, Registry, Queue, Workflow, and cache resources. Rehearsal publication/cleanup must never access production resources. Use controlled copies of representative objects where necessary, with restricted access and a retention deadline.
@@ -470,6 +497,7 @@ Preview and active Production maintenance use their local database files. Supaba
 - [x] A: standard PG tooling, candidate administration, deployment grants, and Flagship access refinements pass local verification; the Docker-specific limitation is recorded below.
 - [x] B provisioning/connectivity: record actual managed settings, provision candidate roles/schema and independent Flagship, and verify direct/Hyperdrive sessions without changing live database bindings.
 - [ ] B acceptance: managed PG17, networking, candidate Hyperdrive, independent Production Flagship, permissions, backup/recovery and monitoring pass B1-B7.
+- [x] C local preparation: PG17.11 clients, isolated local operator inputs, a local lineage copy and prerequisite/blocker record are ready; no database operation or remote provisioning occurred.
 - [ ] C: isolated restore, application flow, write-freeze/rollback rehearsal pass; C5 operating record is complete.
 - [ ] D: authorized production cutover succeeds; only the new database accepts production writes; Preview remains on its original Neon database.
 - [ ] Observation completes; architecture documents describe the verified deployed state; any old-production retirement is recorded separately.
