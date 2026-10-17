@@ -355,8 +355,8 @@ const FilterGroups = memo(function FilterGroups(props: GalleryFilterControlsProp
     <div className="c-filter-panel__groups">
       <CheckboxGroup title={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
-      <RealmCheckboxGroup selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
-      <AffiliationCheckboxGroup selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
+      <WorldGroupedCheckboxGroup title={t('realm')} groups={REALM_GROUPS} values={FILTER_REALM_TIERS} allValues={REALM_TIERS} className="c-filter-group--realm" selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
+      <WorldGroupedCheckboxGroup title={t('affiliation')} groups={AFFILIATION_GROUPS} values={AFFILIATIONS} className="c-filter-group--affiliation" defaultOpen={false} selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
     </div>
   );
 });
@@ -572,28 +572,41 @@ function FilterOptionGrid({
   );
 }
 
-function RealmCheckboxGroup({
+function WorldGroupedCheckboxGroup<T extends string>({
+  title,
+  groups,
+  values,
+  allValues = values,
+  className,
+  defaultOpen,
   selected,
   onChange,
   worlds,
   idPrefix,
 }: {
-  selected: Set<RealmTier>;
-  onChange: (value: Set<RealmTier>) => void;
+  title: string;
+  groups: readonly { title: keyof typeof messages.en; world: World; values: readonly T[] }[];
+  values: readonly T[];
+  allValues?: readonly T[];
+  className: string;
+  defaultOpen?: boolean;
+  selected: Set<T>;
+  onChange: (value: Set<T>) => void;
   worlds: Set<World>;
   idPrefix: string;
 }) {
   const t = useTranslations(messages);
-  const selectedCount = countSelectedValues(FILTER_REALM_TIERS, selected);
+  const selectedCount = countSelectedValues(values, selected);
 
   return (
     <FilterAccordionSection
-      title={t('realm')}
-      countLabel={`${selectedCount}/${FILTER_REALM_TIERS.length}`}
-      className="c-filter-group--realm"
+      title={title}
+      countLabel={`${selectedCount}/${values.length}`}
+      className={className}
+      defaultOpen={defaultOpen}
       actions={
         <>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(REALM_TIERS))} disabled={selectedCount === FILTER_REALM_TIERS.length}>
+          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
             {t('selectAll')}</PillButton>
           <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
             {t('clear')}</PillButton>
@@ -601,71 +614,7 @@ function RealmCheckboxGroup({
       }
     >
       <FieldGroup className="c-filter-group__realm-list">
-        {REALM_GROUPS.map((group, index) => {
-          const enabled = worlds.has(group.world);
-          const groupSelectedCount = countSelectedValues(group.values, selected);
-
-          return (
-            <div className="c-filter-group__realm-block" key={t(group.title)}>
-              {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
-              <FieldSet className="c-filter-group__realm-subgroup" aria-label={t(group.title)} data-disabled={!enabled} disabled={!enabled}>
-                <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
-                  {t(group.title)}
-                  <span>{groupSelectedCount}/{group.values.length}</span>
-                </FieldLegend>
-                <FilterOptionGrid className="c-filter-group__realm-options">
-                  {group.values.map((value) => {
-                    const id = `${idPrefix}-${value}`;
-                    return (
-                      <Field className="c-filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
-                        <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
-                        <FieldContent>
-                          <FieldLabel htmlFor={id}>{value}</FieldLabel>
-                        </FieldContent>
-                      </Field>
-                    );
-                  })}
-                </FilterOptionGrid>
-              </FieldSet>
-            </div>
-          );
-        })}
-      </FieldGroup>
-    </FilterAccordionSection>
-  );
-}
-
-function AffiliationCheckboxGroup({
-  selected,
-  onChange,
-  worlds,
-  idPrefix,
-}: {
-  selected: Set<Affiliation>;
-  onChange: (value: Set<Affiliation>) => void;
-  worlds: Set<World>;
-  idPrefix: string;
-}) {
-  const t = useTranslations(messages);
-  const selectedCount = countSelectedValues(AFFILIATIONS, selected);
-
-  return (
-    <FilterAccordionSection
-      title={t('affiliation')}
-      countLabel={`${selectedCount}/${AFFILIATIONS.length}`}
-      className="c-filter-group--affiliation"
-      defaultOpen={false}
-      actions={
-        <>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(AFFILIATIONS))} disabled={selectedCount === AFFILIATIONS.length}>
-            {t('selectAll')}</PillButton>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
-            {t('clear')}</PillButton>
-        </>
-      }
-    >
-      <FieldGroup className="c-filter-group__realm-list">
-        {AFFILIATION_GROUPS.map((group, index) => {
+        {groups.map((group, index) => {
           const enabled = worlds.has(group.world);
           const groupSelectedCount = countSelectedValues(group.values, selected);
 

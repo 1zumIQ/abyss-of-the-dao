@@ -8,7 +8,6 @@ import {
 
 import {
   getWikiCatalogSearchProviderCore,
-  resetWikiCatalogSearchProviderCore,
   type CatalogSearchIdentity,
   type WikiCatalogSearchProvider,
   type WikiCatalogSearchResourceReader,
@@ -43,14 +42,4 @@ export function getServerWikiCatalogSearchProvider(
     revision,
     readResource: createServerResourceReader(request),
   });
-}
-
-export function resetServerWikiCatalogSearchProvider(
-  identity: CatalogSearchIdentity,
-): void {
-  resetWikiCatalogSearchProviderCore(
-    'server',
-    identity,
-    catalogSearchRevisions[identity.sourceVersion],
-  );
 }

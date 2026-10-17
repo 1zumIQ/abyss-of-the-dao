@@ -1,9 +1,9 @@
 import {
   parseAuthOriginRuntimeConfigSchema,
+  type AuthEnvironment,
   type AuthOriginRuntimeConfig,
   type AuthOriginRuntimeEnvVariable,
-} from './auth-origin';
-import type { AuthEnvironment } from './session';
+} from '@daoyuan/auth/session/config';
 
 export type DiscordOAuthRuntimeConfig = {
   environment: AuthEnvironment;
