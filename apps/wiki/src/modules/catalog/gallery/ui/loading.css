@@ -84,11 +84,6 @@
   isolation: isolate;
 }
 
-/* Thin result-loading progress line; shared skeleton styles provide the shimmer. */
-.c-gallery-loading__progress {
-  margin-block-end: 1rem;
-}
-
 /* Cap the server-rendered static placeholder window at one viewport using CSS. Hydration measurements arrive too late for the first frame; large viewports match the grid’s static window. */
 .c-gallery-loading__grid {
   max-block-size: 100dvh;

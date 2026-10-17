@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
+import { WorkshopDirectoryProjection } from '../../_components/WorkshopDirectoryProjection';
 import PackagePage, * as packageRoute from './(consumer)/packages/[packageId]/page';
 import ExactReleasePage, * as exactReleaseRoute from './(consumer)/packages/[packageId]/releases/[version]/page';
 import PublisherPage, * as publisherRoute from './(consumer)/publishers/[publisherId]/page';
@@ -113,7 +114,7 @@ describe('Workshop public page routes', () => {
       return { items: [] };
     });
 
-    await expect(WorkshopDirectoryPage()).resolves.not.toBe(undefined);
+    await expect(WorkshopDirectoryProjection()).resolves.not.toBe(undefined);
 
     expect(order).toEqual(['request-boundary', 'registry-read']);
     expect(routeState.requestDirectory).toHaveBeenCalledOnce();
@@ -122,8 +123,15 @@ describe('Workshop public page routes', () => {
     expect(routeState.notFound).not.toHaveBeenCalled();
   });
 
+  it('delivers the directory shell before the Registry read starts', () => {
+    expect(WorkshopDirectoryPage()).not.toBeInstanceOf(Promise);
+
+    expect(routeState.requestDirectory).not.toHaveBeenCalled();
+    expect(routeState.loadDirectory).not.toHaveBeenCalled();
+  });
+
   it('terminates a missing directory projection with notFound', async () => {
-    await expect(WorkshopDirectoryPage()).rejects.toBe(routeState.notFoundError);
+    await expect(WorkshopDirectoryProjection()).rejects.toBe(routeState.notFoundError);
 
     expect(routeState.loadDirectory).toHaveBeenCalledOnce();
     expect(routeState.notFound).toHaveBeenCalledOnce();

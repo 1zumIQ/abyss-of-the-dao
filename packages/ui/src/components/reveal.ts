@@ -8,15 +8,13 @@ const REVEAL_STAGGER_CAP_MS = 240;
 const REVEAL_RISE_MS = 420;
 const REVEAL_SKELETON_EXIT_DELAY_MS = 100;
 const REVEAL_SKELETON_EXIT_MS = 300;
-const REVEAL_PROGRESS_MS = 280;
 /** Quiet margin after the slowest card animation before removing the state class. */
 const REVEAL_SETTLE_MARGIN_MS = 240;
 
-/** Reveal window = max(staggered card rise, skeleton fade, progress completion) + margin. Remove the state class when the window ends so filtering, sorting and scroll remounts do not replay the entrance. Export this derived value for tests instead of duplicating the numeric result. */
+/** Reveal window = max(staggered card rise, skeleton fade) + margin. Remove the state class when the window ends so filtering, sorting and scroll remounts do not replay the entrance. Export this derived value for tests instead of duplicating the numeric result. */
 export const REVEAL_WINDOW_MS = Math.max(
   REVEAL_STAGGER_CAP_MS + REVEAL_RISE_MS,
   REVEAL_SKELETON_EXIT_DELAY_MS + REVEAL_SKELETON_EXIT_MS,
-  REVEAL_PROGRESS_MS,
 ) + REVEAL_SETTLE_MARGIN_MS;
 
 /** Card reveal delay increases with index up to a cap. */
@@ -28,7 +26,6 @@ type RevealTimingStyle = CSSProperties & Readonly<{
   '--reveal-rise-ms': string;
   '--reveal-skeleton-delay-ms': string;
   '--reveal-skeleton-exit-ms': string;
-  '--reveal-progress-ms': string;
 }>;
 
 /** Inject into the c-reveal-completing host, matching the reveal.css rules. */
@@ -36,7 +33,6 @@ export const REVEAL_TIMINGS: RevealTimingStyle = Object.freeze({
   '--reveal-rise-ms': `${REVEAL_RISE_MS}ms`,
   '--reveal-skeleton-delay-ms': `${REVEAL_SKELETON_EXIT_DELAY_MS}ms`,
   '--reveal-skeleton-exit-ms': `${REVEAL_SKELETON_EXIT_MS}ms`,
-  '--reveal-progress-ms': `${REVEAL_PROGRESS_MS}ms`,
 });
 
 export type RevealPhase = 'pending' | 'revealing' | 'settled';

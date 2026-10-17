@@ -3,12 +3,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { usePackageDownloadCounts } from './use-package-download-counts';
+
+const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
 // useSyncExternalStore snapshot semantics own the seed transition from null to uint32.
 // Pin this boundary to drive both pending hydration and ready-seed states.
@@ -65,6 +69,18 @@ function directory(sort: 'random' | 'downloads' | 'latest', collection: Collecti
   />;
 }
 
+/** Start the site preloader the way every document load does, then hydrate the root layout's overlay. */
+function startDocumentEntrance() {
+  const markup = renderToStaticMarkup(<AppEntranceBootstrap />);
+  new Function(new DOMParser().parseFromString(markup, 'text/html').querySelector('script')?.textContent ?? '')();
+  render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan Workshop" stages={STAGES} />);
+}
+
+/** App stylesheets select on this <html> attribute, so its values are a cross-package contract. */
+function entranceState() {
+  return document.documentElement.getAttribute('data-app-entrance');
+}
+
 async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}) {
   const view = render(directory(sort, collection));
   await flushPendingUpdates();
@@ -75,6 +91,32 @@ describe('consumer package directory branch selection', () => {
   afterEach(() => {
     vi.mocked(useDocumentShuffleSeed).mockReset();
     vi.mocked(usePackageDownloadCounts).mockReset();
+    window.sessionStorage.clear();
+    document.documentElement.removeAttribute('data-app-entrance');
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('holds the site preloader until the arranged grid can reveal', async () => {
+    startDocumentEntrance();
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    const view = await renderDirectory('random', { loading: true });
+    expect(entranceState()).toBe('pending');
+
+    view.rerender(directory('random'));
+    await flushPendingUpdates();
+    expect(entranceState()).toBe('entering');
+    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+  });
+
+  it('releases the site preloader so a download-count failure keeps its retry reachable', async () => {
+    startDocumentEntrance();
+    mockSeed(0x0bad_c0de);
+    mockCounts({ failed: true });
+    await renderDirectory('downloads');
+
+    expect(entranceState()).toBe('dismissed');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
   it.each([

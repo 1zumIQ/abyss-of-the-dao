@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useMemo, type ReactNode } from 'react';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 
 import { DirectorySortMenuContent } from './DirectorySortMenuSlot';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
@@ -97,6 +98,13 @@ export function ConsumerPackageDirectory<
   // pending-order reveal; count failures do not bypass it, since random sorting does not use counts.
   const insertionPending = sort === 'random' && collectionLoading;
   const displayPending = orderPending || insertionPending || (rankingPending && !countsFailed);
+  const countsAlert = !orderPending && rankingPending && countsFailed;
+  // The first screen is ready when the revealed grid or settled empty state can show. Visible count or
+  // collection failures release a pending site preloader so their retry controls stay reachable.
+  useAppEntranceReadiness({
+    ready: items.length === 0 ? !emptyPending : !displayPending,
+    failed: items.length === 0 ? collectionFailed : countsAlert,
+  });
 
   const grid = (
     <DirectoryOrderReveal
@@ -134,7 +142,7 @@ export function ConsumerPackageDirectory<
     )
     // The initial seed-less hydration frame always follows the reveal branch,
     // regardless of ordering. Failure content appears only after ordering is ready.
-    : !orderPending && rankingPending && countsFailed
+    : countsAlert
       ? <div role="alert" className="c-directory-load-status">
           {t("download_counts_failed_to_load")}<button type="button" className="c-button c-button--outline" onClick={retryCounts}>{t("retry_download_counts")}</button>
         </div>

@@ -3,6 +3,11 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   en: {
     siteDescription: "Explore Daoyuan characters, portraits and lore across game versions, with search, filters and sharing.",
+    siteBrand: "Daoyuan",
+    loadingSite: "Loading Daoyuan WIKI",
+    loadingStageResources: "Loading resources",
+    loadingStageStartup: "Starting up",
+    loadingStageContent: "Preparing the catalog",
     monthlyPopularityRankings: "Monthly popularity rankings",
     monthlyPopularityHistory: "Historical monthly rankings of Daoyuan character applause.",
     monthlyRankingsPeriod: "Monthly rankings · {p0}",
@@ -52,6 +57,11 @@ export const messages = defineMessages({
   },
   zh: {
     siteDescription: "浏览《道渊》各版本的人物、立绘与世界设定，支持搜索、筛选和分享。",
+    siteBrand: "道渊",
+    loadingSite: "正在载入道渊 WIKI",
+    loadingStageResources: "正在加载资源",
+    loadingStageStartup: "正在启动",
+    loadingStageContent: "正在准备图鉴",
     monthlyPopularityRankings: "热度月榜",
     monthlyPopularityHistory: "《道渊》人物点赞热度的历史月榜排行。",
     monthlyRankingsPeriod: "月榜 · {p0}",

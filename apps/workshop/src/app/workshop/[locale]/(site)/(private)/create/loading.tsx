@@ -2,10 +2,12 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 export default function CreatePackageLoading() {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-create-page" role="status" aria-label={translateCopy("checkingCreationPermissions")}>
+      <AppEntranceHold />
       <header className="c-page-head" aria-hidden="true">
         <div className="c-page-head__copy">
           <div className="c-skeleton c-create-loading__title" />

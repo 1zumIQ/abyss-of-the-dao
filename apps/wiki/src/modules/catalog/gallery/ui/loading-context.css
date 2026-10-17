@@ -12,9 +12,16 @@
   animation-delay: var(--reveal-delay, 0ms);
 }
 
+/* During the site entrance, cards tilt up out of depth in the shared entrance wave, with or without a reveal. */
+:root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
+  animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
+  animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
+}
+
 @media (prefers-reduced-motion: reduce) {
 
-  .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
+  .c-reveal-completing .c-character-card:not(.c-character-card--loading),
+  :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
     animation: none;
   }
 }
