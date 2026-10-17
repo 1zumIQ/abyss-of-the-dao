@@ -328,11 +328,11 @@ describe('Workshop account settings consumer authorization', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
     fixture.allowStorageClear();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Retry sign-out" })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Retry signing out" })); });
 
     await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Retry sign-out" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Retry signing out" })).not.toBeInTheDocument();
   });
 
   it('does not present another consumer policy as Workshop download authorization', async () => {
@@ -381,12 +381,12 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Language' }));
     expect(screen.getByRole('heading', { name: 'Language' })).toBeInTheDocument();
     await act(async () => {
-      fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Display language' }), { target: { value: 'zh' } });
     });
 
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('combobox', { name: '语言' })).toHaveValue('zh');
+    expect(screen.getByRole('combobox', { name: '显示语言' })).toHaveValue('zh');
     fireEvent.click(screen.getByRole('button', { name: '账户' }));
     expect(screen.getByRole('checkbox', { name: /我已阅读并同意\s*《协议与声明》/u })).not.toBeChecked();
     expect(screen.getByRole('link', { name: '《协议与声明》' })).toHaveAttribute('href', '/legal/disclaimer');
