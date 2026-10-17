@@ -81,9 +81,9 @@ diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +{
-+  "schemaVersion": 8,
++  "schemaVersion": 9,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.1.0",
@@ -94,7 +94,8 @@ new file mode 100644
 +      "browser-route-manifest-projection",
 +      "cache-control-no-transform",
 +      "active-request-scope-exit",
-+      "explicit-route-provider-cache-policy"
++      "explicit-route-provider-cache-policy",
++      "rewritten-navigation-rsc-cache"
 +    ]
 +  }
 +}
@@ -222,6 +223,18 @@ diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-b
  		if (matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) return currentPathname;
  		if (currentMatchedPathname !== null && matchedSourceParts !== null && matchRoutePatternPrefix(matchedSourceParts, interception.sourcePatternParts)) return encodeMatchedPathname(currentMatchedPathname);
  	}
+diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
+--- a/dist/server/app-rsc-handler.js
++++ b/dist/server/app-rsc-handler.js
+@@ -440,7 +440,7 @@
+ 		const cache = responseStageProbeMode || isOnDemandRevalidate || (props.kind === "app-page" || props.kind === "app-route-handler") && (props.bypassInterceptionContextCache || props.forceDynamic === true && responseStagePolicy === null) ? "bypass" : canUseSharedWorkerResponseStage ? "shared" : "bypass";
+ 		let dispatchRequest = props.kind === "app-page" ? prepareSharedAppPageDispatch(stageRequest, cache) : stageRequest;
+ 		let canonicalRsc = null;
+-		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && props.matchKind === "request" && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
++		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && (props.matchKind === "request" || props.matchKind === "resolved" && props.renderMode === "navigation") && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
+ 			const headers = new Headers(dispatchRequest.headers);
+ 			if (props.renderMode === "navigation" ? canonicalizePrewarmableRscRequestHeaders(headers) : props.renderMode === "prefetch-loading-shell" && props.canUseCanonicalLoadingShell ? canonicalizeLoadingShellRscRequestHeaders(headers) : false) {
+ 				canonicalRsc = {
 diff --git a/dist/server/cache-control.js b/dist/server/cache-control.js
 --- a/dist/server/cache-control.js
 +++ b/dist/server/cache-control.js

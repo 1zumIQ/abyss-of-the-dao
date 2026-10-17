@@ -32,6 +32,7 @@ export const PUBLIC_ROUTE_MISSING_PACKAGE_ID =
 export const PUBLIC_ROUTE_MISSING_PUBLISHER_ID =
   `pub_v1_${'b'.repeat(32)}`;
 export const PUBLIC_ROUTE_MISSING_RELEASE_VERSION = '9.9.9';
+export const PUBLIC_ROUTE_UPDATED_PUBLISHER_NAME = 'Updated HTTP semantics publisher';
 
 export type SignedPublicRouteRegistryFixture = Readonly<{
   contentBaseUrl: string;
@@ -44,6 +45,10 @@ export type SignedPublicRouteRegistryFixture = Readonly<{
 
 type SignedPublicRouteRegistryFixtureOptions = Readonly<{
   directoryPackageCount?: number;
+  createdAtEpochMilliseconds?: number;
+  generation?: '1' | '2';
+  publisherDisplayName?: string;
+  signingKeyPair?: CryptoKeyPair;
 }>;
 
 type FixtureMetrics = Readonly<{
@@ -81,7 +86,7 @@ function respondJson(
   response.end(Buffer.from(bytes));
 }
 
-function createFixturePackage(index: number, fixtureIdentity: string) {
+function createFixturePackage(index: number, fixtureIdentity: string, publisherDisplayName: string) {
   const isControlPackage = index === 0;
   const packageId = isControlPackage
     ? PUBLIC_ROUTE_FIXTURE_PACKAGE_ID
@@ -96,7 +101,7 @@ function createFixturePackage(index: number, fixtureIdentity: string) {
     availability: 'available',
     publisher: {
       publisherId: PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID,
-      currentDisplayName: 'HTTP semantics fixture',
+      currentDisplayName: publisherDisplayName,
       currentAvatarUrl: null,
     },
     releases: [{
@@ -141,6 +146,10 @@ function createFixturePackage(index: number, fixtureIdentity: string) {
 
 export async function createSignedPublicRouteRegistryFixture({
   directoryPackageCount = 1,
+  createdAtEpochMilliseconds = Date.now() - 60_000,
+  generation = '1',
+  publisherDisplayName = 'HTTP semantics fixture',
+  signingKeyPair,
 }: SignedPublicRouteRegistryFixtureOptions = {}):
 Promise<SignedPublicRouteRegistryFixture> {
   if (
@@ -150,7 +159,7 @@ Promise<SignedPublicRouteRegistryFixture> {
   ) {
     throw new TypeError('Directory fixture package count must be between 1 and 30');
   }
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = signingKeyPair ?? await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -161,7 +170,6 @@ Promise<SignedPublicRouteRegistryFixture> {
   const rawPublicKey = new Uint8Array(
     await globalThis.crypto.subtle.exportKey('raw', keyPair.publicKey),
   );
-  const createdAtEpochMilliseconds = Date.now() - 60_000;
   const fixtureIdentity = new Date(
     createdAtEpochMilliseconds,
   ).toISOString();
@@ -170,14 +178,14 @@ Promise<SignedPublicRouteRegistryFixture> {
     cardManifests: [],
     packages: Array.from(
       { length: directoryPackageCount },
-      (_, index) => createFixturePackage(index, fixtureIdentity),
+      (_, index) => createFixturePackage(index, fixtureIdentity, publisherDisplayName),
     ),
   } as const;
   const indexIdentity = await identifyRegistryIndex(index);
   const unsignedDescriptor = {
     schemaVersion: 1,
     trustDomain: 'preview',
-    generation: '1',
+    generation,
     createdAt: new Date(createdAtEpochMilliseconds).toISOString(),
     expiresAt: new Date(
       createdAtEpochMilliseconds
