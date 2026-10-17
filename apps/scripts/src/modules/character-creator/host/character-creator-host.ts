@@ -138,6 +138,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
   let preparingTarget: OpeningTarget | null = null;
+  let preGenerationMetadata: { memory: OpeningCapture['metadata']; server: OpeningCapture['metadata'] } | null = null;
   const emit = (event: HostEvent) => { for (const listener of listeners) listener(event); };
   try {
     target = adapter.identifyTarget();
@@ -169,7 +170,8 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       emit({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
     }
   };
-  adapter.sourceWindow.addEventListener('storage', onStorage);
+  // The shared storage owner does not receive events for its own writes.
+  frameWindow.addEventListener('storage', onStorage);
   const onPageHide = () => lifetime.abort();
   frameWindow.addEventListener('pagehide', onPageHide, { once: true });
 
@@ -246,6 +248,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   const finish = async (pending: OpeningPending, reload = true) => {
     save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
+    preGenerationMetadata = null;
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
     catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
     emit({ type: 'progress', message: { key: reload ? 'Opening saved. Refreshing chat.' : 'Opening saved. Recovery records were cleaned up.' } });
@@ -296,6 +299,14 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     requireBaseline(pending, memory);
     const message = createCommittedMessage(pending, server.message, memory.message);
     const metadata = { ...memory.metadata, ...server.metadata };
+    // Native World Info updates live metadata before its debounced save. Keep
+    // that whole value only while the persisted timed state has not advanced.
+    if (preGenerationMetadata && memory.metadata.timedWorldInfo !== undefined
+      && jsonEqual(preGenerationMetadata.memory.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)
+      && !jsonEqual(memory.metadata.timedWorldInfo, preGenerationMetadata.memory.timedWorldInfo ?? null)
+      && jsonEqual(server.metadata.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)) {
+      metadata.timedWorldInfo = memory.metadata.timedWorldInfo;
+    }
     // Remove only this attempt's old binding in the same save as the first turn.
     if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
     emit({ type: 'progress', message: { key: 'Saving the first turn and verifying the server result.' } });
@@ -330,6 +341,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     start(values: OpeningDraft, step: number): Promise<void> {
       return single(async () => {
         if (currentDraft?.pending) return commit(currentDraft.pending);
+        preGenerationMetadata = null;
         const frozen = openingDraftSchema.parse(values);
         const issues = [...validateOpeningStart(frozen), ...validateOpeningRandomState(target?.coreVersion ?? '', frozen)];
         if (issues.length) throw new OpeningRuleError(issues[0]!.code);
@@ -350,6 +362,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         let firstText: string;
         if (frozen.opening.kind === 'fixed') firstText = frozen.opening.text;
         else {
+          preGenerationMetadata = { memory: baseline.metadata, server: server.metadata };
           try {
             firstText = await bounded(() => adapter.generate(attemptId,
               `根据当前预设和世界书规则，结合人物设定与以下情景撰写开局首轮。\n${frozen.opening.kind === 'generated' ? frozen.opening.scene : ''}`,
@@ -398,13 +411,13 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       if (currentDraft?.pending) throw new CreatorError('An opening is pending. Continue submitting it and retain the recovery record.');
       store?.reset(); initialError = null; currentDraft = null;
     },
-    reloadDraft: () => { currentDraft = store?.load() ?? null; initialError = null; storageConflict = false; return currentDraft; },
+    reloadDraft: () => { currentDraft = store?.load() ?? null; preGenerationMetadata = null; initialError = null; storageConflict = false; return currentDraft; },
     legacyPresets: () => readLegacyOpeningPresets(adapter.sourceWindow.localStorage),
     rawLegacyPresets: () => adapter.sourceWindow.localStorage.getItem('daoyuanCharacterPresets'),
     subscribe: (listener: (event: HostEvent) => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     dispose: () => {
       lifetime.abort(); unsubscribe(); listeners.clear();
-      adapter.sourceWindow.removeEventListener('storage', onStorage);
+      frameWindow.removeEventListener('storage', onStorage);
       frameWindow.removeEventListener('pagehide', onPageHide);
     },
   };

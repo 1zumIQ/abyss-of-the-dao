@@ -9,6 +9,7 @@ import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
+export const OPENING_TAVERN_VERSION = '1.19.0';
 export const OPENING_TAVERN_PORT = 18765;
 const cards = OPENING_CORE_VERSIONS.map((version) => {
   const label = formatCardCoreVersionLabel(version);
@@ -23,7 +24,7 @@ export const fixtureManifestSchema = z.object({
   }), instanceId: z.uuid(),
   cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
     name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
-  sharedWorldbook: z.literal('开局 E2E 共享原书'), externalScriptUrls: z.array(z.url()),
+  sharedWorldbook: z.literal('开局 E2E 共享原书'),
 });
 export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
 export const FIRST_TEXT = '晨光越过青石山门，青禾拂去衣上薄霜，向着云海中的小径迈出第一步。';
@@ -41,7 +42,9 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   const source = path.resolve(process.env.OPENING_TAVERN_SOURCE ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
   const dependencyOwner = z.object({ version: z.string() }).parse(JSON.parse(await readFile(path.join(dependencies, '../package.json'), 'utf8')));
-  if (pkg.version !== '1.18.0' || dependencyOwner.version !== pkg.version) throw new Error('Expected the verified SillyTavern 1.18.0 dependency installation.');
+  if (pkg.version !== OPENING_TAVERN_VERSION || dependencyOwner.version !== pkg.version) {
+    throw new Error(`Expected SillyTavern ${OPENING_TAVERN_VERSION} source and its matching dependency installation.`);
+  }
   for (const name of Object.keys(pkg.dependencies)) await stat(path.join(dependencies, name, 'package.json'));
   const root = await mkdtemp(path.join(tmpdir(), 'daoyuan-opening-tavern-'));
   const runtime = path.join(root, 'runtime'); const data = path.join(root, 'data');
@@ -74,17 +77,13 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   settings.extension_settings = { ...object.parse(settings.extension_settings),
     character_allowed_regex: cards.map((card) => card.avatar),
     tavern_helper: { audio: { enabled: false }, render: { enabled: true },
-      script: { enabled: { global: true, characters: cards.map((card) => card.name), presets: [] },
-        popuped: { characters: cards.map((card) => card.name), presets: [] }, scripts: [] } },
+      script: { enabled: { global: true, characters: cards.map((card) => card.avatar), presets: [] },
+        popuped: { characters: cards.map((card) => card.avatar), presets: [] }, scripts: [] } },
   };
   await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
   const fixture = fixtureManifestSchema.parse({ kind: 'daoyuan-opening-isolated-tavern', root, runtime, data, config,
     url: `http://127.0.0.1:${OPENING_TAVERN_PORT}`, modelUrl, instanceId: randomUUID(), cards,
-    sharedWorldbook: '开局 E2E 共享原书', externalScriptUrls: [
-      'https://fastly.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate/artifact/bundle.js',
-      'https://testingcf.jsdelivr.net/gh/NLKASHEI/MVU-offline@v1.0.2/mvu_bundle_full.js',
-      'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js',
-    ] });
+    sharedWorldbook: '开局 E2E 共享原书' });
   await writeFile(path.join(root, 'fixture.json'), JSON.stringify(fixture, null, 2));
   await mkdir(path.join(runtime, 'public/opening-e2e'));
   await writeFile(path.join(runtime, 'public/opening-e2e/identity.json'), JSON.stringify({ kind: fixture.kind, instanceId: fixture.instanceId }));

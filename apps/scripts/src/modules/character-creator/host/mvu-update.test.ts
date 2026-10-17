@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { createOpeningDraft, openingDraftSchema } from '@daoyuan/catalog/opening/rules';
 import { prepareOpeningMvu } from './mvu-update';
 import { createMvuValidator } from './fixtures/mvu-validator';
 
@@ -47,16 +47,34 @@ describe('opening MVU same-path updates', () => {
   });
   it('uses schema defaults for new literal-name entries and preserves existing progress and extensions', async () => {
     const { draft, variables } = fixture();
-    const name = '月.[明]"';
-    draft.protagonist.techniques = [{ name: '太.初诀', description: '运转周天', proficiency: 0 }];
+    const name = '月.[明]"\\\n\t\r华';
+    const techniqueName = '太.\n初\t诀\r"\\终';
+    draft.protagonist.techniques = [{ name: techniqueName, description: '运转周天', proficiency: 0 }];
     draft.companions = [{ name, realm: '筑基', appearance: '青衫' }, { name: '新人', realm: '金丹' }];
     const input = { ...variables, stat_data: { ...variables.stat_data,
       道侣: { [name]: { 性别: '女', 境界: '炼气', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true } } } };
-    const result = await prepareOpeningMvu(input, draft, createMvuValidator(schema));
-    expect(result.statData).toHaveProperty(['主角', '功法', '太.初诀'], { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 });
+    const result = await prepareOpeningMvu(input, openingDraftSchema.parse(draft), createMvuValidator(schema));
+    expect(result.statData).toHaveProperty(['主角', '功法', techniqueName], { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 });
     expect(result.statData).toHaveProperty(['道侣', name], { 性别: '女', 境界: '筑基', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true });
     expect(result.statData).toHaveProperty(['道侣', '新人'], { 性别: '未知', 境界: '金丹', 亲密: 100, 外观: { 整体: '' } });
     expect(result.skipped).toContainEqual(expect.stringContaining(`${name}.外观`));
+  });
+  it('initializes own named records that also exist on Object.prototype', async () => {
+    const { draft, variables } = fixture();
+    draft.protagonist.techniques = [{ name: 'toString', description: '运转周天' }];
+    draft.protagonist.fortunes = [{ name: 'hasOwnProperty', description: '福缘深厚' }];
+    draft.companions = [{ name: 'valueOf', realm: '筑基' }];
+    const result = await prepareOpeningMvu(variables, openingDraftSchema.parse(draft), createMvuValidator(schema));
+    expect(result.statData).toHaveProperty(['主角', '功法'], {
+      toString: { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 },
+    });
+    expect(result.statData).toHaveProperty(['主角', '气运'], {
+      hasOwnProperty: { 效果: '福缘深厚', 类型: '被动' },
+    });
+    expect(result.statData).toHaveProperty(['道侣'], {
+      valueOf: { 性别: '未知', 境界: '筑基', 亲密: 100, 外观: { 整体: '' } },
+    });
+    expect(result.skipped).toEqual([expect.stringContaining('主角.容貌')]);
   });
   it('does not write unvalidated fields when no Zod command listener accepts them', async () => {
     const { draft, variables } = fixture();
