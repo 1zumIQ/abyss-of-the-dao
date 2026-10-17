@@ -50,9 +50,13 @@ async function hostFixture(version = '5.3.0', swipeId = 0) {
     saveWorldInfo: async (name: string, data: unknown) => {
       await window.fetch('/api/worldinfo/edit', { method: 'POST', headers: context.getRequestHeaders(), body: JSON.stringify({ name, data }) });
     },
-    saveChat: async (options?: { withMetadata?: Record<string, unknown> }) => {
+    // The public context method is saveChatConditional; Tauri validates its commit reason.
+    saveChat: async (commitReason = 'mutation') => {
+      if (!['mutation', 'providerBarrier', 'generationCheckpoint', 'maintenance'].includes(commitReason)) {
+        throw new Error('Invalid chat commit reason');
+      }
       if (state.dropSaves) return;
-      server = [{ chat_metadata: clone({ ...context.chatMetadata, ...options?.withMetadata }) }, ...clone(context.chat)];
+      server = [{ chat_metadata: clone(context.chatMetadata) }, ...clone(context.chat)];
       if (state.throwAfterSave) throw new Error('Result lost');
     },
   };
