@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 
 import {
   shouldWithdrawWorkshopData,
+  WorkshopDataError,
 } from '@/modules/client-data';
 import type {
   ReviewSubmissionSectionQueryV2,
@@ -29,7 +30,6 @@ import {
   ReviewStaleData,
 } from '@/modules/review/ui/client/review-data-failure';
 import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
-import { ReviewErrorView } from '@/modules/review/ui/client/review-error-view';
 import {
   ReviewInlineDataState,
 } from '@/modules/review/ui/client/inline-data-state';
@@ -169,8 +169,17 @@ export function ReviewSubmissionData({
     )
   ) {
     return (
-      <ReviewErrorView
-        reset={() => { void publicationState.mutate(); }}
+      <ReviewDataFailure
+        fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
+        contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
+        error={publicationState.error ?? new WorkshopDataError(
+          'decode',
+          'The publication data does not match the review submission.',
+          null,
+          'REVIEW_DATA_INTEGRITY_FAILED',
+        )}
+        onRetry={publicationState.mutate}
+        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
       />
     );
   }

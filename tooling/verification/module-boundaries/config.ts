@@ -3363,12 +3363,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/client/review-error-view.tsx',
-        importPath:
-          '@/modules/review/ui/client/review-error-view',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx',
         importPath:
           '@/modules/review/ui/client/inline-data-state',
