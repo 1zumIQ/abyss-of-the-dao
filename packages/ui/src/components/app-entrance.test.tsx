@@ -10,9 +10,17 @@ import {
   AppEntranceBootstrap,
   AppEntranceHold,
   AppEntranceOverlay,
+  AppEntranceStylesBootstrap,
   useAppEntranceReadiness,
   type AppEntranceReadiness,
 } from './app-entrance';
+
+// Unit tests execute the parser bootstrap; production browser tests cover Next's head placement.
+vi.mock('next/script', () => ({
+  default: ({ dangerouslySetInnerHTML }: { dangerouslySetInnerHTML: { __html: string } }) => (
+    <script dangerouslySetInnerHTML={dangerouslySetInnerHTML} />
+  ),
+}));
 
 const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
@@ -23,12 +31,23 @@ function entranceState(): string | null {
   return document.documentElement.getAttribute('data-app-entrance');
 }
 
-function runBootstrap(): void {
-  const { container, unmount } = render(<AppEntranceBootstrap />);
+function runBootstrap(component = <AppEntranceBootstrap />): void {
+  const { container, unmount } = render(component);
   const source = container.querySelector('script')?.textContent ?? '';
   unmount();
   // React never executes inline scripts it inserts; the browser parser does, before first paint.
   new Function(source)();
+}
+
+function appendStylesheet(media?: string, disabled = false): HTMLLinkElement {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `/assets/entrance-test-${document.head.querySelectorAll('link').length}.css`;
+  if (media !== undefined) link.media = media;
+  link.disabled = disabled;
+  link.dataset.appEntranceTest = '';
+  document.head.append(link);
+  return link;
 }
 
 function dispatchWheel(): boolean {
@@ -76,6 +95,8 @@ afterEach(() => {
   vi.runOnlyPendingTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  document.dispatchEvent(new Event('readystatechange'));
+  document.head.querySelectorAll('link[data-app-entrance-test]').forEach(link => link.remove());
   window.sessionStorage.clear();
   document.documentElement.removeAttribute('data-app-entrance');
   document.documentElement.removeAttribute('style');
@@ -90,11 +111,15 @@ describe('AppEntranceBootstrap', () => {
     expect(window.sessionStorage.length).toBe(0);
   });
 
-  it('leaves embedded frames to their host', () => {
+  it('leaves embedded frames to their host', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
     vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
-
+    runBootstrap(<AppEntranceStylesBootstrap />);
+    const stylesheet = appendStylesheet();
     runBootstrap();
+    await flushEvaluation();
 
+    expect(stylesheet.media).toBe('');
     expect(entranceState()).toBeNull();
     expect(dispatchWheel()).toBe(false);
   });
@@ -149,6 +174,48 @@ describe('AppEntranceBootstrap', () => {
     vi.runOnlyPendingTimers();
     expect(entranceState()).toBeNull();
     expect(document.documentElement.style.length).toBe(0);
+  });
+});
+
+describe('AppEntranceStylesBootstrap', () => {
+  beforeEach(() => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(
+      callback => window.setTimeout(() => callback(performance.now()), 16),
+    );
+  });
+
+  it('keeps failed content covered until its stylesheet settles', async () => {
+    runBootstrap(<AppEntranceStylesBootstrap />);
+    const stylesheet = appendStylesheet();
+    await flushEvaluation();
+    runBootstrap();
+    render(<Page holds={1} reporters={[{ ready: false, failed: true }]} />);
+    await flushEvaluation();
+    expect(entranceState()).toBe('pending');
+    expect(dispatchWheel()).toBe(true);
+
+    stylesheet.dispatchEvent(new Event('error'));
+    expect(stylesheet.hasAttribute('media')).toBe(false);
+    vi.advanceTimersByTime(32);
+    await flushEvaluation();
+    expect(entranceState()).toBe('dismissed');
+    expect(dispatchWheel()).toBe(false);
+  });
+
+  it('leaves print and disabled stylesheets unchanged and stops observing after document parsing', async () => {
+    runBootstrap(<AppEntranceStylesBootstrap />);
+    const print = appendStylesheet('print');
+    const disabled = appendStylesheet(undefined, true);
+    await flushEvaluation();
+    expect(print.media).toBe('print');
+    expect(disabled.media).toBe('');
+
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    document.dispatchEvent(new Event('readystatechange'));
+    const navigationStyle = appendStylesheet();
+    await flushEvaluation();
+    expect(navigationStyle.media).toBe('');
   });
 });
 

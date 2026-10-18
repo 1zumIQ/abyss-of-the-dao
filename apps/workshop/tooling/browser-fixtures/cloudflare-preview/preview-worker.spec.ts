@@ -116,7 +116,38 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
     status: 200,
   }));
 
-  const response = await page.goto('/workshop/configurations');
+  let releaseScripts = () => {};
+  let releaseStyles = () => {};
+  const scriptsReleased = new Promise<void>((resolve) => { releaseScripts = resolve; });
+  const stylesReleased = new Promise<void>((resolve) => { releaseStyles = resolve; });
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'stylesheet') await stylesReleased;
+    if (route.request().resourceType() === 'script') await scriptsReleased;
+    await route.fallback();
+  });
+  const progress = page.getByRole('progressbar', { name: /loading/iu });
+  const sessionResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/workshop/api/auth/session'
+  ));
+  const response = await page.goto('/workshop/configurations', { waitUntil: 'commit' });
+  try {
+    await expect(progress).toBeVisible({ timeout: 4_000 });
+    const animationAdvanced = await progress.evaluate(async (element) => {
+      const animation = element.getAnimations({ subtree: true }).find((entry) => entry.playState === 'running');
+      if (!animation) return false;
+      const start = Number(animation.currentTime);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return Number(animation.currentTime) > start;
+    });
+    expect(animationAdvanced).toBe(true);
+    releaseScripts();
+    await Promise.all([page.waitForLoadState('domcontentloaded'), sessionResponse]);
+    await expect(progress).toBeVisible();
+  } finally {
+    releaseScripts();
+    releaseStyles();
+  }
+  await expect(progress).toBeHidden({ timeout: 4_000 });
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Configuration/u);

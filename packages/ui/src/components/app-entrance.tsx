@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import Script from 'next/script';
 
 /**
  * Full-site preloader shared by the Wiki and Workshop: every top-level document load of either app stays behind
@@ -17,8 +18,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
  * so server-rendered fallbacks keep the overlay up even before their own boundary hydrates.
  *
  * Progress counts real tasks, never time. Before hydration the bootstrap counts the script resources the document
- * declares and how many have finished loading (Resource Timing), plus the two known remaining stages. After
- * hydration this module counts those resources and hydration as done, each reporter by its measured fraction (or
+ * declares and how many have finished loading (Resource Timing), plus the two known remaining stages. Initial
+ * stylesheets load without blocking the preloader and hold the entrance until their styles apply. After
+ * hydration this module counts completed resources and hydration, each reporter by its measured fraction (or
  * 0/1), and each hold seen as done once it leaves the document. Stages with unmeasurable pending work (startup,
  * holds, reporters without a measurement) also run a looping light, and every stage shows a localized hint.
  *
@@ -44,8 +46,8 @@ const APP_ENTRANCE_HOLD_SELECTOR = `[${APP_ENTRANCE_HOLD_ATTRIBUTE}]`;
 const APP_ENTRANCE_PROGRESS_PROPERTY = '--app-entrance-progress';
 const APP_ENTRANCE_PERCENT_PROPERTY = '--app-entrance-percent';
 const PROGRESSBAR_SELECTOR = '.c-app-preloader__progress';
-/** Script resources the document declares for the application; render-blocking styles are done before paint. */
-const RESOURCE_SELECTOR = 'script[src], link[rel="modulepreload"][href]';
+/** Initial application scripts and stylesheets contribute their actual network completion to progress. */
+const RESOURCE_SELECTOR = 'script[src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]';
 /** Hydration and content readiness remain after the declared resources load. */
 const PENDING_STAGE_TASKS = 2;
 const RESOURCE_POLL_MS = 100;
@@ -248,6 +250,56 @@ export function AppEntranceBootstrap() {
   return <script dangerouslySetInnerHTML={{ __html: createBootstrapScript() }} />;
 }
 
+/**
+ * Run before the head's resource links. The normal stylesheet markup remains the no-JavaScript path; only an
+ * active top-level preloader defers initial styles, and its existing hold contract keeps the page covered until
+ * they apply. Later client navigation keeps React's stylesheet loading behavior.
+ */
+export function AppEntranceStylesBootstrap() {
+  const source = `(function (hold) {
+  if (window.self !== window.top || document.readyState !== 'loading') return;
+  function defer(link) {
+    if (link.tagName !== 'LINK' || !link.relList.contains('stylesheet') || link.disabled || link.sheet) return;
+    var media = link.getAttribute('media');
+    var normalized = (media || '').trim().toLowerCase();
+    if (normalized && normalized !== 'all' && normalized !== 'screen') return;
+    link.setAttribute(hold, '');
+    function loaded() {
+      link.removeEventListener('load', loaded);
+      link.removeEventListener('error', loaded);
+      if (media === null) link.removeAttribute('media');
+      else link.setAttribute('media', media);
+      // WebKit applies restored media between animation frames.
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () { link.removeAttribute(hold); });
+      });
+    }
+    link.addEventListener('load', loaded);
+    link.addEventListener('error', loaded);
+    link.media = 'print';
+  }
+  function inserted(records) {
+    records.forEach(function (record) {
+      record.addedNodes.forEach(defer);
+    });
+  }
+  var observer = new MutationObserver(inserted);
+  observer.observe(document.head, { childList: true });
+  document.addEventListener('readystatechange', function () {
+    inserted(observer.takeRecords());
+    observer.disconnect();
+  }, { once: true });
+})(${JSON.stringify(APP_ENTRANCE_HOLD_ATTRIBUTE)});`;
+
+  return (
+    <Script
+      id="app-entrance-styles"
+      strategy="beforeInteractive"
+      dangerouslySetInnerHTML={{ __html: source }}
+    />
+  );
+}
+
 function readState(): AppEntranceState | null {
   if (typeof document === 'undefined') return null;
   const state = document.documentElement.getAttribute(APP_ENTRANCE_ATTRIBUTE);
@@ -294,7 +346,12 @@ let seenHoldCount = 0;
 function observeHolds(): void {
   if (holdObserver !== null || typeof MutationObserver === 'undefined') return;
   holdObserver = new MutationObserver(queueEvaluation);
-  holdObserver.observe(document.body, { childList: true, subtree: true });
+  holdObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: [APP_ENTRANCE_HOLD_ATTRIBUTE],
+  });
 }
 
 function stopObservingHolds(): void {
@@ -314,6 +371,8 @@ function evaluate(): void {
   }
   if (!hydrated) return;
   observeHolds();
+  // Keep the bootstrap in charge until the initial styles have applied.
+  if (document.head.querySelector(APP_ENTRANCE_HOLD_SELECTOR)) return;
   const states = [...participants.values()];
   if (states.some(({ failed }) => failed)) {
     settle('dismissed', APP_ENTRANCE_WINDOW_MS);
@@ -330,7 +389,7 @@ function evaluate(): void {
     settle('entering', APP_ENTRANCE_WINDOW_MS);
     return;
   }
-  // Initial resources finished before hydration, and hydration itself is done.
+  // The initial resources and hydration are done.
   const resources = Number(document.documentElement.getAttribute(APP_ENTRANCE_RESOURCES_ATTRIBUTE)) || 0;
   const reported = states.reduce((sum, state) => sum + (state.ready ? 1 : state.progress ?? 0), 0);
   writeProgress(
