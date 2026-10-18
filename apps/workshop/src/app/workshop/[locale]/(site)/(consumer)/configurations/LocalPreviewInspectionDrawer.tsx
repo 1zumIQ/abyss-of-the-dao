@@ -3,20 +3,22 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { Button } from '@daoyuan/ui/button';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 import { ChevronUp } from 'lucide-react';
 
 import {
+  getLocalPreviewDiagnosticOverlayCopy,
   LocalPreviewDiagnosticOverlay,
 } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
 import {
   LocalPreviewUnifiedDiff,
 } from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
-import type {
-  LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphNodeViewModelV1,
-  LocalPreviewGraphViewModelV1,
-  LocalPreviewUnifiedDiffViewModelV1,
+import {
+  localPreviewOverlayToneV1,
+  type LocalPreviewDiagnosticOverlayViewModelV1,
+  type LocalPreviewGraphNodeViewModelV1,
+  type LocalPreviewGraphViewModelV1,
+  type LocalPreviewUnifiedDiffViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   WorkshopBottomDrawer,
@@ -38,8 +40,8 @@ export interface LocalPreviewInspectionDrawerProps {
 }
 
 /**
- * The checks and adjustments drawer rests as a small handle at the viewport
- * edge. Opening it reveals diagnostics followed by the pending adjustments.
+ * The checks and adjustments drawer rests as a verdict bar beneath the graph: it states the current check result
+ * and pending adjustments, and opening it reveals diagnostics followed by the adjustments.
  */
 export function LocalPreviewInspectionDrawer({
   diff,
@@ -48,6 +50,8 @@ export function LocalPreviewInspectionDrawer({
   verdict,
 }: LocalPreviewInspectionDrawerProps) {
   const translateCopy = useTranslations(messages);
+  const translateGraph = useTranslations(localPreviewGraphMessages);
+  const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, verdict, translateGraph);
   const { summary } = diff;
   const handleLabel = summary.hasChanges
     ? translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustmentsAdjustments", { value1: String(summary.changedNodes) })
@@ -55,22 +59,34 @@ export function LocalPreviewInspectionDrawer({
   return (
     <WorkshopBottomDrawer>
       <WorkshopDrawerTrigger asChild>
-        <Button
+        <button
           aria-label={handleLabel}
-          className={styles.drawerHandle}
+          className={styles.verdictBar}
+          data-tone={localPreviewOverlayToneV1(overlay, verdict)}
           type="button"
         >
-          <ChevronUp
-            aria-hidden="true"
-            className={styles.drawerHandle__chevron}
-            size={16}
-          />
-          {summary.hasChanges ? (
-            <span aria-hidden="true" className={styles.drawerHandle__count}>
-              {summary.changedNodes}
+          <span aria-hidden="true" className={styles.verdictBar__dot} />
+          <span className={styles.verdictBar__copy}>
+            <strong>{copy.title}</strong>
+            <span>{copy.description}</span>
+          </span>
+          <span className={styles.verdictBar__meta}>
+            {overlay.items.length > 0 ? (
+              <span className={styles.verdictBar__count}>
+                {overlay.items.length}
+              </span>
+            ) : null}
+            {summary.hasChanges ? (
+              <span className={styles.verdictBar__count} data-kind="adjustments">
+                {summary.changedNodes}
+              </span>
+            ) : null}
+            <span className={styles.verdictBar__label}>
+              {translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
             </span>
-          ) : null}
-        </Button>
+            <ChevronUp aria-hidden="true" className={styles.verdictBar__chevron} size={16} />
+          </span>
+        </button>
       </WorkshopDrawerTrigger>
       <WorkshopBottomDrawerContent
         aria-label={translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
