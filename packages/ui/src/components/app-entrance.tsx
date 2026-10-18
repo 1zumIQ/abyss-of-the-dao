@@ -23,13 +23,21 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
  * holds, reporters without a measurement) also run a looping light, and every stage shows a localized hint.
  *
  * Attributes on <html> are the single source of truth. The bootstrap owns activation, input guards, resource
- * progress and the timeout; page components only report readiness or render holds.
+ * progress, the timeout and marking the overlay's finished exit; page components only report readiness or render
+ * holds.
  */
 
 const APP_ENTRANCE_ATTRIBUTE = 'data-app-entrance';
 const APP_ENTRANCE_STAGE_ATTRIBUTE = 'data-app-entrance-stage';
 const APP_ENTRANCE_MEASURED_ATTRIBUTE = 'data-app-entrance-measured';
 const APP_ENTRANCE_RESOURCES_ATTRIBUTE = 'data-app-entrance-resources';
+/**
+ * Set once the overlay has faded, so a plain rule removes it from rendering while the components finish entering.
+ * An animated display: none would leave WebKit running the overlay's looping descendants indefinitely.
+ */
+const APP_ENTRANCE_EXITED_ATTRIBUTE = 'data-app-entrance-exited';
+/** The overlay's fade in app-entrance.css; its end marks the exit. */
+const PRELOADER_EXIT_ANIMATION = 'c-app-preloader-exit';
 const APP_ENTRANCE_HOLD_ATTRIBUTE = 'data-app-entrance-hold';
 const APP_ENTRANCE_HOLD_SELECTOR = `[${APP_ENTRANCE_HOLD_ATTRIBUTE}]`;
 /** Owned by both progress writers; removed with the state attribute when the sequence settles. */
@@ -123,6 +131,7 @@ const APP_ENTRANCE_CLEARED_ATTRIBUTES = [
   APP_ENTRANCE_STAGE_ATTRIBUTE,
   APP_ENTRANCE_MEASURED_ATTRIBUTE,
   APP_ENTRANCE_RESOURCES_ATTRIBUTE,
+  APP_ENTRANCE_EXITED_ATTRIBUTE,
 ] as const;
 const APP_ENTRANCE_CLEARED_PROPERTIES = [
   ...APP_ENTRANCE_PROPERTIES.map(([property]) => property),
@@ -139,6 +148,8 @@ function createBootstrapScript(): string {
     stageAttribute: APP_ENTRANCE_STAGE_ATTRIBUTE,
     measuredAttribute: APP_ENTRANCE_MEASURED_ATTRIBUTE,
     resourcesAttribute: APP_ENTRANCE_RESOURCES_ATTRIBUTE,
+    exitedAttribute: APP_ENTRANCE_EXITED_ATTRIBUTE,
+    exitAnimation: PRELOADER_EXIT_ANIMATION,
     clearedAttributes: APP_ENTRANCE_CLEARED_ATTRIBUTES,
     clearedProperties: APP_ENTRANCE_CLEARED_PROPERTIES,
     progressProperty: APP_ENTRANCE_PROGRESS_PROPERTY,
@@ -218,6 +229,12 @@ function createBootstrapScript(): string {
       c.clearedProperties.forEach(function (name) { root.style.removeProperty(name); });
     }, c.windowMs);
   }
+  function exited(event) {
+    if (event.animationName !== c.exitAnimation) return;
+    document.removeEventListener('animationend', exited);
+    root.setAttribute(c.exitedAttribute, '');
+  }
+  document.addEventListener('animationend', exited);
   window.setTimeout(dismiss, c.timeoutMs);
   window.addEventListener('pageshow', function (event) { if (event.persisted) dismiss(); });
 })(${config});`;
