@@ -8,8 +8,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
@@ -93,6 +94,13 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
+function resizeViewport(width: number) {
+  act(() => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  });
+}
+
 /** Build a settled blocked graph verdict from an empty projection to verify action visibility. */
 function invalidVerdictProjection(): LocalPreviewProjectionV1 {
   const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
@@ -140,6 +148,12 @@ function createPreview(
 }
 
 describe('WorkshopPreviewPanel', () => {
+  const initialWidth = window.innerWidth;
+
+  afterEach(() => {
+    window.innerWidth = initialWidth;
+  });
+
   beforeEach(() => {
     testState.pathname = '/workshop';
     testState.embedMode = 'embed';
@@ -209,6 +223,16 @@ describe('WorkshopPreviewPanel', () => {
     expect(document.body).not.toHaveTextContent(/Checks passed|No conflicts/iu);
   });
 
+  it('server-renders the collapsed desktop preview before viewport effects', () => {
+    testState.embedMode = 'independent';
+    const { container } = render(<></>);
+    // Query the server HTML without hydrating the panel.
+    container.innerHTML = renderToString(<WorkshopPreviewPanel />);
+    const preview = within(container).getByRole('region', { name: 'Preview' });
+    expect(within(preview).getByRole('button', { name: 'Expand preview' }))
+      .toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('keeps inside interactions open and dismisses an outside pointer interaction', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
@@ -231,6 +255,53 @@ describe('WorkshopPreviewPanel', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" })).toHaveFocus());
+  });
+
+  it('suspends hidden mobile dismissal and retains expansion when returning to desktop', async () => {
+    testState.preview = createPreview('pending-card-context', 'install');
+    renderWithNotices(<><button type="button">Outside action</button><WorkshopPreviewPanel /></>);
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    fireEvent.click(screen.getByRole('button', { name: '选择预览节点' }));
+    expect(screen.getByRole('button', { name: '节点详情操作' })).toBeInTheDocument();
+
+    resizeViewport(640);
+    const outside = screen.getByRole('button', { name: 'Outside action' });
+    fireEvent.pointerDown(outside, { pointerType: 'mouse' });
+    fireEvent.click(outside);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    fireEvent(document, escape);
+    expect(escape.defaultPrevented).toBe(false);
+
+    resizeViewport(641);
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: '节点详情操作' })).toBeInTheDocument();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    fireEvent.pointerDown(outside, { pointerType: 'mouse' });
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
+      .toHaveAttribute('aria-expanded', 'false'));
+  });
+
+  it('preserves mobile failure feedback and its dismissal across viewport changes', () => {
+    window.innerWidth = 390;
+    testState.preview = {
+      ...createPreview(),
+      actionError: {
+        code: 'card-invalid', category: 'input', retryable: false, stage: null,
+        message: { kind: 'text', key: 'cardInvalid' },
+      },
+    };
+    renderWithNotices(<WorkshopPreviewPanel />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Import failed');
+
+    resizeViewport(1024);
+    resizeViewport(390);
+    expect(screen.getByRole('alert')).toHaveTextContent('Import failed');
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    resizeViewport(1024);
+    resizeViewport(390);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('keeps portaled controls inside the preview and dismisses the topmost layer first', async () => {

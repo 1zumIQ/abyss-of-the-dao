@@ -9,7 +9,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { type ReactNode, useId, useRef } from 'react';
+import { Activity, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 
@@ -47,6 +47,16 @@ export function WorkshopPreviewPanelContent({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
   const repairFeedback = useRepairFeedback();
+  // Keep the server-rendered desktop shell; CSS already hides it on mobile.
+  const [desktop, setDesktop] = useState(true);
+
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 40rem)');
+    const updateViewport = () => setDesktop(!mobile.matches);
+    updateViewport();
+    mobile.addEventListener('change', updateViewport);
+    return () => mobile.removeEventListener('change', updateViewport);
+  }, []);
 
   const changeExpanded = (nextExpanded: boolean, restoreFocus = false) => {
     animateGridReflow(() => {
@@ -62,7 +72,6 @@ export function WorkshopPreviewPanelContent({
       data-expanded={expanded}
       role="region"
     >
-      <WorkshopPreviewFailureNotices actionError={preview.actionError} registry={preview.registry} />
       <WorkshopSectionHead
         actions={
           <>
@@ -108,7 +117,7 @@ export function WorkshopPreviewPanelContent({
     </section>
   );
 
-  return expanded ? (
+  const dock = expanded ? (
     <DismissableLayer
       asChild
       onDismiss={() => changeExpanded(false)}
@@ -121,4 +130,12 @@ export function WorkshopPreviewPanelContent({
       {content}
     </DismissableLayer>
   ) : content;
+
+  return (
+    <>
+      <WorkshopPreviewFailureNotices actionError={preview.actionError} registry={preview.registry} />
+      {/* Preserve desktop state while suspending the hidden dock's dismissal effects. */}
+      <Activity mode={desktop ? 'visible' : 'hidden'}>{dock}</Activity>
+    </>
+  );
 }

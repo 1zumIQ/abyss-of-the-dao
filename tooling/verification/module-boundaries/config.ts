@@ -2379,6 +2379,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
         importPath:
           '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker',
