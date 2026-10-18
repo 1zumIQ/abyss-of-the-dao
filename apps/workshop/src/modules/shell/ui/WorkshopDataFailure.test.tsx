@@ -126,9 +126,10 @@ describe('WorkshopDataFailure', () => {
   });
 
   it('presents forbidden access without recommending another login', () => {
+    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
     render(
       <WorkshopDataFailure
-        error={new WorkshopDataError('http', 'forbidden', 403)}
+        error={new WorkshopDataError('http', 'private permission detail', 403, 'FORBIDDEN', null, failureId)}
         forbiddenDescription="This account cannot review content."
         forbiddenTitle="This account does not have review permissions"
         onRetry={vi.fn()}
@@ -142,6 +143,11 @@ describe('WorkshopDataFailure', () => {
     expect(screen.getByText('This account cannot review content.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Diagnostic ID:/u)).toBeVisible();
+    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
+    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent('FORBIDDEN');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('private permission detail');
   });
 
   it('retries a recoverable data failure through the shared action', () => {

@@ -1,12 +1,9 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
-
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/data/messages';
 
 
-import { Button } from '@daoyuan/ui/button';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -14,9 +11,9 @@ import { workshopDataAccessKind } from '@/modules/client-data';
 import {
   StatePanel,
   WorkshopDataFailure,
-  WorkshopNavigationLink,
   WorkshopStaleData,
 } from '@/modules/shell/ui';
+import { AdministrationReturnActions } from '../admin-page';
 
 export function AdministrationStaleData({
   children,
@@ -60,18 +57,7 @@ export function AdministrationDataFailure({
   return (
     <WorkshopDataFailure
       error={error}
-      forbiddenActions={(
-        <>
-          <Button asChild>
-            <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>
-              {translateCopy("administrationdatafailure.returnToCreationCenter")}</WorkshopNavigationLink>
-          </Button>
-          <Button asChild variant="outline">
-            <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
-              {translateCopy("administrationdatafailure.returnToPublicDirectory")}</WorkshopNavigationLink>
-          </Button>
-        </>
-      )}
+      forbiddenActions={<AdministrationReturnActions />}
       forbiddenDescription={translateCopy("administrationdatafailure.administrationIsAvailableOnlyToAccountsWithAdministratorPermissions")}
       forbiddenTitle={translateCopy("administrationdatafailure.thisAccountDoesNotHaveAdministratorPermissions")}
       onRetry={reset}

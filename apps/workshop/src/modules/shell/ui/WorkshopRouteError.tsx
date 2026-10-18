@@ -1,6 +1,7 @@
 'use client';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { StatePanel } from '@/modules/shell/static-ui';
@@ -42,6 +43,7 @@ export function WorkshopRouteError({
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true">
       <StatePanel
+        icon={<CircleAlert strokeWidth={1.5} />}
         title={title}
         description={description}
         action={(
@@ -49,8 +51,8 @@ export function WorkshopRouteError({
             {actionLabel}
           </Button>
         )}
+        details={<WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />}
       />
-      <WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />
     </div>
   );
 }

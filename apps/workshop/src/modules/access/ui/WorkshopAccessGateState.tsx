@@ -39,6 +39,7 @@ export function WorkshopAccessGateState({
     <>
       <WorkshopAccessGateRefreshBridge />
       <StatePanel
+        className="c-workshop-access-state"
         icon={<LockKeyhole strokeWidth={1.5} />}
         title={content.title}
         description={content.description}

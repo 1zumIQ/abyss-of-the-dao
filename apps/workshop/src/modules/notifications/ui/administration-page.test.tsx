@@ -43,6 +43,45 @@ describe('notification management', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('permission');
     expect(screen.queryByRole('button', { name: 'New notification' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Administration navigation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Return to creation center' })).toHaveAttribute('href', '/workshop/dashboard');
+    expect(screen.getByRole('link', { name: 'Return to public directory' })).toHaveAttribute('href', '/workshop');
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Error code.*FORBIDDEN/u)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+  });
+
+  it.each([
+    { failure: 'denied' as const, code: 'FORBIDDEN', description: 'permission', login: false },
+    { failure: 'loginRequired' as const, code: 'UNAUTHENTICATED', description: 'sign in again', login: true },
+  ])('shows recovery and diagnostics for server-reported $failure access', ({ failure, code, description, login }) => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    render(<NotificationAdministrationPage accessFailure={failure} />);
+
+    expect(screen.getByRole('heading', { name: 'Administrator access required' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(description);
+    if (login) expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    else expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New notification' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(new RegExp(`Error code.*${code}`, 'u'))).toBeVisible();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps retry available when the initial notification request fails', async () => {
+    let requests = 0;
+    vi.stubGlobal('fetch', async () => {
+      requests++;
+      return requests === 1 ? Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 }) : list();
+    });
+    mount();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Error code.*UNAVAILABLE/u)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('heading', { name: notification.title })).toBeVisible();
+    expect(requests).toBe(2);
   });
 
   it('loads only the requested page and lets an administrator start a notification', async () => {
