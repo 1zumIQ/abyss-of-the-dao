@@ -12,9 +12,8 @@ import {
   tryResolveYearlyRankingsBoard,
 } from '@/modules/catalog/applause/server';
 import {
-  RankingsBoardList,
+  RankingsBoard,
   RankingsBoardUnavailable,
-  RankingsPodium,
 } from '@/modules/catalog/applause/ui/rankings';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -57,13 +56,5 @@ export default async function YearlyRankingsBoardPage({
       />
     );
   }
-  if (presentation.entries.length === 0) {
-    return <p className="c-rankings-board__empty"><LocalizedMessage message={selectMessage(messages, 'noApplauseInPeriod')} /></p>;
-  }
-  return (
-    <>
-      <RankingsPodium entries={presentation.entries.slice(0, 3)} />
-      <RankingsBoardList entries={presentation.entries.slice(3)} />
-    </>
-  );
+  return <RankingsBoard entries={presentation.entries} />;
 }

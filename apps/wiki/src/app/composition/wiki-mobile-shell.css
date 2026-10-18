@@ -51,14 +51,16 @@
   .c-page-header,
   .c-lore-page__reader .c-character-detail__hero,
   .c-fortune-page .c-character-detail__hero,
-  .c-changelog-page .c-character-detail__hero {
+  .c-changelog-page .c-character-detail__hero,
+  .c-rankings-page .c-character-detail__hero {
     display: none;
   }
 
   /* Hide decorative separators left over after removing the title. */
   .c-lore-page__reader .c-character-detail__hero + .c-character-detail__separator,
   .c-fortune-page .c-character-detail__hero + .c-character-detail__separator,
-  .c-changelog-page .c-character-detail__hero + .c-character-detail__separator {
+  .c-changelog-page .c-character-detail__hero + .c-character-detail__separator,
+  .c-rankings-page .c-character-detail__hero + .c-character-detail__separator {
     display: none;
   }
 

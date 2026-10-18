@@ -8,7 +8,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -28,7 +28,7 @@ import { useAuth } from '@/modules/auth/client/AuthProvider';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
-  section: 'character' | 'lore' | 'fortune' | 'changelog';
+  section: 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
   children?: ReactNode;
 };
 
@@ -62,6 +62,12 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
       section: 'fortune',
       label: t('fortunes'),
       href: fortuneIndexPath(version),
+    },
+    {
+      icon: Trophy,
+      section: 'rankings',
+      label: t('rankings'),
+      href: '/applause/rankings',
     },
     {
       icon: History,
@@ -108,7 +114,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
           <a href="/workshop" className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
         </div>
       </Topbar>
-      {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
+      {!hasSidebar && section !== 'changelog' && section !== 'rankings' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">
           <Breadcrumb>
             <BreadcrumbList>
@@ -146,8 +152,8 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
 }
 
 function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['section'], pathname: string, t: ReturnType<typeof useTranslations<keyof typeof chromeMessages.en>>): BreadcrumbEntry[] {
-  if (section === 'changelog') {
-    return [{ label: t('changelog') }];
+  if (section === 'changelog' || section === 'rankings') {
+    return [{ label: t(section) }];
   }
 
   if (section === 'character') {

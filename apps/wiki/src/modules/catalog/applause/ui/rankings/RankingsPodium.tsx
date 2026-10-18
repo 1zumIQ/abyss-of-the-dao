@@ -13,10 +13,13 @@ import { TextAvatar } from '@/modules/catalog/character/ui/TextAvatar';
 import { ThumbnailImage } from '@/platform/image/client';
 
 const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
-const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 60vw, 17rem';
-const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 42vw, 13.5rem';
+const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 36vw, 15rem';
+const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 28vw, 12rem';
 
-/** Top-three hero: DOM order stays 1-2-3; CSS visually seats #1 in the center. */
+/**
+ * Top-three stage: DOM order stays 1-2-3 for reading and assistive tech; CSS
+ * seats #1 in the center, raised above #2 and #3 at every width.
+ */
 export function RankingsPodium({
   entries,
 }: {
@@ -35,7 +38,7 @@ export function RankingsPodium({
           <Link
             href={entry.href as Route}
             prefetch={false}
-            className="c-rankings-board__podium-link"
+            className="c-rankings-board__podium-card"
           >
             <span className="c-rankings-board__podium-portrait">
               <ThumbnailImage
@@ -49,26 +52,29 @@ export function RankingsPodium({
                 loading="eager"
                 decoding="async"
               />
-              <ApplauseRankBadge
-                className="c-rankings-board__podium-badge"
-                resolution="2x"
-                shadow="lg"
-                visual={{
-                  state: 'ranked',
-                  tier: getApplauseBadgeTier(entry.rank),
-                  rank: entry.rank,
-                }}
-              />
             </span>
-            <span className="c-rankings-board__podium-name">{entry.name}</span>
-            {entry.affiliation ? (
-              <span className="c-rankings-board__podium-affiliation">
-                {entry.affiliation}
+            <ApplauseRankBadge
+              className="c-rankings-board__podium-badge"
+              resolution="2x"
+              shadow="lg"
+              visual={{
+                state: 'ranked',
+                tier: getApplauseBadgeTier(entry.rank),
+                rank: entry.rank,
+              }}
+            />
+            <span className="c-rankings-board__podium-body">
+              <span className="c-rankings-board__podium-name">{entry.name}</span>
+              {entry.affiliation ? (
+                <span className="c-rankings-board__podium-affiliation">
+                  {entry.affiliation}
+                </span>
+              ) : null}
+              <span className="c-rankings-board__podium-count">
+                <strong>{entry.formattedCount}</strong>
+                <span className="c-rankings-board__count-unit">{t('applauseUnit')}</span>
               </span>
-            ) : null}
-            <span className="c-rankings-board__podium-count">
-              <strong>{entry.formattedCount}</strong>
-              {t('applauseCountUnit')}</span>
+            </span>
           </Link>
         </li>
       ))}
