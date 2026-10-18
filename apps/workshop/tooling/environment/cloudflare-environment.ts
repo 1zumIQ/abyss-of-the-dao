@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import {
+  developmentPortOffset,
+  shiftDevelopmentOriginPort,
+} from '@daoyuan/config/development-ports';
 import { parse as parseDotenv } from 'dotenv';
 import { z } from 'zod';
 
@@ -116,6 +120,7 @@ const cloudflareDevelopmentOriginSchema = z.strictObject({
     message: 'Authentication and public site origins must match',
   },
 );
+
 const localPostgresUrlSchema = z.string().superRefine((value, context) => {
   let url: URL;
   try {
@@ -463,6 +468,17 @@ export async function cloudflareDevelopmentEnvironment(
       true,
     ),
   );
+  const portOffset = developmentPortOffset(source);
+  const developmentOriginsAtPort = {
+    DAOYUAN_AUTH_ORIGIN: shiftDevelopmentOriginPort(
+      developmentOrigins.DAOYUAN_AUTH_ORIGIN,
+      portOffset,
+    ),
+    PUBLIC_SITE_ORIGIN: shiftDevelopmentOriginPort(
+      developmentOrigins.PUBLIC_SITE_ORIGIN,
+      portOffset,
+    ),
+  };
   const localConnectionString = localPostgresUrlSchema.safeParse(
     rawInput.STORAGE_PREVIEW_DATABASE_URL,
   );
@@ -478,6 +494,10 @@ export async function cloudflareDevelopmentEnvironment(
     input.browserBuildVariables,
     {
       ...developmentOrigins,
+      ...developmentOriginsAtPort,
+      // cleanCloudflareEnvironment strips every DAOYUAN_* value, so the port
+      // offset has to be written back for the Vite config child process.
+      ...(portOffset === 0 ? {} : { DAOYUAN_DEV_PORT_OFFSET: String(portOffset) }),
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -506,6 +526,10 @@ export function formatCloudflareDevelopmentVariables(
     ...cloudflareOptionalRuntimeVariableNames.filter(
       name => typeof environment[name] === 'string' && environment[name] !== '',
     ),
+    ...(typeof environment.DAOYUAN_DEV_PORT_OFFSET === 'string'
+      && environment.DAOYUAN_DEV_PORT_OFFSET !== ''
+      ? ['DAOYUAN_DEV_PORT_OFFSET']
+      : []),
     WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
     WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
   ];
