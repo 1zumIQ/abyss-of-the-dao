@@ -38,16 +38,16 @@ export function LoreEntryPage({
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label={t('entryProperties')}>
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">
-              <SearchHighlightedText text={entry.category} />
-            </Badge>
-          </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-entry-title"><SearchHighlightedText text={entry.title} /></h1>
           </div>
           <p>{t('daoyuanLoreEntry')}</p>
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('entryProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">
+            <SearchHighlightedText text={entry.category} />
+          </Badge>
         </div>
       </div>
 
