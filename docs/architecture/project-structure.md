@@ -111,7 +111,7 @@ Performance decisions distinguish warm transfer, cold/new deployment transfer, a
 
 ## 5. Zone routes and domains
 
-Local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003. Matching listeners identify themselves with `X-Daoyuan-Zone: wiki|workshop|scripts|check-ip`.
+Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003; `DAOYUAN_DEV_PORT_OFFSET` shifts all of them. Matching listeners identify themselves with `X-Daoyuan-Zone: wiki|workshop|scripts|check-ip`.
 
 | Environment | Wiki origin | Workshop entry |
 | --- | --- | --- |
@@ -196,7 +196,7 @@ Game version definitions in Catalog alone own exact core identity/capability; so
 
 ## 10. Tasks and commands
 
-Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for historical Vercel composition, or focused `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`. Reuse matching listeners first. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Public `pnpm dev*` names and zone topology are unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target and explicit `build:vercel` validates Vercel.
+Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for historical Vercel composition, or focused `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`. Reuse matching listeners first. Root dev commands run a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; `DAOYUAN_DEV_PORT_OFFSET` shifts all zone/inspector ports and local origins so a second worktree can run concurrently. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Public `pnpm dev*` names and zone topology are unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target and explicit `build:vercel` validates Vercel.
 
 `check` covers typecheck/lint/unit/runtime/graph checks. `check:affected` uses an immutable merge-base with `dev-cf`, the same tasks/inputs/cache identities, and full production graph validation; a missing base fails. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks.
 

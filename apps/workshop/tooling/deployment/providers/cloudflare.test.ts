@@ -644,6 +644,7 @@ describe('Cloudflare Workshop deployment input', () => {
 
       const environment = await cloudflareDevelopmentEnvironment(projectRoot, {
         ...process.env,
+        DAOYUAN_DEV_PORT_OFFSET: '',
         DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: 'inherited',
         VERCEL_ENV: 'production',
       });

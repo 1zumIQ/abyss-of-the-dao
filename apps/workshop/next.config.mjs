@@ -43,10 +43,27 @@ const publicOrigin = (() => {
 })();
 const publicPagesIndexable = runtimeEnvironment === 'production'
   && publicOrigin !== null;
+const WORKSHOP_DEVELOPMENT_BASE_PORT = 3001;
+const MAXIMUM_TCP_PORT = 65_535;
+const workshopDevelopmentPort = (() => {
+  const raw = process.env.DAOYUAN_DEV_PORT_OFFSET;
+  const offset = raw === undefined || raw === '' ? 0 : Number(raw);
+  if (
+    !Number.isInteger(offset)
+    || offset < 0
+    || WORKSHOP_DEVELOPMENT_BASE_PORT + offset > MAXIMUM_TCP_PORT
+  ) {
+    return WORKSHOP_DEVELOPMENT_BASE_PORT;
+  }
+  return WORKSHOP_DEVELOPMENT_BASE_PORT + offset;
+})();
 const allowedOrigins = [
-  '127.0.0.1:3000',
-  'preview.example.com',
-  'daoyuan.mayuworld.com',
+  ...new Set([
+    '127.0.0.1:3000',
+    `127.0.0.1:${workshopDevelopmentPort}`,
+    'preview.example.com',
+    'daoyuan.mayuworld.com',
+  ]),
 ];
 
 /** @type {import('next').NextConfig} */

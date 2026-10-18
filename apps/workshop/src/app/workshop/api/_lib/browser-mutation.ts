@@ -44,10 +44,31 @@ export function reportWorkshopBrowserMutationConfigurationFailure(
   );
 }
 
-const WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS = new Set([
-  'http://127.0.0.1:3001',
-  'http://localhost:3001',
-]);
+const WORKSHOP_DEVELOPMENT_BASE_PORT = 3001;
+const MAXIMUM_TCP_PORT = 65_535;
+
+/**
+ * Derive the Workshop direct origins from the active development port offset.
+ * A malformed offset fails closed rather than falling back to the base port.
+ */
+function workshopDevelopmentDirectOrigins(
+  environment: Readonly<Record<string, string | undefined>>,
+): ReadonlySet<string> {
+  const raw = environment.DAOYUAN_DEV_PORT_OFFSET;
+  const offset = raw === undefined || raw === '' ? 0 : Number(raw);
+  if (
+    !Number.isInteger(offset)
+    || offset < 0
+    || offset > MAXIMUM_TCP_PORT - WORKSHOP_DEVELOPMENT_BASE_PORT
+  ) {
+    return new Set();
+  }
+  const port = WORKSHOP_DEVELOPMENT_BASE_PORT + offset;
+  return new Set([
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+  ]);
+}
 
 function isAllowedWorkshopDirectOrigin(
   request: Request,
@@ -59,7 +80,7 @@ function isAllowedWorkshopDirectOrigin(
   if (request.headers.get('origin') !== requestOrigin) return false;
 
   if (runtime.environment === 'development') {
-    return WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS.has(requestOrigin);
+    return workshopDevelopmentDirectOrigins(environment).has(requestOrigin);
   }
   if (runtime.environment !== 'preview') return false;
 

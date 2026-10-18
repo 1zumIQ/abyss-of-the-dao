@@ -65,6 +65,7 @@ pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
 pnpm dev:workshop:vercel          # Workshop Vercel runtime
 pnpm dev:scripts                  # Scripts with its zone enabled
 pnpm dev:check-ip                 # Check IP only
+# Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
