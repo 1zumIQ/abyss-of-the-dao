@@ -6,6 +6,7 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { Network } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type {
@@ -13,7 +14,6 @@ import type {
   LocalPreviewGraphComponentChoiceV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
 import type {
@@ -214,6 +214,7 @@ export function LocalPreviewGraph({
 }: LocalPreviewGraphProps) {
   const t = useTranslations(localPreviewGraphMessages);
   const headingId = useId();
+  const blockedNodes = graph.summary.blockedNodes;
   return (
     <section
       aria-labelledby={headingId}
@@ -221,58 +222,72 @@ export function LocalPreviewGraph({
       data-compact={compact || undefined}
       data-state={overlay.state}
     >
-      <WorkshopSectionHead
-        actions={
-          <>
-            <Badge variant="outline">{graph.summary.nodeCount} {t("content_items")}</Badge>
-            <Badge variant="outline">{graph.summary.edgeCount} {t("dependencies_55")}</Badge>
-            {graph.summary.blockedNodes > 0 ? (
-              <Badge variant="destructive">{graph.summary.blockedNodes} {t("items_requiring_action")}</Badge>
+      <div className={styles.previewGraph__head}>
+        <div className={styles.previewGraph__titleRow}>
+          <h2
+            className={cn(styles.previewGraph__title, compact && 'sr-only')}
+            id={headingId}
+          >
+            {t("dependencies")}
+          </h2>
+          <div aria-label={t("dependency_statistics")} className={styles.previewGraph__counts} role="group">
+            <span>{graph.summary.nodeCount} {t("content_items")}</span>
+            <span>{graph.summary.edgeCount} {t("dependencies_55")}</span>
+            {blockedNodes > 0 ? (
+              <span data-tone="danger">{blockedNodes} {t("items_requiring_action")}</span>
             ) : null}
-          </>
-        }
-        actionsLabel={t("dependency_statistics")}
-        headingId={headingId}
-        meta={headerStats.length > 0 ? (
+          </div>
+        </div>
+        {headerStats.length > 0 ? (
           <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
             {headerStats.map((stat) => (
-              <div key={stat.label}>
+              <div data-empty={stat.value === '0' || undefined} key={stat.label}>
                 <dt>{stat.label}</dt>
                 <dd>{stat.value}</dd>
               </div>
             ))}
           </dl>
-        ) : undefined}
-        title={t("dependencies")}
-      />
+        ) : null}
+      </div>
 
-      {renderOverlay ? (
+      {renderOverlay && !compact ? (
         <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} verdict={graph.verdict} />
       ) : null}
 
-      {graph.nodes.length === 0 ? (
-        <div className={styles.previewGraph__empty}>
-          <h3>{t("no_active_dependencies")}</h3>
-          <p>{t("this_configuration_has_no_active_components_or_installed_extensions")}</p>
-          <LocalPreviewComponentChoices
-            components={graph.componentChoices}
-            selectComponent={selectComponent}
+      <div className={styles.previewGraph__stage}>
+        {renderOverlay && compact ? (
+          <LocalPreviewDiagnosticOverlay
+            nodes={graph.nodes}
+            overlay={overlay}
+            variant="floating"
+            verdict={graph.verdict}
           />
-        </div>
-      ) : (
-        <DependencyGraph
-          compact={compact}
-          graph={graph}
-          onConflictAction={onConflictAction}
-          onSelectedNodeIdChange={onSelectedNodeIdChange}
-          overlay={overlay}
-        >
-          <LocalPreviewComponentChoices
-            components={graph.componentChoices}
-            selectComponent={selectComponent}
-          />
-        </DependencyGraph>
-      )}
+        ) : null}
+        {graph.nodes.length === 0 ? (
+          <div className={styles.previewGraph__empty}>
+            <Network aria-hidden="true" className={styles.previewGraph__emptyIcon} />
+            <h3>{t("no_active_dependencies")}</h3>
+            <p>{t("this_configuration_has_no_active_components_or_installed_extensions")}</p>
+            <LocalPreviewComponentChoices
+              components={graph.componentChoices}
+              selectComponent={selectComponent}
+            />
+          </div>
+        ) : (
+          <DependencyGraph
+            compact={compact}
+            graph={graph}
+            onConflictAction={onConflictAction}
+            onSelectedNodeIdChange={onSelectedNodeIdChange}
+            overlay={overlay}
+          >
+            <LocalPreviewComponentChoices
+              components={graph.componentChoices}
+              selectComponent={selectComponent}
+            />
+          </DependencyGraph>
+        )}
+      </div>
 
       <LocalPreviewGraphLinearSummary graph={graph} />
     </section>
