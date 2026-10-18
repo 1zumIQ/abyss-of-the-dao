@@ -120,7 +120,7 @@ export function PackageHeroCover({
   }
   return (
     <div aria-hidden="true" className="c-pub-hero__cover">
-      <CoverImage sizes="(min-width: 64rem) 13rem, 7rem" thumbnail={cover.thumbnail} />
+      <CoverImage sizes="(min-width: 40rem) 13.5rem, 0px" thumbnail={cover.thumbnail} />
       <TitlePlaceholder packageId={packageId} title={title} />
     </div>
   );
