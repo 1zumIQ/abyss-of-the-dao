@@ -2,7 +2,10 @@ import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 
-import { localPreviewOverlayCopyStateV1 } from '@/modules/local-preview/ui/view-model';
+import {
+  localPreviewOverlayCopyStateV1,
+  type LocalPreviewOverlayToneV1,
+} from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
@@ -13,6 +16,7 @@ export type WorkshopPreviewState = WorkshopPreviewContextValue['state'];
 export type WorkshopPreviewSessionStatus = Readonly<{
   label: string;
   detail: string;
+  tone: LocalPreviewOverlayToneV1;
 }>;
 
 export type WorkshopPreviewHeaderStat = Readonly<{
@@ -34,11 +38,15 @@ export function workshopPreviewSessionStatus(
       detail: state.analysis.verdict === 'valid-with-warnings'
         ? t(`overlay.${copy}.title`, { count: overlay.items.length })
         : t(`overlay.${copy}.description`),
+      tone: state.analysis.verdict === 'invalid'
+        ? 'danger'
+        : state.analysis.verdict === 'valid-with-warnings' ? 'warning' : 'success',
     };
   }
   return {
     label: t(`overlay.${state.analysis.reason}.title`),
     detail: t(`overlay.${state.analysis.reason}.description`),
+    tone: 'neutral',
   };
 }
 
