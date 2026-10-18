@@ -14,6 +14,9 @@
  *   .c-app-entrance__sidebar     tall inline-start column; sweeps in from the edge like a drawer
  *   .c-app-entrance__main        primary content region; fades so its own lead and cards carry the motion
  *   .c-app-entrance__lead        heading banner inside main; wipes open from its leading edge as it rises
+ *   .c-app-entrance__controls    row of segmented controls; settles in while its capsules follow one another
+ *   .c-app-entrance__segments    one capsule in a controls row (a segment group); its gold indicator unfurls
+ *                                behind the active segment once the capsule has begun to land
  *   .c-app-entrance__navigation  bottom-edge mobile navigation; springs up from below
  *   .c-app-entrance__panel       floating bottom-right tool; docks last, springing out of its corner
  *   .c-app-entrance__cascade     any container inside a top bar, sidebar or navigation region; its children
@@ -535,6 +538,27 @@
   animation: c-app-entrance-topbar var(--app-entrance-topbar-duration) var(--app-entrance-ease) var(--app-entrance-topbar-delay) backwards;
 }
 
+/* List controls: settle in just behind their lead while the capsules in the row follow one another. */
+:root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__controls {
+  --app-entrance-cascade-delay: var(--app-entrance-controls-cascade-delay);
+  --app-entrance-cascade-step: var(--app-entrance-controls-cascade-step);
+  --app-entrance-cascade-duration: var(--app-entrance-controls-cascade-duration);
+  --app-entrance-cascade-from: 0 0.75rem;
+  --app-entrance-cascade-scale: 0.93;
+  animation: c-app-entrance-controls var(--app-entrance-controls-duration) var(--app-entrance-ease) var(--app-entrance-controls-delay) backwards;
+}
+
+/* Each capsule rises out of the row's own motion. Its indicator unfurls afterwards from a hairline within the
+ * segment, so the gold reads as the capsule coming to rest rather than as a second element arriving. */
+:root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__segments {
+  animation: c-app-entrance-cascade var(--app-entrance-controls-cascade-duration) var(--app-entrance-ease) var(--app-entrance-segment-delay) backwards;
+}
+
+:root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) :is(.c-directory-scope, .c-icon-segment)::before {
+  transform-origin: 50% 50%;
+  animation: c-app-entrance-indicator var(--app-entrance-indicator-duration) var(--app-entrance-ease) var(--app-entrance-indicator-delay) backwards;
+}
+
 /* Sidebar: a tall drawer that sweeps in from the inline-start edge; its sections cascade top to bottom. */
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__sidebar {
   --app-entrance-cascade-delay: var(--app-entrance-sidebar-cascade-delay);
@@ -834,6 +858,25 @@
   }
 }
 
+@keyframes c-app-entrance-controls {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
+/* The segment indicator condenses to a hairline at its centre, then unfurls to the width of its segment. */
+@keyframes c-app-entrance-indicator {
+  from {
+    opacity: 0;
+    scale: 0.2 0.7;
+  }
+
+  45% {
+    opacity: 1;
+  }
+}
+
 @keyframes c-app-entrance-sidebar {
   from {
     opacity: 0;
@@ -902,7 +945,9 @@
   .c-app-preloader__wordmark em,
   .c-app-preloader__hint,
   :root[data-app-entrance-measured="false"] .c-app-preloader__head::after,
-  :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__cascade > * {
+  :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__cascade > *,
+  :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__segments,
+  :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) :is(.c-directory-scope, .c-icon-segment)::before {
     animation: none;
   }
 
@@ -926,6 +971,7 @@
     .c-app-entrance__sidebar,
     .c-app-entrance__main,
     .c-app-entrance__lead,
+    .c-app-entrance__controls,
     .c-app-entrance__navigation,
     .c-app-entrance__panel
   ) {

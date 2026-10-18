@@ -47,10 +47,12 @@ export function DirectorySortControl({
       type="single"
       value={sort}
       aria-label={t("directory_sort")}
-      className={`c-icon-segment c-directory-sort c-directory-sort--${mobile ? 'mobile' : 'desktop'}`}
+      className={`c-icon-segment c-directory-sort c-directory-sort--${mobile ? 'mobile' : 'desktop'} c-app-entrance__segments`}
       style={{
         '--sort-control-count': publicDirectorySorts.length,
         '--sort-control-index': activeIndex,
+        /* Follows the scope capsule when both share the list-controls entrance. */
+        '--app-entrance-segment-index': 1,
       } as CSSProperties}
       onValueChange={(value) => {
         const next = publicDirectorySorts.find((candidate) => candidate === value);

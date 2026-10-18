@@ -226,13 +226,15 @@ export function DirectoryScopeFilters({
 
   return (
     <div
-      className={`c-directory-scope${compact ? ' c-directory-scope--compact' : ''}`}
+      className={`c-directory-scope c-app-entrance__segments${compact ? ' c-directory-scope--compact' : ''}`}
       role="radiogroup"
       aria-label={t("directory_scope")}
       data-scope={scope}
       style={{
         /* The two selectable scopes plus the disabled favorites placeholder. */
         '--scope-control-count': SCOPE_OPTIONS.length + 1,
+        /* Leads the list controls; the sort capsule follows it on the shared entrance timeline. */
+        '--app-entrance-segment-index': 0,
       } as CSSProperties}
     >
       {SCOPE_OPTIONS.map((option, optionIndex) => {
