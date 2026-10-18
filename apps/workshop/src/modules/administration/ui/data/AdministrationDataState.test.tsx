@@ -15,30 +15,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
+  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
     <a {...props}>{children}</a>
   ),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
-vi.mock('@/modules/shell/ui', () => ({
-  StatePanel: () => <div>Administration data is unavailable</div>,
-  WorkshopDataFailure: ({
-    error,
-    forbiddenActions,
-  }: {
-    error: { status?: number };
-    forbiddenActions?: ComponentProps<'div'>['children'];
-  }) => (
-    <>
-      <h2>{error.status === 401
-        ? 'Sign in to continue to administration'
-        : 'This account does not have administrator permissions'}</h2>
-      {forbiddenActions}
-    </>
-  ),
-  WorkshopNavigationLink: ({ children, ...props }: ComponentProps<'a'>) => (
-    <a {...props}>{children}</a>
-  ),
+vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
+}));
+vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
+  WorkshopLoginAction: () => <button type="button">Sign in</button>,
 }));
 
 describe('AdministrationDataFailure', () => {
@@ -69,8 +55,9 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Sign in to continue to administration' }))
+    expect(screen.getByRole('heading', { name: /sign in.*administration/iu }))
       .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
   it('uses the not-found route only for a genuinely missing resource', () => {
@@ -95,7 +82,8 @@ describe('AdministrationDataFailure', () => {
     );
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
       .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
   });
 });
