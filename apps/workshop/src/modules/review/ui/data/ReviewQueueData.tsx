@@ -54,15 +54,16 @@ function ReviewQueueDataPage({
   }>({
     initial: { operations: null },
   });
+  const queueQuery = {
+    schemaVersion: query.schemaVersion,
+    data: { ...query.data, cursor: queuePages.cursors.queue },
+  };
   const {
     data,
     error,
     isLoading,
     mutate,
-  } = useReviewQueue({
-    schemaVersion: query.schemaVersion,
-    data: { ...query.data, cursor: queuePages.cursors.queue },
-  });
+  } = useReviewQueue(queueQuery);
   const operationsQuery = {
     packageType: query.data.packageType,
     cursor: operationsPages.cursors.operations,
@@ -70,6 +71,7 @@ function ReviewQueueDataPage({
   } as const;
   const operations = useReviewPublicationOperations(operationsQuery);
   const operationsNextCursor = operations.data?.nextCursor ?? null;
+  const returnTo = reviewQueuePagePath(queueQuery);
 
   const withdrawal = [error, operations.error].find(
     (candidate) => candidate && shouldWithdrawWorkshopData(candidate),
@@ -78,10 +80,7 @@ function ReviewQueueDataPage({
     return <ReviewDataFailure
       error={withdrawal}
       onRetry={() => Promise.all([mutate(), operations.mutate()])}
-      returnTo={reviewQueuePagePath({
-        schemaVersion: query.schemaVersion,
-        data: { ...query.data, cursor: queuePages.cursors.queue },
-      })}
+      returnTo={returnTo}
     />;
   }
 
@@ -102,13 +101,22 @@ function ReviewQueueDataPage({
             queue={data}
           />
         </ReviewStaleData>
+      ) : error ? (
+        <ReviewDataFailure
+          error={error}
+          fallbackTitle={translateCopy("reviewqueuedatapage.pendingSubmissionsCouldNotBeLoaded")}
+          contextDescription={operations.data
+            ? translateCopy("reviewqueuedatapage.publicationTasksRemainAvailableReloadTheReviewQueueLater")
+            : undefined}
+          onRetry={mutate}
+          returnTo={returnTo}
+          scopeLabel={translateCopy("reviewqueuedatapage.reviewQueue")}
+        />
       ) : (
         <StatePanel
           eyebrow={translateCopy("reviewqueuedatapage.reviewQueue")}
-          title={error ? translateCopy("reviewqueuedatapage.pendingSubmissionsCouldNotBeLoaded") : translateCopy("reviewqueuedatapage.loadingPendingSubmissions")}
-          description={error
-            ? translateCopy("reviewqueuedatapage.publicationTasksRemainAvailableReloadTheReviewQueueLater")
-            : translateCopy("reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters")}
+          title={translateCopy("reviewqueuedatapage.loadingPendingSubmissions")}
+          description={translateCopy("reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters")}
         />
       )}
       {operations.data ? (
@@ -136,13 +144,22 @@ function ReviewQueueDataPage({
             ) : null}
           />
         </ReviewStaleData>
+      ) : operations.error ? (
+        <ReviewDataFailure
+          error={operations.error}
+          fallbackTitle={translateCopy("reviewqueuedatapage.publicationTasksCouldNotBeLoaded")}
+          contextDescription={data
+            ? translateCopy("reviewqueuedatapage.pendingSubmissionsRemainAvailableReloadPublicationTasksLater")
+            : undefined}
+          onRetry={operations.mutate}
+          returnTo={returnTo}
+          scopeLabel={translateCopy("reviewqueuedatapage.publicationTaskList")}
+        />
       ) : (
         <StatePanel
           eyebrow={translateCopy("reviewqueuedatapage.publicationTasks")}
-          title={operations.error ? translateCopy("reviewqueuedatapage.publicationTasksCouldNotBeLoaded") : translateCopy("reviewqueuedatapage.loadingPublicationTasks")}
-          description={operations.error
-            ? translateCopy("reviewqueuedatapage.pendingSubmissionsRemainAvailableReloadPublicationTasksLater")
-            : translateCopy("reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention")}
+          title={translateCopy("reviewqueuedatapage.loadingPublicationTasks")}
+          description={translateCopy("reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention")}
         />
       )}
     </ReviewPage>
