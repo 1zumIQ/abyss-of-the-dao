@@ -34,9 +34,12 @@
   );
 }
 
-/* Head and body share one inset so the title, ledger and canvas start on the same edge. */
+/*
+ * Head and body share one inset so the title, ledger and canvas start on the same edge. The head's bottom inset is
+ * smaller than its top: the divider should sit nearer the header content than the generous canvas breathing room.
+ */
 .dockHead {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4) 0.625rem;
 }
 
 /* Session verdict badge: a tone dot leads the label so pass, warning and failure read at a glance. */
