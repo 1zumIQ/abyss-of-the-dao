@@ -2,7 +2,10 @@ import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 
-import { localPreviewOverlayCopyStateV1 } from '@/modules/local-preview/ui/view-model';
+import {
+  localPreviewOverlayCopyStateV1,
+  type LocalPreviewOverlayToneV1,
+} from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
@@ -13,11 +16,14 @@ export type WorkshopPreviewState = WorkshopPreviewContextValue['state'];
 export type WorkshopPreviewSessionStatus = Readonly<{
   label: string;
   detail: string;
+  tone: LocalPreviewOverlayToneV1;
 }>;
 
 export type WorkshopPreviewHeaderStat = Readonly<{
   label: string;
   value: string;
+  /** Character card and core identify the session; the four counters report its state. */
+  emphasis: 'identity' | 'count';
 }>;
 
 export function workshopPreviewSessionStatus(
@@ -34,11 +40,15 @@ export function workshopPreviewSessionStatus(
       detail: state.analysis.verdict === 'valid-with-warnings'
         ? t(`overlay.${copy}.title`, { count: overlay.items.length })
         : t(`overlay.${copy}.description`),
+      tone: state.analysis.verdict === 'invalid'
+        ? 'danger'
+        : state.analysis.verdict === 'valid-with-warnings' ? 'warning' : 'success',
     };
   }
   return {
     label: t(`overlay.${state.analysis.reason}.title`),
     detail: t(`overlay.${state.analysis.reason}.description`),
+    tone: 'neutral',
   };
 }
 
@@ -64,15 +74,16 @@ export function workshopPreviewHeaderStats(
     if (selection.intent?.operation === 'remove') removed += 1;
   }
   return Object.freeze([
-    { label: t("character_card"), value: workshopPreviewCardStatus(state, t) },
+    { label: t("character_card"), value: workshopPreviewCardStatus(state, t), emphasis: 'identity' },
     {
       label: t("core"),
       value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
+      emphasis: 'identity',
     },
-    { label: t("installed"), value: String(installed) },
-    { label: t("adjustments_217"), value: String(adjustments) },
-    { label: t("locked"), value: String(locked) },
-    { label: t("remove"), value: String(removed) },
+    { label: t("installed"), value: String(installed), emphasis: 'count' },
+    { label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
+    { label: t("locked"), value: String(locked), emphasis: 'count' },
+    { label: t("remove"), value: String(removed), emphasis: 'count' },
   ]);
 }
 
