@@ -4,6 +4,15 @@
   margin-bottom: 0.75rem;
 }
 
+/* Badges beside the title: they sit on the title line's right edge instead of adding a row above it. */
+.c-character-detail__hero-badges {
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  height: var(--detail-title-line-height, auto);
+  margin-bottom: 0;
+}
+
 .c-character-detail {
   --detail-page-max: 74rem;
   --detail-gap: 1.25rem;
