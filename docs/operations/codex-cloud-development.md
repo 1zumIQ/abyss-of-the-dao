@@ -13,7 +13,8 @@ to open Settings → Codex Cloud → Environments. Prefer updating the existing
 personal environment for this repository. Its setup conversation should request:
 
 > Prepare a `dev-cf` source development environment for DaoYuan. Read AGENTS.md,
-> README.md, package.json, pnpm-lock.yaml and apps/workshop/solver/rust-toolchain.toml.
+> README.md, CONTRIBUTING.md, package.json, pnpm-lock.yaml
+> and apps/workshop/solver/rust-toolchain.toml.
 > Install the declared tools, dependencies, Chromium and WebKit. Run pnpm check
 > and pnpm verify:local:cloud. The selected image lacks libGLESv2.so.2: record the
 > confirmed WebKit exclusions (Cookie flow 6, DPoP 22, Workshop runtime 20; total
