@@ -54,13 +54,15 @@ const PRELOADER_EXIT_MS = 320;
 
 /**
  * Each component enters in its own way, chosen for its position, size and role, on one shared timeline that
- * starts once the overlay has mostly faded, so the motion itself is what the reader sees: the main region and its lead first, the top bar unfolding, the sidebar
- * sweeping in like a drawer, mobile navigation springing up, the cards rising in a wave, and the floating
- * preview dock docking last. Regions with a child cascade start it after their own motion is under way.
+ * starts once the overlay has mostly faded, so the motion itself is what the reader sees: the main region and
+ * its lead first, the list controls opening just behind them, the top bar unfolding, the sidebar sweeping in
+ * like a drawer, mobile navigation springing up, the cards rising in a wave, and the floating preview dock
+ * docking last. Regions with a child cascade start it after their own motion is under way.
  */
 const REGION_TIMINGS = {
   main: { delayMs: 120, durationMs: 600 },
   lead: { delayMs: 260, durationMs: 1000 },
+  controls: { delayMs: 360, durationMs: 900, cascade: { delayMs: 480, stepMs: 90, durationMs: 800 } },
   topbar: { delayMs: 200, durationMs: 1100, cascade: { delayMs: 520, stepMs: 60, durationMs: 720 } },
   sidebar: { delayMs: 320, durationMs: 1200, cascade: { delayMs: 640, stepMs: 80, durationMs: 780 } },
   navigation: { delayMs: 380, durationMs: 1000, cascade: { delayMs: 760, stepMs: 60, durationMs: 640 } },
@@ -77,12 +79,16 @@ const CARD_DELAY_MS = 420;
 const CARD_RISE_MS = 1000;
 const CARD_STAGGER_FACTOR = 2.5;
 const CARD_STAGGER_CAP_MS = 240 * CARD_STAGGER_FACTOR;
+/** The gold indicator pill unfurls behind its segment once the capsule carrying it has begun to land. */
+const INDICATOR_DELAY_MS = 620;
+const INDICATOR_DURATION_MS = 760;
 const REDUCED_MOTION_MS = 220;
 const SETTLE_MARGIN_MS = 160;
 
-/** The entrance lasts until the slowest region, cascade, card or overlay fade completes, plus a margin. */
+/** The entrance lasts until the slowest region, cascade, card, indicator or overlay fade completes, plus a margin. */
 export const APP_ENTRANCE_WINDOW_MS = Math.max(
   PRELOADER_EXIT_MS,
+  INDICATOR_DELAY_MS + INDICATOR_DURATION_MS,
   ...Object.values(REGION_TIMINGS).flatMap((timing) => [
     timing.delayMs + timing.durationMs,
     'cascade' in timing
@@ -99,6 +105,8 @@ const APP_ENTRANCE_PROPERTIES: readonly (readonly [string, string])[] = Object.f
   ['--app-entrance-card-delay', `${CARD_DELAY_MS}ms`],
   ['--app-entrance-card', `${CARD_RISE_MS}ms`],
   ['--app-entrance-card-stagger', String(CARD_STAGGER_FACTOR)],
+  ['--app-entrance-indicator-delay', `${INDICATOR_DELAY_MS}ms`],
+  ['--app-entrance-indicator-duration', `${INDICATOR_DURATION_MS}ms`],
   ['--app-entrance-reduced', `${REDUCED_MOTION_MS}ms`],
   ...Object.entries(REGION_TIMINGS).flatMap(([region, timing]) => [
     [`--app-entrance-${region}-delay`, `${timing.delayMs}ms`] as const,

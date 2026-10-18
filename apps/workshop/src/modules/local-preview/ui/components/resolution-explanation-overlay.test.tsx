@@ -126,7 +126,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
 
     const status = screen.getByRole('status');
     try {
-      expect(within(status).getByText("Impact:Unrecognized extension")).toBeInTheDocument();
+      expect(within(status).getByText("Impact: Unrecognized extension")).toBeInTheDocument();
       expect(status).toHaveTextContent(/Unrecognized extension.*has no available version/u);
       expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
 
