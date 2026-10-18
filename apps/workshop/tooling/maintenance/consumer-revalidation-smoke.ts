@@ -130,6 +130,7 @@ async function probePublicWorkshop(
       method: 'GET',
       headers: {
         Accept: 'text/html',
+        'Accept-Language': 'en',
         'User-Agent': 'Daoyuan-Workshop-Revalidation-Smoke',
       },
       redirect: 'manual',

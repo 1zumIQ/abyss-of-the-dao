@@ -90,10 +90,9 @@ describe('Workshop consumer revalidation smoke', () => {
           redirect: 'manual',
         }),
       );
-      expect(
-        new Headers(fetchImplementation.mock.calls[0]?.[1]?.headers)
-          .get('accept'),
-      ).toBe('text/html');
+      const headers = new Headers(fetchImplementation.mock.calls[0]?.[1]?.headers);
+      expect(headers.get('accept')).toBe('text/html');
+      expect(headers.get('accept-language')).toBe('en');
     },
   );
 

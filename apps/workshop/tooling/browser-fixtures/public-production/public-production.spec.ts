@@ -363,8 +363,9 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
 
 test('the mobile directory keeps variable-height cards separated while scrolling', async ({
   page,
+  browserName,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile-320-config');
+  test.skip(!['mobile-320-config', 'mobile-webkit-directory'].includes(testInfo.project.name));
   const baseURL = testInfo.project.use.baseURL;
   if (typeof baseURL !== 'string') {
     throw new TypeError('Public production base URL is unavailable');
@@ -383,18 +384,21 @@ test('the mobile directory keeps variable-height cards separated while scrolling
   ).toBeVisible();
   await expectHealthyViewport(page);
   const expectedGap = await expectDirectoryCardsSeparated(page);
+  const scroll = (deltaY: number) => browserName === 'webkit'
+    ? page.evaluate((y) => window.scrollBy(0, y), deltaY)
+    : page.mouse.wheel(0, deltaY);
 
   for (let sample = 0; sample < 8; sample += 1) {
-    await page.mouse.wheel(0, 200);
+    await scroll(200);
     await page.waitForTimeout(100);
     await expectDirectoryCardsSeparated(page, expectedGap);
   }
   await expect.poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(900);
-  await saveScreenshot(page, 'mobile-320-variable-height-directory');
+  await saveScreenshot(page, `${testInfo.project.name}-variable-height-directory`);
 
   for (let sample = 0; sample < 8; sample += 1) {
-    await page.mouse.wheel(0, -200);
+    await scroll(-200);
     await page.waitForTimeout(100);
     await expectDirectoryCardsSeparated(page, expectedGap);
   }
