@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'esbuild';
+import postcss from 'postcss';
 
 export type StaticReactSpa = Readonly<{
   origin: string;
@@ -14,6 +16,12 @@ export type StaticReactSpa = Readonly<{
 function contentType(path: string): string {
   if (extname(path) === '.css') return 'text/css; charset=utf-8';
   return 'text/javascript; charset=utf-8';
+}
+
+/** Compile the Workshop global stylesheet once so fixtures serve the same Tailwind output as the app. */
+export async function compileWorkshopStyles(stylesheet: URL): Promise<string> {
+  const source = await readFile(stylesheet, 'utf8');
+  return (await postcss([tailwindcss()]).process(source, { from: fileURLToPath(stylesheet) })).css;
 }
 
 export async function startStaticReactSpa({
@@ -37,6 +45,9 @@ export async function startStaticReactSpa({
       jsx: 'automatic',
       outdir: 'out',
       platform: 'browser',
+      publicPath: '/',
+      // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix.
+      loader: { '.min.js': 'file' },
       sourcemap: 'inline',
       target: 'es2022',
       write: false,

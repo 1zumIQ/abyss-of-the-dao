@@ -4,6 +4,7 @@
   composes: c-scroll-region from global;
   container: node-inspector / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow-y: visible;
   overscroll-behavior-y: auto;

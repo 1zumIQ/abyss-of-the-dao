@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import { SWRConfig } from 'swr';
-import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import { DraftEditorShell } from '@/modules/authoring/ui/editor/DraftEditorShell';
 import { EntryWorkspace } from '@/modules/authoring/ui/editor/entries/EntryWorkspace';
+
+import { createFixtureAppRouter } from '../fixture-app-router';
 
 import { createEntryLayoutReadModels } from './read-models';
 
@@ -14,15 +16,7 @@ import './fixture.css';
 
 const { draftId, models, initialList, editor } = createEntryLayoutReadModels();
 const initialEntry = new URLSearchParams(window.location.search).has('list') ? null : models[0]!;
-const router: AppRouterInstance = {
-  bfcacheId: 'entry-layout-fixture',
-  back: () => window.history.back(),
-  forward: () => window.history.forward(),
-  refresh: () => window.location.reload(),
-  push: (href) => window.location.assign(href),
-  replace: (href) => window.location.replace(href),
-  prefetch: () => undefined,
-};
+const router = createFixtureAppRouter('entry-layout-fixture');
 
 createRoot(document.getElementById('root')!).render(
   <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>

@@ -924,29 +924,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared entry pagination uses a three-column grid with outer buttons aligned to opposite ends. */
+/* Shared entry pagination keeps its controls at the row ends and its progress label in the remaining space. */
 .entryPager {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   padding-block-start: var(--space-2);
   border-block-start: 0.0625rem solid var(--line);
 }
 
-.entryPager > :first-child {
-  justify-self: start;
-}
-
-.entryPager > :last-child {
-  justify-self: end;
-}
-
 .entryPager__meta {
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: center;
 }
 
 .entryPager__meta strong {
