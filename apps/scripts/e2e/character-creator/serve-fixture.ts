@@ -4,10 +4,10 @@ import { spawn } from 'node:child_process';
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { FIRST_TEXT, OPENING_TAVERN_PORT, prepareTavernFixture, seedTavernFixture } from './fixture';
+import { FIRST_TEXT, OPENING_TAVERN_PORT, OPENING_TAVERN_VERSION, prepareTavernFixture, seedTavernFixture } from './fixture';
 
 const dependencies = process.env.OPENING_TAVERN_NODE_MODULES;
-if (!dependencies) throw new Error('Set OPENING_TAVERN_NODE_MODULES to the verified SillyTavern 1.18.0 node_modules.');
+if (!dependencies) throw new Error(`Set OPENING_TAVERN_NODE_MODULES to the matching SillyTavern ${OPENING_TAVERN_VERSION} node_modules.`);
 const modelState: { requestLog?: string } = {};
 const model = createServer(async (request, response) => {
   try {

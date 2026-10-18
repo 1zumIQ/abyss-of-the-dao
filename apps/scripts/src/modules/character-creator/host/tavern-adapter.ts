@@ -39,7 +39,7 @@ export function getTavernSourceWindow(frameWindow: Window): Window {
   for (let depth = 0; depth < 8; depth += 1) {
     const candidate = current as Window & Record<string, unknown>;
     // The helper exposes a SillyTavern projection in every message iframe.
-    // Continue to the outer owner so storage events, locks and reload share it.
+    // Continue to the outer owner so storage, locks and reload share it.
     if (recordSchema.safeParse(candidate.SillyTavern).success) owner = current;
     if (current.parent === current) break;
     try { void current.parent.document; current = current.parent; }
@@ -137,10 +137,18 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
         });
       }
     },
-    generate: async (attemptId: string, userInput: string, setting: string): Promise<string> => z.string().parse(await helper('generate', {
-      preset_name: 'in_use', generation_id: attemptId, overrides: { chat_history: { prompts: [] } },
-      user_input: userInput, injects: [{ position: 'in_chat', depth: 0, role: 'system', content: setting, should_scan: false }],
-    })),
+    generate: async (attemptId: string, userInput: string, setting: string): Promise<string> => {
+      try {
+        helper('injectPrompts', [{
+          id: `TH-CustomInjects-daoyuan-opening-${attemptId}`, position: 'in_chat', depth: 0, role: 'system', content: setting, should_scan: false,
+        }]);
+        return z.string().parse(await helper('generate', {
+          preset_name: 'in_use', generation_id: attemptId, overrides: { chat_history: { prompts: [] } }, user_input: userInput,
+        }));
+      } finally {
+        helper('uninjectPrompts', [`TH-CustomInjects-daoyuan-opening-${attemptId}`]);
+      }
+    },
     validateMvu: async (variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
       // registerMvuSchema owns this native command-validation phase. It mutates
       // the supplied copy and removes accepted commands; no listener means no acceptance.
@@ -159,7 +167,10 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
         ccText('Some character settings could not be applied'),
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
-    stopGeneration: (attemptId: string) => { helper('stopGenerationById', attemptId); },
+    stopGeneration: (attemptId: string) => {
+      try { helper('stopGenerationById', attemptId); }
+      finally { helper('uninjectPrompts', [`TH-CustomInjects-daoyuan-opening-${attemptId}`]); }
+    },
     createEmptyWorldbook: async (name: string): Promise<void> => {
       if (await helper('createWorldbook', name, []) !== true) throw new CreatorError('The target worldbook already exists. Retry with another worldbook.');
     },
@@ -168,6 +179,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       // The immediate native writer updates its cache and awaits the matching
       // worldinfo_updated event. A separate HTTP read still proves persistence.
       await functionSchema.parse(context.saveWorldInfo).call(context, name, worldbook, true);
+      functionSchema.parse(context.reloadWorldInfoEditor).call(context, name);
     },
     setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
       const chat = z.custom<unknown[]>(Array.isArray).parse(getContext().chat);
@@ -185,7 +197,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
         if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
         Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
       }
-      await functionSchema.parse(context.saveChat).call(context, { withMetadata: metadata });
+      await functionSchema.parse(context.saveChat).call(context);
     },
     subscribe: (listener: () => void): (() => void) => {
       const emitter = getContext().eventSource;
