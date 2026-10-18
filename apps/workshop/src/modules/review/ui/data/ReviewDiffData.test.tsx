@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
 
+import { WorkshopDataError } from '@/modules/client-data';
 import type {
   ReviewDiffDataTransportV1,
   ReviewDiffMetadataTransportV1,
@@ -72,23 +73,62 @@ vi.mock('./client', async (importOriginal) => ({
 }));
 
 describe('ReviewDiffData', () => {
-  it('loads the complete diff only after expansion and renders the resulting content', async () => {
-    mocks.getReviewSubmissionDiff.mockResolvedValue(diff);
+  it('loads the complete diff on expansion and recovers a failed read without losing the summary', async () => {
+    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
+    mocks.getReviewSubmissionDiff
+      .mockRejectedValueOnce(new WorkshopDataError(
+        'http',
+        'Private provider detail',
+        503,
+        'SERVICE_UNAVAILABLE',
+        null,
+        failureId,
+      ))
+      .mockResolvedValue(diff);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <ReviewDiffData metadata={metadata} submissionId={submissionId} />
+      </SWRConfig>,
+    );
+
+    expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
+    expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
+
+    expect(await screen.findByRole('heading', { name: /temporarily unavailable/u }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/include this page link in your report/u);
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
+    expect(screen.getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
+    expect(screen.getByText('/displayName')).toBeInTheDocument();
+    expect(mocks.getReviewSubmissionDiff).toHaveBeenCalledWith(submissionId);
+  });
+
+  it('keeps the summary instead of rendering a complete diff for a different version', async () => {
+    mocks.getReviewSubmissionDiff.mockResolvedValue({
+      ...diff,
+      currentPackage: { ...currentPackage, version: '2.0.0' },
+    });
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <ReviewDiffData metadata={metadata} submissionId={submissionId} />
       </SWRConfig>,
     );
 
-    expect(screen.getByRole('button', { name: "View complete diff" })).toBeInTheDocument();
-    expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
-    expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
 
-    fireEvent.click(screen.getByRole('button', { name: "View complete diff" }));
-
-    expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
-    expect(screen.getByText('/displayName')).toBeInTheDocument();
-    expect(mocks.getReviewSubmissionDiff).toHaveBeenCalledWith(submissionId);
+    expect(await screen.findByRole('heading', { name: /needs to refresh/u }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
   });
 });
