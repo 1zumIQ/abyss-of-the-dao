@@ -1,69 +1,9 @@
 /*
- * Reveal primitive: content rises with staggered timing after the loading skeleton exits. Constants from @daoyuan/ui/reveal supply inline --reveal-*-ms properties. Wiki gallery and Workshop catalog consumers use those variables without fallback durations that would duplicate the timing values.
+ * Reveal primitive: content rises with staggered timing as the loading skeleton exits. Constants from @daoyuan/ui/reveal supply inline --reveal-*-ms properties. Wiki gallery and Workshop catalog consumers use those variables without fallback durations that would duplicate the timing values.
  * The .c-reveal-completing state belongs on the host ancestor: Workshop uses an overlay container, while Wiki uses the page root. This shared layer provides no base layout. Apply the rise animation to card roots; animating positioning wrappers would overwrite their layout translation.
  */
 
-/* Gold hairline progress indicator moves back and forth while waiting. */
-.c-reveal-progress {
-  position: relative;
-  height: 0.0625rem;
-  background: var(--line);
-}
-
-.c-reveal-progress::before {
-  position: absolute;
-  inset-block: 0;
-  inset-inline: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--gold-bright) 35%,
-    var(--gold-bright) 65%,
-    transparent
-  ) no-repeat;
-  background-size: 32% 100%;
-  content: "";
-  animation: c-reveal-progress-travel 1.6s ease-in-out infinite;
-}
-
-@keyframes c-reveal-progress-travel {
-  0% {
-    background-position-x: 0%;
-    opacity: 0;
-  }
-
-  18% {
-    opacity: 1;
-  }
-
-  82% {
-    opacity: 1;
-  }
-
-  100% {
-    background-position-x: 100%;
-    opacity: 0;
-  }
-}
-
-/* Reveal window: complete the progress line and stagger the content rise. */
-.c-reveal-completing .c-reveal-progress::before {
-  background: var(--gold-bright);
-  animation: c-reveal-progress-fill var(--reveal-progress-ms) var(--ease-standard) forwards;
-}
-
-@keyframes c-reveal-progress-fill {
-  from {
-    clip-path: inset(0 100% 0 0);
-    opacity: 1;
-  }
-
-  to {
-    clip-path: inset(0 0 0 0);
-    opacity: 1;
-  }
-}
-
+/* Reveal window: ready content rises with a staggered cascade. */
 @keyframes c-reveal-rise {
   from {
     opacity: 0;
@@ -73,13 +13,5 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-  .c-reveal-progress::before,
-  .c-reveal-completing .c-reveal-progress::before {
-    animation: none;
   }
 }

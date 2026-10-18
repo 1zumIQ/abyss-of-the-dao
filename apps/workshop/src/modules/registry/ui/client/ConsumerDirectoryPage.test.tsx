@@ -31,6 +31,9 @@ import type {
   WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session';
 
+import { ConsumerDirectoryPageFallback } from './ConsumerDirectoryPage';
+import { ConsumerPublisherPageFallback } from './ConsumerPublisherPage';
+
 const mockedPreview = vi.hoisted(() => ({
   packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],
   query: vi.fn(),
@@ -881,5 +884,18 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     });
+  });
+});
+
+describe('directory route fallbacks', () => {
+  it.each([
+    ['public directory', ConsumerDirectoryPageFallback, 'Public directory'],
+    ['publisher', ConsumerPublisherPageFallback, "Publisher's packages"],
+  ])('renders the %s chrome around the pending loader before the client page takes over', (_, Fallback, heading) => {
+    render(<Fallback />);
+
+    expect(screen.getByRole('complementary', { name: 'Directory filters' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Arranging directory content');
   });
 });

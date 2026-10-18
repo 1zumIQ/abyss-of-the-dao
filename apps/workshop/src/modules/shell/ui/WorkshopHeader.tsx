@@ -118,8 +118,8 @@ export function WorkshopHeader({
 
   return (
     <WorkshopHeaderActionsContext.Provider value={headerActionsTarget}>
-      <header className="c-workshop-header">
-        <Topbar>
+      <header className="c-workshop-header c-app-entrance__topbar">
+        <Topbar className="c-app-entrance__cascade">
           <div ref={leadingRef} className="c-workshop-header__leading" />
           {onToggleSidebar ? (
             <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.toggleDirectorySidebar")}

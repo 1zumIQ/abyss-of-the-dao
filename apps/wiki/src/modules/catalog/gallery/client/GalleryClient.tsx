@@ -22,6 +22,7 @@ import {
   Store,
   Trophy,
 } from 'lucide-react';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
@@ -270,6 +271,8 @@ function GalleryClientContent({
   const galleryPending = !hydrated
     || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version));
   const revealPhase = useRevealPhase(galleryPending);
+  // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
+  useAppEntranceReadiness({ ready: !galleryPending });
 
   if (!hydrated) {
     return <GalleryLoadingState />;
@@ -407,8 +410,8 @@ function GalleryClientContent({
           />
         </DrawerContent>
       </Drawer>
-      <header className="c-gallery-topbar">
-        <Topbar>
+      <header className="c-gallery-topbar c-app-entrance__topbar">
+        <Topbar className="c-app-entrance__cascade">
           <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}
             aria-controls="gallery-filter-panel" aria-expanded={!isFilterPanelCollapsed}
             onClick={() => changeSidebar((collapsed) => !collapsed)}>
@@ -474,7 +477,7 @@ function GalleryClientContent({
         />
 
         <div
-          className={`l-results-panel${hasResultsState ? ' l-results-panel--empty' : ''}`}
+          className={`l-results-panel c-app-entrance__main${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
           {searchIndexState.status === 'error' ? (
             <GalleryResultsState
