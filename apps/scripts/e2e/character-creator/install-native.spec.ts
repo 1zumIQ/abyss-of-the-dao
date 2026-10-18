@@ -56,7 +56,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     const originalCreator = baselineRegexes.find(regex => regex.scriptName === '开局创造人物2');
     expect(originalCreator).toBeDefined();
     // Import a fresh native character for every run; preserve all original Regex bytes.
-    // The source cards' approved helper names retain their native MVU/ZOD scripts.
+    // Preserve native MVU/ZOD scripts; authorize the imported avatar through Helper's UI.
     const helper = object.parse(extensions.tavern_helper);
     helper.scripts = z.array(object).parse(helper.scripts).map(script => ({ ...script, enabled: script.name === 'MVU' || script.name === 'ZOD' }));
     extensions.tavern_helper = helper;
@@ -84,6 +84,12 @@ for (const version of OPENING_CORE_VERSIONS) {
       regex.allowScopedScripts(character);
       await context.selectCharacterById(index);
     }, { avatar, bookName });
+    const scriptPermission = page.getByRole('heading', {
+      name: `角色卡 '${avatar}' 中包含酒馆助手可用的嵌入式脚本`, exact: true,
+    });
+    await expect(scriptPermission).toBeVisible();
+    await page.getByRole('button', { name: '确认', exact: true }).click();
+    await expect(scriptPermission).not.toBeVisible();
     await connectNativeHarness(page, version);
     const originalReadback = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
     const readRegexes = (card: z.infer<typeof object>) => z.array(object).parse(object.parse(object.parse(card.data).extensions).regex_scripts);

@@ -61,10 +61,6 @@ export function WorkshopLoginAction({
   );
   const loginGeneration = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    void facade.requireConsumer(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
-  }, [facade]);
-
   useEffect(() => facade.subscribeLoginResults((result) => {
     if (result.kind === 'authorized') {
       setPresentation(undefined);

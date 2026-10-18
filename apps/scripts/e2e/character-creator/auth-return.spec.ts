@@ -13,7 +13,7 @@ const bridgePath = '/workshop/embed/opening-presets';
 const directoryPath = '/workshop/api/registry/opening-directory';
 const object = z.record(z.string(), z.json());
 const metricsSchema = z.object({
-  bridgeDocuments: z.number(), gateDocuments: z.number(), apiRequests: z.number(),
+  bridgeDocuments: z.number(), apiRequests: z.number(),
   pointerReads: z.number(), indexReads: z.number(), directoryReads: z.number(),
   sessionReads: z.number(), authTransitions: z.number(),
   fixture: z.object({ kind: z.literal('local-signed-publication'), authMode: z.literal(true) }),
@@ -94,7 +94,7 @@ async function prepareAuthChat(page: Page, card: FixtureManifest['cards'][number
 }
 
 for (const version of OPENING_CORE_VERSIONS) {
-  test(`${version} real access gate resumes the same creator after a local authenticated return`, async ({ page, context }, info) => {
+  test(`${version} real consumer preview resumes the same creator after a local authenticated return`, async ({ page, context }, info) => {
     const readMetrics = async () => metricsSchema.parse(await (await page.request.get(`${workshop}/__fixture/metrics`)).json());
     const baseline = await readMetrics(); // Fails immediately if the fixture was started without --auth.
     const messages: Array<{ receiver: string; origin: string; fromParent: boolean; message: OpeningDirectoryBridgeMessageV1 }> = [];
@@ -143,7 +143,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     await creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true }).fill('山门');
     await creator.getByRole('button', { name: '去验证', exact: true }).press('Enter');
     const gate = creator.frameLocator('iframe[title="Workshop preset access"]');
-    await expect(gate.getByRole('heading', { name: 'Sign in to browse opening presets', exact: true })).toBeVisible();
+    await expect(gate.getByRole('heading', { name: 'Sign in to continue previewing', exact: true })).toBeVisible();
     await expect(gate.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeDisabled();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'unauthenticated')).toBe(true);
     const anonymous = await readMetrics();
@@ -162,7 +162,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(deniedSession.data.authenticated).toBe(true);
     expect((await page.request.get(`${workshop}${directoryPath}`)).status()).toBe(403);
     await notifySessionChange();
-    await expect(gate.getByRole('heading', { name: 'This account does not have Workshop access', exact: true })).toBeVisible();
+    await expect(gate.getByRole('heading', { name: 'This account has no access', exact: true })).toBeVisible();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'forbidden')).toBe(true);
     expect((await readMetrics()).pointerReads).toBe(baseline.pointerReads);
     await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();
@@ -173,13 +173,13 @@ for (const version of OPENING_CORE_VERSIONS) {
     await notifySessionChange();
     await expect(creator.getByRole('button', { name: '去验证', exact: true })).toHaveCount(0);
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'result')).toBe(true);
-    expect(await creatorFrame(page)).toBe(creator);
+    expect(page.frames()).toContain(creator);
     await expect(creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true })).toHaveValue('山门');
     await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();
     await expect(creator.getByLabel('开场情景', { exact: true })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
     const authorized = await readMetrics();
     expect(authorized.pointerReads - baseline.pointerReads).toBe(1);
-    expect(authorized.apiRequests - anonymous.apiRequests).toBe(2); // Rejected probe, then the one real bridge read.
+    expect(authorized.apiRequests - anonymous.apiRequests).toBe(3); // Rejected probe, denied consumer read, then the allowed bridge read.
     const terminal = messages.filter((entry) => ['error', 'result'].includes(entry.message.data.type));
     const success = [...terminal].reverse().find((entry) => entry.message.data.type === 'result')!;
     if (success.message.data.type !== 'result') throw new Error('Missing result handshake');
@@ -213,7 +213,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(errors).toEqual([]);
     const evidence = info.outputPath('auth-return-evidence.json');
     await writeFile(evidence, JSON.stringify({ version, chatName, baseline, anonymous, authorized, afterSelection,
-      messages, requests, errors, acceptance: 'Local signed-session and access-provider transitions; real proxy, gate, auth-package session reader/encoder, auth subscription and opening bridge. The Next refresh transport uses a fixture document reload. No Discord OAuth or remote access-provider acceptance.' }, null, 2));
+      messages, requests, errors, acceptance: 'Local signed-session and access-provider transitions; real proxy, consumer preview, browser auth facade, auth-package session reader/encoder, session subscription and opening bridge. Only the Next router refresh transport uses a fixture document reload; session broadcasts update the preview in place. No Discord OAuth or remote access-provider acceptance.' }, null, 2));
     await info.attach('auth-return-evidence', { path: evidence, contentType: 'application/json' });
     await authReturn.close();
   });
