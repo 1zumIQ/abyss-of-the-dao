@@ -7,6 +7,7 @@ import {
   type LocalPreviewOverlayToneV1,
 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { LocalPreviewGraphHeaderStatId } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
@@ -19,7 +20,15 @@ export type WorkshopPreviewSessionStatus = Readonly<{
   tone: LocalPreviewOverlayToneV1;
 }>;
 
+/**
+ * Stable identity of a session statistic. The renderer owns the vocabulary because it owns the id-to-glyph
+ * table, and module boundaries only allow panel -> components; this alias keeps call sites readable. Translated
+ * labels may change freely without changing the icon; `label` is for display and accessible naming only.
+ */
+export type WorkshopPreviewHeaderStatId = LocalPreviewGraphHeaderStatId;
+
 export type WorkshopPreviewHeaderStat = Readonly<{
+  id: WorkshopPreviewHeaderStatId;
   label: string;
   value: string;
   /** Character card and core identify the session; the four counters report its state. */
@@ -74,16 +83,22 @@ export function workshopPreviewHeaderStats(
     if (selection.intent?.operation === 'remove') removed += 1;
   }
   return Object.freeze([
-    { label: t("character_card"), value: workshopPreviewCardStatus(state, t), emphasis: 'identity' },
     {
+      id: 'character-card',
+      label: t("character_card"),
+      value: workshopPreviewCardStatus(state, t),
+      emphasis: 'identity',
+    },
+    {
+      id: 'core',
       label: t("core"),
       value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
       emphasis: 'identity',
     },
-    { label: t("installed"), value: String(installed), emphasis: 'count' },
-    { label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
-    { label: t("locked"), value: String(locked), emphasis: 'count' },
-    { label: t("remove"), value: String(removed), emphasis: 'count' },
+    { id: 'installed', label: t("installed"), value: String(installed), emphasis: 'count' },
+    { id: 'adjustments', label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
+    { id: 'locked', label: t("locked"), value: String(locked), emphasis: 'count' },
+    { id: 'remove', label: t("remove"), value: String(removed), emphasis: 'count' },
   ]);
 }
 
