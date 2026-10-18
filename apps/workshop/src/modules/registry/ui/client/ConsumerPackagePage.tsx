@@ -17,6 +17,7 @@ import {
   ConsumerReleaseView,
 } from './ConsumerReleaseView';
 import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
+import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 
 export function ConsumerPackagePage({
@@ -44,6 +45,7 @@ export function ConsumerPackagePage({
     routeKey: `package:${packageId}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
+  const cover = usePackageCover(packageId);
   const page = pinned.projection;
   if (page === null) {
     return (
@@ -88,6 +90,7 @@ export function ConsumerPackagePage({
       </div>
       {release === null ? (
         <ConsumerPackageWithoutInstallableReleaseView
+          cover={cover}
           actions={actions}
           back={back}
           downloadCount={downloadCount}
@@ -98,6 +101,7 @@ export function ConsumerPackagePage({
         />
       ) : (
         <ConsumerReleaseView
+          cover={cover}
           actions={actions}
           back={back}
           downloadCount={downloadCount}

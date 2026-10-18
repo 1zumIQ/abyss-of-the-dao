@@ -157,7 +157,7 @@ export function ConsumerPackageDirectory<
 
   return (
     <section className="l-stack" aria-labelledby={titleId}>
-      <div className={layout === 'gallery' ? 'c-pub-list-head c-pub-list-head--gallery' : 'c-pub-list-head'}>
+      <div className={`c-pub-list-head c-app-entrance__controls${layout === 'gallery' ? ' c-pub-list-head--gallery' : ''}`}>
         {headingActions}
         <h2 className="sr-only" id={titleId} tabIndex={-1}>{title}</h2>
         <DirectorySortControl {...sortControlProps} />

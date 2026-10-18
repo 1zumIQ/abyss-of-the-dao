@@ -5,6 +5,7 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
 
 
+import { Waypoints } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
@@ -48,6 +49,9 @@ function LocalPreviewPageHeader({
     <header
       className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}
     >
+      <span aria-hidden="true" className={styles.pageIcon}>
+        <Waypoints />
+      </span>
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageHeading}>
           <h1
@@ -114,24 +118,22 @@ function LocalPreviewWorkspaceLayout({
         leadingActions={mobileAction}
         title={translateCopy("localpreviewpageheader.configuration")}
       />
-      <LocalPreviewPageHeader
-        action={(
-          <>
-            {headerAction}
-            <WorkshopPreviewActions
-              bare
-              busy={busy}
-              onRepairFeedback={repairFeedback.report}
-              preview={preview}
-            />
-            {previewAction}
-          </>
-        )}
-      />
-      <section
-        aria-labelledby="local-preview-page-title"
-        className={styles.workspace}
-      >
+      {/* The masthead joins the page header and the file status into one panel on wider screens. */}
+      <div className={styles.masthead}>
+        <LocalPreviewPageHeader
+          action={(
+            <>
+              {headerAction}
+              <WorkshopPreviewActions
+                bare
+                busy={busy}
+                onRepairFeedback={repairFeedback.report}
+                preview={preview}
+              />
+              {previewAction}
+            </>
+          )}
+        />
         {hasSetupContent || repairFeedback.message !== null ? (
           <div className={styles.setupBar}>
             {/* Auto-resolve feedback temporarily replaces the picker detail/file strip.
@@ -139,10 +141,15 @@ function LocalPreviewWorkspaceLayout({
             {setupBarContent}
           </div>
         ) : null}
+      </div>
+      <section
+        aria-labelledby="local-preview-page-title"
+        className={styles.workspace}
+      >
         {/* Keep announcing verdict changes while the diagnostic card is in the drawer. */}
         <p
           aria-live={projection.overlay.ariaLive}
-          className={styles.visuallyHidden}
+          className="sr-only"
           role="status"
         >
           {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translatePreview).title}
@@ -157,6 +164,12 @@ function LocalPreviewWorkspaceLayout({
               onSelectedNodeIdChange={setSelectedNodeId}
               projection={projection}
               renderOverlay={false}
+            />
+            <LocalPreviewInspectionDrawer
+              diff={projection.diff}
+              nodes={projection.graph.nodes}
+              overlay={projection.overlay}
+              verdict={projection.graph.verdict}
             />
           </div>
           <div className={styles.inspectorColumn}>
@@ -174,12 +187,6 @@ function LocalPreviewWorkspaceLayout({
           </div>
         </div>
       </section>
-      <LocalPreviewInspectionDrawer
-        diff={projection.diff}
-        nodes={projection.graph.nodes}
-        overlay={projection.overlay}
-        verdict={projection.graph.verdict}
-      />
     </div>
   );
 }

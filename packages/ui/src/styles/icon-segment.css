@@ -14,6 +14,12 @@
     calc((100% / var(--sort-control-count)) - 0.375rem)
   );
   --sort-control-indicator-center: calc(100% * (var(--sort-control-index) + 0.5) / var(--sort-control-count));
+  /* Position within the list-controls entrance; the directory's scope capsule sets its own. */
+  --app-entrance-segment-index: 0;
+  --app-entrance-segment-delay: calc(
+    var(--app-entrance-controls-cascade-delay, 0ms)
+    + var(--app-entrance-controls-cascade-step, 0ms) * var(--app-entrance-segment-index)
+  );
 
   position: relative;
   isolation: isolate;

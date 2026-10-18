@@ -3,9 +3,9 @@
   inline-size: min(10rem, calc(100vw - 2 * var(--space-4)));
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: 1.125rem;
   color: var(--text);
-  background: color-mix(in srgb, var(--panel-raised) 94%, transparent);
+  background: var(--panel-raised);
   box-shadow: var(--shadow-sm);
   font-size: var(--text-xs);
 }
