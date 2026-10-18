@@ -1,9 +1,9 @@
 /*
  * App entrance: the full-site branded preloader that covers every document load, then one coordinated component
  * entrance once the site is ready.
- * @daoyuan/ui/app-entrance owns <html data-app-entrance="pending|entering|dismissed">, the stage, measurement and
- * resource attributes beside it, and injects every --app-entrance-* duration and progress value, so this sheet
- * repeats none of them.
+ * @daoyuan/ui/app-entrance owns <html data-app-entrance="pending|entering|dismissed">, the stage, measurement,
+ * resource and exit attributes beside it, and injects every --app-entrance-* duration and progress value, so this
+ * sheet repeats none of them.
  *
  * The preloader is the brand emblem brushing itself in over its own faint ghost, inside a breathing light with
  * slow tides and rising motes, above a hairline meter whose glowing head follows the measured progress.
@@ -86,6 +86,11 @@
 :root[data-app-entrance="dismissed"] .c-app-preloader {
   pointer-events: none;
   animation: c-app-preloader-exit var(--app-entrance-exit) ease-out forwards;
+}
+
+/* Once faded, the overlay leaves rendering, so its looping atmosphere stops while the components finish entering. */
+:root[data-app-entrance-exited] .c-app-preloader {
+  display: none;
 }
 
 /* Fine film grain in the text colour keeps the dark field from banding and gives it a printed depth. */
@@ -820,11 +825,9 @@
   }
 }
 
-/* Once faded, the overlay leaves rendering, so its looping atmosphere stops while the components finish entering. */
 @keyframes c-app-preloader-exit {
   to {
     opacity: 0;
-    display: none;
   }
 }
 
