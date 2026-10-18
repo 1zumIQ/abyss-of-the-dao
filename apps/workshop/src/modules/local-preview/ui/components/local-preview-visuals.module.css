@@ -30,6 +30,12 @@
   gap: var(--space-2);
 }
 
+/* The ledger's own container: the head is already a grid, so row decisions key off the ledger's actual width. */
+.previewGraph__ledger {
+  min-width: 0;
+  container: preview-ledger / inline-size;
+}
+
 .previewGraph__titleRow {
   display: flex;
   min-width: 0;
@@ -71,7 +77,12 @@
   font-weight: 600;
 }
 
-/* Hairline gaps over a line-colored ground draw the cell dividers, so wrapped rows stay a tidy grid. */
+/*
+ * The ledger is one row on any width it is given, and every cell is as wide as its own content needs: label
+ * length alone used to decide the split, so "Adjustments" and "Character card" competed for room while "Remove"
+ * kept a full share. Content-sized cells leave the surplus to distribute evenly, and the row keeps one line until
+ * the container is narrower than the sum of its parts, where the compact layout below balances two rows instead.
+ */
 .previewGraph__sessionStats {
   display: flex;
   min-width: 0;
@@ -89,27 +100,47 @@
   display: inline-flex;
   min-width: 0;
   flex: 1 1 auto;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0.375rem 0.875rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5625rem;
   background: var(--panel-soft);
   font-size: var(--text-xs);
   line-height: 1.35;
 }
 
+/* The glyph sits in its own quiet well, so six cells read as a set of labeled instruments rather than as prose. */
 .previewGraph__sessionStats dt {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
   color: var(--text-faint);
   white-space: nowrap;
 }
 
+.previewGraph__sessionStats dt svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  color: color-mix(in srgb, var(--gold-bright) 62%, var(--text-faint));
+  stroke-width: 1.8;
+}
+
+/* Labels are the fixed part of a cell; values yield space first, so a counter never truncates its own name. */
+.previewGraph__sessionStats dt span {
+  flex: none;
+}
+
 .previewGraph__sessionStats dd {
   min-width: 0;
+  flex: 1 1 auto;
   margin: 0;
+  margin-inline-start: auto;
   overflow: hidden;
   color: var(--text);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -245,12 +276,12 @@
   grid-row: 1;
 }
 
-.previewGraph[data-compact="true"] .previewGraph__sessionStats {
+.previewGraph[data-compact="true"] .previewGraph__ledger {
   grid-column: 1;
   grid-row: 1;
 }
 
-/* Compact cells stack label over value, so all six fit one row even beside the details column. */
+/* Compact cells stack label over value, so all six keep one row beside the details column. */
 .previewGraph[data-compact="true"] .previewGraph__sessionStats > div {
   display: grid;
   align-content: center;
@@ -262,9 +293,43 @@
   line-height: 1.3;
 }
 
+.previewGraph[data-compact="true"] .previewGraph__sessionStats > div {
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+}
+
 .previewGraph[data-compact="true"] .previewGraph__sessionStats dd {
+  margin-inline-start: 0;
   font-size: var(--text-xs);
   line-height: 1.35;
+  text-align: start;
+}
+
+/*
+ * When the ledger cannot hold all six in one line, it balances into two rows of three rather than wrapping
+ * wherever the last cell lands: the identity pair leads with installed, and the counters follow. The threshold is
+ * the sum of the cells' content widths (about 47rem at the default scale); above it the single row always fits.
+ */
+@container preview-ledger (width < 47rem) {
+  .previewGraph__sessionStats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .previewGraph__sessionStats > div {
+    flex-grow: 0;
+  }
+}
+
+@media (width <= 40rem) {
+  .previewGraph__sessionStats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .previewGraph__sessionStats > div {
+    flex-grow: 0;
+  }
 }
 
 .previewGraph[data-compact="true"] .previewGraph__counts {
@@ -278,7 +343,7 @@
 }
 
 /* Beside a details column the counts drop under the ledger so its six cells keep a single row. */
-@container preview-graph (width < 44rem) {
+@container preview-graph (width < 40rem) {
   .previewGraph[data-compact="true"] .previewGraph__head {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);

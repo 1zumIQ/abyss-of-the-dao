@@ -636,8 +636,10 @@ a.c-pub-byline:hover strong {
   animation: c-reveal-rise 420ms var(--ease-standard) both;
 }
 
+/* The cover column takes the frame's width from its own height, leaving all remaining width to the heading. */
 .c-pub-hero.c-pub-hero--package {
-  grid-template-columns: 6.5rem minmax(0, 1fr);
+  --pub-hero-cover-width: 13.5rem;
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-areas:
     "cover heading"
     "meta meta"
@@ -645,10 +647,20 @@ a.c-pub-byline:hover strong {
   gap: var(--space-4) var(--space-4);
 }
 
+/*
+ * The cover keeps its 3:4 frame and fills the hero's inner height instead of its old fixed width, so a taller
+ * information column no longer leaves a band of empty panel below the artwork. Width follows from that frame and
+ * is capped, so wide artwork is cropped by the frame rather than widening the column into the information.
+ */
 .c-pub-hero__cover {
   position: relative;
   grid-area: cover;
-  align-self: start;
+  align-self: stretch;
+  justify-self: start;
+  block-size: 100%;
+  inline-size: auto;
+  min-inline-size: 0;
+  max-inline-size: var(--pub-hero-cover-width, 13.5rem);
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border: 0.0625rem solid var(--line);
@@ -1977,9 +1989,10 @@ a.c-pub-byline:hover strong {
     padding-block: var(--space-4) 6.5rem;
   }
 
-  /* The cover spans the hero's height; the spacer row lets metadata and actions settle at its foot. */
+  /* Between phone and desktop the cover leads as a fixed 3:4 frame; content keeps the remaining width. */
   .c-pub-hero.c-pub-hero--package {
-    grid-template-columns: clamp(9.5rem, 15vw, 12.5rem) minmax(0, 1fr);
+    --pub-hero-cover-width: clamp(9.5rem, 15vw, 12.5rem);
+    grid-template-columns: var(--pub-hero-cover-width) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
       "cover heading"
@@ -1987,6 +2000,31 @@ a.c-pub-byline:hover strong {
       "cover meta"
       "cover bar";
     gap: var(--space-4) var(--space-6);
+  }
+
+  .c-pub-hero--package .c-pub-hero__cover {
+    align-self: start;
+    block-size: auto;
+    inline-size: var(--pub-hero-cover-width);
+    max-inline-size: none;
+  }
+}
+
+/*
+ * Narrow screens drop the artwork instead of squeezing the information column beside it: identity, metadata and
+ * actions keep the full width, and the package id, title and summary are what the reader came for.
+ */
+@media (width <= 40rem) {
+  .c-pub-hero.c-pub-hero--package {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "heading"
+      "meta"
+      "bar";
+  }
+
+  .c-pub-hero--package .c-pub-hero__cover {
+    display: none;
   }
 }
 
@@ -2022,9 +2060,11 @@ a.c-pub-byline:hover strong {
     grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
   }
 
+  /* The same signal the directory sidebar uses: with the top bar scrolled away, the aside rides up to it. */
   .c-pub-release__sidebar {
     position: sticky;
-    top: calc(var(--workshop-header-block-size, 4.5rem) + 0.75rem);
+    top: calc(var(--topbar-sidebar-top, var(--workshop-header-block-size, 4.5rem)) + 0.75rem);
+    transition: top 240ms var(--ease-standard);
   }
 }
 
@@ -2038,6 +2078,10 @@ a.c-pub-byline:hover strong {
   .c-pub-release__sidebar,
   .c-pub-showcase__section {
     animation: none;
+  }
+
+  .c-pub-release__sidebar {
+    transition: none;
   }
 
   .c-pub-card,
