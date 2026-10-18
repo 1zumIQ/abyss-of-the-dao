@@ -63,14 +63,14 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
             <section className="c-character-detail__reader-panel c-fortune-page__reader" aria-labelledby="fortune-title">
               <div className="c-character-detail__hero">
                 <div className="c-character-detail__title-stack">
-                  <div className="c-character-detail__meta-badges">
-                    <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                    <FortuneCountBadge />
-                  </div>
                   <div className="c-character-detail__title-row">
                     <h1 id="fortune-title"><LocalizedMessage message={selectMessage(messages, 'fortuneLibrary')} /></h1>
                   </div>
                   <p className="c-fortune-page__intro"><LocalizedMessage message={selectMessage(messages, 'fortuneLibraryIntroduction')} /></p>
+                </div>
+                <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
+                  <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                  <FortuneCountBadge />
                 </div>
               </div>
 

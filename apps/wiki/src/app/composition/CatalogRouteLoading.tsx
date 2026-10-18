@@ -130,14 +130,14 @@ export function CatalogReaderLoadingState({ section }: CatalogLoadingProps) {
       <div aria-hidden="true">
         <div className="c-character-detail__hero">
           <div className="c-character-detail__title-stack">
-            <div className="c-character-detail__meta-badges">
-              <LoadingSkeleton className="c-catalog-loading__badge" />
-              <LoadingSkeleton className="c-catalog-loading__badge c-catalog-loading__badge--wide" />
-            </div>
             <div className="c-character-detail__title-row">
               <h1><LoadingSkeleton className="c-catalog-loading__title" /></h1>
             </div>
             <LoadingSkeleton className="c-catalog-loading__intro" />
+          </div>
+          <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
+            <LoadingSkeleton className="c-catalog-loading__badge" />
+            <LoadingSkeleton className="c-catalog-loading__badge c-catalog-loading__badge--wide" />
           </div>
         </div>
 

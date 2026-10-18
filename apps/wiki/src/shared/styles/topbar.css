@@ -236,8 +236,13 @@
     box-shadow: var(--shadow-surface);
   }
 
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__hero {
+    --detail-title-size: clamp(1.5rem, 2vw, 2.25rem);
+    --detail-title-line-height: calc(var(--detail-title-size) * 1.25);
+  }
+
   :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__title-row h1 {
-    font-size: clamp(1.5rem, 2vw, 2.25rem);
+    font-size: var(--detail-title-size);
     line-height: 1.25;
   }
 

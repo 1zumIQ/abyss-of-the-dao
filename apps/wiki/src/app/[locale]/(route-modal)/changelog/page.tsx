@@ -39,15 +39,15 @@ export default function ChangelogPage() {
           <div className="c-character-detail__reader-panel" style={{ minHeight: 'auto' }}>
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
-                <div className="c-character-detail__meta-badges">
-                  <Badge variant="secondary"><LocalizedMessage message={selectMessage(messages, 'wikiTool')} /></Badge>
-                  <Badge variant="outline"><LocalizedMessage message={selectMessage(messages, 'changelog')} /></Badge>
-                </div>
                 <div className="c-character-detail__title-row">
                   <h1 id="changelog-title"><LocalizedMessage message={selectMessage(messages, 'versionChangelog')} /></h1>
                 </div>
                 <p>
                   <LocalizedMessage message={selectMessage(messages, 'characterChangeTracking')} /></p>
+              </div>
+              <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
+                <Badge variant="secondary"><LocalizedMessage message={selectMessage(messages, 'wikiTool')} /></Badge>
+                <Badge variant="outline"><LocalizedMessage message={selectMessage(messages, 'changelog')} /></Badge>
               </div>
             </div>
 

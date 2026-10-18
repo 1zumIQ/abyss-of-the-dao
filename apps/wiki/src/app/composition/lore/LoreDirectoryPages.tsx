@@ -103,14 +103,14 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label={t('pageProperties')}>
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{t('entryCount', { count: totalEntries })}</Badge>
-          </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-title">{t('lore')}</h1>
           </div>
           <p className="c-lore-page__intro">{t('loreIntroduction')}</p>
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('pageProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{t('entryCount', { count: totalEntries })}</Badge>
         </div>
       </div>
 
@@ -149,14 +149,14 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label={t('categoryProperties')}>
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{t('entryCount', { count: entries.length })}</Badge>
-          </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-category-title">{category}</h1>
           </div>
           <p>{t('categoryIntroduction')}</p>
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('categoryProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{t('entryCount', { count: entries.length })}</Badge>
         </div>
       </div>
 
@@ -191,14 +191,14 @@ export function LoreSearchResultsPage({
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label={t('searchProperties')}>
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{resultCountLabel}</Badge>
-          </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-search-title">{t('searchResults')}</h1>
           </div>
           {trimmedQuery ? <p>{t('queryResultsDescription', { query: trimmedQuery })}</p> : null}
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('searchProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{resultCountLabel}</Badge>
         </div>
       </div>
 
