@@ -55,29 +55,31 @@ export interface LocalPreviewGraphProps {
   selectComponent?(componentId: string): Promise<boolean>;
 }
 
+/**
+ * Each statistic carries the glyph for its meaning, so the row reads at a glance instead of as six equal text
+ * pairs. This table is the single source of truth for the stat vocabulary: the identity union below is derived
+ * from it, so adding a glyph adds an id and removing an id requires a glyph edit. The icon is chosen by that
+ * stable id, never by the label, so every locale gets the same glyphs; the cell's accessible name still comes
+ * from its label and value.
+ */
+export const HEADER_STAT_ICONS = {
+  'character-card': IdCard,
+  core: Layers,
+  installed: Package,
+  adjustments: SlidersHorizontal,
+  locked: Lock,
+  remove: CircleSlash,
+} as const satisfies Record<string, LucideIcon>;
+
+export type LocalPreviewGraphHeaderStatId = keyof typeof HEADER_STAT_ICONS;
+
 export type LocalPreviewGraphHeaderStat = Readonly<{
+  id: LocalPreviewGraphHeaderStatId;
   label: string;
   value: string;
   /** Identity cells and state counters; carried as data for callers and inspection. */
   emphasis?: 'identity' | 'count';
 }>;
-
-/**
- * Each statistic carries the glyph for its meaning, so the row reads at a glance instead of as six equal text
- * pairs. The fallback is the counter glyph; the cell's accessible name still comes from its label and value.
- */
-const HEADER_STAT_ICONS: readonly { match: RegExp; Icon: LucideIcon }[] = [
-  { match: /^character card$/i, Icon: IdCard },
-  { match: /^core$/i, Icon: Layers },
-  { match: /^installed$/i, Icon: Package },
-  { match: /^adjustments?$/i, Icon: SlidersHorizontal },
-  { match: /^locked$/i, Icon: Lock },
-  { match: /^remove[ds]?$/i, Icon: CircleSlash },
-];
-
-function headerStatIcon(label: string): LucideIcon {
-  return HEADER_STAT_ICONS.find(({ match }) => match.test(label))?.Icon ?? Package;
-}
 
 function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
   return [
@@ -270,12 +272,12 @@ export function LocalPreviewGraph({
           <div className={styles.previewGraph__ledger}>
             <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
               {headerStats.map((stat) => {
-                const StatIcon = headerStatIcon(stat.label);
+                const StatIcon = HEADER_STAT_ICONS[stat.id];
                 return (
                   <div
                     data-empty={stat.value === '0' || undefined}
                     data-emphasis={stat.emphasis}
-                    key={stat.label}
+                    key={stat.id}
                   >
                     <dt>
                       <StatIcon aria-hidden="true" />
