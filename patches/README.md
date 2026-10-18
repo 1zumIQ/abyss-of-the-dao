@@ -1,5 +1,14 @@
 # Dependency patches
 
+## Base UI Toast resize measurement
+
+`@base-ui/react@1.9.0` lets its existing Toast store subscription apply resize
+measurements without an additional `flushSync`. Forcing that flush also commits
+unrelated pending layout work during ResizeObserver delivery, causing WebKit loop
+errors. Initial and MutationObserver measurements keep upstream behavior.
+Remove after an upstream release provides equivalent behavior and the mobile
+WebKit directory regression passes.
+
 ## Vinext 1.1.0
 
 `vinext@1.1.0` retains twelve repository-owned capabilities:
