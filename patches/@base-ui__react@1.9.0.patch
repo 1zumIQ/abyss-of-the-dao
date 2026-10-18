@@ -1,0 +1,26 @@
+diff --git a/toast/content/ToastContent.js b/toast/content/ToastContent.js
+index c34b595b5652b67ddf903403a896abb13f6b3f37..695a99bb0a98980264b664ffd6d753db2642ce0d 100644
+--- a/toast/content/ToastContent.js
++++ b/toast/content/ToastContent.js
+@@ -35,7 +35,7 @@ const ToastContent = exports.ToastContent = /*#__PURE__*/React.forwardRef(functi
+     if (!node || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') {
+       return undefined;
+     }
+-    const resizeObserver = new ResizeObserver(() => recalculateHeight(true));
++    const resizeObserver = new ResizeObserver(() => recalculateHeight());
+     const mutationObserver = new MutationObserver(() => recalculateHeight(true));
+     resizeObserver.observe(node);
+     mutationObserver.observe(node, {
+diff --git a/toast/content/ToastContent.mjs b/toast/content/ToastContent.mjs
+index 0f12e535feb2f16b766d481d7f4e8d6e45ebb208..046c61626f7dafe089871ede494439b4334cf6ac 100644
+--- a/toast/content/ToastContent.mjs
++++ b/toast/content/ToastContent.mjs
+@@ -30,7 +30,7 @@ export const ToastContent = /*#__PURE__*/React.forwardRef(function ToastContent(
+     if (!node || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') {
+       return undefined;
+     }
+-    const resizeObserver = new ResizeObserver(() => recalculateHeight(true));
++    const resizeObserver = new ResizeObserver(() => recalculateHeight());
+     const mutationObserver = new MutationObserver(() => recalculateHeight(true));
+     resizeObserver.observe(node);
+     mutationObserver.observe(node, {

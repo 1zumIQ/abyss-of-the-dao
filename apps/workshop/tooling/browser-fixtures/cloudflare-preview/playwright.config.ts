@@ -58,6 +58,12 @@ export default defineConfig({
         launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
       },
     },
+    {
+      name: 'mobile-webkit-directory',
+      testMatch: '**/public-production/public-production.spec.ts',
+      grep: /the mobile directory keeps variable-height cards separated while scrolling/u,
+      use: { ...devices['iPhone 13'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN },
+    },
     ...[
       { name: 'desktop-config', viewport: { width: 1_280, height: 800 } },
       { name: 'mobile-320-config', viewport: { width: 320, height: 720 } },
