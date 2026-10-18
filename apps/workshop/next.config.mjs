@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 import { z } from 'zod';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
@@ -9,6 +11,13 @@ const monorepoRoot = resolve(projectRoot, '../..');
 const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
   process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
 );
+const appEntranceCss = transformSync(`@layer app-entrance {${[
+  '@daoyuan/ui/tokens.css',
+  '@daoyuan/ui/app-entrance.css',
+].map((specifier) => readFileSync(new URL(import.meta.resolve(specifier)), 'utf8')).join('\n')}}`, {
+  loader: 'css',
+  minify: true,
+}).code;
 const runtimeEnvironmentVariable = platformProvider === 'cloudflare'
   ? 'DAOYUAN_ENVIRONMENT'
   : 'VERCEL_ENV';
@@ -78,6 +87,8 @@ const nextConfig = {
     remotePatterns: registryAssetRemotePatterns,
   },
   compiler: {
+    // Only the entrance styles precede the cacheable application stylesheet.
+    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
     // Inline the Registry trust material through `compiler.define` so Next
     // production builds define it for every module, including Worker chunks.
     // The Vite dev pipeline inlines the same values via a transform plugin;

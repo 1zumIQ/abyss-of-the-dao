@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import {
   createPublicMetadataDiscoveryHeaderRules,
@@ -11,6 +13,13 @@ const monorepoRoot = resolve(projectRoot, '../..');
 const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
   process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER,
 );
+const appEntranceCss = transformSync(`@layer app-entrance {${[
+  '@daoyuan/ui/tokens.css',
+  '@daoyuan/ui/app-entrance.css',
+].map((specifier) => readFileSync(new URL(import.meta.resolve(specifier)), 'utf8')).join('\n')}}`, {
+  loader: 'css',
+  minify: true,
+}).code;
 isAgentFriendlyEnabled(process.env);
 const architectureBaselineDistDir = (() => {
   const requested = process.env.DAOYUAN_ARCHITECTURE_BASELINE_NEXT_DIST_DIR?.trim();
@@ -144,6 +153,10 @@ const nextConfig = {
   ],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
+  compiler: {
+    // Only the entrance styles precede the cacheable application stylesheet.
+    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
+  },
   experimental: {
     staleTimes: {
       dynamic: 30,
