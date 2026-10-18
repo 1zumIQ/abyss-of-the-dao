@@ -171,10 +171,10 @@ describe('WorkshopPreviewPanel', () => {
     };
 
     expect(workshopPreviewHeaderStats(state).slice(2)).toEqual([
-      { label: "Installed", value: '1' },
-      { label: "Adjustments", value: '1' },
-      { label: "Locked", value: '0' },
-      { label: "Remove", value: '1' },
+      { label: "Installed", value: '1', emphasis: 'count' },
+      { label: "Adjustments", value: '1', emphasis: 'count' },
+      { label: "Locked", value: '0', emphasis: 'count' },
+      { label: "Remove", value: '1', emphasis: 'count' },
     ]);
   });
 

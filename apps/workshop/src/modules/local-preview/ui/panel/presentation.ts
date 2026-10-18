@@ -22,6 +22,8 @@ export type WorkshopPreviewSessionStatus = Readonly<{
 export type WorkshopPreviewHeaderStat = Readonly<{
   label: string;
   value: string;
+  /** Character card and core identify the session; the four counters report its state. */
+  emphasis: 'identity' | 'count';
 }>;
 
 export function workshopPreviewSessionStatus(
@@ -72,15 +74,16 @@ export function workshopPreviewHeaderStats(
     if (selection.intent?.operation === 'remove') removed += 1;
   }
   return Object.freeze([
-    { label: t("character_card"), value: workshopPreviewCardStatus(state, t) },
+    { label: t("character_card"), value: workshopPreviewCardStatus(state, t), emphasis: 'identity' },
     {
       label: t("core"),
       value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
+      emphasis: 'identity',
     },
-    { label: t("installed"), value: String(installed) },
-    { label: t("adjustments_217"), value: String(adjustments) },
-    { label: t("locked"), value: String(locked) },
-    { label: t("remove"), value: String(removed) },
+    { label: t("installed"), value: String(installed), emphasis: 'count' },
+    { label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
+    { label: t("locked"), value: String(locked), emphasis: 'count' },
+    { label: t("remove"), value: String(removed), emphasis: 'count' },
   ]);
 }
 
