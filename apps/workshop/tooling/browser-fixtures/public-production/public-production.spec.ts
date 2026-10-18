@@ -189,7 +189,7 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   const actionStatus = page.getByRole('status').filter({
     hasText: /Not installed/u,
   });
-  const contentComposition = page.getByRole('navigation', {
+  const contentComposition = hero.getByRole('navigation', {
     name: "Content breakdown",
   });
   const releaseContent = page.getByRole('status', {
@@ -235,11 +235,10 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     && first.y + first.height > second.y
   );
   expect(overlaps(titleBox!, actionsBox!)).toBe(false);
-  expect(contentCompositionBox!.y).toBeGreaterThanOrEqual(
-    heroBox!.y + heroBox!.height,
-  );
+  expect(overlaps(titleBox!, contentCompositionBox!)).toBe(false);
+  expect(overlaps(actionsBox!, contentCompositionBox!)).toBe(false);
   expect(releaseContentBox!.y).toBeGreaterThanOrEqual(
-    contentCompositionBox!.y + contentCompositionBox!.height,
+    heroBox!.y + heroBox!.height,
   );
 }
 
