@@ -2001,21 +2001,6 @@ a.c-pub-byline:hover strong {
   }
 }
 
-/* Between phone and desktop, keep the cover in a fixed 3:4 frame beside the content. */
-@media (40rem < width < 64rem) {
-  .c-pub-hero.c-pub-hero--package {
-    --pub-hero-cover-width: clamp(9.5rem, 15vw, 12.5rem);
-    grid-template-columns: var(--pub-hero-cover-width) minmax(0, 1fr);
-  }
-
-  .c-pub-hero--package .c-pub-hero__cover {
-    align-self: start;
-    block-size: auto;
-    inline-size: var(--pub-hero-cover-width);
-    max-inline-size: none;
-  }
-}
-
 /*
  * Narrow screens drop the artwork instead of squeezing the information column beside it: identity, metadata and
  * actions keep the full width, and the package id, title and summary are what the reader came for.
