@@ -3,12 +3,14 @@
 import { useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import useSWR from 'swr';
-import { Bell, ChevronLeft, ChevronRight, Globe, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, CircleAlert, Globe, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
-import { AdministrationPage } from '@/modules/administration/ui/admin-page';
+import { AdministrationPage, AdministrationReturnActions } from '@/modules/administration/ui/admin-page';
+import { StatePanel } from '@/modules/shell/ui';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
 import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 import { messages } from './messages';
@@ -34,15 +36,17 @@ function accessFailure(error: unknown): AccessFailure | null {
 
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
-  return <section className="c-notification-access l-container" aria-labelledby="notification-access-title">
-    <ShieldCheck className="c-notification-access__icon" aria-hidden="true" />
-    <h1 id="notification-access-title">{copy('accessHeading')}</h1>
-    <p role="alert">{copy(failure)}</p>
-    <div className="c-notification-management__actions">
-      {failure === 'loginRequired' ? <WorkshopLoginAction returnTo="/workshop/admin/notifications" /> : null}
-      <Button asChild variant="outline"><a href="/workshop">{copy('workshop')}</a></Button>
-    </div>
-  </section>;
+  return <StatePanel
+    icon={<ShieldCheck strokeWidth={1.5} />}
+    eyebrow={copy('title')}
+    title={copy('accessHeading')}
+    description={<span role="alert">{copy(failure)}</span>}
+    action={<>
+      {failure === 'loginRequired' ? <WorkshopLoginAction className="c-button c-button--outline" returnTo="/workshop/admin/notifications" /> : null}
+      <AdministrationReturnActions />
+    </>}
+    details={<WorkshopFailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
+  />;
 }
 
 export function NotificationAdministrationPage({ accessFailure: failure }: Readonly<{ accessFailure?: AccessFailure }>) {
@@ -107,10 +111,13 @@ function NotificationManagement() {
   }
 
   if (denied) return <NotificationAccessState failure={denied} />;
-  if (!state.data) return <section className="c-notification-access l-container" aria-labelledby="notification-loading-title">
-    <h1 id="notification-loading-title">{copy('title')}</h1>
-    {state.error ? <><p role="alert">{copy('unavailable')}</p><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button></> : <p role="status">{copy('loading')}</p>}
-  </section>;
+  if (!state.data) return <StatePanel
+    icon={state.error ? <CircleAlert strokeWidth={1.5} /> : undefined}
+    title={copy('title')}
+    description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
+    action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><AdministrationReturnActions /></> : undefined}
+    details={state.error instanceof NotificationAdministrationClientError ? <WorkshopFailureDetails code={state.error.code} /> : undefined}
+  />;
 
   const conflict = deleteError instanceof NotificationAdministrationClientError && deleteError.code === 'CONTENT_REVISION_CONFLICT';
   return <AdministrationPage title={copy('title')} lead={copy('lead')} section="notifications">

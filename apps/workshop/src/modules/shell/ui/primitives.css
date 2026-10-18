@@ -387,16 +387,25 @@
   margin-top: var(--space-2);
 }
 
-.c-empty--illustrated {
+.c-workshop-access-state {
   min-block-size: 100svh;
+}
+
+.c-empty__details {
+  min-inline-size: 0;
+  inline-size: min(30rem, 100%);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
+  border-block-start: 0.0625rem solid var(--line);
+  text-align: start;
 }
 
 .c-empty__illustration {
   display: grid;
   place-items: center;
-  inline-size: clamp(6rem, 18vw, 7.5rem);
+  inline-size: clamp(4.5rem, 14vw, 5.5rem);
   aspect-ratio: 1;
-  margin: 0 auto var(--space-4);
+  margin: 0 auto var(--space-3);
   border: 0.0625rem solid var(--line-gold);
   border-radius: var(--radius-full);
   color: var(--gold-bright);
@@ -415,7 +424,7 @@
 }
 
 .c-empty--illustrated .c-empty__action {
-  inline-size: min(22rem, 100%);
+  inline-size: min(30rem, 100%);
 }
 
 .c-workshop-access-actions {
@@ -425,10 +434,22 @@
   margin-inline: auto;
 }
 
+.c-empty__action > :is(.c-button, [data-slot="button"]),
 .c-workshop-access-actions .c-button {
   min-block-size: 2.75rem;
+  gap: var(--space-2);
   padding-inline: var(--space-6);
   border-radius: var(--radius-full);
+  font-weight: 600;
+}
+
+.c-empty__action > [data-variant="default"] {
+  background: color-mix(in srgb, var(--gold) 78%, var(--text));
+  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.c-empty__action > [data-variant="default"]:hover {
+  background: color-mix(in srgb, var(--gold) 68%, var(--text));
 }
 
 /* Statistic cards. */
@@ -1051,14 +1072,115 @@ button.c-stat:hover {
   font-size: var(--text-sm);
 }
 
+.c-workshop-failure-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  inline-size: fit-content;
+  min-block-size: 2.75rem;
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-workshop-failure-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-workshop-failure-details > summary:hover {
+  color: var(--text);
+  background: var(--muted);
+}
+
+.c-workshop-failure-details__chevron {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  transition: rotate 160ms var(--ease-standard);
+}
+
+.c-workshop-failure-details[open] .c-workshop-failure-details__chevron {
+  rotate: 180deg;
+}
+
 .c-workshop-failure-details__text {
-  margin-block: var(--space-2);
+  margin-block: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-card-md);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
-.c-workshop-failure-details__result {
+.c-workshop-copy-button {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  gap: var(--space-2);
+  padding-inline: var(--space-5);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-full);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.c-workshop-failure-details > .c-workshop-copy-button {
+  display: flex;
+  inline-size: min(13rem, 100%);
+  margin-inline: auto;
+}
+
+.c-workshop-copy-button:hover {
+  border-color: var(--text-faint);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.c-workshop-copy-button[data-state="copied"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.c-workshop-copy-button[data-state="failed"] {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.c-workshop-copy-failure {
   display: block;
-  margin-block-start: var(--space-1);
+  margin-block-start: var(--space-2);
+  color: var(--error);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .c-workshop-copy-button {
+    border-color: ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .c-workshop-copy-button[data-state="copied"] {
+    border-color: Highlight;
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .c-workshop-copy-button[data-state="failed"] {
+    border-color: LinkText;
+    color: LinkText;
+  }
 }
