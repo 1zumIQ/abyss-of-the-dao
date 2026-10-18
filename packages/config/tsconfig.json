@@ -5,5 +5,5 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/config-tsconfig.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["testing/**/*.ts"]
+  "include": ["development-ports.ts", "testing/**/*.ts"]
 }

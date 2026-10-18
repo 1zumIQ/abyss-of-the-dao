@@ -54,7 +54,7 @@ User entrypoints, canonical metadata, and share URLs use the Wiki domain. Upstre
 
 Initial packages were Config, UI, Catalog, Catalog Data, and planned Search. Auth was to be extracted only when Workshop became a real server-auth consumer. Admission requires two actual independent delivery-unit consumers; do not mechanically package every module.
 
-Config owns reusable TS/ESLint/PostCSS configuration, not app Next/env/deployment/test composition. UI owns shadcn/Radix primitives, `cn()`, and shared tokens; apps own Tailwind detection, page variants, root/body styles, headers, and layout.
+Config owns reusable TS/ESLint/PostCSS configuration plus the checked-in local development port topology (`packages/config/development-ports.ts`), which build/dev tooling consumes; it still does not own app Next/env/deployment/test composition. UI owns shadcn/Radix primitives, `cn()`, and shared tokens; apps own Tailwind detection, page variants, root/body styles, headers, and layout.
 
 [Shared Search](./2026-07-29-shared-catalog-search-provider.md) now serves Wiki/Workshop and owns provider-neutral contracts, ranking, normalization, and engine adapters, not Catalog/Registry schemas. Catalog contains cross-app domain/routes/protocols and UI with actual consumers; Gallery, Modal, Publishing, Redis Repositories, and Wiki composition remain app-owned. Business UI lives with its capability rather than a technical `catalog-ui` package.
 
@@ -94,9 +94,9 @@ UI is the shared shadcn registry target. Wiki/Workshop own `components.json` tar
 
 ### 12. Preserve public tasks and cache rules
 
-Root commands forward to Turbo or exact filters. Workshop dev commands name providers explicitly. Unsuffixed dev/build default to Cloudflare; Vercel uses explicit commands. Preserve `dev`, `dev:cloudflare`, `dev:vercel`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`, `build`, `build:data`, `build:script`, `typecheck`, `lint`, `test`, `test:e2e`, `release:script:prod`, and `release:script:preview`.
+Root dev commands run a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; other root commands still forward to Turbo or exact filters. Workshop dev commands name providers explicitly. Unsuffixed dev/build default to Cloudflare; Vercel uses explicit commands. Preserve `dev`, `dev:cloudflare`, `dev:vercel`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`, `build`, `build:data`, `build:script`, `typecheck`, `lint`, `test`, `test:e2e`, `release:script:prod`, and `release:script:preview`.
 
-Local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003. Full dev runs each Cloudflare task (vinext for Wiki/Check IP, Workshop Cloudflare runtime, Scripts Next dev); Vercel dev uses linked projects. Each zone returns `X-Daoyuan-Zone` for reuse/debugging.
+Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003; setting `DAOYUAN_DEV_PORT_OFFSET` shifts all zone and inspector ports and their local origins so a second worktree can run concurrently. Full dev runs each Cloudflare task (vinext for Wiki/Check IP, Workshop Cloudflare runtime, Scripts Next dev); Vercel dev uses linked projects. Each zone returns `X-Daoyuan-Zone` for reuse/debugging.
 
 Cache deterministic, side-effect-free work only. Dev/release/publish/remote sync/migration/real-provider tests are uncached. Local Turbo caching works without Vercel login. Root builds cover the repository; historical Vercel Projects used app root directories and filtered dependency subgraphs.
 
