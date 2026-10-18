@@ -164,7 +164,7 @@
     padding: 0;
   }
 
-  .c-lore-page, .c-fortune-page, .c-changelog-page {
+  .c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page {
     width: 100%;
     margin: 0;
     padding: var(--desktop-content-top) 1rem 3rem;
@@ -218,29 +218,34 @@
     margin-inline: auto;
   }
 
+  .c-rankings-page {
+    max-width: 66rem;
+    margin-inline: auto;
+  }
+
   .c-fortune-group {
     scroll-margin-top: 5rem;
   }
 }
 
 @media (width > 45rem) {
-  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__reader-panel {
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__reader-panel {
     align-content: start;
     border-radius: var(--radius-card-lg);
     background: var(--panel);
     box-shadow: var(--shadow-surface);
   }
 
-  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__title-row h1 {
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__title-row h1 {
     font-size: clamp(1.5rem, 2vw, 2.25rem);
     line-height: 1.25;
   }
 
-  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__separator {
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__separator {
     margin-block: 0.5rem;
   }
 
-  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__reader-panel::after,
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__reader-panel::after,
   .c-lore-directory--desktop::after, .c-fortune-directory--desktop::after {
     display: none;
   }

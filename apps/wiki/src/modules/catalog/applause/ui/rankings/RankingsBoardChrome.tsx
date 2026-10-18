@@ -1,6 +1,4 @@
 'use client';
-import { messages } from '../messages';
-import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import { useSelectedLayoutSegments } from 'next/navigation';
@@ -12,13 +10,7 @@ import type {
 
 import { RankingsBoardMasthead } from './RankingsBoardMasthead';
 import { RankingsMobileChrome } from './RankingsMobileChrome';
-import type { RankingsPeriodLatest } from './RankingsPeriodNav';
-
-const KIND_LABELS: Record<ApplauseBoardPeriodKind, keyof typeof messages.en> = {
-  weekly: 'weeklyRankings',
-  monthly: 'monthlyRankings',
-  yearly: 'yearlyRankings',
-};
+import { RankingsPeriodNav, type RankingsPeriodLatest } from './RankingsPeriodNav';
 
 function isBoardPeriodKind(segment: string | undefined): segment is ApplauseBoardPeriodKind {
   return segment === 'weekly' || segment === 'monthly' || segment === 'yearly';
@@ -37,7 +29,6 @@ export function RankingsBoardChrome({
   latest: RankingsPeriodLatest;
   periods: ApplauseBoardPeriodArchive;
 }) {
-  const t = useTranslations(messages);
   const segments = useSelectedLayoutSegments();
   const kind = isBoardPeriodKind(segments[0]) ? segments[0] : undefined;
   const periodId = kind && typeof segments[1] === 'string' ? segments[1] : undefined;
@@ -46,14 +37,17 @@ export function RankingsBoardChrome({
   const index = periodId ? ids.indexOf(periodId) : -1;
   const previousPeriodId = index > 0 ? ids[index - 1] : undefined;
   const nextPeriodId = index >= 0 && index < ids.length - 1 ? ids[index + 1] : undefined;
+  // Only the newest yearly board is still open; every other period is closed.
+  const openYearId = periods.yearly[periods.yearly.length - 1];
+  const status = kind && periodId
+    ? kind === 'yearly' && periodId === openYearId ? 'inProgress' : 'final'
+    : undefined;
 
   return (
     <>
       <RankingsMobileChrome latest={latest} />
-      <RankingsBoardMasthead
-        subtitle={kind && periodId
-          ? `${t(KIND_LABELS[kind])} · ${periodId}`
-          : t('historicalPopularity')}
+      <RankingsBoardMasthead status={status} />
+      <RankingsPeriodNav
         active={kind ?? 'weekly'}
         latest={latest}
         periods={periods}

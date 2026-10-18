@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const chromeMessages = defineMessages({
   en: {
     brand: 'Daoyuan WIKI', daoyuan: 'Daoyuan',
-    characters: 'Characters', lore: 'Lore', fortunes: 'Fortunes', changelog: 'Changelog',
+    characters: 'Characters', lore: 'Lore', fortunes: 'Fortunes', changelog: 'Changelog', rankings: 'Rankings',
     workshop: 'Workshop', settings: 'Settings', catalog: 'Catalog', images: 'Images',
     expandDirectory: 'Expand directory sidebar', collapseDirectory: 'Collapse directory sidebar',
     wikiNavigation: 'Daoyuan Wiki navigation', mobileNavigation: 'Daoyuan Wiki mobile navigation',
@@ -18,7 +18,7 @@ export const chromeMessages = defineMessages({
   },
   zh: {
     brand: '道渊 WIKI', daoyuan: '道渊',
-    characters: '人物', lore: "设定集", fortunes: "气运库", changelog: "更新日志",
+    characters: '人物', lore: "设定集", fortunes: "气运库", changelog: "更新日志", rankings: "排行榜",
     workshop: "工坊", settings: "设置", catalog: '目录', images: '图片',
     expandDirectory: '展开目录侧栏', collapseDirectory: '收起目录侧栏',
     wikiNavigation: "道渊 WIKI 主导航", mobileNavigation: '道渊 WIKI 移动端标签导航',
