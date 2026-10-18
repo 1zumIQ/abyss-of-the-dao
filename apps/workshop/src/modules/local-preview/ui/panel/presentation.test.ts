@@ -4,7 +4,11 @@ import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/co
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
-import { workshopPreviewSessionStatus, type WorkshopPreviewState } from './presentation';
+import {
+  workshopPreviewHeaderStats,
+  workshopPreviewSessionStatus,
+  type WorkshopPreviewState,
+} from './presentation';
 
 function translator(locale: Locale) {
   return (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => (
@@ -66,5 +70,20 @@ describe('Workshop preview session status', () => {
       detail: '1 项内容需要留意',
       tone: 'warning',
     });
+  });
+});
+
+describe('Workshop preview session statistics', () => {
+  // The renderer chooses each glyph from this id, so the id — not the label — is the contract. Asserting ids
+  // across locales keeps a translated label from silently changing which icon a stat presents.
+  it('identifies every statistic independently of the active locale', () => {
+    const state = previewState({ status: 'no-verdict', verdict: null, reason: 'check-incomplete' });
+
+    const ids = (locale: Locale) => workshopPreviewHeaderStats(state, translator(locale)).map(({ id }) => id);
+
+    expect(ids('en')).toEqual([
+      'character-card', 'core', 'installed', 'adjustments', 'locked', 'remove',
+    ]);
+    expect(ids('zh')).toEqual(ids('en'));
   });
 });
