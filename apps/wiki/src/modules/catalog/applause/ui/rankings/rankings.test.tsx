@@ -12,6 +12,7 @@ import { RankingsPeriodNav } from './RankingsPeriodNav';
 import { RankingsPodium } from './RankingsPodium';
 
 const selectedSegmentsMock = vi.hoisted(() => vi.fn((): string[] => []));
+const pushMock = vi.hoisted(() => vi.fn());
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
 
@@ -36,7 +37,10 @@ vi.mock('next/link', async () => {
 
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
-  return createNextNavigationMock({ useSelectedLayoutSegments: selectedSegmentsMock });
+  return createNextNavigationMock({
+    useSelectedLayoutSegments: selectedSegmentsMock,
+    useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  });
 });
 
 // The mobile chrome registers into the app-level MobileShell context, which
@@ -162,7 +166,7 @@ describe('RankingsPeriodNav', () => {
     expect(screen.queryByRole('link', { name: 'Next period' })).toBeNull();
   });
 
-  it('names the current period with its Beijing calendar span', () => {
+  it('names the current period in the picker trigger', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
@@ -172,9 +176,7 @@ describe('RankingsPeriodNav', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent(
-      'Week 31Jul 27 – Aug 2, 2026',
-    );
+    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('Week 31, 2026');
   });
 
   it('renders a disabled kind instead of a dead link when a kind has no periods yet', () => {
@@ -249,30 +251,45 @@ describe('RankingsBoardChrome', () => {
 });
 
 describe('RankingsPeriodPicker', () => {
-  it('lists the active kind newest first with the current and latest periods marked', async () => {
+  it('picks weeks from a month calendar with archived weeks only', async () => {
+    pushMock.mockClear();
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31', monthly: '2026-07', yearly: '2026' }}
-        periods={{ weekly: ['2026-W30', '2026-W31'], monthly: ['2026-07'], yearly: ['2026'] }}
+        latest={{ weekly: '2026-W31' }}
+        periods={{ weekly: ['2026-W30', '2026-W31'], monthly: [], yearly: ['2026'] }}
         currentPeriodId="2026-W30"
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
 
-    const list = await screen.findByRole('list', { name: 'Weekly rankings periods · 2026' });
-    const links = within(list).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/applause/rankings/weekly/2026-W31',
-      '/applause/rankings/weekly/2026-W30',
-    ]);
-    expect(links[0]).toHaveTextContent('Latest');
-    expect(links[1]).toHaveAttribute('aria-current', 'page');
-    expect(links[1]).toHaveTextContent('Jul 20 – Jul 26');
+    const calendar = await screen.findByRole('group', { name: 'July 2026' });
+    expect(within(calendar).getByRole('button', { name: 'Week 30, 2026' })).toHaveAttribute('aria-current', 'page');
+    expect(within(calendar).getByRole('button', { name: 'Week 29, 2026' })).toBeDisabled();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Week 31, 2026' }));
+    expect(pushMock).toHaveBeenCalledWith('/applause/rankings/weekly/2026-W31');
   });
 
-  it('offers months as named calendar cells', async () => {
+  it('offers a shortcut to the latest period', async () => {
+    pushMock.mockClear();
+    render(
+      <RankingsPeriodNav
+        active="monthly"
+        latest={{ monthly: '2026-08' }}
+        periods={{ weekly: [], monthly: ['2026-07', '2026-08'], yearly: ['2026'] }}
+        currentPeriodId="2026-07"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Latest/ }));
+    expect(pushMock).toHaveBeenCalledWith('/applause/rankings/monthly/2026-08');
+  });
+
+  it('picks months from a year grid', async () => {
     render(
       <RankingsPeriodNav
         active="monthly"
@@ -284,27 +301,10 @@ describe('RankingsPeriodPicker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
 
-    expect(await screen.findByRole('link', { name: 'July 2026' })).toHaveAttribute(
-      'href',
-      '/applause/rankings/monthly/2026-07',
-    );
-    expect(screen.getByRole('link', { name: 'August 2026' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('marks the open year as in progress', async () => {
-    render(
-      <RankingsPeriodNav
-        active="yearly"
-        latest={{ yearly: '2026' }}
-        periods={{ weekly: [], monthly: [], yearly: ['2025', '2026'] }}
-        currentPeriodId="2025"
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
-
-    expect(await screen.findByRole('link', { name: /2026/ })).toHaveTextContent('In progress');
-    expect(screen.getByRole('link', { name: /2025/ })).not.toHaveTextContent('In progress');
+    const grid = await screen.findByRole('group', { name: '2026' });
+    expect(within(grid).getByRole('button', { name: 'August 2026' })).toHaveAttribute('aria-current', 'page');
+    expect(within(grid).getByRole('button', { name: 'July 2026' })).toBeEnabled();
+    expect(within(grid).getByRole('button', { name: 'May 2026' })).toBeDisabled();
   });
 });
 
