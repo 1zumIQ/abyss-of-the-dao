@@ -1,9 +1,9 @@
-# Workshop Production PostgreSQL Migration to Alibaba Cloud RDS Supabase
+# Workshop Production PostgreSQL Migration to Alibaba Cloud RDS
 
-Status: phase A is verified locally; phase B has provisioned candidate permissions and the independent Production Flagship app, and verified connectivity and query/lock-error alerts. The accepted order is to release the new application and complete all 16 migrations on Neon Production before rehearsing the database move. The post-release commit/artifact and journal remain to be recorded. Native backup-failure coverage remains an open gap, and native recovery rehearsal is deferred. No business restoration or production database cutover has occurred.
-Created and last updated: 2026-10-16.
+Status: phase A is verified locally. The Supabase project has been removed; retain its existing RDS PostgreSQL 17 instance as the Production candidate. B0 records original provisioning, B8 the read-only inventory, and B9–B11 the authorized cleanup and current retained-object baseline. Release the new application and complete all 16 migrations on Neon Production before rehearsing the database move. The post-release commit/artifact and journal remain to be recorded. Native backup-failure coverage remains an open gap, and native recovery rehearsal is deferred. No business restoration or production database cutover has occurred.
+Created: 2026-10-16. Last updated: 2026-10-17.
 
-The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to Alibaba Cloud managed RDS Supabase, verified as PostgreSQL 17.11 with database `example_database`. Keep the existing Neon Preview database for Preview and local development. This first phase adopts only PostgreSQL; Supabase Auth is a separate future project.
+The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to the existing Alibaba Cloud RDS PostgreSQL instance, verified as PostgreSQL 17.11 with database `example_database`. Keep the existing Neon Preview database for Preview and local development. Supabase services are no longer part of the target; do not rebuild or self-host them for this migration. Retain the database name and this document's existing path to avoid unnecessary configuration and link changes.
 
 [Project structure](./project-structure.md), [Workshop runtime](./workshop-cloudflare-runtime.md), and [schema evolution](./schema-evolution.md) remain authoritative for application boundaries and shipped contracts. Approval of this plan does not authorize remote provisioning, database writes, production deployment, cutover, or retirement. Prepare and verify each operation before obtaining the applicable authorization.
 
@@ -12,7 +12,7 @@ The accepted approach uses PostgreSQL 17 and a planned, short write outage, prio
 | Concern | Decision |
 | --- | --- |
 | PostgreSQL major | 17; evaluate PG18 as a separate upgrade after migration |
-| Production | PostgreSQL in the managed Alibaba Cloud RDS Supabase project |
+| Production | Existing Alibaba Cloud RDS PostgreSQL instance; no Supabase application dependency |
 | Preview | Existing Neon Preview, with its own release and migration progress |
 | Local development | Existing Neon Preview configuration; no Production fallback |
 | Application access | Existing `pg + Drizzle`, repositories, transactions, and authorization |
@@ -21,12 +21,12 @@ The accepted approach uses PostgreSQL 17 and a planned, short write outage, prio
 | Release order | Complete the new release and migration 16 on Neon Production first; use that healthy release and its full journal for rehearsal and cutover |
 | Data transfer | Rehearsed `pg_dump / pg_restore` after stopping production writes |
 | Write authority | Only one database accepts production business writes at a time |
-| Platform operations | Alibaba Cloud manages the RDS Supabase infrastructure; operators verify instance configuration, access, backups, recovery, maintenance, and monitoring |
+| Platform operations | Alibaba Cloud manages RDS; operators verify instance configuration, access, backups, recovery, maintenance, and monitoring |
 
 ```mermaid
 flowchart LR
   P[Production Workshop] --> HP[Production Hyperdrive]
-  HP --> S[Alibaba Cloud RDS Supabase PostgreSQL 17]
+  HP --> S[Alibaba Cloud RDS PostgreSQL 17]
   V[Preview Workshop] --> HV[Preview Hyperdrive]
   HV --> N[Neon Preview PostgreSQL 17]
   D[Local development] --> N
@@ -34,7 +34,7 @@ flowchart LR
   M -->|Explicit target, direct connection| N
 ```
 
-This diagram describes the completed target state. Production continues to use Neon until cutover. A managed Supabase rehearsal target is separate from the existing Preview environment; it neither replaces Preview nor imports production data into it.
+This diagram describes the completed target state. Production continues to use Neon until cutover. The RDS rehearsal target is separate from the existing Preview environment; it neither replaces Preview nor imports production data into it.
 
 Preserve Discord/Wiki Auth, Cookie/DPoP, Workshop RBAC, identity keys, signing keys, R2 objects, Registry generations, signed artifacts, Redis, Workflows/Queues, URLs, and UI behavior. Do not introduce `supabase-js`, Supabase Auth/Storage/Realtime/Edge Functions, or browser Data API access. Do not rebaseline business schema history, clear production data, dual-write, automatically fall back across databases, or introduce continuous logical replication in this phase.
 
@@ -76,7 +76,7 @@ Keep the existing business database layer and Preview operations. Replace only t
 - Replace Neon transport in migration, preflight, and catalog tools with standard `pg`, reusing their existing session/query ports. Keep one business database implementation; do not add provider-specific repositories or a new runtime database abstraction.
 - Adapt the existing [pool lifecycle helper](../../apps/workshop/tooling/database/postgres-pool-session.ts). Preserve bounded timeouts, connection cleanup, the original operation error, and cleanup failures without exposing DSNs or passwords.
 - Preserve PG17 checks, migration hash/journal reconciliation, per-migration transactions, mutual exclusion, and rollback. Migration tools and candidate administration use direct endpoints, not Hyperdrive or transaction pooling. Existing Preview administrator operations retain their pooled Neon connection.
-- Historical `rebaseline*` tools are not the transfer mechanism. Keep their existing restricted purpose and prevent their use against Supabase. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
+- Historical `rebaseline*` tools are not the transfer mechanism. Keep their existing restricted purpose and prevent their use against the RDS candidate. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
 
 Acceptance: the same tools operate against both PG17 targets; real-session advisory locking, transaction rollback, and repeated migration no-op behavior preserve their existing contracts.
 
@@ -85,11 +85,11 @@ Acceptance: the same tools operate against both PG17 targets; real-session advis
 | Configuration | Meaning after cutover |
 | --- | --- |
 | Preview `WORKSHOP_DATABASE` | Existing independent Neon Preview Hyperdrive |
-| Production `WORKSHOP_DATABASE` | New independent Supabase Hyperdrive |
+| Production `WORKSHOP_DATABASE` | Existing independent RDS candidate Hyperdrive |
 | `STORAGE_PREVIEW_DATABASE_URL` | Existing Neon Preview connection for development and applicable Node tooling |
 | `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED` | Neon Preview direct administrative connection |
 | `STORAGE_PROD_DATABASE_URL` | Production connection for Node consumers that use this variable; accept standard PostgreSQL URLs |
-| `STORAGE_PROD_DATABASE_URL_UNPOOLED` | Supabase direct migration and verification connection |
+| `STORAGE_PROD_DATABASE_URL_UNPOOLED` | RDS direct migration and verification connection |
 
 Workers continue to receive only the Hyperdrive binding. Database secrets must not enter Worker vars, browser code, or artifacts. Local database maintenance uses `.env.database.preview` or `.env.database.production` as specified in A4. Local application configuration retains its runtime URL; Cloudflare deployment configuration and the explicitly selected Production candidate remain separate. Public command names and explicit environment selection remain stable.
 
@@ -101,13 +101,13 @@ Acceptance: missing configuration or a mismatched environment/database/role fail
 
 ### A3. Provision roles and verify actual behavior
 
-The [supabase-role-grants.sql](../../apps/workshop/tooling/database/supabase-role-grants.sql) recipe creates a migration owner, a separate runtime role, an owned `drizzle` schema, and scoped default grants on a fresh target. The current managed target already has operator-configured accounts, so inspect existing roles, schemas, and grants first and prepare only the required authorization delta. Do not replay the fresh-target recipe against existing roles or assume that managed `postgres` is an unrestricted superuser. Passwords are assigned separately through secure operator input. The SQL is deployment configuration, not a shipped Drizzle migration, and is never run automatically.
+The [supabase-role-grants.sql](../../apps/workshop/tooling/database/supabase-role-grants.sql) recipe records the original migration-owner/runtime-role separation, owned `drizzle` schema, and scoped default grants. It assumes the original Supabase API roles exist. The current target already has the required Workshop accounts and grants; inspect them and prepare only a necessary delta. Do not replay this fresh-target recipe after cleanup or assume that managed `postgres` is an unrestricted superuser. Passwords are assigned separately through secure operator input. The SQL is deployment configuration, not a shipped Drizzle migration, and is never run automatically.
 
-The SQL gives the runtime role the business DML, sequence, function, and type privileges it needs, without ownership, schema creation, or journal mutation. New owner-created objects grant no access to `PUBLIC` or Supabase API roles. Preserve Supabase platform owners and schemas. Use `--no-owner --no-privileges --role=example_owner` during the reviewed restore so the target defaults apply.
+The SQL gives the runtime role the business DML, sequence, function, and type privileges it needs, without ownership, schema creation, or journal mutation. New owner-created objects grant no access to `PUBLIC` or any retained Supabase API roles. Keep legacy platform cleanup separate from business restoration and preserve the current retained-object baseline in B11. Use `--no-owner --no-privileges --role=example_owner` during the reviewed restore so the target defaults apply.
 
 Reuse existing catalog/journal verification for structure, constraints, indexes, triggers, and expected business ownership. Candidate default ACLs are excluded from structural parity because they belong to target provisioning; the report explicitly requires deployment role tests instead of claiming a complete permission audit. Existing Neon ownership checks remain intact.
 
-Acceptance requires real behavior: the runtime role can insert/read business data, cannot create or alter business tables or mutate the migration journal, and anonymous/API roles cannot read business data. Run these checks against the actual candidate during rehearsal as well as the disposable local PG17 fixture. A general-purpose privilege-policy engine is outside this phase; add one only for a separately established ongoing audit need.
+Acceptance requires real behavior: the runtime role can insert/read business data, cannot create or alter business tables or mutate the migration journal, and any retained anonymous/API roles cannot read business data. Run these checks against the actual candidate during rehearsal as well as the disposable local PG17 fixture. Record retired service logins as `NOLOGIN` and verify absent API exposure instead of recreating Supabase to test it; any surviving Data API still requires a real access-denial test. Preserve B11's retained service-role isolation before cutover. A general-purpose privilege-policy engine is outside this phase.
 
 Keep shipped SQL, migration metadata, and frozen references immutable. Any unavoidable business-contract change still needs an independent append-only migration and scope review.
 
@@ -174,15 +174,15 @@ Flagship is not a database write lock. Cloudflare Cron, Queue, Workflow events, 
 | `postgres-tools.integration.test.ts` | Real `pg` sessions are needed to prove role permissions, transaction rollback, and competing migration locks. PGlite alone cannot prove the network/session behavior. The test is explicit, loopback-only, and uses disposable databases. Fixture migrations run before individual tests; temporary role passwords allow password-authenticated instances and an explicitly supplied administrator name. |
 | Existing modules extended or renamed | `drizzle-config.ts` owns the small candidate parser; `migration-plumbing.ts` owns identity checks; the renamed `postgres-pool-session.ts` preserves the existing cleanup implementation. Separate target/session and privilege-audit modules have been removed. |
 
-## 4. Phase B: managed RDS Supabase preparation and acceptance
+## 4. Phase B: managed RDS PostgreSQL preparation and acceptance
 
-The operator confirmed **Alibaba Cloud RDS Supabase**, not a self-managed Docker Compose installation. Follow the [managed product documentation](https://help.aliyun.com/en/rds/apsaradb-rds-for-postgresql/supabase/) and the [managed Supabase migration guidance](https://help.aliyun.com/en/rds/apsaradb-rds-for-postgresql/supabase-migration-tool). Record the actual project/instance, engine and AliPG kernel versions, and platform configuration. Self-managed host provisioning, container image pinning, Compose volumes, and container-restart checks are superseded by managed-service acceptance below. Do not recreate the operator's existing database or candidate Hyperdrive.
+The operator originally provisioned **Alibaba Cloud RDS Supabase**, then removed its application project and chose to continue with the surviving RDS PostgreSQL instance. The [project-deletion API](https://help.aliyun.com/en/rds/apsaradb-rds-for-mysql/api-rdsai-2025-05-07-deleteappinstance-mysql) distinguishes application deletion from database deletion; the live observations in B8 establish which resources remain here. Keep the existing instance, database, accounts, certificates and Hyperdrive. Supabase project creation, Docker hosting and platform initialization are not migration prerequisites.
 
-This phase adopts only PostgreSQL. Existing Wiki/Discord authentication remains authoritative. No Supabase anon key, service-role key, Auth SDK, or Data API is required by the application. If a later Data API exposure check needs an anon key, keep it in separately selected operator input; never use it as a database or Hyperdrive credential.
+Existing Wiki/Discord authentication remains authoritative. No Supabase anon key, service-role key, Auth SDK or Data API is required by the application. Retired Supabase credentials are not PostgreSQL or Hyperdrive credentials; do not remove Workshop database users or certificates when inventorying the platform leftovers.
 
-### B0. Remote acceptance record, 2026-10-16
+### B0. Historical remote acceptance record, 2026-10-16
 
-The operator authorized phase B resource provisioning. The following facts were read back through authenticated Alibaba/Cloudflare control planes and bounded PostgreSQL sessions. Changes cover candidate role/schema preparation, dedicated Flagship/build configuration, and alert resources. Production and Preview application deployments, database bindings, and business data remain unchanged.
+The operator authorized phase B resource provisioning. The following facts were read back through authenticated Alibaba/Cloudflare control planes and bounded PostgreSQL sessions before Supabase removal. They record candidate role/schema preparation, dedicated Flagship/build configuration, and alert resources. B8 supersedes the project/service state and identifies current gaps; do not interpret this historical record as proof that deleted services or alert coverage remain available.
 
 | Item | Verified configuration / result |
 | --- | --- |
@@ -203,13 +203,13 @@ Candidate/bootstrap/runtime files remain explicit ignored operator inputs. Their
 
 | Gate | Completed evidence | Remaining requirement |
 | --- | --- | --- |
-| **B1 — Managed instance** | Actual project, instance, network, capacity, versions and maintenance recorded above | Basic edition has no standby failover. Owner must set recovery objectives for this availability model; do not infer an HA guarantee or silently purchase an upgrade |
+| **B1 — Managed instance** | Original configuration above; B8 confirms the surviving RDS instance after application-project deletion | Basic edition has no standby failover. Owner must set recovery objectives for this availability model; do not infer an HA guarantee or silently purchase an upgrade |
 | **B2 — Compatibility / ownership** | At inspection, source and target PG17.11/UTF8; 15 source migrations match the checked-in plan prefix. Candidate roles/default grants inspected and corrected | Complete `20261015081248_expand_discord_account_id` through the normal Neon Production release, then record its 16-entry journal for C. Restore/parity remains unverified |
 | **B3 — Network / Hyperdrive** | Direct/Hyperdrive connectivity passes; scoped HBA repair closes the Workshop-role authentication gap, with 11 fresh-connection checks passing | Post-HBA Hyperdrive pool-restart verification also passed; representative load and failure recovery remain C evidence |
-| **B4 — Permissions / API** | Restricted roles, creator-specific defaults and isolated `drizzle` schema pass catalog checks on fresh sessions | Target has no business tables/journal yet. Actual DML success, DDL/journal denial, and API-role business-data denial remain isolated C tests; an empty target cannot prove them |
+| **B4 — Permissions / exposure** | Restricted Workshop roles, creator-specific defaults and isolated `drizzle` schema pass catalog checks; B9 disabled seven retired service logins; B11 removes six unused roles and preserves the disabled provider-dependent roles | Target has no business tables/journal yet. Actual DML success and DDL/journal denial remain C tests. Retained API roles must be denied business access; do not re-enable retired service logins |
 | **B5 — Production Flagship** | Independent app/flag created, on/off and empty/user contexts tested, native binding missing-key fallback tested, local/build input populated; Preview untouched | Deploy only in an authorized later step. Opening the new app and changing active bindings are separate operations |
 | **B6 — Recovery** | Snapshot and PITR settings read back; a completed full snapshot and a concrete restore time range are available | Operator **deferred** the quoted isolated restore on 2026-10-16. No instance/order was created. RPO/RTO and a timed restore remain unaccepted |
-| **B7 — Operations** | Six instance metric rules, four RDS event types, native PostgreSQL error-log alerts and Cloudflare certificate-expiry policy are saved. Metric/API-event, scheduled log-error and Cloudflare test emails arrived. Real query-error, deadlock and lock-timeout logs were collected | Native snapshot/log-backup failure coverage is blocked: the inspected RDS configuration exposes no failure signal, and DBS event mapping is unverified. Database error-log monitoring does not cover backup-service failures |
+| **B7 — Operations** | Original notification/real-error acceptance is recorded below; B8 confirms retained rules, target selection and continuing log ingestion. B9 retires the obsolete analytics job | Native snapshot/log-backup failure coverage remains blocked. Database error-log monitoring does not cover backup-service failures |
 
 **Compatibility exceptions.** Source uses builtin `C.UTF-8/C.UTF-8`; target uses libc `C/en_US.utf8` (glibc 2.17). Multilingual C-ordering samples matched, but newer Unicode case conversion/classification differs. Current business SQL has no `lower`/`upper`/`ILIKE`/Unicode-alpha use; retain locale-sensitive coverage in C rather than claiming locale equivalence or recreating the managed database. The source has 122 `timestamptz` columns and no timestamp-without-zone columns; Workshop roles now use UTC. Both required extensions are available at the same versions (`plpgsql` 1.0, `pg_stat_statements` 1.11), but `pg_stat_statements` lives in `extensions` on the target. Exclude managed extension objects from business restore/parity.
 
@@ -237,7 +237,7 @@ ALTER ROLE example_runtime IN DATABASE example_database SET timezone = 'UTC';
 
 Fresh owner/runtime/bootstrap sessions confirmed restricted attributes and memberships, owner CREATE on `public`/`drizzle`, runtime USAGE without CREATE on `public`, and no runtime/API access to `drizzle`. Existing owner defaults grant runtime DML/sequence/function/type privileges and no PUBLIC/API access. Managed `postgres`/`supabase_admin` defaults do grant API privileges, so restoration must really create business objects as `example_owner`. Managed role translation emitted warnings; explicit postconditions passed before SQL COMMIT and again on fresh sessions. No passwords, platform objects, business tables, migration history or source data were changed.
 
-The managed Supabase REST/GraphQL services remain enabled. Studio currently lists zero business tables; its API settings link redirects to the overview, so UI inspection did not establish exposed-schema settings. Do not treat this as a passing HTTP data-isolation test. Preserve platform schemas and test restored business objects through SQL and the actual API in C.
+At the original inspection, managed Supabase REST/GraphQL services were enabled and Studio listed zero business tables; this was not a passing HTTP data-isolation test. The project has since been removed. Use B8's current service inventory and A3's retained-role/exposure checks; restoring Supabase is not required for C.
 
 ### Flagship provisioning and deployment input
 
@@ -274,7 +274,109 @@ The Cloudflare certificate-expiry policy is enabled with the operator-selected e
 
 Operational ownership remains with the project operator: review backup/alert health, manage recovery and credential changes, and renew owner/runtime client certificates before 2027-09-16 (30 days before expiry). Replace and verify the Hyperdrive client certificate before retiring the old one; preserve CA/hostname validation. Rotate database credentials one role at a time, update their explicit operator/Hyperdrive inputs, and verify new connections before retiring old credentials. Workshop accounts require both password and certificate after the scoped HBA repair; bootstrap and managed platform accounts retain their separate authentication policies. Managed defaults currently report `password_encryption=md5` and minimum TLSv1, while observed sessions use TLS1.3; assess supported parameter/credential changes separately instead of claiming stronger minimums from negotiated connections. Rehearse managed minor upgrades and Basic-edition restart interruption on the isolated target before scheduling production maintenance.
 
-The native backup-alert gap and deferred native recovery exercise stay open; they do not prevent C's logical migration rehearsal. Target permissions, data/API isolation and migration recovery checks remain required. Include the outstanding B risks in the single Production cutover decision in D1; do not mark deferred items as passed.
+The native backup-alert gap and deferred native recovery exercise stay open; they do not prevent C's logical migration rehearsal. Target permissions, data isolation and migration recovery checks remain required. B9–B11 address the obsolete job, retired service access and reviewed platform leftovers; include outstanding backup/recovery risks in D1. Further legacy-object cleanup is not a prerequisite for C.
+
+### B8. Supabase removal: impact and retained objects, 2026-10-17
+
+This is the pre-cleanup inventory. B9–B11 record the later authorized actions; do not repeat completed retirement work from this table.
+
+The operator selected pure PostgreSQL and requested a read-only impact/cleanup inventory. No objects, users, jobs, credentials or resources were changed. Evidence was collected on 2026-10-17 around 12:54–13:05 America/Los_Angeles (UTC-7), using authenticated provider reads and bounded read-only PostgreSQL transactions. Raw catalog/count evidence stays under ignored `scratch/workshop-postgres-rehearsal/2026-10-17/post-supabase-removal/`; no passwords, keys or user-row contents were collected. This inventory is not permission to execute the cleanup candidates below.
+
+| Surface | Current evidence and impact |
+| --- | --- |
+| Supabase application | the configured region's RDS AI Application Platform list contains zero projects. The former Auth health endpoint resets the connection. No PostgREST/Kong/Storage/Realtime client sessions were observed; this is a session sample, not proof against all external clients. The former project is not a migration dependency |
+| RDS / direct connection | The same `REDACTED_RESOURCE` remains Running, Basic 2 CPU / 4 GiB / 100 GB, kernel `REDACTED_RESOURCE`. Fresh owner/runtime/bootstrap sessions reach `example_database`, PG17.11 primary, with verified TLS1.3. Dedicated Workshop role attributes/default grants and `drizzle` isolation remain intact |
+| Candidate Hyperdrive | `REDACTED_ID` still targets the same direct PG host/database and `example_runtime`; cache off, limit 32, `verify-full`, unchanged CA/client certificate IDs. Client certificate expires 2027-10-16 UTC. Configuration was last modified on 2026-10-16. This readback does not rerun a Worker-to-Hyperdrive probe or restart its pool |
+| Live environments | Production still binds Neon `REDACTED_ID`; Preview still binds Neon `REDACTED_ID`. Both still bind the legacy Flagship app. The normal release/independent Production binding in C1 remains pending; no Neon SQL session was opened in this inspection |
+| Native backups | Daily full snapshots and log backups remain enabled, each with 7-day retention. Latest listed full snapshot completed 2026-10-17 06:24:32–06:27:08 PDT; listed WAL archives extend through 12:29:39 PDT. Cross-region backup and retain-after-instance-release remain off. These records are not a timed restore or a new PITR acceptance |
+| Metric / event / certificate alerts | All six exact-instance metric rules remain Normal with their recorded thresholds and contact group. The RDS subscription remains enabled for the same four events and exact instance, routing to the same group. Cloudflare certificate-expiry policy remains enabled with one email recipient. No test message or fault was generated |
+| PostgreSQL log alerts | Collection policy `REDACTED_RESOURCE` still selects the same RDS by `REDACTED_RESOURCE`; entity preview returns exactly one instance. The RDS tag is present in the collapsed tag list. `slow_error_log` contains fresh records through 13:02 PDT. Alert `REDACTED_RESOURCE` remains enabled at one-minute intervals and recent evaluations succeed; mailbox delivery was not retested |
+| Backup-failure coverage / recovery | The original native backup-failure alert gap remains open. No new monitor, DBS plan, recovery instance or restore test was created. Native recovery rehearsal remains deferred |
+
+**Protect users and business access.** `example_database.public` and `drizzle` currently contain no business relations or migration journal. Existing application identities use the shipped Workshop/Wiki model, including `workshop_publisher_profiles`, rather than Supabase `auth.users`; retain every Workshop object if any appears before cleanup. Supabase Auth's users, identities, sessions and other non-migration tables all have zero rows in this snapshot. However, `oneconsole.users` has **one row**, and Kong has three consumers plus stored gateway credentials. Their purpose was not established by reading personal or credential values, so they are **not approved for deletion**. PostgreSQL login roles are distinct from application-user rows.
+
+| Object group | Disposition and necessary boundary |
+| --- | --- |
+| RDS instance, `example_database`, `public`, `drizzle`, all `workshop_*` objects and roles | **Keep.** They are the migration target, business namespace/history and application access. Preserve Workshop default grants, TLS/HBA, certificates, Hyperdrive, Flagship, backups and monitoring |
+| `postgres`, `rdsadmin`, template databases; `postgres`, `aurora`, `alicloud_rds_admin`, `pg_*` and existing DMS operator roles | **Keep.** These provide administration or managed PostgreSQL functions; a Supabase association is not evidence that they are disposable |
+| `cron.job` ID 1, `minutely:update_analytics_users_id1` | **First retirement candidate.** It runs every minute against `_supabase` as `postgres`; the command fingerprint still matches B0/C1. All 1,643 retained runs at 12:55 PDT failed, most recently because `_analytics.users` does not exist. Failures already began on 2026-10-16, so they cannot all be attributed to project deletion. Retire this exact job separately before considering its target database; do not remove unrelated jobs or the entire `cron` schema |
+| `auth`, `storage`, `realtime`, `_realtime`, `supabase_functions` | **Feature-retirement candidates.** Auth business/user tables, Storage buckets/objects/uploads, Realtime messages/subscriptions and function hooks are empty. Migration records and Realtime tenant configuration remain. Verify the application services are retired and preserve any newly found user/data rows before preparing exact object removal |
+| `_supabase` database | **Conditional retirement candidate.** `_analytics`, `_supavisor` and `public` have no ordinary/partitioned tables. The still-active analytics job references this database. Review its complete object/connection inventory after retiring that dependency; never confuse it with the required `example_database` |
+| Legacy service login roles | **Retirement or isolation required before cutover.** `supabase_admin` still inherits `pg_rds_superuser`; `authenticator` inherits `supabase_admin`, and `supabase_storage_admin` inherits `authenticator`. Other `supabase_*` logins and `pgbouncer` also remain. Project deletion did not revoke these SQL identities. Inspect memberships, owned objects, grants/defaults and consumers before disabling/removing them; preserve Workshop, bootstrap and DMS accounts |
+| `anon`, `authenticated`, `service_role`, `dashboard_user` | **Conditional role-cleanup candidates.** They still occur in grants/default privileges and event-helper bodies. They are not Workshop user records. Remove only after their feature objects/dependencies are retired; retain the business-access denial checks for any roles left behind |
+| PostgREST/GraphQL helper event triggers and functions | **Feature-retirement candidates.** Eight enabled event triggers remain. Six standalone helpers live in `extensions`; two triggers belong to `pg_graphql`. Review helper bodies as well as catalog dependencies, since role/schema names in function strings are not fully represented by dependency rows |
+| `pg_graphql`, `pg_net`, `pgjwt`, `supabase_vault` | **Conditional extension candidates.** Remove only with their identified feature consumers and extension-managed objects. `pg_net` and `pg_cron` are preloaded; deleting an extension is not proof that its background worker/configuration disappeared. Do not bundle parameter changes or a restart into schema cleanup |
+| `extensions`, `plpgsql`, `pg_stat_statements` | **Keep.** `extensions` also holds the required monitoring extension and shared helpers. Never drop the whole schema. Leave `pgcrypto` and `uuid-ossp` until their exact remaining consumers are checked |
+| `oneconsole`, `kong`, `pgbouncer`; `mem0`, `mem0_graph`, `ag_catalog`, `vector` | **Hold for scoped review.** Console/gateway user/configuration data remain. AI-memory and graph data are empty, but they are distinct features and have dependencies: `mem0` uses `public.vector`, and `mem0_graph` uses `ag_catalog`. The 125 existing public functions belong to `vector`, not Workshop. No blanket schema or `DROP OWNED` cleanup is justified |
+
+For a later cleanup, first agree the exact object list and preserve any nonempty user/configuration data; then retire the obsolete job and service access, remove reviewed feature objects in dependency order, and consider unused roles/extensions last. Protect the keep-list throughout. Do not use broad schema drops, whole-database cleanup or unreviewed `CASCADE`. Recheck Workshop connection/permissions, required extensions and operational signals afterward. No persistent audit framework or cleanup automation is added.
+
+Remaining work is limited to a separately authorized retirement/isolation of obsolete jobs and privileged service access, decisions on the nonempty/ambiguous platform records, C1's normal release/baseline, and the existing migration rehearsal. No currently observed RDS connection, Hyperdrive configuration, backup or log-ingestion failure requires recreating Supabase. Native backup-failure coverage, Basic-edition recovery objectives and the deferred native recovery test remain unresolved.
+
+### B9. Scoped cleanup completed, 2026-10-17
+
+After the operator authorized committing the plan and cleaning the database, the plan was committed locally as `f887e01b0`. Fresh target/data/dependency checks and an independent execution review narrowed cleanup to the objects below. PG17 custom-format archives of `example_database` and `_supabase` were saved privately with mode `0600`; checksums and archive table-of-contents listings passed verification. This is a logical safety copy, not a completed native recovery rehearsal.
+
+Cleanup ran at 13:38:16–13:38:21 PDT (20:38:16–20:38:21 UTC). The exact analytics job was retired through `cron.unschedule(1)` in a short transaction. A second transaction disabled the legacy event triggers, applied the explicit object list with `RESTRICT`, compared protected data/definitions, and committed. No `CASCADE`, `DROP OWNED`, database drop, session termination, role deletion, instance restart or business migration was used.
+
+| Scope | Completed result |
+| --- | --- |
+| Obsolete job | Job 1 removed after matching its name, database, role, schedule and command fingerprint. `cron.job` is now empty; cleanup did not delete run-history rows |
+| Feature objects | Removed 45 tables, 34 feature functions and 15 explicit types from `auth`, `storage`, `realtime`, `_realtime` and `supabase_functions`, then removed the empty schemas. Non-migration Auth/Storage/message data remained empty before deletion; archived Realtime tenant configuration and platform migration records were retired with the deleted application |
+| API integration | Removed six standalone event triggers and their six `extensions` helpers; removed `pg_graphql` and `pgjwt` with their extension-owned objects, including the other two event triggers. Removed the empty `supabase_realtime` publication and the empty `graphql` / `graphql_public` schemas |
+| Service access | Set only `authenticator`, `supabase_admin`, `supabase_auth_admin`, `supabase_functions_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin` to `NOLOGIN`. Other role attributes, memberships and retained-object ownership were preserved |
+| Protected state | All 54 protected tables retained identical row counts/content digests. Protected schema owners/ACLs, relation identities/owners/ACLs, function definitions, other roles and Workshop default grants matched before commit. Fresh sessions reconfirmed data digests, including `oneconsole.users=1`, unchanged role memberships and successful owner/runtime TLS1.3 access |
+| Environment isolation | Cloudflare readback at 13:39 PDT confirms both live Workers still bind their separate Neon Hyperdrives. Candidate origin, role, cache setting and certificate IDs remain unchanged. No remaining inspection sessions were observed |
+
+At B9, `_supabase`, `oneconsole`, Kong, `pgbouncer`, Vault and AI-memory/graph/vector objects were retained pending further dependency review. B10 subsequently resolves the first five groups. Legacy roles remain as non-login ownership/grant records where applicable. B9 preserved `public`, `drizzle`, Workshop/operator/RDS accounts and all extensions except `pg_graphql`/`pgjwt`. Preload parameters, provider backup/alert configuration and certificates were not changed; no restore or new alert-delivery test was performed.
+
+The exact manifest, SQL, backup receipts and committed/fresh-session verification remain ignored under `scratch/workshop-postgres-rehearsal/2026-10-17/pure-postgres-cleanup/`. Further deletion is optional and requires a separately reviewed exact scope. Continue with C1's release/baseline and the migration rehearsal; Preview stays on Neon, native backup-failure coverage remains open, and native recovery rehearsal remains deferred.
+
+### B10. Remaining platform objects retired, 2026-10-17
+
+The operator authorized investigating and removing `_supabase`, `oneconsole`, Kong, `pgbouncer` and Vault where no Workshop or necessary-account dependency remained. Repository consumers, fresh metadata/content classification, cross-database role dependencies and provider configuration were checked before deletion. New private PG17 custom-format archives, including database creation metadata, passed SHA-256 and TOC checks and remain mode `0600` under ignored `scratch/workshop-postgres-rehearsal/2026-10-17/residual-platform-cleanup/`. These archives have not been restored; checksum and TOC checks do not establish restore or PITR readiness.
+
+| Object | Evidence and completed action |
+| --- | --- |
+| `oneconsole` | The sole default-name account matches Kong's Dashboard basic-auth identity; its only audit entry is a platform login, and its eight module entries describe the Supabase/Agent console. It is unrelated to `workshop_publisher_profiles` or PostgreSQL operator accounts. Archived and removed four platform tables, including that obsolete console account |
+| Kong | Consumers are exactly `DASHBOARD`, `anon` and `service_role`, with no custom identities. Its 27 service definitions route Supabase/Agent platform endpoints; no Workshop consumers or external schema/function-body dependencies were found. Archived and removed 38 gateway tables and two helper functions |
+| `pgbouncer` | The database helper matches the [Supabase PG17 bootstrap](https://github.com/supabase/postgres/blob/develop/migrations/schema-17.sql). Alibaba's [native PgBouncer](https://help.aliyun.com/en/rds/apsaradb-rds-for-postgresql/use-pgbouncer-to-enable-or-disable-connection-pooling) is separately controlled; its console switch is off and `postgres` contains neither `pgbouncer_fdw` nor `dblink`. Hyperdrive uses direct port 5432. Removed the `get_auth(text)` function and schema; after all global object dependencies disappeared, revoked only `postgres`'s membership in `pgbouncer` and removed that unused role |
+| Vault | `vault.secrets` is empty; no repository, retained-function or gateway configuration reference was found. Removed `supabase_vault` with `RESTRICT`, then its empty schema; retained `pgcrypto` |
+| `_supabase` | Full inventory found only empty `_analytics`, `_supavisor`, `public` schemas and `plpgsql`: no relations, functions, user-defined types, default ACLs, publications/subscriptions, foreign servers, event triggers, large objects or clients. The old job was already absent. Deleted only database `_supabase`, OID 16394, owned by `postgres`; the business candidate `example_database`, OID 16395, is preserved |
+
+The schema/role transaction committed at 13:54:17 PDT (20:54:17 UTC). It used an exact 42-table/3-function manifest, table locks, target-content fingerprints and `RESTRICT`; no `CASCADE` or `DROP OWNED` was used. An earlier attempt rolled back completely when duplicate role-membership rows returned in a different order. Canonical ordering fixed that comparison while preserving exact membership-content equality; the only removed membership is the reviewed `postgres → pgbouncer` grant.
+
+The separate database deletion completed at 13:54:32 PDT. An existing read-only inspector verified exact identity and empty state while new connections to `_supabase` alone were disabled; after closing it and confirming zero sessions, `DROP DATABASE "_supabase"` succeeded without `FORCE` or session termination. Failure handling was prepared to restore connections through a fresh exact-target administrator session; it was not needed.
+
+Before the schema transaction committed, all 13 retained table counts/content digests, protected schema/relation metadata, function definitions, Workshop defaults and other role attributes matched. Fresh sessions at 13:54:35 PDT reconfirmed table digests, retained roles/memberships, all target objects' absence, eight retained extensions and successful owner/runtime TLS1.3 access. No inspection sessions remained. Cloudflare GET readback at 13:55 PDT reconfirmed both live Workers' separate Neon bindings and the unchanged RDS candidate origin/port, runtime role, TLS certificates and cache setting.
+
+At B10, the retained baseline was `example_database`, `public`, `drizzle`, Workshop and RDS/DMS operator accounts, and the existing `extensions`, `cron`, `net`, `mem0`, `mem0_graph`, `ag_catalog` and `vector` objects. B11 subsequently retires the unused AI objects and six service roles. `plpgsql` and `pg_stat_statements` support PostgreSQL/monitoring; shared `pgcrypto`/`uuid-ossp` and the AI/vector dependencies were outside that five-group cleanup. `pg_cron`/`pg_net` still appear in preload configuration, which was not changed or restarted. Seven previously retired Supabase service accounts remained `NOLOGIN` at B10; removing those roles was outside that five-group cleanup. No Workshop user data was read or modified, no Neon SQL session was opened, and no resource creation, business migration, deployment or push occurred. Native backup-failure coverage remains open and native recovery rehearsal remains deferred.
+
+### B11. AI objects and independent service roles retired, 2026-10-17
+
+The operator authorized removing the remaining unused Supabase/AI objects while preserving Workshop data and necessary accounts. Repository consumers, current catalog dependencies across the cluster, role comments and membership authority were reviewed. No Workshop runtime or shipped migration consumes Mem0, AGE or vector. The candidate still contains no Workshop business relations in `public`/`drizzle`; Workshop user data remains on Neon, which this operation never connected to.
+
+A fresh PG17 custom-format database archive and a role-definition export without passwords remain ignored under `scratch/workshop-postgres-rehearsal/2026-10-17/remaining-roles-ai-cleanup/`, with private file permissions. Archive checksum and TOC checks passed. No archive restoration or native recovery/PITR exercise was performed.
+
+| Retired scope | Evidence and action |
+| --- | --- |
+| Mem0 | All four data tables were empty. Removed the statistics view, exact four tables and four helper functions, then the schema, with `RESTRICT` |
+| AGE | The only graph was `mem0_graph`, ID 17709, with exactly two empty default vertex/edge tables. Its 24-object dependency closure contained only the graph and its internal storage. Used AGE's [scoped graph deletion API](https://age.apache.org/age-manual/master/intro/graphs.html), `drop_graph('mem0_graph', true)`, and verified its graph/label/schema removal before dropping `age` and the empty `ag_catalog` schema with `RESTRICT` |
+| vector | Mem0 was the only table consumer of the vector type. The installed extension's membership includes the separate `vector` schema and empty `vector.rabitq_info` table. Dropped `vector` with `RESTRICT`, including its extension-owned objects in `public`; preserved `public` itself |
+| Six service roles | Removed `dashboard_user`, `supabase_auth_admin`, `supabase_functions_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin`. All were `NOLOGIN`, had no protected provider comment and had existing `postgres` administration authority. Their only object dependencies were 48 exact function/schema ACL entries granted by `postgres`; revoked those entries and dropped the roles. No default ACL, unrelated grant or protected provider account was changed |
+
+The AI transaction committed at 14:36:34 PDT (21:36:34 UTC), and the separate six-role transaction at 14:37:50 PDT (21:37:50 UTC). Both required exact target identity/OID, reviewed object/SQL manifests, no other candidate clients, target/protected table locks and unchanged protected state before commit. No broad schema cascade, `DROP OWNED`, `REASSIGN OWNED`, privilege escalation, preload change or restart was used. AGE's internal cascade was limited to the reviewed empty graph. An initial read-only plan rejected graph column-default metadata before resolving its owning table; no cleanup SQL ran during that rejected plan.
+
+| Retained scope | Reason |
+| --- | --- |
+| `supabase_admin` | Its provider comment identifies it as an RDS AI system account that must not be modified or deleted. It owns six default-privilege records and provider-controlled memberships. Retained unchanged as `NOLOGIN` |
+| `supabase_realtime_admin` | Its administration authority belongs to the reserved `supabase_admin`; the operator has no admin option. Retained unchanged as `NOLOGIN`, without granting additional authority |
+| `anon`, `authenticated`, `service_role`, `authenticator` | The first three occur in default ACLs owned by reserved `supabase_admin`; `authenticator` has a provider-granted membership in that account. Retained unchanged as `NOLOGIN` rather than changing the reserved account's authorization chain. Removal needs a supported provider path; these are PostgreSQL roles, not Workshop user records |
+| Core/operational objects | Preserve the target database, `public`, `drizzle`, Workshop roles/default grants and PostgreSQL/RDS/DMS accounts. `plpgsql` and `pg_stat_statements` support PostgreSQL and monitoring. `pg_cron`/`pg_net` remain in preload configuration; the existing 1,686 Cron job-run records are preserved. Shared `pgcrypto`/`uuid-ossp` functions and their remaining provider grants are outside this AI/service-role cleanup; their presence is not a claim that Workshop requires Supabase |
+
+Fresh sessions at 14:38 PDT confirmed owner/runtime TLS1.3 connections and core `pg_catalog.gen_random_uuid()` execution, all retired AI schemas/extensions and six roles absent, the retained six service roles still `NOLOGIN`, and no inspection sessions. All four retained Cron/network tables had unchanged counts/content digests; retained definitions, owners, nontarget ACLs, default grants, accounts, memberships and role settings matched the committed expected state. Workshop runtime still lacks schema/database creation rights. Cloudflare GET readback reconfirmed both live Workers' separate Neon bindings and unchanged RDS candidate origin, runtime role, TLS configuration and disabled query cache.
+
+B11 is the current retained-object baseline for rehearsal cleanup. No business migration, deployment, resource creation or push occurred. Native backup-failure coverage remains open, native recovery rehearsal remains deferred, and the release-first 16-migration plan is unchanged.
 
 ## 5. Phase C: migration rehearsal
 
@@ -324,7 +426,7 @@ These are provider version/artifact identities; no local rebuild or downloaded-b
 | Existing services/jobs | Two snapshots show only managed-role client sessions in `example_database` (13–14 clients), plus platform workers. `pg_read_all_stats` is available and no client states were hidden. One existing active pg_cron job, `minutely:update_analytics_users_id1`, targets `_supabase`; no logical subscriptions were found in `example_database`. Nothing was paused, disabled or removed |
 | Application references | All 9 current account Workers were checked for Hyperdrive bindings: zero reference candidate `REDACTED_ID`. Production still uses Neon `REDACTED_ID`; Preview still uses Neon `REDACTED_ID`. Both still bind legacy Flagship app `REDACTED_ID` |
 
-The readback supports using the existing candidate for Workshop rehearsal, with operator confirmation before use. Managed Supabase state must remain intact. Ignored evidence under `scratch/workshop-postgres-rehearsal/2026-10-16/c1/` includes the sanitized provider metadata, database observations and historical 15-entry `production-lineage/`. Inspection sessions were closed; the evidence contains no passwords, private keys, business row contents or job commands. Keep these receipts unchanged as historical records.
+This historical readback supported using the existing candidate for Workshop rehearsal. B8 records the pre-cleanup inventory; B9–B11 record the authorized cleanup and current retained-object baseline. Ignored evidence under `scratch/workshop-postgres-rehearsal/2026-10-16/c1/` includes sanitized provider metadata, database observations and historical 15-entry `production-lineage/`. Inspection sessions were closed; those receipts contain no passwords, private keys, business row contents or job commands. Keep them unchanged as historical records.
 
 #### C1 release and target checklist
 
@@ -339,7 +441,7 @@ The accepted release-first order supersedes the earlier 15-entry rehearsal selec
 
 The shared object list must include the business tables/data, enums, functions with signatures, dependent indexes/constraints/triggers, sequences and `drizzle.__workshop_migrations`. Stop on an existing-object collision. Later cleanup requires authorization for this target/run and may remove only listed rehearsal-created objects, absent from the pre-restore baseline and owned by `example_owner`; a name prefix or ownership alone is insufficient.
 
-Preserve `public`, the provisioned `drizzle` schema, Workshop roles/grants, TLS/HBA inputs, Hyperdrive and Flagship. Preserve all managed schemas/records, existing public functions and extension members, other databases including `_supabase`, and the analytics pg_cron job. Do not rerun role provisioning, use whole-database `--clean/--create`, drop schemas/owned objects broadly, or use unreviewed `CASCADE`. Save evidence, clean in dependency order, and verify business-object removal and retained platform configuration; unexpected dependencies stop cleanup.
+Preserve `public`, the provisioned `drizzle` schema, Workshop roles/grants, TLS/HBA inputs, Hyperdrive and Flagship. Rehearsal cleanup must also preserve B11's retained platform objects and other databases; any further platform retirement is a separate operation. Do not rerun role provisioning, use whole-database `--clean/--create`, drop schemas/owned objects broadly, or use unreviewed `CASCADE`. Save evidence, clean in dependency order, and verify business-object removal and retained configuration; unexpected dependencies stop cleanup.
 
 The remaining C1 work is the normal Production release/baseline and candidate-use confirmation. C2 produces the reviewed object list before restoration; C2–C4 form one authorized rehearsal with a C5 operating record. Before cutover, recheck the deployed version/journal and pause competing releases or migrations for the cutover window. If the baseline changes, update it and repeat only affected checks.
 
@@ -347,7 +449,7 @@ The remaining C1 work is the normal Production release/baseline and candidate-us
 
 1. Use PG17 client tools matching the source through its direct endpoint to create a custom/directory archive. Record tool versions, archive SHA-256, object inventory, timing, and final exit status.
 2. Confirm inclusion of business tables/data, enums, functions, triggers, constraints, indexes, sequence state, and `drizzle.__workshop_migrations`. A `--table=workshop_*` filter does not automatically capture all required dependencies.
-3. Restore into a target with Supabase platform initialization complete and no business data. Review the archive table of contents and dependencies to avoid overwriting platform schemas, extensions, roles, or database settings. The target already has `public` and the provisioned `drizzle` schema: omit their schema-creation entries from the restore list while retaining the journal table, its sequence, and all history rows. Do not resolve conflicts by dropping `public` or using an unrestricted whole-database `--clean`.
+3. Restore into the reviewed RDS target with Workshop roles/grants ready and no business data. Review the archive table of contents and dependencies to avoid overwriting retained platform schemas, extensions, roles or database settings. The target already has `public` and the provisioned `drizzle` schema: omit their schema-creation entries from the restore list while retaining the journal table, its sequence, and all history rows. Do not resolve conflicts by dropping `public` or using an unrestricted whole-database `--clean`.
 4. Explicitly map business owners/ACLs rather than copying Neon administrator roles. `--no-owner --no-privileges` is acceptable only when followed by the reviewed permission setup and verification.
 5. Respect pre-data/data/post-data dependencies and fail on restoration errors. Resolve expected conflicts in the reviewed restore inventory beforehand; do not ignore errors or leave triggers/constraints disabled.
 6. Update statistics and run the release's read-only checks, including sequence state and the complete 16-entry journal. Restore the existing history with the data; do not replay migrations before restoring the same DDL or reapply migration 16 afterward.
@@ -360,7 +462,7 @@ Use the [pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) and [pg_re
 | --- | --- |
 | Structure / history | All 16 `id/hash/created_at` rows match the selected release/source, the journal sequence is correct and no migration is pending. Business catalog, constraints/indexes/triggers and foreign keys match; differences are limited to reviewed ownership/ACLs and platform objects. Retain the locale-sensitive checks identified in B2 |
 | Data / references | Exact per-table counts and required key/state/content checks match the archive's snapshot. Preserve sequence values, historical JSON and signed bytes; verify database publication/ledger references against Registry/R2. Estimated `n_live_tup` counts are insufficient |
-| Target permissions | Run A3's real checks once on restored business objects: runtime DML succeeds, DDL/journal mutation fails, and anonymous/API-role access fails through SQL and the actual API |
+| Target permissions | Run A3's real checks once on restored business objects: runtime DML succeeds, DDL/journal mutation fails, and retained anonymous/API-role access fails through SQL. Confirm retired API exposure remains absent; test any surviving API rather than assuming project deletion revokes database credentials |
 | Application smoke / operation | Use the released application and real Hyperdrive for representative identity, draft read/write and artifact-read paths. Verify transaction rollback, record latency/connection/lock errors and reconnection behavior. Add a broader flow only for a changed behavior, failure or unexplained difference; any external writes require the isolated resources described in C1 |
 
 An initial online dump establishes restore feasibility and timing. Final data parity must use the stopped source or the same controlled snapshot as the archive. Do not regenerate published records or signed artifacts to hide differences.
@@ -444,7 +546,7 @@ The focused native-session suite supplements the existing pinned-Docker lineage 
 pnpm --filter @daoyuan/workshop exec vitest run tooling/database/postgres-tools.integration.test.ts
 ```
 
-It creates and removes its own databases and roles, applies the unchanged lineage, and executes the provisioning SQL and actual permission/transaction/lock checks. It does not read application connection files. Without that explicit test URL, these three tests are skipped by the ordinary unit suite. It is not an actual Supabase or Hyperdrive rehearsal.
+It creates and removes its own databases and roles, applies the unchanged lineage, and executes the provisioning SQL and actual permission/transaction/lock checks. It does not read application connection files. Without that explicit test URL, these three tests are skipped by the ordinary unit suite. It is not an actual RDS or Hyperdrive rehearsal.
 
 | Existing entrypoint | Purpose and prerequisite |
 | --- | --- |
@@ -458,14 +560,18 @@ It creates and removes its own databases and roles, applies the unchanged lineag
 | `pnpm workshop:deploy:check:cloudflare:production` | Check deployment preparation; does not replace database or real-runtime acceptance |
 | `pnpm workshop:deploy:publish:cloudflare:production` | External deployment; include D1 write controls and Registry hook handling |
 
-Preview and active Production maintenance use their local database files. Supabase candidate operations require explicit file selection; neither missing configuration nor an unselected candidate triggers provider environment retrieval. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
+Preview and active Production maintenance use their local database files. RDS candidate operations require explicit file selection; neither missing configuration nor an unselected candidate triggers provider environment retrieval. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
 
 ## 8. Progress and completion evidence
 
-- [x] Confirm PG17, planned write outage, managed Alibaba Cloud RDS Supabase Production, and retained Neon Preview.
+- [x] Confirm PG17, planned write outage, existing Alibaba Cloud RDS PostgreSQL Production candidate, and retained Neon Preview; Supabase services are no longer required.
 - [x] Record planning-time database observations, code entrypoints, and the four implementation phases.
 - [x] A: standard PG tooling, candidate administration, deployment grants, and Flagship access refinements pass local verification; the Docker-specific limitation is recorded below.
 - [x] B provisioning/connectivity: record actual managed settings, provision candidate roles/schema and independent Flagship, and verify direct/Hyperdrive sessions without changing live database bindings.
+- [x] B8: select pure RDS PostgreSQL, verify the deletion's impact read-only, and separate cleanup candidates from protected users/objects; no cleanup executed.
+- [x] B9: complete the authorized scoped Supabase cleanup, preserve user/operator data, and verify fresh connections and protected data after commit.
+- [x] B10: establish the remaining five platform groups' purpose and dependencies, archive and retire them, and verify preserved Workshop/operator access and Neon isolation.
+- [x] B11: retire empty Mem0/AGE/vector objects and six independent service roles; retain disabled provider-dependent roles and verify protected state and Neon isolation.
 - [ ] B acceptance: managed PG17, networking, candidate Hyperdrive, independent Production Flagship, permissions, backup/recovery and monitoring pass B1-B7.
 - [x] C local preparation: PG17.11 clients, isolated local operator inputs, a local lineage copy and prerequisite/blocker record are ready; no database operation or remote provisioning occurred.
 - [x] C1 historical inventory: pre-release Production provenance and its 15-entry journal recorded; candidate usage inspected. The release-first order supersedes that baseline selection.
@@ -492,6 +598,6 @@ The pinned-Docker `db:verify-current-lineage:pg17` check could not complete beca
 
 Follow-up simplification removes the CLI/Cron pause feature, merges command rejection and catalog-manifest processing, and fixes native fixture initialization/authentication. The existing Flagship policy now owns user admission and maintenance presentation. The second audit also restores Preview denied-account switching without changing Production maintenance presentation. The independent Production Flagship app is now provisioned in B; phase A itself did not create resources or change live bindings. Actual managed target and candidate Hyperdrive acceptance is recorded separately in B0–B7.
 
-Phase A local work performed no remote provisioning, database writes, deployment, or production cutover. Phase B subsequently provisioned candidate permissions and Flagship and verified direct TLS/Hyperdrive sessions. C's target-role/API, representative application, logical restore and writer/rollback checks remain outstanding; native recovery remains deferred under B6. The native fixture is disposable local test data, not a production-data rehearsal. Record new release/run evidence without repeating unchanged checks or committing secrets/data archives.
+Phase A local work performed no remote provisioning, database writes, deployment, or production cutover. Phase B subsequently provisioned candidate permissions and Flagship and verified direct TLS/Hyperdrive sessions; B8 later inspected the surviving RDS and operational resources without writes. C's target-role/exposure, representative application, logical restore and writer/rollback checks remain outstanding; native recovery remains deferred under B6. The native fixture is disposable local test data, not a production-data rehearsal. Record new release/run evidence without repeating unchanged checks or committing secrets/data archives.
 
-Future Supabase Auth adoption can use the Supabase SDK for authentication while business data access continues through Drizzle/pg. These choices are independent. Separately design Discord identity, publisherId, sessions, RBAC, and existing-user migration. Preview business data may remain on Neon, but test Auth must be isolated from production identities. This phase adds neither `auth.users` foreign keys nor business RLS tied to Supabase JWTs.
+Supabase adoption is no longer planned. Any later authentication change is a separate project covering Discord identity, publisherId, sessions, RBAC and existing-user migration; it does not require replacing Drizzle/pg. This migration adds neither `auth.users` foreign keys nor business RLS tied to Supabase JWTs.
