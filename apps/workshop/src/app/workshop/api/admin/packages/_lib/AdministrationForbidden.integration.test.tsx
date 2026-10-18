@@ -22,27 +22,6 @@ vi.mock('next/link', () => ({
     <a {...props}>{children}</a>
   ),
 }));
-vi.mock('next/navigation', () => ({
-  notFound: vi.fn(() => {
-    throw new Error('not found');
-  }),
-}));
-vi.mock('@/modules/shell/ui', () => ({
-  StatePanel: () => <div>管理数据暂时不可用</div>,
-  WorkshopDataFailure: ({
-    forbiddenActions,
-  }: {
-    forbiddenActions?: ComponentProps<'div'>['children'];
-  }) => (
-    <>
-      <h2>当前账号没有管理权限</h2>
-      {forbiddenActions}
-    </>
-  ),
-  WorkshopNavigationLink: ({ children, ...props }: ComponentProps<'a'>) => (
-    <a {...props}>{children}</a>
-  ),
-}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -88,8 +67,8 @@ describe('administration forbidden integration', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '当前账号没有管理权限' }))
+    expect(screen.getByRole('heading', { name: /administrator permissions/iu }))
       .toBeInTheDocument();
-    expect(screen.queryByText('private role state')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent('private role state');
   });
 });
