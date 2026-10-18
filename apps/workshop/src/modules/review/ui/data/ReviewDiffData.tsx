@@ -13,6 +13,7 @@ import type {
 } from '@/modules/review/domain';
 import {
   shouldWithdrawWorkshopData,
+  WorkshopDataError,
 } from '@/modules/client-data';
 import {
   ReviewDiffCompact,
@@ -20,7 +21,6 @@ import {
 import {
   ReviewDiffSummary,
 } from '@/modules/review/ui/display/ReviewDiffSummary';
-import { ReviewErrorView } from '@/modules/review/ui/client/review-error-view';
 import {
   ReviewDataFailure,
 } from '@/modules/review/ui/client/review-data-failure';
@@ -106,8 +106,17 @@ export function ReviewDiffData({
     return (
       <>
         <ReviewDiffSummary diff={metadata} />
-        <ReviewErrorView
-          reset={() => { void state.mutate(); }}
+        <ReviewDataFailure
+          fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
+          contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
+          error={state.error ?? new WorkshopDataError(
+            'decode',
+            'The complete diff does not match the review summary.',
+            null,
+            'REVIEW_DATA_INTEGRITY_FAILED',
+          )}
+          onRetry={state.mutate}
+          returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
         />
       </>
     );

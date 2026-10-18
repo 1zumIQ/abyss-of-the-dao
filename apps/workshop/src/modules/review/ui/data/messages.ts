@@ -2,6 +2,8 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   "en": {
+    "reviewerrorview.reviewDataIsTemporarilyUnavailable": "Review data is temporarily unavailable",
+    "reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf": "Try again later. If the problem continues, include this page link in your report.",
     "reviewassetssectiondata.imageAsset": "Image asset",
     "reviewassetssectiondata.thisSubmissionHasNoImageAssets": "This submission has no image assets.",
     "reviewdiffdata.viewCompleteDiff": "View complete diff",
@@ -33,6 +35,7 @@ export const messages = defineMessages({
     "reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters": "Loading matching submissions.",
     "reviewqueuedatapage.publicationTasks": "Publication tasks",
     "reviewqueuedatapage.publicationTasksCouldNotBeLoaded": "Publication tasks could not be loaded",
+    "reviewqueuedatapage.publicationTaskList": "Publication task list",
     "reviewqueuedatapage.loadingPublicationTasks": "Loading publication tasks…",
     "reviewqueuedatapage.pendingSubmissionsRemainAvailableReloadPublicationTasksLater": "Pending submissions remain available. Reload publication tasks later.",
     "reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention": "Loading publication tasks.",
@@ -68,6 +71,8 @@ export const messages = defineMessages({
     "stalereasonlabels.dependencyDirectoryUpdated": "dependency directory"
   },
   "zh": {
+    "reviewerrorview.reviewDataIsTemporarilyUnavailable": "审核数据暂时不可用",
+    "reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf": "请稍后重试；若问题持续，请附上本页链接反馈。",
     "reviewassetssectiondata.imageAsset": "图片资源",
     "reviewassetssectiondata.thisSubmissionHasNoImageAssets": "本次提交没有图片资源。",
     "reviewdiffdata.viewCompleteDiff": "查看完整差异",
@@ -99,6 +104,7 @@ export const messages = defineMessages({
     "reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters": "正在加载符合筛选条件的提交。",
     "reviewqueuedatapage.publicationTasks": "发布任务",
     "reviewqueuedatapage.publicationTasksCouldNotBeLoaded": "暂时无法读取发布任务",
+    "reviewqueuedatapage.publicationTaskList": "发布任务列表",
     "reviewqueuedatapage.loadingPublicationTasks": "正在读取发布任务…",
     "reviewqueuedatapage.pendingSubmissionsRemainAvailableReloadPublicationTasksLater": "待审核提交仍可查看；发布任务可稍后重新读取。",
     "reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention": "正在加载发布任务。",

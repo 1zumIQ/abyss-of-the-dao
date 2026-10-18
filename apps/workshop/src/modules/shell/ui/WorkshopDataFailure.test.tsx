@@ -109,7 +109,9 @@ describe('WorkshopDataFailure', () => {
 
     render(
       <WorkshopDataFailure
+        contextDescription="Include this page link in your report."
         error={new WorkshopDataError('http', 'unauthorized', 401)}
+        fallbackTitle="Review data is temporarily unavailable"
         forbiddenDescription="This account cannot review content."
         forbiddenTitle="This account does not have review permissions"
         onRetry={vi.fn()}
@@ -122,6 +124,7 @@ describe('WorkshopDataFailure', () => {
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
     expect(auth.loadSession).not.toHaveBeenCalled();
   });
 
@@ -129,7 +132,9 @@ describe('WorkshopDataFailure', () => {
     const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
     render(
       <WorkshopDataFailure
+        contextDescription="Include this page link in your report."
         error={new WorkshopDataError('http', 'private permission detail', 403, 'FORBIDDEN', null, failureId)}
+        fallbackTitle="Review data is temporarily unavailable"
         forbiddenDescription="This account cannot review content."
         forbiddenTitle="This account does not have review permissions"
         onRetry={vi.fn()}
@@ -141,6 +146,7 @@ describe('WorkshopDataFailure', () => {
     expect(screen.getByRole('heading', { name: "This account does not have review permissions" }))
       .toBeInTheDocument();
     expect(screen.getByText('This account cannot review content.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
     expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Diagnostics'));
@@ -154,7 +160,9 @@ describe('WorkshopDataFailure', () => {
     const retry = vi.fn();
     render(
       <WorkshopDataFailure
+        contextDescription="Include this page link in your report."
         error={new WorkshopDataError('network', 'offline')}
+        fallbackTitle="Review data is temporarily unavailable"
         forbiddenDescription="This account cannot review content."
         forbiddenTitle="This account does not have review permissions"
         onRetry={retry}
@@ -163,6 +171,10 @@ describe('WorkshopDataFailure', () => {
       />,
     );
 
+    expect(screen.getByRole('heading', { name: /Could not connect to Review desk/u }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/connection.*reload/iu);
+    expect(screen.getByRole('alert')).toHaveTextContent('Include this page link in your report.');
     fireEvent.click(screen.getByRole('button', { name: "Reload" }));
 
     expect(retry).toHaveBeenCalledOnce();
