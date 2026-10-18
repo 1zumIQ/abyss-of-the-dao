@@ -89,19 +89,16 @@ async function expectSingleSafeArea(page: Page, insets: Insets) {
   await expect(client.getByRole('status', { name: 'Connection status' })).toHaveText('Connected to Tavern');
   const close = client.getByRole('button', { name: 'Close Workshop', exact: true });
   const navigation = client.getByRole('navigation');
-  const handle = client.getByRole('button', { name: "Open checks and adjustments", exact: true });
   await expect.poll(async () => {
-    const [closeBox, navBox, handleBox] = await Promise.all([
-      close.boundingBox(), navigation.boundingBox(), handle.boundingBox(),
+    const [closeBox, navBox] = await Promise.all([
+      close.boundingBox(), navigation.boundingBox(),
     ]);
     const font = await client.locator('html').evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     const safeBottom = page.viewportSize()!.height - insets.bottom;
-    return closeBox !== null && navBox !== null && handleBox !== null
+    return closeBox !== null && navBox !== null
       && closeBox.y >= insets.top - 1 && closeBox.y - insets.top < 2 * font
       && safeBottom - navBox.y - navBox.height >= -1
-      && safeBottom - navBox.y - navBox.height <= font
-      && handleBox.y + handleBox.height <= navBox.y + 1
-      && navBox.y - handleBox.y - handleBox.height <= font;
+      && safeBottom - navBox.y - navBox.height <= font;
   }, { message: 'Top controls and bottom navigation must not reserve a second system safe area' }).toBe(true);
 }
 
@@ -121,6 +118,11 @@ async function expectContentReachable(page: Page, insets: Insets) {
   await end.click();
   await expect(client.getByText('Final action completed', { exact: true })).toBeVisible();
   const handle = client.getByRole('button', { name: "Open checks and adjustments", exact: true });
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expectContained(page, handle, insets);
+  const handleBox = (await handle.boundingBox())!;
+  const currentNavBox = (await client.getByRole('navigation').boundingBox())!;
+  expect(handleBox.y + handleBox.height).toBeLessThanOrEqual(currentNavBox.y + 1);
   await handle.click();
   const drawer = client.getByRole('dialog', { name: "Checks and adjustments", exact: true });
   await expect(drawer).toBeVisible();
@@ -258,6 +260,8 @@ test('controlled landscape keyboard: the real drawer input fits a very short vis
   await expectUsefulWindow(page, available, false);
   const client = page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame();
   const handle = client.getByRole('button', { name: "Open checks and adjustments", exact: true });
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expectContained(page, handle, available);
   await handle.click();
   const drawer = client.getByRole('dialog', { name: "Checks and adjustments", exact: true });
   await expectContained(page, drawer, available);

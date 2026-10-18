@@ -69,7 +69,7 @@ function ViewportClient() {
           <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
           <WorkshopBottomDrawer>
             <WorkshopDrawerTrigger asChild>
-              <button type="button" className="drawerHandle" aria-label="Open checks and adjustments">Checks and adjustments</button>
+              <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
             </WorkshopDrawerTrigger>
             <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
