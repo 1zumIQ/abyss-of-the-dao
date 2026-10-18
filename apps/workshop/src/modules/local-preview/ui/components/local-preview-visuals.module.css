@@ -492,9 +492,9 @@
 
 .diagnosticOverlay__items > li {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: 0.875rem;
@@ -505,7 +505,9 @@
   border-color: color-mix(in srgb, var(--error) 28%, var(--line));
 }
 
+/* The category pill leads its finding, so the heading runs the full width instead of wrapping beside it. */
 .diagnosticOverlay__category {
+  justify-self: start;
   margin-block-start: 0.0625rem;
 }
 
@@ -589,12 +591,15 @@
   pointer-events: auto;
 }
 
+/* Matches the legend capsule opposite it: 2rem tall, 12px label, so the two chrome pills read as one row. */
 .diagnosticOverlay__trigger {
   align-self: flex-end;
+  block-size: 2rem;
   min-block-size: 2rem;
   padding-inline: var(--space-3) var(--space-2);
-  box-shadow: var(--shadow-md);
-  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-xs);
+  font-weight: 650;
 }
 
 .diagnosticOverlay__popover {
