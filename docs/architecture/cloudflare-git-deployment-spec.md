@@ -2,6 +2,8 @@
 
 The accepted target uses Cloudflare Workers Builds with GitHub for independent Wiki, Workshop, and Check IP deliveries. [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) owns exact trigger/control-plane configuration; [project structure](./project-structure.md) owns public topology.
 
+Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [README](../../README.md#contributions-and-releases) for release commands.
+
 Preview projects for Wiki/Workshop are connected to dev-cf. Their configured production branch updates active Preview; other branches upload isolated preview versions without changing an active environment. Production projects target main-cf and disable nonproduction builds. Production projects/triggers remain unconfigured in the recorded baseline; accepted design is not evidence that they exist. Check IP has only Production, with no Preview Worker. Scripts remains independently deployed and explicit CDN release is never part of a Git build.
 
 A permitted Git push can trigger configured remote build/deploy; push requires separate authorization. PR/version builds cannot publish Production or modify Vercel state. Builds API manual preview selects exact branch/commit and produces version only. Manual Production selects one app and defaults to main-cf HEAD or an explicit commit; no other app is implicitly deployed. Dashboard retry preserves that build's trigger semantics.
