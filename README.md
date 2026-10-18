@@ -1,232 +1,32 @@
-# 维护手册
+# 道渊反馈证据
 
-本仓库是单 lockfile 的 pnpm monorepo，由 Turborepo 编排：
+此分支的当前文件树仅包含原始反馈图片和证据索引，不包含应用源码。
 
-- `apps/wiki`：当前 DaoYuan Wiki 与默认 zone。
-- `apps/workshop`：`/workshop/**` 第二个 Next.js zone。
-- `apps/scripts`：`/scripts/**` 测试 zone、Widget runtime 与 CDN 发布工具。
-- `packages/catalog`：跨部署单元共享的 Catalog domain、routes 与 protocol。
-- `packages/catalog-data`：Catalog 输入、生成器、已提交生成物与 server loader。
-- `packages/ui`、`packages/config`：共享 UI primitives 与工程配置。
-- `tooling/*`：架构 baseline、模块边界与本地开发工具。
+- 按 `issues/issue-编号/YYYY-MM-DD/` 分类；日期为原帖 UTC+8 日期。
+- 共32张去重原图，涉及14个issue。图片保持原字节；Git blob SHA可核验。
+- [完整证据索引](evidence-index.json)包含每张图片的原消息、对应issue、已发布证据评论、大小和哈希。
+- 讨论原文与判断边界保留在对应issue及证据评论，不将截图作为根因或恢复证明。
+- #28 Oct8/Oct12发布的是同一张图，只存一份；索引保留两个评论入口。
 
-Catalog 的关键路径：
+## 目录
 
-- 版本输入：`packages/catalog-data/data/catalog/versions/<version>/{source.json,term-summaries.json,cover.png}`。
-- Catalog 共享输入：`packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`。
-- 永久掌声人物身份：`packages/catalog/src/applause/domain/character-registry.json`。
-- 站点运行时生成物：`packages/catalog-data/generated/catalog/<version>`。
-- 派生公开 registry：`packages/catalog-data/generated/public/applause-character-registry.json`。
-- Scripts zone 本地资产：`apps/scripts/public/scripts/<channel>/latest`，属于忽略的构建产物。
+- [Issue #19](issues/issue-19/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/19)
+- [Issue #20](issues/issue-20/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/20)
+- [Issue #21](issues/issue-21/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/21)
+- [Issue #24](issues/issue-24/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/24)
+- [Issue #25](issues/issue-25/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/25)
+- [Issue #28](issues/issue-28/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/28)
+- [Issue #29](issues/issue-29/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/29)
+- [Issue #30](issues/issue-30/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/30)
+- [Issue #31](issues/issue-31/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/31)
+- [Issue #33](issues/issue-33/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/33)
+- [Issue #34](issues/issue-34/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/34)
+- [Issue #35](issues/issue-35/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/35)
+- [Issue #37](issues/issue-37/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/37)
+- [Issue #38](issues/issue-38/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/38)
 
-Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 package exports 消费数据，不得直接导入 `generated/`。
+## 链接与历史
 
-## 当前架构与规范
+本次整理采用普通快进提交，保留历史提交以维持已发布的固定提交图片链接。历史祖先中可能包含整理前继承的仓库源码，当前树仅有证据。没有改动应用分支。
 
-- [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
-- [App Router 页面依赖与客户端边界 ADR（Frozen）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
-- [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
-- [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
-- [Discord 账户认证与嵌入流程规格](./docs/architecture/discord-auth-spec.md)
-- [能力驱动认证流程 ADR](./docs/decisions/2026-07-23-capability-driven-auth-flow.md)
-- [Workshop 内容平台架构](./docs/architecture/workshop-content-platform.md)
-- [Workshop 本地配置预览与依赖检查规格](./docs/architecture/workshop-local-configuration-preview.md)
-- [Workshop 本地临时预览、RegistrySnapshot 与本地求解 ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
-- [DaoYuan Applause 第三方接入](./docs/guides/daoyuan-applause.md)
-- [DaoYuan Applause iframe Widget 规范](./docs/architecture/applause-iframe-widget-spec.md)
-- [Gallery 传统、随机与周榜排序架构](./docs/architecture/gallery-ordering-architecture.md)
-- [人物点赞与热度统计 V1 规格](./docs/architecture/applause-counter-spec.md)
-- [人物点赞 V1 运维与本地验证](./docs/operations/applause-counter-operations.md)
-
-## 本地开发
-
-```bash
-pnpm dev             # Wiki 3000 + Workshop 3001 + Scripts 3002
-pnpm dev:wiki        # 仅 Wiki
-pnpm dev:workshop    # 仅 Workshop，并启用该 zone
-pnpm dev:scripts     # 仅 Scripts，并启用该 zone
-```
-
-本地预览优先使用各 app 已链接 Vercel Project 的 `vercel dev`。启动前先检查 3000 端口；若已由本项目提供服务，直接复用。每个 zone 都返回 `X-Daoyuan-Zone` 以确认端口与 rewrite 所有权。
-
-Preview origins：
-
-```text
-Wiki       https://preview.example.com
-Workshop   https://preview.workshop.example.com
-Scripts    https://preview.scripts.example.com
-```
-
-Workshop 与 Scripts 默认关闭，只有对应 enable flag 严格等于 `true` 时才开放业务路径。Wiki 还要求配置有效的 zone origin 才注册 rewrite。
-
-三个 `.env.example` 都是本地模板；复制到对应 app 的 `.env.local`。仓库根 `.env.example` 只属于非部署 tooling，例如术语摘要生成，不应放置 Wiki/Workshop/Scripts 的运行时变量。
-
-Vercel 环境使用以下 origin 契约：
-
-| 配置用途 | Preview | Production |
-| :--- | :--- | :--- |
-| Wiki public/auth/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Wiki `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.example.com` | `https://workshop.daoyuan.mayuworld.com` |
-| Scripts app/canonical origin | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Wiki/Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
-
-Workshop 与 Scripts 自身部署时把各自 enable flag 设为 `true`；Wiki 只有需要接入对应 zone 时才同时启用 flag 并配置 upstream。所有 secret 只进入 Vercel Environment Variables 或未跟踪的 `.env.local`。
-
-## Build、配置与验证
-
-`pnpm build` 构建完整仓库，可在没有真实部署 secret 的源码环境完成，也不会连接 Redis、写 R2 或发布 CDN。
-
-真实 Wiki 部署前显式运行：
-
-```bash
-pnpm validate:runtime-env
-```
-
-该命令使用 Production build 的加载顺序，不读取 `.env.development.local`。本地 `vercel dev`/Next.js development 可以使用 `.env.development.local`；部署前校验应依赖 Vercel 注入的变量、当前进程变量、`.env.local` 或 `.env.production.local`。
-
-该命令校验以下运行时配置，只报告变量名和类别，不回显值：
-
-```text
-VERCEL_ENV=development | preview | production
-DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
-DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
-DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
-DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
-APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
-KV_REST_API_URL=<HTTPS Redis REST URL>
-KV_REST_API_TOKEN=<Redis REST token>
-```
-
-各项目还应按自己的 `.env.example` 配置 public/canonical origin、zone enable flag 与 upstream origin。真实 Redis provider 验证仍是独立、显式的发布前检查：
-
-```bash
-pnpm test:redis:provider
-```
-
-核心 gate：
-
-```bash
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm build
-pnpm validate:module-boundaries
-pnpm validate:catalog-versions
-pnpm validate:architecture-baselines
-pnpm peers check
-```
-
-架构 baseline 使用确定性的非密钥环境，并在临时目录重建 Wiki、Catalog 与 Widget 产物。只有明确审查过契约变化后才运行 `pnpm update:architecture-baselines`。
-
-## Agent-Friendly Markdown 构建开关
-
-`DAOYUAN_ENABLE_AGENT_FRIENDLY` 是构建期环境变量，控制人物/词条 Markdown、内容协商和 agent discovery surface。
-
-- 只接受小写 `true` 或 `false`；未设置默认 `true`。
-- Preview 应显式设为 `false`，Production 应显式设为 `true`。
-- 关闭时，`/md/...`、`/sitemap.md`、`/llms.txt` 返回 `404`，详情 URL 不再协商 Markdown。
-- 该变量不是密钥。
-
-## 新版本接入流程
-
-下面统一用 `5.3` / `v53` 举例。Registry 与发布 Policy 是两个生命周期：先注册可构建版本，确认发布时再修改 Policy。
-
-1. 建立版本输入目录。
-
-   ```text
-   packages/catalog-data/data/catalog/versions/v53/source.json
-   packages/catalog-data/data/catalog/versions/v53/term-summaries.json
-   packages/catalog-data/data/catalog/versions/v53/cover.png
-   ```
-
-   人物例外、提取规则和图片 sidecar 分别位于 `packages/catalog-data/data/catalog/character-overrides.json`、`extraction-settings.json` 与 `image-assets.json`。
-
-2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
-
-   Registry 固定按旧到新排列。每项显式声明 `key`、`label`、`sourceFile` 与 capabilities；不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
-
-3. 生成 Catalog 数据并校验。
-
-   ```bash
-   pnpm build:data
-   pnpm validate:catalog-versions
-   ```
-
-   生成结果只落在 `packages/catalog-data/generated/catalog`。运行时代码统一通过 `@daoyuan/catalog-data/server` 装载；不要恢复 `public/data`、客户端 dataset loader 或 `/api/datasets` 兼容层。
-
-4. 同步图片。
-
-   ```bash
-   pnpm sync:images:r2 --versions v53 --dry-run
-   pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-   pnpm sync:images:r2 --versions v53
-   ```
-
-   dry-run 不上传也不写 manifest，但会读取目标 CDN 对象、核对不可变内容并报告预计
-   上传数量；真实同步会更新
-   `packages/catalog-data/data/catalog/image-assets.json`。需要强制重编码时增加
-   `--force`。
-
-   图片 profile 变化时必须同步全部注册版本，先检查迁移计划，再单独授权真实 R2
-   写入：
-
-   ```bash
-   pnpm sync:images:r2 --all --dry-run
-   pnpm sync:images:r2 --all --dry-run --verify-content
-   pnpm sync:images:r2 --all
-   ```
-
-   `https://cdn.daoyuan.mayuworld.com/**` source 会先验证公网引用闭包；默认使用
-   `HEAD`，`--verify-content` 才下载 source、主图和 OG 并核对完整 SHA-256。真实
-   `--all` 和后续 `sync:image:clean --apply` 是两次独立外部操作，均不得由普通
-   build、CI 或 Vercel deployment 自动执行。
-
-5. 生成并 review 术语摘要。
-
-   ```bash
-   pnpm generate:term-summaries --version v53 --no-llm
-   pnpm generate:term-summaries --version v53
-   ```
-
-   输出是 `packages/catalog-data/data/catalog/versions/v53/term-summaries.json`。人工确认的条目可标记 `locked: true`。
-
-6. 决定公开发布时，再修改 `packages/catalog/src/versioning/policy.ts`。
-
-   - 将 `v53` 加入 `published`。
-   - 只有产品明确需要时才修改 `default`。
-   - 只有产品明确需要时才修改 `termIndexLatest`。
-   - `default` 与 `termIndexLatest` 相互独立，但都必须已注册且已发布。
-
-7. 构建 Widget/Scripts 资产。
-
-   ```bash
-   pnpm build:script
-   pnpm build:script --allow-baseline-term-summaries
-   ```
-
-   `term-index/<version>.json` 只覆盖 `published`；`term-index/latest.json` 取 `termIndexLatest`。`apps/scripts/public/scripts/*/latest/` 不作为源码提交。
-
-8. 验证并发布。
-
-   ```bash
-   pnpm build:data
-   pnpm validate:catalog-versions
-   pnpm typecheck
-   pnpm lint
-   pnpm test
-   pnpm build:script
-   pnpm build
-   ```
-
-   对外更新 Widget/CDN 时先发布 preview channel，再发布 production channel：
-
-   ```bash
-   pnpm release:script:preview --app-origin https://preview.example.com
-   pnpm release:script:prod
-   ```
-
-   `dev` 分支继续自动生成 Vercel Preview。质量整改期间，Wiki、Workshop 与
-   Scripts 都在各自 `vercel.json` 中禁止 `main` 自动部署 Production；现有
-   Production deployment 不会因此停止。恢复任一项目的自动 Production 前，
-   必须完成对应门禁并取得显式上线授权。
+仓库仍为私有，访问沿用仓库权限。将来迁移为原生附件时，应先验证全部新附件和评论，再处理旧引用。

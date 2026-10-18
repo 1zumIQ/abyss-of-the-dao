@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "date_timezone": "UTC+8",
+  "files": [
+    {
+      "path": "issues/issue-19/2026-10-15/issue-19-20261015-error401-original.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-19-20261015-error401-original.jpg",
+      "git_blob_sha": "e3fea8317dde90eb796f2ed4cd94a5e43414244b",
+      "bytes": 130081,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/19",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560092850274963587",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/19#issuecomment-6243492357"
+      ]
+    },
+    {
+      "path": "issues/issue-19/2026-10-17/issue-19-original.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-19-original.jpg",
+      "git_blob_sha": "bcb1b3ba8706067cee7dd5cb24f2f2b91cd91a38",
+      "bytes": 218592,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/19",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560811019343761408",
+      "report_date_utc_plus_8": "2026-10-17",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/19#issuecomment-6243425230"
+      ]
+    },
+    {
+      "path": "issues/issue-19/2026-10-17/issue-19-rain-empty-portraits-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-19-rain-empty-portraits-original.png",
+      "git_blob_sha": "4bc366475b3eaf6e57007e58b286ad4181bf12c1",
+      "bytes": 269872,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/19",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560880666990747708",
+      "report_date_utc_plus_8": "2026-10-17",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/19#issuecomment-6244375781"
+      ]
+    },
+    {
+      "path": "issues/issue-19/2026-10-17/issue-19-rain-github-source-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-19-rain-github-source-original.png",
+      "git_blob_sha": "1cf96ece9b64ebe754a64aef632ba32a87f5c66e",
+      "bytes": 62611,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/19",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560881372921466920",
+      "report_date_utc_plus_8": "2026-10-17",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/19#issuecomment-6244375781"
+      ]
+    },
+    {
+      "path": "issues/issue-20/2026-10-16/issue-20-original.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-20-original.jpg",
+      "git_blob_sha": "7caec05dbdad78f709c71b049ccfc49502994769",
+      "bytes": 153252,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/20",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560653454375125073",
+      "report_date_utc_plus_8": "2026-10-16",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/20#issuecomment-6243425868"
+      ]
+    },
+    {
+      "path": "issues/issue-21/2026-10-15/issue-21-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-21-original.png",
+      "git_blob_sha": "b544bb2ba3844d1c0c613ccdff39250809753f93",
+      "bytes": 76845,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/21",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1559961946567086120",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/21#issuecomment-6243312735"
+      ]
+    },
+    {
+      "path": "issues/issue-24/2026-10-16/issue-24-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-24-original.png",
+      "git_blob_sha": "8b83d9af9e76a4ad44e78eaad57f3e2c6d005530",
+      "bytes": 376441,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/24",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560647022900547735",
+      "report_date_utc_plus_8": "2026-10-16",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/24#issuecomment-6243647657"
+      ]
+    },
+    {
+      "path": "issues/issue-25/2026-10-15/issue-25-1941-draft-unavailable-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-25-1941-draft-unavailable-original.png",
+      "git_blob_sha": "d36b9c02a882c923247c88d5945ffdaa0239f56b",
+      "bytes": 98439,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/25",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560256422229577728",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/25#issuecomment-6243840408"
+      ]
+    },
+    {
+      "path": "issues/issue-25/2026-10-15/issue-25-1941-review-unavailable-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-25-1941-review-unavailable-original.png",
+      "git_blob_sha": "aa1c9af76d3f0e38c9073315461abc97191c188a",
+      "bytes": 97355,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/25",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560256335889834086",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/25#issuecomment-6243840408"
+      ]
+    },
+    {
+      "path": "issues/issue-25/2026-10-15/issue-25-draft-unavailable-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-25-draft-unavailable-original.png",
+      "git_blob_sha": "c9719d7a93601043679f70b420e61d9d22e97a14",
+      "bytes": 101824,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/25",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560194282873167932",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/25#issuecomment-6243737141"
+      ]
+    },
+    {
+      "path": "issues/issue-25/2026-10-15/issue-25-publish-progress-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-25-publish-progress-original.png",
+      "git_blob_sha": "4d4a6ca55eec4042b8d3e0c853c7624055e4e591",
+      "bytes": 136283,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/25",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560193192228560966",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/25#issuecomment-6243737141"
+      ]
+    },
+    {
+      "path": "issues/issue-25/2026-10-15/issue-25-publish-unavailable-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-25-publish-unavailable-original.png",
+      "git_blob_sha": "bbddf7fb63ea7674886f85d726c25d7af646ced7",
+      "bytes": 10216,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/25",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560194540718133307",
+      "report_date_utc_plus_8": "2026-10-15",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/25#issuecomment-6243737141"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-17/issue-28-ejs-error-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-ejs-error-original.png",
+      "git_blob_sha": "0b0d424db75d7e4a0916b3163a4c7ecfcedb7d90",
+      "bytes": 328816,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1560981307041910814",
+      "report_date_utc_plus_8": "2026-10-17",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6244358897"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-12/issue-28-oct12-ejs-error-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct12-ejs-error-original.png",
+      "git_blob_sha": "e822fa285602562a46db6ce3f706ad0fdba49b0d",
+      "bytes": 290904,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1558986689131577425",
+      "report_date_utc_plus_8": "2026-10-12",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6244688095",
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6248234159"
+      ],
+      "additional_source_urls": [
+        "https://discord.com/channels/1134557553011998840/1460952153827971172/1557465359974535300"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-18/issue-28-oct18-ejs-line1012.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct18-ejs-line1012.png",
+      "git_blob_sha": "7ffb2a449905072b4799688bcf384bba1e9929ea",
+      "bytes": 258234,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1561359572617400371",
+      "report_date_utc_plus_8": "2026-10-18",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6251172180"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-05/issue-28-oct5-ejs-error.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct5-ejs-error.png",
+      "git_blob_sha": "da47c9aeace1e1747df0972ea5790bfdd233ddd6",
+      "bytes": 629176,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556365179996868699",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6249877078"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-05/issue-28-oct5-workshop-disabled.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct5-workshop-disabled.png",
+      "git_blob_sha": "5531a28aaf2593360307bc91b5f7a0dc95810c5d",
+      "bytes": 89413,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556384521409134683",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6249877078"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-07/issue-28-oct7-lambda-connected.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct7-lambda-connected.png",
+      "git_blob_sha": "33079755e4e03e1040b41f884a4e8e5c5f7a1a41",
+      "bytes": 302005,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1557280824024498217",
+      "report_date_utc_plus_8": "2026-10-07",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6249370379"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-07/issue-28-oct7-lambda-error.png",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct7-lambda-error.png",
+      "git_blob_sha": "5dfd593512f8c9f19c8f6cb0cfe0ed00cb6ef81a",
+      "bytes": 706344,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1557274495910158438",
+      "report_date_utc_plus_8": "2026-10-07",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6249370379"
+      ]
+    },
+    {
+      "path": "issues/issue-28/2026-10-07/issue-28-oct7-wojia-error.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-28-oct7-wojia-error.jpg",
+      "git_blob_sha": "0c4750ddbf883dd1893f3e11feb2a8498f3ffe43",
+      "bytes": 167258,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/28",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1557321809680924752",
+      "report_date_utc_plus_8": "2026-10-07",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/28#issuecomment-6249370379"
+      ]
+    },
+    {
+      "path": "issues/issue-29/2026-10-04/issue-29-oct4-dock-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-29-oct4-dock-original.png",
+      "git_blob_sha": "e76c6d86ac68f3320b7aedd3b10421715ed6022c",
+      "bytes": 29454,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/29",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556068818693136514",
+      "report_date_utc_plus_8": "2026-10-04",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/29#issuecomment-6253600879"
+      ]
+    },
+    {
+      "path": "issues/issue-29/2026-10-13/issue-29-preview-dock-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-29-preview-dock-original.png",
+      "git_blob_sha": "b9e523d1a49056933876d9e8fa09779205189aeb",
+      "bytes": 275060,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/29",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1559512136286347296",
+      "report_date_utc_plus_8": "2026-10-13",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/29#issuecomment-6244494582"
+      ]
+    },
+    {
+      "path": "issues/issue-30/2026-10-13/issue-30-binding-settings-error-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-30-binding-settings-error-original.png",
+      "git_blob_sha": "7fb0fa16b181d004b9b1f3db723ecce7cf01d29b",
+      "bytes": 24225,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/30",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1559454277095784488",
+      "report_date_utc_plus_8": "2026-10-13",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/30#issuecomment-6244540556"
+      ]
+    },
+    {
+      "path": "issues/issue-31/2026-10-05/issue-31-oct5-transport-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-31-oct5-transport-original.png",
+      "git_blob_sha": "b1db27d6018c50da3ee2b51cb078a425048b8f5c",
+      "bytes": 1068013,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/31",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556675587005747262",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/31#issuecomment-6253589522"
+      ]
+    },
+    {
+      "path": "issues/issue-33/2026-10-12/issue-33-xihe-root-grade-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-33-xihe-root-grade-original.png",
+      "git_blob_sha": "f9b7a012c4ea6b2537db058e931c7157d812a09a",
+      "bytes": 106262,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/33",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1558911056171114568",
+      "report_date_utc_plus_8": "2026-10-12",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/33#issuecomment-6244728083"
+      ]
+    },
+    {
+      "path": "issues/issue-34/2026-10-18/issue-34-regex-long-line-original.png",
+      "original_path": "feedback-evidence/2026-10/issue-34-regex-long-line-original.png",
+      "git_blob_sha": "9e9352c8d3b8c95a97b729d2ed161c98c40ecd96",
+      "bytes": 28467,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/34",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1561316650677047307",
+      "report_date_utc_plus_8": "2026-10-18",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/34#issuecomment-6249307582"
+      ]
+    },
+    {
+      "path": "issues/issue-35/2026-10-06/issue-35-oct6-binding-unexpected-error.png",
+      "original_path": "feedback-evidence/2026-10/issue-35-oct6-binding-unexpected-error.png",
+      "git_blob_sha": "7c48dd03d30c6e86aeb7476a9fec084975c78a47",
+      "bytes": 20042,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/35",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556945660228411392",
+      "report_date_utc_plus_8": "2026-10-06",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/35#issuecomment-6249523688"
+      ]
+    },
+    {
+      "path": "issues/issue-35/2026-10-07/issue-35-oct7-binding-host-timeout.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-35-oct7-binding-host-timeout.jpg",
+      "git_blob_sha": "1feeac6af42cbb175eeb9c5272f85ae4ccb0e306",
+      "bytes": 29278,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/35",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1557248495046627328",
+      "report_date_utc_plus_8": "2026-10-07",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/35#issuecomment-6249523688"
+      ]
+    },
+    {
+      "path": "issues/issue-37/2026-10-05/issue-37-2030-pending.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-37-2030-pending.jpg",
+      "git_blob_sha": "c50d3d7440f2f11a3178204fd4a27dea49dab928",
+      "bytes": 171584,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/37",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556644666525614110",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/37#issuecomment-6251956256"
+      ]
+    },
+    {
+      "path": "issues/issue-37/2026-10-05/issue-37-2048-blocked.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-37-2048-blocked.jpg",
+      "git_blob_sha": "c26aadf406a610b9882cedcaa4987f2c13812b93",
+      "bytes": 130406,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/37",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556649407493967964",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/37#issuecomment-6251956256"
+      ]
+    },
+    {
+      "path": "issues/issue-37/2026-10-05/issue-37-2121-checking.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-37-2121-checking.jpg",
+      "git_blob_sha": "90dbee3fb9d93605322aa4937a9d79effe31a635",
+      "bytes": 161937,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/37",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556657516010537080",
+      "report_date_utc_plus_8": "2026-10-05",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/37#issuecomment-6251956256"
+      ]
+    },
+    {
+      "path": "issues/issue-38/2026-10-04/issue-38-mobile-apply-original.jpg",
+      "original_path": "feedback-evidence/2026-10/issue-38-mobile-apply-original.jpg",
+      "git_blob_sha": "89d3a7708f39979dadd7e53332ebde11eff3f5a5",
+      "bytes": 121486,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/38",
+      "source_url": "https://discord.com/channels/1134557553011998840/1460952153827971172/1556111507404754995",
+      "report_date_utc_plus_8": "2026-10-04",
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/38#issuecomment-6253601501"
+      ]
+    }
+  ]
+}
