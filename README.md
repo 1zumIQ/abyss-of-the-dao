@@ -1,16 +1,27 @@
-# DaoYuan maintenance guide
+# DaoYuan
 
-DaoYuan is a single-lockfile pnpm monorepo orchestrated by Turborepo. English is
-the development language: code diagnostics, API messages, comments, specifications
-and operational documentation use English. User-facing copy is localized in
-English and Chinese; Chinese source game content remains catalog data.
+DaoYuan combines a character and lore Wiki, a Workshop for publishing and
+installing content modules, and scripts that connect those resources to Tavern
+hosts. The interface supports English and Chinese; authored game content keeps
+its original language.
+
+[Wiki](https://daoyuan.mayuworld.com) ·
+[Workshop](https://daoyuan.mayuworld.com/workshop) ·
+[Preview](https://preview.example.com) ·
+[Check IP](https://check-ip.mayuworld.com)
+
+The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
+the default development, build and verification target; explicit Vercel commands
+support the retained Vercel runtime.
+
+## Repository structure
 
 | Workspace | Ownership |
 | --- | --- |
-| `apps/wiki` | Wiki and default zone |
-| `apps/workshop` | `/workshop/**`; vinext on Cloudflare, Next.js on historical Vercel |
-| `apps/scripts` | `/scripts/**` test zone, Widget runtime and explicit CDN release tooling |
-| `apps/check-ip` | Independent `check-ip.mayuworld.com` service; no Multi-Zone rewrite |
+| `apps/wiki` | Character/lore Wiki, search, Markdown delivery and shared authentication |
+| `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
+| `apps/scripts` | Tavern integration, Widgets, character creator and explicit CDN release tooling |
+| `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/catalog` | Shared catalog domain, routes and protocols |
 | `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
 | `packages/ui`, `packages/config` | Shared UI primitives and engineering configuration |
@@ -31,30 +42,22 @@ Important data paths:
 Apps consume data through `@daoyuan/catalog-data/server` or other explicit exports,
 without importing generated files directly or another app's source.
 
-## Architecture and contracts
-
-- [Documentation guide: current owners, decisions and historical evidence](./docs/README.md)
-- [Project structure and module boundaries](./docs/architecture/project-structure.md)
-- [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
-- [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
-- [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
-- [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
-- [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
-- [Monorepo, Turborepo and Multi-Zone ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
-- [Historical modular-monolith ADR](./docs/decisions/2026-07-15-modular-monolith.md)
-- [Discord authentication](./docs/architecture/discord-auth-spec.md)
-- [Capability-driven authentication ADR](./docs/decisions/2026-07-23-capability-driven-auth-flow.md)
-- [Workshop content platform](./docs/architecture/workshop-content-platform.md)
-- [Local configuration preview](./docs/architecture/workshop-local-configuration-preview.md)
-- [Local preview and Registry Index ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
-- [Applause integration](./docs/guides/daoyuan-applause.md)
-- [Applause iframe Widget contract](./docs/architecture/applause-iframe-widget-spec.md)
-- [Gallery ordering](./docs/architecture/gallery-ordering-architecture.md)
-- [Applause contract](./docs/architecture/applause-counter-spec.md)
-- [Applause operations](./docs/operations/applause-counter-operations.md)
-- [Production status monitoring](./docs/operations/status-monitoring.md)
-
 ## Local development
+
+Use the pnpm version in root `package.json`; `devEngines.runtime` pins the Node.js
+runtime. Install the declared dependencies from the repository root:
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+Configure the owning app's local environment from its checked-in examples before
+starting services. Wiki and Scripts use their `.env.example` templates. Workshop
+Cloudflare development uses `.env.cloudflare.preview` plus
+[`.env.cloudflare.development`](./apps/workshop/.env.cloudflare.development.example)
+for local origins; [its Cloudflare template](./apps/workshop/.env.cloudflare.example)
+describes the Preview inputs. Example files contain placeholders that must be
+filled with development/Preview values.
 
 ```bash
 pnpm dev                         # All Cloudflare zones; ports 3000–3003
@@ -146,10 +149,14 @@ pnpm validate:catalog-versions
 pnpm peers check
 ```
 
-Run the narrowest relevant checks first. Husky pre-commit owns
-`pnpm check:affected`; pre-push owns `pnpm verify:local`. The default gate runs
-common checks, Cloudflare builds and artifact constraints, and Cloudflare HTTP
-and production browser regressions. Wait for final exit status.
+Run the narrowest relevant checks first. Cloudflare is the current default for
+production artifacts, HTTP and browser verification. Changes crossing workspace,
+build, runtime or deployment boundaries require `pnpm check` and
+`pnpm build:cloudflare` (also root `pnpm build`). Report verification limits.
+Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+The default gate runs full checks, database/schema verification, Cloudflare
+builds and artifact constraints, and Cloudflare HTTP and production browser
+regressions. Wait for final hook exit status; truncated output is not success.
 
 Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
 in the repository root `.env.local` to append them to local verification;
@@ -177,71 +184,47 @@ defaulting to `true`; explicitly use `false` in Preview and `true` in Production
 When disabled, `/md/...`, `/sitemap.md` and `/llms.txt` return `404` and detail
 URLs stop negotiating Markdown. This is not a secret.
 
-## Adding a game version
+## Game version maintenance
 
-The example uses `5.3.0` / `v53`. `VERSION_DEFINITIONS` in
-`packages/catalog/src/versioning/definitions.ts` is the single version source:
-`catalog` selects each Wiki series input, `catalogPolicy` owns publication/default/
-latest-term policy, and `cards` owns exact identities and capabilities.
+Follow the [game version maintenance guide](./docs/operations/maintenance.md)
+when adding or updating a game version: exact card inputs, version registration,
+catalog data, image synchronization and generated artifacts. Runtime and CDN
+publication follow the release guidance below.
 
-1. Save the complete exact card at `data/cards/5.3.0/source.json` and create series
-   inputs `data/catalog/versions/v53/{term-summaries.json,images.json,cover.png}`
-   under `packages/catalog-data`. Overrides, extraction settings and image
-   sidecars remain shared catalog inputs.
-2. Register exact SemVer cards oldest first, with names/aliases, series, reviewed
-   Manifest profile/ancestry and character-pool/opening capabilities. Existing
-   capabilities require no consumer version arrays or manual loader edits.
-   New protocols/content differences still need implementation and review.
-   Preserve old exact inputs/identities. Same-series patches retain the series key;
-   update only its selected `coreVersion` (v54 currently selects 5.4.2).
-3. Run `pnpm generate:versions` to generate Manifest/lazy imports/pools/opening
-   projections, then `pnpm build:data` and `pnpm validate:catalog-versions`.
-   Runtime uses `@daoyuan/catalog-data/server`; do not restore public datasets or
-   `/api/datasets` compatibility paths. Review opening support per exact card.
-4. Refresh `images.json` from the registered upstream snapshot (v53 uses
-   `https://raw.githubusercontent.com/YttriumCarbide/Daoyuan/main/images.json`).
-   Preserve its complete ImageIndex v2. Catalog projects character images into
-   Character artifacts and sect images into exact-title Lore artifacts through
-   the shared managed-image manifest. Required replaced images go in
-   `$historyImages.<version>.<portraitType>.<character>` in overrides, after current
-   images, ordered/deduplicated. Synchronize images and regenerate data.
+## Contributions and releases
 
-```bash
-pnpm sync:images:r2 --versions v53 --dry-run
-pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-pnpm sync:images:r2 --versions v53
-```
+Follow the [contribution guide](./CONTRIBUTING.md) for engineering rules,
+Conventional Commits, issue references and PR descriptions. Issue-driven commits
+and release PRs keep the originating issue linked; the guide owns the closure
+rules.
 
-Dry-run reads/verifies target CDN objects without uploading or writing manifests.
-Actual sync updates `image-assets.json`; `--force` re-encodes. Profile migrations
-must inspect all registered versions and authorize actual R2 writes separately:
+Application builds and deployments do not publish Scripts CDN assets. Use the
+[Cloudflare deployment specification](./docs/architecture/cloudflare-git-deployment-spec.md)
+and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
+for app-specific build/deploy ownership and target configuration. The
+[character creator runbook](./docs/operations/character-creator-release.md) owns
+creator publication.
 
-```bash
-pnpm sync:images:r2 --all --dry-run
-pnpm sync:images:r2 --all --dry-run --verify-content
-pnpm sync:images:r2 --all
-```
+After the required checks and explicit release authorization, select the
+affected application and target:
 
-CDN sources verify their public reference closure with HEAD by default;
-`--verify-content` downloads source/main/OG and verifies full SHA-256. Actual sync
-and `sync:image:clean --apply` are distinct external writes. No build, CI or
-deployment runs them automatically.
+| Application | Preview | Production |
+| --- | --- | --- |
+| Wiki | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
+| Workshop | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
+| Check IP | No Preview environment | `pnpm deploy:check-ip` |
 
-5. Generate/review summaries with `pnpm generate:term-summaries --version v53 --no-llm`
-   or the explicitly authorized external-LLM variant without `--no-llm`.
-   Output belongs to the series `term-summaries.json`; reviewed entries can be locked.
-6. When publication is intended, add the series to `catalogPolicy.published` and
-   run `pnpm validate:versions`. Change `default` or `termIndexLatest` only when
-   explicitly required; both are independent and must be registered/published.
-7. `pnpm build:script` generates only published version term indexes; latest uses
-   `termIndexLatest`. Never commit `apps/scripts/public/scripts/*/latest/`.
-8. Complete data/version/type/lint/test/script/site validation before authorized
-   Preview and then Production releases:
+For Scripts CDN publication, complete the relevant validation, then release
+Preview before Production:
 
 ```bash
 pnpm release:script:preview --app-origin https://preview.example.com
 pnpm release:script:prod
 ```
+
+Root `deploy:wiki:check:preview|production` and `deploy:check-ip:check` are dry
+runs. Their write variants, all other deploy/release commands and pushes require
+explicit authorization; a code-change request does not grant it.
 
 Cloudflare branch ownership is `dev-cf`→Preview and `main-cf`→Production. At the
 recorded topology update, only Wiki/Workshop Preview Workers Builds projects
@@ -249,3 +232,69 @@ were connected to `dev-cf`; Production projects/triggers were not configured.
 Resolve live deployment topology from checked-in architecture/configuration
 before acting. Historical Vercel auto-builds only `dev`; all three app configs
 disable `main` automatic Production deployment without stopping existing releases.
+
+## Documentation
+
+Start with [project structure](./docs/architecture/project-structure.md) for current
+workspace, runtime, deployment and verification ownership, and
+[schema evolution](./docs/architecture/schema-evolution.md) for shipped contracts and
+historical readers.
+
+### Architecture and contracts
+
+- [Project structure and module boundaries](./docs/architecture/project-structure.md)
+- [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
+- [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
+- [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
+- [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
+- [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
+- [Monorepo, Turborepo and Multi-Zone ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
+- [Historical modular-monolith ADR](./docs/decisions/2026-07-15-modular-monolith.md)
+- [Discord authentication](./docs/architecture/discord-auth-spec.md)
+- [Capability-driven authentication ADR](./docs/decisions/2026-07-23-capability-driven-auth-flow.md)
+- [Workshop content platform](./docs/architecture/workshop-content-platform.md)
+- [Local configuration preview](./docs/architecture/workshop-local-configuration-preview.md)
+- [Local preview and Registry Index ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+- [Applause integration](./docs/guides/daoyuan-applause.md)
+- [Applause iframe Widget contract](./docs/architecture/applause-iframe-widget-spec.md)
+- [Gallery ordering](./docs/architecture/gallery-ordering-architecture.md)
+- [Applause contract](./docs/architecture/applause-counter-spec.md)
+- [Applause operations](./docs/operations/applause-counter-operations.md)
+- [Production status monitoring](./docs/operations/status-monitoring.md)
+
+### Find the current owner
+
+| Location | Purpose |
+| --- | --- |
+| [Architecture](./docs/architecture) | Current system specifications and contracts |
+| [Integration guides](./docs/guides) | Public API and Widget usage |
+| [Operations](./docs/operations) | Release, monitoring and maintenance procedures; recorded remote state must be rechecked before acting |
+| [Development](./docs/development) | Repeatable local and Preview testing workflows |
+| [Feature specifications](./docs/compose/spec) | Retained feature contracts and acceptance boundaries, including completed features |
+| [Decisions](./docs/decisions) | Design rationale, alternatives and amendments; read each status and successor link before applying an older decision |
+| [Open acceptance work](./docs/todos) | Outstanding verification that local tests have not established |
+| [Retained historical evidence](./docs/archive) | Evidence with explicit limitations, rather than current implementation instructions |
+
+A completed implementation does not make its contract obsolete. Older filenames
+may still own current behavior or shipped compatibility. Superseded ADRs retain
+useful rationale in place and point to their current owner. In particular,
+[post-launch compatibility](./docs/decisions/2026-08-30-workshop-post-launch-compatibility.md)
+supersedes earlier pre-launch reset and reader-removal allowances.
+
+Remove obsolete task checklists and execution records once their useful
+requirements, rationale and verification evidence live with the current owner.
+Repair inbound links when removing or moving a document. Preserve unresolved
+acceptance gaps; a local test or build does not establish deployment or device
+acceptance.
+
+### Language and source data
+
+Documentation and retained historical explanations use English. Chinese remains
+where it is the actual data being documented: character/lore content, MVU field
+keys and literal values, exact lookup names, shipped protocol fixtures, remote
+business labels and the `zh` translation of interface copy. Explain these values
+in English without renaming them.
+
+The public [authoring guide](./apps/workshop/public/workshop/authoring-guide.md)
+and [MVU field reference](./apps/workshop/public/workshop/mvu-fields.md) follow
+that distinction. Their public URLs remain stable.
