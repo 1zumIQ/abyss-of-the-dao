@@ -11,13 +11,13 @@ const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
 describe('Workshop failure details', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('copies the reference and safe classification shown to the user', async () => {
+  it('copies the visible diagnostics and refreshes feedback for a changed report', async () => {
     let copied = '';
     vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { copied = text; } } });
-    render(<WorkshopFailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" field="worldbook-bindings" providerStatus={503} reason="timeout" durationMs={60_001} budgetMs={60_000} />);
+    const view = render(<WorkshopFailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" field="worldbook-bindings" providerStatus={503} reason="timeout" durationMs={60_001} budgetMs={60_000} />);
     fireEvent.click(screen.getByText("Diagnostics"));
     fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
-    await screen.findByText(/Copied/ui);
+    expect(await screen.findByRole('button', { name: /copied.*copy diagnostics/iu })).toBeEnabled();
     expect(copied).toContain(failureId);
     expect(copied).toContain('SOURCE_BINDING_INVALID');
     expect(copied).toContain('Stage：bridge-response');
@@ -27,6 +27,14 @@ describe('Workshop failure details', () => {
     expect(copied).toContain('Duration：60001 ms');
     expect(copied).toContain('Timeout budget：60000 ms');
     expect(screen.getByText(new RegExp(failureId))).toHaveTextContent('SOURCE_BINDING_INVALID');
+
+    view.rerender(<WorkshopFailureDetails failureId={failureId} code="CARD_INVALID" />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.getByText(new RegExp(failureId))).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+    await screen.findByRole('button', { name: /copied.*copy diagnostics/iu });
+    expect(copied).toContain('CARD_INVALID');
+    expect(copied).not.toContain('SOURCE_BINDING_INVALID');
   });
 
   it('keeps the details readable when the clipboard is unavailable', async () => {
@@ -34,7 +42,9 @@ describe('Workshop failure details', () => {
     render(<WorkshopFailureDetails failureId={failureId} code="CARD_INVALID" />);
     fireEvent.click(screen.getByText("Diagnostics"));
     fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
-    await screen.findByText(/copy it manually/u);
+    await screen.findByRole('button', { name: /copy failed/iu });
+    expect(screen.getByRole('status')).toHaveTextContent('copy it manually');
+    expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
   });
 
