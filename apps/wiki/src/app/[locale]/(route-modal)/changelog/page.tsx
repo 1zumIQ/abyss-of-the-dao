@@ -29,10 +29,11 @@ export const revalidate = false;
 // `/modal/**` navigation preserves this page as the modal background, only the
 // page leaf is guaranteed to survive — a segment layout above it can be
 // dropped by the client router, stripping the shell from the background.
+// `main` renders inside the header's route shell so it inherits the shell's
+// desktop layout tokens (`--desktop-content-top`) like the other catalog pages.
 export default function ChangelogPage() {
   return (
-    <>
-      <WikiRouteHeader version={DEFAULT_VERSION_KEY} section="changelog" />
+    <WikiRouteHeader version={DEFAULT_VERSION_KEY} section="changelog">
       <main className="l-app-shell c-character-detail c-changelog-page" aria-labelledby="changelog-title">
         <div className="c-character-detail__stage">
           <div className="c-character-detail__reader-panel" style={{ minHeight: 'auto' }}>
@@ -86,6 +87,6 @@ export default function ChangelogPage() {
           </div>
         </div>
       </main>
-    </>
+    </WikiRouteHeader>
   );
 }
