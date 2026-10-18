@@ -27,6 +27,8 @@ type ReconciliationState =
 
 export type WorkshopDataFailureProps = Readonly<{
   error: unknown;
+  fallbackTitle?: string;
+  contextDescription?: string;
   forbiddenActions?: ReactNode;
   forbiddenDescription: string;
   forbiddenTitle: string;
@@ -183,6 +185,8 @@ function copyFor(kind: Exclude<
 
 export function WorkshopDataFailure({
   error,
+  fallbackTitle,
+  contextDescription,
   forbiddenActions,
   forbiddenDescription,
   forbiddenTitle,
@@ -194,7 +198,7 @@ export function WorkshopDataFailure({
   const translateCopy = useTranslations(messages);
   const kind = workshopDataFailureKind(error);
   let title: string;
-  let description: string;
+  let description: ReactNode;
   let action: ReactNode;
 
   if (kind === 'authentication') {
@@ -213,12 +217,18 @@ export function WorkshopDataFailure({
     description = forbiddenDescription;
     action = forbiddenActions ?? null;
   } else {
+    const copyKind = kind === 'not_found' ? 'unexpected' : kind;
     const copy = copyFor(
-      kind === 'not_found' ? 'unexpected' : kind,
+      copyKind,
       scopeLabel, locale,
     );
-    title = copy.title;
-    description = copy.description;
+    const usesFallbackCopy = copyKind === 'unavailable' || copyKind === 'unexpected';
+    title = usesFallbackCopy
+      ? fallbackTitle ?? copy.title
+      : copy.title;
+    description = usesFallbackCopy
+      ? contextDescription ?? copy.description
+      : contextDescription ? <>{copy.description} {contextDescription}</> : copy.description;
     action = (
       <RefreshActionButton
         label={translateCopy("workshopauthenticationfailure.reload")}

@@ -24,11 +24,17 @@ export function ReviewDataFailure({
   notFoundWhenMissing = false,
   onRetry,
   returnTo,
+  scopeLabel,
+  fallbackTitle,
+  contextDescription,
 }: Readonly<{
   error: unknown;
   notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
   returnTo: string;
+  scopeLabel?: string;
+  fallbackTitle?: string;
+  contextDescription?: string;
 }>) {
   const translateCopy = useTranslations(messages);
   if (
@@ -36,21 +42,21 @@ export function ReviewDataFailure({
     && workshopDataAccessKind(error) === 'not_found'
   ) notFound();
   return (
-    <div className="l-container c-review-page">
-      <WorkshopDataFailure
-        error={error}
-        forbiddenActions={(
-          <Button asChild variant="outline">
-            <Link href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
-          </Button>
-        )}
-        forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}
-        forbiddenTitle={translateCopy("reviewdatafailure.thisAccountDoesNotHaveReviewPermissions")}
-        onRetry={onRetry}
-        returnTo={returnTo}
-        scopeLabel={translateCopy("reviewdatafailure.reviewDesk")}
-      />
-    </div>
+    <WorkshopDataFailure
+      error={error}
+      fallbackTitle={fallbackTitle}
+      contextDescription={contextDescription}
+      forbiddenActions={(
+        <Button asChild variant="outline">
+          <Link href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
+        </Button>
+      )}
+      forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}
+      forbiddenTitle={translateCopy("reviewdatafailure.thisAccountDoesNotHaveReviewPermissions")}
+      onRetry={onRetry}
+      returnTo={returnTo}
+      scopeLabel={scopeLabel ?? translateCopy("reviewdatafailure.reviewDesk")}
+    />
   );
 }
 
