@@ -5,7 +5,7 @@ import { messages } from './messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { usePathname, useRouter } from 'next/navigation';
@@ -92,6 +92,31 @@ export interface GalleryClientProps {
   initialVersion: VersionKey;
   rankingsHref: Route;
   initialShareToastMessage?: string;
+}
+
+/**
+ * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
+ * inside it is the same element and is neither rendered nor measured again.
+ */
+function GalleryPageRoot({
+  pending,
+  filterPanelCollapsed,
+  children,
+}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; children: ReactNode }>) {
+  const revealPhase = useRevealPhase(pending);
+
+  if (pending) {
+    return <GalleryLoadingState />;
+  }
+
+  return (
+    <main
+      className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
+      style={REVEAL_TIMINGS}
+    >
+      {children}
+    </main>
+  );
 }
 
 export function GalleryClient(props: GalleryClientProps) {
@@ -270,23 +295,11 @@ function GalleryClientContent({
   // The first ready frame plays the staggered reveal once per window.
   const galleryPending = !hydrated
     || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version));
-  const revealPhase = useRevealPhase(galleryPending);
   // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
   useAppEntranceReadiness({ ready: !galleryPending });
 
-  if (!hydrated) {
-    return <GalleryLoadingState />;
-  }
-
-  if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
-    return <GalleryLoadingState />;
-  }
-
   return (
-    <main
-      className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
-      style={REVEAL_TIMINGS}
-    >
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
@@ -508,6 +521,6 @@ function GalleryClientContent({
           )}
         </div>
       </div>
-    </main>
+    </GalleryPageRoot>
   );
 }
