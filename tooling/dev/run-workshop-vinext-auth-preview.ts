@@ -3,9 +3,11 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { developmentPort } from '@daoyuan/config/development-ports';
+
 const HOST = '127.0.0.1';
-const WIKI_PORT = 3000;
-const WORKSHOP_PORT = 3001;
+const WIKI_PORT = developmentPort('wiki', process.env);
+const WORKSHOP_PORT = developmentPort('workshop', process.env);
 const WORKSHOP_STARTUP_TIMEOUT_MILLISECONDS = 10 * 60 * 1_000;
 const PROCESS_STOP_TIMEOUT_MILLISECONDS = 5_000;
 const repositoryRoot = resolve(import.meta.dirname, '../..');
@@ -235,6 +237,7 @@ async function main(): Promise<void> {
         ['--filter', '@daoyuan/wiki', 'dev:cloudflare'],
         {
           ...process.env,
+          DAOYUAN_WIKI_PORT: String(WIKI_PORT),
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
           WORKSHOP_ZONE_ORIGIN: `http://${HOST}:${WORKSHOP_PORT}`,
         },

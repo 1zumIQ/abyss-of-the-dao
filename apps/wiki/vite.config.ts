@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { defineConfig } from 'vite';
@@ -55,7 +56,7 @@ export default defineConfig({
         : {}),
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
-      inspectorPort: 9231,
+      inspectorPort: developmentInspectorPort('wiki', process.env),
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],
