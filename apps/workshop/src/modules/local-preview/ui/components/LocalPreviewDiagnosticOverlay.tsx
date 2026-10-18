@@ -147,13 +147,13 @@ function DiagnosticFindings({
                 data-severity={item.severity}
                 key={item.code}
               >
-                <Badge
-                  className={styles.diagnosticOverlay__category}
-                  variant={item.severity === 'blocked' ? 'destructive' : 'outline'}
-                >
-                  {t(localPreviewDiagnosticCategoryMessageKeys[category])}
-                </Badge>
                 <div className={styles.diagnosticOverlay__finding}>
+                  <Badge
+                    className={styles.diagnosticOverlay__category}
+                    variant={item.severity === 'blocked' ? 'destructive' : 'outline'}
+                  >
+                    {t(localPreviewDiagnosticCategoryMessageKeys[category])}
+                  </Badge>
                   <h5>{t(messageKeys.title)}</h5>
                   {subject ? (
                     <p className={styles.diagnosticOverlay__subject}>

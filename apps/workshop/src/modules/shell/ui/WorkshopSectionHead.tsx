@@ -41,6 +41,7 @@ export function WorkshopSectionHead({
     <div
       className={cn('c-section-head', className)}
       data-compact={compact || undefined}
+      data-meta={meta ? '' : undefined}
     >
       <div className="c-section-head__title">
         <div className="c-section-head__heading">
