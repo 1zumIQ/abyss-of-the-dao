@@ -11,10 +11,17 @@ export default function ConfigurationLoading() {
     <div className={`l-container l-stack ${styles.page}`} role="status" aria-label={translateCopy("preparingConfiguration")}>
       <AppEntranceHold />
       <div className={styles.viewport} aria-hidden="true">
-        <header className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}>
-          <div className={`c-skeleton ${styles.loadingTitle}`} />
-          <div className={`c-skeleton ${styles.loadingActions}`} />
-        </header>
+        <div className={styles.masthead}>
+          <header className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}>
+            <span className={`c-skeleton ${styles.pageIcon}`} />
+            <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
+              <div className={`c-skeleton ${styles.loadingTitle}`} />
+            </div>
+            <div className={`c-page-head__actions ${styles.pageActions}`}>
+              <div className={`c-skeleton ${styles.loadingActions}`} />
+            </div>
+          </header>
+        </div>
         <div className={styles.workspace}>
           <div className={styles.projections}>
             <div className={styles.mainColumn}>

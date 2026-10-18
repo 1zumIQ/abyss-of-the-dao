@@ -7,7 +7,7 @@ import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/compone
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { RotateCcw } from 'lucide-react';
+import { Inbox, MousePointerClick, RotateCcw } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -313,6 +313,7 @@ export function LocalPreviewNodeInspector({
   if (node === null) {
     return (
       <section className={`${styles.nodeInspector} ${styles.nodeInspector__empty}`}>
+        <MousePointerClick aria-hidden="true" className={styles.nodeInspector__emptyIcon} />
         <h3>{t("select_content_in_the_graph_to_view_details")}</h3>
       </section>
     );
@@ -343,6 +344,7 @@ export function LocalPreviewNodeInspector({
       aria-labelledby={headingId}
       className={styles.nodeInspector}
       data-detail-open={detailOpen || undefined}
+      data-empty-entries={node.entries.length === 0 || undefined}
       ref={sectionRef}
     >
       <WorkshopSectionHead
@@ -496,6 +498,13 @@ export function LocalPreviewNodeInspector({
               ? t("node.notice.openingPresets", { count: node.notice.openingPresetCount })
               : null,
           ].filter(Boolean).join(t("node.notice.separator"))}
+        </p>
+      ) : null}
+
+      {node.entries.length === 0 ? (
+        <p className={styles.nodeInspector__noEntries}>
+          <Inbox aria-hidden="true" />
+          {t("no_entries_to_adjust")}
         </p>
       ) : null}
 

@@ -33,6 +33,7 @@ describe('Workshop preview session status', () => {
     expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
       label: '检查没有完成',
       detail: '部分内容加载失败，请重试。',
+      tone: 'neutral',
     });
   });
 
@@ -63,6 +64,7 @@ describe('Workshop preview session status', () => {
     expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
       label: '检查通过',
       detail: '1 项内容需要留意',
+      tone: 'warning',
     });
   });
 });
