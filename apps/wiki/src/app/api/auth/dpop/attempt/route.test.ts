@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  decodeDpopAttemptCreateResponse,
+  encodeBoundDpopAttempt,
+} from '@daoyuan/auth/contracts';
+
+const repository = vi.hoisted(() => ({
+  create: vi.fn(),
+  claim: vi.fn(),
+  complete: vi.fn(),
+  read: vi.fn(),
+  consume: vi.fn(),
+}));
+
+vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+  createRuntimeDpopAttemptRepository: () => repository,
+}));
+
+import { POST } from './route';
+
+const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/auth/dpop/attempt';
+const ATTEMPT = encodeBoundDpopAttempt({
+  attemptId: 'a'.repeat(32),
+  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  jkt: 'j'.repeat(43),
+});
+
+function createRequest(body: unknown = ATTEMPT, attested = true): Request {
+  return new Request(ROUTE_URL, {
+    method: 'POST',
+    headers: {
+      ...(attested ? {
+        Origin: 'https://daoyuan.mayuworld.com',
+        'Sec-Fetch-Site': 'same-origin',
+      } : {}),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe('/api/auth/dpop/attempt', () => {
+  beforeEach(() => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
+    vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://daoyuan.mayuworld.com');
+    vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
+    vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', 'discord-secret');
+    repository.create.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('creates a no-store bound attempt without exposing policy controls in its URL', async () => {
+    const response = await POST(createRequest());
+    const decoded = decodeDpopAttemptCreateResponse(await response.json());
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(decoded?.attempt).toEqual(ATTEMPT);
+    expect(decoded?.pollSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    const startUrl = new URL(decoded!.startUrl);
+    expect(startUrl.pathname).toBe('/api/auth/discord/start');
+    expect([...startUrl.searchParams.keys()]).toEqual(['mode', 'attemptId']);
+    expect(startUrl.searchParams.get('mode')).toBe('dpop');
+    expect(startUrl.searchParams.get('attemptId')).toBe(ATTEMPT.data.attemptId);
+    expect(repository.create).toHaveBeenCalledWith(
+      ATTEMPT,
+      expect.stringMatching(/^[a-f0-9]{64}$/u),
+      300,
+    );
+  });
+
+  it('rejects policy overrides and requests without same-origin attestation', async () => {
+    expect((await POST(createRequest({
+      ...ATTEMPT,
+      data: { ...ATTEMPT.data, scope: 'admin' },
+    }))).status).toBe(400);
+    expect((await POST(createRequest(ATTEMPT, false))).status).toBe(403);
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/check-ip...",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "dev": true,
+      "main": false
+    }
+  }
+}

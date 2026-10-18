@@ -1,0 +1,143 @@
+/** @vitest-environment jsdom */
+
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import type {
+  WorkshopTavernBridgeClient,
+  WorkshopTavernBridgeState,
+} from '@/modules/local-preview/client/tavern-bridge';
+
+import { WorkshopTavernConnectionBadgeSlot } from './WorkshopTavernConnectionBadgeSlot';
+
+const testState = vi.hoisted(() => ({
+  bridge: null as WorkshopTavernBridgeClient | null,
+  subscriberLoaded: vi.fn(),
+}));
+
+vi.mock('@/modules/local-preview/client/tavern-bridge', () => ({
+  getBrowserWorkshopTavernBridgeClient: () => {
+    if (testState.bridge === null) throw new Error('Missing bridge fixture');
+    return testState.bridge;
+  },
+}));
+
+vi.mock('./WorkshopTavernConnectionStatusSubscriber', async (importOriginal) => {
+  testState.subscriberLoaded();
+  return importOriginal<
+    typeof import('./WorkshopTavernConnectionStatusSubscriber')
+  >();
+});
+
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(
+  window,
+  'parent',
+);
+
+function setWindowParent(value: unknown): void {
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value,
+  });
+}
+
+function restoreWindowParent(): void {
+  if (originalParentDescriptor) {
+    Object.defineProperty(window, 'parent', originalParentDescriptor);
+  } else {
+    Reflect.deleteProperty(window, 'parent');
+  }
+}
+
+function createBridgeFixture(): Readonly<{
+  bridge: WorkshopTavernBridgeClient;
+  publish(state: WorkshopTavernBridgeState): void;
+}> {
+  let state: WorkshopTavernBridgeState = { status: 'unavailable' };
+  const listeners = new Set<() => void>();
+  const publish = (next: WorkshopTavernBridgeState): void => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  const bridge: WorkshopTavernBridgeClient = {
+    connect: vi.fn(() => {
+      publish({ status: 'connecting' });
+      return () => publish({ status: 'unavailable' });
+    }),
+    getSnapshot: () => state,
+    getServerSnapshot: () => ({ status: 'unavailable' }),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    captureSnapshot: vi.fn(),
+    prepareApply: vi.fn(),
+    applyPrepared: vi.fn(),
+    cancelPrepared: vi.fn(),
+  };
+  return { bridge, publish };
+}
+
+describe('WorkshopTavernConnectionBadgeSlot', () => {
+  beforeEach(() => {
+    restoreWindowParent();
+    testState.bridge = null;
+    testState.subscriberLoaded.mockClear();
+  });
+
+  afterEach(() => {
+    restoreWindowParent();
+  });
+
+  it('loads the read-only subscriber only in embed mode', async () => {
+    const fixture = createBridgeFixture();
+    testState.bridge = fixture.bridge;
+
+    const independent = render(<WorkshopTavernConnectionBadgeSlot />);
+    await act(async () => Promise.resolve());
+    expect(independent.container).toBeEmptyDOMElement();
+    expect(testState.subscriberLoaded).not.toHaveBeenCalled();
+    expect(fixture.bridge.connect).not.toHaveBeenCalled();
+    independent.unmount();
+
+    setWindowParent({ postMessage: () => undefined });
+    render(<WorkshopTavernConnectionBadgeSlot />);
+
+    await waitFor(() => expect(testState.subscriberLoaded)
+      .toHaveBeenCalledTimes(1));
+    expect(fixture.bridge.connect).not.toHaveBeenCalled();
+    expect(screen.queryByText('连接 Tavern 中')).not.toBeInTheDocument();
+
+    act(() => {
+      fixture.bridge.connect();
+    });
+    expect(await screen.findByText('连接 Tavern 中')).toBeInTheDocument();
+
+    act(() => {
+      fixture.publish({
+        status: 'ready',
+        releaseId: 'release-1',
+        generation: 1,
+      });
+    });
+    expect(screen.getByText('Tavern 已连接').closest('[data-state]'))
+      .toHaveAttribute('data-state', 'ready');
+
+    act(() => {
+      fixture.publish({ status: 'invalidated', reason: 'closed' });
+    });
+    expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
+  });
+});

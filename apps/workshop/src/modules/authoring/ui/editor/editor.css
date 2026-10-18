@@ -1,0 +1,647 @@
+/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+@import "@daoyuan/ui/dialog.css";
+
+/* ==========================================================================
+   草稿编辑器外壳
+   只放外壳与共享基础设施样式:布局、侧栏导航、问题抽屉、保存状态、
+   确认/输入对话框补充类、导航延迟提示条。各分区工作区样式归各自的
+   entries/basic/assets/readme/relations/release.css。
+   命名:.c-ed-<块>__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
+   ========================================================================== */
+
+/* ---- 布局骨架 ---- */
+.c-ed-shell {
+  --ed-viewport-content-block-size: calc(
+    100dvh - var(--workshop-header-block-size) - var(--space-6) - var(--space-6)
+  );
+  --ed-form-control-block-size: 2rem;
+
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-6);
+}
+
+.c-ed-content {
+  min-width: 0;
+}
+
+/* 编辑区表单保持同一紧凑节奏；图标按钮与列表式触控目标使用各自尺寸。 */
+.c-ed-shell .c-ed-content input:is(
+  :not([type]),
+  [type="email"],
+  [type="number"],
+  [type="password"],
+  [type="search"],
+  [type="text"],
+  [type="url"]
+),
+.c-ed-shell .c-ed-content [data-slot="button"]:not([data-size^="icon"]) {
+  height: var(--ed-form-control-block-size);
+  min-height: var(--ed-form-control-block-size);
+}
+
+/* ---- 分区切换状态:侧栏与协调器保持挂载,避免整块内容 skeleton 闪烁 ---- */
+.c-ed-section-loading {
+  display: grid;
+  min-block-size: clamp(14rem, 50dvh, 24rem);
+  place-items: center;
+  opacity: 0;
+  animation: ed-section-loading-reveal 160ms ease 120ms forwards;
+}
+
+.c-ed-section-loading__content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+  font-size: var(--text-sm);
+}
+
+.c-ed-section-loading__indicator {
+  width: 0.75rem;
+  aspect-ratio: 1;
+  border: 0.125rem solid color-mix(in srgb, currentColor 24%, transparent);
+  border-inline-end-color: currentColor;
+  border-radius: var(--radius-full);
+  animation: ed-section-loading-spin 700ms linear infinite;
+}
+
+@keyframes ed-section-loading-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ed-section-loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---- 顶部条(<64rem;桌面隐藏) ---- */
+.c-ed-topbar {
+  --ed-topbar-control-block-size: 2.25rem;
+
+  position: sticky;
+  z-index: 10;
+  top: calc(var(--workshop-header-block-size) + var(--space-2));
+  display: grid;
+  grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1);
+  /* 内边距需容纳子控件 3px 的 focus-visible 圆环,否则被 overflow 截断 */
+  padding: var(--space-1);
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel-raised) 88%, transparent);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(0.875rem);
+  backdrop-filter: blur(0.875rem);
+}
+
+.c-ed-topbar__back {
+  display: inline-flex;
+  min-height: var(--ed-topbar-control-block-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--gold-bright);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.c-ed-topbar__back:hover {
+  color: #f4dfa0;
+}
+
+.c-ed-topbar__select {
+  width: 100%;
+  min-width: 0;
+}
+
+.c-ed-topbar__select > [data-slot="native-select"] {
+  height: var(--ed-topbar-control-block-size);
+  border-color: var(--line-gold);
+  border-radius: var(--radius-sm);
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold-softer) 72%, var(--panel-raised));
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.c-ed-topbar__issues {
+  grid-column: 4;
+  height: var(--ed-topbar-control-block-size);
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--gold-bright);
+}
+
+.c-ed-topbar__issues:hover:not(:disabled) {
+  color: #f4dfa0;
+}
+
+.c-ed-topbar__issues-icon {
+  color: currentColor;
+}
+
+.c-ed-topbar__issues[data-has-issues="true"] .c-ed-topbar__issues-icon {
+  color: var(--error);
+}
+
+.c-ed-topbar__issues-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 侧栏 ---- */
+/* 小屏下侧栏盒子拆开:顶条直接粘在页面外壳上,标题区常规流式排列。 */
+.c-ed-side {
+  display: contents;
+}
+
+.c-ed-side__body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  padding-block-start: var(--space-4);
+}
+
+.c-ed-back {
+  display: none;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-ed-back:hover {
+  color: var(--text);
+}
+
+.c-ed-back__icon {
+  flex: 0 0 auto;
+}
+
+.c-ed-heading {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-ed-heading__line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+}
+
+.c-ed-heading__title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.c-ed-heading__id {
+  display: flex;
+  margin: 0;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-ed-heading__id > code {
+  min-width: 0;
+}
+
+.c-ed-heading__badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-ed-copy {
+  display: inline-grid;
+  width: 1.75rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  background: none;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.c-ed-copy:hover {
+  border-color: var(--button-border, var(--line-strong));
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+/* ---- 提示条(只读 / 校验过期) ---- */
+.c-ed-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 0.1875rem solid var(--info);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: var(--info-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-ed-note--warning {
+  border-inline-start-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+/* ---- 分区导航(桌面侧栏;<64rem 由顶部条里的下拉切换代替) ---- */
+.c-ed-nav {
+  display: none;
+  gap: var(--space-5);
+}
+
+.c-ed-nav__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-ed-nav__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: 0.125rem;
+  list-style: none;
+}
+
+.c-ed-nav__link {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.c-ed-nav__link:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.c-ed-nav__link[aria-current="page"] {
+  color: var(--text);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.c-ed-nav__label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.c-ed-nav__dirty {
+  width: 0.4375rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--gold-bright);
+}
+
+.c-ed-nav__count {
+  flex: 0 0 auto;
+  color: var(--error);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-ed-nav__pending {
+  width: 0.375rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.c-ed-nav__pending.is-pending {
+  visibility: visible;
+  animation: ed-nav-pending-reveal 160ms ease 100ms forwards,
+    ed-nav-pending-pulse 900ms ease-in-out 100ms infinite;
+}
+
+@keyframes ed-nav-pending-reveal {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@keyframes ed-nav-pending-pulse {
+  50% {
+    opacity: 0.18;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-ed-section-loading,
+  .c-ed-section-loading__indicator,
+  .c-ed-nav__pending.is-pending {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+    animation-iteration-count: 1;
+  }
+}
+
+/* ---- 侧栏底部(保存状态 + 问题入口;<64rem 由顶部条精简控件代替) ---- */
+.c-ed-side__footer {
+  display: none;
+  gap: var(--space-3);
+}
+
+.c-ed-issues-trigger {
+  width: 100%;
+}
+
+/* ---- 保存状态 ---- */
+.c-ed-save {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.c-ed-save--compact {
+  grid-column: 5;
+  flex: 0 0 auto;
+  min-height: var(--ed-topbar-control-block-size);
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+}
+
+.c-ed-save__dot {
+  width: 0.5rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--success);
+}
+
+.c-ed-save[data-state="dirty"] .c-ed-save__dot,
+.c-ed-save[data-state="saving"] .c-ed-save__dot,
+.c-ed-save[data-state="reconciling"] .c-ed-save__dot {
+  background: var(--warning);
+}
+
+.c-ed-save[data-state="error"] .c-ed-save__dot,
+.c-ed-save[data-state="conflict"] .c-ed-save__dot {
+  background: var(--error);
+}
+
+.c-ed-save__action {
+  padding: 0;
+  border: 0;
+  color: var(--error);
+  background: none;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.c-ed-save__action:hover {
+  color: var(--text);
+}
+
+/* ---- 问题抽屉 ---- */
+.c-ed-issues__body {
+  gap: var(--space-6);
+}
+
+.c-ed-issues__group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-ed-issues__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-ed-issues__item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.c-ed-issues__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-ed-issues__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-ed-issues__link {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 2.25rem;
+  align-items: center;
+  color: var(--gold-bright);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+.c-ed-issues__error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+
+/* ---- 导航延迟提示条 ---- */
+.c-ed-nav-pending {
+  position: fixed;
+  z-index: 60;
+  inset-inline: 0;
+  bottom: var(--space-6);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--workshop-gutter));
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+}
+
+/* ---- 输入对话框字段 ---- */
+.c-ed-dialog__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-ed-dialog__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-ed-dialog__error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+
+/* ---- 非桌面(<64rem):顶条与标题形成一个紧凑区域 ---- */
+@media (max-width: 63.999rem) {
+  .c-ed-shell {
+    gap: var(--space-3);
+  }
+
+  .c-ed-side__body {
+    padding-block-start: 0;
+  }
+}
+
+/* ---- 移动端(<40rem):紧凑工具栏 ---- */
+@media (max-width: 40rem) {
+  .c-ed-shell {
+    --ed-form-control-block-size: 2.75rem;
+
+    gap: var(--space-2);
+    padding-block-start: var(--space-2);
+  }
+
+  .c-ed-topbar {
+    --ed-topbar-control-block-size: 2.75rem;
+
+    grid-template-columns: var(--ed-topbar-control-block-size) minmax(0, 1fr) auto auto;
+  }
+
+  .c-ed-shell .c-ed-content [data-slot="button"][data-size^="icon"] {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .c-ed-topbar__back {
+    width: var(--ed-topbar-control-block-size);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .c-ed-topbar__back .c-ed-back__label,
+  .c-ed-topbar__issues-label {
+    display: none;
+  }
+
+  .c-ed-topbar__select > [data-slot="native-select"] {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .c-ed-topbar > .c-ed-topbar__issues {
+    grid-column: auto;
+    min-width: var(--ed-topbar-control-block-size);
+    padding-inline: var(--space-2);
+  }
+
+  .c-ed-topbar > .c-ed-save--compact {
+    grid-column: auto;
+  }
+
+  .c-ed-heading__id {
+    align-items: flex-start;
+  }
+
+  .c-ed-heading__id > code.c-truncate {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .c-ed-copy {
+    width: 2.75rem;
+  }
+}
+
+/* ---- 桌面(>=64rem):侧栏 + 内容双列 ---- */
+@media (min-width: 64rem) {
+  .c-ed-shell {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .c-ed-section-loading {
+    min-block-size: var(--ed-viewport-content-block-size);
+  }
+
+  .c-ed-topbar {
+    display: none;
+  }
+
+  .c-ed-side {
+    position: sticky;
+    top: calc(var(--workshop-header-block-size) + var(--space-6));
+    display: block;
+    max-height: var(--ed-viewport-content-block-size);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .c-ed-side__body {
+    min-height: var(--ed-viewport-content-block-size);
+    padding-block-start: 0;
+  }
+
+  .c-ed-back {
+    display: inline-flex;
+  }
+
+  .c-ed-nav {
+    display: grid;
+  }
+
+  .c-ed-side__footer {
+    display: grid;
+    margin-block-start: auto;
+    padding-block-start: var(--space-5);
+  }
+}

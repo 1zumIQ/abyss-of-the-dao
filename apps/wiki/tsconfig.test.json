@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.test.tsbuildinfo",
+    "types": ["node", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [
+    "next-env.d.ts",
+    "vitest.config.ts",
+    "src/**/*.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "tooling/**/*.test.ts",
+    "tooling/**/*.test.tsx"
+  ],
+  "exclude": []
+}

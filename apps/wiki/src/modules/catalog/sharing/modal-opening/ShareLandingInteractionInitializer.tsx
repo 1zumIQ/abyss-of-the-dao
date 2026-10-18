@@ -1,0 +1,92 @@
+'use client';
+
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  useModalInteraction,
+  type ModalInteractionState,
+} from '@/modules/catalog/modal/client';
+import {
+  resolveModalRoute,
+  type ModalCharacterSequenceEntry,
+} from '@/modules/catalog/modal/contracts';
+import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
+import {
+  isShareEntryPath,
+  writeShareModalPendingTarget,
+} from './share-modal-handoff';
+
+export type ShareLandingInteractionState = {
+  closeToPath: import('next').Route;
+  characterSequenceVersion: ModalCharacterSequenceEntry['version'];
+  characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
+  shareLanding: ShareLandingPayload;
+};
+
+export function ShareLandingInteractionInitializer({
+  children,
+  state,
+}: {
+  children?: ReactNode;
+  state: ShareLandingInteractionState;
+}) {
+  const router = useRouter();
+  const replaceRouteRef = useRef(router.replace);
+  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  useLayoutEffect(() => {
+    replaceRouteRef.current = router.replace;
+  }, [router.replace]);
+  const interceptLinkedNavigation = useCallback((path: string) => {
+    if (typeof window === 'undefined' || !isShareEntryPath(window.location.pathname)) {
+      return false;
+    }
+
+    writeShareModalPendingTarget(path);
+    replaceRouteRef.current(state.closeToPath);
+    return true;
+  }, [state.closeToPath]);
+
+  useLayoutEffect(() => {
+    patchModalInteractionState((): Partial<ModalInteractionState> => ({
+      variant: 'gallery',
+      closeToPath: state.closeToPath,
+      closeStrategy: undefined,
+      characterSequenceVersion: state.characterSequenceVersion,
+      characterSequenceEntries: state.characterSequenceEntries,
+      shareLanding: state.shareLanding,
+      resolveRoute: resolveModalRoute,
+      interceptLinkedNavigation,
+      suppressDisplayPathSync: true,
+    }));
+
+    return () => {
+      patchModalInteractionState((previous): Partial<ModalInteractionState> => {
+        if (previous.interceptLinkedNavigation !== interceptLinkedNavigation) return {};
+        return {
+          resolveRoute: previous.resolveRoute === resolveModalRoute
+            ? undefined
+            : previous.resolveRoute,
+          interceptLinkedNavigation: undefined,
+          suppressDisplayPathSync: undefined,
+        };
+      });
+    };
+  }, [
+    interceptLinkedNavigation,
+    patchModalInteractionState,
+    state.characterSequenceEntries,
+    state.characterSequenceVersion,
+    state.closeToPath,
+    state.shareLanding,
+  ]);
+
+  return modalInteraction.suppressDisplayPathSync === true
+    && modalInteraction.shareLanding === state.shareLanding
+    ? children ?? null
+    : null;
+}

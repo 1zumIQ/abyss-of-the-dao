@@ -1,0 +1,352 @@
+/* Shared, provider-neutral account settings presentation.
+   Apps retain ownership of session loading and login/logout behavior. */
+.c-account-settings-dialog__content {
+  --dialog-content-width: min(calc(100vw - 5vw), 48rem);
+  --dialog-content-padding: 0;
+  --dialog-content-compact-width: min(calc(100vw - 1rem), 30rem);
+  --dialog-content-compact-padding: 0;
+}
+
+.c-settings-dialog__navigation-item:focus-visible,
+.c-settings-account__action:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-settings-dialog__header {
+  padding: 1.5rem 4rem 1.25rem 1.75rem;
+  border-bottom: 0.0625rem solid rgba(200, 164, 90, 0.3);
+  background: var(--panel-strong);
+}
+
+.c-settings-dialog__layout {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  min-height: 26rem;
+  background: var(--panel);
+}
+
+.c-settings-dialog__navigation {
+  padding: 1.25rem 1rem;
+  border-right: 0.0625rem solid rgba(194, 163, 91, 0.18);
+  background: var(--panel-soft);
+}
+
+.c-settings-dialog__navigation-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.625rem;
+  appearance: none;
+  padding: 0.75rem;
+  border: 0.0625rem solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.c-settings-dialog__navigation-item:hover:not(.is-active) {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.c-settings-dialog__navigation-item.is-active {
+  border-color: rgba(200, 164, 90, 0.28);
+  border-left-color: var(--gold);
+  background: #20251a;
+  color: var(--gold-bright);
+}
+
+.c-settings-dialog__navigation-item svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.c-settings-dialog__section {
+  min-width: 0;
+  padding: 1.75rem;
+  background: var(--panel);
+}
+
+.c-settings-dialog__section-heading {
+  margin-bottom: 1.5rem;
+}
+
+.c-settings-dialog__section-title {
+  min-width: 0;
+}
+
+.c-settings-dialog__section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.c-settings-dialog__section-heading h2 {
+  margin: 0.25rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.c-settings-dialog__section-title-row h2 {
+  min-width: 0;
+  margin: 0;
+}
+
+.c-settings-dialog__eyebrow {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.c-settings-account {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.c-settings-account--disconnected > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
+
+.c-settings-account__identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 0.0625rem solid rgba(200, 164, 90, 0.28);
+}
+
+.c-settings-account__avatar-frame {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  overflow: hidden;
+  border: 0.0625rem solid rgba(211, 177, 99, 0.52);
+  border-radius: 999rem;
+  background: var(--panel-soft);
+}
+
+.c-settings-account__avatar-image,
+.c-settings-account__avatar-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999rem;
+}
+
+.c-settings-account__avatar-image {
+  object-fit: cover;
+}
+
+.c-settings-account__avatar-fallback {
+  background: rgba(200, 164, 90, 0.12);
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.c-settings-account__identity > div > strong,
+.c-settings-account__identity > div > span {
+  display: block;
+}
+
+.c-settings-account__identity strong {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-settings-account__identity > div > span {
+  margin-top: 0.2rem;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-settings-account__status {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+  color: #9bc4a7;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.c-settings-account__status svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.c-settings-account__disclosure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 0.0625rem solid rgba(200, 164, 90, 0.22);
+  border-left: 0.125rem solid rgba(133, 173, 149, 0.68);
+  border-radius: 0.375rem;
+  background: var(--panel-soft);
+  text-align: left;
+}
+
+.c-settings-account__disclosure svg {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15rem;
+  color: var(--jade);
+}
+
+.c-settings-account__disclosure p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.65;
+}
+
+.c-settings-account__action {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  appearance: none;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid transparent;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.c-settings-account__action:hover {
+  border-color: var(--line-strong);
+}
+
+.c-settings-account__action:active {
+  transform: translateY(0.0625rem);
+}
+
+.c-settings-account__action:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.c-settings-account__action svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-settings-account__action--primary {
+  width: 100%;
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--primary-foreground);
+}
+
+.c-settings-account__action--primary:hover {
+  border-color: var(--gold-bright);
+  background: var(--gold-bright);
+}
+
+.c-settings-account__action--primary svg:last-child {
+  margin-left: auto;
+  opacity: 0.72;
+}
+
+.c-settings-account__action--secondary {
+  justify-self: start;
+  border-color: var(--button-border);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+}
+
+.c-settings-account__action--secondary:hover {
+  background: var(--panel-strong);
+  color: var(--text);
+}
+
+.c-settings-account__loading {
+  display: flex;
+  min-height: 10rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.c-settings-account__loading svg {
+  width: 1rem;
+  height: 1rem;
+  animation: c-settings-account-spin 900ms linear infinite;
+}
+
+.c-settings-account__error {
+  margin: 1rem 0 0;
+  color: #e99488;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+@keyframes c-settings-account-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (max-width: 45rem) {
+  .c-settings-dialog__layout {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .c-settings-dialog__navigation {
+    padding: 0.875rem 1.25rem;
+    border-right: 0;
+    border-bottom: 0.0625rem solid var(--line);
+  }
+
+  .c-settings-dialog__navigation-item {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .c-settings-dialog__section {
+    padding: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-settings-account__action {
+    transition: none;
+  }
+
+  .c-settings-account__loading svg {
+    animation: none;
+  }
+}

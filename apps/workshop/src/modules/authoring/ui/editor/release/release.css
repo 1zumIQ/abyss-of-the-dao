@@ -1,0 +1,536 @@
+/* ==========================================================================
+   版本与提交分区
+   命名:.c-release-<块>__<元素>--<变体>;单位一律 rem。
+   布局:发布流水线横带占首行,主内容(校验) + 状态栏(危险操作)两列,
+   版本差异占整行;面板内行布局用容器查询,与视口断点无关。
+   ========================================================================== */
+
+/* ---- 分区骨架 ---- */
+.c-release {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-release__head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-release__head > h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+/* 副标题与状态说明同行排列,头部不再纵向堆叠。 */
+.c-release__head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.c-release__head-meta p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-release__head-note {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 0.125rem solid var(--info);
+}
+
+/* ---- 二维布局:流水线横带 → 主内容 + 状态栏 → 版本差异整行 ---- */
+.c-release__layout {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.c-release__main,
+.c-release__aside {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* 卡片密度:head/body 统一收紧到 space-3/space-4。 */
+.c-release .c-panel__head,
+.c-release .c-panel__body {
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ---- 发布流水线(整行横带;复用 dashboard 进度条) ---- */
+.c-release-pipeline {
+  container-type: inline-size;
+}
+
+.c-release-pipeline__body {
+  display: grid;
+  align-items: stretch;
+  gap: var(--space-3) var(--space-6);
+}
+
+.c-release-pipeline__track {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: stretch;
+  gap: var(--space-2);
+}
+
+/* dashboard 进度条在移动端默认靠右(dashboard 行布局),面板内恢复靠左。 */
+.c-release-pipeline .c-dashboard-progress {
+  width: 100%;
+  margin-inline-start: 0;
+}
+
+.c-release-pipeline__detail {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-release-pipeline__detail[data-state="failed"] {
+  color: var(--error);
+}
+
+.c-release-pipeline__detail time {
+  color: var(--text-faint);
+}
+
+/* 宽面板:左轨道(进度条 + 当前阶段),右事实三列。 */
+@container (min-width: 44rem) {
+  .c-release-pipeline__body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+/* ---- 版本事实(草稿版本/比较基线/最新正式版本) ---- */
+.c-release-facts {
+  display: grid;
+  margin: 0;
+}
+
+.c-release-facts__row {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.125rem;
+  padding: var(--space-2) 0;
+}
+
+.c-release-facts__row + .c-release-facts__row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-release-facts__row > dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.c-release-facts__row > dd {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: 0.125rem;
+}
+
+.c-release-facts__row > dd > strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.c-release-facts__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 宽面板:三列等宽,列间竖向分隔线,值严格对齐。 */
+@container (min-width: 44rem) {
+  .c-release-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .c-release-facts__row {
+    padding: 0;
+  }
+
+  .c-release-facts__row + .c-release-facts__row {
+    padding-inline-start: var(--space-3);
+    border-top: 0;
+    border-inline-start: 0.0625rem solid var(--line);
+  }
+}
+
+/* ---- 驳回反馈 ---- */
+.c-release-rejection {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid color-mix(in srgb, var(--error) 40%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--error-soft);
+}
+
+.c-release-rejection__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-release-rejection__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-release-rejection__reason {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.c-release-rejection__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-release-rejection__item {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.c-release-rejection__item + .c-release-rejection__item {
+  border-top: 0.0625rem solid color-mix(in srgb, var(--error) 22%, transparent);
+}
+
+.c-release-rejection__item:first-child {
+  padding-top: 0;
+}
+
+.c-release-rejection__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-release-rejection__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.c-release-rejection__meta code {
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.c-release-rejection__meta a {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---- 版本差异(整行;内嵌 ReviewDiffCompact 去掉重复框架) ---- */
+.c-release-diff__body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-release-diff__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-release-diff__content {
+  min-width: 0;
+}
+
+/* 紧凑差异组件自带 c-panel 外壳与标题头,嵌入本面板时剥掉,避免卡片套卡片。 */
+.c-release-diff .c-review-section {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-release-diff .c-review-section__head {
+  display: none;
+}
+
+.c-release .c-release-diff .c-review-section__body {
+  padding: 0;
+  gap: var(--space-3);
+}
+
+/* ---- 完整校验(容器查询:窄面板头部分三行,≥30rem 压缩为两行) ---- */
+.c-release-validation {
+  container-type: inline-size;
+}
+
+.c-release-validation__head {
+  display: grid;
+  align-items: center;
+  grid-template-areas:
+    "title status"
+    "meta meta"
+    "actions actions";
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  row-gap: var(--space-2);
+}
+
+.c-release-validation__heading,
+.c-release-validation__controls {
+  display: contents;
+}
+
+.c-release-validation__heading > .c-panel__title {
+  grid-area: title;
+  min-width: 0;
+}
+
+.c-release-validation__heading > .c-panel__meta {
+  grid-area: meta;
+  min-width: 0;
+  margin: 0;
+}
+
+.c-release-validation__controls > [data-slot="badge"] {
+  grid-area: status;
+  justify-self: end;
+}
+
+.c-release-validation__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.c-release-validation__actions [data-slot="button"] {
+  flex: 1 1 auto;
+}
+
+@container (min-width: 30rem) {
+  .c-release-validation__head {
+    grid-template-areas:
+      "title status actions"
+      "meta meta meta";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: var(--space-1);
+  }
+
+  .c-release-validation__actions [data-slot="button"] {
+    flex: 0 0 auto;
+  }
+}
+
+.c-release-validation__body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-release-validation__poll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-release-validation__retry {
+  flex: 0 0 auto;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  border: 0.0625rem solid var(--button-border, var(--line-strong));
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: none;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-release-validation__retry:hover {
+  background: var(--panel-raised);
+}
+
+/* ---- 校验发现:合并为一张限高表,行内三项(徽标 | 信息 | 定位链接) ---- */
+.c-release-validation__findings {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-release-validation__findings > .c-ed-issues__list {
+  max-height: 20rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.c-release-validation__findings .c-ed-issues__item {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-release-validation__findings .c-ed-issues__item + .c-ed-issues__item {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-release-validation__findings .c-ed-issues__link {
+  min-height: 2rem;
+}
+
+@container (min-width: 30rem) {
+  .c-release-validation__findings .c-ed-issues__item {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+}
+
+.c-release-validation__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+/* ---- 危险操作(容器查询:窄面板两行,≥30rem 文案|按钮单行) ---- */
+.c-release-danger {
+  container-type: inline-size;
+  border-color: color-mix(in srgb, var(--error) 45%, transparent);
+}
+
+.c-release-danger__list {
+  display: grid;
+}
+
+.c-release-danger__row {
+  display: grid;
+  align-items: center;
+  grid-template-areas:
+    "copy"
+    "action";
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.c-release-danger__row + .c-release-danger__row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-release-danger__copy {
+  grid-area: copy;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.c-release-danger__row > [data-slot="button"] {
+  grid-area: action;
+  justify-self: stretch;
+}
+
+@container (min-width: 30rem) {
+  .c-release-danger__row {
+    grid-template-areas: "copy action";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .c-release-danger__row > [data-slot="button"] {
+    justify-self: end;
+  }
+}
+
+.c-release-danger__copy > strong {
+  font-size: var(--text-sm);
+}
+
+.c-release-danger__copy > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* ---- 行内错误 ---- */
+.c-release-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+
+/* ---- 移动端(<40rem):问题定位链接保留较大的触控目标 ---- */
+@media (max-width: 40rem) {
+  .c-release-validation__findings .c-ed-issues__link {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- 桌面(≥64rem):流水线横带首行,主内容 + 状态栏两列,版本差异整行 ---- */
+@media (min-width: 64rem) {
+  .c-release__layout {
+    grid-template-areas:
+      "pipeline pipeline"
+      "main aside"
+      "diff diff";
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+
+  /* 无危险操作时主内容占满第二行。 */
+  .c-release__layout--solo {
+    grid-template-areas:
+      "pipeline pipeline"
+      "main main"
+      "diff diff";
+  }
+
+  .c-release-pipeline {
+    grid-area: pipeline;
+  }
+
+  .c-release__main {
+    grid-area: main;
+  }
+
+  .c-release__aside {
+    grid-area: aside;
+  }
+
+  .c-release-diff {
+    grid-area: diff;
+  }
+}

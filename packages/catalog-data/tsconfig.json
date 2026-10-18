@@ -1,0 +1,10 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/catalog-data-tsconfig.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["src", "generated"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

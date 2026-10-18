@@ -1,0 +1,87 @@
+.root {
+  min-width: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel-soft) 94%, transparent);
+  color: var(--text);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
+}
+
+.root:focus-within {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--gold-bright) 18%, transparent);
+}
+
+.root[data-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.root :global(.cm-editor) {
+  background: transparent;
+  color: var(--text);
+}
+
+.root :global(.cm-editor.cm-focused) {
+  outline: none;
+}
+
+.root :global(.cm-scroller) {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1.65;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.root :global(.cm-content) {
+  min-width: 0;
+  padding-block: 0.75rem;
+  caret-color: var(--gold-bright);
+}
+
+.root :global(.cm-line) {
+  padding-inline: 0.75rem;
+}
+
+.root :global(.cm-gutters) {
+  border-inline-end: 0.0625rem solid var(--line);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--text-muted);
+}
+
+.root :global(.cm-activeLine),
+.root :global(.cm-activeLineGutter) {
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
+}
+
+.root :global(.cm-selectionBackground),
+.root :global(.cm-content ::selection) {
+  background: color-mix(in srgb, var(--gold-bright) 26%, transparent) !important;
+}
+
+.root :global(.cm-cursor),
+.root :global(.cm-dropCursor) {
+  border-inline-start-color: var(--gold-bright);
+}
+
+.root :global(.cm-placeholder) {
+  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+  font-style: normal;
+}
+
+.root :global(.cm-foldGutter span) {
+  color: var(--gold);
+}
+
+.root[data-readonly="true"] :global(.cm-content) {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    transition: none;
+  }
+}

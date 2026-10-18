@@ -1,0 +1,61 @@
+'use client';
+
+import {
+  createContext,
+  useContext,
+  type ComponentPropsWithRef,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+import type { CreateShare } from '@/modules/catalog/sharing/domain';
+
+export type SharingButtonProps = ComponentPropsWithRef<'button'> & {
+  variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link';
+  size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg';
+  asChild?: boolean;
+};
+
+export type SharingClientDependencies = {
+  ButtonComponent: ComponentType<SharingButtonProps>;
+  createShare: CreateShare;
+  showToast(input: { message: string; tone?: 'info' | 'success' | 'error'; duration?: number }): number | undefined;
+};
+
+function UnconfiguredButton({
+  variant: _variant,
+  size: _size,
+  asChild: _asChild,
+  ...props
+}: SharingButtonProps) {
+  return <button {...props} />;
+}
+
+const unconfiguredDependencies: SharingClientDependencies = {
+  ButtonComponent: UnconfiguredButton,
+  async createShare() {
+    throw new Error('Sharing client dependencies are unavailable');
+  },
+  showToast() {
+    return undefined;
+  },
+};
+
+const SharingClientContext = createContext<SharingClientDependencies>(unconfiguredDependencies);
+
+export function SharingClientProvider({
+  children,
+  dependencies,
+}: {
+  children: ReactNode;
+  dependencies: SharingClientDependencies;
+}) {
+  return (
+    <SharingClientContext.Provider value={dependencies}>
+      {children}
+    </SharingClientContext.Provider>
+  );
+}
+
+export function useSharingClient(): SharingClientDependencies {
+  return useContext(SharingClientContext);
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@daoyuan/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./src/browser/index.ts",
+    "./contracts": "./src/contracts/index.ts",
+    "./session/config": "./src/session/config.ts",
+    "./session/server": "./src/session/server/index.ts",
+    "./server/dpop-consumer": "./src/server/dpop-consumer/index.ts",
+    "./server/principal": "./src/server/principal.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/schema": "workspace:*",
+    "cookie": "catalog:",
+    "jose": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "fake-indexeddb": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

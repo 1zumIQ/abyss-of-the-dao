@@ -1,0 +1,562 @@
+/** @vitest-environment jsdom */
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
+import { StrictMode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  WorkshopPreviewSession,
+  type WorkshopPreviewRegistrySnapshotSourceV1,
+  type WorkshopPreviewWorkerLike,
+} from '@/modules/local-preview/client';
+import {
+  decodeWorkshopPreviewWorkerRequest,
+  encodeWorkshopPreviewWorkerResponse,
+  workshopPreviewWorkerViewStateSchemaV4,
+  type WorkshopPreviewWorkerResponseV4,
+} from '@/modules/local-preview/worker';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import {
+  createWorkshopPreviewArtifactAuthorizationPort,
+  WorkshopPreviewSessionBoundary,
+  useWorkshopPreview,
+  useWorkshopPreviewClient,
+  useWorkshopPreviewPackageSelection,
+  type WorkshopPreviewSessionFactory,
+} from './WorkshopPreviewProvider';
+
+const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
+  analysis: {
+    status: 'no-verdict',
+    verdict: null,
+    reason: 'pending-card-context',
+  },
+  readOnly: false,
+  card: null,
+  installedReleases: [],
+  packageIntents: [],
+  locks: 0,
+  exclusions: 0,
+  undoDepth: 0,
+  closure: null,
+  transition: null,
+  projection: createEmptyLocalPreviewProjectionV1(),
+});
+
+describe('Workshop artifact browser authorization', () => {
+  it('pins authorization and resource fetches to the shared Workshop policy', async () => {
+    const fetchConsumer = vi.fn(async () => new Response(null, { status: 200 }));
+    const requestConsumerAuthorization = vi.fn(async () => true);
+    const port = createWorkshopPreviewArtifactAuthorizationPort({
+      facade: { fetchConsumer },
+      requestConsumerAuthorization,
+    });
+
+    await expect(port.require()).resolves.toBe(true);
+    await expect(port.fetchCapability('https://workshop.example/artifact', {
+      method: 'GET',
+    })).resolves.toHaveProperty('status', 200);
+    expect(requestConsumerAuthorization).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    );
+    expect(fetchConsumer).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      'https://workshop.example/artifact',
+      { method: 'GET' },
+    );
+  });
+});
+
+type MessageListener = (event: MessageEvent<unknown>) => void;
+type ErrorListener = (event: Event) => void;
+
+function createRespondingWorker() {
+  const messageListeners = new Set<MessageListener>();
+  const errorListeners = new Set<ErrorListener>();
+  const messageErrorListeners = new Set<MessageListener>();
+  const requests: string[] = [];
+  const terminate = vi.fn();
+
+  const worker: WorkshopPreviewWorkerLike = {
+    addEventListener(type, listener) {
+      if (type === 'message') messageListeners.add(listener as MessageListener);
+      else if (type === 'messageerror') {
+        messageErrorListeners.add(listener as MessageListener);
+      } else {
+        errorListeners.add(listener as ErrorListener);
+      }
+    },
+    removeEventListener(type, listener) {
+      if (type === 'message') messageListeners.delete(listener as MessageListener);
+      else if (type === 'messageerror') {
+        messageErrorListeners.delete(listener as MessageListener);
+      } else {
+        errorListeners.delete(listener as ErrorListener);
+      }
+    },
+    postMessage(message) {
+      const request = decodeWorkshopPreviewWorkerRequest(message);
+      requests.push(request.kind);
+      const response: WorkshopPreviewWorkerResponseV4 = {
+        kind: 'state',
+        sessionRevision: request.sessionRevision,
+        actionId: request.actionId,
+        state: READY_STATE,
+      };
+      queueMicrotask(() => {
+        const event = new MessageEvent('message', {
+          data: encodeWorkshopPreviewWorkerResponse(response),
+        });
+        for (const listener of messageListeners) listener(event);
+      });
+    },
+    terminate,
+  };
+
+  return { requests, terminate, worker };
+}
+
+function PreviewProbe({ location }: Readonly<{ location: string }>) {
+  const preview = useWorkshopPreview();
+  return (
+    <div>
+      <output data-testid="location">{location}</output>
+      <output data-testid="reason">{preview.state.analysis.reason}</output>
+      <output data-testid="registry-source">
+        {preview.registrySnapshotSource ?? 'none'}
+      </output>
+      <button type="button" onClick={() => void preview.actions.start()}>
+        start preview
+      </button>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
+function PreviewIntentProbe() {
+  const preview = useWorkshopPreview();
+  return (
+    <div>
+      <output data-testid="reason">{preview.state.analysis.reason}</output>
+      <button
+        type="button"
+        onClick={() => void preview.actions.setPackageIntent(
+          'dlc:daoyuan.lazy',
+          { operation: 'add-unlocked' },
+        )}
+      >
+        add package
+      </button>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
+function StableClientProbe({ onRender }: Readonly<{
+  onRender(): void;
+}>) {
+  onRender();
+  const { actions } = useWorkshopPreviewClient();
+  return (
+    <button type="button" onClick={() => void actions.start()}>
+      start indexed preview
+    </button>
+  );
+}
+
+function PackageSelectionProbe({
+  packageId,
+  onRender,
+}: Readonly<{
+  packageId: string;
+  onRender(): void;
+}>) {
+  onRender();
+  const selection = useWorkshopPreviewPackageSelection(packageId);
+  return (
+    <output data-testid={`selection-${packageId}`}>
+      {selection.intent?.operation ?? 'none'}
+    </output>
+  );
+}
+
+type TestPreviewSessionPort = Awaited<
+  ReturnType<WorkshopPreviewSessionFactory>
+>;
+
+function createTestPreviewSessionPort(
+  overrides: Partial<TestPreviewSessionPort> = {},
+): TestPreviewSessionPort {
+  return {
+    getSnapshot: () => READY_STATE,
+    getRevision: () => 1,
+    getRegistrySnapshotSource: () => 'current',
+    subscribe: () => () => undefined,
+    connect: () => () => undefined,
+    dispose: () => undefined,
+    start: async () => READY_STATE,
+    importCardFile: async () => READY_STATE,
+    importCardBytes: async () => READY_STATE,
+    importTavernSnapshot: async () => READY_STATE,
+    setPackageIntent: async () => READY_STATE,
+    repair: async () => READY_STATE,
+    undo: async () => READY_STATE,
+    hydrateReleaseDocuments: async () => READY_STATE,
+    applyDirectSwitch: async () => READY_STATE,
+    applyPackageContent: async () => READY_STATE,
+    createTavernApplyPlan: async () => {
+      throw new Error('unused Tavern apply test seam');
+    },
+    loadLocalPreviewNodeDetail: async () => {
+      throw new Error('unused local detail test seam');
+    },
+    loadLocalPreviewEntryContentDetail: async () => {
+      throw new Error('unused local entry detail test seam');
+    },
+    ...overrides,
+  };
+}
+
+describe('Workshop preview React session boundary', () => {
+  it('survives StrictMode replay and child navigation, then ends on unmount', async () => {
+    const fakeWorker = createRespondingWorker();
+    const registryLoad = vi.fn(async () => ({
+      source: 'current' as const,
+      descriptorBytes: new Uint8Array([1]),
+      indexBytes: new Uint8Array([2]),
+    }));
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+    const createSession = vi.fn(() => new WorkshopPreviewSession({
+      workerFactory,
+      registryBytes: { loadForWorker: registryLoad },
+      registryResources: { fetchReleaseDocuments: async () => [] },
+      lifecycleTarget: null,
+      createActionId: () => 'provider_bootstrap',
+    }));
+
+    const view = render(
+      <StrictMode>
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="directory" />
+        </WorkshopPreviewSessionBoundary>
+      </StrictMode>,
+    );
+
+    expect(screen.getByTestId('reason')).toHaveTextContent('initializing');
+    expect(createSession).not.toHaveBeenCalled();
+    expect(workerFactory).not.toHaveBeenCalled();
+    expect(registryLoad).not.toHaveBeenCalled();
+    expect(fakeWorker.requests).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+    await waitFor(() => expect(screen.getByTestId('reason')).toHaveTextContent(
+      'pending-card-context',
+    ));
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(workerFactory).toHaveBeenCalledTimes(1);
+    expect(registryLoad).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
+    expect(screen.getByTestId('registry-source')).toHaveTextContent('current');
+    expect(fakeWorker.terminate).not.toHaveBeenCalled();
+
+    view.rerender(
+      <StrictMode>
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="package" />
+        </WorkshopPreviewSessionBoundary>
+      </StrictMode>,
+    );
+    expect(screen.getByTestId('location')).toHaveTextContent('package');
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.terminate).not.toHaveBeenCalled();
+
+    view.unmount();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'current',
+    'last-known-good',
+  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
+    'exposes the accepted %s source without public snapshot payloads',
+    async (source) => {
+      const fakeWorker = createRespondingWorker();
+      const createSession = () => new WorkshopPreviewSession({
+        workerFactory: () => fakeWorker.worker,
+        registryBytes: {
+          loadForWorker: async () => ({
+            source,
+            descriptorBytes: new Uint8Array([11]),
+            indexBytes: new Uint8Array([22]),
+          }),
+        },
+        registryResources: { fetchReleaseDocuments: async () => [] },
+        lifecycleTarget: null,
+        createActionId: () => `provider_${source}`,
+      });
+
+      render(
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="directory" />
+        </WorkshopPreviewSessionBoundary>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+      await waitFor(() => {
+        expect(screen.getByTestId('registry-source')).toHaveTextContent(source);
+      });
+      expect(document.body).not.toHaveTextContent('descriptorBytes');
+      expect(document.body).not.toHaveTextContent('indexBytes');
+      expect(document.body).not.toHaveTextContent('locator');
+    },
+  );
+
+  it('maps unknown asynchronous details to one privacy-safe error', async () => {
+    const privateDetail = 'signed-url-and-private-card-text-must-not-leak';
+    const fakeWorker = createRespondingWorker();
+    const createSession = () => new WorkshopPreviewSession({
+      workerFactory: () => fakeWorker.worker,
+      registryBytes: {
+        loadForWorker: async () => {
+          throw new Error(privateDetail);
+        },
+      },
+      registryResources: { fetchReleaseDocuments: async () => [] },
+      lifecycleTarget: null,
+    });
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <PreviewProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '暂时无法加载公开目录',
+      );
+    });
+    expect(document.body).not.toHaveTextContent(privateDetail);
+  });
+
+  it('coalesces concurrent first starts behind one lazy session', async () => {
+    const fakeWorker = createRespondingWorker();
+    const registryLoad = vi.fn(async () => ({
+      source: 'current' as const,
+      descriptorBytes: new Uint8Array([1]),
+      indexBytes: new Uint8Array([2]),
+    }));
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+    const createSession = vi.fn(async () => new WorkshopPreviewSession({
+      workerFactory,
+      registryBytes: { loadForWorker: registryLoad },
+      registryResources: { fetchReleaseDocuments: async () => [] },
+      lifecycleTarget: null,
+      createActionId: () => 'coalesced_bootstrap',
+    }));
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <PreviewProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    const start = screen.getByRole('button', { name: 'start preview' });
+    fireEvent.click(start);
+    fireEvent.click(start);
+
+    await waitFor(() => expect(screen.getByTestId('reason')).toHaveTextContent(
+      'pending-card-context',
+    ));
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(workerFactory).toHaveBeenCalledTimes(1);
+    expect(registryLoad).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
+  });
+
+  it('indexes package selection once and isolates unrelated card renders', async () => {
+    let currentState = READY_STATE;
+    let revision = 1;
+    const listeners = new Set<() => void>();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        getSnapshot: () => currentState,
+        getRevision: () => revision,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      })
+    ));
+    const clientRender = vi.fn();
+    const packageARender = vi.fn();
+    const packageBRender = vi.fn();
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <StableClientProbe onRender={clientRender} />
+        <PackageSelectionProbe
+          packageId="dlc:daoyuan.a"
+          onRender={packageARender}
+        />
+        <PackageSelectionProbe
+          packageId="dlc:daoyuan.b"
+          onRender={packageBRender}
+        />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'start indexed preview',
+    }));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    const renderBaseline = {
+      client: clientRender.mock.calls.length,
+      packageA: packageARender.mock.calls.length,
+      packageB: packageBRender.mock.calls.length,
+    };
+
+    currentState = workshopPreviewWorkerViewStateSchemaV4.parse({
+      ...READY_STATE,
+      packageIntents: [{
+        packageId: 'dlc:daoyuan.a',
+        operation: 'add-unlocked',
+        version: null,
+      }],
+    });
+    revision += 1;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+
+    expect(screen.getByTestId('selection-dlc:daoyuan.a'))
+      .toHaveTextContent('add-unlocked');
+    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
+    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
+    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
+
+    revision += 1;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+
+    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
+    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
+    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
+  });
+
+  it('clears a rejected lazy loader so the next intent can retry', async () => {
+    const setPackageIntent = vi.fn(async () => READY_STATE);
+    const dispose = vi.fn();
+    const session = createTestPreviewSessionPort({
+      dispose,
+      setPackageIntent,
+    });
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>()
+      .mockRejectedValueOnce(new Error('chunk unavailable'))
+      .mockResolvedValue(session);
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <PreviewIntentProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+      '检查没有完成',
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
+
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(dispose).not.toHaveBeenCalled();
+  });
+
+  it('disposes a session that resolves after its boundary unmounts', async () => {
+    let resolveSession!: (session: Awaited<
+      ReturnType<WorkshopPreviewSessionFactory>
+    >) => void;
+    const dispose = vi.fn();
+    const subscribe = vi.fn(() => () => undefined);
+    const connect = vi.fn(() => () => undefined);
+    const session = createTestPreviewSessionPort({
+      subscribe,
+      connect,
+      dispose,
+    });
+    const createSession: WorkshopPreviewSessionFactory = () => new Promise(
+      (resolve) => {
+        resolveSession = resolve;
+      },
+    );
+    const view = render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <PreviewIntentProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    view.unmount();
+    await act(async () => {
+      resolveSession(session);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('drops late session notifications after unmount during start', async () => {
+    let resolveStart!: (state: typeof READY_STATE) => void;
+    const listeners = new Set<() => void>();
+    const disconnect = vi.fn();
+    const dispose = vi.fn();
+    const start = vi.fn(() => new Promise<typeof READY_STATE>((resolve) => {
+      resolveStart = resolve;
+    }));
+    const session = createTestPreviewSessionPort({
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      connect: () => disconnect,
+      dispose,
+      start,
+    });
+    const view = render(
+      <WorkshopPreviewSessionBoundary createSession={() => session}>
+        <PreviewProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(listeners.size).toBe(0);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveStart(READY_STATE);
+      for (const listener of listeners) listener();
+      await Promise.resolve();
+    });
+    expect(listeners.size).toBe(0);
+  });
+});

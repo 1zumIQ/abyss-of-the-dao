@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/workshop...",
+  "crons": [
+    {
+      "path": "/workshop/api/internal/maintenance/assets",
+      "schedule": "10 */2 * * *"
+    },
+    {
+      "path": "/workshop/api/internal/maintenance/publication-cleanup",
+      "schedule": "10 */2 * * *"
+    },
+    {
+      "path": "/workshop/api/internal/maintenance/registry",
+      "schedule": "10 */2 * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "codex/workshop-release-hardening": false,
+      "dev": true,
+      "main": false
+    }
+  }
+}

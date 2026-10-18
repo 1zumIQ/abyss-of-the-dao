@@ -1,0 +1,590 @@
+import type {
+  LocalPreviewVerdictDiagnosticCode,
+  LocalPreviewVerdictResultV1,
+} from '@/modules/local-preview/domain';
+
+import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
+import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import {
+  compareViewModelText,
+  freezeLocalPreviewViewModel,
+  uniqueSortedViewModelText,
+} from './shared';
+
+export type LocalPreviewMinimumConflictSetV1 = Readonly<{
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+  nodeIds: readonly string[];
+  edgeIds: readonly string[];
+  unresolvedRelationIds?: readonly string[];
+}>;
+
+export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
+  code: LocalPreviewVerdictDiagnosticCode;
+  severity: 'warning' | 'blocked';
+  title: string;
+  description: string;
+  nodeIds: readonly string[];
+  edgeIds: readonly string[];
+  unresolvedRelationIds: readonly string[];
+  accessibleText: string;
+}>;
+
+export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
+  state:
+    | 'clear'
+    | 'checking'
+    | 'no-verdict'
+    | 'warning'
+    | 'blocked'
+    | 'conflict';
+  title: string;
+  description: string;
+  ariaLive: 'polite';
+  items: readonly LocalPreviewDiagnosticOverlayItemV1[];
+  minimumConflict: Readonly<{
+    explicit: boolean;
+    nodeIds: readonly string[];
+    edgeIds: readonly string[];
+    unresolvedRelationIds: readonly string[];
+  }> | null;
+  highlightedNodeIds: readonly string[];
+  highlightedEdgeIds: readonly string[];
+  highlightedUnresolvedRelationIds: readonly string[];
+  accessibleText: string;
+}>;
+
+/**
+ * Minimal graph read model consumed by diagnostics. Keeping this structural
+ * port here prevents the overlay and full graph projector from depending on
+ * each other's implementation modules.
+ */
+export type LocalPreviewDiagnosticGraphV1 = Readonly<{
+  nodes: readonly Readonly<{
+    nodeId: string;
+    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+    activity: Readonly<{
+      proposed: 'absent' | 'active' | 'inactive' | 'unverified';
+    }>;
+    availability: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+  edges: readonly Readonly<{
+    edgeId: string;
+    kind: 'dependency' | 'conflict';
+    sourceNodeId: string;
+    targetNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    declarations: Readonly<{
+      proposed: readonly unknown[];
+    }>;
+    satisfaction: Readonly<{
+      proposed: 'absent' | 'inactive' | 'satisfied' | 'unsatisfied'
+        | 'conflicting' | 'unverified';
+    }>;
+  }>[];
+  unresolvedRelations: readonly Readonly<{
+    relationId: string;
+    kind: 'dependency' | 'conflict';
+    declaredByNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    ranges: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+}>;
+
+export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
+  graph: LocalPreviewDiagnosticGraphV1;
+  verdict: LocalPreviewVerdictResultV1;
+  minimumConflict?: LocalPreviewMinimumConflictSetV1 | null;
+}>;
+
+type DiagnosticPresentation = Readonly<{
+  category: LocalPreviewDiagnosticCategoryV1;
+  severity: LocalPreviewDiagnosticOverlayItemV1['severity'];
+  title: string;
+  description: string;
+}>;
+
+export const localPreviewDiagnosticCategoryLabelsV1 = {
+  content: '内容状态',
+  matching: '条目识别',
+  relation: '依赖关系',
+  environment: '运行环境',
+  coverage: '检查范围',
+} as const;
+
+export type LocalPreviewDiagnosticCategoryV1 =
+  keyof typeof localPreviewDiagnosticCategoryLabelsV1;
+
+export const localPreviewDiagnosticPresentationV1 = {
+  CARD_MANIFEST_NAME_MISMATCH: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '无法确认角色卡类型',
+    description: '仍可查看内容，但暂时不能调整内置组件。',
+  },
+  CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
+    category: 'content',
+    severity: 'warning',
+    title: '内置内容有改动',
+    description: '这些改动会保留，调整前请先确认内容。',
+  },
+  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
+    category: 'coverage',
+    severity: 'warning',
+    title: '目录缺少 Tavern 内容指纹',
+    description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
+  },
+  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
+    category: 'matching',
+    severity: 'warning',
+    title: '找到多个相似条目',
+    description: '无法确定要调整哪一项，请手动确认。',
+  },
+  CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
+    category: 'matching',
+    severity: 'warning',
+    title: '找不到对应条目',
+    description: '其他内容仍可继续检查。',
+  },
+  CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
+    category: 'matching',
+    severity: 'warning',
+    title: '无法读取条目开关',
+    description: '请在 SillyTavern 中确认这一项。',
+  },
+  PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
+    category: 'content',
+    severity: 'blocked',
+    title: '找不到这个扩展版本',
+    description: '请刷新页面后重新选择角色卡。',
+  },
+  PACKAGE_RELEASE_ARTIFACT_MISMATCH: {
+    category: 'content',
+    severity: 'blocked',
+    title: '扩展内容与版本记录不一致',
+    description: '为避免选错版本，本次不会继续调整。',
+  },
+  PACKAGE_RELEASE_PACKAGE_CONTRADICTION: {
+    category: 'content',
+    severity: 'blocked',
+    title: '同一扩展出现多个版本',
+    description: '请检查角色卡中的重复版本信息。',
+  },
+  PACKAGE_RELEASE_ENTRY_CONTRADICTION: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '条目归属不明确',
+    description: '无法确定这项内容属于哪个版本。',
+  },
+  PACKAGE_RELEASE_ENTRY_DUPLICATE: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '发现重复条目',
+    description: '同一项内容在角色卡中出现了多次。',
+  },
+  PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '条目与扩展记录不一致',
+    description: '这项内容的类型或来源无法确认。',
+  },
+  PACKAGE_RELEASE_DOCUMENT_MISSING: {
+    category: 'coverage',
+    severity: 'blocked',
+    title: '扩展内容尚未读取完成',
+    description: '请稍后重试。',
+  },
+  PACKAGE_RELEASE_ENTRY_MISSING: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '扩展缺少内容',
+    description: '角色卡中没有找到这个版本应包含的全部条目。',
+  },
+  PACKAGE_RELEASE_ENTRY_UNEXPECTED: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '扩展包含额外内容',
+    description: '角色卡中的条目与这个版本不一致。',
+  },
+  PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '条目类型不一致',
+    description: '角色卡中的条目类型与这个版本不一致。',
+  },
+  PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '无法读取条目开关',
+    description: '请在 SillyTavern 中确认后再调整。',
+  },
+  PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: {
+    category: 'coverage',
+    severity: 'blocked',
+    title: '无法确认已撤回的版本',
+    description: '这个版本不能加入新的调整。',
+  },
+  TAVERN_EXTENSION_MISSING: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '缺少角色卡所需插件',
+    description: '请先在 SillyTavern 中安装角色卡声明的插件。',
+  },
+  TAVERN_EXTENSION_DISABLED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '角色卡所需插件未启用',
+    description: '请先在 SillyTavern 中启用对应插件。',
+  },
+  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '插件版本不兼容',
+    description: '请更新或更换为角色卡支持的插件版本。',
+  },
+  TAVERN_EXTENSION_STATUS_UNVERIFIED: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件状态未完整确认',
+    description: '已读取插件，但无法确认它的版本或安装状态。',
+  },
+  TAVERN_EXTENSION_UPDATE_AVAILABLE: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件有可用更新',
+    description: '当前版本可继续检查，建议在使用前更新。',
+  },
+  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
+    category: 'environment',
+    severity: 'warning',
+    title: 'Regex 标识发生冲突',
+    description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
+  },
+  DEPENDENCY_UNSATISFIABLE: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '找不到兼容的版本组合',
+    description: '请更换版本、取消移除或调整开关。',
+  },
+  DEPENDENCY_CONFLICT: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '选择的内容存在冲突',
+    description: '请移除其中一项或更换版本。',
+  },
+  DEPENDENCY_CYCLE: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '这些扩展互相依赖',
+    description: '无法确定加载顺序，请调整选择。',
+  },
+  DISABLED_DEPENDENCY_REQUIRED: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '需要的前置内容已停用',
+    description: '请先启用它，再重新检查。',
+  },
+  HARD_EXCLUSION_REQUIRED: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '已移除的内容仍被需要',
+    description: '请保留它，或移除依赖它的扩展。',
+  },
+  HARD_PIN_UNAVAILABLE: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '锁定的版本不可用',
+    description: '请取消锁定或选择其他版本。',
+  },
+  RESOLUTION_RESULT_INVALID: {
+    category: 'coverage',
+    severity: 'blocked',
+    title: '无法自动检查这项调整',
+    description: '调整已记录，请在 SillyTavern 中确认效果。',
+  },
+  DEPENDENCY_MISSING: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '缺少必需内容',
+    description: '请先加入所需的扩展或组件。',
+  },
+  DEPENDENCY_RANGE_UNSATISFIED: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '前置版本不兼容',
+    description: '请更换为符合要求的版本。',
+  },
+  DECLARED_CONFLICT: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '启用的内容互相冲突',
+    description: '请查看图中标出的关系。',
+  },
+  CORE_INCOMPATIBLE: {
+    category: 'relation',
+    severity: 'blocked',
+    title: '与当前角色卡版本不兼容',
+    description: '请更换扩展版本，或升级角色卡。',
+  },
+  UNAVAILABLE_PACKAGE_RELEASE: {
+    category: 'content',
+    severity: 'blocked',
+    title: '选择中包含不可用版本',
+    description: '请移除已撤回或下架的版本。',
+  },
+  PREPARED_ENTRY_NOT_UNIQUE: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '无法确定要调整的条目',
+    description: '请先处理重复或相似内容。',
+  },
+  MODIFIED_LOCAL_CONTENT: {
+    category: 'content',
+    severity: 'warning',
+    title: '扩展内容有本地修改',
+    description: '这些修改会保留，可在调整差异中查看。',
+  },
+  SOFT_CONTENT_CONFLICT: {
+    category: 'relation',
+    severity: 'warning',
+    title: '有些内容可能互相影响',
+    description: '可以继续使用，建议在 SillyTavern 中确认效果。',
+  },
+  EXTERNAL_SCOPE_UNVERIFIED: {
+    category: 'coverage',
+    severity: 'warning',
+    title: '请在 SillyTavern 中确认效果',
+    description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
+  },
+} as const satisfies Readonly<Record<
+  LocalPreviewVerdictDiagnosticCode,
+  DiagnosticPresentation
+>>;
+
+function validReferences(
+  graph: LocalPreviewDiagnosticGraphV1,
+  minimumConflict: LocalPreviewMinimumConflictSetV1,
+): Readonly<{
+  nodeIds: readonly string[];
+  edgeIds: readonly string[];
+  unresolvedRelationIds: readonly string[];
+}> {
+  const nodes = new Set(graph.nodes.map(({ nodeId }) => nodeId));
+  const edges = new Set(graph.edges.map(({ edgeId }) => edgeId));
+  const unresolved = new Set(graph.unresolvedRelations.map(({ relationId }) => relationId));
+  return {
+    nodeIds: uniqueSortedViewModelText(minimumConflict.nodeIds.filter((id) => nodes.has(id))),
+    edgeIds: uniqueSortedViewModelText(minimumConflict.edgeIds.filter((id) => edges.has(id))),
+    unresolvedRelationIds: uniqueSortedViewModelText(
+      (minimumConflict.unresolvedRelationIds ?? []).filter((id) => unresolved.has(id)),
+    ),
+  };
+}
+
+function derivedConflictReferences(
+  graph: LocalPreviewDiagnosticGraphV1,
+): Readonly<{
+  nodeIds: readonly string[];
+  edgeIds: readonly string[];
+  unresolvedRelationIds: readonly string[];
+}> {
+  const conflictEdges = graph.edges.filter(({ attention }) => attention === 'conflict');
+  return {
+    nodeIds: uniqueSortedViewModelText(conflictEdges.flatMap(({ sourceNodeId, targetNodeId }) => (
+      [sourceNodeId, targetNodeId]
+    ))),
+    edgeIds: uniqueSortedViewModelText(conflictEdges.map(({ edgeId }) => edgeId)),
+    unresolvedRelationIds: Object.freeze([]),
+  };
+}
+
+function derivedDependencyReferences(
+  graph: LocalPreviewDiagnosticGraphV1,
+  code:
+    | 'DEPENDENCY_MISSING'
+    | 'DEPENDENCY_RANGE_UNSATISFIED'
+    | 'DEPENDENCY_CYCLE',
+): ReturnType<typeof validReferences> {
+  const cycleNodeIds = new Set(graph.nodes
+    .filter(({ diagnosticCodes }) => diagnosticCodes.includes('DEPENDENCY_CYCLE'))
+    .map(({ nodeId }) => nodeId));
+  const nodeById = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
+  const edges = graph.edges.filter((edge) => {
+    if (edge.kind !== 'dependency') return false;
+    if (code === 'DEPENDENCY_CYCLE') {
+      return cycleNodeIds.has(edge.sourceNodeId)
+        && cycleNodeIds.has(edge.targetNodeId)
+        && edge.declarations.proposed.length > 0;
+    }
+    if (edge.satisfaction.proposed !== 'unsatisfied') return false;
+    const targetActivity = nodeById.get(edge.targetNodeId)?.activity.proposed;
+    return code === 'DEPENDENCY_MISSING'
+      ? targetActivity !== 'active'
+      : targetActivity === 'active';
+  });
+  const unresolved = code === 'DEPENDENCY_MISSING'
+    ? graph.unresolvedRelations.filter((relation) => (
+        relation.kind === 'dependency'
+        && relation.attention === 'blocked'
+        && relation.ranges.proposed !== null
+      ))
+    : [];
+  return {
+    nodeIds: uniqueSortedViewModelText([
+      ...graph.nodes
+        .filter(({ diagnosticCodes }) => diagnosticCodes.includes(code))
+        .map(({ nodeId }) => nodeId),
+      ...edges.flatMap(({ sourceNodeId, targetNodeId }) => [sourceNodeId, targetNodeId]),
+      ...unresolved.map(({ declaredByNodeId }) => declaredByNodeId),
+    ]),
+    edgeIds: uniqueSortedViewModelText(edges.map(({ edgeId }) => edgeId)),
+    unresolvedRelationIds: uniqueSortedViewModelText(
+      unresolved.map(({ relationId }) => relationId),
+    ),
+  };
+}
+
+function referencesForCode(
+  graph: LocalPreviewDiagnosticGraphV1,
+  code: LocalPreviewVerdictDiagnosticCode,
+  explicitCodes: ReadonlySet<LocalPreviewVerdictDiagnosticCode>,
+  explicit: ReturnType<typeof validReferences> | null,
+): ReturnType<typeof validReferences> {
+  if (explicit && explicitCodes.has(code)) return explicit;
+  const nodeIds = graph.nodes
+    .filter(({ diagnosticCodes }) => diagnosticCodes.includes(code))
+    .map(({ nodeId }) => nodeId);
+  if (code === 'DEPENDENCY_CONFLICT' || code === 'DECLARED_CONFLICT') {
+    return derivedConflictReferences(graph);
+  }
+  if (
+    code === 'DEPENDENCY_MISSING'
+    || code === 'DEPENDENCY_RANGE_UNSATISFIED'
+    || code === 'DEPENDENCY_CYCLE'
+  ) {
+    return derivedDependencyReferences(graph, code);
+  }
+  if (code === 'UNAVAILABLE_PACKAGE_RELEASE') {
+    nodeIds.push(...graph.nodes.filter(({ availability }) => (
+      availability.proposed !== null && availability.proposed !== 'available'
+    )).map(({ nodeId }) => nodeId));
+  }
+  return {
+    nodeIds: uniqueSortedViewModelText(nodeIds),
+    edgeIds: Object.freeze([]),
+    unresolvedRelationIds: Object.freeze([]),
+  };
+}
+
+function overlayState(
+  verdict: LocalPreviewVerdictResultV1,
+  hasConflict: boolean,
+): LocalPreviewDiagnosticOverlayViewModelV1['state'] {
+  if (verdict.status === 'no-verdict') {
+    return verdict.reason === 'checking' ? 'checking' : 'no-verdict';
+  }
+  if (hasConflict) return 'conflict';
+  if (verdict.verdict === 'invalid') return 'blocked';
+  if (verdict.verdict === 'valid-with-warnings') return 'warning';
+  return 'clear';
+}
+
+function overlayCopy(
+  verdict: LocalPreviewVerdictResultV1,
+  state: LocalPreviewDiagnosticOverlayViewModelV1['state'],
+  diagnosticCount: number,
+): readonly [string, string] {
+  if (state === 'conflict') {
+    return ['发现冲突', '请处理下方标出的冲突。'];
+  }
+  if (verdict.status === 'no-verdict') {
+    const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
+    return [presentation.title, presentation.description];
+  }
+  if (state === 'blocked') return ['暂时无法继续', '请先处理以下问题。'];
+  if (state === 'warning') {
+    return [`${diagnosticCount} 项需留意`, '这些提示不影响继续调整。'];
+  }
+  return ['检查完成', '没有发现问题。'];
+}
+
+/** Creates a bounded overlay without inventing node ownership for global findings. */
+export function createLocalPreviewDiagnosticOverlayViewModelV1(
+  input: LocalPreviewDiagnosticOverlayInputV1,
+): LocalPreviewDiagnosticOverlayViewModelV1 {
+  assertLocalPreviewViewModelProfileV1(
+    'diagnostics',
+    new Set([
+      ...input.verdict.diagnosticCodes,
+      ...(input.minimumConflict?.diagnosticCodes ?? []),
+    ]).size,
+  );
+  if (input.minimumConflict) {
+    assertLocalPreviewViewModelProfileV1(
+      'minimumConflictNodeIds',
+      input.minimumConflict.nodeIds.length,
+    );
+    assertLocalPreviewViewModelProfileV1(
+      'minimumConflictEdgeIds',
+      input.minimumConflict.edgeIds.length,
+    );
+    assertLocalPreviewViewModelProfileV1(
+      'minimumConflictUnresolvedRelationIds',
+      input.minimumConflict.unresolvedRelationIds?.length ?? 0,
+    );
+  }
+  const explicit = input.minimumConflict
+    ? validReferences(input.graph, input.minimumConflict)
+    : null;
+  const explicitCodes = new Set(input.minimumConflict?.diagnosticCodes ?? []);
+  const diagnosticCodes = uniqueSortedViewModelText([
+    ...input.verdict.diagnosticCodes,
+    ...(input.minimumConflict?.diagnosticCodes ?? []),
+  ]) as readonly LocalPreviewVerdictDiagnosticCode[];
+  const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
+    const presentation = localPreviewDiagnosticPresentationV1[code];
+    const references = referencesForCode(input.graph, code, explicitCodes, explicit);
+    return {
+      code,
+      ...presentation,
+      ...references,
+      accessibleText: `${presentation.title}。${presentation.description}`,
+    };
+  }).sort((left, right) => (
+    Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
+    || compareViewModelText(left.code, right.code)
+  ));
+  const derived = derivedConflictReferences(input.graph);
+  const conflictReferences = explicit ?? derived;
+  const hasConflict = conflictReferences.edgeIds.length > 0
+    || (explicit !== null && explicitCodes.has('DEPENDENCY_CONFLICT'))
+    || (explicit !== null && explicitCodes.has('DECLARED_CONFLICT'));
+  const state = overlayState(input.verdict, hasConflict);
+  const [title, description] = overlayCopy(input.verdict, state, items.length);
+  const minimumConflict = hasConflict
+    ? {
+        explicit: explicit !== null,
+        ...conflictReferences,
+      }
+    : null;
+  const highlightedNodeIds = uniqueSortedViewModelText(items.flatMap(({ nodeIds }) => nodeIds));
+  const highlightedEdgeIds = uniqueSortedViewModelText(items.flatMap(({ edgeIds }) => edgeIds));
+  const highlightedUnresolvedRelationIds = uniqueSortedViewModelText(items.flatMap(
+    ({ unresolvedRelationIds }) => unresolvedRelationIds,
+  ));
+  return freezeLocalPreviewViewModel({
+    state,
+    title,
+    description,
+    ariaLive: 'polite' as const,
+    items,
+    minimumConflict,
+    highlightedNodeIds,
+    highlightedEdgeIds,
+    highlightedUnresolvedRelationIds,
+    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}`,
+  }) as LocalPreviewDiagnosticOverlayViewModelV1;
+}

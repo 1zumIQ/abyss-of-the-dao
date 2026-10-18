@@ -1,0 +1,273 @@
+import 'server-only';
+
+import {
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  registryContentBaseUrlSchema,
+  registrySignatureSchemaV1,
+  registryTrustDomainSchema,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
+  type RegistryIndex,
+  type RegistrySnapshotDescriptorWireV1,
+  type RegistryTrustDomain,
+} from '@/modules/registry/domain';
+
+export type MaterializedRegistryFetchOptions = Readonly<{
+  cache: 'no-store' | 'force-cache';
+}>;
+
+export type MaterializedRegistryByteFetcher = (
+  url: string,
+  options: MaterializedRegistryFetchOptions,
+) => Promise<Uint8Array>;
+
+export type MaterializedRegistryCurrentPointerReader = () => Promise<Uint8Array>;
+
+export type MaterializedRegistryTrustKey = Readonly<{
+  keyId: string;
+  rawPublicKey: Uint8Array;
+}>;
+
+/**
+ * Build-owned trust metadata. A descriptor can select a key that is already in
+ * this allowlist, but content read from the Registry can never add a trust root.
+ */
+export type MaterializedRegistryBuiltInTrustRoot = Readonly<{
+  trustDomain: RegistryTrustDomain;
+  contentBaseUrl: string;
+  keys: readonly MaterializedRegistryTrustKey[];
+}>;
+
+export type MaterializedRegistrySnapshot = Readonly<{
+  descriptor: RegistrySnapshotDescriptorWireV1;
+  index: RegistryIndex;
+}>;
+
+export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnapshot>;
+
+export class MaterializedRegistryReadError extends Error {
+  readonly code = 'MATERIALIZED_REGISTRY_READ_FAILED' as const;
+
+  constructor() {
+    super('Materialized Registry is unavailable');
+    this.name = 'MaterializedRegistryReadError';
+  }
+}
+
+export type MaterializedRegistryReaderOptions = Readonly<{
+  readCurrentPointer: MaterializedRegistryCurrentPointerReader;
+  fetchImmutableBytes: MaterializedRegistryByteFetcher;
+  /** Must be imported from the Workshop build's domain-specific key allowlist. */
+  builtInTrustRoot: MaterializedRegistryBuiltInTrustRoot;
+  verifiedSnapshotCache?: false | Readonly<{
+    maxEntries: number;
+    maxCanonicalBytes: number;
+  }>;
+}>;
+
+type StableTrustRoot = Readonly<{
+  trustDomain: RegistryTrustDomain;
+  contentBaseUrl: string;
+  keys: ReadonlyMap<string, Uint8Array>;
+}>;
+
+const DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_ENTRIES = 2;
+const DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_CANONICAL_BYTES = 32 * 1024 * 1024;
+
+type VerifiedSnapshotCacheEntry = Readonly<{
+  canonicalByteLength: number;
+  snapshot: MaterializedRegistrySnapshot;
+}>;
+
+function resolveVerifiedSnapshotCacheLimits(
+  input: MaterializedRegistryReaderOptions['verifiedSnapshotCache'],
+): Readonly<{
+  maxEntries: number;
+  maxCanonicalBytes: number;
+}> | null {
+  if (input === false) return null;
+  const limits = input ?? {
+    maxEntries: DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_ENTRIES,
+    maxCanonicalBytes: DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_CANONICAL_BYTES,
+  };
+  if (
+    !Number.isSafeInteger(limits.maxEntries)
+    || limits.maxEntries <= 0
+    || !Number.isSafeInteger(limits.maxCanonicalBytes)
+    || limits.maxCanonicalBytes <= 0
+  ) {
+    throw new TypeError('Materialized Registry verified snapshot cache is invalid');
+  }
+  return Object.freeze({
+    maxEntries: limits.maxEntries,
+    maxCanonicalBytes: limits.maxCanonicalBytes,
+  });
+}
+
+function snapshotTrustRoot(input: MaterializedRegistryBuiltInTrustRoot): StableTrustRoot {
+  const trustDomain = registryTrustDomainSchema.parse(input.trustDomain);
+  const contentBaseUrl = registryContentBaseUrlSchema.parse(input.contentBaseUrl);
+  const keys = new Map<string, Uint8Array>();
+
+  for (const key of input.keys) {
+    const keyId = registrySignatureSchemaV1.shape.keyId.safeParse(key.keyId);
+    if (
+      !keyId.success
+      || keys.has(keyId.data)
+      || !(key.rawPublicKey instanceof Uint8Array)
+      || key.rawPublicKey.byteLength !== 32
+    ) {
+      throw new TypeError('Materialized Registry trust root is invalid');
+    }
+    keys.set(keyId.data, Uint8Array.from(key.rawPublicKey));
+  }
+  if (keys.size === 0) {
+    throw new TypeError('Materialized Registry trust root is invalid');
+  }
+
+  return Object.freeze({ trustDomain, contentBaseUrl, keys });
+}
+
+function resolveAuthenticatedIndexUrl(
+  descriptor: RegistrySnapshotDescriptorWireV1,
+  trustRoot: StableTrustRoot,
+): string {
+  if (
+    descriptor.trustDomain !== trustRoot.trustDomain
+    || descriptor.contentBaseUrl !== trustRoot.contentBaseUrl
+  ) {
+    throw new MaterializedRegistryReadError();
+  }
+
+  const resolved = new URL(descriptor.indexPath, descriptor.contentBaseUrl).toString();
+  if (resolved !== `${trustRoot.contentBaseUrl}${descriptor.indexPath}`) {
+    throw new MaterializedRegistryReadError();
+  }
+  return resolved;
+}
+
+function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1): void {
+  if (Date.now() < Date.parse(descriptor.createdAt)) {
+    throw new MaterializedRegistryReadError();
+  }
+}
+
+/**
+ * Reads one complete signed generation. The mutable descriptor is deliberately
+ * fetched exactly once per call; every later locator comes from those verified
+ * bytes, so a concurrent current-pointer change cannot mix generations.
+ *
+ * SSR intentionally relaxes only the descriptor expiry bound. An expired but
+ * correctly signed generation remains safe for read-only search indexing; a
+ * not-yet-started generation is still rejected, while the browser consumer
+ * session owns the complete interactive freshness gate.
+ */
+export function createMaterializedRegistryReader(
+  options: MaterializedRegistryReaderOptions,
+): MaterializedRegistryReader {
+  if (typeof options.readCurrentPointer !== 'function') {
+    throw new TypeError('Materialized Registry current pointer reader is invalid');
+  }
+  if (typeof options.fetchImmutableBytes !== 'function') {
+    throw new TypeError('Materialized Registry immutable byte fetcher is invalid');
+  }
+  const readCurrentPointer = options.readCurrentPointer;
+  const fetchImmutableBytes = options.fetchImmutableBytes;
+  const trustRoot = snapshotTrustRoot(options.builtInTrustRoot);
+  const cacheLimits = resolveVerifiedSnapshotCacheLimits(
+    options.verifiedSnapshotCache,
+  );
+  const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
+  const inflightSnapshots = new Map<string, Promise<MaterializedRegistrySnapshot>>();
+  let cachedCanonicalByteLength = 0;
+
+  const readCachedSnapshot = (
+    descriptorIdentity: string,
+  ): MaterializedRegistrySnapshot | null => {
+    const cached = verifiedSnapshots.get(descriptorIdentity);
+    if (!cached) return null;
+    verifiedSnapshots.delete(descriptorIdentity);
+    verifiedSnapshots.set(descriptorIdentity, cached);
+    return cached.snapshot;
+  };
+
+  const cacheVerifiedSnapshot = (
+    descriptorIdentity: string,
+    entry: VerifiedSnapshotCacheEntry,
+  ): void => {
+    if (
+      cacheLimits === null
+      || entry.canonicalByteLength > cacheLimits.maxCanonicalBytes
+    ) return;
+    verifiedSnapshots.set(descriptorIdentity, entry);
+    cachedCanonicalByteLength += entry.canonicalByteLength;
+    while (
+      verifiedSnapshots.size > cacheLimits.maxEntries
+      || cachedCanonicalByteLength > cacheLimits.maxCanonicalBytes
+    ) {
+      const oldest = verifiedSnapshots.entries().next().value as
+        | readonly [string, VerifiedSnapshotCacheEntry]
+        | undefined;
+      if (!oldest) break;
+      verifiedSnapshots.delete(oldest[0]);
+      cachedCanonicalByteLength -= oldest[1].canonicalByteLength;
+    }
+  };
+
+  return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
+    try {
+      const descriptorBytes = await readCurrentPointer();
+      const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+        descriptorBytes,
+      );
+      const descriptor = verifiedDescriptor.wire;
+      const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
+      const cached = readCachedSnapshot(descriptorIdentity);
+      if (cached) return cached;
+      const inflight = inflightSnapshots.get(descriptorIdentity);
+      if (inflight) return await inflight;
+
+      const pending = (async () => {
+        const indexUrl = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+        const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
+        if (!rawPublicKey) throw new MaterializedRegistryReadError();
+
+        await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+          trustDomain: trustRoot.trustDomain,
+          keyId: descriptor.signature.keyId,
+          rawPublicKey,
+        });
+        assertDescriptorHasStarted(descriptor);
+
+        const indexBytes = await fetchImmutableBytes(
+          indexUrl,
+          Object.freeze({ cache: 'force-cache' }),
+        );
+        const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
+          descriptor,
+          indexBytes,
+        );
+        const snapshot = Object.freeze({
+          descriptor,
+          index: verifiedIndex.current,
+        });
+        cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+          canonicalByteLength: verifiedIndex.identity.byteLength,
+          snapshot,
+        }));
+        return snapshot;
+      })();
+      const tracked = pending.finally(() => {
+        if (inflightSnapshots.get(descriptorIdentity) === tracked) {
+          inflightSnapshots.delete(descriptorIdentity);
+        }
+      });
+      inflightSnapshots.set(descriptorIdentity, tracked);
+      return await tracked;
+    } catch {
+      // Never expose provider URLs, response bodies, key IDs, or verifier detail
+      // through the public read-model boundary.
+      throw new MaterializedRegistryReadError();
+    }
+  };
+}

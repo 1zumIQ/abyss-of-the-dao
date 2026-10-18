@@ -1,0 +1,357 @@
+'use client';
+
+import {
+  createBrowserAuthFacade,
+  type BrowserAuthFacade,
+  type BrowserConsumerAuthorization,
+  type BrowserAuthLoginResult,
+} from '@daoyuan/auth/browser';
+import type {
+  AuthPromptState,
+  AuthSessionResponse,
+  AuthStatus,
+  ConsumerPolicyId,
+} from '@daoyuan/auth/contracts';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+
+export type AuthContextValue = {
+  status: AuthStatus;
+  session?: Extract<AuthSessionResponse, { authenticated: true }>;
+  consumerAuthorizations: readonly BrowserConsumerAuthorization[];
+  dismissPrompt(): void;
+  expireSession(consumerPolicyId?: ConsumerPolicyId): void;
+  fetchConsumer(
+    consumerPolicyId: ConsumerPolicyId,
+    input: string | URL,
+    init?: RequestInit,
+  ): Promise<Response>;
+  openSettings(): void;
+  requireConsumer(consumerPolicyId: ConsumerPolicyId): boolean | Promise<boolean>;
+  requireSession(): boolean | Promise<boolean>;
+};
+
+export type AuthNotice = {
+  message: string;
+  tone: 'info' | 'success' | 'error';
+};
+
+export type AuthSettingsDialogRenderProps = {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  status: AuthStatus;
+  session?: Extract<AuthSessionResponse, { authenticated: true }>;
+  error?: string;
+  onLogin(): void;
+  onLogout(): void;
+};
+
+export type AuthPromptDialogRenderProps = {
+  state: AuthPromptState;
+  onOpenChange(open: boolean): void;
+  onLogin(): void;
+};
+
+export type AuthDialogsRenderProps = {
+  isEmbed: boolean;
+  settings?: AuthSettingsDialogRenderProps;
+  prompt: AuthPromptDialogRenderProps;
+};
+
+export type AuthProviderProps = {
+  children: ReactNode;
+  isEmbed?: boolean;
+  notify?(notice: AuthNotice): void;
+  onPromptDismiss?(): void;
+  Dialogs?: ComponentType<AuthDialogsRenderProps>;
+};
+
+const AuthContext = createContext<AuthContextValue>({
+  status: 'unknown',
+  consumerAuthorizations: [],
+  dismissPrompt: () => undefined,
+  expireSession: () => undefined,
+  fetchConsumer: (_consumerPolicyId, input, init) => globalThis.fetch(input, init),
+  openSettings: () => undefined,
+  // Isolated render helpers can omit the root provider. Their business
+  // capability remains the write authority in that fallback.
+  requireSession: () => true,
+  requireConsumer: () => true,
+});
+
+export function AuthProvider({
+  children,
+  isEmbed = false,
+  notify,
+  onPromptDismiss,
+  Dialogs,
+}: AuthProviderProps) {
+  const [facade] = useState<BrowserAuthFacade>(() => createBrowserAuthFacade({
+    surface: isEmbed ? 'wiki-iframe' : 'wiki-top-level',
+  }));
+
+  const subscribe = useCallback(
+    (listener: () => void) => facade.subscribe(listener),
+    [facade],
+  );
+  const getSnapshot = useCallback(() => facade.getSnapshot(), [facade]);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const { session, status } = snapshot;
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsError, setSettingsError] = useState<string>();
+  const [prompt, setPrompt] = useState<AuthPromptState>({
+    open: false,
+    reason: 'required',
+  });
+  const promptConsumerPolicyId = useRef<ConsumerPolicyId | undefined>(undefined);
+
+  const showPrompt = useCallback((
+    reason: AuthPromptState['reason'],
+    error?: string,
+  ) => {
+    setPrompt({
+      open: true,
+      reason,
+      ...(error ? { error } : {}),
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleLoginResult = (result: BrowserAuthLoginResult) => {
+      switch (result.kind) {
+        case 'redirected':
+          return;
+        case 'authenticated':
+          promptConsumerPolicyId.current = undefined;
+          setSettingsError(undefined);
+          if (result.intent === 'settings') {
+            setSettingsOpen(true);
+            return;
+          }
+          setPrompt((current) => ({
+            ...current,
+            open: false,
+            error: undefined,
+            notice: undefined,
+          }));
+          notify?.({ message: 'Discord 已连接', tone: 'success' });
+          return;
+        case 'authorized':
+          promptConsumerPolicyId.current = undefined;
+          setPrompt((current) => ({
+            ...current,
+            open: false,
+            error: undefined,
+            notice: undefined,
+          }));
+          notify?.({ message: 'Discord 已连接', tone: 'success' });
+          return;
+        case 'user-cancelled':
+          if (result.intent === 'settings') {
+            setSettingsOpen(false);
+            setSettingsError(undefined);
+            notify?.({
+              message: result.presentation.message,
+              tone: 'info',
+            });
+            return;
+          }
+          showPrompt('required', result.presentation.message);
+          return;
+        case 'failure':
+          if (
+            result.intent === 'settings'
+            && result.failure.kind === 'terminal'
+            && result.failure.stage === 'oauth-callback'
+          ) {
+            setSettingsOpen(false);
+            setSettingsError(undefined);
+            notify?.({
+              message: result.presentation.message,
+              tone: 'error',
+            });
+            return;
+          }
+          if (result.intent === 'settings') {
+            setSettingsError(result.presentation.message);
+            return;
+          }
+          showPrompt('required', result.presentation.message);
+      }
+    };
+    return facade.subscribeLoginResults(handleLoginResult);
+  }, [facade, notify, showPrompt]);
+
+  useEffect(() => {
+    facade.setSurface(isEmbed ? 'wiki-iframe' : 'wiki-top-level');
+  }, [facade, isEmbed]);
+
+  useEffect(() => {
+    facade.start();
+    return () => facade.stop();
+  }, [facade]);
+
+  const dismissPrompt = useCallback(() => {
+    facade.cancelLogin();
+    promptConsumerPolicyId.current = undefined;
+    setPrompt((current) => ({
+      ...current,
+      error: undefined,
+      notice: undefined,
+      open: false,
+    }));
+  }, [facade]);
+
+  const requireSession = useCallback(async (): Promise<boolean> => {
+    if (facade.getSnapshot().session) return true;
+    const outcome = await facade.requireSession();
+    if (outcome.kind === 'authenticated') return true;
+    showPrompt(
+      'required',
+      outcome.kind === 'failure' ? outcome.presentation.message : undefined,
+    );
+    return false;
+  }, [facade, showPrompt]);
+
+  const requireConsumer = useCallback(async (
+    consumerPolicyId: ConsumerPolicyId,
+  ): Promise<boolean> => {
+    const current = facade.getSnapshot();
+    if (
+      current.session
+      || current.consumerAuthorizations.some(
+        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
+      )
+    ) return true;
+    const outcome = await facade.requireConsumer(consumerPolicyId);
+    if (outcome.kind === 'authorized') return true;
+    promptConsumerPolicyId.current = consumerPolicyId;
+    showPrompt(
+      'required',
+      outcome.kind === 'failure' ? outcome.presentation.message : undefined,
+    );
+    return false;
+  }, [facade, showPrompt]);
+
+  const expireSession = useCallback((consumerPolicyId?: ConsumerPolicyId) => {
+    facade.expireSession();
+    promptConsumerPolicyId.current = consumerPolicyId;
+    showPrompt('expired');
+  }, [facade, showPrompt]);
+
+  const fetchConsumer = useCallback((
+    consumerPolicyId: ConsumerPolicyId,
+    input: string | URL,
+    init?: RequestInit,
+  ) => facade.fetchConsumer(consumerPolicyId, input, init), [facade]);
+
+  const openSettings = useCallback(() => {
+    if (isEmbed) return;
+    setSettingsOpen(true);
+    setSettingsError(undefined);
+    void facade.loadSession();
+  }, [facade, isEmbed]);
+
+  const startDiscordLogin = useCallback((
+    intent: 'settings' | 'prompt',
+  ) => {
+    setSettingsError(undefined);
+    setPrompt((current) => ({
+      ...current,
+      error: undefined,
+      notice: undefined,
+    }));
+    const consumerPolicyId = intent === 'prompt'
+      ? promptConsumerPolicyId.current
+      : undefined;
+    if (consumerPolicyId) {
+      facade.startConsumerLogin(consumerPolicyId);
+      return;
+    }
+    facade.startLogin(intent);
+  }, [facade]);
+
+  const logout = useCallback(async () => {
+    setSettingsError(undefined);
+    const result = await facade.logout();
+    if (result.kind === 'failure') setSettingsError('退出失败，请稍后重试');
+  }, [facade]);
+
+  const context = useMemo<AuthContextValue>(() => ({
+    status,
+    ...(session ? { session } : {}),
+    consumerAuthorizations: snapshot.consumerAuthorizations,
+    dismissPrompt,
+    expireSession,
+    fetchConsumer,
+    openSettings,
+    requireConsumer,
+    requireSession,
+  }), [
+    dismissPrompt,
+    expireSession,
+    fetchConsumer,
+    openSettings,
+    requireConsumer,
+    requireSession,
+    session,
+    snapshot.consumerAuthorizations,
+    status,
+  ]);
+
+  const promptState: AuthPromptState = {
+    ...prompt,
+    ...(snapshot.flow.notice ? { notice: snapshot.flow.notice } : {}),
+  };
+
+  return (
+    <AuthContext.Provider value={context}>
+      {children}
+      {Dialogs ? (
+        <Dialogs
+          isEmbed={isEmbed}
+          {...(!isEmbed ? {
+            settings: {
+              open: settingsOpen,
+              onOpenChange: setSettingsOpen,
+              status,
+              ...(session ? { session } : {}),
+              ...(settingsError ? { error: settingsError } : {}),
+              onLogin: () => startDiscordLogin('settings'),
+              onLogout: () => {
+                void logout();
+              },
+            },
+          } : {})}
+          prompt={{
+            state: promptState,
+            onOpenChange: (open) => {
+              if (open) {
+                setPrompt((current) => ({ ...current, open: true }));
+                return;
+              }
+              dismissPrompt();
+              if (isEmbed) onPromptDismiss?.();
+            },
+            onLogin: () => startDiscordLogin('prompt'),
+          }}
+        />
+      ) : null}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  return useContext(AuthContext);
+}

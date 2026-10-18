@@ -1,0 +1,250 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type PropsWithChildren,
+} from 'react';
+import useSWRInfinite from 'swr/infinite';
+
+import type {
+  WorkshopAuthoringEditorReadModelV1,
+  WorkshopAuthoringValidationFindingsPageV1,
+} from '@/modules/authoring/domain';
+import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import {
+  shouldWithdrawWorkshopData,
+  workshopDataKeys,
+  WorkshopDataError,
+} from '@/modules/client-data';
+
+import { getValidationFindings } from '../api/validation-findings';
+import { useDraftCoordinatorSelector } from '../state';
+import {
+  authoringValidationFromRun,
+  isAuthoringValidationCurrent,
+  validationViewFromEditor,
+  type AuthoringValidationView,
+} from './authoring-validation-state';
+import { validationFindingMessage } from './issue-presentation';
+
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
+
+export type AuthoringIssue = Readonly<{
+  id: string;
+  source: 'validation' | 'review';
+  severity: keyof typeof SEVERITY_ORDER;
+  message: string;
+  code: string;
+  locator: ValidationLocatorV1;
+  currentForFields: boolean;
+}>;
+
+export type AuthoringIssuesContextValue = Readonly<{
+  issues: readonly AuthoringIssue[];
+  validation: AuthoringValidationView | null;
+  findings: readonly ValidationFindingV1[];
+  nextOffset: number | null;
+  totalFindings: number;
+  loadingMore: boolean;
+  loadError: string | null;
+  replaceValidationRun: (run: WorkshopAuthorValidationRunTransportV1) => void;
+  loadMoreFindings: () => Promise<void>;
+}>;
+
+const AuthoringIssuesContext = createContext<AuthoringIssuesContextValue | null>(null);
+
+function locatorMatches(
+  locator: ValidationLocatorV1,
+  query: Readonly<{
+    area: ValidationLocatorV1['area'] | readonly ValidationLocatorV1['area'][];
+    pointer?: string;
+    entryId?: string;
+    assetId?: string;
+    stylePath?: string;
+  }>,
+): boolean {
+  const areas = Array.isArray(query.area) ? query.area : [query.area];
+  if (!areas.includes(locator.area)) return false;
+  if (query.pointer !== undefined && (!('pointer' in locator) || locator.pointer !== query.pointer)) {
+    return false;
+  }
+  if (query.entryId !== undefined) {
+    return locator.target.kind === 'entry' && locator.target.entryId === query.entryId;
+  }
+  if (query.assetId !== undefined) {
+    return locator.target.kind === 'asset' && locator.target.assetId === query.assetId;
+  }
+  if (query.stylePath !== undefined) {
+    return locator.target.kind === 'file' && locator.target.path === query.stylePath;
+  }
+  return true;
+}
+
+export function useAuthoringFieldIssues(query: Parameters<typeof locatorMatches>[1]) {
+  const context = useContext(AuthoringIssuesContext);
+  if (!context) throw new Error('useAuthoringFieldIssues requires AuthoringIssuesProvider');
+  const { issues } = context;
+  return issues.filter((issue) => issue.currentForFields && locatorMatches(issue.locator, query));
+}
+
+export function useAuthoringValidation(): AuthoringIssuesContextValue {
+  const context = useContext(AuthoringIssuesContext);
+  if (!context) throw new Error('useAuthoringValidation requires AuthoringIssuesProvider');
+  return context;
+}
+
+export interface AuthoringIssuesProviderProps extends PropsWithChildren {
+  editor: WorkshopAuthoringEditorReadModelV1;
+}
+
+type ValidationFindingsKey = ReturnType<
+  typeof workshopDataKeys.validationFindings
+>;
+
+type ValidationFindingsKeyLoader = (
+  pageIndex: number,
+  previous: WorkshopAuthoringValidationFindingsPageV1 | null,
+) => ValidationFindingsKey | null;
+
+/**
+ * Owns the unified issue list (validation findings + review feedback) for the
+ * draft editor. Rendering lives in AuthoringIssuesDrawer; workspaces consume
+ * the context through useAuthoringFieldIssues / useAuthoringValidation.
+ */
+export function AuthoringIssuesProvider({
+  children,
+  editor,
+}: AuthoringIssuesProviderProps) {
+  const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
+  const [validation, setValidation] = useState(() => validationViewFromEditor(editor.validation));
+  const validationRunId = validation?.validationRunId;
+  const findingsState = useSWRInfinite<
+    WorkshopAuthoringValidationFindingsPageV1,
+    WorkshopDataError,
+    ValidationFindingsKeyLoader
+  >(
+    (
+      _pageIndex,
+      previous: WorkshopAuthoringValidationFindingsPageV1 | null,
+    ) => {
+      if (
+        !validationRunId
+        || validation?.status !== 'completed'
+        || previous?.nextOffset === null
+      ) {
+        return null;
+      }
+      return workshopDataKeys.validationFindings(
+        editor.draft.draftId,
+        validationRunId,
+        previous?.nextOffset ?? 0,
+      );
+    },
+    async (key) => {
+      const offset = key[5];
+      if (typeof offset !== 'number') {
+        throw new WorkshopDataError('decode', '校验分页标识无效');
+      }
+      const page = await getValidationFindings(editor.draft.draftId, offset);
+      if (page.validationRunId !== validationRunId) {
+        throw new WorkshopDataError(
+          'decode',
+          '校验报告已变化，请查看最新问题',
+          200,
+        );
+      }
+      return page;
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    },
+  );
+  const findingsPages = shouldWithdrawWorkshopData(findingsState.error)
+    ? undefined
+    : findingsState.data;
+  const findings = useMemo(
+    () => findingsPages?.flatMap((page) => page.findings) ?? [],
+    [findingsPages],
+  );
+  const lastFindingsPage = findingsPages?.at(-1);
+  const nextOffset = lastFindingsPage?.nextOffset ?? null;
+  const totalFindings = lastFindingsPage?.total ?? 0;
+  const loadingMore = findingsState.isLoading || findingsState.isValidating;
+  const setFindingsPageCount = findingsState.setSize;
+  const loadError = findingsState.error instanceof Error
+    ? findingsState.error.message
+    : findingsState.error ? '无法载入校验问题' : null;
+  const validationCurrent = isAuthoringValidationCurrent(validation, revision)
+    && findingsPages?.every(
+      (page) => page.validationRunId === validationRunId,
+    ) !== false;
+  const issues = useMemo<readonly AuthoringIssue[]>(() => [
+    ...findings.map((finding, index) => ({
+      id: `validation:${validationRunId ?? 'unknown'}:${finding.ruleId}:${finding.code}:${index}`,
+      source: 'validation' as const,
+      severity: finding.severity,
+      message: validationFindingMessage(finding),
+      code: `${finding.ruleId} · ${finding.code}`,
+      locator: finding.locator,
+      currentForFields: validationCurrent,
+    })),
+    ...(editor.rejection?.feedback.map((feedback) => ({
+      id: `review:${feedback.feedbackId}`,
+      source: 'review' as const,
+      severity: 'error' as const,
+      message: feedback.message,
+      code: feedback.code,
+      locator: feedback.locator,
+      currentForFields: true,
+    })) ?? []),
+  ].sort((left, right) => SEVERITY_ORDER[left.severity] - SEVERITY_ORDER[right.severity]), [
+    editor.rejection?.feedback,
+    findings,
+    validationRunId,
+    validationCurrent,
+  ]);
+
+  const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
+    const result = authoringValidationFromRun(run);
+    setValidation(result.validation);
+  }, []);
+
+  const loadMoreFindings = useCallback(async () => {
+    if (nextOffset === null || loadingMore) return;
+    await setFindingsPageCount((current) => current + 1);
+  }, [loadingMore, nextOffset, setFindingsPageCount]);
+
+  const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
+    issues,
+    validation,
+    findings,
+    nextOffset,
+    totalFindings,
+    loadingMore,
+    loadError,
+    replaceValidationRun,
+    loadMoreFindings,
+  }), [
+    findings,
+    issues,
+    loadError,
+    loadMoreFindings,
+    loadingMore,
+    nextOffset,
+    replaceValidationRun,
+    totalFindings,
+    validation,
+  ]);
+
+  return (
+    <AuthoringIssuesContext.Provider value={contextValue}>
+      {children}
+    </AuthoringIssuesContext.Provider>
+  );
+}

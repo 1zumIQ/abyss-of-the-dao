@@ -1,0 +1,25 @@
+{
+  "name": "@daoyuan/verification",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./module-boundaries/config": "./module-boundaries/config.ts",
+    "./module-boundaries/graph": "./module-boundaries/graph.ts",
+    "./module-boundaries/rules": "./module-boundaries/rules.ts",
+    "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
+    "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs"
+  },
+  "scripts": {
+    "validate:module-boundaries": "tsx module-boundaries/cli.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint module-boundaries --max-warnings=0"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

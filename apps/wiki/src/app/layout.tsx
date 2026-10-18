@@ -1,0 +1,88 @@
+import type { Metadata, Viewport } from 'next';
+import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
+import { SpeedInsights } from '@vercel/speed-insights/next';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ToastProvider } from '@/shared/ui';
+import { CatalogClientComposition } from './composition/CatalogClientComposition';
+import { WikiAnalytics } from './composition/WikiAnalytics';
+import { WikiMobileShell } from './composition/WikiMobileShell';
+import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
+import './globals.css';
+
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+
+const notoSans = Noto_Sans_SC({
+  display: 'swap',
+  fallback: ['PingFang SC', 'Microsoft YaHei', 'system-ui', 'sans-serif'],
+  preload: false,
+  variable: '--font-sans',
+  weight: 'variable',
+});
+const notoSerif = Noto_Serif_SC({
+  display: 'swap',
+  fallback: ['Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', 'serif'],
+  preload: false,
+  variable: '--font-serif',
+  weight: 'variable',
+});
+
+export const metadata: Metadata = {
+  metadataBase: resolveMetadataBaseUrl(),
+  title: WIKI_SITE_NAME,
+  description: '《道渊》多版本人物设定、图片、筛选与分享工具。',
+  icons: {
+    icon: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({
+  children,
+  modal,
+}: {
+  children: React.ReactNode;
+  modal?: React.ReactNode;
+}) {
+  return (
+    <html
+      lang="zh-CN"
+      className={`${notoSans.variable} ${notoSerif.variable}`}
+      data-scroll-behavior="smooth"
+    >
+      <body>
+        <ToastProvider>
+          <NuqsAdapter>
+            <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
+              <CatalogClientComposition>
+                <ModalInteractionProvider>
+                  <RouteModalCoordinatorProvider>
+                    <WikiMobileShell>
+                      {children}
+                      {modal}
+                    </WikiMobileShell>
+                    <RuntimeChrome />
+                  </RouteModalCoordinatorProvider>
+                </ModalInteractionProvider>
+              </CatalogClientComposition>
+            </UserPreferencesProvider>
+          </NuqsAdapter>
+        </ToastProvider>
+        <SpeedInsights />
+        <WikiAnalytics />
+        <WikiScrollbarCompatibility />
+      </body>
+    </html>
+  );
+}

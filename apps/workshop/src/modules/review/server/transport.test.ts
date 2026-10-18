@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+
+import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
+import {
+  reviewSubmissionDetailReadModelSchemaV1,
+  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
+  WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
+} from '@/modules/review/domain';
+import {
+  projectValidationSnapshotToSubmissionContent,
+  submissionContentCodec,
+} from '@/modules/validation/domain';
+
+import {
+  createReviewTestDraft,
+  createReviewTestSnapshot,
+  reviewPrivateAssetSource,
+  reviewTestIds,
+} from './test-fixtures';
+import {
+  projectReviewMarkdownPreview,
+  projectReviewResolutionSummaryTransport,
+  projectReviewSourcePreview,
+  projectReviewSubmissionDetailTransport,
+  projectReviewSubmissionSectionTransport,
+} from './transport';
+
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const viewerProfileId = '01890d57-02d8-7cc1-98a1-123456789a02';
+const hash = 'a'.repeat(64);
+
+function reviewDetail(draft = createReviewTestDraft()) {
+  const snapshot = createReviewTestSnapshot({
+    draft,
+    assetSources: Object.fromEntries(Object.keys(draft.assets).map((assetId) => [
+      assetId,
+      reviewPrivateAssetSource(),
+    ])),
+  });
+  const projected = projectValidationSnapshotToSubmissionContent(snapshot);
+  if (!projected.success) throw new TypeError('Expected valid test content');
+  const content = projected.data;
+  const lineage = {
+    submissionId,
+    packageRecordId: reviewTestIds.packageRecordId,
+    workItemId: reviewTestIds.workItemId,
+    snapshotId: reviewTestIds.snapshotId,
+    snapshotHash: hash,
+    validationRunId: reviewTestIds.validationRunId,
+    rulesetVersion: 'workshop-v1',
+    rulesetManifestHash: 'b'.repeat(64),
+    reportHash: 'c'.repeat(64),
+    contentHash: 'd'.repeat(64),
+    packageId: content.package.id,
+    version: content.package.version,
+  };
+  return reviewSubmissionDetailReadModelSchemaV1.parse({
+    submission: {
+      ...lineage,
+      packageType: 'mod',
+      displayName: content.package.displayName,
+      ownerProfileId: viewerProfileId,
+      submittedAt: '2026-07-19T00:00:00.000Z',
+      advisoryClaim: null,
+    },
+    content: submissionContentCodec.encode(content),
+    validationReport: {
+      schemaVersion: 1,
+      data: {
+        validationRunId: lineage.validationRunId,
+        snapshotId: lineage.snapshotId,
+        draftId: reviewTestIds.draftId,
+        revision: 7,
+        sourceDraftHash: 'e'.repeat(64),
+        snapshotHash: lineage.snapshotHash,
+        catalogHash: 'f'.repeat(64),
+        rulesetVersion: lineage.rulesetVersion,
+        rulesetManifestHash: lineage.rulesetManifestHash,
+        status: 'completed',
+        findings: [],
+        summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
+      },
+    },
+    decision: null,
+    diff: {
+      isInitialRelease: true,
+      baselinePackage: null,
+      currentPackage: content.package,
+      packageChanges: [],
+      relationChanges: [],
+      entryChanges: [],
+      assetChanges: [],
+      readmeChange: null,
+      styleChanges: [],
+      summary: {
+        packageFieldChanges: 0,
+        relationChanges: 0,
+        entryChanges: 0,
+        assetChanges: 0,
+        textFileChanges: 0,
+      },
+    },
+    resolutionEvidence: {
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0'],
+      attempts: [{
+        coreVersion: '5.2.0',
+        status: 'resolved',
+        loadOrder: [
+          { kind: 'component', id: 'daoyuan.core' },
+          { kind: 'package', id: content.package.id },
+        ],
+        dependencyDeclarations: [{
+          declaredById: content.package.id,
+          targetId: 'daoyuan.core',
+          range: '^5.2.0',
+        }],
+        dependencyPath: [{
+          declaredById: content.package.id,
+          targetId: 'daoyuan.core',
+          range: '^5.2.0',
+        }],
+      }],
+    },
+    validationEvidence: { isStale: false, staleReasons: [] },
+  });
+}
+
+describe('Workshop review server transport', () => {
+  it('keeps frozen bodies and lineage hashes out of the initial overview', () => {
+    const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
+      ...createReviewTestDraft(),
+      readme: 'Private body marker',
+    }));
+    const overview = projectReviewSubmissionDetailTransport(detail, viewerProfileId);
+    const serialized = JSON.stringify(overview);
+
+    expect(overview.contentSummary).toMatchObject({ entryCount: 1, hasReadme: true });
+    expect(overview.diff.summary.entryChanges).toBe(0);
+    expect(overview.mutationToken).toMatch(/^review_cas_v1_/u);
+    expect(serialized).not.toContain('Private body marker');
+    expect(serialized).not.toContain(hash);
+    expect(serialized).not.toContain('snapshotHash');
+    expect(serialized).not.toContain('packageRecordId');
+  });
+
+  it('projects one asset metadata page without Blob or storage identities', () => {
+    const source = reviewPrivateAssetSource();
+    if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
+    const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
+      ...createReviewTestDraft(),
+      assets: {
+        [reviewTestIds.assetId]: {
+          label: 'Snow portrait',
+          path: 'assets/snow.webp',
+          blobId: source.blobId,
+          source: {
+            kind: 'draft_private',
+            privateObjectId: source.privateObjectId,
+            blobId: source.blobId,
+          },
+        },
+      },
+    }));
+    const section = projectReviewSubmissionSectionTransport(detail, {
+      kind: 'assets',
+      offset: 0,
+    });
+    const serialized = JSON.stringify(section);
+
+    expect(section).toMatchObject({ kind: 'assets', total: 1, nextOffset: null });
+    expect(serialized).toContain('Snow portrait');
+    for (const privateField of ['privateObjectId', 'releaseId', 'blobId', 'sha256']) {
+      expect(serialized).not.toContain(privateField);
+    }
+  });
+
+  it('reduces resolver attempts to bounded counts', () => {
+    const projected = projectReviewResolutionSummaryTransport(
+      reviewDetail().resolutionEvidence,
+    );
+    expect(projected).toEqual({
+      resolverVersion: 1,
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0'],
+      attemptCount: 1,
+      failedAttemptCount: 0,
+    });
+  });
+
+  it('truncates an adversarial 2 MiB README at a UTF-8-safe Markdown block boundary', () => {
+    const source = `第一块\n\n${'界'.repeat(700_000)}`;
+    const preview = projectReviewMarkdownPreview(source);
+
+    expect(preview.truncated).toBe(true);
+    expect(preview.preview).toBe('第一块\n\n');
+    expect(Buffer.byteLength(preview.preview ?? '', 'utf8'))
+      .toBeLessThanOrEqual(WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES);
+    expect(preview.sourceByteLength).toBe(Buffer.byteLength(source, 'utf8'));
+  });
+
+  it('bounds escaping-heavy entry and CSS previews without splitting UTF-8', () => {
+    const source = `${'<script>&'.repeat(10_000)}${'😀'.repeat(10_000)}`;
+    const preview = projectReviewSourcePreview(source);
+
+    expect(preview.truncated).toBe(true);
+    expect(Buffer.byteLength(preview.preview, 'utf8'))
+      .toBeLessThanOrEqual(WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES);
+    expect(preview.preview).not.toContain('\uFFFD');
+    expect(source.startsWith(preview.preview)).toBe(true);
+  });
+});

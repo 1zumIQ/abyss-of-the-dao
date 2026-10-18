@@ -1,0 +1,36 @@
+html[data-embed],
+html:has(.c-embed-modal-root),
+html:has(.c-applause-embed) {
+  --bg: transparent;
+  --modal-backdrop: rgba(5, 6, 4, 0.3);
+  background: transparent;
+  color-scheme: normal;
+  scrollbar-gutter: auto;
+}
+
+html[data-embed="applause"],
+html:has(.c-applause-embed) {
+  --modal-backdrop: transparent;
+}
+
+html[data-embed] body,
+html:has(.c-embed-modal-root) body,
+html:has(.c-applause-embed) body {
+  background: transparent;
+}
+
+html[data-embed="applause"],
+html[data-embed="applause"] body,
+html:has(.c-applause-embed),
+html:has(.c-applause-embed) body {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+html[data-embed="applause"] body,
+html:has(.c-applause-embed) body {
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  overflow: hidden;
+}

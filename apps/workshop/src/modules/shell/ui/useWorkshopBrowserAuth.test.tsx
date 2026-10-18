@@ -1,0 +1,259 @@
+/** @vitest-environment jsdom */
+
+import type {
+  BrowserAuthConsumerResult,
+  BrowserAuthFacade,
+  BrowserAuthLoginResult,
+  BrowserAuthSnapshot,
+} from '@daoyuan/auth/browser';
+import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  WorkshopBrowserAuthProvider,
+  useWorkshopBrowserAuth,
+} from './useWorkshopBrowserAuth';
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+
+const INITIAL_SNAPSHOT: BrowserAuthSnapshot = Object.freeze({
+  status: 'unauthenticated',
+  sessionRevision: 0,
+  consumerAuthorizations: Object.freeze([]),
+  flow: Object.freeze({ generation: 0, phase: 'idle' }),
+});
+
+function createFacade(
+  requireConsumer: () => Promise<BrowserAuthConsumerResult>,
+  loginListeners = new Set<(result: BrowserAuthLoginResult) => void>(),
+): BrowserAuthFacade {
+  const listeners = new Set<() => void>();
+  return {
+    start: vi.fn(),
+    stop: vi.fn(),
+    setSurface: vi.fn(),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    subscribeSessionChanges: vi.fn(() => () => undefined),
+    subscribeLoginResults(listener) {
+      loginListeners.add(listener);
+      return () => loginListeners.delete(listener);
+    },
+    getSnapshot: () => INITIAL_SNAPSHOT,
+    loadSession: vi.fn(async () => ({
+      kind: 'unauthenticated',
+      reason: 'missing',
+    })),
+    requireSession: vi.fn(async () => ({
+      kind: 'unauthenticated',
+      reason: 'missing',
+    })),
+    requireConsumer: vi.fn(requireConsumer),
+    startLogin: vi.fn(),
+    startConsumerLogin: vi.fn(),
+    fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),
+    cancelLogin: vi.fn(),
+    expireSession: vi.fn(),
+    logout: vi.fn(async () => ({ kind: 'success' })),
+  } as BrowserAuthFacade;
+}
+
+function ConsumerProbe() {
+  const auth = useWorkshopBrowserAuth();
+  const [result, setResult] = useState('idle');
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          void auth.requestConsumerAuthorization(
+            WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+          ).then((authorized) => setResult(String(authorized)));
+        }}
+      >
+        require
+      </button>
+      <button type="button" onClick={auth.completeConsumerAuthorization}>
+        complete
+      </button>
+      <button type="button" onClick={auth.closeDialog}>
+        close
+      </button>
+      <output data-testid="result">{result}</output>
+      <output data-testid="dialog">{auth.dialog?.kind ?? 'closed'}</output>
+      <output data-testid="error">
+        {auth.dialog?.kind === 'consumer'
+          ? auth.dialog.initialError ?? 'none'
+          : 'none'}
+      </output>
+    </>
+  );
+}
+
+function ConsumerDialogHost() {
+  const auth = useWorkshopBrowserAuth();
+  const [result, setResult] = useState('idle');
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          void auth.requestConsumerAuthorization(
+            WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+          ).then((authorized) => setResult(String(authorized)));
+        }}
+      >
+        install
+      </button>
+      <output data-testid="install-result">{result}</output>
+      {auth.dialog ? (
+        <WorkshopAccountSettingsDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) auth.closeDialog();
+          }}
+          returnTo={auth.dialog.returnTo}
+          {...(auth.dialog.kind === 'consumer'
+            ? {
+                consumerPolicyId: auth.dialog.consumerPolicyId,
+                initialError: auth.dialog.initialError,
+                onConsumerAuthorized: auth.completeConsumerAuthorization,
+              }
+            : {})}
+        />
+      ) : null}
+    </>
+  );
+}
+
+describe('Workshop browser Auth provider', () => {
+  it('retains one consumer intent until explicit reauthorization completes once', async () => {
+    const requireConsumer = vi.fn(async (): Promise<BrowserAuthConsumerResult> => ({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal',
+        stage: 'grant-exchange',
+        reason: 'consumer-not-authorized',
+      },
+      presentation: {
+        severity: 'error',
+        message: '请重新登录以授权 Workshop 下载。',
+        actions: ['restart-login'],
+      },
+    }));
+    const facade = createFacade(requireConsumer);
+    render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'require' }));
+    await waitFor(() => expect(screen.getByTestId('dialog'))
+      .toHaveTextContent('consumer'));
+    expect(screen.getByTestId('error'))
+      .toHaveTextContent('请重新登录以授权 Workshop 下载。');
+    expect(screen.getByTestId('result')).toHaveTextContent('idle');
+    expect(requireConsumer).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
+    await waitFor(() => expect(screen.getByTestId('result'))
+      .toHaveTextContent('true'));
+    expect(screen.getByTestId('dialog')).toHaveTextContent('closed');
+
+    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
+    expect(screen.getByTestId('result')).toHaveTextContent('true');
+  });
+
+  it('cancels a pending consumer intent without starting another auth flow', async () => {
+    const facade = createFacade(async () => ({
+      kind: 'unauthenticated',
+      reason: 'cookie-missing',
+    }));
+    render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'require' }));
+    await waitFor(() => expect(screen.getByTestId('dialog'))
+      .toHaveTextContent('consumer'));
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+
+    await waitFor(() => expect(screen.getByTestId('result'))
+      .toHaveTextContent('false'));
+    expect(facade.cancelLogin).toHaveBeenCalledTimes(1);
+    expect(facade.startConsumerLogin).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit login click and then resumes the captured intent', async () => {
+    const loginListeners = new Set<(result: BrowserAuthLoginResult) => void>();
+    const facade = createFacade(async () => ({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal',
+        stage: 'grant-exchange',
+        reason: 'consumer-not-authorized',
+      },
+      presentation: {
+        severity: 'error',
+        message: '现有授权不包含 Workshop 下载，请重新登录。',
+        actions: ['restart-login'],
+      },
+    }), loginListeners);
+    render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerDialogHost />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'install' }));
+    expect(await screen.findByText('现有授权不包含 Workshop 下载，请重新登录。'))
+      .toBeInTheDocument();
+    expect(facade.startConsumerLogin).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    expect(facade.startConsumerLogin).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      { returnTo: '/workshop' },
+    );
+    act(() => {
+      for (const listener of loginListeners) {
+        listener({
+          kind: 'authorized',
+          intent: 'prompt',
+          authorization: {
+            consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+            authorizationId: 'generation-1',
+            expiresAt: '2026-08-24T08:00:00.000Z',
+          },
+          context: {
+            kind: 'dpop-consumer',
+            transport: 'dpop',
+            authorizationClass: 'consumer',
+            consumerPolicyId:
+              WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+          },
+        });
+      }
+    });
+
+    await waitFor(() => expect(screen.getByTestId('install-result'))
+      .toHaveTextContent('true'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(facade.startConsumerLogin).toHaveBeenCalledTimes(1);
+  });
+});

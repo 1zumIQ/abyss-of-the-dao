@@ -1,0 +1,266 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registrySha256Schema,
+  registryTrustDomainSchema,
+  type RegistryTrustDomain,
+} from '@/modules/registry/domain';
+
+import { readRegistryResponseBytesWithinLimit } from './bounded-response';
+
+export const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
+
+const registryStrongEtagSchema = z.string().regex(
+  /^"[0-9a-f]{64}"$/u,
+  'Registry current ETag must be a strong SHA-256 entity tag',
+);
+
+const workshopRegistryLkgPointerDataSchemaV1 = z.object({
+  trustDomain: registryTrustDomainSchema,
+  descriptorSha256: registrySha256Schema,
+  indexSha256: registrySha256Schema,
+  currentEtag: registryStrongEtagSchema,
+}).superRefine((pointer, context) => {
+  if (pointer.currentEtag !== `"${pointer.descriptorSha256}"`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['currentEtag'],
+      message: 'Registry current ETag must identify the cached descriptor bytes',
+    });
+  }
+});
+
+const workshopRegistryLkgPointerSchemaV1 = createEnvelopeSchema(
+  WorkshopRegistryLkgPointerSchemaVersion,
+  workshopRegistryLkgPointerDataSchemaV1,
+);
+
+export const workshopRegistryLkgPointerCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WorkshopRegistryLkgPointerSchemaVersion,
+  dataSchema: workshopRegistryLkgPointerDataSchemaV1,
+  persistedSchema: workshopRegistryLkgPointerSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export type WorkshopRegistryLkgPointer = Readonly<
+  z.infer<typeof workshopRegistryLkgPointerDataSchemaV1>
+>;
+
+export type WorkshopRegistryCache = Readonly<{
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+  delete(request: Request): Promise<boolean>;
+  keys(): Promise<readonly Request[]>;
+}>;
+
+export type WorkshopRegistryCacheStorage = Readonly<{
+  open(cacheName: string): Promise<WorkshopRegistryCache>;
+  runExclusive?<Output>(
+    lockName: string,
+    task: () => Promise<Output>,
+  ): Promise<Output>;
+}>;
+
+export type WorkshopRegistryLkgStoredBytes = Readonly<{
+  pointer: WorkshopRegistryLkgPointer;
+  descriptorBytes: Uint8Array;
+  indexBytes: Uint8Array;
+}>;
+
+export type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
+
+const CACHE_KEY_ORIGIN = 'https://workshop-registry-cache.invalid';
+const POINTER_MAX_BYTES = 4 * 1_024;
+const utf8Encoder = new TextEncoder();
+
+function cacheName(trustDomain: RegistryTrustDomain): string {
+  return `daoyuan-workshop-registry-lkg-v1-${trustDomain}`;
+}
+
+function cacheKey(
+  trustDomain: RegistryTrustDomain,
+  resource: 'pointer' | 'descriptor' | 'index',
+  sha256?: string,
+): Request {
+  const suffix = resource === 'pointer'
+    ? 'current.json'
+    : `${resource === 'descriptor' ? 'descriptors' : 'indexes'}/${sha256}.json`;
+  return new Request(
+    `${CACHE_KEY_ORIGIN}/v1/${trustDomain}/${suffix}`,
+    { method: 'GET' },
+  );
+}
+
+function immutableJsonResponse(bytes: Uint8Array): Response {
+  return new Response(Uint8Array.from(bytes).buffer, {
+    headers: {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+  });
+}
+
+async function clearDedicatedCache(cache: WorkshopRegistryCache): Promise<void> {
+  const keys = await cache.keys();
+  await Promise.all(keys.map((key) => cache.delete(key)));
+}
+
+function keepOnlyCurrentObjects(
+  cache: WorkshopRegistryCache,
+  trustDomain: RegistryTrustDomain,
+  pointer: WorkshopRegistryLkgPointer,
+): Promise<void> {
+  const allowedUrls = new Set([
+    cacheKey(trustDomain, 'pointer').url,
+    cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256).url,
+    cacheKey(trustDomain, 'index', pointer.indexSha256).url,
+  ]);
+  return cache.keys().then(async (keys) => {
+    await Promise.all(keys.flatMap((key) => (
+      allowedUrls.has(key.url) ? [] : [cache.delete(key)]
+    )));
+  });
+}
+
+export function getBrowserWorkshopRegistryCacheStorage(): WorkshopRegistryCacheStorage | null {
+  try {
+    if (
+      typeof globalThis.caches === 'undefined'
+      || typeof globalThis.navigator === 'undefined'
+      || !globalThis.navigator.locks
+    ) {
+      return null;
+    }
+    const cacheStorage = globalThis.caches;
+    const lockManager = globalThis.navigator.locks;
+    return Object.freeze({
+      open: (name: string) => cacheStorage.open(name),
+      runExclusive: async <Output>(
+        name: string,
+        task: () => Promise<Output>,
+      ): Promise<Output> => lockManager.request(
+        name,
+        { mode: 'exclusive', ifAvailable: true },
+        async (lock) => {
+          if (!lock) throw new Error('Workshop Registry cache is busy');
+          return await task();
+        },
+      ),
+    });
+  } catch {
+    return null;
+  }
+}
+
+function withDedicatedCacheLock<Output>(
+  storage: WorkshopRegistryCacheStorage,
+  trustDomain: RegistryTrustDomain,
+  task: () => Promise<Output>,
+): Promise<Output> {
+  return storage.runExclusive
+    ? storage.runExclusive(
+      `daoyuan-workshop-registry-lkg-v1-${trustDomain}`,
+      task,
+    )
+    : task();
+}
+
+/**
+ * Reads only the dedicated public Registry cache. The caller must fully verify
+ * both byte chains again before treating the result as last-known-good.
+ */
+export async function readWorkshopRegistryLkgBytes(
+  storage: WorkshopRegistryCacheStorage,
+  trustDomain: RegistryTrustDomain,
+): Promise<WorkshopRegistryLkgStoredBytes | null> {
+  return withDedicatedCacheLock(storage, trustDomain, async () => {
+    const cache = await storage.open(cacheName(trustDomain));
+    const pointerResponse = await cache.match(cacheKey(trustDomain, 'pointer'));
+    if (!pointerResponse) {
+      // Recover objects left by a first-write crash before the pointer switch.
+      await clearDedicatedCache(cache).catch(() => undefined);
+      return null;
+    }
+
+    try {
+      const pointerBytes = await readRegistryResponseBytesWithinLimit(
+        pointerResponse,
+        POINTER_MAX_BYTES,
+      );
+      const pointerJson = new TextDecoder('utf-8', { fatal: true }).decode(pointerBytes);
+      const decoded = workshopRegistryLkgPointerCodec.safeDecodeJson(pointerJson);
+      if (!decoded.success || decoded.data.data.trustDomain !== trustDomain) {
+        throw new TypeError('Registry cache pointer is invalid');
+      }
+      const pointer = decoded.data.data;
+      const [descriptorResponse, indexResponse] = await Promise.all([
+        cache.match(cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256)),
+        cache.match(cacheKey(trustDomain, 'index', pointer.indexSha256)),
+      ]);
+      if (!descriptorResponse || !indexResponse) {
+        throw new TypeError('Registry cache is incomplete');
+      }
+
+      const [descriptorBytes, indexBytes] = await Promise.all([
+        readRegistryResponseBytesWithinLimit(
+          descriptorResponse,
+          REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+        ),
+        readRegistryResponseBytesWithinLimit(
+          indexResponse,
+          REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+        ),
+      ]);
+      await keepOnlyCurrentObjects(cache, trustDomain, pointer);
+      return Object.freeze({ pointer, descriptorBytes, indexBytes });
+    } catch {
+      await clearDedicatedCache(cache).catch(() => undefined);
+      return null;
+    }
+  });
+}
+
+/**
+ * Cache Storage has no multi-key transaction. Write immutable bytes first,
+ * switch the small versioned pointer last, then sweep objects from the old
+ * generation. A crash before the pointer write leaves the previous LKG usable.
+ */
+export async function writeWorkshopRegistryLkgBytes(
+  storage: WorkshopRegistryCacheStorage,
+  trustDomain: RegistryTrustDomain,
+  write: WorkshopRegistryLkgWrite,
+): Promise<void> {
+  const pointer = workshopRegistryLkgPointerCodec.encode(write.pointer).data;
+  if (pointer.trustDomain !== trustDomain) {
+    throw new TypeError('Registry cache trust domain is invalid');
+  }
+  await withDedicatedCacheLock(storage, trustDomain, async () => {
+    const cache = await storage.open(cacheName(trustDomain));
+    await cache.put(
+      cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256),
+      immutableJsonResponse(write.descriptorBytes),
+    );
+    await cache.put(
+      cacheKey(trustDomain, 'index', pointer.indexSha256),
+      immutableJsonResponse(write.indexBytes),
+    );
+
+    const pointerJson = workshopRegistryLkgPointerCodec.encodeJson(pointer);
+    await cache.put(
+      cacheKey(trustDomain, 'pointer'),
+      new Response(utf8Encoder.encode(pointerJson).buffer, {
+        headers: {
+          'Cache-Control': 'no-store',
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+      }),
+    );
+    await keepOnlyCurrentObjects(cache, trustDomain, pointer);
+  });
+}

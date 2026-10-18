@@ -1,0 +1,433 @@
+{
+  "$textReplacements": {
+    "候小妹": "侯小妹"
+  },
+  "$sourceImages": {
+    "v52": {
+      "default": {
+        "璃宫火花": null,
+        "璃宫花火": [
+          "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png"
+        ],
+        "顾清清": [
+          "https://cdn.daoyuan.mayuworld.com/others/%E9%A1%BE%E6%B8%85%E6%B8%85_v5.2_b.png"
+        ]
+      },
+      "female": {
+        "慧空": [
+          "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png"
+        ],
+        "广慧": [
+          "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png"
+        ]
+      }
+    },
+    "v53": {
+      "default": {
+        "青渝": [
+          "https://free-img.400040.xyz/4/2026/05/19/6a0c06419fa4b.png",
+          "https://i.postimg.cc/0yXNNm8h/6d9b6977-4217-4cee-bf61-3847d75538f6.webp"
+        ],
+        "黑姬结灯": [
+          "https://free-img.400040.xyz/4/2026/05/20/6a0d3ac968bf1.png",
+          "https://i.postimg.cc/KznF6TJj/fce5a9e1-3462-4237-a546-1170383894e1.png",
+          "https://i.postimg.cc/ZY2twCwN/1-3.png",
+          "https://i.postimg.cc/hGcfhCmH/image-d7336276-5a44-4d91-8457-6f151e8d2f39.png",
+          "https://i.postimg.cc/MKSnQQ6R/3b45a1a1-6f30-4561-a297-d58af93e2a47.png"
+        ],
+        "慕欣心": [
+          "https://free-img.400040.xyz/4/2026/05/19/6a0bd4d517e95.png"
+        ]
+      },
+      "female": {
+        "慧空": [
+          "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png"
+        ],
+        "广慧": [
+          "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png"
+        ]
+      },
+      "special": {
+        "楚星绾": null
+      }
+    }
+  },
+  "$all": {
+    "卡斯蒂利亚·哈布斯堡": {
+      "gender": "女",
+      "aliases": [
+        "卡斯蒂利亚_哈布斯堡",
+        "卡斯蒂利亚"
+      ]
+    },
+    "桃幽": {
+      "gender": "女"
+    },
+    "颜小落": {
+      "gender": "女"
+    },
+    "桃夭诺": {
+      "gender": "女"
+    },
+    "姜梦": {
+      "gender": "女",
+      "realm": "炼虚后期"
+    },
+    "烬璃": {
+      "gender": "女",
+      "affiliation": "尸魔宗",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期"
+    },
+    "绯萝": {
+      "gender": "女",
+      "aliases": [
+        "幽林血沼守护者"
+      ],
+      "affiliation": "守护者",
+      "realm": "二阶初期",
+      "realmTier": "筑基期"
+    },
+    "月珑": {
+      "gender": "女",
+      "aliases": [
+        "琉璃净月宫守护者·霜"
+      ],
+      "affiliation": "守护者",
+      "realm": "四阶初期",
+      "realmTier": "元婴期"
+    },
+    "辛绫": {
+      "gender": "女",
+      "aliases": [
+        "黄泉冥河引守渡者·渡"
+      ],
+      "affiliation": "守护者",
+      "realm": "八阶初期",
+      "realmTier": "大乘期"
+    },
+    "幽姬": {
+      "gender": "女",
+      "aliases": [
+        "陨圣乱墟守墓者·怨念"
+      ],
+      "affiliation": "守护者",
+      "realm": "七阶初期",
+      "realmTier": "合体期"
+    },
+    "玄曦": {
+      "gender": "女",
+      "aliases": [
+        "天渊起源地守护者·天"
+      ],
+      "affiliation": "守护者",
+      "world": "玄天界",
+      "realm": "伪真仙",
+      "realmTier": "真仙境"
+    },
+    "霜甄": {
+      "gender": "女",
+      "aliases": [
+        "庚金剑冢守护者"
+      ],
+      "affiliation": "守护者",
+      "realm": "三阶初期",
+      "realmTier": "金丹期"
+    },
+    "蜃娆": {
+      "gender": "女",
+      "aliases": [
+        "无垠沙海镜像守护者"
+      ],
+      "affiliation": "守护者",
+      "realm": "六阶初期",
+      "realmTier": "炼虚期"
+    },
+    "袁战天": {
+      "realm": "八阶中期",
+      "realmTier": "大乘期"
+    },
+    "虚渊": {
+      "gender": "女",
+      "aliases": [
+        "五行碎层守护者"
+      ],
+      "affiliation": "守护者",
+      "realm": "化神初期",
+      "realmTier": "化神期"
+    },
+    "侯小妹": {
+      "realm": "筑基初期"
+    },
+    "元容": {
+      "gender": "男"
+    },
+    "璃宫花火": {
+      "gender": "女"
+    },
+    "紫澪": {
+      "gender": "女",
+      "affiliation": "蓬莱仙岛"
+    },
+    "金玉满": {
+      "gender": "女"
+    },
+    "小翠": {
+      "gender": "女"
+    },
+    "万金柝": {
+      "gender": "男"
+    },
+    "万璇玑": {
+      "gender": "女"
+    },
+    "海伊": {
+      "gender": "女",
+      "description": "穿越者，冰灵根散修，擅使玄冰傀儡。"
+    },
+    "柳舞蝶": {
+      "gender": "女",
+      "affiliation": "大周仙朝"
+    },
+    "白疏影": {
+      "gender": "女"
+    },
+    "幽悦": {
+      "gender": "女"
+    },
+    "凌月": {
+      "gender": "女"
+    },
+    "阴罗": {
+      "gender": "男"
+    },
+    "晚絮": {
+      "gender": "女"
+    },
+    "瑶汐": {
+      "gender": "女"
+    },
+    "林雪": {
+      "gender": "女"
+    },
+    "白薇": {
+      "gender": "女"
+    },
+    "苏清雪": {
+      "gender": "女"
+    },
+    "玄虚": {
+      "gender": "男"
+    },
+    "陆雪琪": {
+      "gender": "女"
+    },
+    "紫薇": {
+      "gender": "女"
+    },
+    "曦和": {
+      "gender": "女"
+    },
+    "绯月": {
+      "gender": "女"
+    },
+    "天妤": {
+      "gender": "女"
+    },
+    "苏沐雪": {
+      "gender": "女"
+    },
+    "叶冰": {
+      "gender": "女"
+    },
+    "炎帝": {
+      "gender": "男"
+    },
+    "秦心": {
+      "gender": "女"
+    },
+    "红绡": {
+      "gender": "女"
+    },
+    "云舒窈": {
+      "gender": "女"
+    },
+    "大衍": {
+      "gender": "女"
+    },
+    "烈阳": {
+      "gender": "男"
+    },
+    "构军": {
+      "gender": "男"
+    },
+    "林欣": {
+      "gender": "女"
+    },
+    "慧空": {
+      "gender": "男"
+    },
+    "般若": {
+      "gender": "女"
+    },
+    "广慧": {
+      "gender": "男"
+    },
+    "幽梦": {
+      "gender": "女"
+    },
+    "噬魂": {
+      "gender": "男"
+    },
+    "嫣雨烟": {
+      "gender": "女"
+    },
+    "唐弎": {
+      "gender": "男"
+    },
+    "王林": {
+      "realm": "金丹后期",
+      "realmTier": "金丹期"
+    },
+    "红蝶": {
+      "realm": "金丹大圆满",
+      "realmTier": "金丹期"
+    },
+    "秦浅月": {
+      "gender": "女"
+    },
+    "许千寻": {
+      "gender": "女"
+    },
+    "玄清": {
+      "gender": "男"
+    },
+    "苏清禾": {
+      "gender": "女"
+    },
+    "青渝": {
+      "gender": "女"
+    },
+    "阳宇": {
+      "gender": "男"
+    },
+    "朱离": {
+      "gender": "女",
+      "realm": "化神后期",
+      "realmTier": "化神期"
+    },
+    "长孙镜华": {
+      "gender": "女"
+    },
+    "希夷": {
+      "gender": "女"
+    },
+    "黑姬结灯": {
+      "gender": "女"
+    },
+    "李未晞": {
+      "gender": "女"
+    },
+    "晏青": {
+      "gender": "男"
+    },
+    "小D": {
+      "gender": "女"
+    },
+    "白祈昼": {
+      "gender": "女"
+    },
+    "苏灿灿": {
+      "affiliation": "散修"
+    },
+    "石昊": {
+      "affiliation": "散修"
+    },
+    "灵玥": {
+      "affiliation": "散修"
+    },
+    "银黎": {
+      "affiliation": "散修"
+    },
+    "商心慈": {
+      "affiliation": "散修"
+    },
+    "银月": {
+      "affiliation": "散修"
+    },
+    "柳青螭": {
+      "gender": "女",
+      "affiliation": "散修",
+      "realm": "八阶大圆满",
+      "realmTier": "大乘期"
+    },
+    "萧婉儿": {
+      "gender": "女",
+      "affiliations": [
+        "南梁古国"
+      ]
+    },
+    "冰凤": {
+      "gender": "女",
+      "affiliation": "大周仙朝"
+    },
+    "姬紫月": {
+      "gender": "女",
+      "affiliation": "大周仙朝"
+    },
+    "苏媚": {
+      "gender": "女",
+      "affiliations": [
+        "合欢宗",
+        "南梁古国"
+      ]
+    },
+    "李牧": {
+      "gender": "男",
+      "affiliation": "大周仙朝"
+    },
+    "萧衍": {
+      "gender": "男",
+      "affiliation": "南梁古国"
+    },
+    "辟易川": {
+      "affiliation": "散修"
+    },
+    "侯景": {
+      "affiliation": "阵天宗"
+    },
+    "姬昊天": {
+      "gender": "男",
+      "affiliation": "大周仙朝"
+    },
+    "阴丽华": {
+      "gender": "女",
+      "affiliation": "大周仙朝"
+    },
+    "苏琉璃": {
+      "affiliation": "九尾天狐族"
+    },
+    "敖凌霜": {
+      "affiliation": "蛟龙一族"
+    },
+    "袁琪": {
+      "affiliation": "神猿族"
+    },
+    "蛛心儿": {
+      "affiliation": "万蛛谷"
+    },
+    "魏喑": {
+      "affiliation": "人道盟、散修",
+      "affiliations": [
+        "散修"
+      ]
+    },
+    "代安池": {
+      "affiliation": "豪猫族、散修",
+      "affiliations": [
+        "散修"
+      ]
+    }
+  }
+}

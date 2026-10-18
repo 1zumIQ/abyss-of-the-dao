@@ -1,0 +1,18 @@
+@media (prefers-reduced-motion: reduce) {
+.c-gallery-loading__sigil-ring,
+  .c-gallery-loading__sigil-core {
+    animation: none;
+  }
+
+  .c-gallery-loading__sigil-core {
+    transform: rotate(45deg);
+  }
+}
+
+.c-gallery-loading .c-filter-panel {
+  pointer-events: none;
+}
+
+.c-gallery-loading .c-character-card--loading {
+  pointer-events: none;
+}

@@ -1,0 +1,143 @@
+import 'server-only';
+
+import {
+  hasExplicitPrereleaseComparator,
+  packageVersionSchema,
+  semverRangeSchema,
+} from '@/modules/content/domain';
+import {
+  compareBinaryText,
+  prePublicationPackageCandidateSchemaV1,
+  resolvePrePublicationCandidate,
+} from '@/modules/resolution/domain';
+import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
+
+import { defineHashedValidationRule } from '../types';
+import {
+  packageLocator,
+  relationLocator,
+  ruleFinding,
+} from './helpers';
+
+export const relationsGraphRule = defineHashedValidationRule({
+  ruleId: 'relations.graph',
+  ruleVersion: '1',
+  semanticFingerprint: 'relation-release-only-policy-and-prepublication-full-solve-v2',
+  target: 'relations',
+  evaluate(snapshot) {
+    const { dependencies, conflicts, entries } = snapshot.draft.data;
+    const findings: ValidationRuleFindingV1[] = [];
+
+    if (Object.keys(dependencies).length === 0) {
+      findings.push(ruleFinding(
+        'dependency_required',
+        'A release must declare at least one dependency path to daoyuan.core',
+        packageLocator('/dependencies'),
+      ));
+    }
+
+    const knownTargets = new Set<string>([
+      ...snapshot.trustedCatalog.data.cardManifests.flatMap(({ components }) => (
+        components.map(({ id }) => id)
+      )),
+      ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
+    ]);
+    let relationsAreStructurallyValid = Object.keys(dependencies).length > 0;
+    for (const [relation, declarations] of [
+      ['dependency', dependencies],
+      ['conflict', conflicts],
+    ] as const) {
+      for (const [targetId, range] of Object.entries(declarations)) {
+        const locator = relationLocator(relation, targetId);
+        if (!semverRangeSchema.safeParse(range).success) {
+          relationsAreStructurallyValid = false;
+          findings.push(ruleFinding(
+            'relation_range_invalid',
+            'Relationship range must be a valid SemVer range',
+            locator,
+          ));
+        } else if (hasExplicitPrereleaseComparator(range)) {
+          relationsAreStructurallyValid = false;
+          findings.push(ruleFinding(
+            'relation_prerelease_forbidden',
+            'Relationship ranges cannot contain prerelease comparators',
+            locator,
+          ));
+        }
+        if (targetId === snapshot.packageId) {
+          relationsAreStructurallyValid = false;
+          findings.push(ruleFinding(
+            'relation_self_reference',
+            'A package cannot depend on or conflict with itself',
+            locator,
+          ));
+        } else if (!knownTargets.has(targetId)) {
+          relationsAreStructurallyValid = false;
+          findings.push(ruleFinding(
+            'relation_target_unknown',
+            'Relationship target is not present in the frozen trusted catalog',
+            locator,
+          ));
+        }
+      }
+    }
+
+    for (const targetId of Object.keys(dependencies)) {
+      if (!(targetId in conflicts)) continue;
+      relationsAreStructurallyValid = false;
+      findings.push(ruleFinding(
+        'relation_overlap',
+        'The same target cannot be both a dependency and a conflict',
+        relationLocator('dependency', targetId),
+        { relatedLocators: [relationLocator('conflict', targetId)] },
+      ));
+    }
+
+    const version = snapshot.draft.data.version;
+    if (!relationsAreStructurallyValid || !packageVersionSchema.safeParse(version).success) {
+      return findings;
+    }
+
+    const candidate = prePublicationPackageCandidateSchemaV1.safeParse({
+      id: snapshot.packageId,
+      type: snapshot.packageType,
+      version,
+      dependencies: { ...dependencies },
+      conflicts: { ...conflicts },
+      entries: Object.entries(entries).map(([entryId, entry]) => ({
+        entryId,
+        kind: entry.type,
+        defaultEnabled: entry.type === 'regex'
+          ? !entry.content.disabled
+          : entry.type === 'character'
+            ? entry.content.worldbook.enabled
+            : entry.content.enabled,
+      })),
+    });
+    if (!candidate.success) {
+      return [...findings, ruleFinding(
+        'dependency_candidate_invalid',
+        'The submission candidate cannot be represented in the resolver catalog',
+        packageLocator('/dependencies'),
+      )];
+    }
+
+    if (!resolvePrePublicationCandidate(
+      candidate.data,
+      snapshot.trustedCatalog.data,
+    ).resolvable) {
+      findings.push(ruleFinding(
+        'dependency_graph_unresolvable',
+        'Dependencies cannot resolve to any core version in the frozen trusted catalog',
+        packageLocator('/dependencies'),
+        {
+          relatedLocators: Object.keys(dependencies)
+            .sort(compareBinaryText)
+            .map((targetId) => relationLocator('dependency', targetId)),
+        },
+      ));
+    }
+
+    return findings;
+  },
+});

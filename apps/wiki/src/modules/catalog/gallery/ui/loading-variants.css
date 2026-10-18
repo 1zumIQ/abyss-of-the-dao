@@ -1,0 +1,146 @@
+.c-image-version-control--loading {
+  justify-content: flex-start;
+}
+
+.c-image-version-control--loading .c-loading-skeleton--select {
+  margin-left: auto;
+}
+
+.c-filter-panel__search--loading {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+}
+
+.c-filter-group--loading {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.c-gallery-loading__summary-lines {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.c-character-card__image-skeleton {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 0;
+}
+
+.c-loading-skeleton--card-applause {
+  width: var(--character-card-applause-button-size);
+  height: var(--character-card-applause-button-size);
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--favorite-bookmark {
+  position: absolute;
+  top: -0.25rem;
+  right: 0.75rem;
+  bottom: auto;
+  width: 1.375rem;
+  height: 1.75rem;
+  border-radius: 0.125rem 0.125rem 0 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
+}
+
+.c-loading-skeleton--changelog-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--label {
+  width: 2.5rem;
+  height: 0.875rem;
+}
+
+.c-loading-skeleton--select {
+  width: 4.875rem;
+  height: 1.75rem;
+}
+
+.c-loading-skeleton--search {
+  width: 100%;
+  height: 1rem;
+}
+
+.c-loading-skeleton--badge {
+  width: 4.5rem;
+  height: 1.375rem;
+}
+
+.c-loading-skeleton--badge-short {
+  width: 3.25rem;
+}
+
+.c-loading-skeleton--control {
+  width: 5.75rem;
+  height: 1.875rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--icon-button {
+  width: var(--icon-button-size, 2.125rem);
+  height: var(--icon-button-size, 2.125rem);
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--filter-button {
+  width: 5rem;
+  height: 2rem;
+}
+
+.c-loading-skeleton--group-title {
+  width: 7rem;
+  height: 0.95rem;
+}
+
+.c-loading-skeleton--tiny-action {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.c-loading-skeleton--option {
+  width: 4.25rem;
+  height: 1.875rem;
+  border-radius: 0.3125rem;
+}
+
+.c-loading-skeleton--option-long {
+  width: 5.5rem;
+}
+
+.c-loading-skeleton--option-short {
+  width: 3.5rem;
+}
+
+.c-loading-skeleton--card-title {
+  width: min(7.25rem, 68%);
+  height: 1.08rem;
+}
+
+.c-loading-skeleton--affiliation {
+  width: 4.25rem;
+  height: 0.85rem;
+}
+
+.c-loading-skeleton--line {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.c-loading-skeleton--line-medium {
+  width: 78%;
+}
+
+.c-loading-skeleton--line-short {
+  width: 56%;
+}

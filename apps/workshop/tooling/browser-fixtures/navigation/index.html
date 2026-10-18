@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Workshop navigation guard fixture</title>
+    <link rel="stylesheet" href="/bundle.css" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+
+      body {
+        margin: 0 auto;
+        max-width: 64rem;
+        padding: clamp(1rem, 4vw, 2.5rem);
+      }
+
+      nav,
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+
+      main {
+        display: grid;
+        gap: 1.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+      }
+
+      section,
+      aside {
+        border: 1px solid currentcolor;
+        border-radius: 0.75rem;
+        padding: 1rem;
+      }
+
+      input {
+        box-sizing: border-box;
+        display: block;
+        margin-block: 0.5rem 1rem;
+        padding: 0.625rem;
+        width: 100%;
+      }
+
+      dl > div {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      dt {
+        font-weight: 650;
+      }
+    </style>
+    <script>
+      (() => {
+        const paths = ['/a', '/b', '/c'];
+        const path = paths.includes(window.location.pathname) ? window.location.pathname : '/a';
+        const segment = path.slice(1);
+        const tree = [
+          '',
+          {
+            children: [
+              segment,
+              { children: ['__PAGE__', {}, null, null, true] },
+              null,
+              null,
+              true,
+            ],
+          },
+          null,
+          null,
+          true,
+        ];
+        window.history.replaceState({
+          __NA: true,
+          __PRIVATE_NEXTJS_INTERNALS_TREE: tree,
+          harnessRoute: path,
+        }, '', path);
+
+        const events = [];
+        window.__WORKSHOP_NAVIGATION_EVENTS__ = events;
+        const navigation = window.navigation;
+        window.__WORKSHOP_NAVIGATION_API__ = Boolean(
+          navigation && typeof navigation.traverseTo === 'function',
+        );
+        navigation?.addEventListener('navigate', (event) => {
+          if (event.navigationType !== 'traverse') return;
+          events.push({
+            canIntercept: event.canIntercept,
+            cancelable: event.cancelable,
+            destinationIndex: event.destination.index,
+            destinationKey: event.destination.key,
+            hasInfo: event.info != null,
+            sameDocument: event.destination.sameDocument,
+          });
+        });
+      })();
+    </script>
+    <script type="module" src="/bundle.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

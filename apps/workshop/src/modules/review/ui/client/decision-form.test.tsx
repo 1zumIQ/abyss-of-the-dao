@@ -1,0 +1,190 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ReviewDecisionForm } from './decision-form';
+
+const mocks = vi.hoisted(() => {
+  class MutationError extends Error {
+    constructor(
+      message: string,
+      readonly status: number | null = null,
+      readonly code: string | null = null,
+      readonly outcomeUnknown = false,
+    ) {
+      super(message);
+      this.name = 'WorkshopMutationError';
+    }
+  }
+
+  return {
+    MutationError,
+    mutate: vi.fn(),
+    sendMutation: vi.fn(),
+  };
+});
+
+vi.mock('swr', () => ({
+  useSWRConfig: () => ({ mutate: mocks.mutate }),
+}));
+vi.mock('@/modules/shell/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/shell/ui')>(),
+  sendWorkshopMutation: mocks.sendMutation,
+  WorkshopMutationError: mocks.MutationError,
+}));
+
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
+const targetLabel = `Snow v1.2.3（mod:pub.snow；提交 ${submissionId}）`;
+const locatorOptions = Object.freeze({
+  entries: [],
+  assets: [],
+  styles: [],
+  relations: { dependency: [], conflict: [] },
+});
+
+beforeEach(() => {
+  mocks.mutate.mockReset();
+  mocks.sendMutation.mockReset();
+});
+
+describe('ReviewDecisionForm command outcome', () => {
+  it('keeps a committed decision successful and only retries its failed refresh', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate
+      .mockRejectedValueOnce(new Error('GET unavailable'))
+      .mockResolvedValueOnce(undefined);
+    render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: '审核备注(可选)' }), {
+      target: { value: 'Looks good' },
+    });
+    fireEvent.click(screen.getByRole('button', {
+      name: '继续确认批准并发布',
+    }));
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {
+      name: '确认批准并发布',
+    }));
+
+    expect(await screen.findByText(
+      /批准决定已持久化.*页面未能读取最新状态/u,
+    )).toBeInTheDocument();
+    const committedButton = screen.getByRole('button', {
+      name: '批准决定已保存',
+    });
+    expect(committedButton).toBeDisabled();
+    fireEvent.click(committedButton);
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', {
+      name: '重新读取已保存决定',
+    }));
+    await waitFor(() => {
+      expect(screen.getByText('审核决定已保存，最新状态已重新读取。'))
+        .toBeInTheDocument();
+    });
+
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.mutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts approval without a mutation and restores focus to its trigger', async () => {
+    render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+    const trigger = screen.getByRole('button', {
+      name: '继续确认批准并发布',
+    });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: '批准并启动发布？' });
+    expect(dialog).toHaveAccessibleDescription(
+      new RegExp(`目标：${targetLabel}`, 'u'),
+    );
+    expect(dialog).toHaveAccessibleDescription(
+      /不可撤销：批准后不能把这次提交改为驳回/u,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+  });
+
+  it('requires a second targeted confirmation before rejecting', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '整版驳回原因' }), {
+      target: { value: 'The dependency evidence must be corrected.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '继续确认驳回' }));
+
+    const dialog = screen.getByRole('dialog', { name: '驳回并要求修订？' });
+    expect(dialog).toHaveAccessibleDescription(
+      /后果：驳回原因与精确反馈会永久保存/u,
+    );
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
+      schemaVersion: 1,
+      data: {
+        reason: 'The dependency evidence must be corrected.',
+        submissionId,
+      },
+    });
+  });
+
+  it('hands focus to adjacent feedback and then back to the add control', async () => {
+    render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+    const add = screen.getByRole('button', { name: '添加定位问题' });
+    fireEvent.click(add);
+    fireEvent.click(add);
+
+    const firstRemove = screen.getByRole('button', {
+      name: '移除第 1 个定位问题',
+    });
+    firstRemove.focus();
+    fireEvent.click(firstRemove);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', {
+        name: '移除第 1 个定位问题',
+      })).toHaveFocus();
+    });
+    fireEvent.click(screen.getByRole('button', {
+      name: '移除第 1 个定位问题',
+    }));
+    await waitFor(() => expect(add).toHaveFocus());
+  });
+});

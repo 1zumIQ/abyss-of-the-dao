@@ -1,0 +1,14 @@
+# Local-only dependency, build, test, and deployment state
+.vercel/
+.env*
+**/.env*
+**/node_modules/
+**/.next/
+**/.turbo/
+**/.swc/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/blob-report/
+/apps/workshop/solver/target/
+/apps/workshop/src/app/.well-known/workflow/

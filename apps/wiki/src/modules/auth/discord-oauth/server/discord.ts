@@ -1,0 +1,97 @@
+import 'server-only';
+
+import { z } from 'zod';
+import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
+
+export type DiscordIdentity = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarHash: string | null;
+};
+
+const DISCORD_API_ORIGIN = 'https://discord.com';
+const DISCORD_AUTHORIZE_URL = `${DISCORD_API_ORIGIN}/oauth2/authorize`;
+const DISCORD_TOKEN_URL = `${DISCORD_API_ORIGIN}/api/oauth2/token`;
+const DISCORD_CURRENT_USER_URL = `${DISCORD_API_ORIGIN}/api/users/@me`;
+
+const discordTokenResponseSchema = z.object({
+  access_token: z.string().min(16).max(4096),
+  token_type: z.string().refine((value) => value.toLowerCase() === 'bearer'),
+  scope: z.string().refine((value) => value.split(/\s+/u).includes('identify')),
+});
+const discordCurrentUserResponseSchema = z.object({
+  id: z.string().regex(/^\d{1,32}$/u),
+  username: z.string().min(1).max(80),
+  global_name: z.string().max(100).nullable(),
+  avatar: z.string().regex(/^(?:a_)?[a-f0-9]{1,128}$/u).nullable(),
+});
+
+export function createDiscordAuthorizeUrl(
+  config: DiscordOAuthRuntimeConfig,
+  input: { state: string; challenge: string },
+): string {
+  const url = new URL(DISCORD_AUTHORIZE_URL);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('client_id', config.clientId);
+  url.searchParams.set('scope', 'identify guilds');
+  url.searchParams.set('redirect_uri', config.callbackUrl);
+  url.searchParams.set('state', input.state);
+  url.searchParams.set('code_challenge', input.challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  return url.toString();
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().startsWith('application/json')) throw new Error('Discord response failed');
+  return response.json();
+}
+
+export async function exchangeDiscordCode(
+  config: DiscordOAuthRuntimeConfig,
+  input: { code: string; verifier: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<DiscordIdentity> {
+  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new Error('Discord response failed');
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code: input.code,
+    redirect_uri: config.callbackUrl,
+    code_verifier: input.verifier,
+  });
+  const tokenResponse = await fetchImpl(DISCORD_TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!tokenResponse.ok) throw new Error('Discord response failed');
+  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse));
+  if (!tokenBody.success) throw new Error('Discord response failed');
+  const accessToken = tokenBody.data.access_token;
+
+  const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!userResponse.ok) throw new Error('Discord response failed');
+  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse));
+  if (!user.success) throw new Error('Discord response failed');
+  const displayName = user.data.global_name || user.data.username;
+  return {
+    id: user.data.id,
+    username: user.data.username,
+    displayName,
+    avatarHash: user.data.avatar,
+  };
+}

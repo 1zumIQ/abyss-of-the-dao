@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+const HIGH_SURROGATE_START = 0xD800;
+const HIGH_SURROGATE_END = 0xDBFF;
+const LOW_SURROGATE_START = 0xDC00;
+const LOW_SURROGATE_END = 0xDFFF;
+
+function isHighSurrogate(codeUnit: number): boolean {
+  return codeUnit >= HIGH_SURROGATE_START && codeUnit <= HIGH_SURROGATE_END;
+}
+
+function isLowSurrogate(codeUnit: number): boolean {
+  return codeUnit >= LOW_SURROGATE_START && codeUnit <= LOW_SURROGATE_END;
+}
+
+/** Returns true only when every UTF-16 surrogate is part of a valid pair. */
+export function isWellFormedUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+
+    if (isHighSurrogate(codeUnit)) {
+      const nextCodeUnit = value.charCodeAt(index + 1);
+      if (!isLowSurrogate(nextCodeUnit)) return false;
+      index += 1;
+      continue;
+    }
+
+    if (isLowSurrogate(codeUnit)) return false;
+  }
+
+  return true;
+}
+
+/** A composable string boundary that rejects lone UTF-16 surrogates. */
+export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
+  message: 'Text must be well-formed Unicode',
+});

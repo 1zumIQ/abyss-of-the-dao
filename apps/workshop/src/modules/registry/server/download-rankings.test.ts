@@ -1,0 +1,296 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  decodeRegistryIndexWire,
+  downloadRankingSnapshotCodec,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@/modules/registry/domain';
+
+import {
+  DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
+  createDownloadRankingService,
+} from './download-rankings';
+import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const alphaPackageId = `mod:${publisherId}.alpha`;
+const betaPackageId = `mod:${publisherId}.beta`;
+const allYankedPackageId = `mod:${publisherId}.yanked`;
+const withdrawnPackageId = `mod:${publisherId}.withdrawn`;
+const sha = (character: string) => character.repeat(64);
+const authorityNow = Date.parse('2026-07-24T12:00:00.000Z');
+
+function release(
+  recordId: string,
+  availability: 'available' | 'yanked',
+) {
+  return {
+    version: '1.0.0',
+    availability,
+    displayName: 'Release 1.0.0',
+    summary: 'Download ranking fixture',
+    publishedAt: '2026-07-20T00:00:00.000000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 1,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    releaseDocument: {
+      pathname: `packages/${recordId}/releases/1.0.0/release-document.json`,
+      sha256: sha('b'),
+      byteLength: 1_024,
+      mediaType: 'application/json',
+    },
+    artifact: {
+      sha256: sha('c'),
+      byteLength: 2_048,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+  } as const;
+}
+
+function availablePackage(
+  packageId: string,
+  recordId: string,
+  availability: 'available' | 'yanked',
+) {
+  return {
+    packageId,
+    type: 'mod',
+    availability: 'available',
+    publisher: {
+      publisherId,
+      currentDisplayName: 'Fixture publisher',
+      currentAvatarUrl: null,
+    },
+    releases: [release(recordId, availability)],
+  } as const;
+}
+
+function registrySnapshot(): MaterializedRegistrySnapshot {
+  const index = decodeRegistryIndexWire({
+    schemaVersion: 2,
+    cardManifests: [],
+    packages: [
+      availablePackage(
+        alphaPackageId,
+        '018f0000-0000-7000-8000-000000000001',
+        'available',
+      ),
+      availablePackage(
+        betaPackageId,
+        '018f0000-0000-7000-8000-000000000002',
+        'available',
+      ),
+      {
+        packageId: withdrawnPackageId,
+        availability: 'withdrawn',
+        releases: [{
+          version: '1.0.0',
+          artifact: { sha256: sha('d') },
+          dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+          conflicts: {},
+        }],
+      },
+      availablePackage(
+        allYankedPackageId,
+        '018f0000-0000-7000-8000-000000000003',
+        'yanked',
+      ),
+    ],
+  });
+  const indexSha256 = sha('e');
+  const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
+    schemaVersion: 1,
+    trustDomain: 'preview',
+    generation: '42',
+    createdAt: '2026-07-20T00:00:00.000Z',
+    expiresAt: '2026-07-27T00:00:00.000Z',
+    contentBaseUrl: 'https://workshop-content.example/',
+    indexPath: `workshop-static/registry/v1/indexes/${indexSha256}.json`,
+    indexSha256,
+    indexByteLength: 1,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: 'preview-registry-v1',
+      value: 'A'.repeat(86),
+    },
+  });
+  return Object.freeze({ descriptor, index });
+}
+
+function createFixture(options: Readonly<{
+  cacheValue?: unknown;
+  cacheGetError?: Error;
+  cacheSetError?: Error;
+  deferCounts?: boolean;
+}> = {}) {
+  const snapshot = registrySnapshot();
+  let resolveCounts: (() => void) | undefined;
+  const counts = {
+    record: vi.fn(),
+    readSnapshot: vi.fn(async () => {
+      if (options.deferCounts) {
+        await new Promise<void>((resolve) => {
+          resolveCounts = resolve;
+        });
+      }
+      return {
+        asOf: new Date(authorityNow).toISOString(),
+        counts: new Map([
+          [alphaPackageId, 5],
+          [betaPackageId, 5],
+          [allYankedPackageId, 9],
+          [withdrawnPackageId, 100],
+        ]),
+      };
+    }),
+  };
+  const cache = {
+    get: vi.fn(async () => {
+      if (options.cacheGetError) throw options.cacheGetError;
+      return options.cacheValue ?? null;
+    }),
+    set: vi.fn(async () => {
+      if (options.cacheSetError) throw options.cacheSetError;
+    }),
+  };
+  const backgroundTasks: Array<() => Promise<void>> = [];
+  const service = createDownloadRankingService({
+    environment: 'preview',
+    loadRegistry: vi.fn(async () => snapshot),
+    counts,
+    cache,
+    background: {
+      schedule(task) {
+        backgroundTasks.push(task);
+      },
+    },
+    now: () => authorityNow,
+  });
+  return {
+    backgroundTasks,
+    cache,
+    counts,
+    resolveCounts: () => resolveCounts?.(),
+    service,
+    snapshot,
+  };
+}
+
+describe('download ranking service', () => {
+  it('sorts the current public projection and keeps all-yanked counts off the main ranking', async () => {
+    const fixture = createFixture();
+    const page = await fixture.service.readPage({
+      pageNumber: 1,
+      pageSize: 100,
+    });
+
+    expect(page.data).toEqual({
+      asOf: new Date(authorityNow).toISOString(),
+      pn: 1,
+      ps: 100,
+      totalItems: 2,
+      items: [
+        { rank: 1, packageId: alphaPackageId, downloadCount: 5 },
+        { rank: 2, packageId: betaPackageId, downloadCount: 5 },
+      ],
+    });
+    expect(page.cache.sharedMaxAgeSeconds)
+      .toBe(DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS);
+    expect(fixture.backgroundTasks).toHaveLength(1);
+    await fixture.backgroundTasks[0]?.();
+    expect(fixture.cache.set).toHaveBeenCalledWith(
+      expect.stringContaining(':preview:'),
+      expect.objectContaining({ schemaVersion: 1 }),
+      expect.objectContaining({
+        ttl: DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
+        tags: ['workshop-artifact-download-rankings:v1:preview'],
+      }),
+    );
+    await expect(fixture.service.readPackage(allYankedPackageId))
+      .resolves.toMatchObject({
+        data: { packageId: allYankedPackageId, downloadCount: 9 },
+      });
+    await expect(fixture.service.readPackage(withdrawnPackageId))
+      .rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+  });
+
+  it('serves one decoded current cache snapshot without reading the authority', async () => {
+    const registry = registrySnapshot();
+    const cached = downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: registry.descriptor.indexSha256,
+      rankedItems: [
+        { packageId: betaPackageId, downloadCount: 3 },
+      ],
+      visiblePackageCounts: {
+        [betaPackageId]: 3,
+      },
+    });
+    const fixture = createFixture({ cacheValue: cached });
+    const page = await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
+
+    expect(page.data.items).toEqual([
+      { rank: 1, packageId: betaPackageId, downloadCount: 3 },
+    ]);
+    expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
+    expect(fixture.backgroundTasks).toHaveLength(0);
+  });
+
+  it.each([
+    ['unknown future cache', {
+      schemaVersion: 2,
+      data: {},
+    }],
+    ['wrong Registry identity', downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: sha('f'),
+      rankedItems: [],
+      visiblePackageCounts: {},
+    })],
+  ])('fails %s closed and reads the durable authority', async (_name, cacheValue) => {
+    const fixture = createFixture({ cacheValue });
+    await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('falls through Runtime Cache read/write failures without changing the response', async () => {
+    const fixture = createFixture({
+      cacheGetError: new Error('cache get unavailable'),
+      cacheSetError: new Error('cache set unavailable'),
+    });
+    const page = await fixture.service.readPage({ pageNumber: 2, pageSize: 1 });
+    expect(page.data.items).toEqual([
+      { rank: 2, packageId: betaPackageId, downloadCount: 5 },
+    ]);
+    await expect(fixture.backgroundTasks[0]?.()).resolves.toBeUndefined();
+  });
+
+  it('coalesces concurrent misses into one authority read', async () => {
+    const fixture = createFixture({ deferCounts: true });
+    const first = fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
+    const second = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => {
+      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+    });
+    fixture.resolveCounts();
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('rejects unsafe paging before reading Registry or counts', async () => {
+    const fixture = createFixture();
+    await expect(fixture.service.readPage({
+      pageNumber: Number.MAX_SAFE_INTEGER,
+      pageSize: 100,
+    })).rejects.toThrow('page is invalid');
+    expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
+  });
+});

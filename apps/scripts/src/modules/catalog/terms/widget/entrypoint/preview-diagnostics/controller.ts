@@ -1,0 +1,224 @@
+import { decodeTermIndexJson } from '@daoyuan/catalog/terms/index';
+import type { TermWidgetLoaderEvent, TermWidgetLoaderObserver } from '../loader-core';
+import {
+  applyLoaderEvent,
+  beginPreviewDiagnosticsRun,
+  createPreviewDiagnosticsState,
+  readPreviewDiagnosticsEnvironment,
+  type PreviewDiagnosticsSnapshot,
+  type PreviewDiagnosticsState,
+} from './model';
+import {
+  installPreviewDiagnosticsCleanup,
+  mountPreviewDiagnosticsView,
+  type PreviewDiagnosticsView,
+} from './view';
+
+const REPORT_REFRESH_INTERVAL_MS = 1_500;
+const INDEX_FETCH_TIMEOUT_MS = 15_000;
+
+export type PreviewTermWidgetDiagnosticsOptions = {
+  sourceWindow: Window;
+  displayWindow: Window;
+  indexUrl: string;
+};
+
+export type PreviewTermWidgetDiagnostics = {
+  observer: TermWidgetLoaderObserver;
+  begin(): void;
+  fail(stage: string, error: unknown): void;
+  setRetry(action: () => Promise<void>): void;
+  snapshot(): PreviewDiagnosticsSnapshot;
+  dispose(): void;
+};
+
+export async function createPreviewTermWidgetDiagnostics({
+  sourceWindow,
+  displayWindow,
+  indexUrl,
+}: PreviewTermWidgetDiagnosticsOptions): Promise<PreviewTermWidgetDiagnostics> {
+  const state = createPreviewDiagnosticsState();
+  let runtimeWindow = sourceWindow;
+  let retryAction: (() => Promise<void>) | undefined;
+  let probeGeneration = 0;
+  let probeController: AbortController | undefined;
+  let disposed = false;
+
+  const snapshot = (): PreviewDiagnosticsSnapshot => ({
+    state,
+    environment: readPreviewDiagnosticsEnvironment(displayWindow, view.bubble),
+  });
+  const render = (): void => {
+    if (!disposed) {
+      view.render(snapshot());
+    }
+  };
+  const refreshHighlights = async (): Promise<void> => {
+    try {
+      const api = runtimeWindow.DaoYuanTermWidget;
+      if (typeof api?.autoInstall !== 'function') {
+        throw new Error('目标页面的 DaoYuanTermWidget API 尚未就绪。');
+      }
+      const instance = await api.autoInstall({ debug: true });
+      instance?.refresh();
+      state.installStarted = true;
+      state.installComplete = true;
+      state.instanceId = instance?.id;
+      render();
+      displayWindow.setTimeout(render, 300);
+    } catch (error) {
+      appendError(state, '刷新高亮', error);
+      render();
+    }
+  };
+
+  const view: PreviewDiagnosticsView = await mountPreviewDiagnosticsView({
+    targetWindow: displayWindow,
+    onRetry: async () => {
+      if (retryAction) {
+        await retryAction();
+      }
+    },
+    onRefresh: refreshHighlights,
+  });
+
+  const observer: TermWidgetLoaderObserver = (event: TermWidgetLoaderEvent): void => {
+    if (event.type === 'target-resolved') {
+      runtimeWindow = event.targetWindow;
+    }
+    applyLoaderEvent(state, event);
+    render();
+    if (event.type === 'install-completed') {
+      displayWindow.setTimeout(render, 300);
+    }
+  };
+
+  const begin = (): void => {
+    beginPreviewDiagnosticsRun(state);
+    render();
+    probeGeneration += 1;
+    probeController?.abort();
+    probeController = createAbortController(displayWindow);
+    void probeTermIndex({
+      targetWindow: displayWindow,
+      indexUrl,
+      state,
+      generation: probeGeneration,
+      currentGeneration: () => probeGeneration,
+      controller: probeController,
+      render,
+    });
+  };
+  const fail = (stage: string, error: unknown): void => {
+    state.loaderStatus = 'error';
+    appendError(state, stage, error);
+    render();
+  };
+  const setRetry = (action: () => Promise<void>): void => {
+    retryAction = action;
+  };
+  const refreshTimer = displayWindow.setInterval(render, REPORT_REFRESH_INTERVAL_MS);
+  const dispose = (): void => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    probeGeneration += 1;
+    probeController?.abort();
+    displayWindow.clearInterval(refreshTimer);
+    view.dispose();
+  };
+
+  installPreviewDiagnosticsCleanup(displayWindow, dispose);
+  render();
+
+  return {
+    observer,
+    begin,
+    fail,
+    setRetry,
+    snapshot,
+    dispose,
+  };
+}
+
+async function probeTermIndex({
+  targetWindow,
+  indexUrl,
+  state,
+  generation,
+  currentGeneration,
+  controller,
+  render,
+}: {
+  targetWindow: Window;
+  indexUrl: string;
+  state: PreviewDiagnosticsState;
+  generation: number;
+  currentGeneration(): number;
+  controller?: AbortController;
+  render(): void;
+}): Promise<void> {
+  let timeout: number | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeout = targetWindow.setTimeout(() => {
+      controller?.abort();
+      reject(new Error(`请求超过 ${INDEX_FETCH_TIMEOUT_MS}ms。`));
+    }, INDEX_FETCH_TIMEOUT_MS);
+  });
+  try {
+    const response = await Promise.race([
+      targetWindow.fetch(indexUrl, {
+        cache: 'no-store',
+        signal: controller?.signal,
+      }),
+      timeoutPromise,
+    ]);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const decoded = decodeTermIndexJson(await response.text());
+    if (generation !== currentGeneration()) {
+      return;
+    }
+    state.index = {
+      status: 'ready',
+      httpStatus: response.status,
+      recordCount: decoded.data.records?.length ?? 0,
+    };
+  } catch (error) {
+    if (generation !== currentGeneration()) {
+      return;
+    }
+    const message = errorMessage(error);
+    state.index = { status: 'error', message };
+    appendError(state, 'term index', error);
+  } finally {
+    if (timeout !== undefined) {
+      targetWindow.clearTimeout(timeout);
+    }
+    if (generation === currentGeneration()) {
+      render();
+    }
+  }
+}
+
+function createAbortController(targetWindow: Window): AbortController | undefined {
+  const AbortControllerConstructor = (targetWindow as Window & {
+    AbortController?: typeof AbortController;
+  }).AbortController;
+  return typeof AbortControllerConstructor === 'function'
+    ? new AbortControllerConstructor()
+    : undefined;
+}
+
+function appendError(state: PreviewDiagnosticsState, stage: string, error: unknown): void {
+  state.errors.push({
+    stage,
+    message: errorMessage(error),
+  });
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

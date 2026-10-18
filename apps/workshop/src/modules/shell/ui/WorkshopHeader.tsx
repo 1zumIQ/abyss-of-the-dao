@@ -1,0 +1,283 @@
+'use client';
+
+import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
+import { Button } from '@daoyuan/ui/button';
+import type { Route } from 'next';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useRef, type ReactNode } from 'react';
+
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
+import {
+  WorkshopDrawer,
+  WorkshopDrawerClose,
+  WorkshopDrawerContent,
+  WorkshopDrawerDescription,
+  WorkshopDrawerTitle,
+  WorkshopDrawerTrigger,
+  WorkshopOverlayHeader,
+} from './WorkshopOverlay';
+import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
+import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
+
+interface NavItem {
+  href: Route;
+  icon: WorkshopNavIconName;
+  label: string;
+  isActive: (pathname: string) => boolean;
+}
+
+const NAV_ITEMS: readonly NavItem[] = [
+  {
+    href: '/workshop' as Route,
+    icon: 'catalog',
+    label: '公开目录',
+    isActive: (pathname) =>
+      pathname === '/workshop' ||
+      pathname.startsWith('/workshop/packages') ||
+      pathname.startsWith('/workshop/publishers'),
+  },
+  {
+    href: '/workshop/configurations' as Route,
+    icon: 'preview',
+    label: '本地预览',
+    isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
+  },
+  {
+    href: '/workshop/dashboard' as Route,
+    icon: 'authoring',
+    label: '创作中心',
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/dashboard') ||
+      pathname.startsWith('/workshop/drafts') ||
+      pathname.startsWith('/workshop/create'),
+  },
+  {
+    href: '/workshop/admin/packages' as Route,
+    icon: 'governance',
+    label: '管理中心',
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/admin') ||
+      pathname.startsWith('/workshop/review'),
+  },
+];
+
+export function WorkshopHeader({
+  brandAccessory,
+}: Readonly<{
+  brandAccessory?: ReactNode;
+}>) {
+  const pathname = usePathname() ?? '';
+  const creatorActive = NAV_ITEMS[2].isActive(pathname);
+  const auth = useWorkshopBrowserAuth();
+  const embedMode = useWorkshopEmbedMode();
+  const openAdministrationInNewWindow = embedMode === 'embed';
+  const mobileNavigationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const accountSettingsFocusReturnTarget = auth.dialog?.kind === 'settings'
+    ? auth.dialog.focusReturnTarget
+    : undefined;
+
+  function openAccountSettings(opener: HTMLElement): void {
+    auth.openSettings(
+      normalizeAuthReturnToLocation(window.location) ?? '/workshop',
+      opener,
+    );
+  }
+
+  function restoreAccountSettingsFocus(event: Event): void {
+    if (!accountSettingsFocusReturnTarget?.isConnected) return;
+    event.preventDefault();
+    accountSettingsFocusReturnTarget.focus({ preventScroll: true });
+  }
+
+  return (
+    <header className="c-workshop-header">
+      <div className="c-workshop-header__inner">
+        <div className="c-workshop-header__brand">
+          <Link className="c-workshop-brand" href="/workshop">
+            <strong>创意工坊</strong>
+          </Link>
+          {brandAccessory}
+        </div>
+
+        <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
+          {NAV_ITEMS.map((item) => (
+            <Link
+              key={item.href}
+              className="c-workshop-nav-link"
+              href={item.href}
+              aria-current={item.isActive(pathname) ? 'page' : undefined}
+              {...(
+                item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {}
+              )}
+            >
+              {item.label}
+              {item.href.startsWith('/workshop/admin') &&
+              openAdministrationInNewWindow ? (
+                <span className="sr-only">（在新窗口打开）</span>
+              ) : null}
+            </Link>
+          ))}
+          <button
+            type="button"
+            className="c-workshop-nav-link c-workshop-nav-action"
+            aria-haspopup="dialog"
+            onClick={(event) => openAccountSettings(event.currentTarget)}
+          >
+            设置
+          </button>
+          {embedMode === 'independent' ? (
+            <a
+              className="c-workshop-nav-link c-workshop-nav-link--wiki"
+              href="/"
+            >
+              返回 Wiki
+            </a>
+          ) : null}
+        </nav>
+
+        <div className="c-workshop-header__mobile">
+          {!creatorActive ? (
+            <Button asChild size="sm">
+              <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
+            </Button>
+          ) : null}
+          <WorkshopDrawer>
+            <WorkshopDrawerTrigger asChild>
+              <Button
+                ref={mobileNavigationTriggerRef}
+                variant="outline"
+                size="icon-sm"
+                aria-label="打开导航菜单"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M2 4h12M2 8h12M2 12h12"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </Button>
+            </WorkshopDrawerTrigger>
+            <WorkshopDrawerContent
+              className="c-workshop-sheet"
+              aria-label="导航菜单"
+              closeLabel="关闭导航菜单"
+              size="compact"
+            >
+              <WorkshopOverlayHeader>
+                <WorkshopDrawerTitle>创意工坊</WorkshopDrawerTitle>
+                <WorkshopDrawerDescription>
+                  浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
+                </WorkshopDrawerDescription>
+              </WorkshopOverlayHeader>
+              <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
+                <div className="c-workshop-sheet__primary">
+                  {NAV_ITEMS.map((item) => (
+                    <WorkshopDrawerClose asChild key={item.href}>
+                      <Link
+                        className="c-workshop-sheet__link"
+                        href={item.href}
+                        aria-current={item.isActive(pathname) ? 'page' : undefined}
+                        {...(
+                          item.href.startsWith('/workshop/admin') &&
+                          openAdministrationInNewWindow
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {}
+                        )}
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name={item.icon}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                        {item.href.startsWith('/workshop/admin') &&
+                        openAdministrationInNewWindow ? (
+                          <span className="sr-only">（在新窗口打开）</span>
+                        ) : null}
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </WorkshopDrawerClose>
+                  ))}
+                </div>
+                <div className="c-workshop-sheet__exit">
+                  <WorkshopDrawerClose asChild>
+                    <button
+                      type="button"
+                      className="c-workshop-sheet__link"
+                      aria-haspopup="dialog"
+                      onClick={(event) => openAccountSettings(
+                        mobileNavigationTriggerRef.current ?? event.currentTarget,
+                      )}
+                    >
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__link-icon"
+                        name="settings"
+                        aria-hidden="true"
+                      />
+                      <span>设置</span>
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__chevron"
+                        name="chevron"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </WorkshopDrawerClose>
+                  {embedMode === 'independent' ? (
+                    <WorkshopDrawerClose asChild>
+                      <a
+                        className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
+                        href="/"
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name="wiki"
+                          aria-hidden="true"
+                        />
+                        <span>返回 Wiki</span>
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </WorkshopDrawerClose>
+                  ) : null}
+                </div>
+              </nav>
+            </WorkshopDrawerContent>
+          </WorkshopDrawer>
+        </div>
+      </div>
+      {auth.dialog ? (
+        <WorkshopAccountSettingsDialog
+          key={auth.dialog.kind === 'consumer'
+            ? auth.dialog.consumerPolicyId
+            : 'settings'}
+          open
+          onOpenChange={(open) => {
+            if (!open) auth.closeDialog();
+          }}
+          onCloseAutoFocus={restoreAccountSettingsFocus}
+          returnTo={auth.dialog.returnTo}
+          {...(auth.dialog.kind === 'consumer'
+            ? {
+                consumerPolicyId: auth.dialog.consumerPolicyId,
+                initialError: auth.dialog.initialError,
+                onConsumerAuthorized: auth.completeConsumerAuthorization,
+              }
+            : {})}
+        />
+      ) : null}
+    </header>
+  );
+}

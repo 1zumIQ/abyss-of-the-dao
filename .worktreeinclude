@@ -1,0 +1,11 @@
+# Local runtime configuration copied into Codex-managed worktrees.
+# Keep this narrow: do not copy Production env files or Vercel build output.
+apps/wiki/.env.local
+apps/wiki/.env.development.local
+apps/wiki/.vercel/project.json
+apps/workshop/.env.local
+apps/workshop/.env.development.local
+apps/workshop/.vercel/project.json
+apps/scripts/.env.local
+apps/scripts/.env.development.local
+apps/scripts/.vercel/project.json

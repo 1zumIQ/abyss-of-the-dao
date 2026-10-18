@@ -1,0 +1,222 @@
+/* Workshop overlay family: shared chrome, distinct centered-modal and right-drawer geometry. */
+.c-dialog__overlay.c-workshop-overlay__backdrop,
+[data-slot="sheet-overlay"].c-workshop-overlay__backdrop {
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(0.375rem);
+  backdrop-filter: blur(0.375rem);
+}
+
+.c-dialog__content.c-workshop-overlay__surface,
+[data-slot="sheet-content"].c-workshop-overlay__surface {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 24%, var(--line-strong));
+  border-radius: var(--radius-xl);
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 96%, var(--panel-raised));
+  box-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / 46%);
+}
+
+.c-workshop-overlay__surface--modal {
+  --dialog-content-padding: 0;
+  --dialog-content-compact-padding: 0;
+}
+
+.c-workshop-overlay__surface--drawer[data-side="right"] {
+  --workshop-drawer-width: 28rem;
+
+  /* Anchored flush to the right edge of the viewport and spanning the full viewport height,
+     so the surface reads as a side drawer sliding in from the right rather than a centered
+     floating dialog. The leading (left) edge keeps the rounded corner; the anchored right
+     edge is flat and borderless, with a directional shadow that bleeds only onto the
+     underlying content. */
+  inset-block: 0;
+  inset-inline: auto 0;
+  width: min(var(--workshop-drawer-width), 100vw);
+  height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+  border-top-left-radius: var(--radius-xl);
+  border-bottom-left-radius: var(--radius-xl);
+  border-right-width: 0;
+  box-shadow:
+    -0.75rem 0 2.25rem rgb(0 0 0 / 42%),
+    0 0 0 0.0625rem var(--line-strong);
+}
+
+.c-workshop-overlay__surface--drawer-compact[data-side="right"] {
+  --workshop-drawer-width: 21rem;
+}
+
+/* Travel the full panel width offscreen so the enter/exit motion clearly reads as a slide
+   from/to the right edge, instead of shadcn's default ~0.625rem tilt that fades like a
+   modal. */
+@keyframes c-workshop-overlay-drawer-in {
+  from {
+    transform: translate3d(102%, 0, 0);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes c-workshop-overlay-drawer-out {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate3d(102%, 0, 0);
+    opacity: 0;
+  }
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"] {
+  animation: c-workshop-overlay-drawer-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
+  animation: c-workshop-overlay-drawer-out 180ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+.c-workshop-overlay__header {
+  display: grid;
+  min-height: 5rem;
+  flex: 0 0 auto;
+  align-content: center;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-16) var(--space-5) var(--space-6);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 26%, var(--line));
+  background: color-mix(in srgb, var(--panel-raised) 86%, var(--panel));
+}
+
+.c-dialog__title.c-workshop-overlay__title,
+[data-slot="sheet-title"].c-workshop-overlay__title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+
+.c-workshop-overlay__description {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+.c-workshop-overlay__body {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-6);
+}
+
+.c-workshop-overlay__footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 0.0625rem solid var(--line);
+  background: color-mix(in srgb, var(--panel-soft) 82%, var(--panel));
+}
+
+.c-dialog__close.c-workshop-overlay__close,
+[data-slot="sheet-close"].c-workshop-overlay__close {
+  top: var(--space-4);
+  right: var(--space-4);
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.c-dialog__close.c-workshop-overlay__close:hover,
+[data-slot="sheet-close"].c-workshop-overlay__close:hover {
+  border-color: var(--line-gold);
+  color: var(--text);
+  background: var(--accent);
+}
+
+.c-dialog__close.c-workshop-overlay__close:focus-visible,
+[data-slot="sheet-close"].c-workshop-overlay__close:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.1875rem;
+  box-shadow: none;
+}
+
+.c-dialog__close.c-workshop-overlay__close svg,
+[data-slot="sheet-close"].c-workshop-overlay__close svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+@media (max-width: 40rem) {
+  .c-workshop-overlay__surface--drawer[data-side="right"] {
+    /* Stay anchored to the top/bottom/right edges of the viewport; leave a thin visible
+       strip on the left so the drawer still reads as sliding in from the right rather than
+       filling the entire screen like a centered modal. */
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: calc(100vw - var(--space-4));
+    height: 100dvh;
+  }
+
+  .c-workshop-overlay__header {
+    min-height: 4.5rem;
+    padding: var(--space-4) var(--space-16) var(--space-4) var(--space-4);
+  }
+
+  .c-dialog__title.c-workshop-overlay__title,
+  [data-slot="sheet-title"].c-workshop-overlay__title {
+    font-size: var(--text-lg);
+  }
+
+  .c-workshop-overlay__body {
+    padding: var(--space-4);
+  }
+
+  .c-workshop-overlay__footer {
+    padding: var(--space-4);
+  }
+
+  .c-workshop-overlay__footer [data-slot="button"] {
+    min-height: 2.75rem;
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-dialog__overlay.c-workshop-overlay__backdrop,
+  [data-slot="sheet-overlay"].c-workshop-overlay__backdrop,
+  .c-dialog__content.c-workshop-overlay__surface,
+  [data-slot="sheet-content"].c-workshop-overlay__surface {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
+
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"],
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
+    animation-duration: 0.01ms;
+  }
+}

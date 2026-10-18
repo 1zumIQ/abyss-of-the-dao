@@ -1,0 +1,90 @@
+'use client';
+
+import { useMemo } from 'react';
+
+import type {
+  ConsumerRegistryActionSlots,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import { ConsumerMissingContent } from './ConsumerMissingContent';
+import {
+  ConsumerPackageWithoutInstallableReleaseView,
+  ConsumerReleaseView,
+} from './ConsumerReleaseView';
+import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
+
+export function ConsumerPackagePage({
+  actionSlots,
+  initialProjection,
+  packageId,
+}: Readonly<{
+  actionSlots: ConsumerRegistryActionSlots;
+  initialProjection: unknown | null;
+  packageId: string;
+}>) {
+  const {
+    ExactReleaseAction,
+    RegistryStatus,
+    UnavailablePackageAction,
+  } = actionSlots;
+  const query = useMemo(() => ({
+    kind: 'latest-package' as const,
+    packageId,
+  }), [packageId]);
+  const pinned = usePinnedPackageProjection({
+    initialProjection,
+    query,
+    routeKey: `package:${packageId}`,
+  });
+  const page = pinned.projection;
+  if (page === null) {
+    return (
+      <ConsumerMissingContent
+        checking={pinned.status === 'loading'}
+        onRetry={pinned.retry}
+        unavailable={pinned.unavailable}
+      />
+    );
+  }
+  const release = page.detail.latestRelease;
+  const actions = release === null ? (
+    <UnavailablePackageAction
+      packageId={page.detail.packageId}
+      interactive={pinned.interactive}
+    />
+  ) : (
+    <ExactReleaseAction
+      packageId={release.packageId}
+      version={release.version}
+      availability={release.availability}
+      interactive={pinned.interactive}
+    />
+  );
+
+  return (
+    <div data-registry-source={pinned.source}>
+      <div className="l-container">
+        <RegistryStatus
+          interactive={pinned.interactive}
+          onRetry={pinned.retry}
+          status={pinned.status}
+        />
+      </div>
+      {release === null ? (
+        <ConsumerPackageWithoutInstallableReleaseView
+          actions={actions}
+          packageId={page.detail.packageId}
+          type={page.detail.type}
+          publisher={page.detail.publisher}
+          history={page.history}
+        />
+      ) : (
+        <ConsumerReleaseView
+          actions={actions}
+          release={release}
+          history={page.history}
+          isLatest
+        />
+      )}
+    </div>
+  );
+}

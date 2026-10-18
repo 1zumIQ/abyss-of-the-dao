@@ -1,0 +1,56 @@
+export const APPLAUSE_QUOTA_POLICY = 'applause-day' as const;
+export const APPLAUSE_CHARACTER_QUOTA_POLICY = 'applause-character-day' as const;
+export const APPLAUSE_DAILY_QUOTA_THRESHOLD = 200;
+export const APPLAUSE_MAX_BATCH_DELTA = 100;
+// Keep accepting the terminal state produced by still-reachable older writers
+// whose request cap was 200. The current writer can only produce up to 299.
+export const APPLAUSE_DAILY_QUOTA_MAX_APPLIED = 399;
+export const APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD = 80;
+export const APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED = (
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD + APPLAUSE_MAX_BATCH_DELTA - 1
+);
+export const APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION = 2 as const;
+export const APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES = 1_000;
+export const APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS = 86_400;
+export const APPLAUSE_FEATURED_TOP_LIMIT = 7;
+
+export const APPLAUSE_PERIOD_KEYS = ['day', 'week', 'month', 'year'] as const;
+export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
+
+export const APPLAUSE_RANKING_DIMENSIONS = [...APPLAUSE_PERIOD_KEYS, 'total'] as const;
+export type ApplauseRankingDimension = (typeof APPLAUSE_RANKING_DIMENSIONS)[number];
+
+export type ApplausePeriods = Record<ApplausePeriodKey, string>;
+export type ApplauseWeeklyPeriods = Pick<ApplausePeriods, 'week'>;
+export type ApplauseCounts = Record<ApplausePeriodKey | 'total', number>;
+
+export type ApplauseIncrement = {
+  characterId: number;
+  delta: number;
+};
+
+export type ApplauseWeeklyCharacter = {
+  characterId: number;
+  week: number;
+};
+
+export type ApplauseFeaturedTopSource = 'previous' | 'current';
+
+export type ApplauseFeaturedTop =
+  | {
+    state: 'ready';
+    source: ApplauseFeaturedTopSource;
+    weekId: string;
+    characters: ApplauseWeeklyCharacter[];
+  }
+  | {
+    state: 'unavailable';
+  };
+
+/** Catalog version values are deliberately opaque inside Applause. */
+export type ApplauseVersionKey = string;
+export type ApplauseFeaturedTopByVersion = Record<ApplauseVersionKey, ApplauseFeaturedTop>;
+
+export function isNonNegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}

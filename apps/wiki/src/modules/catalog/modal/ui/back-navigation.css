@@ -1,0 +1,10 @@
+.c-character-modal__back-btn {
+  position: absolute;
+  top: var(--modal-header-controls-offset, 1.125rem);
+  left: var(--modal-header-controls-inline-offset);
+  z-index: var(--z-modal-absolute);
+}
+
+.c-character-modal__mobile-scroll-arrow-container {
+  display: none;
+}

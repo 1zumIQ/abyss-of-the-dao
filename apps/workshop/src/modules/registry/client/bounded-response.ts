@@ -1,0 +1,88 @@
+/** Reads a browser Response without allocating beyond the protocol hard cap. */
+export async function readRegistryResponseBytesWithinLimit(
+  response: Response,
+  maximumBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1) {
+    throw new TypeError('Registry response byte limit must be a positive safe integer');
+  }
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength !== null) {
+    if (!/^(?:0|[1-9][0-9]*)$/u.test(declaredLength)) {
+      throw new TypeError('Registry response content length is invalid');
+    }
+    const parsedLength = Number(declaredLength);
+    if (!Number.isSafeInteger(parsedLength) || parsedLength > maximumBytes) {
+      throw new RangeError('Registry response exceeds its byte limit');
+    }
+  }
+
+  signal?.throwIfAborted();
+  if (response.body === null) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const result = await settleRegistryOperationBeforeAbort(
+        reader.read(),
+        signal,
+      );
+      if (result.done) break;
+      const chunk = Uint8Array.from(result.value);
+      byteLength += chunk.byteLength;
+      if (byteLength > maximumBytes) {
+        await reader.cancel();
+        throw new RangeError('Registry response exceeds its byte limit');
+      }
+      chunks.push(chunk);
+    }
+  } finally {
+    if (signal?.aborted) void reader.cancel(signal.reason).catch(() => undefined);
+    try {
+      reader.releaseLock();
+    } catch {
+      // An aborted pending read releases its lock after cancellation settles.
+    }
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+export function settleRegistryOperationBeforeAbort<Output>(
+  operation: Promise<Output>,
+  signal?: AbortSignal,
+): Promise<Output> {
+  if (!signal) return operation;
+  if (signal.aborted) return Promise.reject(registryAbortError(signal));
+
+  return new Promise<Output>((resolve, reject) => {
+    const abort = () => reject(registryAbortError(signal));
+    signal.addEventListener('abort', abort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', abort);
+        reject(error instanceof Error
+          ? error
+          : new Error('Registry operation failed'));
+      },
+    );
+  });
+}
+
+function registryAbortError(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new DOMException('Registry operation aborted', 'AbortError');
+}

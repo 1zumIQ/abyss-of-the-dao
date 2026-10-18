@@ -1,0 +1,84 @@
+'use client';
+
+import useSWR from 'swr';
+
+import {
+  workshopDataKeys,
+  WorkshopDataError,
+} from '@/modules/client-data';
+import type {
+  ListWorkshopPublishersQueryV1,
+} from '@/modules/identity/domain';
+import type {
+  ListWorkshopPackageGovernanceQueryV1,
+  ListWorkshopPackageReleaseGovernanceQueryV1,
+} from '@/modules/moderation/domain';
+
+import {
+  getAdministrationCardManifest,
+  getAdministrationPackageReleases,
+  getAdministrationPackages,
+  getAdministrationPublisherDetail,
+  getAdministrationPublishers,
+  type PublisherAdministrationDetailQueries,
+} from './client';
+
+export function useAdministrationPublishers(
+  query: ListWorkshopPublishersQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPublishers>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPublishers(query),
+    () => getAdministrationPublishers(query),
+  );
+}
+
+export function useAdministrationPublisherDetail(
+  publisherId: string,
+  queries: PublisherAdministrationDetailQueries,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPublisherDetail>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPublisherDetail(publisherId, queries),
+    () => getAdministrationPublisherDetail(publisherId, queries),
+  );
+}
+
+export function useAdministrationPackages(
+  query: ListWorkshopPackageGovernanceQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPackages>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPackages(query),
+    () => getAdministrationPackages(query),
+  );
+}
+
+export function useAdministrationPackageReleases(
+  packageRecordId: string,
+  query: ListWorkshopPackageReleaseGovernanceQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPackageReleases>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPackageReleases(packageRecordId, query),
+    () => getAdministrationPackageReleases(packageRecordId, query),
+  );
+}
+
+export function useAdministrationCardManifest(coreVersion?: string) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationCardManifest>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationCardManifest(coreVersion),
+    () => getAdministrationCardManifest(coreVersion),
+  );
+}

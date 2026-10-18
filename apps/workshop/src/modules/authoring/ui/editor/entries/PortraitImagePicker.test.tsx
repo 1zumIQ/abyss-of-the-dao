@@ -1,0 +1,95 @@
+/** @vitest-environment jsdom */
+
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+
+import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
+
+import { PortraitImagePicker } from './PortraitImagePicker';
+
+const draftId = '018f0000-0000-7000-8000-000000000001';
+const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';
+const betaId = 'asset_018f0000-0000-7000-8000-000000000003';
+
+function asset(
+  assetId: string,
+  label: string,
+  path: string,
+): WorkshopAuthoringAssetDescriptorV1 {
+  return {
+    assetId,
+    label,
+    path,
+    source: 'draft_private',
+    mimeType: 'image/webp',
+    width: 768,
+    height: 1024,
+    byteLength: 12_345,
+    previewTarget: { kind: 'draft_asset', draftId, assetId },
+  };
+}
+
+const assets = [
+  asset(alphaId, 'Alpha', 'assets/alpha.webp'),
+  asset(betaId, 'Beta', 'assets/beta.webp'),
+];
+
+function Harness() {
+  const [value, setValue] = useState<string | null>(betaId);
+  return (
+    <PortraitImagePicker
+      ariaLabel="主肖像"
+      assets={assets}
+      disabled={false}
+      draftId={draftId}
+      id="portrait"
+      onChange={setValue}
+      value={value}
+    />
+  );
+}
+
+describe('PortraitImagePicker accessibility', () => {
+  it('uses roving listbox focus, arrows/Home/End, and typeahead', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: '主肖像' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    const clear = within(dialog).getByRole('option', { name: '不使用图片' });
+    const alpha = within(dialog).getByRole('option', { name: /Alpha/u });
+    const beta = within(dialog).getByRole('option', { name: /Beta/u });
+    await waitFor(() => expect(beta).toHaveFocus());
+    expect(beta).toHaveAttribute('tabindex', '0');
+    expect(alpha).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(beta, { key: 'Home' });
+    expect(clear).toHaveFocus();
+    fireEvent.keyDown(clear, { key: 'ArrowLeft' });
+    expect(beta).toHaveFocus();
+    fireEvent.keyDown(beta, { key: 'a' });
+    expect(alpha).toHaveFocus();
+  });
+
+  it('restores the opener after either choosing an option or closing', async () => {
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: '主肖像' });
+
+    fireEvent.click(trigger);
+    let dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    fireEvent.click(within(dialog).getByRole('option', { name: /Alpha/u }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger).toHaveTextContent('Alpha');
+
+    fireEvent.click(trigger);
+    dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});

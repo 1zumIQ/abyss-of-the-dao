@@ -1,0 +1,58 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ConsumerMissingContent } from './ConsumerMissingContent';
+
+describe('ConsumerMissingContent', () => {
+  it('renders checking as a busy live loading status instead of a not-found state', () => {
+    render(<ConsumerMissingContent checking />);
+
+    const status = screen.getByRole('status');
+    expect(status).not.toHaveAttribute('aria-busy');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('heading', { name: '正在查找公开内容' }))
+      .toBeInTheDocument();
+    expect(screen.queryByText('没有找到这个公开内容'))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText('公开目录暂时无法加载'))
+      .not.toBeInTheDocument();
+  });
+
+  it('offers an in-place retry when the public directory is unavailable', () => {
+    const onRetry = vi.fn();
+    const view = render(<ConsumerMissingContent checking />);
+
+    view.rerender(<ConsumerMissingContent unavailable onRetry={onRetry} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '公开目录暂时无法加载',
+    );
+    expect(screen.getByRole('heading', {
+      name: '公开目录暂时无法加载',
+    })).toBeInTheDocument();
+    expect(screen.getByText('可以直接重试，无需刷新页面。'))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', {
+      name: '重新加载公开目录',
+    })).toHaveAttribute('type', 'button');
+    fireEvent.click(screen.getByRole('button', {
+      name: '重新加载公开目录',
+    }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.getByRole('link', {
+      name: '返回公开目录',
+    })).toHaveAttribute('href', '/workshop');
+  });
+
+  it('uses a real page heading for a settled not-found state', () => {
+    render(<ConsumerMissingContent />);
+
+    expect(screen.getByRole('heading', {
+      level: 1,
+      name: '没有找到这个公开内容',
+    })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

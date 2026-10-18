@@ -1,0 +1,65 @@
+import 'server-only';
+
+import {
+  cardManifestAdministrationResponseCodec,
+  type CardManifestAdministrationViewV1,
+} from '@/modules/administration/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+
+import {
+  WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
+  mapWorkshopPublisherAdminHttpError,
+  workshopPublisherAdminHttpError,
+} from '../../_lib/http';
+
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+
+export type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
+  environment: WorkshopEnvironment;
+  requireAccess: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
+  readView: (
+    coreVersion?: string,
+  ) => Promise<CardManifestAdministrationViewV1 | null>;
+}>;
+
+function readCoreVersion(request: Request): string | undefined | null {
+  const search = new URL(request.url).searchParams;
+  if ([...search.keys()].some((key) => key !== 'coreVersion')) return null;
+  const values = search.getAll('coreVersion');
+  if (values.length > 1) return null;
+  return values[0];
+}
+
+export function createWorkshopCardManifestAdminHttpHandlers(
+  dependencies: WorkshopCardManifestAdminHandlerDependencies,
+) {
+  return Object.freeze({
+    async getCardManifest(request: Request): Promise<Response> {
+      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return workshopPublisherAdminHttpError('NOT_FOUND');
+      }
+      if (request.method !== 'GET' || request.body !== null) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      const coreVersion = readCoreVersion(request);
+      if (coreVersion === null) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      try {
+        await dependencies.requireAccess(request, dependencies.environment);
+        const view = await dependencies.readView(coreVersion);
+        if (!view) return workshopPublisherAdminHttpError('NOT_FOUND');
+        return workshopBrowserJsonResponse(
+          cardManifestAdministrationResponseCodec.currentSchema,
+          cardManifestAdministrationResponseCodec.encode(view),
+          { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS },
+        );
+      } catch (error) {
+        return mapWorkshopPublisherAdminHttpError(error);
+      }
+    },
+  });
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": [
+        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
+        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "PUBLIC_SITE_ORIGIN",
+        "WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN"
+      ]
+    }
+  }
+}

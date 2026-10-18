@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import { StandaloneCharacterPage } from './StandaloneCharacterPage';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+
+function portrait(url: string) {
+  return {
+    url,
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 450,
+      height: 600,
+    },
+  };
+}
+
+const malePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp');
+const femalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-female.webp');
+const specialPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-special.webp');
+const han = {
+  id: 1,
+  name: '韩立',
+  aliases: [],
+  enabled: true,
+  sourceComment: '韩立',
+  affiliation: '散修',
+  gender: '男',
+  world: '玄天界',
+  realm: '炼气期',
+  realmTier: '炼气期',
+  rawText: '韩立 散修',
+  portraits: {
+    default: [malePortrait],
+    female: [femalePortrait],
+    special: [specialPortrait],
+  },
+} satisfies CharacterRecord;
+
+describe('StandaloneCharacterPage', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
+  });
+
+  function renderPage() {
+    return render(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+      </UserPreferencesProvider>,
+    );
+  }
+
+  it('does not SSR the default male image for switchable characters', () => {
+    const html = renderToString(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+      </UserPreferencesProvider>,
+    );
+
+    expect(html).not.toContain(malePortrait.url);
+  });
+
+  it('hydrates portrait=female to the female portrait before rendering a concrete image', async () => {
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
+    });
+    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
+    expect(screen.getByRole('switch', { name: '使用女版立绘' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('uses the global female portrait default when no portrait query is present', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
+    });
+    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
+  });
+
+  it('uses the global special portrait default when no portrait query is present', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('special'));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
+    });
+    expect(screen.getByRole('switch', { name: '使用女版立绘' }))
+      .toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('uses special before female when both global preferences are enabled', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 3,
+      data: { female: true, special: true },
+    }));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
+    });
+  });
+
+  it('keeps the hero actions ordered as rank badge, applause, then share', async () => {
+    renderPage();
+
+    await screen.findByRole('img', { name: '韩立' });
+
+    const actions = document.querySelector<HTMLElement>('.c-character-detail__hero-actions');
+    if (!actions) throw new Error('Expected standalone hero actions');
+    const applause = within(actions).getByRole('button', { name: '为 韩立 点赞' });
+    const stats = within(actions).getByRole('button', { name: /查看 韩立 的热度统计/ });
+    const share = within(actions).getByRole('button', { name: '分享' });
+
+    expect(stats.nextElementSibling).toBe(applause);
+    expect(applause.nextElementSibling).toBe(share);
+    expect(stats).not.toHaveClass('c-icon-button');
+    expect(stats.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'loading');
+  });
+});

@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { isAllowedReadmeImageUrl, SafeReadme } from './SafeReadme';
+
+const allowedImageUrl = 'https://assets.example/packages/snow.webp';
+
+describe('SafeReadme', () => {
+  it('keeps useful Markdown while dropping raw HTML and unlisted images', () => {
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={'# Snow\n\n<script>alert(1)</script>\n\n[Docs](https://example.com)\n\n![portrait](https://example.com/x.webp)'}
+        allowedImageUrls={[allowedImageUrl]}
+      />,
+    );
+
+    expect(markup).toContain('<h3 id="readme-snow">Snow</h3>');
+    expect(markup).not.toContain('<h1>');
+    expect(markup).not.toContain('<script');
+    expect(markup).not.toContain('<img');
+    expect(markup).toContain('图片：portrait');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain(
+      '<span class="sr-only">（在新窗口打开）</span>',
+    );
+  });
+
+  it.each([
+    ['HTTP', 'HTTP://example.com/docs'],
+    ['HTTPS', 'HTTPS://example.com/docs'],
+    ['protocol-relative', '//example.com/docs'],
+  ])('treats an uppercase %s scheme as an external link', (_scheme, href) => {
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={`[Docs](${href})`}
+        allowedImageUrls={[]}
+      />,
+    );
+
+    expect(markup).toContain(`href="${href}"`);
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(markup).toContain(
+      '<span class="sr-only">（在新窗口打开）</span>',
+    );
+  });
+
+  it('creates stable unique targets for internal heading links', () => {
+    const source = [
+      '[跳到安装](#安装)',
+      '',
+      '[再次跳到安装][install]',
+      '',
+      '[install]: #安装',
+      '',
+      '## 安装',
+      '',
+      '## 安装',
+      '',
+      '## 安装-1',
+      '',
+      '[跳到 API](#api--usage)',
+      '',
+      '### API & **Usage**',
+    ].join('\n');
+    const firstMarkup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+    const secondMarkup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(firstMarkup).toBe(secondMarkup);
+    expect(firstMarkup.match(
+      /href="#readme-%E5%AE%89%E8%A3%85"/gu,
+    )).toHaveLength(2);
+    expect(firstMarkup).toContain('<h4 id="readme-安装">安装</h4>');
+    expect(firstMarkup).toContain('<h4 id="readme-安装-1">安装</h4>');
+    expect(firstMarkup).toContain('<h4 id="readme-安装-1-1">安装-1</h4>');
+    expect(firstMarkup).toContain('href="#readme-api--usage"');
+    expect(firstMarkup).toContain('<h5 id="readme-api--usage">');
+    expect(new Set(
+      [...firstMarkup.matchAll(/<h[3-6] id="([^"]+)"/gu)]
+        .map((match) => match[1]),
+    ).size).toBe(4);
+  });
+
+  it('normalizes decoded link fragments with the heading slug rules', () => {
+    const source = [
+      '[大小写与空格](#Hello-World)',
+      '',
+      '[引用式链接][hello]',
+      '',
+      '[hello]: #HELLO%20WORLD',
+      '',
+      '## Hello World',
+      '',
+      '## Hello World',
+      '',
+      '[第二个同名标题](#Hello-World-1)',
+      '',
+      '[标点](#API%20%26%20Usage%21)',
+      '',
+      '## API & Usage!',
+    ].join('\n');
+    const markup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(markup.match(/href="#readme-hello-world"/gu)).toHaveLength(2);
+    expect(markup).toContain('href="#readme-hello-world-1"');
+    expect(markup).toContain('href="#readme-api--usage"');
+    expect(markup).toContain('<h4 id="readme-hello-world">Hello World</h4>');
+    expect(markup).toContain('<h4 id="readme-hello-world-1">Hello World</h4>');
+    expect(markup).toContain('<h4 id="readme-api--usage">API &amp; Usage!</h4>');
+  });
+
+  it('drops fragment links whose percent encoding cannot be decoded', () => {
+    const source = [
+      '[无效直链](#Hello%2)',
+      '',
+      '[无效引用][broken]',
+      '',
+      '[broken]: #World%E0%A4%A',
+      '',
+      '## Hello World',
+    ].join('\n');
+    const markup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(markup).toContain('无效直链');
+    expect(markup).toContain('无效引用');
+    expect(markup).not.toContain('<a');
+    expect(markup).not.toContain('Hello%2');
+    expect(markup).not.toContain('World%E0%A4%A');
+    expect(markup).toContain('<h4 id="readme-hello-world">Hello World</h4>');
+  });
+
+  it('renders only an exact current-release asset URL', () => {
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={`![trusted](${allowedImageUrl})\n\n<img src="${allowedImageUrl}" alt="raw">\n\n![other](https://assets.example/packages/other.webp)`}
+        allowedImageUrls={[allowedImageUrl]}
+      />,
+    );
+
+    expect(markup).toContain(`<img src="${allowedImageUrl}"`);
+    expect(markup.match(/<img /gu)).toHaveLength(1);
+    expect(markup).toContain('alt="trusted"');
+    expect(markup).not.toContain('alt="raw"');
+    expect(markup).toContain('loading="lazy"');
+    expect(markup).toContain('referrerPolicy="no-referrer"');
+    expect(markup).not.toContain('src="https://assets.example/packages/other.webp"');
+    expect(markup).toContain('图片：other');
+  });
+
+  it.each([
+    ['external URL', 'https://external.example/packages/snow.webp'],
+    ['same-origin unlisted URL', 'https://assets.example/packages/other.webp'],
+  ])('rejects an unlisted %s', (_label, source) => {
+    expect(isAllowedReadmeImageUrl(source, new Set([allowedImageUrl]))).toBe(false);
+  });
+
+  it.each([
+    ['relative URL', './packages/snow.webp'],
+    ['protocol-relative URL', '//assets.example/packages/snow.webp'],
+    ['data URL', 'data:image/webp;base64,AAAA'],
+    ['credentialed URL', 'https://user:pass@assets.example/packages/snow.webp'],
+    ['URL with a query', `${allowedImageUrl}?download=1`],
+    ['URL with a fragment', `${allowedImageUrl}#preview`],
+    ['noncanonical host', 'https://ASSETS.example/packages/snow.webp'],
+    ['noncanonical default port', 'https://assets.example:443/packages/snow.webp'],
+  ])('rejects an unsafe %s even if it appears in the allow-set', (_label, source) => {
+    expect(isAllowedReadmeImageUrl(source, new Set([source]))).toBe(false);
+  });
+
+  it('fails closed when the allow-set itself contains a noncanonical URL', () => {
+    const noncanonical = 'https://assets.example:443/packages/snow.webp';
+
+    expect(isAllowedReadmeImageUrl(noncanonical, new Set([noncanonical]))).toBe(false);
+  });
+
+  it('enforces the AST node budget before React renders adversarial Markdown', () => {
+    const paragraphCount = 3_000;
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={'paragraph\n\n'.repeat(paragraphCount)}
+        allowedImageUrls={[]}
+      />,
+    );
+    const renderedParagraphs = markup.match(/<p(?:>| )/gu)?.length ?? 0;
+
+    expect(renderedParagraphs).toBeGreaterThan(0);
+    expect(renderedParagraphs).toBeLessThan(paragraphCount);
+    // root + (paragraph + text) leaves room for no more than 1,000 blocks.
+    expect(renderedParagraphs).toBeLessThanOrEqual(1_000);
+  });
+});

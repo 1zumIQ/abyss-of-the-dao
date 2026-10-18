@@ -1,0 +1,148 @@
+'use client';
+
+import { useState } from 'react';
+import useSWR from 'swr';
+
+import {
+  isRetryableWorkshopDataError,
+  isWorkshopDataPaused,
+  shouldWithdrawWorkshopData,
+  workshopDataKeys,
+  WorkshopDataError,
+} from '@/modules/client-data';
+
+import {
+  getDraftDiff,
+  getValidationRun,
+} from '../../api/release';
+import {
+  VALIDATION_POLL_MAX_ERRORS,
+  validationPollDelay,
+} from './validation-polling';
+
+export function useDraftDiffProjection(
+  draftId: string,
+  revision: number | null,
+) {
+  const state = useSWR(
+    revision === null ? null : workshopDataKeys.draftDiff(draftId, revision),
+    async () => {
+      const diff = await getDraftDiff(draftId);
+      if (diff.revision !== revision) {
+        throw new WorkshopDataError(
+          'decode',
+          '版本差异对应的草稿版本已变化',
+          200,
+        );
+      }
+      return diff;
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    },
+  );
+  return {
+    ...state,
+    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+  };
+}
+
+export function useValidationRunPolling(
+  draftId: string,
+  validationRunId: string | null,
+) {
+  const [pollState, setPollState] = useState(() => ({
+    validationRunId,
+    attempt: 0,
+    consecutiveErrors: 0,
+  }));
+  const attempt = pollState.validationRunId === validationRunId
+    ? pollState.attempt
+    : 0;
+  const consecutiveErrors = pollState.validationRunId === validationRunId
+    ? pollState.consecutiveErrors
+    : 0;
+
+  const state = useSWR(
+    validationRunId
+      ? workshopDataKeys.validationRun(draftId, validationRunId)
+      : null,
+    () => getValidationRun(validationRunId!),
+    {
+      revalidateOnMount: false,
+      shouldRetryOnError: isRetryableWorkshopDataError,
+      onErrorRetry(error, _key, _configuration, revalidate, context) {
+        if (
+          !isRetryableWorkshopDataError(error)
+          || context.retryCount >= VALIDATION_POLL_MAX_ERRORS
+        ) {
+          return;
+        }
+        const delay = validationPollDelay(context.retryCount);
+        window.setTimeout(() => {
+          if (!isWorkshopDataPaused()) {
+            void revalidate({ retryCount: context.retryCount });
+          }
+        }, delay);
+      },
+      refreshInterval: (run) => (
+        validationRunId
+        && consecutiveErrors < VALIDATION_POLL_MAX_ERRORS
+        && (
+          run === undefined
+          || run.status === 'queued'
+          || run.status === 'running'
+        )
+          ? validationPollDelay(attempt)
+          : 0
+      ),
+      onSuccess(run) {
+        setPollState((current) => {
+          const active = current.validationRunId === validationRunId
+            ? current
+            : { validationRunId, attempt: 0, consecutiveErrors: 0 };
+          return {
+            validationRunId,
+            attempt: run.status === 'queued' || run.status === 'running'
+              ? active.attempt + 1
+              : active.attempt,
+            consecutiveErrors: 0,
+          };
+        });
+      },
+      onError() {
+        setPollState((current) => {
+          const active = current.validationRunId === validationRunId
+            ? current
+            : { validationRunId, attempt: 0, consecutiveErrors: 0 };
+          return {
+            validationRunId,
+            attempt: active.attempt + 1,
+            consecutiveErrors: active.consecutiveErrors + 1,
+          };
+        });
+      },
+    },
+  );
+
+  return {
+    ...state,
+    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+    stopped: (
+      consecutiveErrors >= VALIDATION_POLL_MAX_ERRORS
+      || (
+        state.error !== undefined
+        && !isRetryableWorkshopDataError(state.error)
+      )
+    ),
+    retry() {
+      setPollState({
+        validationRunId,
+        attempt: 0,
+        consecutiveErrors: 0,
+      });
+      void state.mutate();
+    },
+  };
+}

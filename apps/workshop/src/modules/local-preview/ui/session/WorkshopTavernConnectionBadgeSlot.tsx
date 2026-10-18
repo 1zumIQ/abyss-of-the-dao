@@ -1,0 +1,25 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+
+import {
+  useWorkshopEmbedMode,
+} from '@/modules/shell/ui/useWorkshopEmbedMode';
+
+const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
+  () => import('./WorkshopTavernConnectionStatusSubscriber').then(
+    (module) => module.WorkshopTavernConnectionStatusSubscriber,
+  ),
+  { ssr: false },
+);
+
+/**
+ * App-composed header slot. Independent pages stop before the bridge module;
+ * Tavern embeds lazily observe an already activated feature-owned bridge.
+ */
+export function WorkshopTavernConnectionBadgeSlot() {
+  const surface = useWorkshopEmbedMode();
+  return surface === 'embed'
+    ? <LazyWorkshopTavernConnectionStatusSubscriber />
+    : null;
+}

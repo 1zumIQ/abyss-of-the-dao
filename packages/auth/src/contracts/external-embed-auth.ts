@@ -1,0 +1,186 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+export const EXTERNAL_AUTH_SCHEMA_VERSION = 1 as const;
+export const EXTERNAL_AUTH_HOST_SOURCE = 'daoyuan-auth-host' as const;
+export const EXTERNAL_AUTH_FRAME_SOURCE = 'daoyuan-auth-frame' as const;
+
+export const externalAuthAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
+export const externalAuthPollSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43,86}$/u);
+export const externalAuthBridgeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22,64}$/u);
+
+const EXTERNAL_AUTH_RETURN_TO_BASE = 'https://daoyuan.invalid';
+
+export const externalAuthEmbedReturnToSchema = z.string()
+  .min(1)
+  .max(2_048)
+  .refine((value) => {
+    if (
+      !value.startsWith('/embed/')
+      || value.startsWith('//')
+      || value.includes('\\')
+    ) return false;
+    try {
+      const url = new URL(value, EXTERNAL_AUTH_RETURN_TO_BASE);
+      return url.origin === EXTERNAL_AUTH_RETURN_TO_BASE
+        && `${url.pathname}${url.search}${url.hash}` === value;
+    } catch {
+      return false;
+    }
+  }, { message: 'Expected a canonical internal DaoYuan embed path' });
+
+const canonicalIsoTimestampSchema = z.string().refine((value) => {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}, { message: 'Expected a canonical ISO timestamp' });
+
+const externalAuthAttemptCreateRequestDataSchema = z.strictObject({
+  returnTo: externalAuthEmbedReturnToSchema,
+});
+const externalAuthAttemptCreateResponseDataSchema = z.strictObject({
+  attemptId: externalAuthAttemptIdSchema,
+  pollSecret: externalAuthPollSecretSchema,
+  expiresAt: canonicalIsoTimestampSchema,
+  startUrl: z.string().url().max(4_096),
+});
+const externalAuthAttemptResultRequestDataSchema = z.strictObject({
+  attemptId: externalAuthAttemptIdSchema,
+  pollSecret: externalAuthPollSecretSchema,
+});
+const externalAuthAttemptResultResponseDataSchema = z.strictObject({
+  status: z.enum(['pending', 'succeeded', 'cancelled', 'failed']),
+});
+
+const externalAuthHostCapabilityDataSchema = z.strictObject({
+  source: z.literal(EXTERNAL_AUTH_HOST_SOURCE),
+  type: z.literal('external-auth-capability'),
+  bridgeId: externalAuthBridgeIdSchema,
+});
+const externalAuthOpenRequestDataSchema = z.strictObject({
+  source: z.literal(EXTERNAL_AUTH_FRAME_SOURCE),
+  type: z.literal('open-external-auth'),
+  bridgeId: externalAuthBridgeIdSchema,
+  href: z.string().url().max(4_096),
+});
+
+function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
+  const persistedSchema = createEnvelopeSchema(EXTERNAL_AUTH_SCHEMA_VERSION, dataSchema);
+  return createVersionedEnvelopeCodec({
+    schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+    dataSchema,
+    persistedSchema,
+    migrate: (persisted) => persisted.data,
+  });
+}
+
+export const externalAuthAttemptCreateRequestCodec = currentCodec(
+  externalAuthAttemptCreateRequestDataSchema,
+);
+export const externalAuthAttemptCreateResponseCodec = currentCodec(
+  externalAuthAttemptCreateResponseDataSchema,
+);
+export const externalAuthAttemptResultRequestCodec = currentCodec(
+  externalAuthAttemptResultRequestDataSchema,
+);
+export const externalAuthAttemptResultResponseCodec = currentCodec(
+  externalAuthAttemptResultResponseDataSchema,
+);
+export const externalAuthHostCapabilityCodec = currentCodec(
+  externalAuthHostCapabilityDataSchema,
+);
+export const externalAuthOpenRequestCodec = currentCodec(
+  externalAuthOpenRequestDataSchema,
+);
+
+export type ExternalAuthAttemptCreateRequest = z.infer<
+  typeof externalAuthAttemptCreateRequestDataSchema
+>;
+export type ExternalAuthAttemptCreateResponse = z.infer<
+  typeof externalAuthAttemptCreateResponseDataSchema
+>;
+export type ExternalAuthAttemptResultRequest = z.infer<
+  typeof externalAuthAttemptResultRequestDataSchema
+>;
+export type ExternalAuthAttemptResultResponse = z.infer<
+  typeof externalAuthAttemptResultResponseDataSchema
+>;
+export type ExternalAuthHostCapability = z.infer<typeof externalAuthHostCapabilityDataSchema>;
+export type ExternalAuthOpenRequest = z.infer<typeof externalAuthOpenRequestDataSchema>;
+
+/** Host-owned navigation port shared by Scripts today and Workshop later. */
+export interface ExternalAuthNavigator {
+  openExternalAuth(href: string): void;
+}
+
+export function isExternalAuthAttemptId(value: unknown): value is string {
+  return externalAuthAttemptIdSchema.safeParse(value).success;
+}
+
+export function isExternalAuthEmbedReturnTo(value: unknown): value is string {
+  return externalAuthEmbedReturnToSchema.safeParse(value).success;
+}
+
+function decodedData<T>(decoded: { success: true; data: { data: T } } | { success: false }): T | null {
+  return decoded.success ? decoded.data.data : null;
+}
+
+export function encodeExternalAuthAttemptCreateRequest(value: ExternalAuthAttemptCreateRequest) {
+  return externalAuthAttemptCreateRequestCodec.encode(value);
+}
+
+export function decodeExternalAuthAttemptCreateRequest(
+  value: unknown,
+): ExternalAuthAttemptCreateRequest | null {
+  return decodedData(externalAuthAttemptCreateRequestCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthAttemptCreateResponse(value: ExternalAuthAttemptCreateResponse) {
+  return externalAuthAttemptCreateResponseCodec.encode(value);
+}
+
+export function decodeExternalAuthAttemptCreateResponse(
+  value: unknown,
+): ExternalAuthAttemptCreateResponse | null {
+  return decodedData(externalAuthAttemptCreateResponseCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthAttemptResultRequest(value: ExternalAuthAttemptResultRequest) {
+  return externalAuthAttemptResultRequestCodec.encode(value);
+}
+
+export function decodeExternalAuthAttemptResultRequest(
+  value: unknown,
+): ExternalAuthAttemptResultRequest | null {
+  return decodedData(externalAuthAttemptResultRequestCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthAttemptResultResponse(value: ExternalAuthAttemptResultResponse) {
+  return externalAuthAttemptResultResponseCodec.encode(value);
+}
+
+export function decodeExternalAuthAttemptResultResponse(
+  value: unknown,
+): ExternalAuthAttemptResultResponse | null {
+  return decodedData(externalAuthAttemptResultResponseCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthHostCapability(value: ExternalAuthHostCapability) {
+  return externalAuthHostCapabilityCodec.encode(value);
+}
+
+export function decodeExternalAuthHostCapability(
+  value: unknown,
+): ExternalAuthHostCapability | null {
+  return decodedData(externalAuthHostCapabilityCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthOpenRequest(value: ExternalAuthOpenRequest) {
+  return externalAuthOpenRequestCodec.encode(value);
+}
+
+export function decodeExternalAuthOpenRequest(value: unknown): ExternalAuthOpenRequest | null {
+  return decodedData(externalAuthOpenRequestCodec.safeDecode(value));
+}

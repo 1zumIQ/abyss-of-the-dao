@@ -1,0 +1,22 @@
+{
+  "extends": "@daoyuan/config/tsconfig/next.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.tsbuildinfo",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "src",
+    "tooling"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/modules/catalog/terms/widget",
+    "src/modules/catalog/applause/widget"
+  ]
+}

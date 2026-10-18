@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  privateWorkshopPageLoader,
+  requireWorkshopZone,
+} from './private-page-loader';
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('private Workshop page loader', () => {
+  it.each([undefined, 'false', 'TRUE', '1']) (
+    'fails closed for the non-exact zone setting %s before invoking dependencies',
+    async (setting) => {
+      vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', setting);
+      const dependency = vi.fn(async () => 'unreachable');
+      const load = privateWorkshopPageLoader(dependency);
+
+      await expect(load()).rejects.toMatchObject({
+        digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
+      });
+      expect(dependency).not.toHaveBeenCalled();
+    },
+  );
+
+  it('runs the loader with its original arguments only for exact true', async () => {
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
+    const dependency = vi.fn(async (draftId: string, offset: number) => (
+      `${draftId}:${offset}`
+    ));
+    const load = privateWorkshopPageLoader(dependency);
+
+    await expect(load('draft-id', 20)).resolves.toBe('draft-id:20');
+    expect(dependency).toHaveBeenCalledTimes(1);
+    expect(dependency).toHaveBeenCalledWith('draft-id', 20);
+  });
+
+  it('supports an explicit environment for deterministic gate checks', () => {
+    expect(() => requireWorkshopZone({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }))
+      .not.toThrow();
+    expect(() => requireWorkshopZone({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }))
+      .toThrow(expect.objectContaining({
+        digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
+      }));
+  });
+});

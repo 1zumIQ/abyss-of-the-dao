@@ -1,0 +1,36 @@
+{
+  "name": "@daoyuan/check-ip",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3003",
+    "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3003",
+    "build": "next build",
+    "preview": "next start --hostname 127.0.0.1 --port 3003",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src next.config.mjs vitest.config.ts --max-warnings=0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vercel/functions": "catalog:",
+    "badge-maker": "catalog:",
+    "ipaddr.js": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "server-only": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-next": "catalog:",
+    "typescript": "catalog:",
+    "vercel": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

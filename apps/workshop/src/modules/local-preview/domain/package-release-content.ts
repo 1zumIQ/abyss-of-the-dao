@@ -1,0 +1,1119 @@
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
+
+import {
+  entryIdSchema,
+  packageIdSchemaV1,
+  packageVersionSchema,
+  regexEntrySchemaV1,
+  worldbookEntrySchemaV1,
+  type RegexEntryV1,
+  type WorldbookEntryV1,
+} from '@/modules/content/domain';
+import {
+  decodeReleaseDocumentWire,
+  type ReleaseDocumentEntryV1,
+} from '@/modules/registry/domain';
+
+import { deepFreezeLocalPreviewValue } from './actual-state';
+import type {
+  InstalledPackageMarkerSourceV1,
+  InstalledPackageReleaseRecognitionV1,
+} from './installed-package-recognition';
+import type { LocalJsonObject, LocalJsonValue } from './bounded-json';
+import type { LocalSnapshotV1 } from './local-snapshot';
+import type { HydratedReleaseDocumentV1 } from './release-document-closure';
+
+const worldbookControlledKeys = [
+  'keys',
+  'secondary_keys',
+  'content',
+  'constant',
+  'selective',
+  'insertion_order',
+  'position',
+  'use_regex',
+  'extensions',
+] as const satisfies readonly (keyof WorldbookEntryV1)[];
+
+const regexControlledKeys = [
+  'runOnEdit',
+  'findRegex',
+  'trimStrings',
+  'replaceString',
+  'placement',
+  'substituteRegex',
+  'minDepth',
+  'maxDepth',
+  'markdownOnly',
+  'promptOnly',
+] as const satisfies readonly (keyof RegexEntryV1)[];
+
+export type LocalPreviewWorldbookControlledContentV1 = Pick<
+  WorldbookEntryV1,
+  typeof worldbookControlledKeys[number]
+>;
+
+export type LocalPreviewRegexControlledContentV1 = Pick<
+  RegexEntryV1,
+  typeof regexControlledKeys[number]
+>;
+
+export type LocalPreviewPackageControlledContentV1 =
+  | Readonly<{
+    kind: 'worldbook' | 'character';
+    value: LocalPreviewWorldbookControlledContentV1;
+  }>
+  | Readonly<{
+    kind: 'regex';
+    value: LocalPreviewRegexControlledContentV1;
+  }>;
+
+export const localPreviewPackageContentStatuses = [
+  'exact',
+  'modified-package-content',
+  'unverified',
+] as const;
+
+export type LocalPreviewPackageContentStatusV1 =
+  typeof localPreviewPackageContentStatuses[number];
+
+export const localPreviewPackageContentDiagnosticCodes = [
+  'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
+  'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
+] as const;
+
+export type LocalPreviewPackageContentDiagnosticCodeV1 =
+  typeof localPreviewPackageContentDiagnosticCodes[number];
+
+export type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
+  code: LocalPreviewPackageContentDiagnosticCodeV1;
+  effect: 'warning' | 'blocking';
+}>;
+
+type LocatedPackageEntryContentV1 = Readonly<{
+  source: InstalledPackageMarkerSourceV1;
+  raw: LocalJsonObject;
+  enabled: boolean | null;
+  normalizedContent: LocalPreviewPackageControlledContentV1 | null;
+  contentStatus: Exclude<LocalPreviewPackageContentStatusV1, 'unverified'>;
+}>;
+
+type UnlocatedPackageEntryContentV1 = Readonly<{
+  source: null;
+  raw: null;
+  enabled: null;
+  normalizedContent: null;
+  contentStatus: 'unverified';
+}>;
+
+type PackageEntryContentSnapshotV1 =
+  | LocatedPackageEntryContentV1
+  | UnlocatedPackageEntryContentV1;
+
+/**
+ * Worker-owned state. `raw` intentionally retains the private local entry and
+ * must never be used as a React view model; use the bounded detail projection
+ * below at the presentation boundary.
+ */
+export type LocalPreviewPackageContentEntryStateV1 = Readonly<{
+  entryId: string;
+  kind: ReleaseDocumentEntryV1['type'];
+  defaultEnabled: boolean;
+  originalSource: WorldbookEntryV1 | RegexEntryV1;
+  originalContent: LocalPreviewPackageControlledContentV1;
+  actual: PackageEntryContentSnapshotV1;
+  proposed: PackageEntryContentSnapshotV1;
+}>;
+
+export type LocalPreviewPackageContentStateV1 = Readonly<{
+  packageId: string;
+  version: string;
+  availability: 'available' | 'yanked';
+  entries: readonly LocalPreviewPackageContentEntryStateV1[];
+}>;
+
+export type LocalPreviewPackageContentEntryDetailV1 = Readonly<{
+  detailId: string;
+  entryId: string;
+  kind: ReleaseDocumentEntryV1['type'];
+  actualContentStatus: LocalPreviewPackageContentStatusV1;
+  proposedContentStatus: LocalPreviewPackageContentStatusV1;
+  contentChangedFromActual: boolean;
+  actualEnabled: boolean | null;
+  proposedEnabled: boolean | null;
+  defaultEnabled: boolean;
+  switchChangedFromActual: boolean;
+  diagnostics: readonly LocalPreviewPackageContentDiagnosticV1[];
+}>;
+
+const packageContentDiagnosticSchemaV1 = z.object({
+  code: z.enum(localPreviewPackageContentDiagnosticCodes),
+  effect: z.enum(['warning', 'blocking']),
+});
+
+const packageContentInventoryEntrySchemaV1 = z.object({
+  detailId: entryIdSchema,
+  entryId: entryIdSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+  actualContentStatus: z.enum(localPreviewPackageContentStatuses),
+  proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
+  contentChangedFromActual: z.boolean(),
+  actualEnabled: z.boolean().nullable(),
+  proposedEnabled: z.boolean().nullable(),
+  defaultEnabled: z.boolean(),
+  switchChangedFromActual: z.boolean(),
+  diagnostics: z.array(packageContentDiagnosticSchemaV1).max(1),
+});
+
+export const localPreviewPackageContentInventorySchemaV1 = z.object({
+  schemaVersion: z.literal(1),
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+  availability: z.enum(['available', 'yanked']),
+  entries: z.array(packageContentInventoryEntrySchemaV1).max(4_096),
+});
+
+export type LocalPreviewPackageContentInventoryV1 = z.infer<
+  typeof localPreviewPackageContentInventorySchemaV1
+>;
+
+/** @deprecated Prefer the inventory name at Worker-to-React boundaries. */
+export type LocalPreviewPackageContentDetailsV1 =
+  LocalPreviewPackageContentInventoryV1;
+
+export const localPreviewPackageContentFieldIds = [
+  'worldbook.keys',
+  'worldbook.secondary_keys',
+  'worldbook.content',
+  'worldbook.constant',
+  'worldbook.selective',
+  'worldbook.insertion_order',
+  'worldbook.position',
+  'worldbook.use_regex',
+  'worldbook.extensions',
+  'character.worldbook.keys',
+  'character.worldbook.secondary_keys',
+  'character.worldbook.content',
+  'character.worldbook.constant',
+  'character.worldbook.selective',
+  'character.worldbook.insertion_order',
+  'character.worldbook.position',
+  'character.worldbook.use_regex',
+  'character.worldbook.extensions',
+  'regex.runOnEdit',
+  'regex.findRegex',
+  'regex.trimStrings',
+  'regex.replaceString',
+  'regex.placement',
+  'regex.substituteRegex',
+  'regex.minDepth',
+  'regex.maxDepth',
+  'regex.markdownOnly',
+  'regex.promptOnly',
+] as const;
+
+export type LocalPreviewPackageContentFieldIdV1 =
+  typeof localPreviewPackageContentFieldIds[number];
+
+export const LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1 = Object.freeze({
+  fields: 10,
+  fieldPreviewUtf8Bytes: 384,
+  totalPreviewUtf8Bytes: 12 * 1_024,
+});
+
+const fieldPreviewSchemaV1 = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('value'),
+    preview: z.string().max(
+      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes,
+    ),
+    utf8Bytes: z.number().int().nonnegative().max(
+      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes,
+    ),
+    truncated: z.boolean(),
+  }),
+  z.object({ status: z.literal('missing') }),
+  z.object({ status: z.literal('unavailable') }),
+]);
+
+const packageContentFieldDetailSchemaV1 = z.object({
+  fieldId: z.enum(localPreviewPackageContentFieldIds),
+  label: z.string().min(1).max(64),
+  actual: fieldPreviewSchemaV1,
+  original: fieldPreviewSchemaV1,
+  proposed: fieldPreviewSchemaV1,
+  actualChangedFromOriginal: z.boolean().nullable(),
+  proposedChangedFromOriginal: z.boolean().nullable(),
+  proposedChangedFromActual: z.boolean().nullable(),
+  truncated: z.boolean(),
+});
+
+export const localPreviewPackageContentEntryDetailSchemaV1 = z.object({
+  schemaVersion: z.literal(1),
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+  availability: z.enum(['available', 'yanked']),
+  entry: packageContentInventoryEntrySchemaV1,
+  fields: z.array(packageContentFieldDetailSchemaV1).max(
+    LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fields,
+  ),
+  truncated: z.boolean(),
+  usage: z.object({
+    fields: z.number().int().nonnegative().max(
+      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fields,
+    ),
+    previewUtf8Bytes: z.number().int().nonnegative().max(
+      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
+    ),
+  }),
+}).superRefine((detail, context) => {
+  const fieldIds = detail.fields.map(({ fieldId }) => fieldId);
+  if (new Set(fieldIds).size !== fieldIds.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['fields'],
+      message: 'Package content detail field IDs must be unique',
+    });
+  }
+  if (detail.usage.fields !== detail.fields.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['usage', 'fields'],
+      message: 'Package content detail field usage must match the projection',
+    });
+  }
+  const previewUtf8Bytes = detail.fields.reduce((total, field) => (
+    total + [field.actual, field.original, field.proposed].reduce(
+      (fieldTotal, preview) => fieldTotal + (
+        preview.status === 'value' ? preview.utf8Bytes : 0
+      ),
+      0,
+    )
+  ), 0);
+  if (detail.usage.previewUtf8Bytes !== previewUtf8Bytes) {
+    context.addIssue({
+      code: 'custom',
+      path: ['usage', 'previewUtf8Bytes'],
+      message: 'Package content detail byte usage must match the projection',
+    });
+  }
+  const truncated = detail.fields.some((field) => field.truncated);
+  if (detail.truncated !== truncated) {
+    context.addIssue({
+      code: 'custom',
+      path: ['truncated'],
+      message: 'Package content detail truncation flag must match its fields',
+    });
+  }
+});
+
+export type LocalPreviewPackageContentSelectedEntryDetailV1 = z.infer<
+  typeof localPreviewPackageContentEntryDetailSchemaV1
+>;
+
+/** ID-only selector shared by Worker action and detail-query boundaries. */
+export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+  entryId: entryIdSchema,
+});
+
+export type LocalPreviewPackageContentEntrySelectionV1 = z.infer<
+  typeof localPreviewPackageContentEntrySelectionSchemaV1
+>;
+
+export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({
+      kind: z.literal('restore-entry-original'),
+      entryId: entryIdSchema,
+    }),
+    z.strictObject({ kind: z.literal('restore-package-original') }),
+    z.strictObject({
+      kind: z.literal('reset-entry-switch-default'),
+      entryId: entryIdSchema,
+    }),
+  ],
+);
+
+export const localPreviewPackageContentSwitchesSchemaV1 = z.array(
+  z.strictObject({
+    entryId: entryIdSchema,
+    enabled: z.boolean().nullable(),
+  }),
+).max(4_096).superRefine((entries, context) => {
+  const ids = entries.map(({ entryId }) => entryId);
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Package content switch entry IDs must be unique',
+    });
+  }
+});
+
+export type LocalPreviewPackageContentSwitchesV1 = z.infer<
+  typeof localPreviewPackageContentSwitchesSchemaV1
+>;
+
+export type LocalPreviewPackageContentOperationV1 = z.infer<
+  typeof localPreviewPackageContentOperationSchemaV1
+>;
+
+export type LocalPreviewPackageContentInvariantErrorCode =
+  | 'RELEASE_IDENTITY_MISMATCH'
+  | 'RELEASE_NOT_HYDRATABLE'
+  | 'ACTION_INVALID'
+  | 'ENTRY_UNKNOWN'
+  | 'ENTRY_UNAVAILABLE'
+  | 'SWITCH_IDENTITY_MISMATCH';
+
+export class LocalPreviewPackageContentInvariantError extends Error {
+  constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode) {
+    super('Local preview package content invariant failed');
+    this.name = 'LocalPreviewPackageContentInvariantError';
+  }
+}
+
+function fail(code: LocalPreviewPackageContentInvariantErrorCode): never {
+  throw new LocalPreviewPackageContentInvariantError(code);
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isLocalJsonObject(value: unknown): value is LocalJsonObject {
+  return isRecord(value);
+}
+
+function compareBinaryText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function pickFields<
+  Value extends Readonly<Record<string, unknown>>,
+  const Keys extends readonly (keyof Value)[],
+>(value: Value, keys: Keys): Pick<Value, Keys[number]> {
+  return Object.fromEntries(keys.map((key) => [key, value[key]])) as Pick<
+    Value,
+    Keys[number]
+  >;
+}
+
+function controlledWorldbookContent(
+  entry: WorldbookEntryV1,
+): LocalPreviewWorldbookControlledContentV1 {
+  return pickFields(entry, worldbookControlledKeys);
+}
+
+function controlledRegexContent(
+  entry: RegexEntryV1,
+): LocalPreviewRegexControlledContentV1 {
+  return pickFields(entry, regexControlledKeys);
+}
+
+function originalSource(
+  entry: ReleaseDocumentEntryV1,
+): WorldbookEntryV1 | RegexEntryV1 {
+  return entry.type === 'character' ? entry.content.worldbook : entry.content;
+}
+
+function controlledContent(
+  kind: ReleaseDocumentEntryV1['type'],
+  source: WorldbookEntryV1 | RegexEntryV1,
+): LocalPreviewPackageControlledContentV1 {
+  return kind === 'regex'
+    ? Object.freeze({
+        kind,
+        value: controlledRegexContent(source as RegexEntryV1),
+      })
+    : Object.freeze({
+        kind,
+        value: controlledWorldbookContent(source as WorldbookEntryV1),
+      });
+}
+
+/** Selects only release-controlled fields, recursively dropping local extras. */
+function projectControlledFields(raw: unknown, blueprint: unknown): unknown {
+  if (!isRecord(blueprint)) return raw;
+  if (!isRecord(raw)) return raw;
+  return Object.fromEntries(Object.keys(blueprint).map((key) => [
+    key,
+    projectControlledFields(raw[key], blueprint[key]),
+  ]));
+}
+
+function normalizeControlledContent(
+  kind: ReleaseDocumentEntryV1['type'],
+  raw: LocalJsonObject,
+  source: WorldbookEntryV1 | RegexEntryV1,
+  original: LocalPreviewPackageControlledContentV1,
+): LocalPreviewPackageControlledContentV1 | null {
+  const projected = projectControlledFields(raw, original.value);
+  if (!isRecord(projected)) return null;
+
+  if (kind === 'regex') {
+    const parsed = regexEntrySchemaV1.safeParse({
+      ...(source as RegexEntryV1),
+      ...projected,
+    });
+    return parsed.success
+      ? Object.freeze({ kind, value: controlledRegexContent(parsed.data) })
+      : null;
+  }
+
+  const parsed = worldbookEntrySchemaV1.safeParse({
+    ...(source as WorldbookEntryV1),
+    ...projected,
+  });
+  return parsed.success
+    ? Object.freeze({ kind, value: controlledWorldbookContent(parsed.data) })
+    : null;
+}
+
+function contentEqual(
+  left: LocalPreviewPackageControlledContentV1,
+  right: LocalPreviewPackageControlledContentV1,
+): boolean {
+  return left.kind === right.kind
+    && canonicalizeJson(left.value) === canonicalizeJson(right.value);
+}
+
+function contentStatus(
+  normalized: LocalPreviewPackageControlledContentV1 | null,
+  original: LocalPreviewPackageControlledContentV1,
+): Exclude<LocalPreviewPackageContentStatusV1, 'unverified'> {
+  return normalized !== null && contentEqual(normalized, original)
+    ? 'exact'
+    : 'modified-package-content';
+}
+
+function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
+  worldbooks: readonly LocalJsonValue[];
+  regexes: readonly LocalJsonValue[];
+}> {
+  const data = snapshot.raw.data;
+  if (!isRecord(data)) fail('RELEASE_IDENTITY_MISMATCH');
+  const characterBook = data.character_book;
+  const extensions = data.extensions;
+  if (!isRecord(characterBook) || !isRecord(extensions)) {
+    fail('RELEASE_IDENTITY_MISMATCH');
+  }
+  const worldbooks = characterBook.entries;
+  const regexes = extensions.regex_scripts;
+  if (!Array.isArray(worldbooks) || !Array.isArray(regexes)) {
+    fail('RELEASE_IDENTITY_MISMATCH');
+  }
+  return { worldbooks, regexes } as const;
+}
+
+function sourceEnabled(
+  snapshot: LocalSnapshotV1,
+  source: InstalledPackageMarkerSourceV1,
+): boolean | null {
+  const projection = source.kind === 'worldbook'
+    ? snapshot.projection.worldbooks
+    : snapshot.projection.regexes;
+  return projection.find(({ sourceIndex }) => sourceIndex === source.sourceIndex)
+    ?.enabled ?? null;
+}
+
+function expectedSourceKind(
+  kind: ReleaseDocumentEntryV1['type'],
+): InstalledPackageMarkerSourceV1['kind'] {
+  return kind === 'regex' ? 'regex' : 'worldbook';
+}
+
+function locateSource(
+  snapshot: LocalSnapshotV1,
+  claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
+  entryId: string,
+  kind: ReleaseDocumentEntryV1['type'],
+): Readonly<{
+  source: InstalledPackageMarkerSourceV1;
+  raw: LocalJsonObject;
+  enabled: boolean | null;
+}> | null {
+  const claim = claims.get(entryId);
+  const source = claim?.sources.length === 1 ? claim.sources[0] : undefined;
+  if (!source || source.kind !== expectedSourceKind(kind)) return null;
+  const arrays = readSourceArrays(snapshot);
+  const raw = (source.kind === 'worldbook' ? arrays.worldbooks : arrays.regexes)[
+    source.sourceIndex
+  ];
+  if (!isLocalJsonObject(raw)) return null;
+  return Object.freeze({
+    source,
+    raw,
+    enabled: sourceEnabled(snapshot, source),
+  });
+}
+
+function createEntryState(
+  snapshot: LocalSnapshotV1,
+  claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
+  entryId: string,
+  definition: ReleaseDocumentEntryV1,
+): LocalPreviewPackageContentEntryStateV1 {
+  const source = originalSource(definition);
+  const original = controlledContent(definition.type, source);
+  const located = locateSource(snapshot, claims, entryId, definition.type);
+  if (located === null) {
+    const unavailable = Object.freeze({
+      source: null,
+      raw: null,
+      enabled: null,
+      normalizedContent: null,
+      contentStatus: 'unverified' as const,
+    });
+    return Object.freeze({
+      entryId,
+      kind: definition.type,
+      defaultEnabled: definition.defaultEnabled,
+      originalSource: source,
+      originalContent: original,
+      actual: unavailable,
+      proposed: unavailable,
+    });
+  }
+
+  const normalized = normalizeControlledContent(
+    definition.type,
+    located.raw,
+    source,
+    original,
+  );
+  const actual = Object.freeze({
+    ...located,
+    normalizedContent: normalized,
+    contentStatus: contentStatus(normalized, original),
+  });
+  return Object.freeze({
+    entryId,
+    kind: definition.type,
+    defaultEnabled: definition.defaultEnabled,
+    originalSource: source,
+    originalContent: original,
+    actual,
+    proposed: actual,
+  });
+}
+
+/**
+ * Creates the exact PackageRelease body workspace held inside the Worker.
+ * Marker identity/title and enabled/disabled switches are excluded from body
+ * equality, while unknown local fields are preserved but never controlled.
+ */
+export function createLocalPreviewPackageContentStateV1(input: Readonly<{
+  snapshot: LocalSnapshotV1;
+  recognition: InstalledPackageReleaseRecognitionV1;
+  release: HydratedReleaseDocumentV1;
+}>): LocalPreviewPackageContentStateV1 {
+  if (
+    input.recognition.status !== 'available'
+    && input.recognition.status !== 'yanked'
+  ) {
+    fail('RELEASE_NOT_HYDRATABLE');
+  }
+  const document = decodeReleaseDocumentWire(input.release.document);
+  if (
+    input.recognition.packageId !== input.release.packageId
+    || input.recognition.version !== input.release.version
+    || input.recognition.status !== input.release.availability
+    || document.package.id !== input.release.packageId
+    || document.package.version !== input.release.version
+  ) {
+    fail('RELEASE_IDENTITY_MISMATCH');
+  }
+
+  const claims = new Map(input.recognition.entries.map((claim) => (
+    [claim.entryId, claim] as const
+  )));
+  const entries = Object.entries(document.entries)
+    .sort(([left], [right]) => compareBinaryText(left, right))
+    .map(([entryId, definition]) => createEntryState(
+      input.snapshot,
+      claims,
+      entryId,
+      definition,
+    ));
+  return deepFreezeLocalPreviewValue({
+    packageId: input.release.packageId,
+    version: input.release.version,
+    availability: input.release.availability,
+    entries,
+  }) as LocalPreviewPackageContentStateV1;
+}
+
+function mergeControlledFields(
+  current: LocalJsonValue | undefined,
+  original: unknown,
+): LocalJsonValue {
+  if (!isRecord(original)) return original as LocalJsonValue;
+  const merged: Record<string, LocalJsonValue> = isLocalJsonObject(current)
+    ? { ...current }
+    : {};
+  for (const [key, value] of Object.entries(original)) {
+    merged[key] = mergeControlledFields(merged[key], value);
+  }
+  return merged;
+}
+
+function updateProposedRaw(
+  entry: LocalPreviewPackageContentEntryStateV1,
+  raw: LocalJsonObject,
+  enabled: boolean | null,
+): LocalPreviewPackageContentEntryStateV1 {
+  const source = entry.proposed.source;
+  if (source === null) fail('ENTRY_UNAVAILABLE');
+  const normalized = normalizeControlledContent(
+    entry.kind,
+    raw,
+    entry.originalSource,
+    entry.originalContent,
+  );
+  return Object.freeze({
+    ...entry,
+    proposed: Object.freeze({
+      source,
+      raw,
+      enabled,
+      normalizedContent: normalized,
+      contentStatus: contentStatus(normalized, entry.originalContent),
+    }),
+  });
+}
+
+function requireEntry(
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+): LocalPreviewPackageContentEntryStateV1 {
+  const entry = state.entries.find((candidate) => candidate.entryId === entryId);
+  if (!entry) fail('ENTRY_UNKNOWN');
+  if (entry.proposed.raw === null || entry.proposed.source === null) {
+    fail('ENTRY_UNAVAILABLE');
+  }
+  return entry;
+}
+
+function replaceEntry(
+  state: LocalPreviewPackageContentStateV1,
+  replacement: LocalPreviewPackageContentEntryStateV1,
+): LocalPreviewPackageContentStateV1 {
+  return deepFreezeLocalPreviewValue({
+    ...state,
+    entries: state.entries.map((entry) => (
+      entry.entryId === replacement.entryId ? replacement : entry
+    )),
+  }) as LocalPreviewPackageContentStateV1;
+}
+
+function restoreEntryOriginal(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): LocalPreviewPackageContentEntryStateV1 {
+  if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
+  const merged = mergeControlledFields(
+    entry.proposed.raw,
+    entry.originalContent.value,
+  );
+  if (!isLocalJsonObject(merged)) fail('ENTRY_UNAVAILABLE');
+  return updateProposedRaw(entry, merged, entry.proposed.enabled);
+}
+
+function resetEntrySwitchDefault(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): LocalPreviewPackageContentEntryStateV1 {
+  if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
+  const raw: LocalJsonObject = entry.kind === 'regex'
+    ? { ...entry.proposed.raw, disabled: !entry.defaultEnabled }
+    : { ...entry.proposed.raw, enabled: entry.defaultEnabled };
+  return updateProposedRaw(entry, raw, entry.defaultEnabled);
+}
+
+function synchronizeEntrySwitch(
+  entry: LocalPreviewPackageContentEntryStateV1,
+  enabled: boolean | null,
+): LocalPreviewPackageContentEntryStateV1 {
+  if (entry.proposed.raw === null) {
+    if (enabled !== null) fail('ENTRY_UNAVAILABLE');
+    return entry;
+  }
+  if (enabled === null) {
+    const rawSwitch = entry.kind === 'regex'
+      ? entry.proposed.raw.disabled
+      : entry.proposed.raw.enabled;
+    if (typeof rawSwitch === 'boolean') fail('SWITCH_IDENTITY_MISMATCH');
+    return entry;
+  }
+  const raw: LocalJsonObject = entry.kind === 'regex'
+    ? { ...entry.proposed.raw, disabled: !enabled }
+    : { ...entry.proposed.raw, enabled };
+  return updateProposedRaw(entry, raw, enabled);
+}
+
+/**
+ * Keeps this Worker-owned body workspace aligned with Proposal, which remains
+ * the sole owner of switch actions. The input must be an exact entry-ID
+ * permutation; partial or foreign package state fails closed.
+ */
+export function synchronizeLocalPreviewPackageContentSwitchesV1(
+  state: LocalPreviewPackageContentStateV1,
+  input: unknown,
+): LocalPreviewPackageContentStateV1 {
+  const parsed = localPreviewPackageContentSwitchesSchemaV1.safeParse(input);
+  if (!parsed.success || parsed.data.length !== state.entries.length) {
+    fail('SWITCH_IDENTITY_MISMATCH');
+  }
+  const enabledByEntryId = new Map(parsed.data.map((entry) => (
+    [entry.entryId, entry.enabled] as const
+  )));
+  if (state.entries.some(({ entryId }) => !enabledByEntryId.has(entryId))) {
+    fail('SWITCH_IDENTITY_MISMATCH');
+  }
+  return deepFreezeLocalPreviewValue({
+    ...state,
+    entries: state.entries.map((entry) => synchronizeEntrySwitch(
+      entry,
+      enabledByEntryId.get(entry.entryId) ?? null,
+    )),
+  }) as LocalPreviewPackageContentStateV1;
+}
+
+/** Applies one immutable, workspace-scoped content action. */
+export function applyLocalPreviewPackageContentOperationV1(
+  state: LocalPreviewPackageContentStateV1,
+  input: unknown,
+): LocalPreviewPackageContentStateV1 {
+  const parsed = localPreviewPackageContentOperationSchemaV1.safeParse(input);
+  if (!parsed.success) fail('ACTION_INVALID');
+
+  if (parsed.data.kind === 'restore-package-original') {
+    if (state.entries.some(({ proposed }) => proposed.raw === null)) {
+      fail('ENTRY_UNAVAILABLE');
+    }
+    return deepFreezeLocalPreviewValue({
+      ...state,
+      entries: state.entries.map(restoreEntryOriginal),
+    }) as LocalPreviewPackageContentStateV1;
+  }
+
+  const entry = requireEntry(state, parsed.data.entryId);
+  return replaceEntry(
+    state,
+    parsed.data.kind === 'restore-entry-original'
+      ? restoreEntryOriginal(entry)
+      : resetEntrySwitchDefault(entry),
+  );
+}
+
+export function restoreLocalPreviewPackageEntryOriginalV1(
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+): LocalPreviewPackageContentStateV1 {
+  return applyLocalPreviewPackageContentOperationV1(state, {
+    kind: 'restore-entry-original',
+    entryId,
+  });
+}
+
+export function restoreAllLocalPreviewPackageContentV1(
+  state: LocalPreviewPackageContentStateV1,
+): LocalPreviewPackageContentStateV1 {
+  return applyLocalPreviewPackageContentOperationV1(state, {
+    kind: 'restore-package-original',
+  });
+}
+
+export function resetLocalPreviewPackageEntrySwitchDefaultV1(
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+): LocalPreviewPackageContentStateV1 {
+  return applyLocalPreviewPackageContentOperationV1(state, {
+    kind: 'reset-entry-switch-default',
+    entryId,
+  });
+}
+
+function diagnostics(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): readonly LocalPreviewPackageContentDiagnosticV1[] {
+  if (entry.actual.contentStatus === 'exact') return Object.freeze([]);
+  return Object.freeze([Object.freeze(entry.actual.contentStatus === 'unverified'
+    ? {
+        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED' as const,
+        effect: 'blocking' as const,
+      }
+    : {
+        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED' as const,
+        effect: 'warning' as const,
+      })]);
+}
+
+function changedFromActual(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): boolean {
+  if (entry.proposed.raw === entry.actual.raw) return false;
+  if (
+    entry.actual.normalizedContent === null
+    || entry.proposed.normalizedContent === null
+  ) {
+    return true;
+  }
+  return !contentEqual(
+    entry.actual.normalizedContent,
+    entry.proposed.normalizedContent,
+  );
+}
+
+function projectInventoryEntry(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): LocalPreviewPackageContentInventoryV1['entries'][number] {
+  return packageContentInventoryEntrySchemaV1.parse({
+    detailId: entry.entryId,
+    entryId: entry.entryId,
+    kind: entry.kind,
+    actualContentStatus: entry.actual.contentStatus,
+    proposedContentStatus: entry.proposed.contentStatus,
+    contentChangedFromActual: changedFromActual(entry),
+    actualEnabled: entry.actual.enabled,
+    proposedEnabled: entry.proposed.enabled,
+    defaultEnabled: entry.defaultEnabled,
+    switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
+    diagnostics: diagnostics(entry),
+  });
+}
+
+/**
+ * Bounded, privacy-safe inventory. It intentionally excludes raw records,
+ * marker titles/locators, local source indexes, and content values.
+ */
+export function projectLocalPreviewPackageContentInventoryV1(
+  state: LocalPreviewPackageContentStateV1,
+): LocalPreviewPackageContentInventoryV1 {
+  return deepFreezeLocalPreviewValue(
+    localPreviewPackageContentInventorySchemaV1.parse({
+      schemaVersion: 1,
+      packageId: state.packageId,
+      version: state.version,
+      availability: state.availability,
+      entries: state.entries.map(projectInventoryEntry),
+    }),
+  ) as LocalPreviewPackageContentInventoryV1;
+}
+
+/** @deprecated Prefer `projectLocalPreviewPackageContentInventoryV1`. */
+export function projectLocalPreviewPackageContentDetailsV1(
+  state: LocalPreviewPackageContentStateV1,
+): LocalPreviewPackageContentDetailsV1 {
+  return projectLocalPreviewPackageContentInventoryV1(state);
+}
+
+type ContentFieldDescriptor = Readonly<{
+  key: typeof worldbookControlledKeys[number] | typeof regexControlledKeys[number];
+  fieldId: LocalPreviewPackageContentFieldIdV1;
+  label: string;
+}>;
+
+const worldbookFieldLabels = Object.freeze({
+  keys: '触发关键词',
+  secondary_keys: '辅助关键词',
+  content: '正文',
+  constant: '常驻',
+  selective: '选择性匹配',
+  insertion_order: '插入顺序',
+  position: '注入位置',
+  use_regex: '正则匹配',
+  extensions: '高级设置',
+} satisfies Readonly<Record<typeof worldbookControlledKeys[number], string>>);
+
+const regexFieldLabels = Object.freeze({
+  runOnEdit: '编辑时运行',
+  findRegex: '匹配表达式',
+  trimStrings: '修剪文本',
+  replaceString: '替换正文',
+  placement: '作用位置',
+  substituteRegex: '替换模式',
+  minDepth: '最小深度',
+  maxDepth: '最大深度',
+  markdownOnly: '仅 Markdown',
+  promptOnly: '仅提示词',
+} satisfies Readonly<Record<typeof regexControlledKeys[number], string>>);
+
+function contentFieldDescriptors(
+  kind: ReleaseDocumentEntryV1['type'],
+): readonly ContentFieldDescriptor[] {
+  if (kind === 'regex') {
+    return regexControlledKeys.map((key) => Object.freeze({
+      key,
+      fieldId: `regex.${key}` as LocalPreviewPackageContentFieldIdV1,
+      label: regexFieldLabels[key],
+    }));
+  }
+  const prefix = kind === 'character' ? 'character.worldbook' : 'worldbook';
+  return worldbookControlledKeys.map((key) => Object.freeze({
+    key,
+    fieldId: `${prefix}.${key}` as LocalPreviewPackageContentFieldIdV1,
+    label: worldbookFieldLabels[key],
+  }));
+}
+
+type DetailFieldSource =
+  | Readonly<{ status: 'value'; value: LocalJsonValue }>
+  | Readonly<{ status: 'missing' | 'unavailable' }>;
+
+function projectDetailFieldSource(
+  raw: LocalJsonObject | null,
+  key: ContentFieldDescriptor['key'],
+  blueprint: unknown,
+): DetailFieldSource {
+  if (raw === null) return Object.freeze({ status: 'unavailable' });
+  const value = raw[key];
+  if (value === undefined) return Object.freeze({ status: 'missing' });
+  return Object.freeze({
+    status: 'value',
+    value: projectControlledFields(value, blueprint) as LocalJsonValue,
+  });
+}
+
+function detailFieldsEqual(
+  left: DetailFieldSource,
+  right: DetailFieldSource,
+): boolean | null {
+  if (left.status === 'unavailable' || right.status === 'unavailable') return null;
+  if (left.status === 'missing' || right.status === 'missing') {
+    return left.status === right.status;
+  }
+  if (left.status !== 'value' || right.status !== 'value') return null;
+  return canonicalizeJson(left.value) === canonicalizeJson(right.value);
+}
+
+function truncateUtf8(input: string, maxBytes: number): Readonly<{
+  value: string;
+  utf8Bytes: number;
+  truncated: boolean;
+}> {
+  const encoder = new TextEncoder();
+  const inputBytes = encoder.encode(input).byteLength;
+  if (inputBytes <= maxBytes) {
+    return Object.freeze({ value: input, utf8Bytes: inputBytes, truncated: false });
+  }
+  let value = '';
+  let utf8Bytes = 0;
+  for (const character of input) {
+    const characterBytes = encoder.encode(character).byteLength;
+    if (utf8Bytes + characterBytes > maxBytes) break;
+    value += character;
+    utf8Bytes += characterBytes;
+  }
+  return Object.freeze({ value, utf8Bytes, truncated: true });
+}
+
+function projectFieldPreview(
+  source: DetailFieldSource,
+  availableBytes: number,
+): z.infer<typeof fieldPreviewSchemaV1> {
+  if (source.status !== 'value') return Object.freeze({ status: source.status });
+  const limit = Math.max(0, Math.min(
+    availableBytes,
+    LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes,
+  ));
+  const preview = truncateUtf8(canonicalizeJson(source.value), limit);
+  return Object.freeze({
+    status: 'value',
+    preview: preview.value,
+    utf8Bytes: preview.utf8Bytes,
+    truncated: preview.truncated,
+  });
+}
+
+/**
+ * Projects only one explicitly selected entry. Controlled values are rendered
+ * as bounded canonical-JSON previews; locator/title/switch fields and the full
+ * local record cannot enter this cross-Worker envelope.
+ */
+export function projectLocalPreviewPackageContentEntryDetailV1(
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+): LocalPreviewPackageContentSelectedEntryDetailV1 {
+  const entry = state.entries.find((candidate) => candidate.entryId === entryId);
+  if (!entry) fail('ENTRY_UNKNOWN');
+  let remainingBytes =
+    LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes;
+  let previewUtf8Bytes = 0;
+  const fields = contentFieldDescriptors(entry.kind).map((descriptor) => {
+    const originalValues = entry.originalContent.value as unknown as Readonly<
+      Record<string, LocalJsonValue>
+    >;
+    const originalValue = originalValues[descriptor.key];
+    if (originalValue === undefined) fail('RELEASE_IDENTITY_MISMATCH');
+    const originalSource: DetailFieldSource = Object.freeze({
+      status: 'value',
+      value: originalValue as LocalJsonValue,
+    });
+    const actualSource = projectDetailFieldSource(
+      entry.actual.raw,
+      descriptor.key,
+      originalValue,
+    );
+    const proposedSource = projectDetailFieldSource(
+      entry.proposed.raw,
+      descriptor.key,
+      originalValue,
+    );
+    const actual = projectFieldPreview(actualSource, remainingBytes);
+    if (actual.status === 'value') {
+      previewUtf8Bytes += actual.utf8Bytes;
+      remainingBytes -= actual.utf8Bytes;
+    }
+    const original = projectFieldPreview(originalSource, remainingBytes);
+    if (original.status === 'value') {
+      previewUtf8Bytes += original.utf8Bytes;
+      remainingBytes -= original.utf8Bytes;
+    }
+    const proposed = projectFieldPreview(proposedSource, remainingBytes);
+    if (proposed.status === 'value') {
+      previewUtf8Bytes += proposed.utf8Bytes;
+      remainingBytes -= proposed.utf8Bytes;
+    }
+    const actualMatchesOriginal = detailFieldsEqual(actualSource, originalSource);
+    const proposedMatchesOriginal = detailFieldsEqual(proposedSource, originalSource);
+    const proposedMatchesActual = detailFieldsEqual(proposedSource, actualSource);
+    const field = {
+      fieldId: descriptor.fieldId,
+      label: descriptor.label,
+      actual,
+      original,
+      proposed,
+      actualChangedFromOriginal: actualMatchesOriginal === null
+        ? null
+        : !actualMatchesOriginal,
+      proposedChangedFromOriginal: proposedMatchesOriginal === null
+        ? null
+        : !proposedMatchesOriginal,
+      proposedChangedFromActual: proposedMatchesActual === null
+        ? null
+        : !proposedMatchesActual,
+      truncated: [actual, original, proposed].some((preview) => (
+        preview.status === 'value' && preview.truncated
+      )),
+    };
+    return packageContentFieldDetailSchemaV1.parse(field);
+  });
+  const result = localPreviewPackageContentEntryDetailSchemaV1.parse({
+    schemaVersion: 1,
+    packageId: state.packageId,
+    version: state.version,
+    availability: state.availability,
+    entry: projectInventoryEntry(entry),
+    fields,
+    truncated: fields.some((field) => field.truncated),
+    usage: { fields: fields.length, previewUtf8Bytes },
+  });
+  return deepFreezeLocalPreviewValue(
+    result,
+  ) as LocalPreviewPackageContentSelectedEntryDetailV1;
+}
