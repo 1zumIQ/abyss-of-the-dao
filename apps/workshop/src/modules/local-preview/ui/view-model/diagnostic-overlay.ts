@@ -319,6 +319,24 @@ export function localPreviewOverlayCopyStateV1(
   return 'clear';
 }
 
+/** One tone vocabulary for the surfaces that color a verdict: drawer bar, dock badge. */
+export type LocalPreviewOverlayToneV1 = 'success' | 'warning' | 'danger' | 'neutral';
+
+/**
+ * The tone that belongs to the summary copy, so a recheck (which still shows the last stable findings) reads
+ * neutral beside its "checking" description instead of claiming their old severity.
+ */
+export function localPreviewOverlayToneV1(
+  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'state'>,
+  verdict: LocalPreviewVerdictResultV1,
+): LocalPreviewOverlayToneV1 {
+  const state = localPreviewOverlayCopyStateV1(overlay, verdict);
+  if (state === 'clear') return 'success';
+  if (state === 'blocked' || state === 'conflict') return 'danger';
+  if (state === 'warning') return 'warning';
+  return 'neutral';
+}
+
 function requireUnsatisfiableDependencyExplanations(
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   diagnosticEvidence: LocalPreviewDiagnosticEvidenceV1 | null | undefined,

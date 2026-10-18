@@ -9,7 +9,7 @@
   height: var(--dependency-graph-canvas-block, clamp(20rem, 50dvh, 34rem));
   overflow: hidden;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 0.875rem;
   background: var(--panel-soft);
 }
 
@@ -42,7 +42,7 @@
 .dependencyGraph__hint {
   position: absolute;
   z-index: 5;
-  inset-block-start: var(--space-2);
+  inset-block-start: 1.125rem;
   inset-inline: 0;
   width: fit-content;
   padding: 0.2rem 0.75rem;
@@ -77,29 +77,32 @@
   outline-offset: 0.375rem;
 }
 
+/* Canvas chrome sits one shared inset from the canvas edge; controls form a capsule of circular buttons. */
+.dependencyGraph__canvas :global(.react-flow__panel) {
+  margin: 0.75rem;
+}
+
 .dependencyGraph__canvas :global(.react-flow__controls) {
+  gap: 0.125rem;
+  padding: 0.1875rem;
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   background: var(--panel-raised);
   box-shadow: var(--shadow-sm);
 }
 
 .dependencyGraph__canvas :global(.react-flow__controls-button) {
-  width: 2rem;
-  height: 2rem;
+  width: 1.875rem;
+  height: 1.875rem;
   border: 0;
-  border-inline-end: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
   color: var(--text);
-  background: var(--panel-raised);
-}
-
-.dependencyGraph__canvas :global(.react-flow__controls-button:last-child) {
-  border-inline-end: 0;
+  background: transparent;
 }
 
 .dependencyGraph__canvas :global(.react-flow__controls-button:hover) {
-  background: var(--panel-hover);
+  background: var(--muted);
 }
 
 .dependencyGraph__canvas :global(.react-flow__controls-button).dependencyGraph__locate:disabled {
@@ -125,11 +128,29 @@
 }
 
 .dependencyGraph__minimap {
+  inline-size: clamp(6rem, 34vw, 8rem);
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: 0.875rem;
   background: var(--panel-raised);
   box-shadow: var(--shadow-sm);
+}
+
+.dependencyGraph__minimap :global(.react-flow__minimap-svg) {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+/* The minimap stays a small orientation aid rather than a second view. */
+@media (width > 40rem) {
+  .dependencyGraph__minimap {
+    inline-size: 11rem;
+  }
+
+  .dependencyGraph__canvas[data-compact="true"] .dependencyGraph__minimap {
+    inline-size: 9rem;
+  }
 }
 
 .dependencyGraph__canvas :global(.react-flow__minimap-mask) {
@@ -195,16 +216,6 @@
     > :not(.dependencyGraph__viewport) > details[open]
   ) .dependencyGraphLegendShell {
     display: none;
-  }
-
-  .dependencyGraph__minimap {
-    inline-size: clamp(6rem, 34vw, 8rem);
-  }
-
-  .dependencyGraph__minimap :global(.react-flow__minimap-svg) {
-    display: block;
-    inline-size: 100%;
-    block-size: auto;
   }
 }
 
@@ -276,7 +287,7 @@
   max-width: min(18rem, 80%);
   padding: 0.45rem 0.6rem;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: 0.625rem;
   color: var(--text);
   background: var(--panel-raised);
   box-shadow: var(--shadow-sm);
@@ -320,7 +331,7 @@
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
   border-inline-start: 0.1875rem solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: 0.625rem;
   color: var(--text);
   background: var(--panel-raised);
   box-shadow: var(--shadow-sm);
