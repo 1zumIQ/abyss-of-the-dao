@@ -266,8 +266,8 @@ export const workshopCatalogQueries: Readonly<
       privilege.defaclacl::text as acl
     from pg_default_acl privilege
     left join pg_namespace n on n.oid = privilege.defaclnamespace
-    where privilege.defaclnamespace = 0
-       or n.nspname = 'public'
+    where pg_get_userbyid(privilege.defaclrole) = current_user
+      and (privilege.defaclnamespace = 0 or n.nspname = 'public')
     order by owner_name, schema_name, object_type
   `,
 };
