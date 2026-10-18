@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./development-ports": "./development-ports.ts",
     "./eslint/next": "./eslint/next.mjs",
     "./postcss": "./postcss.mjs",
     "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
@@ -17,7 +18,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint testing --max-warnings=0"
+    "lint": "eslint testing development-ports.ts --max-warnings=0"
   },
   "dependencies": {
     "@eslint/compat": "catalog:",
