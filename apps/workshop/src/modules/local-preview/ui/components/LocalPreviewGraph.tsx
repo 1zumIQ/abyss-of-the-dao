@@ -6,7 +6,16 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
-import { Network } from 'lucide-react';
+import {
+  CircleSlash,
+  IdCard,
+  Layers,
+  Lock,
+  Network,
+  Package,
+  SlidersHorizontal,
+  type LucideIcon,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type {
@@ -49,7 +58,26 @@ export interface LocalPreviewGraphProps {
 export type LocalPreviewGraphHeaderStat = Readonly<{
   label: string;
   value: string;
+  /** Identity cells and state counters; carried as data for callers and inspection. */
+  emphasis?: 'identity' | 'count';
 }>;
+
+/**
+ * Each statistic carries the glyph for its meaning, so the row reads at a glance instead of as six equal text
+ * pairs. The fallback is the counter glyph; the cell's accessible name still comes from its label and value.
+ */
+const HEADER_STAT_ICONS: readonly { match: RegExp; Icon: LucideIcon }[] = [
+  { match: /^character card$/i, Icon: IdCard },
+  { match: /^core$/i, Icon: Layers },
+  { match: /^installed$/i, Icon: Package },
+  { match: /^adjustments?$/i, Icon: SlidersHorizontal },
+  { match: /^locked$/i, Icon: Lock },
+  { match: /^remove[ds]?$/i, Icon: CircleSlash },
+];
+
+function headerStatIcon(label: string): LucideIcon {
+  return HEADER_STAT_ICONS.find(({ match }) => match.test(label))?.Icon ?? Package;
+}
 
 function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
   return [
@@ -239,14 +267,26 @@ export function LocalPreviewGraph({
           </div>
         </div>
         {headerStats.length > 0 ? (
-          <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
-            {headerStats.map((stat) => (
-              <div data-empty={stat.value === '0' || undefined} key={stat.label}>
-                <dt>{stat.label}</dt>
-                <dd>{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className={styles.previewGraph__ledger}>
+            <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
+              {headerStats.map((stat) => {
+                const StatIcon = headerStatIcon(stat.label);
+                return (
+                  <div
+                    data-empty={stat.value === '0' || undefined}
+                    data-emphasis={stat.emphasis}
+                    key={stat.label}
+                  >
+                    <dt>
+                      <StatIcon aria-hidden="true" />
+                      <span>{stat.label}</span>
+                    </dt>
+                    <dd title={stat.value}>{stat.value}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </div>
         ) : null}
       </div>
 
