@@ -820,9 +820,11 @@
   }
 }
 
+/* Once faded, the overlay leaves rendering, so its looping atmosphere stops while the components finish entering. */
 @keyframes c-app-preloader-exit {
   to {
     opacity: 0;
+    display: none;
   }
 }
 
