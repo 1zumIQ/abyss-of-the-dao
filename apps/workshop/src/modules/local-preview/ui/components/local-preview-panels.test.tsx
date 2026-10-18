@@ -403,9 +403,53 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(screen.getByRole('heading', { name: "2 items need attention" })).toBeInTheDocument();
     expect(screen.getByText("Content status")).toBeInTheDocument();
     expect(screen.getByText("Check coverage")).toBeInTheDocument();
-    expect(screen.getByText("Impact:春日主题包, 夜间主题包 and 1 other item")).toBeInTheDocument();
+    expect(screen.getByText("Impact: 春日主题包, 夜间主题包 and 1 other item")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Collapse, 2 notices" }))
       .toBeInTheDocument();
+  });
+});
+
+function renderFloating(overlay: LocalPreviewDiagnosticOverlayViewModelV1) {
+  return render(
+    <LocalPreviewDiagnosticOverlay
+      nodes={diagnosticNodes}
+      overlay={overlay}
+      variant="floating"
+      verdict={overlayVerdict(overlay)}
+    />,
+  );
+}
+
+describe('LocalPreviewDiagnosticOverlay floating report', () => {
+  it('renders nothing without findings so the surrounding chrome owns the verdict', () => {
+    const { container } = renderFloating(clearOverlay());
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps warnings behind the notice trigger until requested', () => {
+    renderFloating(warningOverlay());
+
+    const trigger = screen.getByRole('button', { name: "Expand, 2 notices" });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText("Check coverage")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('button', { name: "Collapse, 2 notices" }))
+      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText("Check coverage")).toBeInTheDocument();
+  });
+
+  it('opens blocking conflicts by default and closes back to its trigger', () => {
+    renderFloating(conflictOverlay());
+
+    expect(screen.getByText("Resolve the highlighted conflicts below.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Close notices" }));
+
+    expect(screen.queryByText("Resolve the highlighted conflicts below.")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Expand, 2 notices" })).toHaveFocus();
   });
 });
 

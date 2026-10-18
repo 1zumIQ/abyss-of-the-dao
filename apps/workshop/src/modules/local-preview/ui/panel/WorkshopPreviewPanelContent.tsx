@@ -107,12 +107,16 @@ export function WorkshopPreviewPanelContent({
         descriptionClassName="c-truncate"
         headingId={headingId}
         title={t("preview")}
-        titleExtras={<Badge variant="outline">{status.label}</Badge>}
+        titleExtras={(
+          <Badge className={styles.dockStatus} data-tone={status.tone} variant="outline">
+            {status.label}
+          </Badge>
+        )}
       />
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <WorkshopPreviewGraphExplorer compact preview={preview} />
+          <WorkshopPreviewGraphExplorer preview={preview} />
         ) : null}
       </div>
     </section>

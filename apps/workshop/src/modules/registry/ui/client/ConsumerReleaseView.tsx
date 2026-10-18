@@ -32,6 +32,8 @@ import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
 
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerReleaseShowcase } from './ConsumerReleaseShowcase';
+import { PackageHeroCover } from './PackageCardMedia';
+import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from './use-package-cover';
 
 type ConsumerHistory = ConsumerPackagePageV1['history'];
 
@@ -45,8 +47,8 @@ function RelationsPanel({ release }: Readonly<{
 }>) {
   const t = useTranslations(registryMessages);
   const groups = [
-    [t("dependency"), release.relations.dependencies],
-    [t("conflict"), release.relations.conflicts],
+    ['dependency', t("dependency"), release.relations.dependencies],
+    ['conflict', t("conflict"), release.relations.conflicts],
   ] as const;
   return (
     <section
@@ -62,8 +64,8 @@ function RelationsPanel({ release }: Readonly<{
       </div>
       <div className="c-pub-side-section__body l-stack">
         <div className="c-pub-relations">
-          {groups.map(([title, relations]) => (
-            <section key={title}>
+          {groups.map(([kind, title, relations]) => (
+            <section data-relation={kind} key={kind}>
               <h3>{title}</h3>
               {relations.length === 0 ? <p>{t("none")}</p> : (
                 <dl>
@@ -89,6 +91,7 @@ function RelationsPanel({ release }: Readonly<{
 export function ConsumerReleaseView({
   actions,
   back,
+  cover = PACKAGE_COVER_UNAVAILABLE,
   downloadCount,
   history,
   isLatest,
@@ -96,6 +99,8 @@ export function ConsumerReleaseView({
 }: Readonly<{
   actions: ReactNode;
   back: ConsumerReleaseBackDestination;
+  /** The directory card's cover for this package; the placeholder art when omitted. */
+  cover?: PackageCoverState;
   downloadCount: number | null;
   history: ConsumerHistory;
   isLatest: boolean;
@@ -158,37 +163,33 @@ export function ConsumerReleaseView({
         </ConsumerBackLink>
       </nav>
 
-      <header className="c-pub-hero">
+      <header className="c-pub-hero c-pub-hero--package">
+        <PackageHeroCover
+          cover={cover}
+          packageId={release.packageId}
+          title={release.displayName}
+        />
         <div className="c-pub-hero__heading">
-          <p className="c-pub-hero__kicker" aria-hidden="true">
-            Workshop / Release
-          </p>
-          <div className="c-pub-hero__identity">
-            <div className="c-pub-hero__badges">
-              <PackageTypeBadge type={release.type} />
-              <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
-              {release.availability === 'yanked' ? (
-                <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
-              ) : isLatest ? (
-                <RegistryBadge tone="secondary">{t("current_version")}</RegistryBadge>
-              ) : (
-                <RegistryBadge tone="secondary">{t("historical_version")}</RegistryBadge>
-              )}
-            </div>
-            <p className="c-pub-hero__package-id">
-              {t("package_id")}<code>{release.packageId}</code>
-            </p>
+          <div className="c-pub-hero__badges">
+            <PackageTypeBadge type={release.type} />
+            <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
+            {release.availability === 'yanked' ? (
+              <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
+            ) : isLatest ? (
+              <RegistryBadge tone="secondary">{t("current_version")}</RegistryBadge>
+            ) : (
+              <RegistryBadge tone="secondary">{t("historical_version")}</RegistryBadge>
+            )}
           </div>
           <h1 className="c-pub-hero__title">{release.displayName}</h1>
           {release.summary.length > 0 ? (
             <p className="c-pub-hero__summary">{release.summary}</p>
           ) : null}
           <PackageTags tags={release.tags} />
-        </div>
-        <div className="c-pub-hero__actions">
-          {presetOnly && release.availability === 'available' ? (
-            <a className="c-button c-button--lg" href={`#${regionId}-opening`}>{t("view_usage")}</a>
-          ) : actions}
+          <p className="c-pub-hero__package-id">
+            <span>{t("package_id")}</span>
+            <code>{release.packageId}</code>
+          </p>
         </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={release.publisher} variant="compact" />
@@ -198,23 +199,29 @@ export function ConsumerReleaseView({
           <span>{t("size")} {formatBytes(release.artifact.byteLength, locale)}</span>
           <PackageDownloadCount count={downloadCount} />
         </div>
+        <div className="c-pub-hero__bar">
+          <div className="c-pub-hero__actions">
+            {presetOnly && release.availability === 'available' ? (
+              <a className="c-button c-button--lg" href={`#${regionId}-opening`}>{t("view_usage")}</a>
+            ) : actions}
+          </div>
+          {contentIndex.length > 0 ? (
+            <nav className="c-pub-index" aria-label={t("content_breakdown")}>
+              {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
+                <a
+                  className="c-pub-index__item"
+                  href={`#${regionId}-${anchor}`}
+                  key={`${label}-${anchor}`}
+                >
+                  <Icon aria-hidden="true" className="c-pub-index__icon" />
+                  <strong>{count}</strong>
+                  <span>{label}</span>
+                </a>
+              ))}
+            </nav>
+          ) : null}
+        </div>
       </header>
-
-      {contentIndex.length > 0 ? (
-        <nav className="c-pub-index" aria-label={t("content_breakdown")}>
-          {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
-            <a
-              className="c-pub-index__item"
-              href={`#${regionId}-${anchor}`}
-              key={`${label}-${anchor}`}
-            >
-              <Icon aria-hidden="true" className="c-pub-index__icon" />
-              <strong>{count}</strong>
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
-      ) : null}
 
       {release.availability === 'yanked' ? (
         <WorkshopNotice role="status" title={t("this_version_was_withdrawn")} tone="warning">
@@ -248,6 +255,7 @@ export function ConsumerReleaseView({
 export function ConsumerPackageWithoutInstallableReleaseView({
   actions,
   back,
+  cover = PACKAGE_COVER_UNAVAILABLE,
   downloadCount,
   history,
   packageId,
@@ -256,6 +264,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
 }: Readonly<{
   actions: ReactNode;
   back: ConsumerReleaseBackDestination;
+  cover?: PackageCoverState;
   downloadCount: number | null;
   history: ConsumerHistory;
   packageId: string;
@@ -270,25 +279,24 @@ export function ConsumerPackageWithoutInstallableReleaseView({
           {back.label}
         </ConsumerBackLink>
       </nav>
-      <header className="c-pub-hero">
+      <header className="c-pub-hero c-pub-hero--package">
+        <PackageHeroCover
+          cover={cover}
+          packageId={packageId}
+          title={packageId}
+        />
         <div className="c-pub-hero__heading">
-          <p className="c-pub-hero__kicker" aria-hidden="true">
-            Workshop / Package
-          </p>
-          <div className="c-pub-hero__identity">
-            <div className="c-pub-hero__badges">
-              <PackageTypeBadge type={type} />
-            </div>
-            <p className="c-pub-hero__package-id">
-              {t("package_id")}<code>{packageId}</code>
-            </p>
+          <div className="c-pub-hero__badges">
+            <PackageTypeBadge type={type} />
           </div>
           <h1 className="c-pub-hero__title">{packageId}</h1>
         </div>
-        <div className="c-pub-hero__actions">{actions}</div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={publisher} variant="compact" />
           <PackageDownloadCount count={downloadCount} />
+        </div>
+        <div className="c-pub-hero__bar">
+          <div className="c-pub-hero__actions">{actions}</div>
         </div>
       </header>
       <section className="c-empty" role="status">
