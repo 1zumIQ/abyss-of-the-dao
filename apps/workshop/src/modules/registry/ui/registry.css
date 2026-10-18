@@ -1989,10 +1989,8 @@ a.c-pub-byline:hover strong {
     padding-block: var(--space-4) 6.5rem;
   }
 
-  /* Between phone and desktop the cover leads as a fixed 3:4 frame; content keeps the remaining width. */
+  /* The cover spans the hero's rows; metadata and actions settle at its foot. */
   .c-pub-hero.c-pub-hero--package {
-    --pub-hero-cover-width: clamp(9.5rem, 15vw, 12.5rem);
-    grid-template-columns: var(--pub-hero-cover-width) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
       "cover heading"
@@ -2000,6 +1998,14 @@ a.c-pub-byline:hover strong {
       "cover meta"
       "cover bar";
     gap: var(--space-4) var(--space-6);
+  }
+}
+
+/* Between phone and desktop, keep the cover in a fixed 3:4 frame beside the content. */
+@media (40rem < width < 64rem) {
+  .c-pub-hero.c-pub-hero--package {
+    --pub-hero-cover-width: clamp(9.5rem, 15vw, 12.5rem);
+    grid-template-columns: var(--pub-hero-cover-width) minmax(0, 1fr);
   }
 
   .c-pub-hero--package .c-pub-hero__cover {
