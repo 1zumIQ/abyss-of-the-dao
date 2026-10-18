@@ -14,7 +14,10 @@ const object = (value: unknown): JsonObject | undefined => {
   return parsed.success ? parsed.data : undefined;
 };
 const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
-  path.reduce<JsonValue | undefined>((value, key) => object(value)?.[key], data);
+  path.reduce<JsonValue | undefined>((value, key) => {
+    const parent = object(value);
+    return parent && Object.hasOwn(parent, key) ? parent[key] : undefined;
+  }, data);
 
 /** Same paths only. Native MVU Zod validates copies; no live message is changed here. */
 export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu) {
@@ -34,8 +37,8 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
       || (old === null) !== (value === null))) { skip(path, 'The current field type does not match'); return; }
     if (old !== undefined && equal(old, value)) return;
     const candidate = jsonObjectSchema.parse({ ...variables, stat_data: statData });
-    // Bracket paths preserve literal names containing dots, brackets or quotes.
-    const commandPath = path.map((part) => `[${JSON.stringify(part)}]`).join('');
+    // Lodash bracket paths escape quotes and backslashes, leaving controls literal.
+    const commandPath = path.map((part) => `["${part.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"]`).join('');
     const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `Opening settings ${path.join('.')}`,
       args: [commandPath, JSON.stringify(value)], reason: 'Opening character settings' }];
     await validate(candidate, commands);

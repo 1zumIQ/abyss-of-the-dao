@@ -2,13 +2,14 @@ import { z } from 'zod';
 import { jsonObjectSchema } from '../../persistence/contracts';
 import type { ValidateOpeningMvu } from '../mvu-update';
 
-/** Native set-command contract: Zod parses a copy and consumes accepted changes. */
+/** MVU set-command fixture: Zod parses a copy and consumes accepted changes. */
 export function createMvuValidator(schema: z.ZodType = jsonObjectSchema): ValidateOpeningMvu {
   return async (variables, commands) => {
     const candidate = jsonObjectSchema.parse(variables.stat_data);
     const command = commands[0]!;
-    const path = [...command.args[0].matchAll(/\[("(?:[^"\\]|\\.)*")\]/gu)]
-      .map((match) => z.string().parse(JSON.parse(match[1]!)));
+    // Lodash quoted paths strip escape slashes instead of JSON-decoding strings.
+    const path = [...command.args[0].matchAll(/\["((?:[^"\\]|\\.)*)"\]/gu)]
+      .map((match) => match[1]!.replace(/\\(\\)?/gu, '$1'));
     let parent = candidate;
     for (const key of path.slice(0, -1)) {
       const child = jsonObjectSchema.parse(parent[key] ?? {});

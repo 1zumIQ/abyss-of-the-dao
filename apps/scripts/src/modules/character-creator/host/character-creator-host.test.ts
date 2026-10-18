@@ -22,6 +22,9 @@ afterEach(() => {
 });
 
 async function hostFixture(version = '5.3.0', swipeId = 0) {
+  const editor: { name: string | null; data: OpeningWorldbook | null } = { name: null, data: null };
+  const prompts = new Map<string, string>();
+  const modelRequests: string[][] = [];
   const extra = { unrelated: { note: '保留' } };
   const original = { mes: '[重塑仙缘]', is_user: false, swipe_id: swipeId, swipes: ['[重塑仙缘]', '其它备用开场'],
     variables: [
@@ -50,9 +53,16 @@ async function hostFixture(version = '5.3.0', swipeId = 0) {
     saveWorldInfo: async (name: string, data: unknown) => {
       await window.fetch('/api/worldinfo/edit', { method: 'POST', headers: context.getRequestHeaders(), body: JSON.stringify({ name, data }) });
     },
-    saveChat: async (options?: { withMetadata?: Record<string, unknown> }) => {
+    reloadWorldInfoEditor: (name: string) => {
+      if (editor.name === name) editor.data = clone(books.get(name)!);
+    },
+    // The public context method is saveChatConditional; Tauri validates its commit reason.
+    saveChat: async (commitReason = 'mutation') => {
+      if (!['mutation', 'providerBarrier', 'generationCheckpoint', 'maintenance'].includes(commitReason)) {
+        throw new Error('Invalid chat commit reason');
+      }
       if (state.dropSaves) return;
-      server = [{ chat_metadata: clone({ ...context.chatMetadata, ...options?.withMetadata }) }, ...clone(context.chat)];
+      server = [{ chat_metadata: clone(context.chatMetadata) }, ...clone(context.chat)];
       if (state.throwAfterSave) throw new Error('Result lost');
     },
   };
@@ -87,21 +97,32 @@ async function hostFixture(version = '5.3.0', swipeId = 0) {
       }
       throw new Error(`Unexpected endpoint ${url}`);
     },
-    createWorldbook: async (name: string) => { if (books.has(name)) return false; books.set(name, { entries: {} }); return true; },
+    createWorldbook: async (name: string) => {
+      if (books.has(name)) return false;
+      books.set(name, { entries: {} });
+      editor.name = name; editor.data = clone(books.get(name)!);
+      return true;
+    },
     rebindChatWorldbook: async (_current: string, name: string) => { context.chatMetadata.world_info = name; await context.saveChat(); },
     getGlobalWorldbookNames: () => bindings.global,
     rebindGlobalWorldbooks: async (names: string[]) => { bindings.global = names; },
     getCharWorldbookNames: () => bindings.character,
     rebindCharWorldbooks: async (_current: string, books: typeof bindings.character) => { bindings.character = books; },
     setChatLorebook: async () => { delete (context.chatMetadata as { world_info?: string }).world_info; await context.saveChat(); },
+    injectPrompts: (injections: { id: string; content: string }[]) => {
+      for (const prompt of injections) prompts.set(prompt.id, prompt.content);
+    },
+    uninjectPrompts: (ids: string[]) => { for (const id of ids) prompts.delete(id); },
     generate: async (input: { preset_name: string; overrides: unknown }) => {
       state.generated += 1;
       expect(input.preset_name).toBe('in_use');
       expect(input.overrides).toEqual({ chat_history: { prompts: [] } });
+      modelRequests.push([...prompts.keys()].sort().map((id) => prompts.get(id)!));
       if (state.failGenerate) throw new Error('Model unavailable');
       return '晨光映入山门，你踏上新的旅途。';
     },
-    stopGenerationById: () => {},
+    // These fixture requests have already settled and no longer have a controller.
+    stopGenerationById: () => false,
   };
   Object.assign(window, exposed, { TavernHelper: exposed });
   Object.assign(window.parent, exposed, { TavernHelper: exposed });
@@ -111,7 +132,10 @@ async function hostFixture(version = '5.3.0', swipeId = 0) {
   draft.protagonist.name = '青.禾'; draft.protagonist.gender = '女'; draft.protagonist.race = '人族';
   draft.protagonist.appearance = '青衫'; draft.protagonist.identity = '游方散修';
   draft.opening = { kind: 'fixed', text: '晨光映入山门，你踏上新的旅途。' };
-  return { bindings, host, draft, books, shared, state, context, adapter, server: () => clone(server),
+  return { bindings, host, draft, books, shared, state, context, adapter, modelRequests,
+    injectPrompts: exposed.injectPrompts,
+    exportWorldbook: () => clone(editor.data),
+    server: () => clone(server),
     notifyCurrentChat: () => { for (const listener of events.get('chat_id_changed') ?? []) listener(); },
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
 }
@@ -149,19 +173,45 @@ function persistAsV2(f: Awaited<ReturnType<typeof hostFixture>>) {
 }
 
 describe('real Tavern boundary opening flow without secure-context crypto APIs', () => {
-  it('preserves metadata updated by native generation without discarding the first turn', async () => {
+  it('exports the saved opening guide through the selected native editor', async () => {
+    const f = await hostFixture();
+    await f.host.start(f.draft, 4);
+    const book = [...f.books.entries()].find(([key]) => key.startsWith('道渊开局 · '))![1];
+    expect(f.exportWorldbook()).toEqual(book);
+    f.host.dispose();
+  });
+  it.each([false, true])('preserves native generation metadata when its native save has completed=%s', async (saved) => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { timedWorldInfo: { sticky: {}, cooldown: {} } });
+    await f.context.saveChat();
     const generate = f.adapter.generate;
     const timedWorldInfo = { sticky: { event: { start: 0, end: 2, protected: true } }, cooldown: {} };
     f.adapter.generate = async (...args) => {
       Object.assign(f.context.chatMetadata, { timedWorldInfo, authorNote: '玩家补充的设定' });
-      await f.context.saveChat();
+      if (saved) await f.context.saveChat();
       return generate(...args);
     };
     await f.host.start(f.draft, 4);
     expect(f.server()[0]).toMatchObject({ chat_metadata: { timedWorldInfo, authorNote: '玩家补充的设定' } });
     expect(f.server()[1]).toMatchObject({ mes: '晨光映入山门，你踏上新的旅途。' });
     expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('preserves native expiry of all timed worldbook effects before their native save', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { timedWorldInfo: {
+      sticky: { expired: { start: 0, end: 0, protected: false } }, cooldown: {},
+    } });
+    await f.context.saveChat();
+    const generate = f.adapter.generate;
+    f.adapter.generate = async (...args) => {
+      Object.assign(f.context.chatMetadata, { timedWorldInfo: { sticky: {}, cooldown: {} } });
+      return generate(...args);
+    };
+    await f.host.start(f.draft, 4);
+    expect((f.server()[0] as { chat_metadata: { timedWorldInfo: object } }).chat_metadata.timedWorldInfo)
+      .toEqual({ sticky: {}, cooldown: {} });
+    expect(f.server()[1]).toMatchObject({ mes: '晨光映入山门，你踏上新的旅途。' });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('still stops when generation replaces the target message', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '' };
@@ -388,15 +438,27 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.server()[1]).toMatchObject({ mes: f.draft.opening.kind === 'fixed' ? f.draft.opening.text : '' });
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
-  it('preserves server-only chat metadata when committing over stale host memory', async () => {
+  it.each(['fixed', 'generated'] as const)('preserves server-only chat metadata over stale host memory during a %s opening', async (kind) => {
     const f = await hostFixture();
+    Object.assign(f.context.chatMetadata, { timedWorldInfo: { sticky: {}, cooldown: {} } });
     const metadata = clone(f.context.chatMetadata);
-    Object.assign(f.context.chatMetadata, { scenario: '另一窗口设定的情景', extension: { keep: true } });
+    const timedWorldInfo = { sticky: { server: { start: 0, end: 4, protected: true } }, cooldown: {} };
+    Object.assign(f.context.chatMetadata, { scenario: '另一窗口设定的情景', extension: { keep: true }, timedWorldInfo });
     await f.context.saveChat();
     f.context.chatMetadata = metadata;
+    if (kind === 'generated') {
+      f.draft.opening = { kind, scene: '山门' };
+      const generate = f.adapter.generate;
+      f.adapter.generate = async (...args) => {
+        Object.assign(f.context.chatMetadata, { timedWorldInfo: {
+          sticky: { native: { start: 0, end: 2, protected: true } }, cooldown: {},
+        } });
+        return generate(...args);
+      };
+    }
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
     await f.host.start(f.draft, 4);
-    expect(f.server()[0]).toMatchObject({ chat_metadata: { scenario: '另一窗口设定的情景', extension: { keep: true } } });
+    expect(f.server()[0]).toMatchObject({ chat_metadata: { scenario: '另一窗口设定的情景', extension: { keep: true }, timedWorldInfo } });
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('saves unsaved host initialization metadata without requiring an exact initial snapshot', async () => {
@@ -598,6 +660,20 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect([...f.books.keys()]).toEqual(['shared']); expect(f.context.chat[0]?.mes).toBe('[重塑仙缘]');
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
+  it('cleans opening settings after failure and retry while preserving unrelated prompts', async () => {
+    const f = await hostFixture();
+    f.injectPrompts([{ id: 'unrelated-prompt', content: 'Unrelated setting' }]);
+    f.state.failGenerate = true;
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    f.state.failGenerate = false; f.draft.protagonist.identity = '修订后的身份';
+    await f.host.start(f.draft, 4);
+    expect(f.modelRequests[0]).toEqual([expect.stringContaining('游方散修'), 'Unrelated setting']);
+    expect(f.modelRequests[1]).toEqual([expect.stringContaining('修订后的身份'), 'Unrelated setting']);
+    await f.adapter.generate('later-attempt', 'Later request', 'Later setting');
+    expect(f.modelRequests[2]).toEqual(['Later setting', 'Unrelated setting']);
+    f.host.dispose();
+  });
   it.each([
     '林青在山门前停下脚步。',
     '<content>林青在山门前停下脚步。</content>\n<UpdateVariable>[]</UpdateVariable>\n```html\n<StatusPlaceHolder/>\n```',
@@ -628,11 +704,20 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('leaves interrupted empty books unbound and retries frozen text with a new identity', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' }; f.state.failWorldWrite = true;
+    const initialTimedWorldInfo = { sticky: {}, cooldown: {} };
+    Object.assign(f.context.chatMetadata, { timedWorldInfo: initialTimedWorldInfo });
+    await f.context.saveChat();
+    const generate = f.adapter.generate;
+    const timedWorldInfo = { sticky: { event: { start: 0, end: 2, protected: true } }, cooldown: {} };
+    f.adapter.generate = async (...args) => {
+      Object.assign(f.context.chatMetadata, { timedWorldInfo });
+      return generate(...args);
+    };
     await expect(f.host.start(f.draft, 4)).rejects.toThrow();
     const old = f.host.pending()!; expect(f.books.get(old.worldbookName)).toEqual({ entries: {} });
     expect(f.context.chatMetadata.world_info).toBe('shared');
     const memory = clone(f.context.chat[0]!); const metadata = clone(f.context.chatMetadata);
-    Object.assign(f.context.chatMetadata, { note_prompt: '重试前更新的作者注释' });
+    Object.assign(f.context.chatMetadata, { note_prompt: '重试前更新的作者注释', timedWorldInfo: initialTimedWorldInfo });
     Object.assign(f.context.chat[0]!.extra, { otherExtension: '重试前更新的附加数据' });
     await f.context.saveChat();
     f.context.chat[0] = memory; f.context.chatMetadata = metadata;
@@ -640,7 +725,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await expect(f.host.resume()).rejects.toThrow('another worldbook');
     await f.host.retryWithNewWorldbook();
     expect(f.state.generated).toBe(1); expect(f.context.chatMetadata.world_info).not.toBe(old.worldbookName);
-    expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '重试前更新的作者注释' } });
+    expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '重试前更新的作者注释', timedWorldInfo } });
     expect(f.server()[1]).toMatchObject({ extra: { otherExtension: '重试前更新的附加数据' } });
     expect(f.books.get(old.worldbookName)).toEqual({ entries: {} }); f.host.dispose();
   });
@@ -846,16 +931,22 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
     expect([...f.books.keys()]).toEqual(['shared']); expect(f.state.reloads).toBe(0); f.host.dispose();
   });
-  it('requires reload after an external draft update and then permits normal saving', async () => {
-    const f = await hostFixture(); f.host.saveDraft(f.draft, 1);
+  it('requires reload after a draft storage notification in the Creator frame and then permits saving', async () => {
+    const f = await hostFixture(); f.host.dispose();
+    const frame = document.createElement('iframe'); document.body.append(frame);
+    const frameWindow = frame.contentWindow!;
+    const host = createCharacterCreatorSession(f.adapter, frameWindow);
+    const notices: string[] = []; host.subscribe((event) => notices.push(event.type));
+    host.saveDraft(f.draft, 1);
     const key = localStorage.key(0)!;
     const other = createOpeningDraft(); other.protagonist.name = '外部编辑';
     const external = JSON.stringify({ schemaVersion: 1, data: { values: other, step: 2, pending: null } });
     localStorage.setItem(key, external);
-    window.dispatchEvent(new StorageEvent('storage', { key, newValue: external }));
-    expect(() => f.host.saveDraft(f.draft, 1)).toThrow('Another window');
-    expect(f.host.reloadDraft()?.values.protagonist.name).toBe('外部编辑');
-    f.host.saveDraft(f.draft, 1); f.host.dispose();
+    frameWindow.dispatchEvent(new StorageEvent('storage', { key, newValue: external }));
+    expect(notices).toEqual(['storage-conflict']);
+    expect(() => host.saveDraft(f.draft, 1)).toThrow('Another window');
+    expect(host.reloadDraft()?.values.protagonist.name).toBe('外部编辑');
+    host.saveDraft(f.draft, 1); host.dispose(); frame.remove();
   });
   it('keeps the same draft session on a native readiness event for the same chat', async () => {
     const f = await hostFixture();

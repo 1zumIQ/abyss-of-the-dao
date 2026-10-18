@@ -9,6 +9,8 @@ bodies and identities, retain the native MVU/ZOD scripts, and use a private copy
 of the primary worldbook. Fixture preparation changes the first greeting to
 `[重塑仙缘]` (Reshape Your Fate), preserving the exact marker matched by the
 creator Regex, and uses Tavern's exported `allowScopedScripts` operation.
+The test accepts Helper's native embedded-script confirmation for each newly
+imported avatar before connecting the controller harness.
 
 Build the real creator Regex first, then generate short-lived signed test input
 from `apps/workshop`:
@@ -21,7 +23,8 @@ NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
 ```
 
 The CLI uses the production archive compiler, Ed25519 archive and registry
-signers, published v5.2/v5.3 CardManifests, and the real WASM resolver. It emits
+signers, published CardManifests for `OPENING_CORE_VERSIONS`, and the real WASM
+resolver. Package dependencies use the same supported-version list. It emits
 local bytes only. Regenerate before rerunning so the signed registry descriptor
 is fresh. Its verification keys are test keys, used only by the compiled browser
 harness; they are never registered in a deployed application.
