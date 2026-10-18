@@ -1,7 +1,9 @@
+import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 
 import {
   normalizeWorkshopCatalogRuntimeOwnership,
+  workshopCatalogQueries,
   type WorkshopCatalog,
 } from '../testing/database-catalog';
 import { isWorkshopRemoteOwnershipPolicySafe } from './remote-catalog-verifier';
@@ -20,6 +22,29 @@ const emptyCatalog = {
 } satisfies WorkshopCatalog;
 
 describe('Workshop remote catalog verifier', () => {
+  it('reads default privileges only for the current role', async () => {
+    const database = new PGlite();
+    try {
+      await database.exec(`
+        CREATE ROLE platform_owner;
+        ALTER DEFAULT PRIVILEGES FOR ROLE platform_owner
+          GRANT SELECT ON TABLES TO PUBLIC;
+        ALTER DEFAULT PRIVILEGES FOR ROLE platform_owner IN SCHEMA public
+          GRANT USAGE ON SEQUENCES TO PUBLIC;
+        ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public
+          GRANT USAGE ON SEQUENCES TO PUBLIC;
+      `);
+      const result = await database.query(workshopCatalogQueries.defaultPrivileges);
+      expect(result.rows).toMatchObject([
+        { schema_name: '', object_type: 'r' },
+        { schema_name: 'public', object_type: 'S' },
+      ]);
+    } finally {
+      await database.close();
+    }
+  });
+
   it('accepts PostgreSQL 17 database-owner schema ownership only for the DB owner', () => {
     const policy = {
       databaseOwnedByCurrentRole: true,
