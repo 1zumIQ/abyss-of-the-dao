@@ -1,6 +1,7 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { CircleAlert, ShieldCheck } from 'lucide-react';
 import { messages } from '@/modules/shell/ui/messages';
 
 
@@ -40,10 +41,11 @@ type FailureCopy = Readonly<{
 }>;
 
 function WorkshopAuthenticationFailure({
+  error,
   onRetry,
   returnTo,
   scopeLabel,
-}: Pick<WorkshopDataFailureProps, 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+}: Pick<WorkshopDataFailureProps, 'error' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
@@ -136,10 +138,12 @@ function WorkshopAuthenticationFailure({
 
   return (
     <StatePanel
+      icon={<ShieldCheck strokeWidth={1.5} />}
       eyebrow={scopeLabel}
       title={title}
       description={description}
       action={action}
+      details={error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
     />
   );
 }
@@ -197,11 +201,11 @@ export function WorkshopDataFailure({
     return (
       <div aria-live="polite" role="alert">
         <WorkshopAuthenticationFailure
+          error={error}
           onRetry={onRetry}
           returnTo={returnTo}
           scopeLabel={scopeLabel}
         />
-        {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
       </div>
     );
   } else if (kind === 'forbidden') {
@@ -227,12 +231,13 @@ export function WorkshopDataFailure({
   return (
     <div aria-live="polite" role="alert">
       <StatePanel
+        icon={kind === 'forbidden' ? <ShieldCheck strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
         eyebrow={scopeLabel}
         title={title}
         description={description}
         action={action}
+        details={error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
       />
-      {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
     </div>
   );
 }
