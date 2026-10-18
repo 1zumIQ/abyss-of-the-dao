@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
@@ -95,6 +96,16 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body>
+        <AppEntranceBootstrap />
+        <AppEntranceOverlay
+          brand={<>{translate(messages, locale, 'siteBrand')}<em>WIKI</em></>}
+          label={translate(messages, locale, 'loadingSite')}
+          stages={{
+            resources: translate(messages, locale, 'loadingStageResources'),
+            startup: translate(messages, locale, 'loadingStageStartup'),
+            content: translate(messages, locale, 'loadingStageContent'),
+          }}
+        />
         <WikiLocaleProvider initialLocale={locale}>
           <ThemeProvider>
             <ToastProvider>

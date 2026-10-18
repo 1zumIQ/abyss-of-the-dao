@@ -2,6 +2,7 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
@@ -72,18 +73,22 @@ function GalleryFilterLoading() {
   );
 }
 
-/** Initial gallery placeholders use the same static window and column template as the live grid. CSS clips them to one viewport to keep mobile loading compact and avoid layout shifts. */
+/**
+ * Initial gallery placeholders use the same static window and column template as the live grid. CSS clips them to
+ * one viewport to keep mobile loading compact and avoid layout shifts. On document loads the hold keeps them behind
+ * the full-site preloader; they show only for client navigations into the gallery.
+ */
 export function GalleryLoadingState() {
   const t = useTranslations(messages);
   return (
     <main className="l-app-shell c-gallery-page c-gallery-loading" aria-busy="true">
+      <AppEntranceHold />
       <GalleryTopbarLoading />
 
       <div className="l-content-layout">
         <GalleryFilterLoading />
 
         <div className="l-results-panel c-character-virtual-grid">
-          <div className="c-reveal-progress c-gallery-loading__progress" />
           <section className="l-character-grid c-gallery-loading__grid" aria-hidden="true">
             {Array.from({ length: INITIAL_STATIC_CARD_COUNT }, (_, index) => (
               <CharacterCardSkeleton key={index} index={index} />

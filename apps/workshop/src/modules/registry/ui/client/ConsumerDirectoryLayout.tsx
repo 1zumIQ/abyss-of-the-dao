@@ -11,8 +11,14 @@ import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLin
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
+import { ConsumerMissingContent } from './ConsumerMissingContent';
 
 type DirectoryControls = Omit<ComponentProps<typeof DirectoryFilters>, 'links'>;
+
+/** URL filter state is unavailable while the client page is suspended, so the fallback shows the defaults. */
+const PENDING_DIRECTORY_QUERY: DirectoryControls['query'] = Object.freeze({ query: null, type: 'all', tag: null });
+
+function ignoreDirectoryControl(): void {}
 
 /** Shared directory chrome; each page owns its catalogue scope and banner. */
 export function ConsumerDirectoryLayout({ banner, children, mobileChrome, navigation, source, ...controls }: DirectoryControls & {
@@ -31,9 +37,26 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
       <WorkshopNavigationLink href={publicPageRoute('/workshop/configurations')}>{t("local_preview")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
       <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>{t("creator_center")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
     </>} />
-    <div className="c-directory__main">
+    <div className="c-directory__main c-app-entrance__main">
       {banner}
       {children}
     </div>
   </div></DirectorySortMenuProvider>;
+}
+
+/**
+ * Suspense fallback for directory routes whose URL state suspends during prerendering. It renders the same chrome
+ * around the pending loader, so the sidebar and banner are in place from the first frame and the loading region
+ * never starts full-width and then shrinks when the client page takes over.
+ */
+export function ConsumerDirectoryLayoutFallback({ banner, navigation, title }: Readonly<{
+  banner: ReactNode;
+  navigation?: ReactNode;
+  title?: string;
+}>) {
+  return <ConsumerDirectoryLayout query={PENDING_DIRECTORY_QUERY} setQuery={ignoreDirectoryControl}
+    setTag={ignoreDirectoryControl} setType={ignoreDirectoryControl} title={title} source="none"
+    banner={banner} navigation={navigation}>
+    <ConsumerMissingContent checking />
+  </ConsumerDirectoryLayout>;
 }

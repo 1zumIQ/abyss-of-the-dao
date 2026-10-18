@@ -48,9 +48,9 @@
 }
 
 /*
- * Initial random-order loading uses a skeleton and reveal. The hidden server grid never paints chronological
- * order; ready cards rise in staggered motion while the skeleton fades and progress completes. Skeleton geometry
- * matches initial masonry.
+ * In-page order waits use a skeleton and reveal; document loads keep it behind the full-site preloader. The hidden
+ * server grid never paints chronological order; ready cards rise in staggered motion while the skeleton fades.
+ * Skeleton geometry matches initial masonry.
  */
 .c-directory-order {
   display: grid;
@@ -62,11 +62,6 @@
 
 .c-directory-order__skeleton {
   min-width: 0;
-}
-
-/* Shared reveal.css owns progress track and motion; this module supplies directory spacing. */
-.c-directory-order__progress {
-  margin-block-end: var(--space-4);
 }
 
 .c-directory-order__tiles {
@@ -127,10 +122,27 @@
   animation-delay: var(--reveal-delay, 0ms);
 }
 
+/*
+ * During the site entrance the skeleton was never visible behind the preloader, so it must not fade over the
+ * entering grid. Cards tilt up in the shared entrance wave whether or not this load needed an order reveal: a hard
+ * load usually mounts the grid already arranged.
+ */
+:root[data-app-entrance="entering"] .c-directory-order__skeleton {
+  visibility: hidden;
+}
+
+:root[data-app-entrance="entering"] .c-directory-masonry__item > *,
+:root[data-app-entrance="entering"] .c-directory-masonry__initial-item > * {
+  animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
+  animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-reveal-completing .c-directory-order__skeleton,
   .c-reveal-completing .c-directory-masonry__item > *,
-  .c-reveal-completing .c-directory-masonry__initial-item > * {
+  .c-reveal-completing .c-directory-masonry__initial-item > *,
+  :root[data-app-entrance="entering"] .c-directory-masonry__item > *,
+  :root[data-app-entrance="entering"] .c-directory-masonry__initial-item > * {
     animation: none;
   }
 }
