@@ -13,8 +13,8 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "dev:cloudflare": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001 DAOYUAN_SCRIPTS_ZONE_ENABLED=true SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002 turbo run dev:cloudflare",
-    "dev:vercel": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001 DAOYUAN_SCRIPTS_ZONE_ENABLED=true SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002 turbo run dev:vercel",
+    "dev:cloudflare": "tsx tooling/dev/run-development.ts",
+    "dev:vercel": "tsx tooling/dev/run-development.ts --vercel",
     "dev:wiki": "pnpm --filter @daoyuan/wiki dev",
     "dev:workshop:cloudflare": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:cloudflare",
     "dev:workshop:vercel": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:vercel",
@@ -111,7 +111,7 @@
     "verify:vercel:optional": "tsx tooling/verification/run-optional-vercel.ts",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
-    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm kill 3003 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev apps/check-ip/.next/dev && pnpm dev",
+    "dev:clean": "tsx tooling/dev/run-development.ts --clean",
     "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator",
     "generate:versions": "pnpm --filter @daoyuan/catalog-data generate:versions",
     "validate:versions": "pnpm --filter @daoyuan/catalog-data validate:version-artifacts && pnpm validate:catalog-versions"

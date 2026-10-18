@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
@@ -287,7 +288,7 @@ export default defineConfig(({ command }) => ({
       },
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
-      inspectorPort: 9232,
+      inspectorPort: developmentInspectorPort('workshop', process.env),
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],
