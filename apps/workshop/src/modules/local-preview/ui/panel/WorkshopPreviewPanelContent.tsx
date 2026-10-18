@@ -4,7 +4,7 @@ import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
-import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
+import { DismissableLayer, type DismissableLayerProps } from '@radix-ui/react-dismissable-layer';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
@@ -45,6 +45,7 @@ export function WorkshopPreviewPanelContent({
   const headingId = useId();
   const contentId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
   const repairFeedback = useRepairFeedback();
   // Keep the server-rendered desktop shell; CSS already hides it on mobile.
@@ -58,10 +59,52 @@ export function WorkshopPreviewPanelContent({
     return () => mobile.removeEventListener('change', updateViewport);
   }, []);
 
+  useEffect(() => () => outsidePointerRef.current?.abort(), [desktop, expanded]);
+
   const changeExpanded = (nextExpanded: boolean, restoreFocus = false) => {
     animateGridReflow(() => {
       flushSync(() => onExpandedChange(nextExpanded));
       if (restoreFocus) toggleRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const dismissAfterOutsideClick: NonNullable<DismissableLayerProps['onPointerDownOutside']> = (event) => {
+    const pointerDown = event.detail.originalEvent;
+    // A new outside interaction supersedes any click waiter left by a press that never clicked.
+    outsidePointerRef.current?.abort();
+    // Radix already waits for the click itself when the outside interaction is touch.
+    if (pointerDown.pointerType === 'touch') return;
+    // Middle/right/pen-barrel presses emit auxclick or contextmenu, never click. Return before
+    // preventDefault so Radix still dismisses immediately on pointerdown for them.
+    if (pointerDown.button !== 0) return;
+    // Let the outside control finish its click before the dock's height changes.
+    event.preventDefault();
+    const controller = new AbortController();
+    outsidePointerRef.current = controller;
+    const { signal } = controller;
+    // UI Events targets a click at the nearest common inclusive ancestor of the press and release
+    // targets. Pressing a child and releasing on its parent button therefore yields a click on the
+    // parent, with the pressed child absent from the click path. Any click caused by this press
+    // targets a node in the press path; an unrelated later click does not.
+    const pressPath = pointerDown.composedPath();
+    document.addEventListener('click', (click) => {
+      controller.abort();
+      // Keyboard activation clicks a focused control with detail 0; only this press's pointer click counts.
+      if (click.detail > 0 && click.target instanceof Node && pressPath.includes(click.target)) {
+        changeExpanded(false);
+      }
+    }, { once: true, signal });
+    // A press that ends without a click still dismisses, matching Radix's pointerdown dismissal: a
+    // cancelled gesture or a context menu (macOS Ctrl+click) never completes the outside action.
+    for (const type of ['pointercancel', 'contextmenu'] as const) {
+      document.addEventListener(type, () => {
+        controller.abort();
+        changeExpanded(false);
+      }, { once: true, signal });
+    }
+    // Capture so a repeated outside press aborts the stale waiter before Radix opens a new one.
+    document.addEventListener('pointerdown', () => controller.abort(), {
+      capture: true, once: true, signal,
     });
   };
 
@@ -126,6 +169,7 @@ export function WorkshopPreviewPanelContent({
     <DismissableLayer
       asChild
       onDismiss={() => changeExpanded(false)}
+      onPointerDownOutside={dismissAfterOutsideClick}
       onEscapeKeyDown={(event) => {
         event.preventDefault();
         changeExpanded(false, true);

@@ -1984,9 +1984,8 @@ a.c-pub-byline:hover strong {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* The end padding keeps the last section clear of the floating preview dock. */
   .c-pub-release {
-    padding-block: var(--space-4) 6.5rem;
+    padding-block-start: var(--space-4);
   }
 
   /* The cover spans the hero's rows; metadata and actions settle at its foot. */

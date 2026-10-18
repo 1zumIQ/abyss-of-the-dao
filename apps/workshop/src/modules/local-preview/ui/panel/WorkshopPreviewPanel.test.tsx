@@ -233,7 +233,7 @@ describe('WorkshopPreviewPanel', () => {
       .toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('keeps inside interactions open and dismisses an outside pointer interaction', async () => {
+  it('keeps inside interactions open and dismisses after an outside click', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
     const graph = await screen.findByRole('region', { name: "Shared dependency graph" });
@@ -242,10 +242,116 @@ describe('WorkshopPreviewPanel', () => {
     fireEvent.pointerDown(graph, { pointerType: 'mouse' });
     expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), { pointerType: 'mouse' });
+    const outside = screen.getByRole('button', { name: '面板外操作' });
+    fireEvent.pointerDown(outside, { button: 0, pointerType: 'mouse' });
+    expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(outside, { detail: 1 });
     await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false'));
     expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+  });
+
+  it('dismisses after a child press and parent-button release outside the preview', async () => {
+    renderWithNotices(<>
+      <button type="button"><span>面板外图片操作</span></button>
+      <WorkshopPreviewPanel />
+    </>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    const pressed = screen.getByText('面板外图片操作');
+    const outside = pressed.closest('button');
+    if (!outside) throw new Error('Missing outside button fixture');
+    // Browsers retarget the click to the common ancestor button, so the pressed child is absent
+    // from click.composedPath() but present in the pointerdown path.
+    fireEvent.pointerDown(pressed, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(outside, { detail: 1 });
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
+      .toHaveAttribute('aria-expanded', 'false'));
+  });
+
+  it.each([1, 2])('dismisses immediately on a %i-button outside press', async (button) => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // Middle/right presses emit auxclick/contextmenu, never click; Radix must dismiss at once.
+    fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), {
+      button, pointerType: 'mouse',
+    });
+    expect(screen.getByRole('button', { name: "Expand preview" }))
+      .toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not dismiss when a click inside the preview follows an outside press', async () => {
+    renderWithNotices(<WorkshopPreviewPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    const graph = await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // Press the page background outside the dock, then click inside it: the dock click cannot be
+    // part of the background press path, so the pending dismissal must not consume it.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(graph, { detail: 1 });
+    expect(screen.getByRole('button', { name: "Collapse preview" }))
+      .toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('dismisses when a primary press completes without a click', async () => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // A cancelled gesture and a macOS Ctrl+click context menu never click; both dismiss like Radix.
+    fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerCancel(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
+      .toHaveAttribute('aria-expanded', 'false'));
+  });
+
+  it('dismisses when a primary press opens a context menu instead of clicking', async () => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // macOS Ctrl+click reports button 0 and emits contextmenu without a click.
+    fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), { button: 0, pointerType: 'mouse' });
+    fireEvent.contextMenu(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
+      .toHaveAttribute('aria-expanded', 'false'));
+  });
+
+  it('ignores a keyboard-generated click left over from a press that never clicked', async () => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // Keyboard activation dispatches a detail-0 click with no pointer interaction. Because a click on
+    // the background itself would dismiss, the stale waiter must reject it on the detail guard alone.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(document.body);
+    expect(screen.getByRole('button', { name: "Collapse preview" }))
+      .toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('aborts a pending dismissal when the next press starts', async () => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // The second press lands inside the dock, so Radix opens no new waiter. Only the first waiter's
+    // supersede abort can keep its click from dismissing the preview.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerDown(screen.getByRole('region', { name: "Shared dependency graph" }), { button: 0, pointerType: 'mouse' });
+    fireEvent.click(document.body, { detail: 1 });
+    expect(screen.getByRole('button', { name: "Collapse preview" }))
+      .toHaveAttribute('aria-expanded', 'true');
   });
 
   it('dismisses with Escape and returns focus to the preview toggle', async () => {
@@ -267,7 +373,7 @@ describe('WorkshopPreviewPanel', () => {
     resizeViewport(640);
     const outside = screen.getByRole('button', { name: 'Outside action' });
     fireEvent.pointerDown(outside, { pointerType: 'mouse' });
-    fireEvent.click(outside);
+    fireEvent.click(outside, { detail: 1 });
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     fireEvent(document, escape);
     expect(escape.defaultPrevented).toBe(false);
@@ -276,7 +382,8 @@ describe('WorkshopPreviewPanel', () => {
     expect(screen.getByRole('button', { name: "Collapse preview" })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: '节点详情操作' })).toBeInTheDocument();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    fireEvent.pointerDown(outside, { pointerType: 'mouse' });
+    fireEvent.pointerDown(outside, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(outside, { detail: 1 });
     await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false'));
   });
