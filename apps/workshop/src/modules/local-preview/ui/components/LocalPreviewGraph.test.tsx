@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
+import { createElement, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -156,7 +156,7 @@ vi.mock('@xyflow/react', async () => {
   };
 });
 
-import { LocalPreviewGraph } from './LocalPreviewGraph';
+import { HEADER_STAT_ICONS, LocalPreviewGraph } from './LocalPreviewGraph';
 
 beforeEach(() => {
   mocks.nodesInitialized = true;
@@ -752,8 +752,8 @@ describe('LocalPreviewGraph', () => {
   it('shows the checking state and header stats without color-only meaning', async () => {
     await renderGraph({
       headerStats: [
-        { label: "Character card", value: "Loaded" },
-        { label: "Core", value: 'v5.2.0' },
+        { id: 'character-card', label: "Character card", value: "Loaded" },
+        { id: 'core', label: "Core", value: 'v5.2.0' },
       ],
     });
 
@@ -761,6 +761,35 @@ describe('LocalPreviewGraph', () => {
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText("Character card")).toBeInTheDocument();
     expect(screen.getByText('v5.2.0')).toBeInTheDocument();
+  });
+
+  // The bug this guards: icons were chosen by matching the rendered English label, so every Chinese stat fell
+  // back to one glyph. Rendering localized labels proves the glyph follows the id, not the copy.
+  it('chooses each stat glyph by its stable id, not its translated label', async () => {
+    const ids = Object.keys(HEADER_STAT_ICONS) as (keyof typeof HEADER_STAT_ICONS)[];
+    // Expected glyph per id, captured from the same map the component renders, so one shared source of truth.
+    const expected = new Map(ids.map((id) => {
+      const probe = render(createElement(HEADER_STAT_ICONS[id]));
+      const glyph = probe.container.querySelector('svg')?.getAttribute('class') ?? '';
+      probe.unmount();
+      return [id, glyph];
+    }));
+
+    await renderGraph({
+      headerStats: ids.map((id) => ({ id, label: `已翻译的 ${id}`, value: '1' })),
+    });
+
+    const stats = screen.getByLabelText("Local preview statistics");
+    const rendered = new Set(ids.map((id) => {
+      const glyph = within(stats).getByText(`已翻译的 ${id}`).closest('div')?.querySelector('svg');
+      return glyph?.getAttribute('class') ?? '';
+    }));
+    // Distinct glyphs: a label-based fallback would collapse every cell onto one icon.
+    expect(rendered.size).toBe(ids.length);
+    for (const id of ids) {
+      const glyph = within(stats).getByText(`已翻译的 ${id}`).closest('div')?.querySelector('svg');
+      expect(glyph?.getAttribute('class')).toBe(expected.get(id));
+    }
   });
 
   it('renders an explicit empty state instead of an empty canvas', () => {
