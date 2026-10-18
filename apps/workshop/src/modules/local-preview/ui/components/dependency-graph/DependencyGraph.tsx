@@ -4,8 +4,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import {
-  ControlButton,
-  Controls,
   MiniMap,
   Panel,
   ReactFlow,
@@ -20,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LocateFixed } from 'lucide-react';
+import { LocateFixed, Maximize, Minus, Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -156,13 +154,15 @@ function DependencyGraphFlow({
 }>) {
   const t = useTranslations(localPreviewGraphMessages);
   const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
-  const { fitView, viewportInitialized } = useReactFlow<
+  const { fitView, viewportInitialized, zoomIn, zoomOut } = useReactFlow<
     DependencyGraphFlowNode,
     DependencyGraphFlowEdge
   >();
   const nodesInitialized = useNodesInitialized();
   const viewportWidth = useStore((state) => state.width);
   const viewportHeight = useStore((state) => state.height);
+  const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom);
+  const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
@@ -447,23 +447,52 @@ function DependencyGraphFlow({
         <Panel position="top-left">
           <DependencyGraphLegend defaultOpen={!compact} />
         </Panel>
-        <Controls
+        <Panel
           aria-label={t("dependency_view_controls")}
-          fitViewOptions={fitViewOptions}
-          orientation="horizontal"
+          className={styles.dependencyGraph__controls}
           position="bottom-right"
-          showInteractive={false}
+          role="group"
         >
-          <ControlButton
+          <button
+            aria-label={t("zoom_in_dependency_view")}
+            className={styles.dependencyGraph__control}
+            disabled={maxZoomReached}
+            onClick={() => void zoomIn({ duration: 120 })}
+            title={t("zoom_in_dependency_view")}
+            type="button"
+          >
+            <Plus aria-hidden="true" />
+          </button>
+          <button
+            aria-label={t("zoom_out_dependency_view")}
+            className={styles.dependencyGraph__control}
+            disabled={minZoomReached}
+            onClick={() => void zoomOut({ duration: 120 })}
+            title={t("zoom_out_dependency_view")}
+            type="button"
+          >
+            <Minus aria-hidden="true" />
+          </button>
+          <button
+            aria-label={t("fit_all_dependencies")}
+            className={styles.dependencyGraph__control}
+            onClick={() => void fitView(fitViewOptions)}
+            title={t("fit_all_dependencies")}
+            type="button"
+          >
+            <Maximize aria-hidden="true" />
+          </button>
+          <button
             aria-label={t("locate_selected_content_or_dependency")}
-            className={styles.dependencyGraph__locate}
+            className={styles.dependencyGraph__control}
             disabled={!currentSelection}
             onClick={focusSelection}
             title={t("locate_selected_content_or_dependency")}
+            type="button"
           >
-            <LocateFixed className={styles.dependencyGraph__locateIcon} size={16} />
-          </ControlButton>
-        </Controls>
+            <LocateFixed aria-hidden="true" />
+          </button>
+        </Panel>
         <MiniMap
           aria-label={t("dependency_minimap")}
           className={styles.dependencyGraph__minimap}

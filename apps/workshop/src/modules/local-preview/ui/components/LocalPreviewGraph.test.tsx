@@ -49,6 +49,8 @@ type CapturedReactFlowProps = Readonly<{
 
 const mocks = vi.hoisted(() => ({
   fitView: vi.fn(() => Promise.resolve(true)),
+  zoomIn: vi.fn(() => Promise.resolve(true)),
+  zoomOut: vi.fn(() => Promise.resolve(true)),
   nodesInitialized: true,
   viewportInitialized: true,
   viewportMeasured: true,
@@ -116,34 +118,18 @@ vi.mock('@xyflow/react', async () => {
 
   return {
     BaseEdge: () => null,
-    ControlButton: ({
-      children,
-      ...rest
-    }: Readonly<{ children?: ReactNode } & Record<string, unknown>>) => (
-      <button type="button" {...rest}>{children}</button>
-    ),
-    Controls: ({
-      'aria-label': ariaLabel,
-      children,
-      showInteractive: _showInteractive,
-    }: Readonly<{
-      'aria-label'?: string;
-      children?: ReactNode;
-      showInteractive?: boolean;
-    }>) => (
-      <div
-        aria-label={ariaLabel}
-        role="group"
-      >
-        {children}
-      </div>
-    ),
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
     MiniMap: ({ 'aria-label': ariaLabel }: Readonly<{ 'aria-label'?: string }>) => (
       <div aria-label={ariaLabel} role="img" />
     ),
-    Panel: ({ children }: Readonly<{ children?: ReactNode }>) => children,
+    Panel: ({
+      children,
+      position: _position,
+      ...rest
+    }: Readonly<{ children?: ReactNode; position?: string } & Record<string, unknown>>) => (
+      <div {...rest}>{children}</div>
+    ),
     Position: { Left: 'left', Right: 'right' },
     ReactFlow,
     ReactFlowProvider: ({ children }: Readonly<{ children?: ReactNode }>) => children,
@@ -151,10 +137,21 @@ vi.mock('@xyflow/react', async () => {
     useReactFlow: () => ({
       fitView: mocks.fitView,
       viewportInitialized: mocks.viewportInitialized,
+      zoomIn: mocks.zoomIn,
+      zoomOut: mocks.zoomOut,
     }),
-    useStore: (selector: (state: { width: number; height: number }) => unknown) => selector({
+    useStore: (selector: (state: {
+      width: number;
+      height: number;
+      transform: readonly [number, number, number];
+      minZoom: number;
+      maxZoom: number;
+    }) => unknown) => selector({
       width: mocks.viewportMeasured ? 900 : 0,
       height: mocks.viewportMeasured ? 600 : 0,
+      transform: [0, 0, 1],
+      minZoom: 0.2,
+      maxZoom: 1.8,
     }),
   };
 });

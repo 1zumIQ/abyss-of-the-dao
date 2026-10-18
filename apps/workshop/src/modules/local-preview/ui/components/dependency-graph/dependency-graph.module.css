@@ -77,54 +77,80 @@
   outline-offset: 0.375rem;
 }
 
-/* Canvas chrome sits one shared inset from the canvas edge; controls form a capsule of circular buttons. */
+/* Canvas chrome sits one shared inset from the canvas edge. */
 .dependencyGraph__canvas :global(.react-flow__panel) {
   margin: 0.75rem;
 }
 
-.dependencyGraph__canvas :global(.react-flow__controls) {
+/*
+ * View controls share the legend's surface: one pill, quiet icon buttons, and a gold hover reserved for brand
+ * emphasis. Separators are hairlines that stop short of the capsule edge rather than full-height borders.
+ */
+.dependencyGraph__controls {
+  display: flex;
+  align-items: center;
   gap: 0.125rem;
   padding: 0.1875rem;
-  overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
+  border: 0.0625rem solid var(--line);
   border-radius: var(--radius-full);
-  background: var(--panel-raised);
+  background: color-mix(in srgb, var(--panel-raised) 92%, transparent);
   box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(0.5rem);
+  -webkit-backdrop-filter: blur(0.5rem);
 }
 
-.dependencyGraph__canvas :global(.react-flow__controls-button) {
-  width: 1.875rem;
-  height: 1.875rem;
+.dependencyGraph__control {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-full);
-  color: var(--text);
+  color: var(--text-muted);
   background: transparent;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
-.dependencyGraph__canvas :global(.react-flow__controls-button:hover) {
-  background: var(--muted);
+.dependencyGraph__control + .dependencyGraph__control {
+  position: relative;
 }
 
-.dependencyGraph__canvas :global(.react-flow__controls-button).dependencyGraph__locate:disabled {
-  opacity: 0.45;
+.dependencyGraph__control + .dependencyGraph__control::before {
+  position: absolute;
+  inset-block: 0.4375rem;
+  inset-inline-start: -0.125rem;
+  inline-size: 0.0625rem;
+  background: var(--line);
+  content: "";
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dependencyGraph__control:hover:not(:disabled) {
+    color: var(--gold-bright);
+    background: var(--gold-softer);
+  }
+}
+
+.dependencyGraph__control:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.dependencyGraph__control:disabled {
+  opacity: 0.4;
   cursor: default;
 }
 
-/* The selected-item crosshair is a stroked Lucide icon and exceeds xyflow's base icon size limit. */
-.dependencyGraph__canvas :global(.react-flow__controls-button) .dependencyGraph__locateIcon {
-  width: 1rem;
-  height: 1rem;
-  max-width: none;
-  max-height: none;
+.dependencyGraph__control svg {
+  width: 0.875rem;
+  height: 0.875rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.dependencyGraph__canvas :global(.react-flow__controls-button svg) {
-  fill: currentColor;
+  stroke-width: 2;
 }
 
 .dependencyGraph__minimap {
@@ -170,7 +196,9 @@
   max-inline-size: 72vw;
 }
 
+/* The legend shares its row with the floating verdict pill, so both capsules keep the same 2rem height. */
 .dependencyGraphLegendShell > .dependencyGraphLegend > summary {
+  min-block-size: 2rem;
   padding-inline-end: 2.25rem;
 }
 
@@ -202,7 +230,7 @@
 .dependencyGraphLegend__help {
   position: absolute;
   z-index: 1;
-  inset-block-start: 0.5625rem;
+  inset-block-start: calc((2rem - 1.125rem) / 2);
   inset-inline-end: 0.5625rem;
   display: inline-flex;
 }
