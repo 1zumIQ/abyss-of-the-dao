@@ -21,6 +21,8 @@ import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProv
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type {
   GalleryCharacter,
   GalleryData,
@@ -32,6 +34,8 @@ import type {
 } from '@/modules/catalog/preferences/domain';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+
+const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -567,6 +571,28 @@ describe('GalleryClient', () => {
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
+  });
+
+  it('releases the site preloader into the layout once the gallery is interactive', async () => {
+    // Start the site preloader the way every document load does, before any component reports.
+    const markup = renderToStaticMarkup(<AppEntranceBootstrap />);
+    new Function(new DOMParser().parseFromString(markup, 'text/html').querySelector('script')?.textContent ?? '')();
+    // App stylesheets select on this <html> attribute, so its values are a cross-package contract.
+    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('pending');
+
+    try {
+      // The root layout's overlay reports hydration alongside the gallery's own readiness.
+      render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan WIKI" stages={STAGES} />);
+      renderGallery();
+
+      await waitFor(() => {
+        expect(document.documentElement.getAttribute('data-app-entrance')).toBe('entering');
+      });
+      expect(screen.getByRole('textbox', { name: 'gallery search' })).toBeInTheDocument();
+    } finally {
+      document.documentElement.removeAttribute('data-app-entrance');
+      document.documentElement.removeAttribute('style');
+    }
   });
 
   it('cleans the home redirect marker while preserving sorting in the URL', async () => {

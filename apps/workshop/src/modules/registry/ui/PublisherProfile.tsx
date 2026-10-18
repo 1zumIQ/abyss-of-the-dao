@@ -11,7 +11,7 @@ export function PublisherProfile({ publisher, avatar }: Readonly<{
   avatar: ReactNode;
 }>) {
   const t = useTranslations(registryMessages);
-  return <header className="c-directory__banner c-directory__banner--publisher">
+  return <header className="c-directory__banner c-directory__banner--publisher c-app-entrance__lead">
     {avatar}
     <div className="c-pub-profile__text">
       <h1>{publisher.currentDisplayName}</h1>

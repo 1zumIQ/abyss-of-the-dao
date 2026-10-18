@@ -3,11 +3,13 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import styles from './local-preview-workspace.module.css';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 export default function ConfigurationLoading() {
   const translateCopy = useTranslations(messages);
   return (
     <div className={`l-container l-stack ${styles.page}`} role="status" aria-label={translateCopy("preparingConfiguration")}>
+      <AppEntranceHold />
       <div className={styles.viewport} aria-hidden="true">
         <header className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}>
           <div className={`c-skeleton ${styles.loadingTitle}`} />

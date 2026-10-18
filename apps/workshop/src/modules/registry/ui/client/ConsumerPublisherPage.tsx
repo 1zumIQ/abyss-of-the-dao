@@ -14,7 +14,7 @@ import type {
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
+import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
@@ -86,7 +86,7 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     />}
     banner={page ? <PublisherProfile publisher={page.publisher}
       avatar={<PublisherAvatar avatarUrl={page.publisher.currentAvatarUrl} displayName={page.publisher.currentDisplayName} />} />
-      : <div className="c-directory__banner"><h1>{t("publisher_s_packages")}</h1></div>}>
+      : <div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>}>
     {page === null ? <ConsumerMissingContent checking={pinned.status === 'loading'} failureReason={pinned.failureReason}
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
@@ -113,4 +113,12 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
         renderStatus={renderDirectoryStatus} />
     </>}
   </ConsumerDirectoryLayout>;
+}
+
+/** Prerendered publisher shell shown until the URL-driven page renders on the client. */
+export function ConsumerPublisherPageFallback() {
+  const t = useTranslations(registryMessages);
+  return <ConsumerDirectoryLayoutFallback title={t("publisher_s_packages")}
+    navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>{t("back_to_directory")}</ConsumerBackLink>}
+    banner={<div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>} />;
 }

@@ -1,11 +1,42 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 
+const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
+
+/** Start the site preloader the way every document load does, then hydrate the root layout's overlay. */
+function startDocumentEntrance() {
+  const markup = renderToStaticMarkup(<AppEntranceBootstrap />);
+  new Function(new DOMParser().parseFromString(markup, 'text/html').querySelector('script')?.textContent ?? '')();
+  render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan Workshop" stages={STAGES} />);
+}
+
 describe('ConsumerMissingContent', () => {
+  afterEach(() => {
+    window.sessionStorage.clear();
+    document.documentElement.removeAttribute('data-app-entrance');
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('keeps the site preloader up while checking, then reveals an unavailable directory with its retry', async () => {
+    startDocumentEntrance();
+    const view = render(<ConsumerMissingContent checking />);
+    await flushPendingUpdates();
+    // App stylesheets select on this <html> attribute, so its values are a cross-package contract.
+    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('pending');
+
+    view.rerender(<ConsumerMissingContent unavailable onRetry={vi.fn()} />);
+    await flushPendingUpdates();
+    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('dismissed');
+    expect(screen.getByRole('button', { name: 'Reload public directory' })).toBeInTheDocument();
+  });
+
   it('offers browser guidance for unsupported verification without blaming the directory', () => {
     render(<ConsumerMissingContent unavailable failureReason="CRYPTO_ALGORITHM_UNSUPPORTED" onRetry={vi.fn()} />);
     const alert = screen.getByRole('alert');
