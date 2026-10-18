@@ -1,5 +1,6 @@
 'use client';
 
+export * from './RankingsBoard';
 export * from './RankingsBoardChrome';
 export * from './RankingsBoardList';
 export * from './RankingsBoardLoading';
