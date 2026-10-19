@@ -15,10 +15,11 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+
 import {
   createWorkshopAssetAttachmentHttpHandlers,
-} from '@/app/workshop/api/assets/_lib/handlers';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from './handlers';
 
 let operations: WorkshopImageAttachmentOperations | undefined;
 

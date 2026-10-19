@@ -11,11 +11,12 @@ import {
   createWorkshopImageUploadOperations,
   type WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
-import {
-  createWorkshopAssetUploadHttpHandlers,
-} from '@/app/workshop/api/assets/_lib/handlers';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
+
+import {
+  createWorkshopAssetUploadHttpHandlers,
+} from './handlers';
 
 let operations: WorkshopImageUploadOperations | undefined;
 

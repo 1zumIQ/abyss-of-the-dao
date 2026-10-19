@@ -1,6 +1,6 @@
 import {
   workshopAssetAttachmentHttpHandlers,
-} from '@/app/workshop/api/_lib/image-asset-attachment-operations';
+} from '@/app/workshop/api/assets/_lib/attachment-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -7,6 +7,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
+  type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
@@ -26,6 +27,7 @@ import {
 import {
   createWorkshopImageNormalizationOperations,
   type WorkshopImageNormalizer,
+  type WorkshopImageSourceOpener,
 } from './normalization-operations';
 import type {
   NormalizeImageAdmission,
@@ -119,6 +121,13 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
   };
 }
 
+function sourceOf(
+  bytes: Uint8Array,
+  mediaType: WorkshopSourceImageMediaType = 'image/png',
+): WorkshopImageSourceOpener {
+  return () => ({ byteLength: bytes.byteLength, mediaType, readBytes: async () => bytes });
+}
+
 function normalizationHarness(overrides: Readonly<{
   persistence?: Partial<WorkshopImageNormalizationPersistence<typeof transaction>>;
   privateStore?: Partial<WorkshopBlobStorePort<'private'>>;
@@ -181,22 +190,105 @@ function normalizationHarness(overrides: Readonly<{
 }
 
 describe('Workshop image normalization admission', () => {
-  it('authorizes the current reserved intent before reading its binary body', async () => {
+  it('authorizes the current reserved intent before opening its source', async () => {
     const harness = normalizationHarness();
+    const openSource = vi.fn(() => {
+      expect(harness.persistence.authorizeNormalization).toHaveBeenCalledOnce();
+      return sourceOf(Uint8Array.of(1))();
+    });
 
-    await expect(harness.operations.authorizeNormalization(request, normalizeCommand))
-      .resolves.toEqual(admission);
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, openSource))
+      .resolves.toMatchObject({ data: { status: 'ready' } });
+    expect(openSource).toHaveBeenCalledOnce();
     expect(harness.persistence.authorizeNormalization).toHaveBeenCalledWith(transaction, {
       actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
       authorizedAt: new Date('2029-01-01T00:00:00.000Z'),
     });
+    expect(harness.persistence.rejectNormalization).not.toHaveBeenCalled();
   });
 
-  it('durably rejects an admitted body and defers only committed GC work', async () => {
+  it('does not open the source or reject when authorization fails', async () => {
+    const harness = normalizationHarness({
+      persistence: {
+        authorizeNormalization: vi.fn(async () => ({
+          ok: false,
+          code: 'UPLOAD_INTENT_NOT_FOUND',
+        } as const)),
+      },
+    });
+    const openSource = vi.fn(sourceOf(Uint8Array.of(1)));
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, openSource))
+      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
+    expect(openSource).not.toHaveBeenCalled();
+    expect(harness.persistence.rejectNormalization).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['length', Uint8Array.of(1, 2), 'image/png', 'UPLOAD_DECLARED_SIZE_MISMATCH'],
+    ['media type', Uint8Array.of(1), 'image/jpeg', 'SOURCE_MEDIA_TYPE_MISMATCH'],
+  ] as const)('rejects a declared %s mismatch before reading or claiming', async (
+    _label,
+    bytes,
+    mediaType,
+    code,
+  ) => {
+    const harness = normalizationHarness();
+    const readBytes = vi.fn(async () => bytes);
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
+      byteLength: bytes.byteLength,
+      mediaType,
+      readBytes,
+    }))).rejects.toMatchObject({ code });
+    expect(readBytes).not.toHaveBeenCalled();
+    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+  });
+
+  it('rejects an elapsed upload deadline without reading the source', async () => {
+    const harness = normalizationHarness({ now: () => admission.uploadDeadlineAt });
+    const readBytes = vi.fn(async () => Uint8Array.of(1));
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
+      byteLength: 1,
+      mediaType: 'image/png',
+      readBytes,
+    }))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    expect(readBytes).not.toHaveBeenCalled();
+    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+  });
+
+  it('bounds the source read by the caller signal and the upload deadline', async () => {
+    const abort = new AbortController();
+    const harness = normalizationHarness();
+    let readSignal: AbortSignal | undefined;
+
+    await expect(harness.operations.normalizeUpload(
+      new Request(request, { signal: abort.signal }),
+      normalizeCommand,
+      () => ({
+        byteLength: 1,
+        mediaType: 'image/png',
+        readBytes: async (signal) => {
+          readSignal = signal;
+          abort.abort(new DOMException('caller disconnected', 'AbortError'));
+          throw signal.reason;
+        },
+      }),
+    )).rejects.toMatchObject({ name: 'AbortError' });
+    expect(readSignal?.aborted).toBe(true);
+    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+  });
+
+  it('durably rejects an unacceptable source and defers only committed GC work', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
     const deferCleanupOutbox = vi.fn();
+    const framingFailure = new Error('transport framing rejected');
     const harness = normalizationHarness({
       persistence: {
         rejectNormalization: vi.fn(async () => ({
@@ -207,8 +299,9 @@ describe('Workshop image normalization admission', () => {
       deferCleanupOutbox,
     });
 
-    await expect(harness.operations.rejectNormalization(request, normalizeCommand))
-      .resolves.toBeUndefined();
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => {
+      throw framingFailure;
+    })).rejects.toBe(framingFailure);
     expect(harness.persistence.rejectNormalization).toHaveBeenCalledWith(transaction, {
       actor,
       environment: 'preview',
@@ -219,7 +312,7 @@ describe('Workshop image normalization admission', () => {
     expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
   });
 
-  it('treats a concurrent authoritative terminal state as an idempotent rejection', async () => {
+  it('keeps the source failure when a concurrent settlement already terminalized the intent', async () => {
     const harness = normalizationHarness({
       persistence: {
         rejectNormalization: vi.fn(async () => ({
@@ -229,8 +322,11 @@ describe('Workshop image normalization admission', () => {
       },
     });
 
-    await expect(harness.operations.rejectNormalization(request, normalizeCommand))
-      .resolves.toBeUndefined();
+    await expect(harness.operations.normalizeUpload(
+      request,
+      normalizeCommand,
+      sourceOf(Uint8Array.of(1), 'image/webp'),
+    )).rejects.toMatchObject({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' });
   });
 });
 
@@ -247,10 +343,7 @@ describe('Workshop image normalization ownership', () => {
       deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
     expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
     expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
     expect(harness.privateStore.put).not.toHaveBeenCalled();
@@ -263,10 +356,7 @@ describe('Workshop image normalization ownership', () => {
     }));
     const harness = normalizationHarness({ normalizeImage });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).resolves.toMatchObject({
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).resolves.toMatchObject({
       data: {
         status: 'ready',
         mimeType: 'image/webp',
@@ -306,10 +396,7 @@ describe('Workshop image normalization ownership', () => {
       },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).resolves.toMatchObject({ data: { status: 'ready' } });
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).resolves.toMatchObject({ data: { status: 'ready' } });
     expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
     expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
   });
@@ -345,7 +432,7 @@ describe('Workshop image normalization ownership', () => {
     await expect(harness.operations.normalizeUpload(
       callerRequest,
       normalizeCommand,
-      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+      sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(putSignal).toBe(normalizerSignal);
     expect(putSignal?.aborted).toBe(true);
@@ -376,7 +463,7 @@ describe('Workshop image normalization ownership', () => {
     const outcome = harness.operations.normalizeUpload(
       callerRequest,
       normalizeCommand,
-      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+      sourceOf(Uint8Array.of(1)),
     ).then(
       value => ({ status: 'fulfilled' as const, value }),
       error => ({ status: 'rejected' as const, error }),
@@ -421,7 +508,7 @@ describe('Workshop image normalization ownership', () => {
     await expect(harness.operations.normalizeUpload(
       request,
       normalizeCommand,
-      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+      sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(put).toHaveBeenCalledOnce();
     expect(harness.privateStore.get).not.toHaveBeenCalled();
@@ -446,10 +533,7 @@ describe('Workshop image normalization ownership', () => {
       },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).rejects.toBe(providerFailure);
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toBe(providerFailure);
     expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
     expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
   });
@@ -468,10 +552,7 @@ describe('Workshop image normalization ownership', () => {
       },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(harness.privateStore.put).toHaveBeenCalledOnce();
     expect(harness.privateStore.get).not.toHaveBeenCalled();
     expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
@@ -494,10 +575,7 @@ describe('Workshop image normalization ownership', () => {
         normalizeImage,
       });
 
-      await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-        bytes: Uint8Array.of(1),
-        mediaType: 'image/png',
-      })).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+      await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
       expect(normalizeImage).not.toHaveBeenCalled();
       expect(harness.persistence.planNormalizedImage).not.toHaveBeenCalled();
       expect(harness.privateStore.put).not.toHaveBeenCalled();
@@ -520,10 +598,7 @@ describe('Workshop image normalization ownership', () => {
       deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
-      bytes: Uint8Array.of(1),
-      mediaType: 'image/png',
-    })).rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
     expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
     expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
     expect(harness.privateStore.delete).not.toHaveBeenCalled();
