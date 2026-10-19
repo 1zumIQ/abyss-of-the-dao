@@ -46,7 +46,6 @@ type TestHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopImageAssetTestOperations;
   environment: Readonly<Record<string, string | undefined>>;
   reportFailure?: WorkshopHttpFailureReporter;
-  now?: () => Date;
 }>;
 
 function createWorkshopAssetHttpHandlers(dependencies: TestHandlerDependencies) {
@@ -55,7 +54,6 @@ function createWorkshopAssetHttpHandlers(dependencies: TestHandlerDependencies) 
     ...(dependencies.reportFailure === undefined
       ? {}
       : { reportFailure: dependencies.reportFailure }),
-    ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
   };
   return Object.freeze({
     ...createWorkshopAssetUploadHttpHandlers({
@@ -196,8 +194,6 @@ function serviceWith(
   return {
     beginUpload: unused,
     cancelUpload: unused,
-    authorizeNormalization: unused,
-    rejectNormalization: unused,
     normalizeUpload: unused,
     attachImage: unused,
     getPreview: unused,
@@ -461,24 +457,14 @@ describe('Workshop asset HTTP handlers', () => {
     }, request);
   });
 
-  it('authorizes before reading and normalizes only the exact binary body', async () => {
+  it('opens the source only inside the operation and reads the exact binary body', async () => {
     const source = Uint8Array.from([1, 2, 3, 4]);
-    const admission = {
-      uploadIntentId,
-      declaredByteLength: source.byteLength,
-      declaredMediaType: 'image/png' as const,
-      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
-    };
-    const authorizeNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['authorizeNormalization']
-    >(async (request) => {
-      expect(request.bodyUsed).toBe(false);
-      return admission;
-    });
     const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>(
-      async (request, _command, received) => {
-        expect(request.bodyUsed).toBe(true);
-        expect(received).toEqual({ bytes: source, mediaType: 'image/png' });
+      async (request, _command, openSource) => {
+        expect(request.bodyUsed).toBe(false);
+        const opened = openSource();
+        expect(opened).toMatchObject({ byteLength: source.byteLength, mediaType: 'image/png' });
+        await expect(opened.readBytes(new AbortController().signal)).resolves.toEqual(source);
         return normalized;
       },
     );
@@ -486,13 +472,8 @@ describe('Workshop asset HTTP handlers', () => {
       async () => attached,
     );
     const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        authorizeNormalization,
-        normalizeUpload,
-        attachImage,
-      }),
+      getRequestService: () => serviceWith({ normalizeUpload, attachImage }),
       environment,
-      now: () => new Date('2030-01-01T00:00:00.000Z'),
     });
     const params = Promise.resolve({ uploadIntentId });
     const request = binaryRequestWith(source);
@@ -502,15 +483,10 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizeResponse.status).toBe(200);
     const normalizedBody = await normalizeResponse.json();
     expect(normalizedBody).toEqual(normalized);
-    expect(authorizeNormalization).toHaveBeenCalledWith(
-      request,
-      { schemaVersion: 1, data: { uploadIntentId } },
-      environment,
-    );
     expect(normalizeUpload).toHaveBeenCalledWith(
       request,
       { schemaVersion: 1, data: { uploadIntentId } },
-      { bytes: source, mediaType: 'image/png' },
+      expect.any(Function),
       environment,
     );
     // A ready upload is not a preview capability; attach creates the draft-bound reference first.
@@ -545,130 +521,75 @@ describe('Workshop asset HTTP handlers', () => {
       Promise.resolve({ uploadIntentId, unexpected: 'value' }),
     );
     expect(extraParameter.status).toBe(404);
-    expect(authorizeNormalization).toHaveBeenCalledOnce();
     expect(normalizeUpload).toHaveBeenCalledOnce();
   });
 
   it.each([
     ['unknown length', { contentLength: null }, 400],
+    ['chunked transfer', { headers: { 'Transfer-Encoding': 'chunked' } }, 400],
+    ['encoded body', { headers: { 'Content-Encoding': 'gzip' } }, 400],
     ['oversize length', { contentLength: String(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1) }, 413],
     ['unsupported MIME', { contentType: 'image/gif' }, 415],
-    ['declared MIME mismatch', { contentType: 'image/jpeg' }, 415],
-    ['declared length mismatch', { contentLength: '3' }, 422],
-  ] as const)('rejects %s after authorization but before normalization', async (
+  ] as const)('answers an unusable %s frame without reporting a failure', async (
     _label,
     requestOptions,
     expectedStatus,
   ) => {
-    const source = Uint8Array.from([1, 2, 3, 4]);
-    const authorizeNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['authorizeNormalization']
-    >(async () => ({
-      uploadIntentId,
-      declaredByteLength: source.byteLength,
-      declaredMediaType: 'image/png',
-      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
-    }));
-    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
-    const rejectNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['rejectNormalization']
-    >(async () => undefined);
+    const reportFailure = vi.fn();
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>(
+      async (_request, _command, openSource) => {
+        openSource();
+        return normalized;
+      },
+    );
     const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        authorizeNormalization,
-        rejectNormalization,
-        normalizeUpload,
-      }),
+      getRequestService: () => serviceWith({ normalizeUpload }),
       environment,
-      now: () => new Date('2030-01-01T00:00:00.000Z'),
+      reportFailure,
     });
 
     const response = await handlers.normalizeUpload(
-      binaryRequestWith(source, requestOptions),
+      binaryRequestWith(Uint8Array.from([1, 2, 3, 4]), requestOptions),
       Promise.resolve({ uploadIntentId }),
     );
 
     expect(response.status).toBe(expectedStatus);
-    expect(authorizeNormalization).toHaveBeenCalledOnce();
-    expect(rejectNormalization).toHaveBeenCalledOnce();
-    expect(normalizeUpload).not.toHaveBeenCalled();
+    expect(normalizeUpload).toHaveBeenCalledOnce();
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
   it.each([
     ['short', Uint8Array.from([1, 2, 3])],
     ['long', Uint8Array.from([1, 2, 3, 4, 5])],
-  ] as const)('durably rejects a %s binary body after admission', async (
+    ['missing', null],
+  ] as const)('maps a %s binary body to a declared size mismatch', async (
     _label,
     source,
   ) => {
-    const authorizeNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['authorizeNormalization']
-    >(async () => ({
-      uploadIntentId,
-      declaredByteLength: 4,
-      declaredMediaType: 'image/png',
-      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
-    }));
-    const rejectNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['rejectNormalization']
-    >(async () => undefined);
-    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        authorizeNormalization,
-        rejectNormalization,
-        normalizeUpload,
-      }),
-      environment,
-      now: () => new Date('2030-01-01T00:00:00.000Z'),
-    });
-
-    const response = await handlers.normalizeUpload(
-      binaryRequestWith(source, { contentLength: '4' }),
-      Promise.resolve({ uploadIntentId }),
-    );
-
-    expect(response.status).toBe(422);
-    expect(rejectNormalization).toHaveBeenCalledOnce();
-    expect(normalizeUpload).not.toHaveBeenCalled();
-  });
-
-  it('durably rejects a missing binary body after admission', async () => {
-    const authorizeNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['authorizeNormalization']
-    >(async () => ({
-      uploadIntentId,
-      declaredByteLength: 4,
-      declaredMediaType: 'image/png',
-      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
-    }));
-    const rejectNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['rejectNormalization']
-    >(async () => undefined);
-    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        authorizeNormalization,
-        rejectNormalization,
-        normalizeUpload,
-      }),
-      environment,
-      now: () => new Date('2030-01-01T00:00:00.000Z'),
-    });
-    const request = new Request(
-      `https://daoyuan.example/workshop/api/assets/upload-intents/${
-        uploadIntentId
-      }/normalize`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Length': '4',
-          'Content-Type': 'image/png',
-          Origin: publicSiteOrigin,
-          'Sec-Fetch-Site': 'same-origin',
-        },
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>(
+      async (_request, _command, openSource) => {
+        await openSource().readBytes(new AbortController().signal);
+        return normalized;
       },
     );
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ normalizeUpload }),
+      environment,
+    });
+    const request = source === null
+      ? new Request(
+        `https://daoyuan.example/workshop/api/assets/upload-intents/${uploadIntentId}/normalize`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Length': '4',
+            'Content-Type': 'image/png',
+            Origin: publicSiteOrigin,
+            'Sec-Fetch-Site': 'same-origin',
+          },
+        },
+      )
+      : binaryRequestWith(source, { contentLength: '4' });
 
     const response = await handlers.normalizeUpload(
       request,
@@ -676,42 +597,9 @@ describe('Workshop asset HTTP handlers', () => {
     );
 
     expect(response.status).toBe(422);
-    expect(rejectNormalization).toHaveBeenCalledOnce();
-    expect(normalizeUpload).not.toHaveBeenCalled();
-  });
-
-  it('rejects an expired admission without claiming normalization', async () => {
-    const source = Uint8Array.from([1, 2, 3, 4]);
-    const authorizeNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['authorizeNormalization']
-    >(async () => ({
-      uploadIntentId,
-      declaredByteLength: source.byteLength,
-      declaredMediaType: 'image/png',
-      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
-    }));
-    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
-    const rejectNormalization = vi.fn<
-      WorkshopImageAssetTestOperations['rejectNormalization']
-    >(async () => undefined);
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        authorizeNormalization,
-        rejectNormalization,
-        normalizeUpload,
-      }),
-      environment,
-      now: () => new Date('2030-01-01T00:03:00.000Z'),
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'UPLOAD_DECLARED_SIZE_MISMATCH' },
     });
-
-    const response = await handlers.normalizeUpload(
-      binaryRequestWith(source),
-      Promise.resolve({ uploadIntentId }),
-    );
-
-    expect(response.status).toBe(410);
-    expect(rejectNormalization).toHaveBeenCalledOnce();
-    expect(normalizeUpload).not.toHaveBeenCalled();
   });
 
   it('streams authorized private bytes without redirecting or exposing storage metadata', async () => {

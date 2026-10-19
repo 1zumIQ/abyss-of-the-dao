@@ -13,10 +13,11 @@ import {
 import {
   createWorkshopBlobReadPlatform,
 } from '#workshop/provider/blob-read';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+
 import {
   createWorkshopAssetPreviewHttpHandlers,
-} from '@/app/workshop/api/assets/_lib/handlers';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from './handlers';
 
 let operations: WorkshopImagePreviewOperations | undefined;
 

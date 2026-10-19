@@ -48,28 +48,40 @@ export type WorkshopImageNormalizer = (
   options?: NormalizeWorkshopImageOptions,
 ) => Promise<NormalizedWorkshopImage>;
 
-export type WorkshopImageNormalizationSource = Readonly<{
-  bytes: Uint8Array;
+/**
+ * A source body as framed by the caller's transport. The upload intent must
+ * agree with `byteLength` and `mediaType` before any byte is read.
+ */
+export type WorkshopImageSourceUpload = Readonly<{
+  byteLength: number;
   mediaType: WorkshopSourceImageMediaType;
+  /** Reads exactly `byteLength` bytes and stops when `signal` aborts. */
+  readBytes: (signal: AbortSignal) => Promise<Uint8Array>;
 }>;
 
+/**
+ * Opens the source only after the upload intent is authorized. Throwing here
+ * rejects the intent like any other unacceptable source.
+ */
+export type WorkshopImageSourceOpener = () => WorkshopImageSourceUpload;
+
 export type WorkshopImageNormalizationOperations = Readonly<{
-  authorizeNormalization: (
-    request: Request,
-    command: NormalizeImageUploadCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<NormalizeImageAdmission>;
-  rejectNormalization: (
-    request: Request,
-    command: NormalizeImageUploadCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<void>;
+  /**
+   * Owns the whole normalization lifecycle: authorize the intent, accept the
+   * declared source before its deadline, then claim, normalize, store, and
+   * settle. Every failure after authorization terminalizes the intent.
+   */
   normalizeUpload: (
     request: Request,
     command: NormalizeImageUploadCommandV1,
-    source: WorkshopImageNormalizationSource,
+    openSource: WorkshopImageSourceOpener,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<NormalizedImageUploadV1>;
+}>;
+
+type AcceptedImageSource = Readonly<{
+  bytes: Uint8Array;
+  mediaType: WorkshopSourceImageMediaType;
 }>;
 
 type WorkshopImageNormalizationBlobPort = Readonly<{
@@ -259,56 +271,107 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox);
   }
 
-  async function persistRejection(
+  /** Terminalizes an authorized intent that never reached a normalization claim. */
+  async function rejectIntent(
     request: Request,
     command: NormalizeImageUploadCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<void> {
-    const rejected = await runCommittedImageMutation(
-      requestIdentity,
-      request,
-      environment,
-      async (actor, transaction) => {
-        return unwrap(await persistence.rejectNormalization(transaction, {
-          actor,
-          environment: blobPlatform.environment,
-          uploadIntentId: command.data.uploadIntentId,
-          rejectedAt: now(),
-          gcOutboxId: generateId(),
-        }));
-      },
-    );
-    deferCommittedCleanupOutbox(rejected.gcOutboxId, deferCleanupOutbox);
+    try {
+      const rejected = await runCommittedImageMutation(
+        requestIdentity,
+        request,
+        environment,
+        async (actor, transaction) => {
+          return unwrap(await persistence.rejectNormalization(transaction, {
+            actor,
+            environment: blobPlatform.environment,
+            uploadIntentId: command.data.uploadIntentId,
+            rejectedAt: now(),
+            gcOutboxId: generateId(),
+          }));
+        },
+      );
+      deferCommittedCleanupOutbox(rejected.gcOutboxId, deferCleanupOutbox);
+    } catch (error) {
+      if (!isConcurrentIntentSettlement(error)) throw error;
+    }
+  }
+
+  async function readBeforeDeadline(
+    source: WorkshopImageSourceUpload,
+    uploadDeadlineAt: Date,
+    callerSignal: AbortSignal,
+  ): Promise<Uint8Array> {
+    const remainingMs = uploadDeadlineAt.getTime() - now().getTime();
+    if (remainingMs <= 0) {
+      throw new WorkshopImageError(
+        'UPLOAD_INTENT_EXPIRED',
+        'The image upload deadline has expired',
+      );
+    }
+    const deadline = new AbortController();
+    const timeoutId = setTimeout(() => deadline.abort(new WorkshopImageError(
+      'UPLOAD_INTENT_EXPIRED',
+      'The image upload exceeded its deadline',
+    )), remainingMs);
+    try {
+      return await source.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /** Accepts only the body the intent declared, read before the intent deadline. */
+  async function acceptSource(
+    admission: NormalizeImageAdmission,
+    openSource: WorkshopImageSourceOpener,
+    callerSignal: AbortSignal,
+  ): Promise<AcceptedImageSource> {
+    const source = openSource();
+    if (
+      source.byteLength !== admission.declaredByteLength
+      || source.mediaType !== admission.declaredMediaType
+    ) {
+      throw new WorkshopImageError(
+        source.byteLength !== admission.declaredByteLength
+          ? 'UPLOAD_DECLARED_SIZE_MISMATCH'
+          : 'SOURCE_MEDIA_TYPE_MISMATCH',
+        'The source body does not match its upload intent declaration',
+      );
+    }
+    const bytes = await readBeforeDeadline(source, admission.uploadDeadlineAt, callerSignal);
+    if (bytes.byteLength <= 0 || bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+      throw new WorkshopImageError(
+        'SOURCE_SIZE_EXCEEDED',
+        'The source image exceeds its accepted size',
+      );
+    }
+    return Object.freeze({ bytes, mediaType: source.mediaType });
   }
 
   return Object.freeze({
-    async authorizeNormalization(request, command, environment) {
-      return runCommittedImageMutation(requestIdentity, request, environment, async (actor, transaction) => {
-        return unwrap(await persistence.authorizeNormalization(transaction, {
+    async normalizeUpload(request, command, openSource, environment) {
+      const admission = await runCommittedImageMutation(
+        requestIdentity,
+        request,
+        environment,
+        async (actor, transaction) => unwrap(await persistence.authorizeNormalization(transaction, {
           actor,
           environment: blobPlatform.environment,
           uploadIntentId: command.data.uploadIntentId,
           authorizedAt: now(),
-        }));
-      });
-    },
+        })),
+      );
 
-    async rejectNormalization(request, command, environment) {
+      let source: AcceptedImageSource;
       try {
-        await persistRejection(request, command, environment);
+        source = await acceptSource(admission, openSource, request.signal);
       } catch (error) {
-        if (isConcurrentIntentSettlement(error)) return;
+        await rejectIntent(request, command, environment);
         throw error;
       }
-    },
 
-    async normalizeUpload(request, command, source, environment) {
-      if (source.bytes.byteLength <= 0 || source.bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-        throw new WorkshopImageError(
-          'SOURCE_SIZE_EXCEEDED',
-          'The source image exceeds its accepted size',
-        );
-      }
       const claimedAt = now();
       let claim: NormalizeImageClaim;
       try {
@@ -325,11 +388,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         });
       } catch (error) {
         const failure = committedFailure(error);
-        try {
-          await persistRejection(request, command, environment);
-        } catch (rejectionError) {
-          if (!isConcurrentIntentSettlement(rejectionError)) throw rejectionError;
-        }
+        await rejectIntent(request, command, environment);
         throw failure;
       }
 
