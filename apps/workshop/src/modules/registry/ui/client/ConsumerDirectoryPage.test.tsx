@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,9 @@ import {
 import type {
   WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session';
+
+import { ConsumerDirectoryPageFallback } from './ConsumerDirectoryPage';
+import { ConsumerPublisherPageFallback } from './ConsumerPublisherPage';
 
 const mockedPreview = vi.hoisted(() => ({
   packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],
@@ -156,7 +159,7 @@ function previewSelection(
 }
 
 function renderPage(element: ReactNode) {
-  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: WorkshopNoticeRegion });
+  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: ToastProvider });
 }
 
 const detailPackageId = 'dlc:daoyuan.recovery';
@@ -235,8 +238,8 @@ const yankedExactProjection = consumerExactReleasePageCodec.encode({
   },
 });
 
-// 详情页的版本内容展示在挂载后自动读取 overview;空内容(无 README、
-// 清单全为 0)不会渲染任何展示章节,避免干扰页面级断言。
+// Release detail content reads the overview after mounting. Empty README and
+// zero content counts render no sections that would interfere with page assertions.
 const emptyReleaseContent: ConsumerReleaseContentV1 = {
   packageId: detailPackageId,
   version: '2.0.0',
@@ -293,19 +296,19 @@ describe('consumer directory Registry takeover', () => {
       items: [...installed.items, ...pending.items], nextCursor: null,
     })} />);
 
-    const scope = screen.getByRole('radiogroup', { name: '目录范围' });
-    expect(within(scope).getByRole('radio', { name: '已收藏' })).toBeDisabled();
-    fireEvent.click(within(scope).getByRole('radio', { name: '已安装' }));
+    const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
+    expect(within(scope).getByRole('radio', { name: "Favorited" })).toBeDisabled();
+    fireEvent.click(within(scope).getByRole('radio', { name: "Installed" }));
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
-    fireEvent.click(within(scope).getByRole('radio', { name: '全部类型' }));
+    fireEvent.click(within(scope).getByRole('radio', { name: "All works" }));
     expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
   it.each([
     ['?query=Alpha', true],
-    // 分页游标已不再是目录 URL 状态:遗留的 cursor 参数不再影响复用判断。
+    // Pagination cursors are no longer directory URL state; old cursor parameters do not affect reuse.
     ['?cursor=legacy_cursor', true],
     ['?query=Alpha&type=dlc', false],
     ['?query=Alpha&tag=story', false],
@@ -318,7 +321,7 @@ describe('consumer directory Registry takeover', () => {
       )} />
     </NuqsTestingAdapter>);
     expect(screen.queryByRole('heading', { name: 'Alpha SSR' }) !== null).toBe(reusable);
-    if (reusable) expect(screen.getByLabelText('下载量 12,345')).toBeInTheDocument();
+    if (reusable) expect(screen.getByLabelText("Downloads: 12,345")).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -334,7 +337,7 @@ describe('consumer directory Registry takeover', () => {
         initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
     </NuqsTestingAdapter>);
     expect(screen.getByRole('heading', { name: 'Alpha Published' })).toBeInTheDocument();
-    expect(screen.getByLabelText('下载量 7')).toBeInTheDocument();
+    expect(screen.getByLabelText("Downloads: 7")).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -358,18 +361,18 @@ describe('consumer directory Registry takeover', () => {
       initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} /></NuqsTestingAdapter>);
     await screen.findByRole('heading', { name: 'Beta Character' });
     expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
-    // 作者页与公开目录共用同一默认排序:随机,不承诺 Registry 先后。
-    expect(screen.getByRole('radio', { name: '随机排序' })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
-    await waitFor(() => expect(within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading')
+    // Publisher and public directories share random default ordering without promising Registry order.
+    expect(screen.getByRole('radio', { name: "Random sort" })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: "Public content" })).getAllByRole('heading')
       .map((heading) => heading.textContent)).toEqual(['Beta Character', 'Alpha Story']));
-    const filters = within(screen.getByRole('complementary', { name: '目录筛选' }));
-    fireEvent.click(filters.getByRole('radio', { name: '角色' }));
+    const filters = within(screen.getByRole('complementary', { name: "Directory filters" }));
+    fireEvent.click(filters.getByRole('radio', { name: "Character" }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
-    fireEvent.click(filters.getByRole('radio', { name: '官方 DLC' }));
-    await screen.findByText('没有找到匹配的内容');
-    fireEvent.click(filters.getByRole('radio', { name: '全部类型' }));
+    fireEvent.click(filters.getByRole('radio', { name: "Official DLC" }));
+    await screen.findByText("No matching content");
+    fireEvent.click(filters.getByRole('radio', { name: "All types" }));
     await screen.findByRole('heading', { name: 'Beta Character' });
   });
 
@@ -388,8 +391,8 @@ describe('consumer directory Registry takeover', () => {
 
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Beta/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('发布保障')).not.toBeInTheDocument();
-    expect(screen.queryByText('Ed25519 签名')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Publication guarantees")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ed25519 signatures")).not.toBeInTheDocument();
 
     await act(async () => {
       resolveQuery({
@@ -442,8 +445,10 @@ describe('consumer directory Registry takeover', () => {
       </NuqsTestingAdapter>,
     );
 
-    expect(screen.getByText('正在查找这个内容。'))
-      .toBeInTheDocument();
+    expect(screen.getByRole('status'))
+      .toHaveTextContent("Arranging directory content");
+    expect(screen.queryByRole('heading', { name: "Finding public content" }))
+      .not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Registry Pinned/ }))
       .not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Server Next/ }))
@@ -457,9 +462,9 @@ describe('consumer directory Registry takeover', () => {
       );
     });
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
-    expect(screen.getByText('公开目录暂时无法加载')).toBeInTheDocument();
+    expect(screen.getByText("Public directory temporarily unavailable")).toBeInTheDocument();
     expect(screen.getByText(
-      '暂时无法确认公开目录状态。请稍后重试，无需刷新页面。',
+      "The directory could not be loaded. Try again later.",
     ))
       .toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Server Next/ }))
@@ -472,7 +477,7 @@ describe('consumer directory Registry takeover', () => {
       ),
     });
     fireEvent.click(screen.getByRole('button', {
-      name: '重新加载公开目录',
+      name: "Reload public directory",
     }));
 
     expect(mockedRegistry.retry).toHaveBeenCalledOnce();
@@ -497,20 +502,20 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '重试公开目录' }))
+      expect(screen.getByRole('button', { name: "Retry public directory", hidden: true }))
         .toBeEnabled();
     });
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '安装' }))
+    expect(screen.getAllByRole('button', { name: "Install" }))
       .toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: '安装' })[0])
+    expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
-    expect(screen.getAllByRole('button', { name: '重试公开目录' }))
+    expect(screen.getAllByRole('button', { name: "Retry public directory", hidden: true }))
       .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '重试公开目录' }));
+      fireEvent.click(screen.getByRole('button', { name: "Retry public directory", hidden: true }));
       await Promise.resolve();
     });
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
@@ -529,9 +534,9 @@ describe('consumer directory Registry takeover', () => {
     // that deferred update inside act before asserting.
     await flushPendingUpdates();
 
-    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
-    expect(within(screen.getByRole('complementary', { name: '目录筛选' })).getByRole('radio', { name: '全部类型' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: '全部主题' })).toBeChecked();
+    expect(screen.getByRole('complementary', { name: "Directory filters" })).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary', { name: "Directory filters" })).getByRole('radio', { name: "All types" })).toBeChecked();
+    expect(screen.getByRole('radio', { name: "All themes" })).toBeChecked();
   });
 
   it('holds the partial collection behind the reveal until the walk completes, then sorts the full collection', async () => {
@@ -549,28 +554,28 @@ describe('consumer directory Registry takeover', () => {
         <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
       </NuqsTestingAdapter>,
     );
-    // 续读完成前第一页不绘制:随机总序在完整集合上才是最终排列,提前画出会被续读
-    // 插入的条目重排(见 workshop-directory-random-final-order)。
+    // Hide the first page until collection completes: random ordering requires the full set,
+    // and later additions would otherwise reorder visible entries.
     await screen.findByRole('heading', { name: /^First Page/, hidden: true });
     await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
-    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^First Page/, hidden: true })).not.toBeVisible();
-    // 筛选与排序控件在等待期间保持可交互。
-    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: '随机排序' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
+    // Filter and sort controls remain interactive while waiting.
+    expect(screen.getByRole('complementary', { name: "Directory filters" })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: "Story" })).toBeChecked();
+    expect(screen.getByRole('radio', { name: "Random sort" })).toBeChecked();
+    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
     await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
     await screen.findByRole('heading', { name: /^Second Page/ });
     expect(screen.getByRole('heading', { name: /^First Page/ })).toBeVisible();
-    const titles = () => within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading').map((heading) => heading.textContent);
-    // 默认随机顺序对页面内的每项都保持同一总序,但不承诺 Registry 的先后。
+    const titles = () => within(screen.getByRole('region', { name: "Public content" })).getAllByRole('heading').map((heading) => heading.textContent);
+    // Each item shares the page random total order, without preserving Registry order.
     expect(titles().slice().sort()).toEqual(['First Page', 'Second Page']);
-    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
+    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
     await waitFor(() => expect(titles()).toEqual(['Second Page', 'First Page']));
-    fireEvent.click(screen.getByRole('radio', { name: '按发布时间排序' }));
+    fireEvent.click(screen.getByRole('radio', { name: "Sort by publication date" }));
     await waitFor(() => expect(titles()).toEqual(['First Page', 'Second Page']));
-    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: "Story" })).toBeChecked();
   });
 
   it('writes the sort selection to the URL and never a page cursor', async () => {
@@ -584,17 +589,17 @@ describe('consumer directory Registry takeover', () => {
       <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
         <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
       </NuqsTestingAdapter>,
-      { wrapper: WorkshopNoticeRegion },
+      { wrapper: ToastProvider },
     );
     await screen.findByRole('heading', { name: 'First Page' });
     const lastSearchParams = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
 
-    fireEvent.click(screen.getByRole('radio', { name: '按发布时间排序' }));
+    fireEvent.click(screen.getByRole('radio', { name: "Sort by publication date" }));
     await waitFor(() => expect(lastSearchParams().get('sort')).toBe('latest'));
 
-    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
+    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
     await waitFor(() => expect(lastSearchParams().get('sort')).toBe('downloads'));
-    // 目录是一份走完游标链的虚拟列表,没有页位置可回写。
+    // The directory is a complete virtual list with no page position to write back.
     expect(lastSearchParams().has('cursor')).toBe(false);
   });
 
@@ -608,11 +613,11 @@ describe('consumer directory Registry takeover', () => {
         : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) });
     });
     render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
-    await screen.findByRole('button', { name: '重试加载' });
+    await screen.findByRole('button', { name: "Retry loading" });
     expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
     unavailable = false;
-    fireEvent.click(screen.getByRole('button', { name: '重试加载' }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry loading" }));
     await screen.findByRole('heading', { name: 'Second Page' });
     expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
   });
@@ -641,7 +646,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Pinned Publisher' }))
         .toBeInTheDocument();
     });
-    expect(screen.queryByText('没有找到这个公开内容')).not.toBeInTheDocument();
+    expect(screen.queryByText("Public content not found")).not.toBeInTheDocument();
   });
 
   it('retains the real 404 fallback when pinned recovery fails', async () => {
@@ -655,10 +660,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('它可能尚未发布、已经撤回，或链接不完整。'))
+      expect(screen.getByText("Check the link, or browse the directory for other content."))
         .toBeInTheDocument();
     });
-    expect(screen.getByText('没有找到这个公开内容')).toBeInTheDocument();
+    expect(screen.getByText("Public content not found")).toBeInTheDocument();
   });
 
   it('keeps candidate actions disabled for an unsupported imported card', async () => {
@@ -678,10 +683,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('status', { name: /当前角色卡版本暂不支持安装扩展/ }))
+      expect(screen.getByRole('status', { name: /This character card version does not support installing extensions/ }))
         .toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
   });
 
   it('keeps removal available for an unsupported card with an installed yanked release', async () => {
@@ -708,12 +713,12 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
+      expect(screen.getByText(/This character card version does not support installing extensions/))
         .toBeInTheDocument();
     });
-    const remove = screen.getByRole('button', { name: '卸载' });
+    const remove = screen.getByRole('button', { name: "Uninstall" });
     expect(remove).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /安装|切换|固定/ }))
+    expect(screen.queryByRole('button', { name: /Install|Switch|Pin/ }))
       .not.toBeInTheDocument();
 
     fireEvent.click(remove);
@@ -741,7 +746,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Recovered Release' }))
         .toBeInTheDocument();
     });
-    expect(screen.getByLabelText('下载量 11')).toBeInTheDocument();
+    expect(screen.getByLabelText("Downloads: 11")).toBeInTheDocument();
     packageView.unmount();
 
     mockedRegistry.query.mockResolvedValue({
@@ -759,7 +764,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Recovered Release' }))
         .toBeInTheDocument();
     });
-    expect(screen.getByLabelText('下载量 11')).toBeInTheDocument();
+    expect(screen.getByLabelText("Downloads: 11")).toBeInTheDocument();
   });
 
   it('atomically replaces stale SSR detail with pinned not-found', async () => {
@@ -777,7 +782,7 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('heading', { name: 'Recovered Release' }))
       .toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('没有找到这个公开内容')).toBeInTheDocument();
+      expect(screen.getByText("Public content not found")).toBeInTheDocument();
     });
     expect(screen.queryByRole('heading', { name: 'Recovered Release' }))
       .not.toBeInTheDocument();
@@ -879,5 +884,18 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     });
+  });
+});
+
+describe('directory route fallbacks', () => {
+  it.each([
+    ['public directory', ConsumerDirectoryPageFallback, 'Public directory'],
+    ['publisher', ConsumerPublisherPageFallback, "Publisher's packages"],
+  ])('renders the %s chrome around the pending loader before the client page takes over', (_, Fallback, heading) => {
+    render(<Fallback />);
+
+    expect(screen.getByRole('complementary', { name: 'Directory filters' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Arranging directory content');
   });
 });

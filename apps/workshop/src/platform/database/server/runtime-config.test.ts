@@ -35,10 +35,19 @@ describe('Workshop runtime database config', () => {
     })).toThrow(WorkshopDatabaseConfigurationError);
   });
 
-  it('rejects unpooled and malformed URLs without leaking their values', () => {
+  it('accepts a standard PostgreSQL production endpoint', () => {
+    expect(resolveWorkshopRuntimeDatabaseConfig({
+      VERCEL_ENV: 'production',
+      STORAGE_PROD_DATABASE_URL: 'postgresql://runtime:secret@database.example.com/postgres?sslmode=verify-full',
+    })).toEqual({ environment: 'production' });
+  });
+
+  it('rejects malformed URLs without leaking their values', () => {
     const secret = 'must-not-leak';
     for (const connectionString of [
       `postgresql://preview:${secret}@ep-preview.us-east-1.aws.neon.tech/workshop`,
+      `https://preview:${secret}@database.example.com/workshop`,
+      `postgresql://preview:${secret}@database.example.com/database%2Fchild`,
       secret,
     ]) {
       try {

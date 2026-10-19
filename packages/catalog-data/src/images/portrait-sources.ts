@@ -235,7 +235,7 @@ function getMvuStatusScript(source: unknown, label: string): string {
     (item) => item.scriptName === 'MVU状态栏',
   );
   if (typeof script?.replaceString !== 'string') {
-    throw new Error(`${label} is missing enabled MVU状态栏 replaceString`);
+    throw new Error(`${label} is missing an enabled MVU status-bar replacement script`);
   }
   return script.replaceString;
 }

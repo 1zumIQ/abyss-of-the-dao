@@ -80,6 +80,7 @@ describe('Workshop identity service', () => {
 
     await expect(service.readActor(session, config)).resolves.toBeNull();
     expect(capturedLookup).toMatchObject({
+      discordAccountId: session.principal.subject,
       identitySnapshot: session.identitySnapshot,
       identitySnapshotObservedAt,
       requestObservedAt: observedAt,
@@ -131,6 +132,7 @@ describe('Workshop identity service', () => {
       result: { profileId, sameTransaction: true },
     });
     expect(capturedLookup).toMatchObject({
+      discordAccountId: session.principal.subject,
       identitySnapshot: session.identitySnapshot,
       identitySnapshotObservedAt,
       requestObservedAt: observedAt,
@@ -176,6 +178,7 @@ describe('Workshop identity service', () => {
       result: { profileId, sameTransaction: true },
     });
     expect(capturedLookup).toMatchObject({
+      discordAccountId: session.principal.subject,
       identitySnapshot: session.identitySnapshot,
       identitySnapshotObservedAt,
       requestObservedAt: observedAt,
@@ -247,6 +250,7 @@ describe('Workshop identity service', () => {
     );
 
     expect(capturedInput).toMatchObject({
+      discordAccountId: session.principal.subject,
       profileId,
       publisherId: 'pub_v3_63946616ac52ea881682e0572e8d0745',
       identitySnapshot: session.identitySnapshot,

@@ -21,7 +21,8 @@ import {
   createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
 } from './drizzle-current-draft-source';
 
-function createWorkshopAuthoringResolutionPreviewRuntime(
+/** Composes adapters; the caller owning the identity owns any lazy cache. */
+export function createWorkshopAuthoringResolutionPreviewRuntime(
   requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopDraftResolutionPreviewRequestService> {
   const service = createWorkshopDraftResolutionPreviewService(
@@ -34,14 +35,4 @@ function createWorkshopAuthoringResolutionPreviewRuntime(
     requestIdentity,
     service,
   );
-}
-
-let runtime:
-  ReturnType<typeof createWorkshopDraftResolutionPreviewRequestService> | undefined;
-
-export function getWorkshopAuthoringResolutionPreviewRequestService(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
-): ReturnType<typeof createWorkshopDraftResolutionPreviewRequestService> {
-  runtime ??= createWorkshopAuthoringResolutionPreviewRuntime(requestIdentity);
-  return runtime;
 }

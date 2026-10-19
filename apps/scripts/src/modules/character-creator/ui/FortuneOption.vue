@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed, ref, useId } from 'vue';
 import type { OpeningFortuneCandidate } from '@daoyuan/catalog/opening/rules';
 
@@ -7,7 +8,7 @@ const emit = defineEmits<{ select: [] }>();
 const id = `cc-fortune-${useId()}`;
 const anchor = `--${id}`;
 const tooltip = ref<HTMLElement>();
-const kind = computed(() => props.candidate.isTrue ? '真气运' : props.candidate.kind === 'ero' ? '合欢气运' : '普通气运');
+const kind = computed(() => props.candidate.isTrue ? ccText('True fortune') : props.candidate.kind === 'ero' ? ccText('Intimacy fortune') : ccText('Standard fortune'));
 const supportsPopover = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
 function show() { if (!props.disabled) tooltip.value?.showPopover?.(); }
 function hide() { tooltip.value?.hidePopover?.(); }

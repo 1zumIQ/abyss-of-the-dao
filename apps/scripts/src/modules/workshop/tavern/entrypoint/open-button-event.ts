@@ -1,4 +1,5 @@
 import { WorkshopBootstrapError } from './bootstrap-error';
+/** Shipped Tavern Helper button event identity used by installed scripts. */
 export const WORKSHOP_OPEN_BUTTON_NAME = '道渊工坊';
 
 const WORKSHOP_OPEN_BUTTON_EVENT_REGISTRATION = Symbol.for(

@@ -1,4 +1,7 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
@@ -9,7 +12,7 @@ import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 
-import { CHARACTER_EDITOR_SECTION_GROUPS, EDITOR_SECTION_GROUPS } from '../routes';
+import { getEditorSectionGroups } from '../routes';
 import { DraftEditorProvider, useDraftEditorLifecycle } from '../state';
 import { AuthoringIssuesProvider } from './AuthoringIssues';
 import { AuthoringIssuesDrawer } from './AuthoringIssuesDrawer';
@@ -20,15 +23,7 @@ import { EditorBackLink } from './EditorBackLink';
 import { EditorSectionNav } from './EditorSectionNav';
 import { EditorSectionSelect } from './EditorSectionSelect';
 
-const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
-  draft: '草稿',
-  awaiting_review: '等待审核',
-  rejected: '已驳回',
-  approved: '已批准',
-  publishing: '正在发布',
-  publish_failed: '发布故障',
-  published: '已发布',
-};
+
 
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
@@ -49,7 +44,18 @@ export function DraftEditorShell({ children, editor, authoringMode = 'full' }: D
 }
 
 function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: 'full' | 'single_character' }>) {
-  const groups = authoringMode === 'single_character' ? CHARACTER_EDITOR_SECTION_GROUPS : EDITOR_SECTION_GROUPS;
+  const translateCopy = useTranslations(messages);
+  const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
+  draft: translateCopy("statusCopy.draft"),
+  awaiting_review: translateCopy("statusCopy.awaitingReview"),
+  rejected: translateCopy("statusCopy.rejected"),
+  approved: translateCopy("statusCopy.approved"),
+  publishing: translateCopy("statusCopy.publishing"),
+  publish_failed: translateCopy("statusCopy.publicationFailure"),
+  published: translateCopy("statusCopy.published"),
+};
+  const { locale } = useLocale();
+  const groups = getEditorSectionGroups(locale, authoringMode);
   const { editor } = useDraftEditorLifecycle();
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   const title = editor.draft.displayName;
@@ -87,18 +93,17 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
                 <h1 className="c-ed-heading__title">{title}</h1>
                 <div className="c-ed-heading__badges">
                   <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
-                    {editor.package.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
+                    {editor.package.packageType === 'dlc' ? translateCopy("drafteditorshellcontent.officialDlc") : translateCopy("drafteditorshellcontent.communityMod")}
                   </Badge>
                   <Badge variant="outline">{STATUS_COPY[editor.stage]}</Badge>
-                  {editor.draft.frozen ? <Badge variant="destructive">只读版本</Badge> : null}
+                  {editor.draft.frozen ? <Badge variant="destructive">{translateCopy("drafteditorshellcontent.readOnlyVersion")}</Badge> : null}
                 </div>
               </div>
               <CopyPackageId packageId={editor.package.packageId} />
             </header>
             {readOnly ? (
               <p className="c-ed-note" role="note">
-                当前状态不允许修改这份草稿；你仍可以查看内容与状态。
-              </p>
+                {translateCopy("drafteditorshellcontent.theCurrentStatusDoesNotAllowEditsToThis")}</p>
             ) : null}
             <EditorSectionNav groups={groups} draftId={editor.draft.draftId} />
             <footer className="c-ed-side__footer">
@@ -107,7 +112,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
             </footer>
           </div>
         </aside>
-        <section className="c-ed-content" aria-label="草稿编辑内容">
+        <section className="c-ed-content" aria-label={translateCopy("drafteditorshellcontent.draftEditorContent")}>
           {children}
         </section>
       </div>

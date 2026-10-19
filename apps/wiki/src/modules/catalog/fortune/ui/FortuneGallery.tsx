@@ -1,6 +1,8 @@
 'use client';
+import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { useMemo, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
@@ -9,12 +11,12 @@ import {
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 import {
   CatalogSearchProgressStatus,
@@ -29,6 +31,7 @@ import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-ca
 import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
 
 export function FortuneGallery() {
+  const t = useTranslations(messages);
   const {
     data,
     selectedCategory,
@@ -47,9 +50,9 @@ export function FortuneGallery() {
   const searchActive = Boolean(query.trim());
   const searchProgress = getCatalogSearchProgress(search);
   const searchProgressLabel = searchProgress === 'initial-loading'
-    ? '正在加载气运搜索数据'
+    ? t('loadingFortuneSearch')
     : searchProgress === 'updating'
-      ? '气运搜索结果更新中'
+      ? t('updatingFortuneResults')
       : undefined;
   const filtered = useMemo(() => {
     const searchedFortunes = search.status === 'ready'
@@ -96,16 +99,16 @@ export function FortuneGallery() {
     <div className="c-fortune-gallery">
       <CatalogSearchProgressStatus label={searchProgressLabel} />
       <MobileShellChrome
-        title="气运库"
+        title={t('fortuneLibrary')}
         search={{
-          label: '搜索气运',
+          label: t('searchFortunes'),
           value: query,
           onValueChange: setQuery,
           onIntent: preloadSearch,
-          placeholder: '搜索名称或效果',
+          placeholder: t('searchFortunesPlaceholder'),
         }}
         menu={{
-          label: '气运分类与设置',
+          label: t('fortuneCategoriesSettings'),
           badgeCount: activeFilterCount,
           items: [
             {
@@ -114,7 +117,7 @@ export function FortuneGallery() {
               content: (
                 <MobileShellFilterMenuActions
                   activeFilterCount={activeFilterCount}
-                  ariaLabel="气运筛选操作"
+                  ariaLabel={t('fortuneFilterActions')}
                   resetDisabled={!canResetFilters}
                   onOpenFilters={() => setCategorySheetOpen(true)}
                   onResetFilters={resetFilters}
@@ -124,23 +127,22 @@ export function FortuneGallery() {
           ],
         }}
       />
-      <Sheet open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
-        <SheetContent
-          side="bottom"
+      <Drawer open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
+        <DrawerContent
           showCloseButton={false}
           className="c-mobile-sheet"
-          aria-label="气运分类"
+          aria-label={t('fortuneCategories')}
         >
-          <SheetHeader>
-            <SheetTitle>气运分类</SheetTitle>
-            <SheetDescription>
+          <DrawerHeader className="c-mobile-sheet__header">
+            <DrawerTitle>{t('fortuneCategories')}</DrawerTitle>
+            <DrawerDescription>
               {searchActive && search.status === 'error'
-                ? '搜索索引加载失败，搜索暂不可用'
+                ? t('searchIndexFailed')
                 : searchProgressLabel
-                  ?? `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region">
+                  ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region" data-vaul-no-drag>
             <FortuneDirectoryList
               data={data}
               selectedCategory={selectedCategory}
@@ -150,7 +152,7 @@ export function FortuneGallery() {
               }}
             />
             <div className="c-fortune-mobile-menu__actions">
-              <Button
+              <PillButton
                 type="button"
                 variant="ghost"
                 onClick={() => {
@@ -159,12 +161,11 @@ export function FortuneGallery() {
                 }}
                 disabled={activeFilterCount === 0}
               >
-                重置筛选
-              </Button>
+                {t('resetFilters')}</PillButton>
             </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
       <div className="c-fortune-gallery__groups">
         {searchActive && search.status === 'error' ? (
           <FortuneSearchResultsState
@@ -184,9 +185,9 @@ export function FortuneGallery() {
               {selectedCategory === 'all' && (
                 <div className="c-fortune-group__header">
                   <h2 id={`fortune-category-title-${group.id}`}>
-                    <SearchHighlightedText text={group.label} />
+                    <SearchHighlightedText text={t(FORTUNE_CATEGORY_LABEL_KEYS[group.id])} />
                   </h2>
-                  <span>{group.fortunes.length} 条</span>
+                  <span>{group.fortunes.length} {t('entryUnit')}</span>
                 </div>
               )}
               <VirtualizedFortuneGrid fortunes={group.fortunes} />
@@ -197,7 +198,7 @@ export function FortuneGallery() {
         )}
       </div>
 
-      <CatalogStickyPanel label="气运详情" className="c-fortune-detail-panel" aria-live="polite">
+      <CatalogStickyPanel label={t('fortuneDetails')} className="c-fortune-detail-panel" aria-live="polite">
         {selectedFortune ? (
           <div className="c-fortune-detail-panel__content">
             <div className="c-fortune-detail-panel__header">
@@ -206,7 +207,7 @@ export function FortuneGallery() {
               </h3>
               <div className="c-fortune-detail-panel__badges">
                 <Badge variant="secondary">
-                  <SearchHighlightedText text={selectedFortune.categoryLabel} />
+                  <SearchHighlightedText text={t(FORTUNE_CATEGORY_LABEL_KEYS[selectedFortune.category])} />
                 </Badge>
                 <Badge variant="outline">#{selectedFortune.id}</Badge>
               </div>
@@ -220,27 +221,26 @@ export function FortuneGallery() {
                 </p>
               ) : (
                 <p className="c-fortune-detail-panel__description-error" role="alert">
-                  该气运的效果描述暂不可用。
-                </p>
+                  {t('fortuneEffectUnavailable')}</p>
               )
             ) : descriptions.status === 'error' ? (
               <FortuneDetailError
                 message={descriptions.recoverable
-                  ? '效果描述加载失败。'
-                  : '效果描述与当前页面不一致，请刷新页面后再试。'}
+                  ? t('fortuneEffectFailed')
+                  : t('fortuneEffectMismatch')}
                 onRetry={descriptions.recoverable
                   ? retryDescriptions
                   : undefined}
-                retryLabel="重新加载气运详情"
+                retryLabel={t('reloadFortuneDetails')}
               />
             ) : (
-              <FortuneDetailLoading message="正在加载效果描述…" />
+              <FortuneDetailLoading message={t('loadingFortuneEffect')} />
             )}
           </div>
         ) : (
           <div className="c-fortune-detail-panel__empty">
             <span className="c-fortune-detail-panel__empty-icon">✦</span>
-            <p>选择或悬停气运条目查看详情</p>
+            <p>{t('fortuneSelectionHelp')}</p>
           </div>
         )}
       </CatalogStickyPanel>
@@ -258,15 +258,16 @@ type FortuneSearchResultsStateProps =
     };
 
 function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
+  const t = useTranslations(messages);
   const isError = props.state === 'error';
   const title = isError
-    ? '气运搜索暂不可用'
-    : '没有匹配的气运';
+    ? t('fortuneSearchUnavailable')
+    : t('noMatchingFortunes');
   const description = isError
     ? props.recoverable
-      ? '搜索索引加载失败，暂时无法完成搜索。'
-      : '搜索索引与当前页面不一致，请刷新页面后再试。'
-    : '换一个关键词或选择其他分类。';
+      ? t('searchIndexSearchFailed')
+      : t('searchIndexMismatch')
+    : t('tryKeywordOrCategory');
 
   return (
     <CatalogResultsState
@@ -277,14 +278,14 @@ function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
       title={title}
       description={description}
       action={isError ? (
-        <Button
+        <PillButton
           type="button"
           variant="outline"
           size="sm"
           onClick={props.recoverable ? props.onRetry : props.onReload}
         >
-          {props.recoverable ? '重新加载搜索数据' : '刷新页面'}
-        </Button>
+          {props.recoverable ? t('reloadSearchData') : t('refreshPage')}
+        </PillButton>
       ) : null}
     />
   );
@@ -322,9 +323,9 @@ function FortuneDetailError({
     >
       <p>{message}</p>
       {onRetry ? (
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        <PillButton type="button" variant="outline" size="sm" onClick={onRetry}>
           {retryLabel}
-        </Button>
+        </PillButton>
       ) : null}
     </div>
   );

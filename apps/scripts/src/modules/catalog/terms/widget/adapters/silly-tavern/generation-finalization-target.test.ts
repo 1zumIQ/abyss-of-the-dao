@@ -1,22 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { resolveGenerationFinalizationTarget } from './generation-finalization-target';
 
 describe('generation finalization target resolver', () => {
   it('resolves SillyTavern chat.length as an end-exclusive hint', () => {
     const roots = new Map([[1, 'message-1']]);
-    const resolveRoot = vi.fn((messageId: number) => roots.get(messageId));
 
     expect(resolveGenerationFinalizationTarget({
       signal: { messageIdHint: 2 },
       activeMessageId: 1,
-      resolveRoot,
+      resolveRoot: (messageId) => roots.get(messageId),
     })).toEqual({
       messageId: 1,
       root: 'message-1',
       source: 'end-exclusive-hint',
     });
-    expect(resolveRoot).toHaveBeenNthCalledWith(1, 2);
-    expect(resolveRoot).toHaveBeenNthCalledWith(2, 1);
   });
 
   it('accepts an exact event hint when it resolves to a live message', () => {

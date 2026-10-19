@@ -21,6 +21,7 @@ import {
 
 export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', {
   profileId: uuid('profile_id').primaryKey(),
+  discordAccountId: text('discord_account_id'),
   discordSubjectKey: text('discord_subject_key').notNull(),
   publisherId: text('publisher_id').notNull(),
   lastKnownUsername: text('last_known_username').notNull(),
@@ -46,6 +47,10 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_publisher_profiles_profile_id_v7', uuidV7Check(table.profileId)),
+  check(
+    'workshop_publisher_profiles_discord_account_id_format',
+    sql`${table.discordAccountId} ~ '^[0-9]{1,32}$'`,
+  ),
   check(
     'workshop_publisher_profiles_discord_subject_key_format',
     sql`${table.discordSubjectKey} ~ '^dsk_v[1-9][0-9]*_[0-9a-f]{64}$'`,
@@ -81,6 +86,8 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   ),
   unique('workshop_publisher_profiles_discord_subject_key_unique')
     .on(table.discordSubjectKey),
+  unique('workshop_publisher_profiles_discord_account_id_unique')
+    .on(table.discordAccountId),
   unique('workshop_publisher_profiles_publisher_id_unique').on(table.publisherId),
   unique('workshop_publisher_profiles_profile_publisher_unique')
     .on(table.profileId, table.publisherId),

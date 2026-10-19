@@ -23,8 +23,8 @@ import {
 } from '@/modules/catalog/publishing/metadata';
 import { defaultShareStore, type ShareStore } from './share-repository';
 
-export const SHARE_LANDING_EXPIRED_TOAST = '分享链接已过期';
-const SHARE_EXPIRED_DESCRIPTION = `这条分享链接已过期，点击进入${WIKI_SITE_NAME}首页。`;
+export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
+const SHARE_EXPIRED_DESCRIPTION = `This share link has expired. Visit the ${WIKI_SITE_NAME} home page.`;
 
 export type ShareLandingInvalidReason =
   | 'share-id-required'
@@ -75,7 +75,7 @@ const MODAL_CLOSE_PATH = `/${BACKGROUND_VERSION}` as import('next').Route;
 function titleForShare(character: CharacterRecord, payload: ShareLandingPayload): string {
   const isFragmentShare = payload.rev === 2 || Boolean(payload.fragment);
   return formatWikiTitle(
-    isFragmentShare ? `${character.name} 的角色设定片段` : character.name,
+    isFragmentShare ? `${character.name} character lore excerpt` : character.name,
   );
 }
 
@@ -134,7 +134,7 @@ export function buildExpiredShareLanding(): ExpiredShareLanding {
     backgroundVersion: BACKGROUND_VERSION,
     modalClosePath: MODAL_CLOSE_PATH,
     toastMessage: SHARE_LANDING_EXPIRED_TOAST,
-    title: formatWikiTitle('分享已过期'),
+    title: formatWikiTitle("Share expired"),
     description: SHARE_EXPIRED_DESCRIPTION,
     ogImagePath: `/api/og?${params.toString()}`,
   };

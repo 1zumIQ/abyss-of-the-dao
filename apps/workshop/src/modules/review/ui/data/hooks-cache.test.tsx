@@ -5,8 +5,6 @@ import type { ReactNode } from 'react';
 import {
   SWRConfig,
   type Cache,
-  type Middleware,
-  type SWRConfiguration,
 } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,32 +26,17 @@ vi.mock('./client', async (importOriginal) => ({
 }));
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
-let observedConfiguration: SWRConfiguration | undefined;
-
-const observeConfiguration: Middleware = (useSWRNext) => (
-  key,
-  fetcher,
-  configuration,
-) => {
-  const response = useSWRNext(key, fetcher, configuration);
-  observedConfiguration = configuration;
-  return response;
-};
-
 function createWrapper(cache: Cache) {
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
     return (
       <SWRConfig value={{ dedupingInterval: 1, provider: () => cache }}>
-        <SWRConfig value={{ use: [observeConfiguration] }}>
-          {children}
-        </SWRConfig>
+        {children}
       </SWRConfig>
     );
   };
 }
 
 beforeEach(() => {
-  observedConfiguration = undefined;
   mocks.getReviewSubmission.mockReset();
   mocks.getReviewSubmissionSection.mockReset();
   mocks.getReviewSubmissionSection.mockImplementation(async (_id, query) => ({
@@ -69,12 +52,6 @@ describe('useReviewSubmissionSection', () => {
       { wrapper },
     );
     await waitFor(() => expect(packageView.result.current.data?.kind).toBe('package'));
-    expect(observedConfiguration).toMatchObject({
-      refreshInterval: 0,
-      revalidateIfStale: false,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    });
     packageView.unmount();
     await new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -94,6 +71,10 @@ describe('useReviewSubmissionSection', () => {
       { wrapper },
     );
     await waitFor(() => expect(revisit.result.current.data?.kind).toBe('package'));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+    });
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(mocks.getReviewSubmissionSection).toHaveBeenCalledTimes(2);

@@ -1,11 +1,17 @@
 import 'server-only';
 
 import { makeBadge } from 'badge-maker';
+import { DEFAULT_LOCALE, defineMessages, parseLocale, translate } from '@daoyuan/i18n/core';
 
 import {
   formatClientLocation,
   resolveClientNetwork,
 } from './client-network';
+
+const badgeMessages = defineMessages({
+  en: { failure: 'Detection failed' },
+  zh: { failure: '检测失败' },
+});
 
 const COLOR_SUCCESS = '#10b981';
 const COLOR_WARNING = '#d97706';
@@ -45,7 +51,9 @@ const RESPONSE_HEADERS = {
 } as const;
 
 export function createIpBadgeResponse(request: Request): Response {
-  const network = resolveClientNetwork(request);
+  const language = request.headers.get('accept-language')?.split(',')[0]?.split(';')[0];
+  const locale = parseLocale(language?.trim().toLowerCase().split('-')[0]) ?? DEFAULT_LOCALE;
+  const network = resolveClientNetwork(request, locale);
   const isCnIp = network?.countryCode === 'CN';
 
   let color: string;
@@ -53,13 +61,13 @@ export function createIpBadgeResponse(request: Request): Response {
 
   if (!network) {
     color = COLOR_FAILURE;
-    message = '✕ 检测失败';
+    message = `✕ ${translate(badgeMessages, locale, 'failure')}`;
   } else if (!network.countryCode || isCnIp) {
     color = COLOR_WARNING;
-    message = `⚠ ${network.ip} ${formatClientLocation(network)}`;
+    message = `⚠ ${network.ip} ${formatClientLocation(network, locale)}`;
   } else {
     color = COLOR_SUCCESS;
-    message = `✓ ${network.ip} ${formatClientLocation(network)}`;
+    message = `✓ ${network.ip} ${formatClientLocation(network, locale)}`;
   }
 
   const badgeSvg = makeBadge({

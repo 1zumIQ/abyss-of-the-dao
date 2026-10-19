@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopPackageCreateHttpHandlers } from './authoring-package-create-handlers';
 
@@ -32,7 +36,41 @@ function requestIdentity(error = new Error('Unexpected identity mutation')) {
   } satisfies WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
 }
 
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop package-create HTTP handlers', () => {
+  it.each([
+    ['createMod', 'create_mod'],
+    ['createDlc', 'create_dlc'],
+  ] as const)('keeps the %s operation on an early configuration failure', async (handlerName, operation) => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const identity = requestIdentity();
+    const handlers = createWorkshopPackageCreateHttpHandlers({
+      requestIdentity: identity,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    });
+    const currentRequest = request({});
+
+    const response = await handlers[handlerName](currentRequest);
+
+    expect(response.status).toBe(503);
+    expect(currentRequest.bodyUsed).toBe(false);
+    expect(identity.withMutationActor).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation,
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+  });
+
   it('checks the exact zone flag before consuming the body or opening identity mutation', async () => {
     const identity = requestIdentity();
     const handlers = createWorkshopPackageCreateHttpHandlers({
@@ -52,11 +90,19 @@ describe('Workshop package-create HTTP handlers', () => {
   });
 
   it('maps only the known package-slug constraint to the stable conflict response', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const error = Object.assign(new Error('private SQL and unique conflict detail'), {
+      code: '23505',
+      constraint: 'workshop_packages_mod_owner_slug_unique',
+    });
+    recordFailurePhase(error, 'profile_mutation', 12);
     const handlers = createWorkshopPackageCreateHttpHandlers({
-      requestIdentity: requestIdentity(Object.assign(new Error('unique conflict'), {
-        code: '23505',
-        constraint: 'workshop_packages_mod_owner_slug_unique',
-      })),
+      requestIdentity: requestIdentity(error),
       environment,
     });
 
@@ -69,5 +115,14 @@ describe('Workshop package-create HTTP handlers', () => {
     await expect(response.json()).resolves.toMatchObject({
       data: { code: 'PACKAGE_SLUG_CONFLICT' },
     });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'create_mod',
+      httpStatus: 409,
+      httpCode: 'PACKAGE_SLUG_CONFLICT',
+      error: { phase: 'profile_mutation', classification: 'database_constraint', code: '23505' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(JSON.stringify(reports)).not.toMatch(/private|workshop_packages_mod_owner_slug_unique/u);
   });
 });

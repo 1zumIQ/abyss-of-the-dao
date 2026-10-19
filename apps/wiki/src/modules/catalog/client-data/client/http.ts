@@ -56,7 +56,7 @@ async function readJsonSource(response: Response): Promise<string> {
   if (responseExceedsDeclaredByteLimit(response)) {
     throw new WikiCatalogDataError(
       'decode',
-      '服务器返回的 Wiki 目录数据过大',
+      "The server returned too much Wiki catalog data",
       response.status,
     );
   }
@@ -67,7 +67,7 @@ async function readJsonSource(response: Response): Promise<string> {
   } catch {
     throw new WikiCatalogDataError(
       'network',
-      'Wiki 目录数据传输中断，请稍后重试',
+      "Wiki catalog transfer was interrupted. Try again later.",
       response.status,
     );
   }
@@ -78,7 +78,7 @@ async function readJsonSource(response: Response): Promise<string> {
   ) {
     throw new WikiCatalogDataError(
       'decode',
-      '服务器返回的 Wiki 目录数据过大',
+      "The server returned too much Wiki catalog data",
       response.status,
     );
   }
@@ -92,7 +92,7 @@ function parseUnknownJson(source: string, status: number): unknown {
   } catch {
     throw new WikiCatalogDataError(
       'decode',
-      '服务器返回了无法识别的 Wiki 目录数据',
+      "The server returned unrecognized Wiki catalog data",
       status,
     );
   }
@@ -108,7 +108,7 @@ async function fetchWikiCatalogResource(pathname: string): Promise<Response> {
   } catch {
     throw new WikiCatalogDataError(
       'network',
-      '网络连接中断，请稍后重试',
+      "The network connection was interrupted. Try again later.",
     );
   }
 }
@@ -125,7 +125,7 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   } catch {
     throw new WikiCatalogDataError(
       'decode',
-      '服务器返回了不兼容的 Wiki 目录数据',
+      "The server returned incompatible Wiki catalog data",
       status,
     );
   }
@@ -133,7 +133,7 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   if (data.sourceVersion !== expectedIdentity.sourceVersion) {
     throw new WikiCatalogDataError(
       'identity',
-      'Wiki 目录数据身份不匹配',
+      "Wiki catalog data identity mismatch",
       status,
     );
   }
@@ -153,7 +153,7 @@ export async function requestWikiCatalogData<
   if (!response.ok) {
     throw new WikiCatalogDataError(
       'http',
-      'Wiki 目录数据暂时不可用',
+      "Wiki catalog data is temporarily unavailable",
       response.status,
     );
   }
@@ -164,7 +164,7 @@ export async function requestWikiCatalogData<
   ) {
     throw new WikiCatalogDataError(
       'identity',
-      'Wiki 目录数据缓存版本不匹配',
+      "Wiki catalog cache version mismatch",
       response.status,
     );
   }
@@ -189,7 +189,7 @@ export async function requestWikiCatalogAssetData<
   if (!response.ok) {
     throw new WikiCatalogDataError(
       'http',
-      'Wiki 目录数据暂时不可用',
+      "Wiki catalog data is temporarily unavailable",
       response.status,
     );
   }

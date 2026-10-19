@@ -7,7 +7,7 @@ import {
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailTransportV2,
+  type ReviewSubmissionDetailTransportV3,
   type ReviewSubmissionEntryRawTransportV1,
   type ReviewSubmissionSectionQueryV2,
   type ReviewSubmissionSectionTransportV2,
@@ -61,7 +61,7 @@ export type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     queryOptions?: Readonly<{ includeInitialSections: boolean }>,
-  ) => Promise<ReviewSubmissionDetailTransportV2>;
+  ) => Promise<ReviewSubmissionDetailTransportV3>;
   getSubmissionSection: (
     actor: WorkshopActor,
     transaction: Transaction,

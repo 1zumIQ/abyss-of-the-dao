@@ -187,11 +187,11 @@ export function wasWorkshopErrorReported(error: unknown): boolean {
 
 /** Keep local capture and the final privacy filter on the same grouping policy. */
 export function workshopFailureFingerprint(
-  failure: SanitizedWorkshopFailure | null,
-  projected: SanitizedWorkshopError = failure?.error ?? { kind: 'UnknownFailure' },
+  failure: SanitizedWorkshopFailure,
 ): string[] {
+  const projected = failure.error;
   return [
-    'workshop', failure?.subsystem ?? 'framework', failure?.operation ?? 'uncaught',
+    'workshop', failure.subsystem, failure.operation,
     projected.reason ?? projected.code ?? projected.kind,
     ...(projected.phase === undefined ? [] : [projected.phase]),
     ...(projected.field === undefined ? [] : [projected.field]),

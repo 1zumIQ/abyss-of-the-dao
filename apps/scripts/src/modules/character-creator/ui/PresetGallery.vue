@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
@@ -31,27 +32,27 @@ function summaryOf(preset: OpeningPresetData) {
 <template>
   <section
     class="cc-gallery"
-    aria-label="完整开局与局部组合"
+    :aria-label="ccText('Complete openings and partial combinations')"
   >
     <div class="cc-gallery__tools">
       <div
         class="cc-segmented"
         role="group"
-        aria-label="预设类型"
+        :aria-label="ccText('Preset type')"
       >
         <button
           type="button"
           :aria-pressed="scope === 'complete'"
           @click="scope = 'complete'"
         >
-          完整开局
+          {{ ccText('Complete opening') }}
         </button>
         <button
           type="button"
           :aria-pressed="scope === 'partial'"
           @click="scope = 'partial'"
         >
-          局部组合
+          {{ ccText('Partial combination') }}
         </button>
       </div>
       <label class="cc-search">
@@ -59,8 +60,8 @@ function summaryOf(preset: OpeningPresetData) {
         <input
           v-model="search"
           type="search"
-          aria-label="搜索预设"
-          placeholder="搜索预设、人物或来源…"
+          :aria-label="ccText('Search presets')"
+          :placeholder="ccText('Search presets, characters, or sources…')"
         >
       </label>
     </div>
@@ -74,14 +75,14 @@ function summaryOf(preset: OpeningPresetData) {
       class="cc-empty"
     >
       <span aria-hidden="true">◇</span>
-      <h2>还没有已发布的预设</h2>
-      <p>返回后可以直接手动填写。</p>
+      <h2>{{ ccText('No published presets yet') }}</h2>
+      <p>{{ ccText('Return to enter values manually.') }}</p>
     </div>
     <p
       v-else-if="state.directory && !filtered.length"
       class="cc-empty"
     >
-      {{ search ? '没有匹配的预设，换个关键词试试。' : `当前还没有${scope === 'complete' ? '完整开局' : '局部组合'}预设。` }}
+      {{ search ? ccText('No matching presets. Try another search.') : scope === 'complete' ? ccText('No complete opening presets yet.') : ccText('No partial combination presets yet.') }}
     </p>
     <article
       v-for="preset in filtered"
@@ -91,13 +92,13 @@ function summaryOf(preset: OpeningPresetData) {
     >
       <header class="cc-preset__header">
         <p class="cc-eyebrow">
-          {{ preset.scope === 'complete' ? `${modeLabels[preset.values.mode]}模式` : '局部组合 · 不改变当前模式' }}
+          {{ preset.scope === 'complete' ? ccText('{mode} mode', { mode: modeLabels[preset.values.mode] }) : ccText('Partial combination · keeps current mode') }}
         </p>
         <div class="cc-source">
           <a
             :href="sourceUrl(state.directory!.data.sources[preset.source]!.packageId, state.directory!.data.sources[preset.source]!.version)"
             :title="`${state.directory!.data.sources[preset.source]!.displayName} ${state.directory!.data.sources[preset.source]!.version}`"
-            aria-label="查看来源"
+            :aria-label="ccText('View source')"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -116,10 +117,10 @@ function summaryOf(preset: OpeningPresetData) {
           v-else-if="preset.scope === 'partial' && preset.values.companion"
           class="cc-muted"
         >
-          应用到当前道侣
+          {{ ccText('Apply to current companion') }}
         </p>
         <p class="cc-muted">
-          {{ preset.values.protagonist?.techniques?.length ?? 0 }} 门功法 · {{ preset.values.protagonist?.fortunes?.length ?? 0 }} 项气运 · {{ preset.values.companions?.length ?? 0 }} 位道侣
+          {{ preset.values.protagonist?.techniques?.length ?? 0 }} {{ ccText('techniques ·') }} {{ preset.values.protagonist?.fortunes?.length ?? 0 }} {{ ccText('fortunes ·') }} {{ preset.values.companions?.length ?? 0 }} {{ ccText('companions') }}
         </p>
       </div>
       <div
@@ -137,7 +138,7 @@ function summaryOf(preset: OpeningPresetData) {
           :disabled="disabled"
           @click="emit('select', getOpeningDirectoryPreset(state.directory!, all.indexOf(preset)))"
         >
-          {{ preset.scope === 'complete' ? '载入开局' : '应用组合' }}
+          {{ preset.scope === 'complete' ? ccText('Load opening') : ccText('Apply combination') }}
         </button>
         <button
           type="button"
@@ -145,7 +146,7 @@ function summaryOf(preset: OpeningPresetData) {
           :aria-expanded="expanded.has(`${preset.source}:${preset.entryId}`)"
           @click="toggle(`${preset.source}:${preset.entryId}`)"
         >
-          <CcIcon name="chevron" />详情
+          <CcIcon name="chevron" />{{ ccText('Details') }}
         </button>
       </div>
       <div
@@ -153,7 +154,7 @@ function summaryOf(preset: OpeningPresetData) {
         class="cc-preset__details"
       >
         <section v-if="preset.values.protagonist">
-          <h3>人物资料</h3>
+          <h3>{{ ccText('Character profile') }}</h3>
           <PresetValueDetails
             :value="preset.values.protagonist"
           />
@@ -162,7 +163,7 @@ function summaryOf(preset: OpeningPresetData) {
           v-for="technique in preset.values.protagonist?.techniques"
           :key="`technique:${technique.name}`"
         >
-          <h3>功法 · {{ technique.name }}</h3>
+          <h3>{{ ccText('Techniques ·') }} {{ technique.name }}</h3>
           <PresetValueDetails
             :value="technique"
             :omit="['name']"
@@ -172,7 +173,7 @@ function summaryOf(preset: OpeningPresetData) {
           v-for="fortune in preset.values.protagonist?.fortunes"
           :key="`fortune:${fortune.name}`"
         >
-          <h3>气运 · {{ fortune.name }}</h3>
+          <h3>{{ ccText('Fortunes ·') }} {{ fortune.name }}</h3>
           <PresetValueDetails
             :value="fortune"
             :omit="['name']"
@@ -182,14 +183,14 @@ function summaryOf(preset: OpeningPresetData) {
           v-for="companion in preset.values.companions"
           :key="`companion:${companion.name}`"
         >
-          <h3>道侣 · {{ companion.name }}</h3>
+          <h3>{{ ccText('Companions ·') }} {{ companion.name }}</h3>
           <PresetValueDetails
             :value="companion"
             :omit="['name']"
           />
         </section>
         <section v-if="preset.scope === 'partial' && preset.values.companion">
-          <h3>应用到当前道侣</h3>
+          <h3>{{ ccText('Apply to current companion') }}</h3>
           <PresetValueDetails :value="preset.values.companion" />
         </section>
         <section v-if="preset.values.opening">
@@ -198,14 +199,14 @@ function summaryOf(preset: OpeningPresetData) {
       </div>
     </article>
     <footer class="cc-gallery__footer">
-      <span>共 {{ all.length }} 份 · 显示 {{ filtered.length }} 份</span>
+      <span>{{ ccText('Presets shown: {shown} / {total}', { shown: filtered.length, total: all.length }) }}</span>
       <button
         type="button"
         class="cc-text-button"
         :disabled="state.status === 'loading'"
         @click="emit('refresh')"
       >
-        <CcIcon name="refresh" />{{ state.status === 'loading' ? '正在刷新…' : '刷新' }}
+        <CcIcon name="refresh" />{{ state.status === 'loading' ? ccText('Refreshing…') : ccText('Refresh') }}
       </button>
     </footer>
   </section>

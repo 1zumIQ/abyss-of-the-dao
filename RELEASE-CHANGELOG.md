@@ -1,283 +1,121 @@
-## Wiki图鉴网站 V5.2
+# Public release notes
 
-**新域名：https://daoyuan.mayuworld.com**
-1. 适配新图片和新人物设定，**适配娘化角色**；
-2. **增加完整的世界书词条功能**，现在可以在网站中阅读机制和设定了； 
-3. **增加 changelog 功能**，现在 wiki 可以记录角色卡的内容版本变更了；
-4. 切换到独立图床 CDN，优化性能访问体验（wiki 中大图使用的 webp 是无损压缩，和原图床像素一致，小图压缩过）；
+Website: [daoyuan.mayuworld.com](https://daoyuan.mayuworld.com).
+These notes describe user-visible releases; current implementation and deployment
+contracts belong to architecture specifications and operational runbooks.
 
-关于域名迁移： vercel 额度预计会不够用，因此用独立域名方面后续无感迁移平台，旧的域名 https://daoyuan.vercel.app 一段时间里依然可以使用，未来会全量重定向到新域名，在这个过程里会尽量保证不影响大家使用。
+## V5.4-0917
 
-## Wiki图鉴网站 V5.2-0707 版本
+Updated v5.4 character portraits, including Yaoxi, Liweixi and Yefenyuan.
+Tanhongyu's replaced portrait remains available as a historical image.
 
-**域名：https://daoyuan.mayuworld.com**
-- 体验优化：增加 lore 检索、优化世界书渲染与复制改进（现在可以直接在 wiki 中复制原始格式的世界书内容了）、修复错误数据；
-- 一些 UI BUG 修复（**如果有 BUG 欢迎敲我** ）；
-- 全新功能——**酒馆文本跳转**：
-  将 AI 回复中的关键词渲染为 WIKI 风格的超链接，弹框提供简要说明，点击按钮可以打开 WIKI 中的详细设定。不侵入 AI 上下文，模型无关。
-  目前除原版角色卡外不保证和各种第三方美化兼容（有兼容问题欢迎提）。
-  - **安装方式：**在 __扩展程序__ > __酒馆助手__ > __脚本__  中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题：
-  ```javascript
-  await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
-  ```
-  - ***——如果出现兼容问题，点开详细设定出现酒馆不能点击的情况，可以刷新然后再回到酒馆助手中关闭脚本。——***
-### 关于世界书格式：
-WIKI 完全依赖原始数据，按照标准渲染，因此无法保证原始数据错误的情况下能正常渲染，后续可能会考虑解决。
-### 插件效果图展示：
+## V5.4-0915
 
-## Wiki图鉴网站V5.2-0712
+Header search from character/lore/trait/change pages now navigates within the
+site rather than reloading the full page, preserving Tavern embed sessions.
+Collapsible Gallery/lore/trait sidebars respond to repeated changes and adjust
+cards smoothly. Loading surfaces align with final page layout; desktop lore
+modal actions now share one row with Workshop while mobile keeps summary actions.
 
-**https://daoyuan.mayuworld.com**
-- 全新功能——**必吃榜：**
-  现在可以在 WIKI 中进行投票了，支持票数排序功能，每周前 2-7 名的角色会有第一行的首屏展示排序优先级。
-  现在没有对用量和频次进行任何超出正常使用范围的限制，后续看大家的使用情况和反馈修改。
-  后续会进一步更新相关 UI 和功能。
-- **插件优化：**
-  - 插件标识格式优化，弱化标识格式，提升亮色主题的观看体验；
-  - 插件性能增强，80%+的 benchmark 性能和每次回复大约 25% 的浏览器实测性能提升，现在的插件在手机平台上有更好的性能表现了；
-  - 修复了部分优先级错误的链接和跳转；
-- 增强了链接功能现在不论是 WIKI 还是插件都可以链接重复词条了；
-- 修复了一部分带特殊字符的词条 WIKI 网页打不开的错误；
-- 一些 UI BUG 修复（**如果有 BUG 欢迎敲我** ）；
-## 插件安装方式：
-在 __扩展程序__ > __酒馆助手__ > __脚本__  中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
-```javascript
-await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
-```
+## V5.4-0913
 
-## WIKI 和插件跳转打不开—— 提示无法加载或者403
-WIKI 主动 Ban 掉了国内请求，请大家理解。
+Character search supports default summary scope and an optional body scope,
+retaining names, aliases, keywords and pinyin. Desktop headers hide on downward
+scroll and return on upward scroll, staying available during search/menu use.
+Mobile separates Workshop from the four local catalog sections. Shared fonts,
+spacing/focus states, Gallery scroll preservation and navigation visibility improve.
+Workshop character/lore and Wiki applause embeds explicitly permit TauriTavern
+hosts; the independent status badge is outside this change.
 
-## Wiki图鉴网站V5.2-0721
+## V5.4-0912
 
-**https://daoyuan.mayuworld.com**
+Worldbook-only character changes now appear in the changelog with a concise
+setting-update label, alongside existing field comparisons. Responsive change
+cards and shared Wiki/Workshop image/summary layout improve. Long titles,
+summaries and short viewports remain readable; content gestures avoid repeated
+layout jumps. Discord/Safari/embed authorization, retry, diagnostic-stage messages
+and expandable form help improve.
 
-- 功能更新**必吃榜：**
-  - 点赞现已接入 Discord 登录，未登录仍可正常浏览 WIKI 和查看排行榜；
-  - 支持短按点赞和长按连续点赞，并新增剩余额度提示；
-  - 每个账户每天可以点赞 200 次，其中每个角色每天 80 次，北京时间 0 点刷新；
-  - 票数与榜单的最长刷新时间由约 60 秒缩短至约 15 秒。刷新页面或重新打开热度统计即可查看最新结果。
+## V5.4-0909
 
-- **插件优化：**
-  - 高亮插件中的人物弹窗现在同样支持 Discord 登录和点赞，同一浏览器中 WIKI 与酒馆共享登录状态；；
-  - 改善 Safari、WebKit 以及各种 WebView 中的登录兼容性；
-  - 优化词条索引加载，网络异常时不再一直卡住，可以重新加载恢复；
-  - 修复部分触摸操作、重复加载和插件更新不及时的问题；
+Full v5.4 card support adds 21 characters for 197 total and updates character,
+Worldbook and portrait data. Default browsing moves to v5.4 with historical
+versions still available. Recognition handles renamed entries, realms and image
+URLs. Theme-based portrait preferences, scrolling image changes, multi-keyword
+search, installed-MOD highlighting/source attribution and AI reference access improve.
 
-- **WIKI 体验优化：**
-  - 改进弹窗打开、关闭和返回体验，修复关闭弹窗时误触底层角色卡的问题；
-  - 优化手机端人物详情排版、长别名展示和加载动画；
-  - 调整点赞与热度信息的展示效果；
-  - 新增并更新了 **顾清清** 的人物立绘；
-  - 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
+## V5.3-0828
 
-- **已知缺陷**
-  - Safari 在 WIKI 中退出无法连带退出酒馆中的登录，需要关闭“设置->隐私->防止跨站跟踪”（但是该选项默认开启）；
-  - Chrome 能从 WIKI 网站退出酒馆登录，需要开启“允许第三方 Cookie”（一般是默认开启的）；
-  - TauriTavern 等 WebView 没有设计退出。
-如果浏览器设置不满足以上情况只能等登录过期后自动登出。
+Desktop hover and mobile touch portrait previews, long vertical image selectors
+and stable transitions improve. Image settings add opt-in NAI portraits; v5.3
+portrait/lore-image data refreshes. Multi-keyword search, exact-title precedence,
+collapsible widescreen filters, route/scroll/modal context, image prefetch,
+recoverable stale modal resources and share metadata improve. Login uses shared
+current terms confirmation across Wiki and Workshop.
 
-## 插件安装方式（**不需要手动更新**）
+## V5.3-0807
 
-在 **扩展程序** > **酒馆助手** > **脚本** 中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
+Dedicated rankings support weekly/monthly/yearly periods with historical views,
+podium and period selection. Initial featured rankings render sooner. Light-theme
+coverage includes Wiki/widgets/modals/filters/content/rankings and follows host
+themes. Discord authorization and embedded browser returns improve. Term wrapping,
+indentation, portrait prefetch, deep links, modal state and search highlights are repaired.
 
-```javascript
-await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
-```
+## V5.3-0728
 
-WIKI 主动 Ban 掉了国内大陆请求，因此网页和插件跳转都会打不开——提示无法加载（插件）或者 403（网页），请大家理解。
+Added v5.3 card support, special portraits and same-theme image groups with mobile
+swiping. Character/lore/trait data loads on demand; long-list scrolling, loading,
+retry states, sort/scroll behavior and narrow layouts improve.
 
-## Wiki图鉴网站V5.2-0726
-**https://daoyuan.mayuworld.com**
-- **WIKI 更新：**
-  - 人物页新增 **传统、随机和热度周榜** 三种排序；
-  - 手机端新增底部导航，统一搜索与菜单，并修复部分滚动问题。
-- **插件与登录优化：**
-  - 修复部分隐藏页面、重复运行和旧版 WebView 中的插件加载问题；
-  - 修复部分版本 TauriTavern 的登录问题，完成系统浏览器授权后可返回酒馆继续使用。
+## V5.2-0726
 
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
+Gallery adds traditional/random/weekly-popularity ordering. Mobile navigation,
+search/menu and scrolling improve. Widget loading handles hidden pages, duplicate
+runs and older WebViews. TauriTavern can complete Discord in the system browser
+and return to the original Tavern embed.
 
-## 插件安装方式（**不需要手动更新**）
+## V5.2-0721
 
-在 **扩展程序** > **酒馆助手** > **脚本** 中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
+Discord-authenticated applause keeps public browsing/rankings anonymous. Short
+and continuous presses show remaining account/character daily allowance, resetting
+at Asia/Shanghai midnight; server ranking propagation narrows to about 15 seconds.
+Character embeds reuse login/applause. Safari/WebKit/WebView, index retries,
+touch/duplicate-load/update behavior and mobile modal details improve.
 
-```javascript
-await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
-```
+Logout propagation depends on browser third-party cookie/Storage Access policy;
+Tauri embeds have no logout control. A partition that cannot receive the logout
+continues until expiry. Current auth/quota specifications own exact semantics.
 
-## Wiki图鉴网站V5.3-0728
+## V5.2-0712
 
-**https://daoyuan.mayuworld.com**
+Added applause sorting and weekly featured ordering. Widget styling, performance,
+term priority, duplicate-term links and special-character routes improve.
 
-- **内容更新：**适配角色卡 **V5.3**。
+## V5.2-0707
 
-- **立绘功能更新：**
-  - 新增 **特殊立绘** 与同类多图切换；特殊立绘可设为默认，多图支持手机滑动；
-  - 优化详情图片的加载与切换，减少等待、模糊和闪烁。
+Added literal term highlighting in Tavern replies, compact previews and Wiki
+iframe details without modifying model context. Lore search/raw copy and rendering
+improve. Compatibility with arbitrary third-party presentation scripts is not guaranteed.
 
-- **体验与性能优化：**
-  - 角色、设定与气运数据改为按需加载，页面打开更快；
-  - 优化人物、气运和更新日志等长列表的滚动性能；
-  - 完善设定集与气运库的加载、报错和重试提示；
-  - 修复排序重置、页面滚动、首次点赞和窄屏显示等问题。
+## V5.2
 
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
+Moved to the independent canonical domain, added full Worldbook browsing and
+card-version changelog, refreshed portraits/character settings and adopted an
+independent image CDN. Historical `daoyuan.vercel.app` domain handling follows
+current routing configuration.
 
-## 插件安装方式（**不需要手动更新**）
+## Widget installation and update
 
-在 **扩展程序** > **酒馆助手** > **脚本** 中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
+Create a script in Tavern Helper and load:
 
 ```javascript
 await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
-## Wiki图鉴网站V5.3-0807
-
-**https://daoyuan.mayuworld.com**
-
-- **排行榜更新：**
-  - 新增独立的排行榜页面，支持 **周榜、月榜、年榜** 三种周期，可回看历史各期榜单（含领奖台展示与期数切换），画廊首页新增排行榜入口；
-  - 首页榜单首屏改为打开页面时直接展示，不再需要等待刷新，加载更快更稳定。
-
-- **浅色主题优化：**
-  - WIKI 与插件全面完善浅色主题，弹窗、筛选面板、词条弹窗、正文和排行榜等界面在浅色下都有完整的显示效果；
-  - 插件词条弹窗与内嵌页面会跟随宿主页面主题自动切换。
-
-- **登录优化：**
-  - **修复 Discord 登录**：修复了几乎所有酒馆内嵌页面点击 **使用 Discord 登录** 后弹出空白窗口或没有反应、无法完成授权的问题，现在在大部分较新版本的浏览器/webview 中都恢复了正常。
-
-- **插件优化：**
-  - 修复可能存在的（极罕见）词条插件错误包裹、创建空白词条的问题（不确定有没有完全修复，如有问题联系我）；
-  - 修复词条文本缩进等和部分美化可能存在的显示冲突问题。
-  - 修复点赞相关交互的 BUG。
-
-- **WIKI 体验优化：**
-  - 修复角色缩略图预取失效、滚动浏览卡顿的问题；
-  - 修复弹窗相关 BUG：打开深层链接时保留弹窗状态，直接访问弹窗链接不再出错；
-  - 修复搜索高亮破坏词条链接和更新内容丢失的问题；
-  - 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-## Wiki图鉴网站 V5.3-0828
-
-**https://daoyuan.mayuworld.com**
-
-- **立绘与图片设置：**
-  - 人物详情弹窗新增更直观的立绘预览：桌面端悬停切换项即可预览，移动端点按或拖动时可以看到目标图片反馈；长图片组会使用侧边纵向切换，切换动画和加载过程也更加稳定；
-  - 设置弹窗新增 **图片** 分区，可以单独开关 **NAI 图片**。该选项默认关闭，开启后人物详情中会显示并加载带 NAI 标签的图片；
-  - 同步更新 V5.3 图片资料，补充和更新多组角色立绘；部分设定词条现在也支持图片展示与弹窗内切换。
-
-- **搜索与画廊优化：**
-  - 搜索结果更加准确：多关键词需要同时匹配，完整标题会优先展示，复合标题和连续片段也可以正常检索；
-  - 宽屏人物画廊的左侧筛选栏支持一键收起和恢复，收起后人物内容区会自动扩展并居中；窄桌面和手机端继续使用原有筛选方式；
-  - 修复页面切换、画廊滚动、弹窗返回以及搜索高亮等相关问题，浏览过程中不再无故跳动或丢失上下文。
-
-- **加载、分享与稳定性：**
-  - 优化人物、设定和弹窗的图片预取与页面加载，减少重复请求，设定目录切换更加流畅；
-  - 修复缓存中的旧弹窗资源失效时无法恢复的问题；遇到资源更新或网络异常时，现在可以重新加载当前内容，并显示更明确的错误信息；
-  - 修复分享页面的标题、描述、规范地址和预览图信息，分享到 Discord 等平台时的链接预览更加稳定。
-
-- **登录与服务说明：**
-  - 修复 Wiki、酒馆内嵌页面以及部分浏览器/WebView 中的 Discord 登录和授权返回问题；
-  - 登录前新增统一的 **《协议与声明》** 确认，Wiki 与 Workshop 使用同一份当前版本的服务说明。
-
-## Wiki图鉴网站 V5.4-0909
-
-**https://daoyuan.mayuworld.com**
-
-- **内容更新：**
-  - 适配完整角色卡 **V5.4**，新增 **21 位角色**，人物图鉴现收录 **197 位角色**；同步更新人物设定、世界书词条和立绘资料；
-  - 默认浏览版本更新为 **5.4**，仍可切换查看旧版本内容；
-  - 修复新版条目改名、境界字段和部分图片地址带来的识别问题，补齐新角色及新增设定的词条摘要。
-
-- **图片与搜索优化：**
-  - 图片设置支持按主题控制可见立绘，可以按个人偏好启用更多图片主题；
-  - 改善详情大图的滚轮切换与反向滚动反馈，减少连续切图时的误切和位置跳动；
-  - 优化多关键词及带分隔符名称的搜索，减少已有内容无法检索到的情况，并继续优先展示完整名称匹配。
-
-- **工坊与酒馆插件联动：**
-  - 完善已安装 MOD 词条的高亮和详情展示，词条可以显示所属作品与作者来源；
-  - 改善安装内容变化后的词条刷新、详情恢复和异常提示；
-  - 完善面向 AI 助手的 WIKI 检索与资料读取能力，方便在工坊创作时参考人物和世界观设定。
-
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-**更新提示：**已安装高亮插件的用户无需修改安装代码，刷新页面或重新加载酒馆脚本即可使用新版资源。升级工坊后，也请刷新已打开的工坊页面并重新加载相关脚本，再继续安装或更新 MOD。
-
-## Wiki图鉴网站 V5.4-0912
-
-**https://daoyuan.mayuworld.com**
-
-- **更新日志补全：**
-  - 修复仅修改世界书正文、未修改人物摘要或立绘时，角色变更可能遗漏在 changelog 之外的问题；
-  - 这类变更现在会显示简洁的 **人物设定更新** 提示；同时保留已有的字段标签、境界和势力等前后对照，不重复展示技术字段名；
-  - 优化更新记录的卡片宽度与响应式分栏，让首屏和长列表加载后的排版保持一致。
-
-- **人物与设定弹窗优化：**
-  - WIKI 与 Workshop 统一人物、设定详情的图片比例、桌面分栏和移动端尺寸规则，减少两边展示不一致、摘要区多余留白的问题；
-  - 修复长标题、较长摘要和矮屏下的阅读问题：摘要可以完整滚动到末尾，再通过新的滚轮或触摸手势进入正文；减少布局变化和动画结束后的二次跳动。
-
-- **登录与反馈优化：**
-  - 进一步修复 Safari 与酒馆内嵌页面中的 Discord 授权启动、来源校验和失败后重试问题，改善授权完成后的继续操作；
-  - 登录、点赞和访问诊断会区分实际失败阶段与未知状态，避免把不同原因统一显示为无法处理的通用错误；
-  - 优化表单和弹窗中的帮助、错误及状态提示，长说明可以展开阅读，提示出现时不再挤动主要输入框和操作按钮。
-
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-**更新提示：**本次为 V5.4 的体验与稳定性更新。已安装高亮插件的用户无需替换安装代码；请刷新 WIKI、已打开的工坊页面，并刷新酒馆或重新加载相关脚本后再使用。安装或应用 MOD 的过程中请勿刷新、关闭工坊或切换角色。
-
-## Wiki图鉴网站 V5.4-0913
-
-**https://daoyuan.mayuworld.com**
-
-- **搜索模式更新：**
-  - 人物搜索新增 **简要** 与 **＋正文** 两种范围，默认使用简要搜索，匹配名称、别名和基础关键词，并保留拼音检索；
-  - **＋正文** 在简要搜索的基础上增加人物正文内容，不替代原有名称和关键词匹配。
-
-- **导航与画廊优化：**
-  - 桌面顶栏向下滚动时自动收起、向上滚动时恢复，为内容留出更多空间；搜索框获得焦点或菜单展开时保持可用；
-  - 手机端将 **工坊** 入口与人物、设定、气运、变更四个站内分区分开，减少跨站跳转与分区切换混淆；
-  - 修复收起、展开人物筛选栏时画廊滚动位置跳动和导航被遮挡的问题。
-
-- **字体与界面优化：**
-  - 完善 WIKI 与 Workshop 共用的中文字体及回退配置，统一文字呈现；
-  - 调整顶栏、移动端导航的间距、选中状态和键盘焦点提示。
-
-- **TauriTavern 兼容修复：**
-  - 修复 iOS／macOS TauriTavern 中，点击 Workshop 角色或设定词条后因内嵌页面被拦截而提示 **内容加载失败** 的问题；同步修复 WIKI 点赞内嵌页面的同类配置；
-  - 独立状态服务徽章的显示不在本次修复范围内。
-
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-**更新提示：**无需替换插件安装代码。使用前请刷新 WIKI、已打开的工坊页面，并刷新酒馆或重新加载相关脚本；安装或应用 MOD 的过程中请勿刷新、关闭工坊或切换角色。
-
-## Wiki图鉴网站 V5.4-0915
-
-**https://daoyuan.mayuworld.com**
-
-- **搜索与酒馆内嵌体验：**
-  - 从人物详情、设定、气运和变更页面使用顶栏搜索时，现在会直接在站内切换到人物搜索结果，不再整页重新加载；
-  - 修复由上述整页刷新引起的酒馆内嵌会话中断和连接报错，减少搜索时的重复加载。
-
-- **画廊与侧栏优化：**
-  - 优化人物筛选栏、设定和气运目录侧栏的收起与展开，卡片会随可用宽度平滑调整；
-  - 连续切换侧栏或在动画期间滚动时，可以及时响应新的操作，减少卡片错位、闪动和旧动画干扰；
-  - 改善人物卡片的尺寸测量与布局衔接，减少侧栏变化时不必要的重复渲染。
-
-- **加载与详情弹窗优化：**
-  - 人物画廊及设定、气运阅读页的加载占位与实际顶栏、标题和内容布局对齐，减少加载完成后的排版落差；
-  - 修复桌面端设定弹窗的 WIKI 跳转入口与关闭按钮不在同一行的问题，并同步对齐 Workshop 详情弹窗；手机端保留摘要区内的操作入口。
-
-- 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-**更新提示：**无需替换插件安装代码。使用前请刷新 WIKI、已打开的工坊页面，并刷新酒馆或重新加载相关脚本；安装或应用 MOD 的过程中请勿刷新、关闭工坊或切换角色。
-
-## Wiki图鉴网站 V5.4-0917
-
-**https://daoyuan.mayuworld.com**
-
-- **立绘资料更新：**
-  - 同步 V5.4 最新图片资料，补充 **瑶汐、李未晞、叶焚渊** 等角色立绘，并更新对应图鉴内容；
-  - 更新 **檀虹羽** 立绘，同时保留被替换的旧图，仍可在历史立绘中切换查看。
-
-**更新提示：**本次为 V5.4 的立绘资料更新。已安装高亮插件的用户无需替换安装代码，刷新 WIKI 或重新加载相关酒馆脚本后查看。
+Existing users retain that snippet. Refresh Wiki/Workshop and refresh Tavern or
+reload its scripts after an update. Finish any MOD installation/application before
+refreshing, closing Workshop or switching characters. If an incompatible host
+presentation blocks Tavern interaction, refresh and disable the widget script.
+Original game data controls Worldbook rendering; content errors require data fixes.
+Access restrictions at the site's edge can produce HTTP 403 or iframe load failure;
+check the actual environment rather than treating every failure as widget loading.

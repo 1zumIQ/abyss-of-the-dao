@@ -11,6 +11,7 @@ import {
 import {
   encodePublicRouteRegistryFixture,
 } from '../../http/public-route-registry-fixture-file';
+import { PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE } from '../public-production/fixture-contract';
 import {
   CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE,
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
@@ -25,7 +26,7 @@ if (!fixturePath) {
     'daoyuan-workshop-cloudflare-preview-',
   ));
   fixturePath = join(fixtureDirectory, 'registry-fixture.json');
-  const fixture = await createSignedPublicRouteRegistryFixture();
+  const fixture = await createSignedPublicRouteRegistryFixture({ directoryPackageCount: 13 });
   await writeFile(
     fixturePath,
     encodePublicRouteRegistryFixture(fixture),
@@ -34,6 +35,10 @@ if (!fixturePath) {
   process.env[CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE] = fixtureDirectory;
   process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE] = fixturePath;
 }
+
+process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE] = fixturePath;
+
+const publicUse = { ...devices['Desktop Chrome'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN };
 
 export default defineConfig({
   expect: {
@@ -45,6 +50,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testMatch: '**/cloudflare-preview/preview-worker.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
         baseURL: CLOUDFLARE_PREVIEW_ORIGIN,
@@ -52,10 +58,29 @@ export default defineConfig({
         launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
       },
     },
+    {
+      name: 'mobile-webkit-directory',
+      testMatch: '**/public-production/public-production.spec.ts',
+      grep: /the mobile directory keeps variable-height cards separated while scrolling/u,
+      use: { ...devices['iPhone 13'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN },
+    },
+    ...[
+      { name: 'desktop-config', viewport: { width: 1_280, height: 800 } },
+      { name: 'mobile-320-config', viewport: { width: 320, height: 720 } },
+      { name: 'mobile-360-a11y-config', viewport: { width: 360, height: 800 },
+        contextOptions: { forcedColors: 'active' as const, reducedMotion: 'reduce' as const } },
+      { name: 'desktop-public-no-javascript', javaScriptEnabled: false,
+        viewport: { width: 1_280, height: 800 } },
+      { name: 'mobile-360-public-no-javascript', javaScriptEnabled: false,
+        viewport: { width: 360, height: 800 } },
+    ].map(({ name, ...use }) => ({
+      name,
+      testMatch: '**/public-production/public-production.spec.ts',
+      use: { ...publicUse, ...use },
+    })),
   ],
   reporter: 'line',
-  testDir: '.',
-  testMatch: 'preview-worker.spec.ts',
+  testDir: '..',
   timeout: 30_000,
   use: {
     trace: 'retain-on-failure',
@@ -69,7 +94,7 @@ export default defineConfig({
       [CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE]: fixturePath,
     },
     reuseExistingServer: false,
-    timeout: 180_000,
-    url: `${CLOUDFLARE_PREVIEW_ORIGIN}/workshop/configurations`,
+    timeout: 300_000,
+    wait: { stdout: /Cloudflare public HTTP semantics verified/u },
   },
 });

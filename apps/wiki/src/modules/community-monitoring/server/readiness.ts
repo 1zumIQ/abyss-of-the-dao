@@ -1,4 +1,5 @@
 import 'server-only';
+import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { readApplauseRuntimeConfig } from '@/modules/catalog/applause/server';
 import {
@@ -53,10 +54,12 @@ export async function probeWikiCommunityReadiness(
     // The Redis client's functional AbortSignal preserves native abort errors.
     // Upstash/provider messages may include private URLs or commands: never parse them.
     const name = error instanceof Error || error instanceof DOMException ? error.name : null;
-    throw new WikiReadinessError({
+    const mapped = new WikiReadinessError({
       stage: 'redis-probe',
       reason: name === 'TimeoutError' ? 'timeout'
         : name === 'AbortError' ? 'aborted' : 'provider-unavailable',
     });
+    transferFailurePhase(error, mapped);
+    throw mapped;
   }
 }

@@ -1,18 +1,24 @@
+'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import type { WorkshopAuthoringDashboardStageV1 } from '@/modules/authoring/domain';
 
 import './DashboardStatusProgress.css';
 
-export const DASHBOARD_STAGE_COPY: Readonly<Record<WorkshopAuthoringDashboardStageV1, string>> = {
-  draft: '草稿',
-  validating: '正在校验',
-  awaiting_review: '等待审核',
-  rejected: '已驳回',
-  approved: '已批准',
-  publishing: '正在发布',
-  publish_failed: '发布失败',
-  published: '已发布',
-  removed: '已移除',
+export function getDashboardStageCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<WorkshopAuthoringDashboardStageV1, string>> {
+  return {
+  draft: translate(messages, locale, "dashboardStageCopy.draft"),
+  validating: translate(messages, locale, "dashboardStageCopy.validating"),
+  awaiting_review: translate(messages, locale, "dashboardStageCopy.awaitingReview"),
+  rejected: translate(messages, locale, "dashboardStageCopy.rejected"),
+  approved: translate(messages, locale, "dashboardStageCopy.approved"),
+  publishing: translate(messages, locale, "dashboardStageCopy.publishing"),
+  publish_failed: translate(messages, locale, "dashboardStageCopy.publicationFailed"),
+  published: translate(messages, locale, "dashboardStatItems.published"),
+  removed: translate(messages, locale, "dashboardStageCopy.removed"),
 };
+}
 
 export const DASHBOARD_STAGE_OPTIONS = [
   'draft',
@@ -26,20 +32,11 @@ export const DASHBOARD_STAGE_OPTIONS = [
   'removed',
 ] as const satisfies readonly WorkshopAuthoringDashboardStageV1[];
 
-const DASHBOARD_PROGRESS_STEPS = [
-  { id: 'draft', label: '编辑草稿' },
-  { id: 'review', label: '提交审核' },
-  { id: 'publish', label: '发布上线' },
-] as const;
+
 
 export type DashboardProgressStepState = 'pending' | 'done' | 'current' | 'failed';
 
-const PROGRESS_STATE_COPY: Readonly<Record<DashboardProgressStepState, string>> = {
-  pending: '尚未开始',
-  done: '已完成',
-  current: '当前阶段',
-  failed: '未通过',
-};
+
 
 export function dashboardProgressStates(
   stage: WorkshopAuthoringDashboardStageV1,
@@ -82,11 +79,24 @@ export interface DashboardStatusProgressProps {
 }
 
 export function DashboardStatusProgress({ stage }: DashboardStatusProgressProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const DASHBOARD_PROGRESS_STEPS = [
+  { id: 'draft', label: translateCopy("dashboardProgressSteps.editDraft") },
+  { id: 'review', label: translateCopy("dashboardProgressSteps.submitForReview") },
+  { id: 'publish', label: translateCopy("dashboardProgressSteps.publish") },
+] as const;
+  const PROGRESS_STATE_COPY: Readonly<Record<DashboardProgressStepState, string>> = {
+  pending: translateCopy("progressStateCopy.notStarted"),
+  done: translateCopy("progressStateCopy.completed"),
+  current: translateCopy("progressStateCopy.currentStage"),
+  failed: translateCopy("progressStateCopy.failed"),
+};
   const states = dashboardProgressStates(stage);
 
   return (
     <ol
-      aria-label={`发布进度：${DASHBOARD_STAGE_COPY[stage]}`}
+      aria-label={translateCopy("dashboardstatusprogress.publicationProgress", { value1: String(getDashboardStageCopy(locale)[stage]) })}
       className="c-dashboard-progress"
       data-stage={stage}
       data-tone={progressTone(stage)}

@@ -1,3 +1,5 @@
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { termPopoverMessages } from './messages';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 import type { TermResolutionKind } from '@daoyuan/catalog/terms/domain';
 
@@ -53,7 +55,9 @@ export type TermPopoverConfig = {
     alternatives: readonly TermPopoverRecord[];
   };
   actionLabel: string;
-  /** 首帧渲染前写入 `data-theme`,避免挂载后翻转导致的暗色闪烁。 */
+  /** Language for this in-memory popover; omitted configurations use English. */
+  locale?: Locale;
+  /** Set data-theme before the first render to avoid a dark flash after mounting. */
   theme?: EmbedTheme;
 };
 
@@ -67,7 +71,8 @@ const BaseHTMLElement = typeof HTMLElement === 'undefined'
 
 export class DaoTermPopoverElement extends BaseHTMLElement {
   private anchor?: HTMLElement;
-  private actionLabel = '打开';
+  private actionLabel = translate(termPopoverMessages, 'en', 'open');
+  private locale: Locale = 'en';
   private records: TermPopoverRecord[] = [];
   private currentRecordId = '';
 
@@ -98,6 +103,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
   configure(config: TermPopoverConfig): void {
     this.anchor = config.anchor instanceof HTMLElement ? config.anchor : undefined;
     this.actionLabel = config.actionLabel;
+    this.locale = config.locale ?? 'en';
     this.records = uniqueRecords([config.records.primary, ...config.records.alternatives]);
     this.currentRecordId = config.records.primary.id;
     if (config.theme) {
@@ -224,9 +230,10 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         ? `<p class="c-term-popover__summary c-term-popover__summary--attribution"><cite>${escapeHtml(summaryText)}</cite></p>`
         : `<p class="c-term-popover__summary" data-term-popover-summary>${escapeHtml(summaryText)}</p>`
       : '';
+    const relatedLabel = escapeHtml(translate(termPopoverMessages, this.locale, 'related'));
     const related = this.records.length > 1
-      ? `<div class="c-term-popover__related" aria-label="相关词条">
-          <p class="c-term-popover__related-label">相关词条</p>
+      ? `<div class="c-term-popover__related" aria-label="${relatedLabel}">
+          <p class="c-term-popover__related-label">${relatedLabel}</p>
           <div class="c-term-popover__related-list">
             ${this.records.map((item) => this.renderRelatedButton(item)).join('')}
           </div>
@@ -289,7 +296,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           z-index: 2147483646;
         }
 
-        /* 宿主 widget 依其主题判断在宿主元素上写 data-theme,弹层随变量翻转。 */
+        /* The host Widget writes data-theme on the host element; the popover follows its variables. */
         :host([data-theme='light']) {
           --dao-popover-bg: rgba(252, 251, 247, 0.98);
           --dao-popover-bg-solid: rgb(252, 251, 247);

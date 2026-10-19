@@ -80,7 +80,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.queryByRole('img', { name: '排名加载中' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: "Loading rank" })).not.toBeInTheDocument();
   });
 
   it('switches the favorite action to cancel when the character is collected', () => {
@@ -94,7 +94,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Remove 林若悠 from favorites" })).toBeInTheDocument();
   });
 
   it('marks male characters that support female portraits', () => {
@@ -127,12 +127,12 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const symbol = screen.getByLabelText('性别：男，可切换女性画像');
+    const symbol = screen.getByLabelText("Gender: male, female portrait available");
     expect(symbol).toHaveTextContent('♂');
     expect(symbol).toHaveTextContent('♀');
   });
 
-  it('uses female portrait assets when the female preference is enabled', () => {
+  it('uses the female preference only for characters with a supported portrait', () => {
     const maleWithFemalePortrait = {
       ...character,
       name: '韩立',
@@ -152,7 +152,7 @@ describe('CharacterCard', () => {
       },
     } satisfies GalleryCharacter;
 
-    render(
+    const { rerender } = render(
       <CharacterCard
         character={maleWithFemalePortrait}
         version="v52"
@@ -168,10 +168,8 @@ describe('CharacterCard', () => {
     fireEvent.error(screen.getByRole('img', { name: '韩立' }));
 
     expect(screen.getByRole('img', { name: '韩立' })).toHaveTextContent('韩立');
-  });
 
-  it('falls back to the default portrait when female assets are requested but unsupported', () => {
-    render(
+    rerender(
       <CharacterCard
         character={character}
         version="v52"
@@ -185,9 +183,14 @@ describe('CharacterCard', () => {
     expectPortraitSource('林若悠', character.portrait.url);
   });
 
-  it('uses a special portrait when requested and falls back when unavailable', () => {
+  it.each([false, true])('uses a special portrait with female preference %s and falls back when unavailable', (female) => {
     const characterWithSpecialPortrait = {
       ...character,
+      gender: '男',
+      femalePortrait: {
+        ...character.portrait,
+        url: '/portraits/lin-female.webp',
+      },
       specialPortrait: {
         url: '/portraits/lin-special.webp',
         width: 1600,
@@ -202,7 +205,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitPreferences={{ female: false, special: true }}
+        portraitPreferences={{ female, special: true }}
       />,
     );
 
@@ -215,43 +218,10 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitPreferences={{ female: false, special: true }}
+        portraitPreferences={{ female, special: true }}
       />,
     );
     expectPortraitSource('林若悠', character.portrait.url);
-  });
-
-  it('uses special before female for a character that supports both variants', () => {
-    const characterWithBothPortraits = {
-      ...character,
-      name: '双立绘角色',
-      gender: '男',
-      femalePortrait: {
-        url: '/portraits/both-female.webp',
-        width: 1024,
-        height: 1536,
-        blurDataURL: 'data:image/webp;base64,UklGRg==',
-      },
-      specialPortrait: {
-        url: '/portraits/both-special.webp',
-        width: 1024,
-        height: 1536,
-        blurDataURL: 'data:image/webp;base64,UklGRg==',
-      },
-    } satisfies GalleryCharacter;
-
-    render(
-      <CharacterCard
-        character={characterWithBothPortraits}
-        version="v52"
-        favorite={false}
-        onToggleFavorite={vi.fn()}
-        onOpen={vi.fn()}
-        portraitPreferences={{ female: true, special: true }}
-      />,
-    );
-
-    expectPortraitSource('双立绘角色', characterWithBothPortraits.specialPortrait.url);
   });
 
   it('falls back to the text avatar when the canonical portrait fails', () => {
@@ -284,7 +254,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
     expect(onRouteIntent).not.toHaveBeenCalled();
 
     expectPortraitSource('林若悠', character.portrait.url);
@@ -316,7 +286,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
     expect(link).toHaveAttribute(
       'href',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -350,7 +320,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    fireEvent.mouseEnter(screen.getByRole('link', { name: '查看 林若悠 详情' }));
+    fireEvent.mouseEnter(screen.getByRole('link', { name: "View 林若悠 details" }));
     expect(onRouteIntent).toHaveBeenLastCalledWith({
       href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
@@ -366,7 +336,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const updatedLink = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    const updatedLink = screen.getByRole('link', { name: "View 林若悠 details" });
 
     fireEvent.focus(updatedLink);
 

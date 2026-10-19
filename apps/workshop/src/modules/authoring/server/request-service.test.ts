@@ -33,7 +33,6 @@ const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac0';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const blobId = `sha256:${'a'.repeat(64)}`;
-const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ab8';
 
 function currentDraftSource(
   style = '.hero { background: url(./snow.webp); }',
@@ -186,31 +185,38 @@ describe('Workshop authoring request service', () => {
     expect(result).not.toHaveProperty('cleanupOutboxIds');
   });
 
-  it('creates next-version Drafts inside the identity mutation transaction', async () => {
-    const createNextVersionDraft = vi.fn<
-      WorkshopAuthoringService<typeof transaction>['createNextVersionDraft']
-    >(async () => ({
-      packageRecordId: actor.profileId,
-      packageId: `mod:${actor.publisherId}.snow`,
-      workItemId: '01890d57-02d8-7cc1-98a1-123456789abe',
-      draftId,
-      revision: 0,
-      baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
-      baseVersion: '1.2.3',
-    }));
+  it('creates a next-version Draft with the authenticated mutation identity', async () => {
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
-      serviceWith({ createNextVersionDraft }),
+      serviceWith({
+        async createNextVersionDraft(currentActor, currentTransaction, command) {
+          if (currentTransaction !== transaction) throw new Error('Expected identity transaction');
+          return {
+            packageRecordId: command.data.packageRecordId,
+            packageId: `mod:${currentActor.publisherId}.snow`,
+            workItemId: '01890d57-02d8-7cc1-98a1-123456789abe',
+            draftId,
+            revision: 0,
+            baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+            baseVersion: '1.2.3',
+          };
+        },
+      }),
       currentDraftPersistenceWith(),
     );
-    const command = {
-      schemaVersion: 1 as const,
-      data: { clientRequestId, packageRecordId: actor.profileId },
-    };
 
-    await expect(authoring.createNextVersionDraft(request, command, environment)).resolves
-      .toMatchObject({ baseVersion: '1.2.3' });
-    expect(createNextVersionDraft).toHaveBeenCalledWith(actor, transaction, command);
+    await expect(authoring.createNextVersionDraft(request, {
+      schemaVersion: 1,
+      data: {
+        clientRequestId: '01890d57-02d8-7cc1-98a1-123456789ab8',
+        packageRecordId: actor.profileId,
+      },
+    }, environment)).resolves.toMatchObject({
+      packageRecordId: actor.profileId,
+      packageId: `mod:${actor.publisherId}.snow`,
+      draftId,
+      baseVersion: '1.2.3',
+    });
   });
 
   it('rolls back lazy profile creation when the asset Draft is not visible', async () => {

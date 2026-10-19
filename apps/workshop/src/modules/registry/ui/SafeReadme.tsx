@@ -1,3 +1,8 @@
+'use client';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { SafeMarkdown } from './SafeMarkdown';
 
 export { isAllowedReadmeImageUrl } from './SafeMarkdown';
@@ -7,12 +12,13 @@ export interface SafeReadmeProps {
   allowedImageUrls: readonly string[];
 }
 
-/** 版本说明渲染: 通用安全 Markdown 管线 + README 专属锚点 id 与占位文案。 */
+/** Render release notes using the safe Markdown pipeline with README-specific anchors and placeholders. */
 export function SafeReadme({ source, allowedImageUrls }: SafeReadmeProps) {
+  const t = useTranslations(registryMessages);
   return (
     <SafeMarkdown
       fragmentIdPrefix="readme-"
-      hiddenImageLabel="README 图片已隐藏"
+      hiddenImageLabel={t("readme_image_hidden")}
       source={source}
       allowedImageUrls={allowedImageUrls}
     />

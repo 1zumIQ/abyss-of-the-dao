@@ -180,7 +180,7 @@ function bridgeHostHtml(): string {
 
 function tavernHostHtml(): string {
   return `<!doctype html>
-    <html lang="zh-CN">
+    <html lang="en">
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -796,7 +796,7 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
 
   await openWorkshopThroughPublicApi(page);
   const modal = page.locator('#daoyuan-workshop-modal');
-  const workshopFrame = modal.locator('iframe[title="道渊工坊"]');
+  const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
   await expect(modal).toBeVisible();
   await expect(workshopFrame).toHaveCount(1);
   const workshopFrameUrl = new URL(
@@ -812,26 +812,26 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   expect(dialogBounds?.height).toBe(page.viewportSize()?.height);
 
   const surface = page.frameLocator(
-    '#daoyuan-workshop-modal iframe[title="道渊工坊"]',
+    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
   );
   const pageCloseButton = surface.getByRole('button', {
-    name: /Tavern 已连接.*关闭 Workshop/u,
+    name: /Tavern connected.*Close Workshop/u,
   });
   await expect(pageCloseButton).toBeVisible();
   const captureAction = surface.getByRole('button', {
-    name: '重新读取',
+    name: "Reload ",
     exact: true,
   });
   await expect(captureAction).toHaveCount(1);
   await expect(captureAction).toBeVisible();
   const configurationHeading = surface.getByRole('heading', {
     level: 1,
-    name: /配置/u,
+    name: /Configuration/u,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
   await expect(modal.getByRole('status')).toBeHidden();
-  await expect(modal.getByRole('button', { name: '关闭', exact: true }))
+  await expect(modal.getByRole('button', { name: 'Close', exact: true }))
     .toBeHidden();
 
   bootstrapUrl.search = '?fixture=3';
@@ -843,8 +843,8 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
     currentIsPrevious: false,
   });
   await expect(workshopFrame).toHaveCount(0);
-  await expect(modal).toContainText('控制器已重新加载');
-  await modal.getByRole('button', { name: '重新加载' }).click();
+  await expect(modal).toContainText('The controller reloaded');
+  await modal.getByRole('button', { name: "Reload" }).click();
   await expect(workshopFrame).toHaveCount(1);
   await expect(pageCloseButton).toBeVisible();
 
@@ -855,8 +855,8 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
     fixture.characterId = 'other-character.png';
     fixture.emitChatChanged();
   });
-  await expect(modal).toContainText('当前角色已切换');
-  await modal.getByRole('button', { name: '加载当前角色' }).click();
+  await expect(modal).toContainText('The current character changed');
+  await modal.getByRole('button', { name: 'Load current character' }).click();
   await expect(workshopFrame).toHaveCount(1);
   await expect(pageCloseButton).toBeVisible();
 

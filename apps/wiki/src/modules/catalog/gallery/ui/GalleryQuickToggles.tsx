@@ -1,24 +1,28 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Sparkles, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { cn } from '@daoyuan/ui/cn';
 
 export function FavoritesOnlyButton({
   id,
   favoritesOnly,
   onFavoritesOnlyChange,
-  label = '收藏',
+  label: providedLabel,
 }: {
   id: string;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
   label?: string;
 }) {
+  const t = useTranslations(messages);
+  const label = providedLabel ?? t('favorites');
   return (
-    <Button
+    <PillButton
       id={id}
       type="button"
       variant="ghost"
@@ -27,10 +31,10 @@ export function FavoritesOnlyButton({
       onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
       aria-pressed={favoritesOnly}
       aria-label={label}
-      title="只看收藏"
+      title={t('favoritesOnly')}
     >
       <Star aria-hidden="true" fill={favoritesOnly ? 'currentColor' : 'none'} />
-    </Button>
+    </PillButton>
   );
 }
 
@@ -52,7 +56,7 @@ function PortraitPreferenceButton({
   children: ReactNode;
 }) {
   return (
-    <Button
+    <PillButton
       id={id}
       type="button"
       variant="ghost"
@@ -65,7 +69,7 @@ function PortraitPreferenceButton({
       disabled={disabled}
     >
       {children}
-    </Button>
+    </PillButton>
   );
 }
 
@@ -80,11 +84,12 @@ export function PortraitVariantButton({
   onActiveChange: (value: boolean) => void;
   disabled: boolean;
 }) {
+  const t = useTranslations(messages);
   const label = disabled
-    ? '当前版本暂无女版立绘'
+    ? t('femalePortraitUnavailable')
     : active
-      ? '立绘默认显示女版'
-      : '切换到女版立绘';
+      ? t('femalePortraitDefault')
+      : t('switchToFemalePortrait');
 
   return (
     <PortraitPreferenceButton
@@ -118,11 +123,12 @@ export function SpecialPortraitButton({
   onActiveChange: (value: boolean) => void;
   disabled: boolean;
 }) {
+  const t = useTranslations(messages);
   const label = disabled
-    ? '当前版本暂无特殊立绘'
+    ? t('specialPortraitUnavailable')
     : active
-      ? '立绘默认显示特殊版'
-      : '切换到特殊版立绘';
+      ? t('specialPortraitDefault')
+      : t('switchToSpecialPortraitVariant');
 
   return (
     <PortraitPreferenceButton

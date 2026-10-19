@@ -61,6 +61,7 @@ export type WorkshopConsumerRevalidationSmokeResult = Readonly<{
 
 type WorkshopConsumerRevalidationSmokeInput = Readonly<{
   publicSiteOrigin: string;
+  representation?: 'html' | 'rsc';
   publish: () => Promise<void>;
   fetchImplementation?: typeof fetch;
   wait?: (milliseconds: number) => Promise<void>;
@@ -77,7 +78,7 @@ function smokeFailure(reason: string, cause?: unknown): Error {
   );
 }
 
-function publicWorkshopUrl(publicSiteOrigin: string): URL {
+function publicWorkshopUrl(publicSiteOrigin: string, representation: 'html' | 'rsc'): URL {
   let origin: URL;
   try {
     origin = new URL(publicSiteOrigin);
@@ -92,7 +93,9 @@ function publicWorkshopUrl(publicSiteOrigin: string): URL {
   ) {
     throw smokeFailure('has an invalid public site origin');
   }
-  return new URL(PUBLIC_WORKSHOP_PATH, origin);
+  const url = new URL(PUBLIC_WORKSHOP_PATH, origin);
+  if (representation === 'rsc') url.search = '?_rsc';
+  return url;
 }
 
 async function rejectProbe(response: Response, reason: string): Promise<never> {
@@ -124,12 +127,16 @@ async function probePublicWorkshop(
   url: URL,
   fetchImplementation: typeof fetch,
 ): Promise<LocatedWorkshopConsumerCacheProbe> {
+  const isRsc = url.searchParams.has('_rsc');
+  const expectedContentType = isRsc ? 'text/x-component' : 'text/html';
   let response: Response;
   try {
     response = await fetchImplementation(url, {
       method: 'GET',
       headers: {
-        Accept: 'text/html',
+        Accept: expectedContentType,
+        ...(isRsc ? { RSC: '1' } : {}),
+        'Accept-Language': 'en',
         'User-Agent': 'Daoyuan-Workshop-Revalidation-Smoke',
       },
       redirect: 'manual',
@@ -149,8 +156,8 @@ async function probePublicWorkshop(
     ?.split(';', 1)[0]
     ?.trim()
     .toLowerCase();
-  if (contentType !== 'text/html') {
-    return rejectProbe(response, 'expected an HTML document');
+  if (contentType !== expectedContentType) {
+    return rejectProbe(response, `expected ${expectedContentType}`);
   }
   const cacheStatus = parseCacheStatus(
     response.headers.get('x-vinext-cache') ?? response.headers.get('cf-cache-status'),
@@ -205,13 +212,14 @@ function publicProbe(
 
 /**
  * Proves the deployed Queue -> Registry consumer -> cache-tag purge path by
- * observing one public cache generation move from HIT to cold and back to HIT.
+ * observing one public HTML or full-navigation RSC cache generation move from
+ * HIT to cold and back to HIT.
  * Queue acceptance alone is deliberately insufficient.
  */
 export async function runWorkshopConsumerRevalidationSmoke(
   input: WorkshopConsumerRevalidationSmokeInput,
 ): Promise<WorkshopConsumerRevalidationSmokeResult> {
-  const url = publicWorkshopUrl(input.publicSiteOrigin);
+  const url = publicWorkshopUrl(input.publicSiteOrigin, input.representation ?? 'html');
   const fetchImplementation = input.fetchImplementation ?? fetch;
   const wait = input.wait ?? defaultWait;
   const baseline = await establishCacheHit(url, fetchImplementation, wait);
@@ -288,11 +296,15 @@ async function main(): Promise<void> {
     apiToken: deploymentInput.apiToken,
     target,
   });
-  const result = await runWorkshopConsumerRevalidationSmoke({
-    publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
-    publish: hook.publish,
-  });
-  for (const line of formatResult(target, result)) console.log(line);
+  for (const representation of ['html', 'rsc'] as const) {
+    const result = await runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
+      representation,
+      publish: hook.publish,
+    });
+    console.log(`Representation: ${representation.toUpperCase()}`);
+    for (const line of formatResult(target, result)) console.log(line);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

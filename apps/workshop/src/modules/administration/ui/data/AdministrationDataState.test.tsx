@@ -15,30 +15,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
+  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
     <a {...props}>{children}</a>
   ),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
-vi.mock('@/modules/shell/ui', () => ({
-  StatePanel: () => <div>管理数据暂时不可用</div>,
-  WorkshopDataFailure: ({
-    error,
-    forbiddenActions,
-  }: {
-    error: { status?: number };
-    forbiddenActions?: ComponentProps<'div'>['children'];
-  }) => (
-    <>
-      <h2>{error.status === 401
-        ? '登录后继续访问管理中心'
-        : '当前账号没有管理权限'}</h2>
-      {forbiddenActions}
-    </>
-  ),
-  WorkshopNavigationLink: ({ children, ...props }: ComponentProps<'a'>) => (
-    <a {...props}>{children}</a>
-  ),
+vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
+}));
+vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
+  WorkshopLoginAction: () => <button type="button">Sign in</button>,
 }));
 
 describe('AdministrationDataFailure', () => {
@@ -51,11 +37,11 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '当前账号没有管理权限' }))
+    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
       .toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回创作中心' }))
+    expect(screen.getByRole('link', { name: "Return to creation center" }))
       .toHaveAttribute('href', '/workshop/dashboard');
-    expect(screen.getByRole('link', { name: '返回公开目录' }))
+    expect(screen.getByRole('link', { name: "Return to public directory" }))
       .toHaveAttribute('href', '/workshop');
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
@@ -69,18 +55,21 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '登录后继续访问管理中心' }))
+    expect(screen.getByRole('heading', { name: /sign in.*administration/iu }))
       .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
   it('uses the not-found route only for a genuinely missing resource', () => {
-    expect(() => AdministrationDataFailure({
-      error: new WorkshopDataError('http', '不存在', 404),
-      notFoundWhenMissing: true,
-      reset: vi.fn(),
-      returnTo: '/workshop/admin/packages',
-    })).toThrow('not found');
-    expect(mocks.notFound).toHaveBeenCalledOnce();
+    expect(() => render(
+      <AdministrationDataFailure
+        error={new WorkshopDataError('http', '不存在', 404)}
+        notFoundWhenMissing
+        reset={vi.fn()}
+        returnTo="/workshop/admin/packages"
+      />,
+    )).toThrow('not found');
+    expect(mocks.notFound).toHaveBeenCalled();
   });
 
   it('presents a missing collection endpoint as a service failure', () => {
@@ -93,7 +82,8 @@ describe('AdministrationDataFailure', () => {
     );
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { name: '当前账号没有管理权限' }))
+    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
       .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
   });
 });

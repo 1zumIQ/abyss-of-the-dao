@@ -1,7 +1,10 @@
 'use client';
 
+import { useLocale } from '@daoyuan/i18n/react';
 import {
   createBrowserAuthFacade,
+  getAuthMessage,
+  type AuthMessageKey,
   isBrowserAuthLoginPending,
   type BrowserAuthFacade,
   type BrowserConsumerAuthorization,
@@ -46,7 +49,7 @@ export type AuthContextValue = {
 };
 
 export type AuthNotice = {
-  message: string;
+  message: ReactNode;
   tone: 'info' | 'success' | 'error';
 };
 
@@ -72,6 +75,7 @@ export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
 
 export type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
   state: AuthPromptState;
+  consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;
   onLogin(): void;
 };
@@ -104,6 +108,11 @@ const AuthContext = createContext<AuthContextValue>({
   requireConsumer: () => true,
 });
 
+function AuthConnectedNotice() {
+  const { locale } = useLocale();
+  return getAuthMessage('connected', locale);
+}
+
 export function AuthProvider({
   children,
   isEmbed = false,
@@ -111,6 +120,7 @@ export function AuthProvider({
   onPromptDismiss,
   Dialogs,
 }: AuthProviderProps) {
+  const { locale } = useLocale();
   const [facade] = useState<BrowserAuthFacade>(() => createBrowserAuthFacade({
     surface: isEmbed ? 'wiki-iframe' : 'wiki-top-level',
   }));
@@ -124,10 +134,10 @@ export function AuthProvider({
   const { session, status } = snapshot;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsError, setSettingsError] = useState<string>();
+  const [settingsError, setSettingsError] = useState<AuthMessageKey>();
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
-  const [prompt, setPrompt] = useState<AuthPromptState>({
+  const [prompt, setPrompt] = useState<Pick<AuthPromptState, 'open' | 'reason'> & { errorKey?: AuthMessageKey; consumerPolicyId?: ConsumerPolicyId }>({
     open: false,
     reason: 'required',
   });
@@ -136,12 +146,13 @@ export function AuthProvider({
 
   const showPrompt = useCallback((
     reason: AuthPromptState['reason'],
-    error?: string,
+    errorKey?: AuthMessageKey,
   ) => {
     setPrompt({
       open: true,
       reason,
-      ...(error ? { error } : {}),
+      consumerPolicyId: promptConsumerPolicyId.current,
+      ...(errorKey ? { errorKey } : {}),
     });
   }, []);
 
@@ -157,8 +168,7 @@ export function AuthProvider({
       setPrompt((current) => ({
         ...current,
         open: false,
-        error: undefined,
-        notice: undefined,
+        errorKey: undefined,
       }));
       return true;
     }
@@ -175,16 +185,15 @@ export function AuthProvider({
         setPrompt((current) => ({
           ...current,
           open: false,
-          error: undefined,
-          notice: undefined,
-        }));
+          errorKey: undefined,
+          }));
       }
       return authorized;
     }
     promptConsumerPolicyId.current = consumerPolicyId;
     showPrompt(
       reason,
-      outcome.kind === 'failure' ? outcome.presentation.message : undefined,
+      outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
     );
     return false;
   }, [facade, showPrompt]);
@@ -196,21 +205,6 @@ export function AuthProvider({
         case 'redirected':
           return;
         case 'authenticated':
-          promptConsumerPolicyId.current = undefined;
-          setSettingsError(undefined);
-          setLogoutFailed(false);
-          if (result.intent === 'settings') {
-            setSettingsOpen(true);
-            return;
-          }
-          setPrompt((current) => ({
-            ...current,
-            open: false,
-            error: undefined,
-            notice: undefined,
-          }));
-          notify?.({ message: 'Discord 已连接', tone: 'success' });
-          return;
         case 'authorized':
           promptConsumerPolicyId.current = undefined;
           setSettingsError(undefined);
@@ -222,26 +216,18 @@ export function AuthProvider({
           setPrompt((current) => ({
             ...current,
             open: false,
-            error: undefined,
-            notice: undefined,
+            errorKey: undefined,
           }));
-          notify?.({ message: 'Discord 已连接', tone: 'success' });
+          notify?.({ message: <AuthConnectedNotice />, tone: 'success' });
           return;
         case 'user-cancelled':
-          if (result.intent === 'settings') {
-            setSettingsOpen(true);
-            setSettingsError(result.presentation.message);
-            return;
-          }
-          showPrompt('required', result.presentation.message);
-          return;
         case 'failure':
           if (result.intent === 'settings') {
             setSettingsOpen(true);
-            setSettingsError(result.presentation.message);
+            setSettingsError(result.presentation.messageKey);
             return;
           }
-          showPrompt('required', result.presentation.message);
+          showPrompt('required', result.presentation.messageKey);
       }
     };
     return facade.subscribeLoginResults(handleLoginResult);
@@ -263,8 +249,7 @@ export function AuthProvider({
     setPrompt((current) => ({
       ...current,
       open: false,
-      error: undefined,
-      notice: undefined,
+      errorKey: undefined,
     }));
   }, [session, snapshot.consumerAuthorizations]);
 
@@ -277,11 +262,15 @@ export function AuthProvider({
   }, [facade]);
 
   useEffect(() => {
+    if (!isEmbed) void facade.loadSession();
+  }, [facade, isEmbed]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
     let active = true;
     void facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID).then((result) => {
       if (active && result.kind === 'failure') {
-        setSettingsError((current) => current ?? result.presentation.message);
+        setSettingsError((current) => current ?? result.presentation.messageKey);
       }
     });
     return () => { active = false; };
@@ -293,8 +282,7 @@ export function AuthProvider({
     promptConsumerPolicyId.current = undefined;
     setPrompt((current) => ({
       ...current,
-      error: undefined,
-      notice: undefined,
+      errorKey: undefined,
       open: false,
     }));
   }, [facade]);
@@ -308,7 +296,7 @@ export function AuthProvider({
     if (outcome.kind === 'authenticated') return true;
     showPrompt(
       'required',
-      outcome.kind === 'failure' ? outcome.presentation.message : undefined,
+      outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
     );
     return false;
   }, [facade, showPrompt]);
@@ -360,8 +348,7 @@ export function AuthProvider({
     setLogoutFailed(false);
     setPrompt((current) => ({
       ...current,
-      error: undefined,
-      notice: undefined,
+      errorKey: undefined,
     }));
     const consumerPolicyId = intent === 'prompt'
       ? promptConsumerPolicyId.current
@@ -377,7 +364,7 @@ export function AuthProvider({
     setLogoutPending(false);
     setLogoutFailed(result.kind === 'failure');
     if (result.kind === 'failure') {
-      setSettingsError(result.presentation.message);
+      setSettingsError(result.presentation.messageKey);
       return false;
     }
     return true;
@@ -415,8 +402,10 @@ export function AuthProvider({
   };
 
   const promptState: AuthPromptState = {
-    ...prompt,
-    ...(snapshot.flow.notice ? { notice: snapshot.flow.notice } : {}),
+    open: prompt.open,
+    reason: prompt.reason,
+    ...(prompt.errorKey ? { error: getAuthMessage(prompt.errorKey, locale) } : {}),
+    ...(snapshot.flow.noticeKey ? { notice: getAuthMessage(snapshot.flow.noticeKey, locale) } : {}),
   };
 
   return (
@@ -433,13 +422,13 @@ export function AuthProvider({
                 setSettingsOpen(open);
               },
               ...loginFlow,
-              notice: snapshot.flow.notice,
+              notice: snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined,
               status,
               consumerAuthorizations: snapshot.consumerAuthorizations,
               logoutPending,
               logoutFailed,
               ...(session ? { session } : {}),
-              ...(settingsError ? { error: settingsError } : {}),
+              ...(settingsError ? { error: getAuthMessage(settingsError, locale) } : {}),
               onLogin: () => startDiscordLogin('settings'),
               onLogout: () => {
                 void logout();
@@ -449,6 +438,7 @@ export function AuthProvider({
           prompt={{
             ...loginFlow,
             state: promptState,
+            consumerPolicyId: prompt.consumerPolicyId,
             onOpenChange: (open) => {
               if (open) {
                 setPrompt((current) => ({ ...current, open: true }));

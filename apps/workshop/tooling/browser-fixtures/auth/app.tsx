@@ -27,16 +27,16 @@ function WorkshopConsumerFixture() {
     setResourceStatus(response.status);
   }
   return <>
-    <h1>Workshop 认证验收</h1>
-    <button onClick={() => auth.openSettings(returnTo)}>打开设置</button>
-    <button onClick={() => setInline(true)}>显示页面登录</button>
-    <button onClick={() => { void download(); }}>下载内容</button>
-    <button onClick={() => setPreview(value => value + 1)}>预览内容</button>
+    <h1>Workshop authentication acceptance</h1>
+    <button onClick={() => auth.openSettings(returnTo)}>Open settings</button>
+    <button onClick={() => setInline(true)}>Show inline sign-in</button>
+    <button onClick={() => { void download(); }}>Download content</button>
+    <button onClick={() => setPreview(value => value + 1)}>Preview content</button>
     {preview ? <iframe key={preview} title="Workshop preview" src="/workshop/__e2e__/dpop?preview=1" style={{ width: '95%', height: '50vh' }} /> : null}
-    <output aria-label="共享认证状态">{auth.snapshot.session ? 'Cookie 已连接'
+    <output aria-label="Shared authentication state">{auth.snapshot.session ? 'Cookie connected'
       : auth.snapshot.consumerAuthorizations.some((entry) => entry.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID)
-        ? 'DPoP 已连接' : '未连接'}</output>
-    <output aria-label="下载结果">{resourceStatus === undefined ? '尚未下载' : `资源响应：${resourceStatus}`}</output>
+        ? 'DPoP connected' : 'Not connected'}</output>
+    <output aria-label="Download result">{resourceStatus === undefined ? 'Not downloaded' : `Resource response: ${resourceStatus}`}</output>
     {inline ? <WorkshopLoginAction returnTo={returnTo} /> : null}
     {auth.dialog ? <WorkshopAccountSettingsDialog
       open
@@ -44,7 +44,7 @@ function WorkshopConsumerFixture() {
       onOpenChange={(open) => { if (!open) auth.closeDialog(); }}
       {...(auth.dialog.kind === 'consumer' ? {
         consumerPolicyId: auth.dialog.consumerPolicyId,
-        initialError: auth.dialog.initialError,
+        initialErrorKey: auth.dialog.initialErrorKey,
         onConsumerAuthorized: auth.completeConsumerAuthorization,
       } : {})}
     /> : null}

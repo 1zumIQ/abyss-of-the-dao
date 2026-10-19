@@ -2,8 +2,6 @@ import { v4 as uuidV4 } from 'uuid';
 
 import {
   sessionHistoryMarker,
-  sessionHistoryMarkersEqual,
-  sessionHistoryTraversalDelta,
   withSessionHistoryMarker,
   type SessionHistoryMarker,
 } from '@/platform/browser/session-history';
@@ -11,16 +9,6 @@ import {
 import type { DraftCoordinatorSnapshot } from './draft-mutation-coordinator';
 
 export type DraftNavigationBlockReason = 'dirty' | 'saving' | 'conflict';
-
-// 会话历史 marker 的纯函数部分已下沉到 platform/browser/session-history,
-// 供公开区返回链接等非 authoring 消费者复用;此处保留既有导出名称。
-export {
-  sessionHistoryMarker as draftHistoryMarker,
-  sessionHistoryMarkersEqual as draftHistoryMarkersEqual,
-  sessionHistoryTraversalDelta as draftHistoryTraversalDelta,
-  withSessionHistoryMarker as withDraftHistoryMarker,
-  type SessionHistoryMarker as DraftHistoryMarker,
-};
 
 export type WorkshopHistoryTracker = {
   current: SessionHistoryMarker | null;
@@ -83,34 +71,24 @@ export function installWorkshopHistoryTracker(browser: Window): WorkshopHistoryT
   return tracker;
 }
 
-export type DraftTraverseNavigationTarget = Readonly<{
-  key: string;
-  index: number;
-}>;
-
-export function draftTraverseNavigationTarget(event: Readonly<{
+/** Returns the stable destination key of a cancelable, replayable traversal. */
+export function draftTraverseNavigationKey(event: Readonly<{
   navigationType: string;
   cancelable: boolean;
   canIntercept: boolean;
   destination: Readonly<{
     sameDocument: boolean;
     key: string;
-    index: number;
   }>;
-}>): DraftTraverseNavigationTarget | null {
+}>): string | null {
   if (
     event.navigationType !== 'traverse'
     || !event.cancelable
     || !event.canIntercept
     || !event.destination.sameDocument
     || event.destination.key.length === 0
-    || !Number.isSafeInteger(event.destination.index)
-    || event.destination.index < 0
   ) return null;
-  return {
-    key: event.destination.key,
-    index: event.destination.index,
-  };
+  return event.destination.key;
 }
 
 export function draftNavigationBlockReason(

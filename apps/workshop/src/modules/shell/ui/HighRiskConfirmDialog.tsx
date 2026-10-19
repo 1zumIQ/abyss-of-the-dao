@@ -1,5 +1,7 @@
 'use client';
-
+import { messages } from '@/modules/shell/ui/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useLocale } from '@daoyuan/i18n/react';
 import {
   ConfirmDialog,
   type ConfirmDialogProps,
@@ -15,15 +17,15 @@ export type HighRiskConfirmationPolicy = Readonly<{
 }>;
 
 export function highRiskConfirmationDescription(
-  policy: HighRiskConfirmationPolicy,
+  policy: HighRiskConfirmationPolicy, locale: Locale = DEFAULT_LOCALE,
 ): string {
   const selfWarning = policy.selfActionWarning
-    ? ` 自操作警告：${policy.selfActionWarning}`
+    ? translate(messages, locale, "highriskconfirmationdescription.selfActionWarning", { value1: String(policy.selfActionWarning) })
     : '';
   return [
-    `目标：${policy.targetLabel}。`,
-    `后果：${policy.consequence}。`,
-    `不可撤销：${policy.irreversibility}。`,
+    translate(messages, locale, "highriskconfirmationdescription.target", { value1: String(policy.targetLabel) }),
+    translate(messages, locale, "highriskconfirmationdescription.consequence", { value1: String(policy.consequence) }),
+    translate(messages, locale, "highriskconfirmationdescription.irreversible", { value1: String(policy.irreversibility) }),
     selfWarning,
   ].join('');
 }
@@ -45,11 +47,12 @@ export function HighRiskConfirmDialog({
   open: boolean;
   policy: HighRiskConfirmationPolicy;
 }>) {
+  const { locale } = useLocale();
   return (
     <ConfirmDialog
       busy={busy}
       confirmLabel={policy.confirmLabel}
-      description={highRiskConfirmationDescription(policy)}
+      description={highRiskConfirmationDescription(policy, locale)}
       destructive={destructive}
       onConfirm={onConfirm}
       onCloseAutoFocus={onCloseAutoFocus}

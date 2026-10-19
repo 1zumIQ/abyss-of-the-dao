@@ -1,3 +1,4 @@
+import { scriptText } from '@/platform/embed/locale';
 import type {
   ApplauseVersionKey as VersionKey,
 } from '@daoyuan/catalog/applause/domain';
@@ -21,7 +22,7 @@ import {
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
-import { createEmbedRandomId, getHostThemeObserver } from '@/modules/catalog/embed';
+import { createEmbedRandomId, getHostThemeObserver } from '@/platform/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -267,7 +268,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     if (!supportsTopLayer(this.surfaceWindow)) {
       this.failRuntime(
         'unsupported-top-layer',
-        '当前浏览器不支持点赞组件所需的 top-layer 能力。',
+        'The browser does not support the top-layer capabilities required by the applause component.',
         false,
       );
       return false;
@@ -276,7 +277,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const host = this.surfaceDocument.createElement('div') as PopoverHost;
     host.dataset.daoyuanApplauseRuntime = '';
     host.popover = 'manual';
-    host.setAttribute('aria-label', 'DaoYuan 点赞窗口');
+    host.setAttribute('aria-label', scriptText("DaoYuan applause window"));
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<style>
       :host {
@@ -302,7 +303,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       }
     </style>`;
     const iframe = this.surfaceDocument.createElement('iframe');
-    iframe.title = 'DaoYuan 点赞';
+    iframe.title = scriptText("DaoYuan applause");
     iframe.src = withEmbedThemeQuery(
       `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
       getHostThemeObserver(this.surfaceDocument).getTheme(),
@@ -311,7 +312,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     iframe.setAttribute('allow', 'storage-access');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.addEventListener('error', () => {
-      this.failRuntime('iframe-load-failed', '点赞窗口加载失败。', true);
+      this.failRuntime('iframe-load-failed', 'The applause frame failed to load.', true);
     });
     shadow.append(iframe);
     (this.surfaceDocument.body ?? this.surfaceDocument.documentElement).append(host);
@@ -327,7 +328,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     this.setState('loading');
     this.readyTimer = this.surfaceWindow.setTimeout(() => {
-      this.failRuntime('ready-timeout', '点赞窗口连接超时。', true);
+      this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true);
     }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
     return true;
   }
@@ -340,7 +341,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const message = decodeApplauseEmbedMessage(event.data);
     if (!message) {
       if (hasApplauseEmbedMessageSource(event.data)) {
-        this.failRuntime('protocol-error', '点赞窗口消息协议不兼容。', true);
+        this.failRuntime('protocol-error', 'The applause frame message protocol is incompatible.', true);
       }
       return;
     }
@@ -388,7 +389,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     try {
       this.host?.showPopover();
     } catch {
-      this.failRuntime('unsupported-top-layer', '无法打开浏览器 top layer。', false);
+      this.failRuntime('unsupported-top-layer', 'Could not open the browser top layer.', false);
     }
   }
 

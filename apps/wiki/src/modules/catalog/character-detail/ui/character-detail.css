@@ -4,6 +4,15 @@
   margin-bottom: 0.75rem;
 }
 
+/* Badges beside the title: they sit on the title line's right edge instead of adding a row above it. */
+.c-character-detail__hero-badges {
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  height: var(--detail-title-line-height, auto);
+  margin-bottom: 0;
+}
+
 .c-character-detail {
   --detail-page-max: 74rem;
   --detail-gap: 1.25rem;
@@ -24,40 +33,10 @@
   gap: 0.875rem;
 }
 
-.c-character-detail__nav,
-.c-character-detail__nav-meta,
 .c-character-detail__hero,
-.c-character-detail__title-row,
-.c-character-detail__portrait-caption {
+.c-character-detail__title-row {
   display: flex;
   align-items: center;
-}
-
-.c-character-detail__nav {
-  justify-content: space-between;
-  gap: 0.75rem;
-  color: var(--muted-foreground);
-}
-
-.c-character-detail__back-btn {
-  border-color: var(--detail-chip-border);
-  background: var(--detail-chip-bg);
-  color: var(--text);
-}
-
-.c-character-detail__back-btn:hover {
-  background: color-mix(in srgb, var(--gold-bright) 12%, transparent);
-}
-
-.c-character-detail__nav-meta {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.c-character-detail__nav-meta [data-slot="badge"] {
-  border-radius: 0.3125rem;
-  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
 }
 
 .c-character-detail__shell {
@@ -74,7 +53,7 @@
   gap: 0.875rem;
   min-width: 0;
   border: 0.0625rem solid var(--detail-panel-edge);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-md);
   padding: 0.75rem;
   background-image:
     var(--detail-panel-surface),
@@ -91,7 +70,7 @@
   overflow: hidden;
   aspect-ratio: var(--character-image-aspect, 2 / 3);
   border: 0.0625rem solid rgba(211, 177, 99, 0.25);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-sm);
   background: var(--panel-soft);
 }
 
@@ -142,7 +121,7 @@
   min-width: 0;
   min-height: min(46rem, calc(100dvh - 5rem));
   border: 0.0625rem solid var(--detail-panel-edge);
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-md);
   padding: clamp(1rem, 2.4vw, 1.625rem);
   background-image:
     var(--detail-panel-surface),
@@ -160,7 +139,7 @@
   }
 }
 
-/* Classical corner bracket decorations (金铜包角) */
+/* Classical corner bracket decorations. */
 .c-character-detail__portrait-panel::after,
 .c-character-detail__reader-panel::after {
   content: "";
@@ -284,7 +263,7 @@
   justify-content: center;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   padding: 0.75rem 1rem;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -385,7 +364,7 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-character-detail {
   --detail-panel-ambient: color-mix(in srgb, var(--shadow-color) 16%, transparent);
 }

@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -109,6 +111,7 @@ export function MissingCharacterModalShell({
   surface,
   routeAdapter: routeAdapterOverride,
 }: MissingCharacterModalShellProps) {
+  const t = useTranslations(messages);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
   const canonicalPath = characterPath(version, name) as import('next').Route;
   const { routeAdapter: surfaceRouteAdapter } = resolveModalSurface(surface);
@@ -150,7 +153,7 @@ export function MissingCharacterModalShell({
               variant="ghost"
               size="icon"
               className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-              aria-label="返回上一项"
+              aria-label={t('returnToPreviousItem')}
               onClick={goBackToPreviousModalTarget}
             >
               <ArrowLeft aria-hidden="true" className="size-5" />
@@ -167,7 +170,7 @@ export function MissingCharacterModalShell({
                   onVersionChange={changeVersion}
                 />
               </div>
-              <p>{VERSION_LABELS[version]} 暂无{name}的人物设定</p>
+              <p>{t('missingCharacterLore', { name, version: VERSION_LABELS[version] })}</p>
             </section>
       </div>
     </ModalFrame>
@@ -191,6 +194,7 @@ function CharacterModalShellContent({
   surface,
   routeAdapter: routeAdapterOverride,
 }: CharacterModalShellProps) {
+  const t = useTranslations(messages);
   const previousNavigationId = useId();
   const nextNavigationId = useId();
   const scrollCueId = useId();
@@ -729,8 +733,8 @@ function CharacterModalShellContent({
         className="c-character-modal__mobile-action-drawer"
         drawerClassName="c-character-modal__action-drawer"
         triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger`}
-        triggerLabel="更多操作"
-        closeLabel="关闭操作菜单"
+        triggerLabel={t('moreActions')}
+        closeLabel={t('closeActionMenu')}
         triggerIcon={<EllipsisVertical className="size-5" />}
         closeIcon={<X className="size-5" />}
         open={isActionDrawerOpen}
@@ -749,9 +753,9 @@ function CharacterModalShellContent({
               fragment={shareFragment}
               version={version}
               portrait={sharePortraitVariant}
-              triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+              triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
               triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-              dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
+              dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: character.name }) : undefined}
               preserveSelection={isFragmentShare}
               closeSignal={shareCloseSignal}
               onOpenChange={(open) => {
@@ -811,9 +815,9 @@ function CharacterModalShellContent({
               fragment={shareFragment}
               version={version}
               portrait={sharePortraitVariant}
-              triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+              triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
               triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-              dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
+              dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: character.name }) : undefined}
               preserveSelection={isFragmentShare}
               closeSignal={shareCloseSignal}
               onOpenChange={(open) => {
@@ -838,7 +842,7 @@ function CharacterModalShellContent({
           variant="ghost"
           size="icon"
           className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-          aria-label="返回上一项"
+          aria-label={t('returnToPreviousItem')}
           onClick={goBackToPreviousModalTarget}
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
@@ -857,7 +861,7 @@ function CharacterModalShellContent({
                 onMouseEnter={prefetchPreviousCharacter}
                 onTouchStart={prefetchPreviousCharacter}
                 disabled={!canNavigateCharacters}
-                aria-label="上一个角色"
+                aria-label={t('previousCharacterButton')}
                 aria-hidden={desktopNavigationHidden}
                 tabIndex={desktopNavigationHidden ? -1 : 0}
               >
@@ -872,7 +876,7 @@ function CharacterModalShellContent({
                 onMouseEnter={prefetchNextCharacter}
                 onTouchStart={prefetchNextCharacter}
                 disabled={!canNavigateCharacters}
-                aria-label="下一个角色"
+                aria-label={t('nextCharacterButton')}
                 aria-hidden={desktopNavigationHidden}
                 tabIndex={desktopNavigationHidden ? -1 : 0}
               >
@@ -886,7 +890,7 @@ function CharacterModalShellContent({
               ref={cueRef}
               type="button"
               className="c-character-modal__mobile-scroll-arrow-container c-modal-cover__scroll-cue"
-              aria-label="展开详情"
+              aria-label={t('expandDetails')}
               onMouseDown={(event) => event.stopPropagation()}
               onTouchStart={(event) => event.stopPropagation()}
               onClick={(event) => {

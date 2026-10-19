@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import {
   publisherAdministrationListRoute,
@@ -21,6 +24,7 @@ import { useAdministrationPublishers } from './hooks';
 export function AdministrationPublishersData({
   query,
 }: Readonly<{ query: ListWorkshopPublishersQueryV1 }>) {
+  const translateCopy = useTranslations(messages);
   const pages = useCursorPages({
     initial: { publishers: query.cursor },
     hrefFor: (cursors) => publisherAdministrationListRoute({
@@ -41,9 +45,9 @@ export function AdministrationPublishersData({
 
   return (
     <AdministrationPage
-      lead="查看发布者的账号状态、权限、发布记录和操作记录，并根据需要调整。"
+      lead={translateCopy("administrationpublishersdata.viewAndManagePublisherAccountStatusPermissionsReleasesAnd")}
       section="publishers"
-      title="发布者管理"
+      title={translateCopy("administrationpublishersdata.publisherManagement")}
     >
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
@@ -74,8 +78,8 @@ export function AdministrationPublishersData({
         />
       ) : (
         <AdministrationDataLoading
-          title="正在读取发布者…"
-          description="正在加载当前筛选下的账号与权限摘要。"
+          title={translateCopy("administrationpublishersdata.loadingPublishers")}
+          description={translateCopy("administrationpublishersdata.loadingAccountAndPermissionSummariesForTheCurrentFilters")}
         />
       )}
     </AdministrationPage>

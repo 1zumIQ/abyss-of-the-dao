@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ReviewIndexNav } from './ReviewIndexNav';
@@ -16,7 +16,7 @@ describe('ReviewIndexNav', () => {
     openingPresetCount: 1,
   };
 
-  it('renders index chips with icons, labels, and item counts', () => {
+  it('links each available section to its anchor and associates its item count', () => {
     render(
       <ReviewIndexNav
         diffCount={3}
@@ -25,47 +25,22 @@ describe('ReviewIndexNav', () => {
       />,
     );
 
-    expect(screen.getByText('校验报告')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText('变更差异')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('条目')).toBeInTheDocument();
-    expect(screen.getByText('12')).toBeInTheDocument();
-    expect(screen.getByText('README')).toBeInTheDocument();
-    expect(screen.getByText('图片资源')).toBeInTheDocument();
-    expect(screen.getByText('4')).toBeInTheDocument();
-    expect(screen.getByText('样式')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('开局预设')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText('审核决定')).toBeInTheDocument();
-  });
-
-  it('links every chip to its flat section anchor', () => {
-    render(
-      <ReviewIndexNav
-        diffCount={1}
-        summary={summary}
-        validationCount={0}
-      />,
-    );
-
-    expect(screen.getByRole('link', { name: /条目/u })).toHaveAttribute(
-      'href',
-      '#review-section-entries',
-    );
-    expect(screen.getByRole('link', { name: /README/u })).toHaveAttribute(
-      'href',
-      '#review-section-readme',
-    );
-    expect(screen.getByRole('link', { name: /图片资源/u })).toHaveAttribute(
-      'href',
-      '#review-section-assets',
-    );
-    expect(screen.getByRole('link', { name: /审核决定/u })).toHaveAttribute(
-      'href',
-      '#review-section-decision',
-    );
+    for (const [name, section, count] of [
+      [/validation/i, 'validation', 0],
+      [/diff/i, 'diff', 3],
+      [/entry/i, 'entries', 12],
+      [/image/i, 'assets', 4],
+      [/style/i, 'styles', 2],
+      [/preset/i, 'presets', 1],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', `#review-section-${section}`);
+      expect(within(link).getByText(String(count), { exact: true })).toBeVisible();
+    }
+    expect(screen.getByRole('link', { name: /README/u }))
+      .toHaveAttribute('href', '#review-section-readme');
+    expect(screen.getByRole('link', { name: /decision/i }))
+      .toHaveAttribute('href', '#review-section-decision');
   });
 
   it('omits sections the submission does not contain', () => {
@@ -78,8 +53,8 @@ describe('ReviewIndexNav', () => {
     );
 
     expect(screen.queryByText('README')).not.toBeInTheDocument();
-    expect(screen.queryByText('图片资源')).not.toBeInTheDocument();
-    expect(screen.queryByText('样式')).not.toBeInTheDocument();
-    expect(screen.queryByText('开局预设')).not.toBeInTheDocument();
+    expect(screen.queryByText("Image asset")).not.toBeInTheDocument();
+    expect(screen.queryByText("Style")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opening presets")).not.toBeInTheDocument();
   });
 });

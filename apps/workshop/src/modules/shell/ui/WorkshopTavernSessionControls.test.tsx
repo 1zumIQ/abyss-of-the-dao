@@ -23,7 +23,7 @@ function renderControls(
     ...render(
       <MobileShell
         tabs={[]}
-        title="本地配置预览"
+        title="Local configuration preview"
         linkComponent={TestLink}
       >
         <WorkshopTavernSessionControls
@@ -37,54 +37,32 @@ function renderControls(
 }
 
 describe('WorkshopTavernSessionControls', () => {
-  it('projects one connected session into desktop and mobile chrome', async () => {
+  it('projects dismissible controls into desktop and mobile chrome', async () => {
     const { onDismiss } = renderControls(true);
+    const closeControls = await screen.findAllByRole('button', { name: /clos/iu });
 
-    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
-    const desktopClose = screen.getByRole('button', {
-      name: '关闭 Workshop',
-    });
-    const mobileClose = await screen.findByRole('button', {
-      name: 'Tavern 已连接，关闭 Workshop',
-    });
-
-    expect(desktopClose).toBeEnabled();
-    expect(mobileClose).toBeEnabled();
-    fireEvent.click(desktopClose);
-    fireEvent.click(mobileClose);
+    expect(closeControls).toHaveLength(2);
+    for (const closeControl of closeControls) {
+      expect(closeControl).toBeEnabled();
+      fireEvent.click(closeControl);
+    }
     expect(onDismiss).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps both close controls visible but disabled during mutation', async () => {
-    renderControls(false);
+  it.each([
+    { dismissible: false, status: 'ready' },
+    { dismissible: undefined, status: 'connecting' },
+    { dismissible: undefined, status: 'failed' },
+  ] as const)('prevents dismissal while status=$status and dismissible=$dismissible', async ({ dismissible, status }) => {
+    const { onDismiss } = renderControls(dismissible, vi.fn(), status);
+    const closeControls = await screen.findAllByRole('button', { name: /clos/iu });
 
-    expect(screen.getByRole('button', {
-      name: '正在应用本地更改，暂不能关闭 Workshop',
-    })).toBeDisabled();
-    expect(await screen.findByRole('button', {
-      name: 'Tavern 已连接，正在应用本地更改，暂不能关闭 Workshop',
-    })).toBeDisabled();
-  });
-
-  it('keeps both close controls visible but unavailable until Tavern can close', async () => {
-    renderControls(undefined, vi.fn(), 'connecting');
-
-    expect(screen.getByText('连接 Tavern 中')).toBeInTheDocument();
-    for (const closeControl of screen.getAllByRole('button', {
-      name: /暂不能关闭 Workshop/u,
-    })) {
+    expect(closeControls).toHaveLength(2);
+    for (const closeControl of closeControls) {
+      expect(closeControl).toBeVisible();
       expect(closeControl).toBeDisabled();
+      fireEvent.click(closeControl);
     }
-  });
-
-  it('keeps both close controls visible when the Tavern connection fails', async () => {
-    renderControls(undefined, vi.fn(), 'failed');
-
-    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
-    for (const closeControl of screen.getAllByRole('button', {
-      name: /暂不能关闭 Workshop/u,
-    })) {
-      expect(closeControl).toBeDisabled();
-    }
+    expect(onDismiss).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import {
   BookOpen,
@@ -11,43 +14,41 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type {
-  ReviewSubmissionDetailTransportV2,
+  ReviewSubmissionDetailTransportV3,
 } from '@/modules/review/domain';
 
 export interface ReviewIndexNavProps {
-  summary: ReviewSubmissionDetailTransportV2['contentSummary'];
+  summary: ReviewSubmissionDetailTransportV3['contentSummary'];
   validationCount: number;
   diffCount: number;
 }
 
-/**
- * 内容索引条:与 package release 页一致,点击仅滚动到对应分区锚点
- * (整页平铺,不再排他卸载其它分区)。
- */
+/** Content index matches the release page. Links scroll to mounted section anchors without unmounting other sections. */
 export function ReviewIndexNav({
   diffCount,
   summary,
   validationCount,
 }: Readonly<ReviewIndexNavProps>) {
+  const translateCopy = useTranslations(messages);
   const items = [
     {
       anchor: 'review-section-validation',
       count: validationCount,
       icon: ShieldCheck,
-      label: '校验报告',
+      label: translateCopy("reviewindexnav.validationReport"),
     },
     {
       anchor: 'review-section-diff',
       count: diffCount,
       icon: GitCompare,
-      label: '变更差异',
+      label: translateCopy("reviewindexnav.changeDiff"),
     },
     ...((summary?.assetCount ?? 0) > 0
       ? [{
           anchor: 'review-section-assets',
           count: summary.assetCount,
           icon: Images,
-          label: '图片资源',
+          label: translateCopy("reviewindexnav.imageAsset"),
         }]
       : []),
     ...(summary?.hasReadme
@@ -62,14 +63,14 @@ export function ReviewIndexNav({
       anchor: 'review-section-entries',
       count: summary?.entryCount ?? 0,
       icon: BookOpen,
-      label: '条目',
+      label: translateCopy("reviewdiffsummary.entry"),
     },
     ...((summary?.styleCount ?? 0) > 0
       ? [{
           anchor: 'review-section-styles',
           count: summary.styleCount,
           icon: Paintbrush,
-          label: '样式',
+          label: translateCopy("reviewindexnav.style"),
         }]
       : []),
     ...((summary?.openingPresetCount ?? 0) > 0
@@ -77,19 +78,19 @@ export function ReviewIndexNav({
           anchor: 'review-section-presets',
           count: summary.openingPresetCount,
           icon: Library,
-          label: '开局预设',
+          label: translateCopy("reviewindexnav.openingPresets"),
         }]
       : []),
     {
       anchor: 'review-section-decision',
       count: null,
       icon: CheckSquare,
-      label: '审核决定',
+      label: translateCopy("reviewdecision.reviewDecision"),
     },
   ];
 
   return (
-    <nav aria-label="审核分区与内容构成" className="c-pub-index">
+    <nav aria-label={translateCopy("reviewindexnav.reviewSectionsAndContent")} className="c-pub-index">
       {items.map(({ anchor, count, icon: Icon, label }) => (
         <a className="c-pub-index__item" href={`#${anchor}`} key={anchor}>
           <Icon aria-hidden="true" className="c-pub-index__icon" />

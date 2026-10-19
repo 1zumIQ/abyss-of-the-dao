@@ -51,22 +51,3 @@ export function createWorkshopPackageReleaseModerationRuntime(
     moderation,
   );
 }
-
-let runtime: WorkshopPackageReleaseModerationRequestService | undefined;
-let readRuntime: WorkshopPackageReleaseReadRequestService | undefined;
-
-/** Release read adapters are composed only after the Workshop zone gate passes. */
-export function getWorkshopPackageReleaseReadRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopPackageReleaseReadRequestService {
-  readRuntime ??= createWorkshopPackageReleaseReadRuntime(requestIdentity);
-  return readRuntime;
-}
-
-/** Release moderation adapters are composed only after the Workshop zone gate passes. */
-export function getWorkshopPackageReleaseModerationRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopPackageReleaseModerationRequestService {
-  runtime ??= createWorkshopPackageReleaseModerationRuntime(requestIdentity);
-  return runtime;
-}

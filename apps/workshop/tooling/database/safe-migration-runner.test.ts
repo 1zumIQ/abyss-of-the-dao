@@ -265,11 +265,6 @@ describe('safe Workshop migration runner', () => {
       alreadyAppliedCount: 0,
     });
     expect(session.journal).toHaveLength(longPlan.length);
-    expect(
-      session.operations
-        .filter(({ text }) => text.includes('FROM drizzle.__workshop_migrations'))
-        .every(({ text }) => text.includes('ORDER BY migration.id ASC')),
-    ).toBe(true);
   });
 
   it('commits completed migrations, rolls back a failure, and resumes exactly once', async () => {

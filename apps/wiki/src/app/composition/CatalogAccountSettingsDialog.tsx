@@ -1,13 +1,15 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+
 import {
-  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDiscordLoginDisclosure,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
-import { Button } from '@daoyuan/ui/button';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -17,10 +19,13 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ImageSettingsSection } from '@/modules/catalog/preferences/ui/ImageSettingsSection';
-
+import {
+  ImageSettingsSection,
+  useImageSettingsSectionMetadata,
+} from '@/modules/catalog/preferences/ui/ImageSettingsSection';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
+  const t = useTranslations(chromeMessages);
   const store = useApplauseStore();
   const quota = useApplauseQuota();
 
@@ -28,13 +33,31 @@ function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
     if (enabled) void store.ensureQuota();
   }, [enabled, store]);
 
+  const known = quota.state !== 'unknown';
+  const percent = known ? (quota.remaining / quota.limit) * 100 : 0;
+
   return (
-    <div className="c-settings-account__quota">
-      <div>
-        <span>赞数</span>
-        <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
+    <div className="c-settings-account__quota" data-state={quota.state}>
+      <div className="c-settings-account__quota-summary">
+        <span className="c-settings-account__quota-label">
+          {t('applause')}
+          <span className="c-settings-account__quota-reset">{t('refreshedDaily')}</span>
+        </span>
+        <span className="c-settings-account__quota-value">
+          <strong>{known ? quota.remaining : '…'}</strong>
+          {known ? <span> / {quota.limit}</span> : null}
+        </span>
       </div>
-      <p>每日自动刷新</p>
+      <div
+        className="c-settings-account__quota-track"
+        role="progressbar"
+        aria-label={t('applause')}
+        aria-valuemin={0}
+        aria-valuemax={quota.limit}
+        aria-valuenow={known ? quota.remaining : undefined}
+      >
+        <span className="c-settings-account__quota-fill" style={{ width: `${percent}%` }} />
+      </div>
     </div>
   );
 }
@@ -44,6 +67,9 @@ export function CatalogAccountSettingsDialog({
 }: {
   settings: AuthSettingsDialogRenderProps;
 }) {
+  const t = useTranslations(chromeMessages);
+  const imageSection = useImageSettingsSectionMetadata();
+  const { locale } = useLocale();
   const hasApplauseAuthorization = settings.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   );
@@ -55,44 +81,41 @@ export function CatalogAccountSettingsDialog({
         onOpenChange={settings.onOpenChange}
         providerLabel="Discord"
         loading={settings.status === 'loading' || settings.status === 'unknown'}
-        legalDocument={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+        legalDocument={getDaoyuanWikiLegalDocument(locale)}
         legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
         account={settings.session ? {
           identityKey: settings.session.sessionKey,
           avatarUrl: settings.session.profile.avatarUrl,
-          avatarAlt: `${settings.session.profile.displayName} 的 Discord 头像`,
+          avatarAlt: t('avatar', { name: settings.session.profile.displayName }),
           displayName: settings.session.profile.displayName,
           secondaryLabel: `@${settings.session.profile.username}`,
         } : undefined}
         connected={hasApplauseAuthorization}
         error={settings.error}
-        errorAction={settings.logoutFailed && !connected ? (
-          <Button type="button" variant="outline" disabled={settings.logoutPending} onClick={settings.onLogout}>
-            重试退出登录
-          </Button>
-        ) : undefined}
         notice={settings.notice}
         loginPending={settings.loginPending}
         loginContinuation={settings.continuation ? {
-          label: settings.continuation === 'authorize' ? '继续 Discord 登录' : '已完成授权，继续',
+          label: settings.continuation === 'authorize' ? t('continueLogin') : t('continueAfterAuthorization'),
           onContinue: settings.onContinueLogin,
         } : undefined}
         onLogin={settings.onLogin}
         onLogout={settings.onLogout}
         logoutPending={settings.logoutPending}
-        logoutLabel={settings.logoutFailed ? '重试退出登录' : undefined}
+        logoutFailed={settings.logoutFailed}
         accountSupplement={(
           <>
-            {!settings.session ? <p>现在可以点赞。每日点赞额度会与账户绑定。</p> : null}
+            {!settings.session ? <p>{t('applauseAvailable')}</p> : null}
             <ApplauseSettingsQuota enabled={settings.open && connected} />
           </>
         )}
-        disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
-        privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
+        disconnectedDescription={t('applauseLogin')}
+        privacyDescription={connected ? undefined : getDiscordLoginDisclosure(locale)}
         sections={[{
           id: 'image',
-          label: '图片',
+          label: t('images'),
           icon: <ImageIcon aria-hidden="true" />,
+          eyebrow: imageSection.eyebrow,
+          title: imageSection.title,
           content: <ImageSettingsSection />,
         }]}
       />

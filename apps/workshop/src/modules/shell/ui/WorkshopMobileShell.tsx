@@ -1,9 +1,17 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
+
 import { BookOpen, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, type ReactNode } from 'react';
+
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
@@ -22,28 +30,32 @@ function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentPro
   return <WorkshopNavigationLink href={href as Route} {...props} />;
 }
 
-function resolveWorkshopMobileTitle(pathname: string): string {
-  if (pathname.startsWith('/workshop/configurations')) return '配置';
+function resolveWorkshopMobileTitle(pathname: string, locale: Locale = DEFAULT_LOCALE): string {
+  if (pathname.startsWith('/workshop/configurations')) return translate(messages, locale, "resolveworkshopmobiletitle.configuration");
   if (
     pathname.startsWith('/workshop/dashboard') ||
     pathname.startsWith('/workshop/drafts') ||
     pathname.startsWith('/workshop/create')
   ) {
-    return '创作中心';
+    return translate(messages, locale, "workshopheader.creationCenter");
   }
   if (pathname.startsWith('/workshop/admin') || pathname.startsWith('/workshop/review')) {
-    return '管理中心';
+    return translate(messages, locale, "navItems.administration");
   }
-  return '公开目录';
+  return translate(messages, locale, "navItems.publicDirectory");
 }
 
 export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
-  const pathname = usePathname() ?? '';
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const themeMenuItem = useMobileShellThemeMenuItem();
+  const notificationMenuItem = useNotificationMenuItem();
+  const notificationUnreadCount = useNotificationUnreadCount();
   const isDirectorySection =
     pathname === '/workshop' ||
     pathname.startsWith('/workshop/packages') ||
@@ -52,22 +64,22 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const tabs = useMemo<readonly MobileShellTab[]>(() => [
     {
       key: 'catalog',
-      label: '目录',
+      label: translateCopy("workshopmobileshell.directory"),
       icon: Library,
       href: '/workshop',
       active: isDirectorySection,
     },
     {
       key: 'configurations',
-      label: '设置',
-      ariaLabel: '本地配置',
+      label: translateCopy("workshopheader.settings"),
+      ariaLabel: translateCopy("workshopmobileshell.localConfiguration"),
       icon: Settings,
       href: '/workshop/configurations',
       active: pathname.startsWith('/workshop/configurations'),
     },
     {
       key: 'authoring',
-      label: '创作',
+      label: translateCopy("workshopmobileshell.create"),
       icon: PenSquare,
       href: '/workshop/dashboard',
       active:
@@ -77,9 +89,9 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     },
     {
       key: 'administration',
-      label: '管理',
+      label: translateCopy("workshopmobileshell.admin"),
       ariaLabel: openAdministrationInNewWindow
-        ? '管理（在新窗口打开）'
+        ? translateCopy("workshopmobileshell.adminOpensInANewWindow")
         : undefined,
       icon: ShieldCheck,
       href: '/workshop/admin/packages',
@@ -97,15 +109,16 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       external: true,
       hidden: embedMode === 'embed',
     },
-  ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow]);
+  ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow, translateCopy]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    notificationMenuItem,
     themeMenuItem,
     {
       kind: 'action',
       key: 'settings',
-      label: '设置',
-      ariaLabel: '账户设置',
+      label: translateCopy("workshopheader.settings"),
+      ariaLabel: translateCopy("workshopmobileshell.accountSettings"),
       icon: Settings,
       onSelect: () => {
         auth.openSettings(
@@ -114,19 +127,20 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
         );
       },
     },
-  ], [auth, themeMenuItem]);
+  ], [auth, notificationMenuItem, themeMenuItem, translateCopy]);
 
   return (
     <MobileShell
       tabs={tabs}
-      brand="道渊工坊"
+      brand={translateCopy("workshopheader.daoyuanWorkshop")}
       brandMarkSrc="/daoyuan-logo.png"
-      title={resolveWorkshopMobileTitle(pathname)}
+      title={resolveWorkshopMobileTitle(pathname, locale)}
       scrollToTop
       menuFooterItems={menuFooterItems}
+      menuBadgeCount={notificationUnreadCount}
       menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
-      navigationLabel="道渊工坊标签导航"
+      navigationLabel={translateCopy("workshopmobileshell.daoyuanWorkshopTabNavigation")}
     >
       {children}
     </MobileShell>

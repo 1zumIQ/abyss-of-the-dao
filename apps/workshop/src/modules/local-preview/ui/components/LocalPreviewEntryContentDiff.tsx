@@ -1,5 +1,10 @@
 'use client';
 
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { X } from 'lucide-react';
@@ -11,6 +16,9 @@ import {
 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './local-preview-inspector.module.css';
+
+type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
 export type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   packageId: string;
@@ -24,10 +32,42 @@ export interface LocalPreviewEntryContentDiffProps {
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
   ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
-  /** 面板标题:条目的人类可读名;原始 entryId 不再作为展示标题。 */
+  /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
 }
+
+
+const contentFieldLabelKeys = {
+  "worldbook.keys": "field_worldbook_keys",
+  "character.worldbook.keys": "field_worldbook_keys",
+  "worldbook.secondary_keys": "field_worldbook_secondary_keys",
+  "character.worldbook.secondary_keys": "field_worldbook_secondary_keys",
+  "worldbook.content": "field_worldbook_content",
+  "character.worldbook.content": "field_worldbook_content",
+  "worldbook.constant": "field_worldbook_constant",
+  "character.worldbook.constant": "field_worldbook_constant",
+  "worldbook.selective": "field_worldbook_selective",
+  "character.worldbook.selective": "field_worldbook_selective",
+  "worldbook.insertion_order": "field_worldbook_insertion_order",
+  "character.worldbook.insertion_order": "field_worldbook_insertion_order",
+  "worldbook.position": "field_worldbook_position",
+  "character.worldbook.position": "field_worldbook_position",
+  "worldbook.use_regex": "field_worldbook_use_regex",
+  "character.worldbook.use_regex": "field_worldbook_use_regex",
+  "worldbook.extensions": "field_worldbook_extensions",
+  "character.worldbook.extensions": "field_worldbook_extensions",
+  "regex.runOnEdit": "field_regex_runOnEdit",
+  "regex.findRegex": "field_regex_findRegex",
+  "regex.trimStrings": "field_regex_trimStrings",
+  "regex.replaceString": "field_regex_replaceString",
+  "regex.placement": "field_regex_placement",
+  "regex.substituteRegex": "field_regex_substituteRegex",
+  "regex.minDepth": "field_regex_minDepth",
+  "regex.maxDepth": "field_regex_maxDepth",
+  "regex.markdownOnly": "field_regex_markdownOnly",
+  "regex.promptOnly": "field_regex_promptOnly",
+} as const satisfies Record<LocalPreviewInteractionEntryContentDetailV1['fields'][number]['fieldId'], keyof typeof localPreviewExplorerMessages.en>;
 
 type DetailState =
   | Readonly<{ requestKey: string; status: 'loading'; detail: null }>
@@ -49,9 +89,9 @@ type FieldPane = Readonly<{
   tone: 'neutral' | 'warning' | 'gold';
 }>;
 
-function previewValue(preview: FieldPreview): string {
-  if (preview.status === 'missing') return '未提供';
-  if (preview.status === 'unavailable') return '无法确认';
+function previewValue(preview: FieldPreview, t: MessageTranslator = englishTranslation): string {
+  if (preview.status === 'missing') return t("not_provided");
+  if (preview.status === 'unavailable') return t("cannot_verify");
   return preview.preview;
 }
 
@@ -62,20 +102,20 @@ function formatBytes(bytes: number): string {
 }
 
 function fieldPanes(
-  field: LocalPreviewInteractionEntryContentDetailV1['fields'][number],
+  field: LocalPreviewInteractionEntryContentDetailV1['fields'][number], t: MessageTranslator = englishTranslation
 ): readonly FieldPane[] {
   return [
     {
       key: 'actual',
-      label: '已安装',
+      label: t("installed"),
       preview: field.actual,
       tone: field.actualChangedFromOriginal === true ? 'warning' : 'neutral',
     },
-    { key: 'original', label: '原版', preview: field.original, tone: 'neutral' },
+    { key: 'original', label: t("original"), preview: field.original, tone: 'neutral' },
     ...(field.proposedChangedFromActual === true
       ? [{
         key: 'proposed',
-        label: '调整后',
+        label: t("adjusted_35"),
         preview: field.proposed,
         tone: 'gold' as const,
       }]
@@ -89,6 +129,7 @@ export function LocalPreviewEntryContentDiff({
   title,
   onClose,
 }: LocalPreviewEntryContentDiffProps) {
+  const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
   const { packageId, version, entryId } = request;
   const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;
@@ -129,11 +170,11 @@ export function LocalPreviewEntryContentDiff({
     >
       <header className={styles.entryDetail__head}>
         <div className={styles.entryDetail__heading}>
-          <Badge variant="outline">内容变化</Badge>
+          <Badge variant="outline">{t("content_changes")}</Badge>
           <h4 id={headingId}>{title}</h4>
         </div>
         <Button
-          aria-label="收起内容变化"
+          aria-label={t("collapse_content_changes")}
           onClick={onClose}
           size="icon-xs"
           type="button"
@@ -143,12 +184,11 @@ export function LocalPreviewEntryContentDiff({
         </Button>
       </header>
       <p className={styles.entryDetail__note}>
-        这里只比较可以安全显示的内容。
-      </p>
+        {t("only_content_that_can_be_displayed_safely_is_compared_here")}</p>
 
       {visibleState.status === 'loading' ? (
         <>
-          <p aria-live="polite" className="sr-only">正在读取内容…</p>
+          <p aria-live="polite" className="sr-only">{t("loading_content")}</p>
           <div aria-hidden className={styles.entryDetail__skeleton}>
             <span />
             <span />
@@ -157,26 +197,25 @@ export function LocalPreviewEntryContentDiff({
         </>
       ) : visibleState.status === 'failed' ? (
         <div className={styles.entryDetail__failure} role="alert">
-          {/* 读取失败既可能是容量超限(重试必然失败)也可能是瞬时故障,面板看不到
-              区分两者所需的维度,所以只给出一定有效的恢复动作:收起再打开会重新读取。 */}
-          <p>暂时无法读取。请收起后重新打开该条目；如果仍然失败，请先减少已安装的扩展或内容。</p>
+          {/* Both capacity limits and transient failures can cause read errors. The panel cannot distinguish them, so collapse and reopen to issue a fresh bounded read. */}
+          <p>{t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}</p>
         </div>
       ) : visibleState.detail.fields.length === 0 ? (
-        <p className={styles.entryDetail__empty}>没有可比较的内容。</p>
+        <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>
       ) : (
         <div className={styles.entryDetail__fields}>
           {visibleState.detail.fields.map((field) => (
             <article className={styles.entryField} key={field.fieldId}>
               <header className={styles.entryField__head}>
-                <h5>{field.label}</h5>
+                <h5>{t(contentFieldLabelKeys[field.fieldId])}</h5>
                 {field.proposedChangedFromActual === true ? (
-                  <Badge variant="secondary">已调整</Badge>
+                  <Badge variant="secondary">{t("adjusted_35")}</Badge>
                 ) : field.actualChangedFromOriginal === true ? (
-                  <Badge variant="outline">本地有修改</Badge>
+                  <Badge variant="outline">{t("locally_modified")}</Badge>
                 ) : null}
               </header>
               <div className={styles.entryField__panes}>
-                {fieldPanes(field).map((pane) => (
+                {fieldPanes(field, t).map((pane) => (
                   <figure
                     className={styles.entryPane}
                     data-tone={pane.tone}
@@ -195,15 +234,14 @@ export function LocalPreviewEntryContentDiff({
                       className={styles.entryPane__value}
                       data-placeholder={pane.preview.status !== 'value' || undefined}
                     >
-                      {previewValue(pane.preview)}
+                      {previewValue(pane.preview, t)}
                     </pre>
                   </figure>
                 ))}
               </div>
               {field.truncated ? (
                 <p className={styles.entryField__truncated}>
-                  内容较长，仅显示部分。
-                </p>
+                  {t("this_content_is_long_only_part_is_shown")}</p>
               ) : null}
             </article>
           ))}

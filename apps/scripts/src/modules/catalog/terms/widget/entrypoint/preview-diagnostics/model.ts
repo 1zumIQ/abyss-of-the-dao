@@ -4,11 +4,7 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
-import {
-  readEmbedCapabilities,
-  resolveAbortTimeoutStrategy,
-  type AbortTimeoutStrategy,
-} from '@/modules/catalog/embed';
+import { readEmbedCapabilities } from '@/platform/embed';
 
 export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -55,7 +51,6 @@ export type PreviewDiagnosticsEnvironment = {
     fetch: boolean;
     abortController: boolean;
     abortSignalTimeout: boolean;
-    abortTimeoutStrategy: AbortTimeoutStrategy;
     customElements: boolean;
     shadowRoot: boolean;
     attachShadow: boolean;
@@ -174,7 +169,6 @@ export function readPreviewDiagnosticsEnvironment(
       fetch: capabilities.fetch,
       abortController: capabilities.abortController,
       abortSignalTimeout: capabilities.abortSignalTimeout,
-      abortTimeoutStrategy: resolveAbortTimeoutStrategy(capabilities),
       customElements: capabilities.customElements,
       shadowRoot: capabilities.shadowRoot,
       attachShadow: capabilities.attachShadow,
@@ -200,67 +194,67 @@ export function concludePreviewDiagnostics(
     return {
       severity: 'error',
       message: error
-        ? `${error.stage} 失败：${error.message}`
-        : 'Term Widget loader 执行失败。',
+        ? `${error.stage} failed: ${error.message}`
+        : 'Term Widget loader failed.',
     };
   }
   if (unsupportedFeatures) {
     return {
       severity: 'error',
-      message: 'WebView 缺少 Widget 必需的 Custom Elements、Shadow DOM 或 MutationObserver。',
+      message: 'The WebView lacks Custom Elements, Shadow DOM, or MutationObserver required by the Widget.',
     };
   }
   if (!environment.hasChat) {
     return {
       severity: state.loaderStatus === 'loading' ? 'loading' : 'error',
-      message: '当前可见页面没有 #chat，loader 无法确认 Tavern 宿主。',
+      message: 'The visible page has no #chat. The loader cannot identify a Tavern host.',
     };
   }
   if (state.index.status === 'error') {
     return {
       severity: 'error',
-      message: `词条索引加载失败：${state.index.message}`,
+      message: `Term index loading failed: ${state.index.message}`,
     };
   }
   if (state.loaderStatus === 'loading' || state.index.status === 'loading') {
     return {
       severity: 'loading',
-      message: '正在加载 runtime、词条索引并检查高亮结果…',
+      message: 'Loading the runtime and term index, then checking highlights…',
     };
   }
   if (!state.runtimeReady) {
     return {
       severity: 'error',
-      message: 'runtime 没有在目标页面就绪。',
+      message: 'The runtime is not ready on the target page.',
     };
   }
   if (!state.installComplete || !state.instanceId) {
     return {
       severity: 'warning',
-      message: 'runtime 已就绪，但 autoInstall 没有返回实例；请检查宿主识别与消息结构。',
+      message: 'The runtime is ready, but autoInstall returned no instance. Check host detection and message structure.',
     };
   }
   if (environment.rootCount === 0) {
     return {
       severity: 'warning',
-      message: 'Widget 已安装，但没有找到 #chat > .mes .mes_text。',
+      message: 'The Widget is installed, but no #chat > .mes .mes_text was found.',
     };
   }
   if (environment.eligibleMessageCount === 0) {
     return {
       severity: 'warning',
-      message: 'Widget 已安装，但当前没有可扫描的助手消息。',
+      message: 'The Widget is installed, but there are no eligible assistant messages.',
     };
   }
   if (environment.highlightCount === 0) {
     return {
       severity: 'warning',
-      message: '安装链路正常；当前正文尚未命中词条，或消息元数据将正文排除。',
+      message: 'Installation succeeded. No terms matched, or message metadata excluded the content.',
     };
   }
   return {
     severity: 'success',
-    message: 'runtime、词条索引和高亮均正常。',
+    message: 'The runtime, term index, and highlights are healthy.',
   };
 }
 
@@ -272,75 +266,64 @@ export function formatPreviewDiagnosticsReport(
   const indexDescription = state.index.status === 'ready'
     ? `HTTP ${state.index.httpStatus}；records=${state.index.recordCount}；appOrigin=${state.index.appOrigin}`
     : state.index.status === 'error'
-      ? `失败：${state.index.message}`
+      ? `failed: ${state.index.message}`
       : state.index.status === 'loading'
-        ? '加载中'
-        : '尚未请求';
+        ? 'Loading'
+        : 'Not requested';
 
   return [
-    'DaoYuan Term Widget Preview 诊断结果',
-    `运行开始: ${state.startedAt}`,
-    `报告更新: ${new Date().toISOString()}`,
+    'DaoYuan Term Widget Preview diagnostic report',
+    `Run started: ${state.startedAt}`,
+    `Report updated: ${new Date().toISOString()}`,
     '',
-    '[结论]',
+    '[Conclusion]',
     `${conclusion.severity.toUpperCase()}: ${conclusion.message}`,
     '',
-    '[加载链路]',
-    `目标窗口: ${state.target ?? '尚未解析'}`,
-    `Tavern bridge: ${state.bridgeKeys.length > 0 ? state.bridgeKeys.join(', ') : '未发现；使用 DOM 回退'}`,
-    `runtime 模式: ${state.runtimeMode ?? '尚未开始'}`,
-    `runtime 就绪: ${state.runtimeReady}`,
-    `autoInstall 已开始: ${state.installStarted}`,
-    `autoInstall 已完成: ${state.installComplete}`,
-    `实例 ID: ${state.instanceId ?? '无'}`,
+    '[Loading pipeline]',
+    `Target window: ${state.target ?? 'Unresolved'}`,
+    `Tavern bridge: ${state.bridgeKeys.length > 0 ? state.bridgeKeys.join(', ') : 'Not found; using DOM fallback'}`,
+    `runtime mode: ${state.runtimeMode ?? 'Not started'}`,
+    `runtime ready: ${state.runtimeReady}`,
+    `autoInstall started: ${state.installStarted}`,
+    `autoInstall completed: ${state.installComplete}`,
+    `Instance ID: ${state.instanceId ?? 'None'}`,
     `term index: ${indexDescription}`,
     '',
-    '[DOM 与共存]',
-    `页面 URL: ${environment.pageUrl}`,
+    '[DOM and coexistence]',
+    `Page URL: ${environment.pageUrl}`,
     `document.readyState: ${environment.readyState}`,
     `#chat: ${environment.hasChat}`,
     `#chat > .mes: ${environment.messageCount}`,
     `#chat > .mes .mes_text: ${environment.rootCount}`,
-    `可扫描助手消息: ${environment.eligibleMessageCount}`,
-    `dao-term 高亮数: ${environment.highlightCount}`,
-    `高亮样例: ${environment.highlightSamples.join('、') || '无'}`,
-    `道渊配置小助手: ${environment.configHelperFound ? '已检测到' : '未检测到'}`,
-    `两个悬浮按钮重叠: ${environment.configHelperOverlap}`,
-    '诊断器层级: bubble=999990, panel=999989（低于配置小助手）',
+    `Eligible assistant messages: ${environment.eligibleMessageCount}`,
+    `dao-term highlights: ${environment.highlightCount}`,
+    `Highlight samples: ${environment.highlightSamples.join(', ') || 'None'}`,
+    `DaoYuan configuration helper: ${environment.configHelperFound ? 'Detected' : 'Not detected'}`,
+    `Floating buttons overlap: ${environment.configHelperOverlap}`,
+    'Diagnostic layers: bubble=999990, panel=999989 (below configuration helper)',
     '',
-    '[运行时能力]',
+    '[Runtime capabilities]',
     `module script: ${environment.features.moduleScript}`,
     `fetch: ${environment.features.fetch}`,
     `AbortController: ${environment.features.abortController}`,
     `AbortSignal.timeout: ${environment.features.abortSignalTimeout}`,
-    `索引超时策略: ${abortTimeoutStrategyLabel(environment.features.abortTimeoutStrategy)}`,
+    `Index timeout strategy: ${environment.features.abortSignalTimeout ? 'Native AbortSignal.timeout' : 'Unavailable'}`,
     `customElements: ${environment.features.customElements}`,
     `ShadowRoot: ${environment.features.shadowRoot}`,
     `HTMLElement.attachShadow: ${environment.features.attachShadow}`,
     `MutationObserver: ${environment.features.mutationObserver}`,
-    `PointerEvent: ${environment.features.pointerEvents}（false 时使用触摸/鼠标回退）`,
+    `PointerEvent: ${environment.features.pointerEvents} (false uses touch/mouse fallback)`,
     '',
-    '[环境]',
+    '[Environment]',
     `User-Agent: ${environment.userAgent}`,
     `viewport: ${environment.viewport.width} × ${environment.viewport.height}`,
     `online: ${environment.online}`,
     '',
-    '[错误]',
+    '[Errors]',
     state.errors.length > 0
       ? state.errors.map((error) => `${error.stage}: ${error.message}`).join('\n')
-      : '无',
+      : 'None',
   ].join('\n');
-}
-
-function abortTimeoutStrategyLabel(strategy: AbortTimeoutStrategy): string {
-  switch (strategy) {
-    case 'abort-signal-timeout':
-      return 'AbortSignal.timeout 原生实现';
-    case 'abort-controller-fallback':
-      return 'AbortController + setTimeout 兼容回退';
-    case 'unavailable':
-      return '不可用';
-  }
 }
 
 function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {

@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
 
 export function ConsumerReleaseTextPager({
@@ -17,9 +20,10 @@ export function ConsumerReleaseTextPager({
   pending: boolean;
   previousAvailable: boolean;
 }>) {
+  const t = useTranslations(registryMessages);
   return (
     <WorkshopListPager
-      ariaLabel="原文分页"
+      ariaLabel={t("source_pages")}
       caption={caption}
       labels="segment"
       nextAvailable={nextOffset !== null}

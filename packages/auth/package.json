@@ -17,6 +17,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cookie": "catalog:",
     "jose": "catalog:",

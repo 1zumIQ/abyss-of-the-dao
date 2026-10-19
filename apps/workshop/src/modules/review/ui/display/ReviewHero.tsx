@@ -1,35 +1,37 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
-import type { ReviewSubmissionDetailTransportV2 } from '@/modules/review/domain';
+import type { ReviewSubmissionDetailTransportV3 } from '@/modules/review/domain';
 import { formatWorkshopDate } from './format';
 import { ReviewIdentifier } from './ReviewIdentifier';
 
 export interface ReviewHeroProps {
-  submission: ReviewSubmissionDetailTransportV2['submission'];
+  submission: ReviewSubmissionDetailTransportV3['submission'];
   summary?: string;
-  tags?: ReviewSubmissionDetailTransportV2['tags'];
-  decision: ReviewSubmissionDetailTransportV2['decision'];
+  tags?: ReviewSubmissionDetailTransportV3['tags'];
+  decision: ReviewSubmissionDetailTransportV3['decision'];
 }
 
-/**
- * 审核提交页头:与 package release 页的 c-pub-hero 同构。
- * review-package / review-version 锚点供校验定位深链使用。
- */
+/** Review submission hero matches the release-page c-pub-hero structure. review-package and review-version anchors support validation deep links. */
 export function ReviewHero({
   decision,
   submission,
   summary,
   tags,
 }: Readonly<ReviewHeroProps>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const statusBadge = decision === null ? (
-    <RegistryBadge tone="default">待审核</RegistryBadge>
+    <RegistryBadge tone="default">{translateCopy("reviewhero.awaitingReview")}</RegistryBadge>
   ) : decision.outcome === 'approved' ? (
-    <RegistryBadge tone="secondary">已通过</RegistryBadge>
+    <RegistryBadge tone="secondary">{translateCopy("reviewhero.passed")}</RegistryBadge>
   ) : (
-    <RegistryBadge tone="secondary">已驳回</RegistryBadge>
+    <RegistryBadge tone="secondary">{translateCopy("reviewdecision.rejected")}</RegistryBadge>
   );
 
   return (
@@ -47,10 +49,10 @@ export function ReviewHero({
             {statusBadge}
           </div>
           <p className="c-pub-hero__package-id" id="review-package">
-            作品编号：<code>{submission.packageId}</code>
+            {translateCopy("reviewhero.packageIdentifier")}<code>{submission.packageId}</code>
           </p>
           <p className="c-pub-hero__package-id">
-            提交编号：<ReviewIdentifier value={submission.submissionId} />
+            {translateCopy("reviewhero.submissionId")}<ReviewIdentifier value={submission.submissionId} />
           </p>
         </div>
         <h1 className="c-pub-hero__title">{submission.displayName}</h1>
@@ -64,22 +66,20 @@ export function ReviewHero({
 
       <div className="c-pub-hero__actions">
         <a className="c-button c-button--primary" href="#review-section-decision">
-          前往审核决定
-        </a>
+          {translateCopy("reviewhero.goToReviewDecision")}</a>
       </div>
 
       <div className="c-pub-hero__meta">
         <span>
-          所有者：
-          {submission.owner
+          {translateCopy("reviewhero.owner")}{submission.owner
             ? submission.owner.kind === 'official'
-              ? 'DaoYuan 官方'
+              ? translateCopy("reviewhero.officialDaoyuan")
               : submission.owner.publisherId
-            : '未知'}
+            : translateCopy("reviewhero.unknown")}
         </span>
         {submission.submittedAt ? (
           <time dateTime={submission.submittedAt}>
-            提交于 {formatWorkshopDate(submission.submittedAt)}
+            {translateCopy("reviewhero.submittedAt")}{formatWorkshopDate(submission.submittedAt, locale)}
           </time>
         ) : null}
       </div>

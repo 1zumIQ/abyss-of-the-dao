@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText, CreatorError, creatorMessageOf, type CreatorMessage } from '../i18n';
 import { ref } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
@@ -8,9 +9,9 @@ import { decodeOpeningPresetImport } from '../persistence/legacy-presets';
 import CreatorDialog from './CreatorDialog.vue';
 const props = defineProps<{ draft: OpeningDraft; host: CharacterCreatorHost; disabled: boolean; hasError: boolean }>();
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
-const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}的开局` : '我的开局');
+const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
 const imported = ref<OpeningPresetData[]>([]);
-const error = ref('');
+const error = ref<CreatorMessage | null>(null);
 const resetRequested = ref(false);
 const legacy = props.host.legacyPresets();
 function download(name: string, text: string) {
@@ -19,9 +20,9 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 function report(errorValue: unknown) {
-  if (errorValue instanceof SyntaxError) error.value = '文件不是可读取的 JSON，请确认选择的是导出的预设文件。';
-  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = '预设内容不符合要求，请检查名称、必填字段与长度；当前草稿未改动。';
-  else error.value = errorValue instanceof Error ? errorValue.message : '文件操作未完成。';
+  if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };
+  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = { key: 'The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.' };
+  else error.value = creatorMessageOf(errorValue, 'The file operation did not complete.');
 }
 function exportDraft() {
   try {
@@ -33,7 +34,7 @@ function exportDraft() {
     const preset: OpeningPresetData = protagonist.name.trim()
       ? { ...metadata, scope: 'complete', values: { ...values, mode, protagonist } }
       : { ...metadata, scope: 'partial', values: { ...values, protagonist: { ...protagonist, name: undefined } } };
-    download(`${label.value || '开局预设'}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = '';
+    download(`${label.value || ccText('Opening preset')}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = null;
   } catch (errorValue) { report(errorValue); }
 }
 async function readFile(event: Event) {
@@ -41,14 +42,14 @@ async function readFile(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new Error('文件过大，请选择小于 4 MiB 的文件。');
-    imported.value = decodeOpeningPresetImport(await file.text()); error.value = '';
+    if (file.size > 4 * 1024 * 1024) throw new CreatorError('The file is too large. Select a file smaller than 4 MiB.');
+    imported.value = decodeOpeningPresetImport(await file.text()); error.value = null;
   } catch (errorValue) { report(errorValue); }
   finally { input.value = ''; }
 }
-function exportCollection() { try { download('开局预设合集.json', JSON.stringify(encodeOpeningPresetCollection(imported.value), null, 2)); } catch (errorValue) { report(errorValue); } }
+function exportCollection() { try { download(ccText('opening-presets.json'), JSON.stringify(encodeOpeningPresetCollection(imported.value), null, 2)); } catch (errorValue) { report(errorValue); } }
 function backup(which: 'draft' | 'legacy') {
-  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new Error('没有可导出的原文。'); download(which === 'draft' ? '聊天草稿原文.json' : '旧存档原文.json', raw); }
+  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new CreatorError('No original content is available to export.'); download(which === 'draft' ? ccText('chat-draft-backup.json') : ccText('legacy-save-backup.json'), raw); }
   catch (errorValue) { report(errorValue); }
 }
 function select(preset: OpeningPresetData) { emit('close'); emit('select', preset); }
@@ -56,22 +57,22 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
 
 <template>
   <CreatorDialog
-    title="保存与导入"
+    :title="ccText('Save and import')"
     @close="emit('close')"
   >
     <section class="cc-dialog-section">
-      <h3>导出与保存</h3>
+      <h3>{{ ccText('Export and save') }}</h3>
       <p class="cc-muted">
-        草稿保存在此浏览器中，按当前聊天分别保存；点击“开始游戏”才会提交到酒馆。也可导出 JSON 文件用于导入、分享，文件不包含聊天身份与抽取次数。
+        {{ ccText('Drafts are saved in this browser for each chat. Start game submits to Tavern. Export JSON files for importing or sharing; exported files omit chat identity and roll counts.') }}
       </p>
       <p
         v-if="draft.mode !== 'simple'"
         class="cc-note"
       >
-        普通与困难模式在导入后需要重新抽取灵根。
+        {{ ccText('Normal and Hard modes require new spirit root rolls after importing.') }}
       </p>
       <label class="cc-field">
-        <span>预设名称</span>
+        <span>{{ ccText('Preset name') }}</span>
         <input
           v-model="label"
           maxlength="128"
@@ -81,29 +82,29 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button cc-button--primary"
-          aria-label="导出当前配置"
+          :aria-label="ccText('Export current configuration')"
           @click="exportDraft"
         >
-          导出
+          {{ ccText('Export') }}
         </button>
         <button
           type="button"
           class="cc-button cc-button--quiet"
           :disabled="disabled || hasError || !host.target"
-          aria-label="保存本机草稿"
+          :aria-label="ccText('Save local draft')"
           @click="emit('save')"
         >
-          保存
+          {{ ccText('Save') }}
         </button>
       </div>
     </section>
     <section class="cc-dialog-section">
-      <h3>从文件导入</h3>
+      <h3>{{ ccText('Import from file') }}</h3>
       <p class="cc-muted">
-        支持导出的预设文件、预设合集和原版玉简存档。选择文件后，可挑选其中一份载入。
+        {{ ccText('Import exported presets, preset collections, or original Jade Slip saves. Select a file, then choose one preset to load.') }}
       </p>
       <label class="cc-file-input">
-        <span>选择 JSON 文件</span>
+        <span>{{ ccText('Select JSON file') }}</span>
         <input
           type="file"
           accept="application/json,.json"
@@ -119,7 +120,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <div>
           <strong>{{ preset.displayName }}</strong>
           <p class="cc-muted">
-            {{ preset.scope === 'complete' ? '完整开局' : '局部组合' }} · {{ preset.values.protagonist?.name || '人物可自定' }}
+            {{ preset.scope === 'complete' ? ccText('Complete opening') : ccText('Partial combination') }} · {{ preset.values.protagonist?.name || ccText('Customizable character') }}
           </p>
         </div>
         <button
@@ -128,7 +129,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
           :disabled="disabled"
           @click="select(preset)"
         >
-          {{ preset.scope === 'complete' ? '载入开局' : '应用组合' }}
+          {{ preset.scope === 'complete' ? ccText('Load opening') : ccText('Apply combination') }}
         </button>
       </article>
       <button
@@ -137,22 +138,22 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         class="cc-text-button"
         @click="exportCollection"
       >
-        导出合集
+        {{ ccText('Export collection') }}
       </button>
     </section>
     <section class="cc-dialog-section">
-      <h3>原版玉简存档</h3>
+      <h3>{{ ccText('Original Jade Slip saves') }}</h3>
       <p
         v-if="legacy.warning"
         class="cc-note"
       >
-        {{ legacy.warning }}
+        {{ ccText(legacy.warning) }}
       </p>
       <p
         v-else-if="!legacy.presets.length"
         class="cc-muted"
       >
-        此浏览器中没有已保存的原版存档。
+        {{ ccText('This browser has no original saves.') }}
       </p>
       <article
         v-for="(preset, index) in legacy.presets"
@@ -166,55 +167,55 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
           :disabled="disabled"
           @click="select(preset)"
         >
-          导入
+          {{ ccText('Import') }}
         </button>
       </article>
       <button
         v-if="legacy.warning"
         type="button"
         class="cc-text-button"
-        aria-label="导出备份：旧存档"
+        :aria-label="ccText('Export legacy save backup')"
         @click="backup('legacy')"
       >
-        导出备份
+        {{ ccText('Export backup') }}
       </button>
     </section>
     <section
       v-if="hasError"
       class="cc-dialog-section"
     >
-      <h3>恢复草稿</h3>
+      <h3>{{ ccText('Recover draft') }}</h3>
       <p class="cc-muted">
-        无法读取的草稿原文仍然保留。可以先导出备份，再确认重置。
+        {{ ccText('The unreadable draft’s original content is preserved. Export a backup before confirming a reset.') }}
       </p>
       <div class="cc-editor-actions">
         <button
           type="button"
           class="cc-button"
-          aria-label="导出备份：草稿"
+          :aria-label="ccText('Export draft backup')"
           @click="backup('draft')"
         >
-          导出备份
+          {{ ccText('Export backup') }}
         </button>
         <button
           type="button"
           class="cc-button cc-button--quiet"
           @click="resetRequested = true"
         >
-          重置草稿
+          {{ ccText('Reset draft') }}
         </button>
       </div>
       <div
         v-if="resetRequested"
         class="cc-note"
       >
-        <p>重置会删除此聊天已保存的草稿原文，且不可恢复。请确认已导出备份。</p>
+        <p>{{ ccText('Reset permanently deletes this chat’s saved draft. Confirm you have exported a backup.') }}</p>
         <button
           type="button"
           class="cc-button"
           @click="emit('reset'); resetRequested = false; emit('close')"
         >
-          确认重置
+          {{ ccText('Confirm reset') }}
         </button>
       </div>
     </section>
@@ -223,7 +224,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
       class="cc-error"
       role="alert"
     >
-      {{ error }}
+      {{ ccText(error.key, error.params) }}
     </p>
   </CreatorDialog>
 </template>

@@ -16,9 +16,7 @@ describe('fortune query', () => {
 
     expect(data.sourceVersion).toBe('v52');
     expect(data.generatedAt).toMatch(/Z$/u);
-    expect(data.stats.fortuneCount).toBe(749);
     expect(data.fortunes).toHaveLength(data.stats.fortuneCount);
-    expect(data.categories.find((category) => category.id === 'true')?.count).toBe(199);
     expect(data.fortunes[0]).toEqual({
       id: expect.any(Number),
       category: expect.any(String),

@@ -28,9 +28,6 @@ export {
   type ShareLandingResult,
 } from './share-landing';
 export {
-  resolveShareLandingFromSearchParams,
-} from './share-resolution';
-export {
   readStoredSharePayload,
   type ShareReader,
 } from './share-repository';

@@ -1,19 +1,26 @@
+'use client';
+
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
-import { OPENING_VALUE_LABELS as VALUE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 
 import './opening-preset-values.css';
 
 export function OpeningValuePreview({ value }: Readonly<{ value: unknown }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   if (typeof value === 'string' || typeof value === 'number') return <p className="c-opening-values__text">{value}</p>;
   if (!value || typeof value !== 'object') return null;
   if ('kind' in value) {
     const text = value.kind === 'fixed' && 'text' in value ? value.text : 'scene' in value ? value.scene : '';
-    return <p className="c-opening-values__text">{typeof text === 'string' && text ? text : '根据人物配置生成开场'}</p>;
+    return <p className="c-opening-values__text">{typeof text === 'string' && text ? text : t("generate_an_opening_from_character_settings")}</p>;
   }
   return (
     <dl className="c-opening-values__fields">
       {Object.entries(value).flatMap(([key, text]) => {
-        const label = VALUE_LABELS[key];
+        const label = openingValueLabel(key, locale);
         if (!label || (typeof text !== 'string' && typeof text !== 'number') || text === '') return [];
         return [<div key={key}><dt>{label}</dt><dd>{text}</dd></div>];
       })}
@@ -23,28 +30,29 @@ export function OpeningValuePreview({ value }: Readonly<{ value: unknown }>) {
 
 /** Read-only preset body shared with the authoring preview's field renderer. */
 export function OpeningPresetDetails({ preset }: Readonly<{ preset: OpeningPresetContent }>) {
+  const t = useTranslations(registryMessages);
   const { protagonist, companions, opening } = preset.values;
   const companion = preset.scope === 'partial' ? preset.values.companion : undefined;
   return (
     <div className="c-opening-values">
-      {protagonist ? <section><h2>人物资料</h2><OpeningValuePreview value={protagonist} /></section> : null}
+      {protagonist ? <section><h2>{t("character_profile")}</h2><OpeningValuePreview value={protagonist} /></section> : null}
       {protagonist?.techniques?.length ? (
-        <section><h2>功法</h2>{protagonist.techniques.map(({ name, ...values }) => (
+        <section><h2>{t("cultivation_techniques")}</h2>{protagonist.techniques.map(({ name, ...values }) => (
           <section key={name}><h3>{name}</h3><OpeningValuePreview value={values} /></section>
         ))}</section>
       ) : null}
       {protagonist?.fortunes?.length ? (
-        <section><h2>气运</h2>{protagonist.fortunes.map(({ name, description }) => (
+        <section><h2>{t("fortune")}</h2>{protagonist.fortunes.map(({ name, description }) => (
           <section key={name}><h3>{name}</h3><OpeningValuePreview value={description} /></section>
         ))}</section>
       ) : null}
-      {companion ? <section><h2>当前道侣资料</h2><OpeningValuePreview value={companion} /></section> : null}
+      {companion ? <section><h2>{t("current_companion_profile")}</h2><OpeningValuePreview value={companion} /></section> : null}
       {companions?.length ? (
-        <section><h2>同行道侣</h2>{companions.map(({ name, ...values }) => (
+        <section><h2>{t("traveling_companions")}</h2>{companions.map(({ name, ...values }) => (
           <section key={name}><h3>{name}</h3><OpeningValuePreview value={values} /></section>
         ))}</section>
       ) : null}
-      {opening ? <section><h2>{opening.kind === 'fixed' ? '固定开场' : '开场情景'}</h2><OpeningValuePreview value={opening} /></section> : null}
+      {opening ? <section><h2>{opening.kind === 'fixed' ? t("fixed_opening") : t("opening_scenario")}</h2><OpeningValuePreview value={opening} /></section> : null}
     </div>
   );
 }

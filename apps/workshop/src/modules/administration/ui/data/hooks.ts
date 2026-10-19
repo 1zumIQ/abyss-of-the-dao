@@ -1,5 +1,4 @@
 'use client';
-
 import useSWR from 'swr';
 
 import {
@@ -31,7 +30,7 @@ import {
   type PublisherAdministrationDetailQueries,
 } from './client';
 
-/** 列表 hook 共用:翻页换 key 时保留上一页数据,列表与分页控件不卸载。 */
+/** Shared list hook retains the previous page while its key changes, keeping list and pagination mounted. */
 const listOptions = Object.freeze({ keepPreviousData: true });
 
 export function useAdministrationPublishers(

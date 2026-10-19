@@ -12,7 +12,6 @@ import {
 } from './cloudflare/fonts';
 import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
-  WIKI_MONITORING_CACHE_OPTIONS as CLOUDFLARE_MONITORING_OPTIONS,
 } from './cloudflare/cache-headers';
 import {
   rejectDirectCatalogSearchAssetRequest,
@@ -45,7 +44,6 @@ import {
 } from './vercel/fonts';
 import {
   createWikiProviderCacheHeaders as createVercelCacheHeaders,
-  WIKI_MONITORING_CACHE_OPTIONS as VERCEL_MONITORING_OPTIONS,
 } from './vercel/cache-headers';
 import {
   readProviderDeploymentOrigins as readVercelDeploymentOrigins,
@@ -80,7 +78,7 @@ describe('Wiki provider leaf contracts', () => {
     });
 
     const cloudflareHealth = createHealthzHandler({
-      ...CLOUDFLARE_MONITORING_OPTIONS,
+      cdnHeaders: createCloudflareCacheHeaders('no-store'),
       component: 'wiki-runtime',
       zone: 'wiki',
     })();
@@ -92,7 +90,7 @@ describe('Wiki provider leaf contracts', () => {
     )).toBe(false);
 
     const vercelHealth = createHealthzHandler({
-      ...VERCEL_MONITORING_OPTIONS,
+      cdnHeaders: createVercelCacheHeaders('no-store'),
       component: 'wiki-runtime',
       zone: 'wiki',
     })();

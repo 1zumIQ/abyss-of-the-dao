@@ -3,6 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "env": [
         "CI",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
@@ -10,6 +11,7 @@
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SENTRY_DSN",
         "NEXT_PUBLIC_SITE_URL",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",

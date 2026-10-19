@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 import { z } from 'zod';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
@@ -9,6 +11,13 @@ const monorepoRoot = resolve(projectRoot, '../..');
 const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
   process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
 );
+const appEntranceCss = transformSync(`@layer app-entrance {${[
+  '@daoyuan/ui/tokens.css',
+  '@daoyuan/ui/app-entrance.css',
+].map((specifier) => readFileSync(new URL(import.meta.resolve(specifier)), 'utf8')).join('\n')}}`, {
+  loader: 'css',
+  minify: true,
+}).code;
 const runtimeEnvironmentVariable = platformProvider === 'cloudflare'
   ? 'DAOYUAN_ENVIRONMENT'
   : 'VERCEL_ENV';
@@ -43,27 +52,50 @@ const publicOrigin = (() => {
 })();
 const publicPagesIndexable = runtimeEnvironment === 'production'
   && publicOrigin !== null;
+const WORKSHOP_DEVELOPMENT_BASE_PORT = 3001;
+const MAXIMUM_TCP_PORT = 65_535;
+const workshopDevelopmentPort = (() => {
+  const raw = process.env.DAOYUAN_DEV_PORT_OFFSET;
+  const offset = raw === undefined || raw === '' ? 0 : Number(raw);
+  if (
+    !Number.isInteger(offset)
+    || offset < 0
+    || WORKSHOP_DEVELOPMENT_BASE_PORT + offset > MAXIMUM_TCP_PORT
+  ) {
+    return WORKSHOP_DEVELOPMENT_BASE_PORT;
+  }
+  return WORKSHOP_DEVELOPMENT_BASE_PORT + offset;
+})();
 const allowedOrigins = [
-  '127.0.0.1:3000',
-  'preview.daoyuan.mayuworld.com',
-  'daoyuan.mayuworld.com',
+  ...new Set([
+    '127.0.0.1:3000',
+    `127.0.0.1:${workshopDevelopmentPort}`,
+    'preview.daoyuan.mayuworld.com',
+    'daoyuan.mayuworld.com',
+  ]),
 ];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   assetPrefix: '/workshop-static',
   allowedDevOrigins: ['127.0.0.1'],
+  // Keep metadata in <head>: vinext's streamed body metadata outlives client navigation.
+  htmlLimitedBots: /.*/,
   images: {
     path: '/workshop-static/_next/image',
     qualities: [75],
     remotePatterns: registryAssetRemotePatterns,
   },
   compiler: {
+    // Only the entrance styles precede the cacheable application stylesheet.
+    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
     // Inline the Registry trust material through `compiler.define` so Next
     // production builds define it for every module, including Worker chunks.
     // The Vite dev pipeline inlines the same values via a transform plugin;
     // both read from the shared `readRegistryBuildTrustRoot` module.
     define: {
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_ENVIRONMENT':
+        runtimeEnvironment ?? 'unknown',
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY':
         registryBuildTrustRoot.publicKeyRegistryJson,
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL':
@@ -77,6 +109,7 @@ const nextConfig = {
     '@daoyuan/catalog',
     '@daoyuan/catalog-data',
     '@daoyuan/monitoring',
+    '@daoyuan/notifications',
     '@daoyuan/schema',
     '@daoyuan/ui',
     '@daoyuan/webmcp',

@@ -1,5 +1,4 @@
 'use client';
-
 import type { ReactNode } from 'react';
 
 type ReviewBadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';

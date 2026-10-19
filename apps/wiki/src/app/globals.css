@@ -9,6 +9,7 @@
 @import "@daoyuan/ui/icon-segment.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/ui/app-entrance.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/catalog/modal/styles.css";
 @import "@daoyuan/catalog/modal/portrait-controls.css";
@@ -17,8 +18,10 @@
 @import "../modules/catalog/modal/embed/close-surface.css";
 @import "../shared/styles/base.css";
 @import "../shared/ui/icon-button.css";
+@import "../shared/ui/pill-button.css";
 @import "@daoyuan/ui/scrollbars.css";
-@import "../shared/ui/toast.css";
+@import "@daoyuan/ui/drawer.css";
+@import "@daoyuan/ui/toast.css";
 @import "../modules/catalog/preferences/ui/migration.css";
 @import "../modules/catalog/gallery/ui/gallery.css";
 @import "../modules/catalog/character/ui/character.css";
@@ -53,6 +56,7 @@
 @import "../modules/catalog/fortune/ui/fortune.css";
 @import "../modules/catalog/changelog/ui/changelog.css";
 @import "@daoyuan/ui/dialog.css";
+@import "@daoyuan/notifications/notification-center.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/legal-consent.css";
 @import "../modules/auth/ui/auth.css";

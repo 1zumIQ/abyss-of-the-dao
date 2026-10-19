@@ -1,0 +1,23 @@
+import { describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import FortuneLayout from './layout';
+
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+  notFound: () => {
+    throw new Error('NEXT_NOT_FOUND');
+  },
+  usePathname: () => '/v52/fortunes',
+}); });
+
+describe('fortune route layout', () => {
+  it('keeps the wiki navigation persistent while rendering page children', async () => {
+    render(await FortuneLayout({
+      children: <div>Fortune content</div>,
+      params: Promise.resolve({ version: 'v52' }),
+    }));
+
+    expect(screen.getByRole('link', { name: "Daoyuan WIKI" })).toBeInTheDocument();
+    expect(screen.getByText('Fortune content')).toBeInTheDocument();
+  });
+});

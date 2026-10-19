@@ -1,248 +1,250 @@
-# 道渊 MVU 字段参考
+# DaoYuan MVU field reference
 
-以下路径用于读取当前故事状态。每张表先给出完整前缀，表内字段接在前缀后；例如前缀 `stat_data.人物.<姓名>` 加字段 `好感`，就是 `stat_data.人物.<姓名>.好感`。`<姓名>`、`<物品名>` 等是动态键占位符，使用时替换为实际名称，不是要写入的字面量。
+Field names and literal state values below preserve the original Chinese used by the character card and MVU schema. Use them exactly as written when reading or updating state; the English descriptions explain their meaning.
 
-姓名使用状态记录中的实际键，不要把世界书的安装标题或其中的前缀当作姓名。
+These paths read the current story state. Each table begins with its complete prefix; append a table field to that prefix. For example, prefix `stat_data.人物.<name>` plus field `好感` gives `stat_data.人物.<name>.好感`. `<name>`, `<itemName>` and similar placeholders are dynamic keys: replace them with actual names rather than writing the placeholders literally.
 
-“记录”表示按名称或标识索引的对象，不是数组；人物、道侣等记录的姓名在键上，没有另一个 `姓名` 子字段。这些记录可以为空，也可能尚未建立或已被移除。读取缺失记录时应提供合适的输出，不要为显示内容自动创建人物或把缺失当作好感为零。表中默认值是字段建立时的起点，不是原作事实。
+Use the actual name key in the state record. Do not treat a Worldbook installation title or its prefix as the character's name.
 
-## 路径与读取方式
+A record is an object indexed by name or identifier, rather than an array. Character and Dao-companion names are record keys; there is no separate `姓名` child field. Records can be empty, uninitialized or removed. Supply appropriate output when a record is absent; do not automatically create a character for display or treat absence as zero affection. Table defaults describe initial field values, rather than facts from the original setting.
 
-EJS 的 `getvar` 读取路径包含 `stat_data`。道渊的 MVU JSON Patch 则直接从它内部的状态开始，路径以 `/` 开头，不加 `/stat_data`：
+## Paths and reading methods
 
-| EJS 读取路径 | MVU JSON Patch 路径 |
+EJS `getvar` paths include `stat_data`. DaoYuan MVU JSON Patch starts directly inside that state: paths begin with `/` and omit `/stat_data`.
+
+| EJS read path | MVU JSON Patch path |
 | --- | --- |
 | `stat_data.世界.当前地点` | `/世界/当前地点` |
-| `stat_data.人物.<姓名>.好感` | `/人物/<姓名>/好感` |
-| `stat_data.玉简.<好友姓名>.好感度` | `/玉简/<好友姓名>/好感度` |
+| `stat_data.人物.<name>.好感` | `/人物/<name>/好感` |
+| `stat_data.玉简.<friendName>.好感度` | `/玉简/<friendName>/好感度` |
 | `stat_data.$器灵台词[0]` | `/$器灵台词/0` |
 
-例如 `getvar('stat_data.世界.当前地点', { defaults: '未知' })` 在缺失时返回“未知”，不会写入初始值。读取、作用域与特殊键名的写法参见 [ST-Prompt-Template API](https://github.com/zonde306/ST-Prompt-Template/blob/main/docs/reference.md)。数值字段使用纯数字，不附带 `%`、`次` 等单位；更新具体子字段时保留同级内容。
+For example, `getvar('stat_data.世界.当前地点', { defaults: 'unknown' })` returns `unknown` when absent, without writing an initial value. See the [ST-Prompt-Template API](https://github.com/zonde306/ST-Prompt-Template/blob/main/docs/reference.md) for reads, scopes and special-key syntax. Numeric fields contain bare numbers without a percent sign or a count suffix such as `次` (times). Preserve sibling content when updating a specific child field.
 
-## 世界
+## World
 
-前缀：`stat_data.世界`。
+Prefix: `stat_data.世界`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `当前时间` | 文本 | 当前故事时间；事件推进、休息或旅行后变化。默认“未知”。 |
-| `当前地点` | 文本 | 当前场景的位置及环境描述，可包含大域、方位、势力地界、具体地点等层级。默认“未知”。 |
-| `危机程度` | 文本 | 当前危险程度，规则使用“无、低、中、高、致命”。默认“无”。 |
-| `遭遇冷却` | 数字 | 动态遭遇的剩余冷却，0–15，默认 0；回合规则要求大于 0 时递减，发生动态遭遇后设为 15。 |
-| `动向` | 记录 | 以 `<事件标题>` 为键的世界事件，结构如下。 |
+| `当前时间` | Text | Current story time; changes after events, rest or travel. Default: `未知` (unknown). |
+| `当前地点` | Text | Current scene location and environment; may include region, direction, faction territory and specific place hierarchies. Default: `未知`. |
+| `危机程度` | Text | Current danger level. Rules use `无` (none), `低` (low), `中` (moderate), `高` (high) or `致命` (fatal). Default: `无`. |
+| `遭遇冷却` | Number | Remaining dynamic-encounter cooldown, 0–15; default 0. Turn rules decrement positive values and set it to 15 after a dynamic encounter. |
+| `动向` | Record | World events keyed by `<eventTitle>`, with the structure below. |
 
-前缀：`stat_data.世界.动向.<事件标题>`。
+Prefix: `stat_data.世界.动向.<eventTitle>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `阶段` | 文本 | 事件所处阶段：“起、承、转、合”，默认“起”。 |
-| `类型` | 文本 | 事件类别。 |
-| `地点` | 文本 | 该事件发生的位置，不等同于当前场景。 |
-| `描述` | 文本 | 当前阶段的事件内容及影响。 |
+| `阶段` | Text | Event stage: `起`, `承`, `转` or `合` (introduction, development, turn, resolution). Default: `起`. |
+| `类型` | Text | Event category. |
+| `地点` | Text | This event's location, which is distinct from the current scene. |
+| `描述` | Text | Event content and effects at its current stage. |
 
-`世界.当前地点` 表示当前场景，不是任意人物的位置。人物记录没有独立的所在地字段，不要据此推断某位 NPC 的所在地。
+`世界.当前地点` identifies the current scene, rather than any character's position. Character records have no independent location field; do not infer an NPC's whereabouts from this value.
 
-## 主角
+## Protagonist
 
-前缀：`stat_data.主角`。
+Prefix: `stat_data.主角`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `姓名` | 文本 | 主角姓名。 |
-| `性别` | 文本 | 主角性别。 |
-| `容貌` | 文本 | 面貌与外貌细节。 |
-| `身形` | 文本 | 体态与身形细节。 |
-| `衣着` | 文本 | 当前服饰及其变化。 |
-| `境界` | 文本 | 修行境界，包含大境界、小境界及 DC；默认“凡人（DC:0）”。 |
-| `宗门` | 文本 | 所属宗门及担任身份；默认“无”，叙事规则中无宗门时填写“散修”。 |
-| `宗门贡献` | 数字 | 宗门贡献点，默认 0。 |
-| `所在界` | 文本 | “玄天界”或“仙界”，默认“玄天界”；表示所在世界，不是具体地点。 |
-| `生命` | 数字 | 生命状态，0–100，默认 100。 |
-| `精血` | 数字 | 精血余量，0–100，默认 100。 |
-| `灵力` | 数字 | 灵力余量，0–100，默认 100。 |
-| `修为` | 数字 | 当前境界内的修炼进度，0–100，默认 0；与境界文本分别保存。 |
-| `神识` | 数字 | 神识状态，0–100，默认 100。 |
-| `道心` | 数字 | 道心状态，0–100，默认 50。 |
-| `神念` | 文本 | 神念探测范围、结果或受限情况，默认“无”。 |
-| `灵根` | 文本 | 灵根资质。 |
-| `状态` | 文本 | 当前异常状态，可用顿号分隔多个状态，默认“无异常”。 |
-| `气运` | 记录 | 以 `<气运名>` 为键的气运。 |
-| `炼丹` | 对象 | 炼丹能力与炼制记录。 |
-| `炼器` | 对象 | 炼器能力与炼制记录。 |
-| `储物袋` | 记录 | 以 `<物品名>` 为键的库存物品。 |
-| `功法` | 记录 | 以 `<功法名>` 为键的修炼功法。 |
-| `器物` | 记录 | 以 `<器物名>` 为键的法器、法宝等器物。 |
+| `姓名` | Text | Protagonist's name. |
+| `性别` | Text | Protagonist's gender. |
+| `容貌` | Text | Facial features and appearance details. |
+| `身形` | Text | Build and body details. |
+| `衣着` | Text | Current clothing and its changes. |
+| `境界` | Text | Cultivation realm, including major/minor stages and DC. Default: `凡人（DC:0）`. |
+| `宗门` | Text | Sect affiliation and role. Default: `无` (none); narrative rules use `散修` (unaffiliated cultivator) when there is no sect. |
+| `宗门贡献` | Number | Sect contribution points; default 0. |
+| `所在界` | Text | `玄天界` or `仙界`; default `玄天界`. Identifies the world, rather than a specific location. |
+| `生命` | Number | Life state, 0–100; default 100. |
+| `精血` | Number | Remaining vital blood, 0–100; default 100. |
+| `灵力` | Number | Remaining spiritual energy, 0–100; default 100. |
+| `修为` | Number | Progress within the current cultivation realm, 0–100; default 0. Stored separately from the realm text. |
+| `神识` | Number | Spiritual-consciousness state, 0–100; default 100. |
+| `道心` | Number | Dao-heart state, 0–100; default 50. |
+| `神念` | Text | Spiritual-perception range, findings or limitations. Default: `无`. |
+| `灵根` | Text | Spiritual-root aptitude. |
+| `状态` | Text | Current abnormal states; separate multiple states with the ideographic comma `、`. Default: `无异常` (no abnormality). |
+| `气运` | Record | Fortunes keyed by `<fortuneName>`. |
+| `炼丹` | Object | Alchemy ability and crafting record. |
+| `炼器` | Object | Artifact-forging ability and crafting record. |
+| `储物袋` | Record | Inventory items keyed by `<itemName>`. |
+| `功法` | Record | Cultivation techniques keyed by `<techniqueName>`. |
+| `器物` | Record | Magical implements/artifacts keyed by `<artifactName>`. |
 
-### 气运
+### Fortunes
 
-前缀：`stat_data.主角.气运.<气运名>`。
+Prefix: `stat_data.主角.气运.<fortuneName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `类型` | 文本 | 主动或被动气运，默认“被动”。 |
-| `效果` | 文本 | 气运的能力与效果。 |
-| `使用状态` | 文本 | 常驻、可用、冷却中或已耗尽等，默认“常驻”。 |
-| `压制状态` | 文本 | 气运是否受到压制，默认“正常”。 |
+| `类型` | Text | Active `主动` or passive `被动` fortune. Default: `被动`. |
+| `效果` | Text | Fortune abilities and effects. |
+| `使用状态` | Text | Usage state such as constant `常驻`, available `可用`, cooling down `冷却中` or exhausted `已耗尽`. Default: `常驻`. |
+| `压制状态` | Text | Whether the fortune is suppressed. Default: `正常` (normal). |
 
-### 炼丹与炼器
+### Alchemy and artifact forging
 
-以下四个字段分别存在于 `stat_data.主角.炼丹` 和 `stat_data.主角.炼器` 下，两组独立保存。
+The following four fields exist independently under both `stat_data.主角.炼丹` and `stat_data.主角.炼器`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `阶级` | 文本 | 对应技艺的阶级，默认“未入门”。 |
-| `熟练度` | 数字 | 当前阶级的熟练程度，0–100，默认 0。 |
-| `成功率` | 数字 | 本次炼制的成功概率，0–100，默认 0。 |
-| `次数` | 数字 | 对应炼制行为的累计次数，默认 0。 |
+| `阶级` | Text | Grade of the corresponding craft. Default: `未入门` (uninitiated). |
+| `熟练度` | Number | Proficiency at the current grade, 0–100; default 0. |
+| `成功率` | Number | Success probability for this crafting attempt, 0–100; default 0. |
+| `次数` | Number | Cumulative count of the corresponding crafting action; default 0. |
 
-更新应落到具体子字段，如 `/主角/炼丹/熟练度`。不要用一个数字替换整个炼丹或炼器对象。熟练度满后提升阶级与熟练度归零是两个字段的变化。
+Update a specific child, such as `/主角/炼丹/熟练度`. Do not replace the entire alchemy or artifact-forging object with a number. Advancing the grade after full proficiency and resetting proficiency to zero are two separate field changes.
 
-### 储物袋
+### Inventory
 
-前缀：`stat_data.主角.储物袋.<物品名>`。
+Prefix: `stat_data.主角.储物袋.<itemName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `描述` | 文本 | 物品用途、特征等说明。 |
-| `数量` | 数字 | 持有数量，默认 1；数量小于或等于 0 的物品会被移除。 |
+| `描述` | Text | Item purpose, traits and other details. |
+| `数量` | Number | Quantity held; default 1. Items with quantity less than or equal to 0 are removed. |
 
-器物保存在 `主角.器物`，宗门贡献点保存在 `主角.宗门贡献`，不要混入储物袋。
+Artifacts belong in `主角.器物` and sect contribution points in `主角.宗门贡献`; do not mix them into inventory.
 
-### 功法
+### Cultivation techniques
 
-前缀：`stat_data.主角.功法.<功法名>`。
+Prefix: `stat_data.主角.功法.<techniqueName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `类型` | 文本 | 功法品阶、属性与用途。 |
-| `境界` | 文本 | 该功法自身的修炼层次，默认“未入门”；不同于主角修行境界。 |
-| `熟练度` | 数字 | 当前功法层次的熟练程度，0–100，默认 0。 |
-| `描述` | 文本 | 功法的来历、威能和效果。 |
+| `类型` | Text | Technique grade, attributes and purpose. |
+| `境界` | Text | This technique's own cultivation stage. Default: `未入门`; distinct from the protagonist's cultivation realm. |
+| `熟练度` | Number | Proficiency at the current technique stage, 0–100; default 0. |
+| `描述` | Text | Technique origin, power and effects. |
 
-### 器物
+### Artifacts
 
-前缀：`stat_data.主角.器物.<器物名>`。
+Prefix: `stat_data.主角.器物.<artifactName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `等级` | 文本 | 法器、法宝等器物等级。 |
-| `类型` | 文本 | 攻伐、防御等用途类别。 |
-| `损耗度` | 数字 | 损耗程度，0–100，默认 0；数值越大，损耗越严重。 |
-| `状态` | 文本 | 正常、不可用、已损毁等当前状态，默认“正常”。 |
-| `描述` | 文本 | 来历、威能、效果及损毁或修复情况。 |
+| `等级` | Text | Grade of a magical implement or artifact. |
+| `类型` | Text | Purpose category, such as attack or defense. |
+| `损耗度` | Number | Wear, 0–100; default 0. Higher values mean more severe wear. |
+| `状态` | Text | Current state such as normal `正常`, unavailable `不可用` or destroyed `已损毁`. Default: `正常`. |
+| `描述` | Text | Origin, power, effects and damage/repair details. |
 
-## 人物
+## Characters
 
-`stat_data.人物` 是以 NPC 姓名为键的记录。前缀：`stat_data.人物.<姓名>`。
+`stat_data.人物` is a record keyed by NPC name. Prefix: `stat_data.人物.<name>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `性别` | 文本 | 人物性别。 |
-| `头衔` | 文本 | 人物称号或身份头衔。 |
-| `境界` | 文本 | 人物当前修行境界。 |
-| `好感` | 数字 | 对主角的好感，0–100，默认 0；字段名没有“度”。 |
-| `关系阶段` | 文本 | 当前关系阶段，默认“陌生”。 |
-| `生命` | 数字 | 生命状态，0–100，默认 100。 |
-| `灵力` | 数字 | 灵力余量，0–100，默认 100。 |
-| `修为` | 数字 | 当前境界内的修炼进度，0–100，默认 0。 |
-| `道心` | 数字 | 道心状态，0–100，默认 50。 |
-| `性格` | 文本 | 性格特征。 |
-| `描述` | 文本 | 当前目的、对主角的态度与实际行动。 |
+| `性别` | Text | Character's gender. |
+| `头衔` | Text | Character's designation or identity title. |
+| `境界` | Text | Current cultivation realm. |
+| `好感` | Number | Affection toward the protagonist, 0–100; default 0. The field name has no `度` suffix. |
+| `关系阶段` | Text | Current relationship stage. Default: `陌生` (stranger). |
+| `生命` | Number | Life state, 0–100; default 100. |
+| `灵力` | Number | Remaining spiritual energy, 0–100; default 100. |
+| `修为` | Number | Progress within the current realm, 0–100; default 0. |
+| `道心` | Number | Dao-heart state, 0–100; default 50. |
+| `性格` | Text | Personality traits. |
+| `描述` | Text | Current goals, attitude toward the protagonist and actual actions. |
 
-叙事更新规则把好感 0–40、41–70、71–99、100 分别对应试探期、松动期、信任期、至诚羁绊；这与尚未互动时的默认“陌生”要区分。规则要求人物死亡或远离当前地点后移除其记录，成为道侣时从 `人物` 移至 `道侣`。这些变化需要实际更新，因此不能假定仅改变好感就会完成迁移，也不能用人物记录缺失证明该角色不存在。
+Narrative-update rules map affection 0–40, 41–70, 71–99 and 100 to `试探期` (probing), `松动期` (warming), `信任期` (trust) and `至诚羁绊` (sincere bond), respectively. Distinguish these stages from default `陌生` before interaction. Rules require removal after a character dies or leaves the current location, and migration from `人物` to `道侣` when becoming a Dao companion. These changes require actual updates: affection changes alone do not perform migration, and a missing character record does not prove that character does not exist.
 
-## 道侣
+## Dao companions
 
-`stat_data.道侣` 是以道侣姓名为键的记录。前缀：`stat_data.道侣.<姓名>`。
+`stat_data.道侣` is a record keyed by companion name. Prefix: `stat_data.道侣.<name>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `性别` | 文本 | 道侣性别。 |
-| `种族` | 文本 | 种族，默认“人族”。 |
-| `状态` | 文本 | 当前状态，默认“正常”。 |
-| `境界` | 文本 | 当前修行境界。 |
-| `亲密` | 数字 | 与主角的亲密程度，0–100，默认 100；字段名是“亲密”。 |
-| `生命` | 数字 | 生命状态，0–100，默认 100。 |
-| `灵力` | 数字 | 灵力余量，0–100，默认 100。 |
-| `修为` | 数字 | 当前境界内的修炼进度，0–100，默认 0。 |
-| `道心` | 数字 | 道心状态，0–100，默认 50。 |
-| `性格` | 文本 | 性格特征。 |
-| `外观` | 文本 | 当前衣着、体态与神情。 |
-| `身高` | 文本 | 身高描述，按文本保存。 |
-| `背景` | 文本 | 当前处境与立场变化。 |
-| `神通` | 文本 | 掌握的神通，默认“无”。 |
-| `心声` | 文本 | 未说出口的真实想法，默认“无”。 |
+| `性别` | Text | Companion's gender. |
+| `种族` | Text | Species. Default: `人族` (human). |
+| `状态` | Text | Current state. Default: `正常`. |
+| `境界` | Text | Current cultivation realm. |
+| `亲密` | Number | Intimacy with the protagonist, 0–100; default 100. The field name is `亲密`. |
+| `生命` | Number | Life state, 0–100; default 100. |
+| `灵力` | Number | Remaining spiritual energy, 0–100; default 100. |
+| `修为` | Number | Progress within the current realm, 0–100; default 0. |
+| `道心` | Number | Dao-heart state, 0–100; default 50. |
+| `性格` | Text | Personality traits. |
+| `外观` | Text | Current clothing, build and expression. |
+| `身高` | Text | Height description, stored as text. |
+| `背景` | Text | Current circumstances and changes of position. |
+| `神通` | Text | Known supernatural abilities. Default: `无`. |
+| `心声` | Text | Unspoken true thoughts. Default: `无`. |
 
-## 灵宠
+## Spirit pets
 
-`stat_data.灵宠` 是以灵宠姓名为键的记录。前缀：`stat_data.灵宠.<姓名>`。
+`stat_data.灵宠` is a record keyed by spirit-pet name. Prefix: `stat_data.灵宠.<name>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `性别` | 文本 | 灵宠性别。 |
-| `种族` | 文本 | 灵宠种族。 |
-| `境界` | 文本 | 当前修行境界。 |
-| `生命` | 数字 | 生命状态，0–100，默认 100。 |
-| `灵力` | 数字 | 灵力余量，0–100，默认 100。 |
-| `修为` | 数字 | 当前境界内的修炼进度，0–100，默认 0。 |
-| `亲密度` | 数字 | 与主角的亲密程度，0–100，默认 50；不同于道侣的“亲密”。 |
-| `性格` | 文本 | 性格特征。 |
-| `容貌外观` | 文本 | 种族特征、成长形态与外观。 |
-| `神通` | 文本 | 掌握的神通，默认“无”。 |
-| `状态` | 文本 | 当前异常状态或受伤情况，默认“正常”。 |
-| `心声` | 文本 | 未表达的意图与情绪，默认“无”。 |
+| `性别` | Text | Spirit pet's gender. |
+| `种族` | Text | Spirit pet's species. |
+| `境界` | Text | Current cultivation realm. |
+| `生命` | Number | Life state, 0–100; default 100. |
+| `灵力` | Number | Remaining spiritual energy, 0–100; default 100. |
+| `修为` | Number | Progress within the current realm, 0–100; default 0. |
+| `亲密度` | Number | Intimacy with the protagonist, 0–100; default 50. Different from a Dao companion's `亲密`. |
+| `性格` | Text | Personality traits. |
+| `容貌外观` | Text | Species traits, growth form and appearance. |
+| `神通` | Text | Known supernatural abilities. Default: `无`. |
+| `状态` | Text | Current abnormalities or injuries. Default: `正常`. |
+| `心声` | Text | Unexpressed intentions and emotions. Default: `无`. |
 
-## 机遇
+## Opportunities
 
-`stat_data.机遇` 是以任务名为键的记录，最多保留 20 条。前缀：`stat_data.机遇.<任务名>`。
+`stat_data.机遇` is a record keyed by quest name, retaining at most 20 entries. Prefix: `stat_data.机遇.<questName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `难度` | 文本 | 任务或机遇难度。 |
-| `目标` | 文本 | 需要达成的目标。 |
-| `机缘` | 文本 | 可获得的机缘或回报。 |
-| `引言` | 文本 | 引出机遇的诱因或危机。 |
+| `难度` | Text | Quest/opportunity difficulty. |
+| `目标` | Text | Objective to achieve. |
+| `机缘` | Text | Opportunity or reward obtainable. |
+| `引言` | Text | Trigger or crisis introducing the opportunity. |
 
-机遇完成、失败、放弃或失效后应移除，不把此记录当作任务历史档案。
+Remove opportunities after completion, failure, abandonment or invalidation; this record is not a quest-history archive.
 
-## 绝色榜
+## Beauty rankings
 
-`stat_data.绝色榜` 是以仙子姓名为键的记录。前缀：`stat_data.绝色榜.<姓名>`。
+`stat_data.绝色榜` is a record keyed by immortal maiden name. Prefix: `stat_data.绝色榜.<name>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `排名` | 文本 | 排名，规则使用中文数字；按文本保存。 |
-| `头衔` | 文本 | 人物称号。 |
-| `仙姿` | 文本 | 容貌与身姿描述。 |
-| `群芳谱` | 文本 | 围绕人物和近期事件的坊间传闻，不应直接当作已证实的事实。 |
+| `排名` | Text | Rank. Rules use Chinese numerals; store as text. |
+| `头衔` | Text | Character's title. |
+| `仙姿` | Text | Appearance and figure. |
+| `群芳谱` | Text | Local rumors about the character and recent events; do not treat them as verified facts. |
 
-## 玉简
+## Jade slip contacts
 
-`stat_data.玉简` 是以好友姓名为键的传讯联系人记录。前缀：`stat_data.玉简.<好友姓名>`。
+`stat_data.玉简` is a messaging-contact record keyed by friend name. Prefix: `stat_data.玉简.<friendName>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `性别` | 文本 | 好友性别。 |
-| `境界` | 文本 | 好友当前境界。 |
-| `关系` | 文本 | 好友与主角的关系，默认“陌生”；字段名不是“关系阶段”。 |
-| `好感度` | 数字 | 好友对主角的好感，0–100，默认 0；字段名有“度”。 |
-| `历史记录` | 记录 | 以 `<消息标识>` 为键的消息记录，每位好友最多保留 100 条。 |
+| `性别` | Text | Friend's gender. |
+| `境界` | Text | Friend's current realm. |
+| `关系` | Text | Friend's relationship to the protagonist. Default: `陌生`; the field is not `关系阶段`. |
+| `好感度` | Number | Friend's affection toward the protagonist, 0–100; default 0. The field name includes the `度` suffix. |
+| `历史记录` | Record | Messages keyed by `<messageId>`, retaining at most 100 per friend. |
 
-前缀：`stat_data.玉简.<好友姓名>.历史记录.<消息标识>`。
+Prefix: `stat_data.玉简.<friendName>.历史记录.<messageId>`.
 
-| 字段 | 类型 | 含义与使用要点 |
+| Field | Type | Meaning and usage |
 | --- | --- | --- |
-| `发送者` | 文本 | 发送这条消息的人。 |
-| `时间` | 文本 | 这条消息的发送时间。 |
-| `内容` | 文本 | 消息正文。 |
+| `发送者` | Text | Sender of the message. |
+| `时间` | Text | Time the message was sent. |
+| `内容` | Text | Message body. |
 
-玉简好友资料与对应人物或道侣的状态需要保持一致，但保存在不同路径中。`人物.<姓名>.好感` 与 `玉简.<好友姓名>.好感度` 不能互换，也不能假定读取其中一处就自动同步另一处。
+Jade slip friend information must stay consistent with the corresponding character/Dao-companion state, but lives at separate paths. `人物.<name>.好感` and `玉简.<friendName>.好感度` are not interchangeable. Reading one does not automatically synchronize the other.
 
-## 器灵台词
+## Artifact spirit dialogue
 
-| 完整路径 | 类型 | 含义与使用要点 |
+| Complete path | Type | Meaning and usage |
 | --- | --- | --- |
-| `stat_data.$器灵台词` | 文本数组 | 当前器灵台词，默认空数组；按本轮场景更新，不累积成历史记录。 |
-| `stat_data.$器灵台词[<索引>]` | 文本 | 单条台词，索引从 0 开始。 |
+| `stat_data.$器灵台词` | Text array | Current artifact-spirit dialogue; default empty array. Update for this round's scene without accumulating a history. |
+| `stat_data.$器灵台词[<index>]` | Text | A single line of dialogue, indexed from 0. |
 
-`$` 是字段名的一部分，读取和更新都必须保留。替换整个数组的 MVU JSON Patch 路径是 `/$器灵台词`。
+`$` is part of the field name and must survive both reads and updates. The MVU JSON Patch path for replacing the complete array is `/$器灵台词`.

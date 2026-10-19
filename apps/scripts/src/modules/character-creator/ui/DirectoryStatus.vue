@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
 defineProps<{ state: OpeningDirectoryClientState }>();
@@ -11,7 +12,7 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     class="cc-directory-status"
     aria-busy="true"
   >
-    <p>正在读取预设目录…</p>
+    <p>{{ ccText('Loading preset directory…') }}</p>
     <div class="cc-skeleton" />
     <div class="cc-skeleton cc-skeleton--short" />
   </div>
@@ -19,13 +20,13 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     v-else-if="state.status === 'access-required'"
     class="cc-directory-status"
   >
-    <p>浏览预设需要先完成工坊访问验证，当前内容会保留。</p>
+    <p>{{ ccText('Verify Workshop access to browse presets. Your current content is preserved.') }}</p>
     <button
       type="button"
       class="cc-button"
       @click="emit('access')"
     >
-      去验证
+      {{ ccText('Verify access') }}
     </button>
   </div>
   <div
@@ -33,13 +34,13 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     class="cc-directory-status"
     role="status"
   >
-    <p>{{ state.error?.message ?? '预设目录暂时无法读取。' }}</p>
+    <p>{{ ccText(state.error?.key ?? 'The preset directory is temporarily unavailable.') }}</p>
     <button
       type="button"
       class="cc-button"
       @click="emit('retry')"
     >
-      <CcIcon name="refresh" />重试
+      <CcIcon name="refresh" />{{ ccText('Retry') }}
     </button>
   </div>
 </template>

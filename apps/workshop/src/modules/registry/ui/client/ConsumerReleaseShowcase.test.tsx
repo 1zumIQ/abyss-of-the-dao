@@ -309,9 +309,9 @@ describe('ConsumerReleaseShowcase', () => {
     });
     await screen.findByRole('heading', { name: 'Verified README' });
 
-    // 挂载即自动补齐全量资源清单:overview 首页 50 项,全集 51 项,
-    // 无需任何手动翻页,剩余一页由组件挂载时读取。
-    const assetsSection = await section('图片资源');
+    // Mounting automatically completes the asset collection: 50 overview items out of 51 total.
+    // The component reads the remaining page without manual pagination.
+    const assetsSection = await section("Image assets");
     await waitFor(() => {
       expect(releaseContent.query).toHaveBeenCalledWith(
         packageId,
@@ -331,16 +331,16 @@ describe('ConsumerReleaseShowcase', () => {
     }
     expect(imageDialog).toHaveAccessibleName('Asset 50');
     expect(within(imageDialog).getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
-    expect(within(imageDialog).getByRole('button', { name: '下一张图片' }))
+    expect(within(imageDialog).getByRole('button', { name: "Next image" }))
       .toBeDisabled();
     fireEvent.click(within(imageDialog).getByRole('button', {
-      name: '关闭图片预览',
+      name: "Close image preview",
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(within(assetsSection).queryByRole('button', { name: '下一页' }))
+    expect(within(assetsSection).queryByRole('button', { name: "Next page" }))
       .not.toBeInTheDocument();
 
-    const entriesSection = await section('条目');
+    const entriesSection = await section("Entries");
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: /^Entry 0/,
     }));
@@ -357,11 +357,11 @@ describe('ConsumerReleaseShowcase', () => {
       { signal: expect.any(AbortSignal) },
     );
     expect(within(entryDialog).getByText('/consumer/gi')).toBeInTheDocument();
-    expect(within(entryDialog).getByText(/用户输入/)).toBeInTheDocument();
+    expect(within(entryDialog).getByText(/User input/)).toBeInTheDocument();
     expect(screen.queryByText(/"placement"/)).not.toBeInTheDocument();
 
     fireEvent.click(within(entriesSection).getByRole('button', {
-      name: '下一页',
+      name: "Next page",
     }));
     await screen.findByText('Entry 80');
     expect(releaseContent.query).toHaveBeenCalledWith(
@@ -371,7 +371,7 @@ describe('ConsumerReleaseShowcase', () => {
       { signal: expect.any(AbortSignal) },
     );
 
-    const stylesSection = await section('样式');
+    const stylesSection = await section("Styles");
     fireEvent.click(within(stylesSection).getByRole('button', {
       name: new RegExp(style(0).path),
     }));
@@ -387,7 +387,7 @@ describe('ConsumerReleaseShowcase', () => {
     );
 
     fireEvent.click(within(styleDialog).getByRole('button', {
-      name: '下一段',
+      name: "Next section",
     }));
     await within(styleDialog).findByText(/color: blue/);
     expect(releaseContent.query).toHaveBeenCalledWith(
@@ -402,7 +402,7 @@ describe('ConsumerReleaseShowcase', () => {
     );
 
     fireEvent.click(within(styleDialog).getByRole('button', {
-      name: '上一段',
+      name: "Previous section",
     }));
     await within(styleDialog).findByText(/color: red/);
     expect(releaseContent.query).toHaveBeenLastCalledWith(
@@ -413,7 +413,7 @@ describe('ConsumerReleaseShowcase', () => {
     );
 
     fireEvent.click(within(stylesSection).getByRole('button', {
-      name: '下一页',
+      name: "Next page",
     }));
     await within(stylesSection).findByText(style(80).path);
     expect(screen.queryByRole('dialog', { name: style(0).path }))
@@ -457,7 +457,7 @@ describe('ConsumerReleaseShowcase', () => {
     });
 
     renderShowcase();
-    const entriesSection = await section('条目');
+    const entriesSection = await section("Entries");
     const firstTrigger = within(entriesSection).getByRole('button', {
       name: /^Entry 0/,
     });
@@ -483,15 +483,15 @@ describe('ConsumerReleaseShowcase', () => {
     });
     expect(within(dialog).getByText('/consumer/gi')).toBeInTheDocument();
 
-    // 关闭回到列表,文档流中没有残留的详情区块,可立即打开下一条。
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭详情' }));
+    // Closing returns to the list without a leftover detail section; the next item can open immediately.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(firstTrigger).toHaveFocus();
 
     fireEvent.click(within(entriesSection).getByRole('button', {
-      name: /^Entry 1\b/u,
+      name: /^Entry 1(?!\d)/u,
     }));
     expect(await screen.findByRole('dialog', {
       name: 'Complete structured settings',
@@ -515,18 +515,18 @@ describe('ConsumerReleaseShowcase', () => {
     });
 
     renderShowcase();
-    const entriesSection = await section('条目');
+    const entriesSection = await section("Entries");
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: /^Entry 0/,
     }));
 
     const fallbackDialog = await screen.findByRole('dialog', { name: 'Entry 0' });
     await within(fallbackDialog).findByText(/"scriptName"/);
-    expect(within(fallbackDialog).getByText(/条目原文/)).toBeInTheDocument();
+    expect(within(fallbackDialog).getByText(/Entry source/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Complete structured settings' }))
       .not.toBeInTheDocument();
 
-    fireEvent.click(within(fallbackDialog).getByRole('button', { name: '下一段' }));
+    fireEvent.click(within(fallbackDialog).getByRole('button', { name: "Next section" }));
     await screen.findByText('oversized entry tail');
     expect(releaseContent.query).toHaveBeenLastCalledWith(
       packageId,
@@ -567,7 +567,7 @@ describe('ConsumerReleaseShowcase', () => {
 
   it.each([
     {
-      heading: '条目',
+      heading: "Entries",
       firstName: /^Entry 0/u,
       nextName: 'Entry 80',
       page: { kind: 'entries', projection: entryPage() },
@@ -575,7 +575,7 @@ describe('ConsumerReleaseShowcase', () => {
       staleText: /Complete structured settings/u,
     },
     {
-      heading: '样式',
+      heading: "Styles",
       firstName: new RegExp(style(0).path, 'u'),
       nextName: style(80).path,
       page: { kind: 'styles', projection: stylePage() },
@@ -604,7 +604,7 @@ describe('ConsumerReleaseShowcase', () => {
 
     fireEvent.click(within(inventory).getByRole('button', { name: fixture.firstName }));
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
-    fireEvent.click(within(inventory).getByRole('button', { name: '下一页' }));
+    fireEvent.click(within(inventory).getByRole('button', { name: "Next page" }));
     await within(inventory).findByText(fixture.nextName);
     expect(detailSignal?.aborted).toBe(true);
 
@@ -656,8 +656,8 @@ describe('ConsumerReleaseShowcase', () => {
       return Promise.reject(new Error('Unexpected content view'));
     });
     renderShowcase();
-    const entriesSection = await section('条目');
-    const stylesSection = await section('样式');
+    const entriesSection = await section("Entries");
+    const stylesSection = await section("Styles");
     const entryTrigger = within(entriesSection).getByRole('button', {
       name: /^Entry 0/,
     });
@@ -694,7 +694,7 @@ describe('ConsumerReleaseShowcase', () => {
     })).not.toBeInTheDocument();
 
     fireEvent.click(within(styleDialog).getByRole('button', {
-      name: '关闭详情',
+      name: 'Close details',
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(styleTrigger).toHaveFocus();
@@ -716,7 +716,7 @@ describe('ConsumerReleaseShowcase', () => {
       return new Promise(() => undefined);
     });
     const view = renderShowcase();
-    const stylesSection = await section('样式');
+    const stylesSection = await section("Styles");
     fireEvent.click(within(stylesSection).getByRole('button', {
       name: new RegExp(style(0).path),
     }));
@@ -736,7 +736,7 @@ describe('ConsumerReleaseShowcase', () => {
     await screen.findByRole('alert');
     expect(document.body).not.toHaveTextContent('private transport detail');
 
-    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+    fireEvent.click(screen.getByRole('button', { name: "Read again" }));
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledTimes(2);
   });
@@ -747,9 +747,9 @@ describe('ConsumerReleaseShowcase', () => {
     );
     renderShowcase();
 
-    expect(await screen.findByText(/需刷新页面才能继续/))
+    expect(await screen.findByText(/Refresh the page to continue/))
       .toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '重新读取' }))
+    expect(screen.queryByRole('button', { name: "Read again" }))
       .not.toBeInTheDocument();
     expect(releaseContent.open).toHaveBeenCalledTimes(1);
   });
@@ -770,7 +770,7 @@ describe('ConsumerReleaseShowcase', () => {
     expect(screen.getByRole('heading', { name: 'Verified README' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('private query transport detail');
-    expect(screen.getByText(/这部分内容暂时无法读取，其他内容仍可查看/))
+    expect(screen.getByText(/This section could not be loaded/))
       .toBeInTheDocument();
   });
 
@@ -779,7 +779,7 @@ describe('ConsumerReleaseShowcase', () => {
     renderShowcase();
 
     await screen.findByRole('heading', { name: 'Verified README' });
-    expect(document.body).not.toHaveTextContent('安装');
+    expect(document.body).not.toHaveTextContent("Install");
   });
 });
 
@@ -797,9 +797,9 @@ describe('opening presets in release showcase', () => {
     releaseContent.open.mockResolvedValue({ ...overview(), openingPresets: [{ entryId: presetId, displayName: preset.displayName, scope: preset.scope }] });
     releaseContent.query.mockResolvedValue({ kind: 'entry-detail', projection: { packageId, version, entryId: presetId, presentation: 'opening-preset', preset } });
     renderShowcase();
-    const section = await screen.findByRole('region', { name: '开局预设' });
-    expect(screen.getByRole('region', { name: '条目' }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('region', { name: '样式' }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const section = await screen.findByRole('region', { name: "Opening presets" });
+    expect(screen.getByRole('region', { name: "Entries" }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('region', { name: "Styles" }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const trigger = within(section).getByRole('button', { name: /失忆的小琳狐/ });
     trigger.focus(); fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: preset.displayName });
@@ -808,7 +808,7 @@ describe('opening presets in release showcase', () => {
     expect(dialog).toHaveTextContent('梦中有人呼唤');
     expect(dialog).toHaveTextContent('勇敢而执着');
     expect(dialog).toHaveTextContent('在青丘山脚醒来');
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });

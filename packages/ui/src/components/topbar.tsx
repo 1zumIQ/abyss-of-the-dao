@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import { isGridReflowActive } from '@daoyuan/ui/grid-reflow';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -59,15 +62,16 @@ export function TopbarMenu({ label, children }: Readonly<{
   label: string;
   children: ReactNode;
 }>) {
+  const t = useTranslations(uiMessages);
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button className="c-topbar__section" type="button" aria-label={`切换栏目：${label}`}>
+        <button className="c-topbar__section" type="button" aria-label={t('switchSection', { label })}>
           <span>{label}</span><ChevronDown aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="c-topbar-menu" aria-label="栏目导航">
+      <PopoverContent className="c-topbar-menu" aria-label={t('sectionNavigation')}>
         <div onClick={(event) => {
           if (event.target instanceof Element && event.target.closest('a[href]')) {
             setOpen(false);

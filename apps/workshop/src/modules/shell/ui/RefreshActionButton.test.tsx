@@ -10,13 +10,13 @@ describe('RefreshActionButton', () => {
     const onClick = vi.fn();
     render(
       <RefreshActionButton
-        label="重新读取最新状态"
+        label="Reload latest state"
         onClick={onClick}
       />,
     );
 
-    const button = screen.getByRole('button', { name: '重新读取最新状态' });
-    expect(button).toHaveAttribute('title', '重新读取最新状态');
+    const button = screen.getByRole('button', { name: "Reload latest state" });
+    expect(button).toHaveAttribute('title', "Reload latest state");
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -25,15 +25,15 @@ describe('RefreshActionButton', () => {
     const onClick = vi.fn();
     render(
       <RefreshActionButton
-        label="重新读取条目"
+        label="Read entries again"
         onClick={onClick}
         pending
-        pendingLabel="正在重新读取条目"
+        pendingLabel="Reading entries again"
         presentation="label"
       />,
     );
 
-    const button = screen.getByRole('button', { name: '正在重新读取条目' });
+    const button = screen.getByRole('button', { name: 'Reading entries again' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(button);

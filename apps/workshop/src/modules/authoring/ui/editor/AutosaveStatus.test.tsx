@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
@@ -41,79 +43,92 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
 
   return (
     <>
-      <button type="button" onClick={() => basic.update('basic-changed')}>修改基本信息</button>
-      <button type="button" onClick={() => readme.update('readme-changed')}>修改 README</button>
+      <button type="button" onClick={() => basic.update('basic-changed')}>{"Modify basic information"}</button>
+      <button type="button" onClick={() => readme.update('readme-changed')}>{"Modify README"}</button>
     </>
   );
 }
 
-function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'unclassified' | 'cas' }>) {
+function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>) {
   const section = useDraftSection('basic', { revision: 1, value: 'initial' }, {
     load: async () => {
-      if (failure === 'unclassified') throw new Error('private read detail');
       throw new WorkshopDataError('http', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
     },
     save: async (_value, revision) => ({ revision, changed: false }),
   });
   return <button type="button" onClick={() => {
-    void section.structural(async (revision) => {
+    void section.structural('attach_image', async (revision) => {
       if (failure === 'cas') throw new DraftRevisionConflictError();
       return { revision: revision + 1 };
     }).catch(() => undefined);
-  }}>更新结构</button>;
+  }}>{"Update structure"}</button>;
 }
 
 describe('AutosaveStatus', () => {
-  describe.each([false, true])('blocked status (compact=%s)', (compact) => {
-    it.each(['reload', 'unclassified', 'cas'] as const)('uses honest %s guidance and keeps reload confirmation', async (failure) => {
+  it('opens quota recovery guidance without retrying and localizes it in place', async () => {
+    let attempts = 0;
+    render(<LocaleProvider>
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <EditableSections saveBasic={async () => {
+          attempts += 1;
+          throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
+        }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
+        <AutosaveStatus />
+      </DraftEditorProvider>
+    </LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes now' }));
+    fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/unpublished content/i);
+    expect(dialog).toHaveTextContent(/Shorten|delete/i);
+    expect(dialog).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
+    expect(dialog).not.toHaveTextContent('private usage');
+    act(() => setClientLocale('zh'));
+    try {
+      const guidance = screen.getByRole('dialog', { name: '未发布内容额度不足' });
+      expect(guidance).toHaveTextContent(/缩减当前草稿/);
+      expect(guidance).toHaveTextContent(/未保存的更改/);
+      expect(screen.getByRole('button', { name: '重试保存' })).toBeEnabled();
+      expect(attempts).toBe(1);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+    expect(screen.getByRole('dialog', { name: 'Insufficient unpublished content quota' })).toHaveTextContent(/unpublished content/i);
+    expect(attempts).toBe(1);
+  });
+
+  it.each([
+    { compact: false, failure: 'reload' },
+    { compact: true, failure: 'cas' },
+  ] as const)('keeps reload confirmation for $failure in compact=$compact', async ({ compact, failure }) => {
       render(<DraftEditorProvider draftId="draft-1" revision={1}>
         <StructuralSection failure={failure} />
         <AutosaveStatus compact={compact} />
       </DraftEditorProvider>);
-      fireEvent.click(screen.getByRole('button', { name: '更新结构' }));
-      const label = failure === 'cas' ? '版本冲突' : '需要重新读取';
+      fireEvent.click(screen.getByRole('button', { name: "Update structure" }));
+      const label = failure === 'cas' ? "Version conflict" : "Reload required";
       const reload = await screen.findByRole('button', { name: label });
       if (failure !== 'cas') {
-        expect(screen.queryByRole('button', { name: '版本冲突' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Version conflict" })).not.toBeInTheDocument();
       }
-      fireEvent.click(screen.getByRole('button', { name: '查看保存失败详情' }));
-      const details = await screen.findByRole('dialog', { name: '需要重新读取草稿' });
-      if (failure !== 'cas') expect(details).toHaveTextContent(/操作已经完成.*无法刷新/u);
-      expect(details).not.toHaveTextContent(/保存未完成|操作未完成|操作结果尚未确认/u);
-      expect(screen.queryByRole('button', { name: '重新保存' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: '继续编辑' })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: '返回草稿' }));
+      fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
+      const details = await screen.findByRole('dialog', { name: "Reload the draft" });
+      if (failure !== 'cas') expect(details).toHaveTextContent(/Changes applied.*Reload/ui);
+      expect(details).not.toHaveTextContent(/save did not complete|action did not complete|outcome is unconfirmed/ui);
+      expect(screen.queryByRole('button', { name: "Save again" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Continue editing" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: "Return to draft" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       fireEvent.click(reload);
-      const confirmation = await screen.findByRole('dialog', { name: '需要重新读取草稿' });
-      expect(confirmation).toHaveTextContent(/未保存的更改会丢失/u);
-      if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/其它|其他地方/u);
-      expect(screen.getByRole('button', { name: '重新载入' })).toBeEnabled();
-      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      const confirmation = await screen.findByRole('dialog', { name: "Reload the draft" });
+      expect(confirmation).toHaveTextContent(/unsaved changes/ui);
+      if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/elsewhere/ui);
+      expect(screen.getByRole('button', { name: "Reload" })).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
-    });
-  });
-
-  it('opens quota recovery guidance instead of immediately retrying the same save', async () => {
-    let attempts = 0;
-    render(<DraftEditorProvider draftId="draft-1" revision={1}>
-      <EditableSections saveBasic={async () => {
-        attempts += 1;
-        throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
-      }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
-      <AutosaveStatus compact />
-    </DraftEditorProvider>);
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
-    fireEvent.click(await screen.findByRole('button', { name: /额度/u }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('未发布内容额度');
-    expect(screen.getByRole('dialog')).toHaveTextContent(/缩减|删除/u);
-    expect(screen.getByRole('dialog')).toHaveTextContent('未保存');
-    expect(screen.getByRole('dialog')).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
-    expect(screen.queryByText('private usage')).not.toBeInTheDocument();
-    expect(attempts).toBe(1);
   });
 
   it('uses the dirty status itself to save every pending section immediately', async () => {
@@ -135,12 +150,12 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '修改 README' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('已保存');
+      expect(screen.getByRole('status')).toHaveTextContent("Saved");
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');
@@ -171,23 +186,23 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
-    fireEvent.click(screen.getByRole('button', { name: '修改 README' }));
-    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
 
     await waitFor(() => {
       expect(basicAttempts).toBe(1);
       expect(readmeAttempts).toBe(1);
     });
     await flushPendingUpdates();
-    const retry = screen.getByRole('button', { name: '保存失败，点击重试' });
+    const retry = screen.getByRole('button', { name: "Save failed; click to retry" });
     expect(savedBasic).toBe('basic-initial');
     expect(savedReadme).toBe('readme-initial');
 
     fireEvent.click(retry);
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('已保存');
+      expect(screen.getByRole('status')).toHaveTextContent("Saved");
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');

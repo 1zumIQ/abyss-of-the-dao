@@ -64,13 +64,8 @@ export type ApplauseRankingSnapshot = {
 
 export type ApplauseNotice = {
   id: number;
-  message:
-    | '点赞太快了，请稍后再试'
-    | '今日点赞额度已用尽，明日再来'
-    | '该角色今日点赞额度已用尽，明日再来'
-    | '周榜加载失败，请稍后再试'
-    | '排行榜加载失败，请稍后再试'
-    | '点赞失败';
+  message: string;
+  messageKey?: 'applauseTooFast' | 'dailyApplauseExhausted' | 'characterDailyApplauseExhausted' | 'weeklyRankingsFailed' | 'rankingsFailed' | 'applauseFailed';
 };
 
 export type ApplauseGlobalSnapshot = {

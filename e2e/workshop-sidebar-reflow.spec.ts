@@ -7,7 +7,7 @@ declare global {
   interface Window {
     masonryFrames: Frame[];
     masonryFramesDone: boolean;
-    sidebarClicks: number;
+    sidebarExpandedStates: string[];
   }
 }
 
@@ -25,16 +25,16 @@ test.afterAll(async () => { await fixture?.close(); });
 async function openDirectory(page: Page) {
   await stubDirectoryCardImages(page, 'https://masonry.example');
   await page.goto(fixture.origin);
-  await expect(page.getByRole('heading', { name: '120 项公开内容' })).toBeVisible();
-  const content = page.getByRole('region', { name: '公开内容', exact: true });
+  await expect(page.getByRole('heading', { name: '120 public items' })).toBeVisible();
+  const content = page.getByRole('region', { name: "Public content", exact: true });
   await expect.poll(() => content.getByRole('article').count()).toBeGreaterThan(12);
   expect(await content.getByRole('article').count()).toBeLessThan(120);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: '切换目录侧栏' });
+  return page.getByRole('button', { name: "Toggle directory sidebar" });
 }
 
 async function sampleNextClick(page: Page) {
-  await page.getByRole('button', { name: '切换目录侧栏' }).evaluate((button) => {
+  await page.getByRole('button', { name: "Toggle directory sidebar" }).evaluate((button) => {
     button.addEventListener('click', () => {
       window.masonryFrames = [];
       window.masonryFramesDone = false;
@@ -44,7 +44,7 @@ async function sampleNextClick(page: Page) {
           time: performance.now() - start,
           scrollY: window.scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="公开内容"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll('section[aria-label="Public content"] article'), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2 a')?.getAttribute('href') ?? '', x, y, width, height };
           }),
@@ -103,8 +103,14 @@ for (const scrollY of [0, 2000]) {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
     const position = (await toggle.boundingBox())!;
     await toggle.evaluate((button) => {
-      window.sidebarClicks = 0;
-      button.addEventListener('click', () => { window.sidebarClicks += 1; });
+      window.sidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.sidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     // Deliberately bypass locator actionability waits: real users can click
     // again while layout/animations are in flight. Do not await each state.
@@ -112,12 +118,14 @@ for (const scrollY of [0, 2000]) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.sidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.sidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await sampleNextClick(page);
     await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.evaluate(() => window.sidebarClicks)).toBe(13);
+    expect(await page.evaluate(() => window.sidebarExpandedStates))
+      .toEqual(Array.from({ length: 13 }, (_, index) => String(index % 2 === 0)));
     await expect.poll(() => page.evaluate(() => window.masonryFramesDone)).toBe(true);
     const frames = await page.evaluate(() => window.masonryFrames);
     expect(frames.every((frame) => Math.abs(frame.scrollY - scrollY) < 1 && !frame.overflow)).toBe(true);
@@ -144,5 +152,5 @@ test('reduced motion keeps the sidebar responsive and the many-card layout usabl
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
   }
-  await expect(page.getByRole('region', { name: '公开内容' }).getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: "Public content" }).getByRole('article').first()).toBeVisible();
 });

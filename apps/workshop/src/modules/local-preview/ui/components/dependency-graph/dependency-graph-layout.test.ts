@@ -78,10 +78,7 @@ describe('layoutDependencyGraph', () => {
     const updated = {
       ...graph,
       nodes: graph.nodes.map((node) => ({
-        ...node, title: `Updated ${node.title}`, accessibleText: `Updated ${node.accessibleText}`,
-      })),
-      edges: graph.edges.map((edge) => ({
-        ...edge, accessibleText: `Updated ${edge.accessibleText}`,
+        ...node, label: { kind: 'named' as const, name: `Updated ${node.nodeId}` },
       })),
     };
     const second = await layoutDependencyGraph(updated);
@@ -91,15 +88,13 @@ describe('layoutDependencyGraph', () => {
     );
     for (const node of second.nodes) {
       const latest = updated.nodes.find(({ nodeId }) => nodeId === node.id)!;
-      expect(node.data.viewModel.title).toBe(latest.title);
-      expect(node.ariaLabel).toBe(latest.accessibleText);
+      expect(node.data.viewModel.label).toEqual(latest.label);
     }
     for (const edge of second.edges) {
       const latest = updated.edges.find(({ edgeId }) => edgeId === edge.id)!;
-      expect(edge.data.sourceTitle).toBe(
-        updated.nodes.find(({ nodeId }) => nodeId === latest.sourceNodeId)!.title,
+      expect(edge.data.sourceLabel).toEqual(
+        updated.nodes.find(({ nodeId }) => nodeId === latest.sourceNodeId)!.label,
       );
-      expect(edge.ariaLabel).toBe(latest.accessibleText);
     }
   });
 

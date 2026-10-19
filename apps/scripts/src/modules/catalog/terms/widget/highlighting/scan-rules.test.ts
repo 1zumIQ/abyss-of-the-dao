@@ -13,15 +13,6 @@ function defaultSkipRules(): ScanRules['skip'] {
 }
 
 describe('scan rules', () => {
-  it('only includes Tavern message bodies in the default auto-install roots', () => {
-    expect(DEFAULT_AUTO_INSTALL_SCAN_RULES.roots).toEqual([
-      {
-        match: { type: 'selector', value: '#chat > .mes .mes_text' },
-        eligibility: 'tavern-assistant-message',
-      },
-    ]);
-  });
-
   it('compiles selector and tag-prefix rules into reusable helpers', () => {
     document.body.innerHTML = `
       <main id="chat">
@@ -31,7 +22,7 @@ describe('scan rules', () => {
       </main>
       <div data-daoyuan-term-ignore><span id="ignored-child">林雪</span></div>
       <dao-term id="existing-term">林雪</dao-term>
-      <daoyuan-applause><span id="applause-visual">点赞</span></daoyuan-applause>
+      <daoyuan-applause><span id="applause-visual">Applaud</span></daoyuan-applause>
     `;
 
     const compiled = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);

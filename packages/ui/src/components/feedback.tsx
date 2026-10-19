@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -20,12 +23,13 @@ export interface FeedbackHintProps {
 }
 
 const icons = { error: CircleAlert, warning: TriangleAlert, success: CircleCheck, info: Info };
-const toneLabels = { error: '错误', warning: '警告', success: '反馈', info: '说明' };
 
 /** A permanent trailing slot; details open outside the surrounding layout. */
 export function FeedbackHint({
   label, message, tone = 'error', children, descriptionId, announce = true,
 }: FeedbackHintProps) {
+  const t = useTranslations(uiMessages);
+  const toneLabel = t(tone);
   const Icon = icons[tone];
   return (
     <>
@@ -37,7 +41,7 @@ export function FeedbackHint({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`查看${label}${toneLabels[tone]}`}
+                aria-label={t('viewFeedback', { label, tone: toneLabel })}
                 className={cn(tone === 'error' && 'text-destructive')}
               >
                 <Icon aria-hidden="true" />
@@ -45,7 +49,7 @@ export function FeedbackHint({
             </PopoverTrigger>
             <PopoverContent
               align="end"
-              aria-label={`${label}${toneLabels[tone]}`}
+              aria-label={t('feedbackDetails', { label, tone: toneLabel })}
               className="max-h-[min(60dvh,24rem)] overflow-y-auto break-words [overflow-wrap:anywhere]"
             >
               <p className="m-0 text-sm leading-relaxed">{message}</p>

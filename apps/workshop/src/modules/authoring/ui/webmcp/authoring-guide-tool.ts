@@ -1,5 +1,4 @@
 'use client';
-
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import {
@@ -13,11 +12,11 @@ import {
 export function createAuthoringGuideTool(): WebMcpTool {
   return createWebMcpTool({
     name: 'daoyuan.workshop.read_authoring_guide',
-    title: '阅读道渊 MOD 创作指南',
-    description: '开始创作道渊 MOD 时先阅读本指南，了解原作调研、世界书编写和草稿操作顺序。指南提供 MVU 字段与上游 API 文档链接。',
+    title: "Read the DaoYuan MOD authoring guide",
+    description: "Read this guide before creating a DaoYuan MOD to learn about source research, worldbook authoring, and draft operations. Includes MVU fields and upstream API documentation links.",
     inputSchema: emptyInputSchema,
     annotations: readToolAnnotations(),
-    execute: (_input, { signal }) => safely('无法读取 MOD 创作指南。', async () => {
+    execute: (_input, { signal }) => safely("The MOD authoring guide could not be loaded.", async () => {
       throwIfAborted(signal);
       const url = new URL('/workshop/authoring-guide.md', window.location.origin);
       const response = await fetch(url, {
@@ -34,12 +33,12 @@ export function createAuthoringGuideTool(): WebMcpTool {
         || (response.url !== '' && response.url !== url.href)
         || mediaType !== 'text/markdown'
       ) {
-        throw new WorkshopWebMcpError('AUTHORING_GUIDE_UNAVAILABLE', 'MOD 创作指南暂时不可用。');
+        throw new WorkshopWebMcpError('AUTHORING_GUIDE_UNAVAILABLE', "The MOD authoring guide is temporarily unavailable.");
       }
       const markdown = await response.text();
       throwIfAborted(signal);
       if (!markdown.trim()) {
-        throw new WorkshopWebMcpError('AUTHORING_GUIDE_UNAVAILABLE', 'MOD 创作指南暂时不可用。');
+        throw new WorkshopWebMcpError('AUTHORING_GUIDE_UNAVAILABLE', "The MOD authoring guide is temporarily unavailable.");
       }
       return { markdown };
     }),

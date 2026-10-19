@@ -11,7 +11,6 @@ vi.mock('next/server', () => ({
 
 import {
   createWorkshopProviderCacheHeaders as createCloudflareCacheHeaders,
-  WORKSHOP_CDN_PROVIDER as CLOUDFLARE_CDN_PROVIDER,
 } from './cloudflare/cache-headers';
 import {
   readWorkshopProviderRequestId as readCloudflareRequestIdentity,
@@ -30,7 +29,6 @@ import {
 } from './cloudflare/workflow-machine-route';
 import {
   createWorkshopProviderCacheHeaders as createVercelCacheHeaders,
-  WORKSHOP_CDN_PROVIDER as VERCEL_CDN_PROVIDER,
 } from './vercel/cache-headers';
 import {
   readWorkshopProviderRequestId as readVercelRequestIdentity,
@@ -54,13 +52,11 @@ describe('Workshop provider leaf contracts', () => {
   });
 
   it('emits only the selected CDN headers', () => {
-    expect(CLOUDFLARE_CDN_PROVIDER).toBe('cloudflare');
     expect(createCloudflareCacheHeaders('public, max-age=60', 'registry')).toEqual({
       'Cache-Tag': encodeCloudflareCacheTag('registry'),
       'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
     });
 
-    expect(VERCEL_CDN_PROVIDER).toBe('vercel');
     expect(createVercelCacheHeaders('public, max-age=60', 'registry')).toEqual({
       'Vercel-CDN-Cache-Control': 'public, max-age=60',
       'Vercel-Cache-Tag': 'registry',

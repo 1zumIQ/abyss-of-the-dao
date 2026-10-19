@@ -1,7 +1,4 @@
-/* ==========================================================================
-   基本信息分区(Phase 3b)
-   命名:.c-basic-<块>__<元素>--<变体>;断点 40rem;单位一律 rem。
-   ========================================================================== */
+/* Basic information section. BEM uses c-basic; the breakpoint is 40rem and units are rem. */
 
 .c-basic {
   display: grid;

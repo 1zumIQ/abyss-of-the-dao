@@ -1,5 +1,4 @@
 'use client';
-
 import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 
 import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
@@ -11,11 +10,7 @@ export type ReviewSectionSelect = (
   query: ReviewSubmissionSectionQueryV2 | null,
 ) => void;
 
-/**
- * 同页区段链接。保留真实 href——新标签/Cmd 打开仍由服务端解析深链;
- * 无修饰键的左键点击被拦截,改走客户端区段选择(useReviewSectionSelection):
- * 不触发 RSC 导航、不滚动页面,只发起一次区段数据请求。
- */
+/** Same-page section links retain real hrefs for new tabs and modified clicks. An unmodified primary click uses client section selection for one data request, without RSC navigation or scrolling. */
 export function ReviewSectionLink({
   onSelectSection,
   query,

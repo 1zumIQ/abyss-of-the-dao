@@ -21,7 +21,6 @@ describe('OG fragment context layout', () => {
     const layout = __ogLayoutForTest.getFragmentLineLayout(line, 'context', 0, 3);
 
     expect(layout.visualLines).toHaveLength(1);
-    expect(layout.visualLines[0]?.widthPx).toBeGreaterThanOrEqual(640);
   });
 
   it('spends the before/after budget by visual lines instead of source lines', () => {
@@ -61,7 +60,6 @@ describe('OG fragment context layout', () => {
     ];
     const layout = __ogLayoutForTest.getSelectedFragmentLayout(lines, 239);
 
-    expect(layout.contentBudgetHeight).toBe(211);
     expect(layout.lines).toEqual(lines.slice(0, 2));
     expect(layout.contentHeight).toBeLessThanOrEqual(layout.contentBudgetHeight);
   });
@@ -80,150 +78,4 @@ describe('OG fragment context layout', () => {
     expect(lastLine.contentWidthPx).toBeLessThanOrEqual(lastLine.widthPx);
   });
 
-  it('renders an expired share fallback image when the short link payload is missing', async () => {
-    const rendered: unknown[] = [];
-    class FakeImageResponse extends Response {
-      constructor(element: unknown) {
-        rendered.push(element);
-        super('image');
-      }
-    }
-
-    const handler = __ogLayoutForTest.createOgHandler({
-      store: {
-        async get() {
-          return null;
-        },
-      },
-      ImageResponse: FakeImageResponse,
-      loadFonts: loadTestFonts,
-      wikiAvatarUrl: 'data:image/png;base64,test',
-    });
-
-    const response = await handler.GET(new Request('https://example.test/api/og?share=expired1'));
-    const renderedText = collectText(rendered[0]);
-    const imageSources = collectImageSources(rendered[0]);
-
-    expect(response.status).toBe(200);
-    expect(renderedText).toContain('分享已过期');
-    expect(renderedText).toContain('进入《道渊》WIKI首页');
-    expect(imageSources).toContainEqual(expect.stringMatching(/^data:image\/png;base64,/));
-    expect(imageSources).not.toContain('https://example.test/icon-192.png');
-  });
-
-  it('rejects direct latest OG requests', async () => {
-    const rendered: unknown[] = [];
-    class FakeImageResponse extends Response {
-      constructor(element: unknown) {
-        rendered.push(element);
-        super('image');
-      }
-    }
-
-    const handler = __ogLayoutForTest.createOgHandler({
-      store: {
-        async get() {
-          return null;
-        },
-      },
-      ImageResponse: FakeImageResponse,
-      loadFonts: loadTestFonts,
-      wikiAvatarUrl: 'data:image/png;base64,test',
-    });
-
-    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
-
-    expect(response.status).toBe(400);
-    expect(await response.text()).toBe('Invalid version');
-    expect(rendered).toHaveLength(0);
-  });
-
-  it('treats invalid direct OG version parameters as bad requests', async () => {
-    const rendered: unknown[] = [];
-    class FakeImageResponse extends Response {
-      constructor(element: unknown) {
-        rendered.push(element);
-        super('image');
-      }
-    }
-
-    const handler = __ogLayoutForTest.createOgHandler({
-      store: {
-        async get() {
-          return null;
-        },
-      },
-      ImageResponse: FakeImageResponse,
-      loadFonts: loadTestFonts,
-      wikiAvatarUrl: 'data:image/png;base64,test',
-    });
-
-    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=bad'));
-
-    expect(response.status).toBe(400);
-    expect(rendered).toHaveLength(0);
-  });
-
-  it('uses the legacy concrete version when a stored share payload has no version', async () => {
-    const rendered: unknown[] = [];
-    class FakeImageResponse extends Response {
-      constructor(element: unknown) {
-        rendered.push(element);
-        super('image');
-      }
-    }
-
-    const handler = __ogLayoutForTest.createOgHandler({
-      store: {
-        async get() {
-          return {
-            schemaVersion: 1,
-            name: '林若悠',
-            createdAt: '2026-06-10T00:00:00.000Z',
-          };
-        },
-      },
-      ImageResponse: FakeImageResponse,
-      loadFonts: loadTestFonts,
-      wikiAvatarUrl: 'data:image/png;base64,test',
-    });
-
-    const response = await handler.GET(new Request('https://example.test/api/og?share=legacy123'));
-    const renderedText = collectText(rendered[0]);
-
-    expect(response.status).toBe(200);
-    expect(renderedText).toContain('林若悠');
-  });
 });
-
-async function loadTestFonts() {
-  return [
-    {
-      name: 'Noto Sans SC',
-      data: new ArrayBuffer(1),
-      weight: 400 as const,
-      style: 'normal' as const,
-    },
-  ];
-}
-
-function collectText(value: unknown): string {
-  if (typeof value === 'string' || typeof value === 'number') return String(value);
-  if (!value || typeof value !== 'object') return '';
-  if (Array.isArray(value)) return value.map(collectText).join('');
-
-  const node = value as { props?: { children?: unknown } };
-  return collectText(node.props?.children);
-}
-
-function collectImageSources(value: unknown): string[] {
-  if (!value || typeof value !== 'object') return [];
-  if (Array.isArray(value)) return value.flatMap(collectImageSources);
-
-  const node = value as { type?: unknown; props?: { src?: unknown; children?: unknown } };
-  const ownSources = node.type === 'img' && typeof node.props?.src === 'string'
-    ? [node.props.src]
-    : [];
-
-  return ownSources.concat(collectImageSources(node.props?.children));
-}

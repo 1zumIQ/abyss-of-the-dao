@@ -30,25 +30,25 @@ describe('ReviewPage navigation', () => {
   });
 
   it('renders the shared management tabs with the review section current', () => {
-    render(<ReviewPage lead="审核内容" title="审核队列" />);
+    render(<ReviewPage lead="审核内容" title="Review queue" />);
 
     const navigation = screen.getByRole('navigation', {
-      name: '管理区导航',
+      name: "Administration navigation",
     });
     const reviewLink = within(navigation).getByRole('link', {
-      name: '审核工作台',
+      name: "Review desk",
     });
     const contentLink = within(navigation).getByRole('link', {
-      name: '内容管理',
+      name: "Content management",
     });
     const publisherLink = within(navigation).getByRole('link', {
-      name: '发布者管理',
+      name: "Publisher management",
     });
     const cleanupLink = within(navigation).getByRole('link', {
-      name: '清理异常',
+      name: "Cleanup issues",
     });
     const cardManifestLink = within(navigation).getByRole('link', {
-      name: '卡片清单',
+      name: "Card manifests",
     });
 
     expect(reviewLink).toHaveAttribute('href', '/workshop/review');
@@ -61,7 +61,7 @@ describe('ReviewPage navigation', () => {
       expect(link).not.toHaveAttribute('target');
       expect(link).not.toHaveAttribute('rel');
     }
-    expect(within(navigation).queryByRole('link', { name: '创作中心' }))
+    expect(within(navigation).queryByRole('link', { name: "Creation center" }))
       .not.toBeInTheDocument();
   });
 
@@ -70,17 +70,17 @@ describe('ReviewPage navigation', () => {
       configurable: true,
       value: { postMessage: vi.fn() },
     });
-    render(<ReviewPage lead="审核内容" title="审核队列" />);
+    render(<ReviewPage lead="审核内容" title="Review queue" />);
 
     const navigation = screen.getByRole('navigation', {
-      name: '管理区导航',
+      name: "Administration navigation",
     });
-    for (const name of ['内容管理', '发布者管理', '清理异常', '卡片清单']) {
-      const link = within(navigation).getByRole('link', { name: `${name}（在新窗口打开）` });
+    for (const name of ['Content management', 'Publisher management', 'Cleanup issues', 'Card manifests']) {
+      const link = within(navigation).getByRole('link', { name: `${name}(opens in a new window)` });
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
-    expect(within(navigation).getByRole('link', { name: '审核工作台' }))
+    expect(within(navigation).getByRole('link', { name: "Review desk" }))
       .not.toHaveAttribute('target');
   });
 });

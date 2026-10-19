@@ -186,7 +186,9 @@ describe('DPoP protected applause resource verifier', () => {
     const repository = securityRepository();
 
     await expect(authenticateDpopConsumerRequest(
-      request(value, await proof(other), { accessToken: value.accessToken }),
+      request(value, await proof(other, {
+        ath: createHash('sha256').update(value.accessToken).digest('base64url'),
+      })),
       CONFIG,
       repository,
       NOW,

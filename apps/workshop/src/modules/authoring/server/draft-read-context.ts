@@ -5,6 +5,7 @@ import {
   type AuthoringDraftReadProjection,
   type AuthoringDraftReadSelection,
 } from '@/modules/content/server/draft-read-projection';
+import { AuthoringDraftSliceIntegrityError } from '@/modules/content/server/draft-slice-storage';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import {
@@ -15,6 +16,7 @@ import { workshopPackages } from '@/platform/database/schema/packages';
 import { workshopPackageReleases } from '@/platform/database/schema/publication';
 import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   assertWorkshopBrowserJsonSize,
   WorkshopBrowserJsonResponseTooLargeError,
@@ -95,27 +97,33 @@ export async function loadAuthoringDraftProjection(
   context: LoadedAuthoringDraftContext,
   selection: AuthoringDraftReadSelection,
 ): Promise<AuthoringDraftReadProjection> {
-  try {
-    const projections = await readAuthoringDraftProjections(
-      transaction,
-      [context.row.draftId],
-      selection,
-    );
-    const projection = projections.get(context.row.draftId);
-    if (!projection || projection.revision !== context.row.revision) {
-      return authoringReadIntegrityFailure('Workshop Draft projection revision does not match');
+  return runFailurePhase('draft_projection', async () => {
+    try {
+      const projections = await readAuthoringDraftProjections(
+        transaction,
+        [context.row.draftId],
+        selection,
+      );
+      const projection = projections.get(context.row.draftId);
+      if (!projection || projection.revision !== context.row.revision) {
+        return authoringReadIntegrityFailure('Workshop Draft projection revision does not match');
+      }
+      return projection;
+    } catch (error) {
+      if (!(error instanceof AuthoringDraftSliceIntegrityError)) throw error;
+      return authoringReadIntegrityFailure(
+        'The requested Workshop Draft content is not current-readable',
+        { cause: error },
+      );
     }
-    return projection;
-  } catch (error) {
-    if (error instanceof WorkshopAuthoringReadModelError) throw error;
-    return authoringReadIntegrityFailure('The requested Workshop Draft content is not current-readable');
-  }
+  });
 }
 
-export function authoringReadIntegrityFailure(message: string): never {
+export function authoringReadIntegrityFailure(message: string, options?: ErrorOptions): never {
   throw new WorkshopAuthoringReadModelError(
     'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
     message,
+    options,
   );
 }
 

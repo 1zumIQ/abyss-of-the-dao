@@ -15,14 +15,15 @@ import type {
   WorkshopAuthoringValidationFindingsPageV1,
   WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain';
-import { WorkshopDataProvider } from '@/modules/client-data';
+import { WorkshopDataError, WorkshopDataProvider } from '@/modules/client-data';
 import type { ValidationFindingV1 } from '@/modules/content/domain';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import { WorkshopAuthoringApiError } from '../../api/request';
+import { DraftMutationRequestError } from '../../failures';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { DraftEditorShell } from '../DraftEditorShell';
-import { DraftEditorProvider, useDraftCoordinator, type DraftMutationCoordinator } from '../../state';
+import { DraftEditorProvider } from '../../state';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { VersionSubmissionWorkspace } from './VersionSubmissionWorkspace';
 
@@ -40,6 +41,11 @@ const api = vi.hoisted(() => ({
 const navigation = vi.hoisted(() => ({
   prefetch: vi.fn(),
   push: vi.fn(),
+}));
+
+const polling = vi.hoisted(() => ({
+  stopped: false,
+  error: undefined as unknown,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -78,7 +84,7 @@ vi.mock('../data/release-data', () => ({
   }),
   useValidationRunPolling: () => ({
     data: undefined,
-    stopped: false,
+    ...polling,
     retry: vi.fn(),
   }),
 }));
@@ -233,6 +239,7 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
         editor={editor}
         revision={editor.draft.revision}
       >
+        <AutosaveStatus />
         <AuthoringIssuesProvider editor={editor}>
           <VersionSubmissionWorkspace editor={editor} />
         </AuthoringIssuesProvider>
@@ -262,6 +269,8 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
+  polling.stopped = false;
+  polling.error = undefined;
   navigation.prefetch.mockReset();
   navigation.push.mockReset();
   api.getEditorShell.mockReset();
@@ -309,12 +318,12 @@ describe('VersionSubmissionWorkspace release controls', () => {
       });
       renderWorkspaceInShell(initial);
 
-      expect(screen.getByRole('list', { name: '发布进度：正在发布' })).toBeVisible();
+      expect(screen.getByRole('list', { name: "Publication progress: Publishing" })).toBeVisible();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
-      expect(screen.getByRole('list', { name: '发布进度：已发布' })).toBeVisible();
-      expect(screen.queryByRole('list', { name: '发布进度：正在发布' })).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: "Publication progress: Published" })).toBeVisible();
+      expect(screen.queryByRole('list', { name: "Publication progress: Publishing" })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -332,15 +341,15 @@ describe('VersionSubmissionWorkspace release controls', () => {
       },
     }));
 
-    const packageActions = screen.getByRole('region', { name: '作品操作' });
+    const packageActions = screen.getByRole('region', { name: "Work actions" });
     expect(packageActions).toContainElement(
-      screen.getByRole('button', { name: '编辑' }),
+      screen.getByRole('button', { name: "Edit" }),
     );
-    expect(screen.queryByRole('region', { name: '危险操作' }))
+    expect(screen.queryByRole('region', { name: "Dangerous actions" }))
       .not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
-    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: "Edit" }));
+    expect(screen.getByRole('button', { name: "Opening…" })).toBeDisabled();
     expect(api.createNextVersionDraft).toHaveBeenCalledWith(
       '01890d57-02d8-7cc1-98a1-123456789a01',
       expect.stringMatching(
@@ -355,16 +364,16 @@ describe('VersionSubmissionWorkspace release controls', () => {
         `/workshop/drafts/${nextDraftId}/basic`,
       );
     });
-    expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Edit" })).toBeEnabled();
   });
 
   it('requires a current passing validation before submission', () => {
     renderWorkspace();
 
-    expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
-    expect(screen.getByText(/请先校验/u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Start validation" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
+    expect(screen.getByText(/Validate first/ui)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Delete work" })).toBeEnabled();
     expect(api.submitDraft).not.toHaveBeenCalled();
   });
 
@@ -379,10 +388,10 @@ describe('VersionSubmissionWorkspace release controls', () => {
     renderWorkspaceInShell(initial);
 
     window.dispatchEvent(new Event('focus'));
-    fireEvent.click(screen.getByRole('button', { name: '开始校验' }));
+    fireEvent.click(screen.getByRole('button', { name: "Start validation" }));
 
-    expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: /Start validation|Retry start/ui })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Start validation|Retry start/ui })).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       editorReload.resolve(editorModel({ validation: queuedReadModelRun() }));
@@ -390,15 +399,15 @@ describe('VersionSubmissionWorkspace release controls', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '重试启动' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: "Retry start" })).toBeEnabled();
     });
     await act(async () => {
       focusRefresh.resolve(initial);
       await focusRefresh.promise;
     });
-    expect(screen.getByText('已排队')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重试启动' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Retry start" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
   it('keeps package deletion behind confirmation and disables it while pending', async () => {
@@ -406,14 +415,14 @@ describe('VersionSubmissionWorkspace release controls', () => {
     api.deleteUnpublishedPackage.mockReturnValue(deletion.promise);
     renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: '删除作品' }));
-    const dialog = screen.getByRole('dialog', { name: '删除作品' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '永久删除' }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete work" }));
+    const dialog = screen.getByRole('dialog', { name: "Delete work" });
+    fireEvent.click(within(dialog).getByRole('button', { name: "Permanently delete" }));
 
     expect(api.deleteUnpublishedPackage).toHaveBeenCalledWith(
       '01890d57-02d8-7cc1-98a1-123456789a01',
     );
-    expect(within(dialog).getByRole('button', { name: '正在删除…' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: "Deleting…" })).toBeDisabled();
 
     deletion.resolve();
     await waitFor(() => {
@@ -438,8 +447,8 @@ describe('VersionSubmissionWorkspace release controls', () => {
       },
     }));
 
-    expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
   it('freezes the release actions and reports the outcome after submitting', async () => {
@@ -487,58 +496,42 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+    fireEvent.click(screen.getByRole('button', { name: "Submit for review" }));
 
-    const notice = await screen.findByRole('status', { name: '发布操作' });
-    expect(notice).toHaveAttribute('role', 'status');
-    expect(notice).toHaveTextContent(/已提交审核/u);
+    const notice = await screen.findByRole('status', { name: "Publication actions" });
+    expect(notice).toHaveTextContent(/Submitted for review/ui);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+      expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
     });
-    expect(screen.getByText('提交时校验通过')).toBeInTheDocument();
+    expect(screen.getByText("Passed validation at submission")).toBeInTheDocument();
   });
 
 
-  describe.each([
-    ['开始校验', 'startValidation'],
-    ['提交审核', 'submitDraft'],
-  ] as const)('%s admission feedback', (label, clientOperation) => {
-    it.each([
-      ['VALIDATION_RATE_LIMITED', 429, 60_000, '校验请求过于频繁'],
-      ['VALIDATION_CAPACITY_EXCEEDED', 429, 60_000, '校验任务正在排队或运行'],
-      ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, null, '校验额度不足'],
-    ] as const)('presents %s without losing the diagnostic reference or editable state', async (code, status, retryAfterMilliseconds, guidance) => {
-      const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
-      api[clientOperation].mockRejectedValue(new WorkshopAuthoringApiError(
-        status, code, 'private admission detail', failureId, retryAfterMilliseconds,
-      ));
-      renderWorkspace(editorModel({ validation: readModelRun() }));
-      fireEvent.click(screen.getByRole('button', { name: label }));
-      const message = await screen.findByText(new RegExp(guidance, 'u'));
-      expect(screen.queryByText(/操作结果尚未确认|服务器状态已经变化/u)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: label })).toBeEnabled();
-      expect(screen.queryByText('private admission detail')).not.toBeInTheDocument();
-      if (code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED') {
-        expect(message).not.toHaveTextContent(/稍后|等待|频繁/u);
-        expect(message).toHaveTextContent(/缩减|提交|删除/u);
-        expect(message).toHaveTextContent('复制诊断信息');
-      }
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: '查看发布操作错误' }));
-      });
-      fireEvent.click(screen.getByText('诊断信息', { exact: true }));
-      expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(code);
-      expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
-      await act(async () => {
-        fireEvent.keyDown(screen.getByRole('button', { name: '复制诊断信息' }), { key: 'Escape' });
-      });
-    });
+  it.each([
+    ["Start validation", 'startValidation', 'validate_draft'],
+    ["Submit for review", 'submitDraft', 'submit_draft'],
+  ] as const)('preserves recoverable admission diagnostics for %s', async (label, clientOperation, operation) => {
+    const code = 'VALIDATION_RATE_LIMITED';
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    api[clientOperation].mockRejectedValue(new WorkshopAuthoringApiError(
+      429, code, 'private admission detail', failureId, 60_000,
+    ));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await screen.findByRole('alert', { name: "Publication actions" });
+    expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    expect(screen.queryByText('private admission detail')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "View Publication actions error" }));
+    fireEvent.click(screen.getByText("Diagnostics", { exact: true }));
+    expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(code);
+    expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(`Operation：${operation}`);
+    expect(screen.getByRole('button', { name: "Copy diagnostics" })).toBeEnabled();
   });
 
   it.each([
-    ['提交审核', 'submitDraft'],
-    ['开始校验', 'startValidation'],
+    ["Submit for review", 'submitDraft'],
+    ["Start validation", 'startValidation'],
   ] as const)('gives integrity guidance for %s without blaming images or discarding input', async (label, operation) => {
     api[operation].mockRejectedValue(new WorkshopAuthoringApiError(
       422, 'SOURCE_BINDING_INVALID', 'private materialized draft integrity detail',
@@ -546,32 +539,68 @@ describe('VersionSubmissionWorkspace release controls', () => {
     ));
     renderWorkspace(editorModel({ validation: readModelRun() }));
     fireEvent.click(screen.getByRole('button', { name: label }));
-    const message = await screen.findByText(/无法确认草稿内容及引用资源是否完整/u);
-    expect(message).toHaveTextContent(/本次操作未完成/u);
-    expect(message).toHaveTextContent(/保留当前输入.*稍后重试/u);
-    expect(message).toHaveTextContent(/复制诊断信息反馈/u);
-    expect(message).not.toHaveTextContent(/图片|重新读取/u);
+    const message = await screen.findByText(/Could not complete this action/ui);
+    expect(message).not.toHaveTextContent(/could not confirm|unconfirmed/ui);
+    expect(message).toHaveTextContent(/Keep your unsaved changes.*try again later/i);
     expect(screen.getByRole('button', { name: label })).toBeEnabled();
-    expect(screen.queryByText(/操作结果尚未确认/u)).not.toBeInTheDocument();
     expect(screen.queryByText('private materialized draft integrity detail')).not.toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '查看发布操作错误' }));
+      fireEvent.click(screen.getByRole('button', { name: "View Publication actions error" }));
     });
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
     await act(async () => {
-      fireEvent.keyDown(screen.getByRole('button', { name: '查看发布操作错误' }), { key: 'Escape' });
+      fireEvent.keyDown(screen.getByRole('button', { name: "View Publication actions error" }), { key: 'Escape' });
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: label }));
     });
     await waitFor(() => {
       expect(api[operation]).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('alert', { name: '发布操作' })).toHaveTextContent(/无法确认草稿内容及引用资源是否完整/u);
+      expect(screen.getByRole('alert', { name: "Publication actions" })).toHaveTextContent(/Could not complete this action/ui);
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
     });
   });
 
-  it('shows the same reload failure ID as the coordinator after validation was accepted', async () => {
+  it.each([
+    ['Start validation', 'startValidation', 'validate_draft'],
+    ['Submit for review', 'submitDraft', 'submit_draft'],
+  ] as const)('preserves the original 503 diagnostics when %s cannot confirm the outcome', async (label, clientOperation, operation) => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const editor = editorModel({ validation: readModelRun() });
+    api[clientOperation].mockRejectedValue(new DraftMutationRequestError(
+      'private mutation detail', true, failureId, 'SERVICE_UNAVAILABLE',
+    ));
+    if (clientOperation === 'startValidation') {
+      api.getEditorShell.mockResolvedValue(editorModel({
+        draft: { ...editor.draft, revision: 8 },
+        validation: queuedReadModelRun(),
+      }));
+    } else {
+      api.getEditorShell.mockRejectedValue(new WorkshopDataError(
+        'network', 'private recovery detail',
+      ));
+    }
+    renderWorkspace(editor);
+
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View save failure details' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Diagnostics', { exact: true }));
+    const globalDiagnostic = within(screen.getByRole('dialog')).getByText(new RegExp(failureId, 'u'));
+    expect(globalDiagnostic).toBeVisible();
+    expect(globalDiagnostic).toHaveTextContent(`Operation：${operation}`);
+    expect(globalDiagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    fireEvent.click(screen.getByRole('button', { name: 'Return to draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View Publication actions error' }));
+    fireEvent.click(screen.getByText('Diagnostics', { exact: true }));
+    const localDiagnostic = screen.getByText(new RegExp(failureId, 'u'));
+    expect(localDiagnostic).toBeVisible();
+    expect(localDiagnostic).toHaveTextContent(`Operation：${operation}`);
+    expect(localDiagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(screen.queryByText('private mutation detail')).not.toBeInTheDocument();
+    expect(screen.queryByText('private recovery detail')).not.toBeInTheDocument();
+  });
+
+  it('shows reload diagnostics and applied changes guidance after validation was accepted', async () => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
     api.startValidation.mockResolvedValue({ ...queuedTransportRun(), revision: 8 });
     const actual = await vi.importActual<typeof import('../../api/editor-shell')>('../../api/editor-shell');
@@ -580,35 +609,30 @@ describe('VersionSubmissionWorkspace release controls', () => {
       schemaVersion: 1,
       data: { code: 'SERVICE_UNAVAILABLE', message: 'private read detail' },
     }, { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })));
-    let coordinator!: DraftMutationCoordinator;
-    function CoordinatorProbe() {
-      coordinator = useDraftCoordinator();
-      return null;
-    }
-    const editor = editorModel();
-    render(
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} editor={editor} revision={editor.draft.revision}>
-          <CoordinatorProbe />
-          <AutosaveStatus />
-          <AuthoringIssuesProvider editor={editor}>
-            <VersionSubmissionWorkspace editor={editor} />
-          </AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>,
-    );
+    renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: '开始校验' }));
-    fireEvent.click(await screen.findByRole('button', { name: '查看保存失败详情' }));
+    fireEvent.click(screen.getByRole('button', { name: "Start validation" }));
+    fireEvent.click(await screen.findByRole('button', { name: "View save failure details" }));
 
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
-    expect(screen.getByRole('dialog')).toHaveTextContent(/操作已经完成.*无法刷新.*服务暂时不可用/u);
-    expect(screen.getByRole('dialog')).not.toHaveTextContent(/操作未完成|操作结果尚未确认/u);
+    expect(diagnostic).toHaveTextContent('Operation：validate_draft');
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Changes applied.*Reload/ui);
     expect(screen.queryByText('private read detail')).not.toBeInTheDocument();
-    expect(coordinator.getSnapshot()).toMatchObject({ revision: 8, blocked: true });
-    expect(coordinator.read('release')).toMatchObject({ failureId, code: 'SERVICE_UNAVAILABLE' });
     expect(api.startValidation).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes stopped polling diagnostics with the read operation and safe failure details', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    polling.stopped = true;
+    polling.error = new WorkshopDataError('http', 'private polling detail', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+    renderWorkspace(editorModel({ validation: queuedReadModelRun() }));
+
+    const diagnostic = screen.getByText(new RegExp(failureId, 'u'));
+    expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(diagnostic).toHaveTextContent('Operation：read_validation_run');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.queryByText('private polling detail')).not.toBeInTheDocument();
   });
 
   it('reports a failed submission with an error tone in the notice slot', async () => {
@@ -648,33 +672,18 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+    fireEvent.click(screen.getByRole('button', { name: "Submit for review" }));
 
-    const notice = await screen.findByText(/本次未提交审核/u);
+    const notice = await screen.findByText(/Nothing was submitted for review/ui);
     expect(notice).toHaveAttribute('role', 'alert');
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
-    expect(notice).toHaveTextContent('重新校验');
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
+    expect(notice).toHaveTextContent(/validation again/i);
   });
 
   it('does not announce an empty operation result by default', () => {
     renderWorkspace();
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('renders no findings section before a validation report exists', () => {
-    renderWorkspace();
-
-    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
-  });
-
-  it('renders no findings section while a validation run is queued', () => {
-    renderWorkspace(editorModel({
-      validation: readModelRun({ status: 'queued', canSubmit: false }),
-    }));
-
-    expect(screen.getByText('已排队')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
   it('reuses the author validation command for an explicit queued start retry', async () => {
@@ -693,9 +702,9 @@ describe('VersionSubmissionWorkspace release controls', () => {
       validation: readModelRun({ status: 'queued', canSubmit: false }),
     }));
 
-    const retry = screen.getByRole('button', { name: '重试启动' });
+    const retry = screen.getByRole('button', { name: "Retry start" });
     expect(retry).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
     fireEvent.click(retry);
 
     await waitFor(() => {
@@ -710,32 +719,25 @@ describe('VersionSubmissionWorkspace release controls', () => {
       validation: readModelRun({ status: 'running', canSubmit: false }),
     }));
 
-    expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
   it('re-enables the release actions once the run completes without submitting', async () => {
     api.getValidationFindings.mockResolvedValue(findingsPage([]));
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    expect(await screen.findByText('校验通过')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
-  });
-
-  it('renders no findings section when a completed report has no issues', async () => {
-    api.getValidationFindings.mockResolvedValue(findingsPage([]));
-    renderWorkspace(editorModel({ validation: readModelRun() }));
-
-    expect(await screen.findByText('校验通过')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Validation passed")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Start validation" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Submit for review" })).toBeEnabled();
   });
 
   it('shows the findings error when loading fails', async () => {
     api.getValidationFindings.mockRejectedValue(new Error('network down'));
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    expect(await screen.findByText('无法载入校验问题')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByText('network down')).not.toBeInTheDocument();
   });
 
   it('lists findings from a completed report', async () => {
@@ -743,6 +745,6 @@ describe('VersionSubmissionWorkspace release controls', () => {
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
     expect(await screen.findByText('条目内容与封面不符。')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /前往/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Go to/i })).toBeInTheDocument();
   });
 });

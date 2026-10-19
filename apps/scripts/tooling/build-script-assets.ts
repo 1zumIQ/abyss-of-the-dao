@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareSentrySourceMaps, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
@@ -73,6 +74,7 @@ export type BuildScriptAssetsOptions = {
   bundleWidget?: boolean;
   dymodPublicKeyRegistry?: unknown;
   sentryDsn?: string | null;
+  sourceMaps?: boolean;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
@@ -82,7 +84,7 @@ export type BuildScriptAssetsOptions = {
     define?: Record<string, string>;
     format: 'esm';
     target: string;
-    sourcemap: boolean;
+    sourcemap: boolean | 'external';
     minify: boolean;
   }) => Promise<unknown>;
 };
@@ -93,6 +95,7 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
   return {
     scriptRoot,
     channelRoot,
+    sourceMapRoot: path.join(outputRoot, '.sentry-sourcemaps', channel),
     termIndexDir: path.join(channelRoot, 'term-index'),
     loaderBundle: path.join(channelRoot, 'daoyuan-term-widget.js'),
     loaderMinBundle: path.join(channelRoot, 'daoyuan-term-widget.min.js'),
@@ -138,6 +141,10 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       ...PUBLISHED_VERSION_KEYS.map((version) => Date.parse(generatedAtByVersion[version])),
     )).toISOString();
   const releaseId = options.releaseId ?? 'local';
+  const sourceMaps = options.sourceMaps ?? process.env[SENTRY_SOURCE_MAPS_ENV] === 'true';
+  if (sourceMaps && releaseId === 'local') {
+    throw new Error('Sentry source maps require a versioned Scripts release');
+  }
   const gitSha = options.gitSha ?? 'local';
   const workshopDefinitions = options.bundleWidget === false
     ? undefined
@@ -196,6 +203,10 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
 
   fs.rmSync(paths.channelRoot, { recursive: true, force: true });
   fs.mkdirSync(paths.termIndexDir, { recursive: true });
+  if (sourceMaps) {
+    fs.rmSync(paths.sourceMapRoot, { recursive: true, force: true });
+    fs.mkdirSync(paths.sourceMapRoot, { recursive: true });
+  }
 
   for (const { version, serializedIndex } of termIndexes) {
     fs.writeFileSync(path.join(paths.termIndexDir, `${version}.json`), serializedIndex);
@@ -233,7 +244,8 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     for (const [entryPoint, outfile, minify, define] of bundles) {
       await buildWidgetBundle(build, entryPoint, outfile, minify, define,
         entryPoint === 'src/entrypoints/workshop-bootstrap.ts'
-          ? ['./daoyuan-workshop-sentry.js'] : undefined);
+          ? ['./daoyuan-workshop-sentry.js'] : undefined,
+        sourceMaps ? paths.sourceMapRoot : undefined);
     }
     for (const [controllerFile, minify] of [
       [paths.workshopControllerBundle, false],
@@ -241,11 +253,13 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     ] as const) {
       await buildWidgetBundle(build, 'src/entrypoints/workshop-controller.ts',
         controllerFile, minify, workshopControllerDefinitions,
-        ['./daoyuan-workshop-sentry.js']);
+        ['./daoyuan-workshop-sentry.js'], sourceMaps ? paths.sourceMapRoot : undefined);
     }
     await buildWidgetBundle(build,
       'src/modules/workshop/tavern/runtime/daoyuan-workshop-sentry.ts',
-      paths.workshopSentryBundle, true);
+      paths.workshopSentryBundle, true, undefined, undefined,
+      sourceMaps ? paths.sourceMapRoot : undefined);
+    if (sourceMaps) await prepareSentrySourceMaps(paths.channelRoot, paths.sourceMapRoot);
     if (releaseId === 'local') {
       // A mutable local/test-zone release label cannot identify evaluated code.
       // Include both Workshop entrypoints and the deferred SDK in the local
@@ -293,17 +307,18 @@ async function buildWidgetBundle(
   minify: boolean,
   define?: Record<string, string>,
   external?: string[],
+  sourceMapDirectory?: string,
 ): Promise<void> {
   await build({
     entryPoints: [path.join(projectRoot, entryPoint)],
-    outfile,
+    outfile: sourceMapDirectory === undefined ? outfile : path.join(sourceMapDirectory, path.basename(outfile)),
     absWorkingDir: projectRoot,
     bundle: true,
     define,
     external,
     format: 'esm',
     target: 'es2022',
-    sourcemap: false,
+    sourcemap: sourceMapDirectory === undefined ? false : 'external',
     minify,
   });
 }

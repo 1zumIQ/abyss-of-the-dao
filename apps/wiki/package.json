@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
-    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
+    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port ${DAOYUAN_WIKI_PORT:-3000}",
     "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
@@ -49,6 +49,10 @@
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {
+    "#wiki/provider/notifications": {
+      "cloudflare": "./src/platform/providers/cloudflare/notifications.ts",
+      "default": "./src/platform/providers/vercel/notifications.ts"
+    },
     "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.mjs",
     "#publishing/public-discovery-cache": "./src/modules/catalog/publishing/config/public-discovery-cache.mjs",
     "#wiki/provider/analytics": {
@@ -93,11 +97,14 @@
     }
   },
   "dependencies": {
+    "@cloudflare/actors": "catalog:",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/notifications": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
@@ -154,11 +161,13 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitejs/plugin-rsc": "catalog:",
     "dotenv": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
     "jsonc-parser": "catalog:",
+    "miniflare": "catalog:",
     "postcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

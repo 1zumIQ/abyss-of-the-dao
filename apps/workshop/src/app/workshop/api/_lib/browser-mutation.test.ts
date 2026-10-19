@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,
-  resolveWorkshopPublicSiteOrigin,
 } from './browser-mutation';
 
 const origin = 'https://daoyuan.example';
@@ -68,6 +68,59 @@ describe('Workshop browser mutation guard', () => {
         }, directOrigin),
         developmentEnvironment,
       )).toEqual({ ok: true });
+    }
+  });
+
+  it('moves the accepted Workshop direct origins with the development port offset', () => {
+    const shiftedEnvironment = {
+      PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+      VERCEL_ENV: 'development',
+      DAOYUAN_DEV_PORT_OFFSET: '1000',
+    };
+
+    for (const directOrigin of [
+      'http://127.0.0.1:4001',
+      'http://localhost:4001',
+    ]) {
+      expect(evaluateWorkshopBrowserMutation(
+        requestWith({
+          Origin: directOrigin,
+          'Sec-Fetch-Site': 'same-origin',
+        }, directOrigin),
+        shiftedEnvironment,
+      )).toEqual({ ok: true });
+    }
+
+    expect(evaluateWorkshopBrowserMutation(
+      requestWith({
+        Origin: 'http://127.0.0.1:3001',
+        'Sec-Fetch-Site': 'same-origin',
+      }, 'http://127.0.0.1:3001'),
+      shiftedEnvironment,
+    )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
+    expect(evaluateWorkshopBrowserMutation(
+      requestWith({
+        Origin: 'http://localhost:3001',
+        'Sec-Fetch-Site': 'same-origin',
+      }, 'http://localhost:3001'),
+      shiftedEnvironment,
+    )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
+  });
+
+  it('fails closed for a malformed development port offset', () => {
+    const directOrigin = 'http://127.0.0.1:3001';
+    for (const offset of ['not-a-number', '-1', '1.5', '70000']) {
+      expect(evaluateWorkshopBrowserMutation(
+        requestWith({
+          Origin: directOrigin,
+          'Sec-Fetch-Site': 'same-origin',
+        }, directOrigin),
+        {
+          PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+          VERCEL_ENV: 'development',
+          DAOYUAN_DEV_PORT_OFFSET: offset,
+        },
+      )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
     }
   });
 

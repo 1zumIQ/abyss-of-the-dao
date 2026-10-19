@@ -1,46 +1,52 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import type { ReactNode } from 'react';
 import { Boxes, SlidersHorizontal } from 'lucide-react';
 import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@/modules/registry/domain/contracts';
-import { WORKSHOP_PACKAGE_TAG_DEFINITIONS, type WorkshopPackageTagId } from '@/modules/content/domain/package-tags';
+import { getWorkshopPackageTagDefinitions, type WorkshopPackageTagId } from '@/modules/content/domain/package-tags';
 
 const DIRECTORY_TYPE_OPTIONS = [
-  { value: 'all', label: '全部类型' },
-  { value: 'dlc', label: '官方 DLC' },
-  { value: 'mod', label: '社区 MOD' },
+  { value: 'all', label: "all_types" },
+  { value: 'dlc', label: "official_dlc" },
+  { value: 'mod', label: "community_mod" },
 ] as const;
 
-export function DirectoryFilters({ query, setQuery, setTag, setType, links, title = '公开目录' }: Readonly<{
+export function DirectoryFilters({ query, setQuery, setTag, setType, links, title: suppliedTitle }: Readonly<{
   title?: string;
   links?: ReactNode;
-  query: PublicDirectoryQuery;
+  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>;
   setQuery: (query: string | null) => void;
   setTag: (tag: WorkshopPackageTagId | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
+  const title = suppliedTitle ?? t("public_directory");
   const active = query.query !== null || query.type !== 'all' || query.tag !== null;
   return (
-    <aside className="c-directory-sidebar c-grid-reflow-sidebar" id="workshop-directory-sidebar" aria-label="目录筛选">
+    <aside className="c-directory-sidebar c-grid-reflow-sidebar c-app-entrance__sidebar c-app-entrance__cascade" id="workshop-directory-sidebar" aria-label={t("directory_filters")}>
       <div className="c-directory-sidebar__intro">
         <Boxes aria-hidden="true" />
         <h2>{title}</h2>
-        <p>官方 DLC 与社区 MOD</p>
+        <p>{t("official_dlc_and_community_mod")}</p>
       </div>
       <fieldset className="c-directory-sidebar__group">
-        <legend>内容类型</legend>
+        <legend>{t("content_type")}</legend>
         {DIRECTORY_TYPE_OPTIONS.map(({ value, label }) => (
           <label className="c-directory-sidebar__option" key={value}>
             <input type="radio" name="directory-type" value={value} checked={query.type === value}
               onChange={() => setType(value)} />
-            <span>{label}</span>
+            <span>{t(label)}</span>
           </label>
         ))}
       </fieldset>
       <fieldset className="c-directory-sidebar__group">
-        <legend>主题标签</legend>
-        {[{ id: null, label: '全部主题' }, ...WORKSHOP_PACKAGE_TAG_DEFINITIONS].map(({ id, label }) => (
+        <legend>{t("theme_tags")}</legend>
+        {[{ id: null, label: t("all_themes") }, ...getWorkshopPackageTagDefinitions(locale)].map(({ id, label }) => (
           <label className="c-directory-sidebar__option" key={id ?? 'all'}>
             <input type="radio" name="directory-tag" value={id ?? ''} checked={query.tag === id}
               onChange={() => setTag(id)} />
@@ -50,8 +56,8 @@ export function DirectoryFilters({ query, setQuery, setTag, setType, links, titl
       </fieldset>
       {active ? <button type="button" className="c-directory-sidebar__reset" onClick={() => {
         setQuery(null); setType('all'); setTag(null);
-      }}><SlidersHorizontal aria-hidden="true" />清除筛选</button> : null}
-      {links ? <nav className="c-directory-sidebar__links" aria-label="工坊快捷入口">{links}</nav> : null}
+      }}><SlidersHorizontal aria-hidden="true" />{t("clear_filters")}</button> : null}
+      {links ? <nav className="c-directory-sidebar__links" aria-label={t("workshop_shortcuts")}>{links}</nav> : null}
     </aside>
   );
 }

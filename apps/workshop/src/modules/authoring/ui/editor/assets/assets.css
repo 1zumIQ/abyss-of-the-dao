@@ -1,10 +1,6 @@
-/* ==========================================================================
-   草稿编辑器 · 图片与样式分区(Phase 3c)
-   上传落点 / 资源库网格 / CSS 列表与样式编辑器。
-   命名:.c-assets__<块>-<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
-   ========================================================================== */
+/* Draft images and styles: upload target, asset gallery, CSS list, and editor. BEM uses c-assets; breakpoints are 40rem and 64rem, with rem units. */
 
-/* ---- 分区骨架 ---- */
+/* Section layout. */
 .c-assets {
   display: grid;
   gap: var(--space-3);
@@ -52,7 +48,7 @@
   color: var(--error);
 }
 
-/* 编辑器内的工具面板采用紧凑密度，避免共享展示型面板的留白放大工作流。 */
+/* Editor tools use compact spacing instead of display-panel spacing. */
 .c-assets > .c-panel > .c-panel__head {
   padding: var(--space-3) var(--space-4);
 }
@@ -66,7 +62,7 @@
   padding: var(--space-3) var(--space-4);
 }
 
-/* ---- 上传 ---- */
+/* Upload. */
 .c-assets-upload {
   display: grid;
   gap: var(--space-2);
@@ -153,7 +149,7 @@
   justify-self: start;
 }
 
-/* ---- 资源库(瀑布流;列宽/列数由 JS 读取下方的自定义属性) ---- */
+/* Asset masonry; JavaScript reads column sizing from the following custom properties. */
 .c-assets-gallery {
   --assets-card-min: 13;
 
@@ -174,7 +170,7 @@
   transform-origin: top left;
 }
 
-/* 虚拟器激活前的首屏静态栅格,列算法与虚拟模式保持一致。 */
+/* Initial static grid uses the same column algorithm as virtualization. */
 .c-assets-gallery__static {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--assets-card-min) * 1rem)), 1fr));
@@ -224,7 +220,7 @@
   outline-offset: 0.125rem;
 }
 
-/* 预览块高度由卡片内联 aspect-ratio(图片原始纵横比)决定。 */
+/* The inline image aspect ratio determines preview height. */
 .c-assets-card__preview {
   display: grid;
   place-items: center;
@@ -290,14 +286,14 @@
   padding: 0 var(--space-3) var(--space-3);
 }
 
-/* 封面提示与 xs 操作按钮等高,卡片操作行严格对齐,不挤压其他行。 */
+/* Cover notices and xs action buttons have matching height so action rows align. */
 .c-assets-card__hint {
   display: inline-flex;
   align-items: center;
   min-height: 1.5rem;
 }
 
-/* ghost 按钮悬停默认冲淡文字色,删除操作保持红色语义。 */
+/* Keep deletion text red instead of using the ghost button's normal hover tint. */
 .c-assets-card__action--destructive,
 .c-assets-card__action--destructive:hover {
   color: var(--destructive);
@@ -318,7 +314,7 @@
   line-height: 1.6;
 }
 
-/* ---- CSS 工作区 ---- */
+/* CSS workspace. */
 .c-assets-styles {
   display: grid;
   align-items: start;
@@ -456,7 +452,7 @@
   min-width: 0;
 }
 
-/* ---- 样式编辑器 ---- */
+/* Style editor. */
 .c-assets-style-editor {
   display: grid;
   min-width: 0;
@@ -535,7 +531,7 @@
   gap: var(--space-3);
 }
 
-/* ---- 移动端(<64rem):列表与编辑器互斥,返回按钮露出 ---- */
+/* Below 64rem, list and editor are mutually exclusive and a back button is visible. */
 @media (max-width: 64rem) {
   .c-assets-styles[data-mobile-view="editor"] .c-assets-style-list {
     display: none;
@@ -561,7 +557,7 @@
   }
 }
 
-/* ---- 移动端(<40rem):排序图标保留较大的触控目标;图片库固定两列 ---- */
+/* Below 40rem, sorting controls retain large touch targets and the image library uses two columns. */
 @media (max-width: 40rem) {
   .c-assets-gallery {
     --assets-gallery-columns: 2;

@@ -26,11 +26,12 @@ async function creatorFrame(page: Page): Promise<Frame> {
   let result: Frame | undefined;
   await expect.poll(async () => {
     for (const frame of page.frames()) {
-      if (await frame.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).isVisible().catch(() => false)) { result = frame; return true; }
+      if (await frame.getByRole('link', { name: /Reshape Your Fate, return to character and mode|重塑仙缘，返回人物与模式/u }).isVisible().catch(() => false)) { result = frame; return true; }
     }
     return false;
   }).toBe(true);
   if (!result) throw new Error('The real creator did not render.');
+  await result.getByRole('combobox', { name: /Language|语言/u, exact: true }).selectOption('zh');
   return result;
 }
 async function prepareCard(page: Page, avatar: string, primaryWorldbook: string, chatName: string) {
@@ -130,7 +131,7 @@ test('real creator selects uninstalled directory sources and reuses one director
   await expect(creator.getByText('剑心通明', { exact: true })).toBeVisible();
   const after = await metrics();
   for (const key of ['apiRequests', 'pointerReads', 'indexReads', 'directoryReads']) expect(after[key], key).toBe(loaded[key]);
-  await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('directory-overview.png') });
+  await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: info.outputPath('directory-overview.png') });
   await writeEvidence(info, 'directory-metrics.json', { before, loaded, after, instances: [...instanceReads.values()] });
 });
 
@@ -163,7 +164,7 @@ for (const version of OPENING_CORE_VERSIONS) {
       await creator.getByRole('textbox', { name: /姓名/u }).first().fill('青禾');
       await creator.getByLabel('性别', { exact: true }).fill('女');
       await creator.getByLabel('身份', { exact: true }).fill('山门前的游方散修');
-      await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: testInfo.outputPath('creator-profile.png') });
+      await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-profile.png') });
       await creator.getByRole('button', { name: /情景与开场/u }).press('Enter');
       if (kind === 'fixed') {
         await creator.getByRole('button', { name: '固定开场', exact: true }).press('Enter');
@@ -173,7 +174,7 @@ for (const version of OPENING_CORE_VERSIONS) {
       }
       await creator.getByRole('button', { name: '下一步：开局总览', exact: true }).press('Enter');
       const baselineChat = z.array(object).parse(await post(page.request, '/api/chats/get', { ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar }));
-      await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: testInfo.outputPath('creator-overview.png') });
+      await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-overview.png') });
       await creator.getByRole('button', { name: /开始游戏/u }).press('Enter');
       const body = { ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar };
       await expect.poll(() => exactFirstReads.length, { timeout: 90000 }).toBeGreaterThan(0);

@@ -9,9 +9,8 @@ import type {
 } from '@daoyuan/catalog/modal/portrait-controls';
 
 /**
- * Workshop 条目模态的主图渲染:ReleaseDocument 图片 URL 指向不可变、
- * 已验证的 CDN 对象,尺寸按当前契约可选回填;供嵌入条目模态
- * (WorkshopModalContent)与展示页条目预览模态共用。
+ * Workshop entry media uses immutable verified ReleaseDocument CDN objects with contract-approved optional
+ * dimensions. The embed and release-entry preview share this renderer.
  */
 export function renderWorkshopModalImage<Image extends ModalMediaImage>(
   request: ModalMediaRenderRequest<Image>,
@@ -43,7 +42,7 @@ export function renderWorkshopModalImage<Image extends ModalMediaImage>(
   );
 }
 
-/** 立绘控件的悬停/点按预览渲染;URL 与可选尺寸已通过模态资源契约。 */
+/** Portrait hover/tap previews use URLs and optional dimensions validated by the modal asset contract. */
 export function renderWorkshopModalPreviewImage<Image extends ModalMediaImage>(
   request: ModalPortraitPreviewRenderRequest<Image>,
 ) {

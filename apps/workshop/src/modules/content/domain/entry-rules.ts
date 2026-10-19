@@ -36,7 +36,7 @@ export const characterNameRule = defineRule<DraftEntryV1, AuthoringEntryFinding>
     return entry.type === 'character' && !isValidCharacterName(entry.content.displayName)
       ? [{
         code: 'character_name_contains_forbidden_character',
-        message: '角色名称不能包含中英文冒号（:、：）或英文下划线（_），请直接填写姓名，可使用「·」。',
+        message: 'Character names cannot contain colons or underscores. Enter the name directly; a middle dot is allowed.',
         path: ['content', 'displayName'],
       }]
       : [];
@@ -104,7 +104,7 @@ export const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEn
     if (exclude_recursion !== true || prevent_recursion !== true) {
       return [{
         code: ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
-        message: '该条目开启了递归激活，请检查并确认。',
+        message: 'Recursive activation is enabled for this entry. Review and confirm it.',
         path: [
           'content',
           'worldbook',

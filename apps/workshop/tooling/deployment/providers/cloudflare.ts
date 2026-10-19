@@ -13,6 +13,12 @@ import { join, relative, resolve } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import {
+  prepareSentrySourceMaps,
+  readSentryUploadConfiguration,
+  SENTRY_SOURCE_MAPS_ENV,
+  uploadSentrySourceMaps,
+} from '@daoyuan/cli/sentry';
 
 import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
 
@@ -23,6 +29,7 @@ import {
   localCloudflareBuildEnvironment,
   parseCloudflareDeploymentInput,
   readCloudflareDeploymentInput,
+  resolveCloudflareFlagshipAppId,
   type CloudflareDeploymentInput,
   WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
   WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
@@ -88,6 +95,10 @@ const generatedWranglerConfigSchema = z.looseObject({
     remote: z.boolean().optional(),
   }),
   queues: generatedQueuesSchema.optional(),
+  flagship: z.array(z.looseObject({
+    binding: z.string(),
+    app_id: z.string().optional(),
+  })).optional(),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
 });
@@ -509,8 +520,16 @@ export async function assertCloudflareBrowserBuildArtifact(
 export async function assertCloudflareDeploymentArtifact(
   projectRoot: string,
   target: WorkshopDeploymentTarget,
+  productionFlagshipAppId?: string,
 ): Promise<GeneratedWranglerConfig> {
+  const expectedFlagshipAppId = resolveCloudflareFlagshipAppId(target, {
+    DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: productionFlagshipAppId,
+  });
   const config = await readCloudflareArtifactConfig(projectRoot);
+  if (config.flagship?.find((entry) => entry.binding === 'WORKSHOP_ACCESS_FLAGS')
+    ?.app_id !== expectedFlagshipAppId) {
+    throw new Error('Generated Cloudflare Workshop Flagship binding does not match the selected environment');
+  }
   if (
     config.name !== expectedWorkerName(target)
     || config.vars.DAOYUAN_ENVIRONMENT !== target
@@ -655,6 +674,7 @@ async function publishCloudflareArtifact(
   const generatedConfig = await assertCloudflareDeploymentArtifact(
     context.projectRoot,
     target,
+    input.flagshipAppId,
   );
   await assertCloudflareBrowserBuildArtifact(
     context.projectRoot,
@@ -723,10 +743,18 @@ export async function publishCloudflareWorkersBuildArtifact(
     target,
     buildConfigurationSha256,
   );
-  await assertCloudflareDeploymentArtifact(context.projectRoot, target);
+  await assertCloudflareDeploymentArtifact(
+    context.projectRoot,
+    target,
+    context.environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID,
+  );
   await assertCloudflareBrowserBuildArtifact(
     context.projectRoot,
     context.environment,
+  );
+  await uploadSentrySourceMaps(
+    join(context.projectRoot, '.sentry-sourcemaps'),
+    await readSentryUploadConfiguration(context.monorepoRoot, target, context.environment),
   );
   await runCloudflareDeploymentWithRegistryHook(
     action === 'deploy',
@@ -766,6 +794,9 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           context.environment,
           target,
         );
+      if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
+        await rm(join(context.projectRoot, '.sentry-sourcemaps'), { recursive: true, force: true });
+      }
 
       await context.runCommand(
         resolve(context.monorepoRoot, 'node_modules/.bin/tsx'),
@@ -785,11 +816,26 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         await assertCloudflareDevelopmentArtifact(context.projectRoot);
         return;
       }
-      await assertCloudflareDeploymentArtifact(context.projectRoot, target);
+      await assertCloudflareDeploymentArtifact(
+        context.projectRoot,
+        target,
+        environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID,
+      );
       await assertCloudflareBrowserBuildArtifact(
         context.projectRoot,
         environment,
       );
+      if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
+        await prepareSentrySourceMaps(
+          join(context.projectRoot, 'dist/client'),
+          join(context.projectRoot, '.sentry-sourcemaps/client'),
+        );
+        await prepareSentrySourceMaps(
+          join(context.projectRoot, 'dist/server'),
+          join(context.projectRoot, '.sentry-sourcemaps/server'),
+          { retainSourceMaps: true },
+        );
+      }
       await writeWorkshopDeploymentManifest(
         manifest,
         'cloudflare',

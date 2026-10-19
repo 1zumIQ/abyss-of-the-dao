@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createElement, Fragment, lazy, type ReactNode } from 'react';
 
 import {
   consumePrefetchResponse,
   getPrefetchCache,
   getPrefetchedUrls,
+  peekPrefetchedRenderedHref,
   type PrefetchCacheEntry,
 } from '../../node_modules/vinext/dist/shims/navigation.js';
-import { AppElementsWire } from '../../node_modules/vinext/dist/server/app-elements.js';
+import { AppElementsWire, getMountedSlotIdsHeader } from '../../node_modules/vinext/dist/server/app-elements.js';
+import { RedirectBoundary } from '../../node_modules/vinext/dist/shims/error-boundary.js';
+import { BfcacheSegmentBoundary } from '../../node_modules/vinext/dist/shims/slot.js';
 
 const target = 'http://localhost/target?_rsc';
 const modalSlot = 'slot:modal:/(route-modal)';
@@ -45,6 +49,46 @@ describe('vinext prepared prefetch reuse', () => {
       url: target,
     });
     expect(getPrefetchCache().size).toBe(0);
+  });
+
+  it('reads fresh route identity from a shell without consuming it', () => {
+    const entry = seedPreparedPrefetch(null);
+    entry.cacheForNavigation = false;
+
+    expect(peekPrefetchedRenderedHref('/target?_rsc=navigation')).toBe('/target');
+    expect(peekPrefetchedRenderedHref('/target?different=query')).toBeNull();
+    expect(consumePrefetchResponse(target)).toBeNull();
+
+    entry.snapshot!.redirectHeader = '/sign-in';
+    expect(peekPrefetchedRenderedHref(target)).toBeNull();
+    delete entry.snapshot!.redirectHeader;
+    entry.expiresAt = Date.now() - 1;
+    expect(peekPrefetchedRenderedHref(target)).toBeNull();
+  });
+
+  it('reuses an empty modal wrapped in the framework route boundaries', () => {
+    const entry = seedPreparedPrefetch(null);
+    entry.mountedSlotsHeader = modalSlot;
+    entry.snapshot!.mountedSlotsHeader = modalSlot;
+    // This is the decoded catch-all/default slot, including its segment and redirect wrappers.
+    const slotProps = {
+      id: 'modal-segment', stateKey: 'gallery',
+      children: createElement(RedirectBoundary, null, createElement(Fragment, null, null)),
+    };
+    entry.preparedElements = { [modalSlot]: createElement(BfcacheSegmentBoundary, slotProps) };
+    expect(getMountedSlotIdsHeader(entry.preparedElements)).toBeNull();
+    expect(consumePrefetchResponse(target, null, null)).not.toBeNull();
+  });
+
+  it.each([
+    createElement('dialog', null, 'Details'),
+    createElement(() => createElement('dialog', null, 'Client-owned details')),
+    createElement('div'),
+    createElement(lazy(() => new Promise<never>(() => {}))),
+    [null, createElement('dialog', { key: 'details' }, 'Details')],
+  ])('keeps nonempty and unresolved slot content contextual (%#)', (children: ReactNode) => {
+    const elements = { [modalSlot]: createElement(RedirectBoundary, null, children) };
+    expect(getMountedSlotIdsHeader(elements)).toBe(modalSlot);
   });
 
   it.each([null, 'slot:other:/(route-modal)'])(

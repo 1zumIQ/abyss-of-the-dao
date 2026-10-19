@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -17,6 +19,7 @@ import type { RankingsPeriodLatest } from './RankingsPeriodNav';
 
 /** Registers the mobile-shell top bar title and the board quick-navigation menu. */
 export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest }) {
+  const t = useTranslations(messages);
   const router = useRouter();
   const { defaultVersion } = useUserPreferences();
 
@@ -26,7 +29,7 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
     periodItems.push({
       kind: 'action',
       key: 'weekly',
-      label: '最新周榜',
+      label: t('latestWeeklyRankings'),
       trailing: latest.weekly,
       icon: Flame,
       onSelect: () => router.push(href),
@@ -37,7 +40,7 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
     periodItems.push({
       kind: 'action',
       key: 'monthly',
-      label: '最新月榜',
+      label: t('latestMonthlyRankings'),
       trailing: latest.monthly,
       icon: Moon,
       onSelect: () => router.push(href),
@@ -48,7 +51,7 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
     periodItems.push({
       kind: 'action',
       key: 'yearly',
-      label: '最新年榜',
+      label: t('latestYearlyRankings'),
       trailing: latest.yearly,
       icon: CalendarDays,
       onSelect: () => router.push(href),
@@ -57,22 +60,22 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
 
   return (
     <MobileShellChrome
-      title="排行榜"
+      title={t('rankings')}
       leadingActions={(
         <Link
           href={versionPath(defaultVersion) as Route}
           prefetch={false}
           className="c-mobile-topbar__action c-rankings-board__mobile-back"
-          aria-label="返回人物小全"
-          title="返回人物小全"
+          aria-label={t('returnToCharacterCatalog')}
+          title={t('returnToCharacterCatalog')}
         >
           <ArrowLeft aria-hidden="true" />
         </Link>
       )}
       menu={{
-        label: '榜单导航与设置',
+        label: t('rankingsNavigationSettings'),
         items: [
-          { kind: 'label', key: 'boards-label', label: '历史榜单' },
+          { kind: 'label', key: 'boards-label', label: t('historicalRankings') },
           ...periodItems,
         ],
       }}

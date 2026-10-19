@@ -3,7 +3,6 @@ import 'server-only';
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTop,
-  type ApplauseFeaturedTopByVersion,
 } from '@daoyuan/catalog/applause/protocol';
 import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
@@ -21,13 +20,6 @@ export type FeaturedTopDatasetLoader = (
   version: string,
 ) => Promise<FeaturedTopDataset>;
 
-export type FeaturedTopResolutionInput = {
-  previousWeekId: string;
-  previousCounts: ReadonlyMap<number, number>;
-  publishedVersionKeys: readonly string[];
-  loadDataset: FeaturedTopDatasetLoader;
-};
-
 const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
 );
@@ -44,7 +36,9 @@ function resolveTop(
 ): ApplauseFeaturedTop {
   // A zero-applause character is not a legitimate first-row candidate, so a
   // sparse previous week yields a shorter row instead of padding to the cap.
-  const applauded = candidates.filter(({ id }) => (counts.get(id) ?? 0) > 0);
+  const applauded = candidates.filter(({ id }) => (
+    ACTIVE_CHARACTER_ID_SET.has(id) && (counts.get(id) ?? 0) > 0
+  ));
   const characters = selectTopWeeklyCharacters(
     applauded,
     counts,
@@ -61,34 +55,6 @@ function resolveTop(
     weekId,
     characters,
   };
-}
-
-/**
- * Resolves the previous-week Top N per published version. Strict: an empty,
- * missing, or otherwise invalid previous week never falls back to the current
- * week — the featured row is simply unavailable for that version.
- */
-export async function resolveFeaturedTopByVersion({
-  previousWeekId,
-  previousCounts,
-  publishedVersionKeys,
-  loadDataset,
-}: FeaturedTopResolutionInput): Promise<ApplauseFeaturedTopByVersion> {
-  const entries = await Promise.all(publishedVersionKeys.map(async (version) => {
-    try {
-      const dataset = await loadDataset(version);
-      const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_ID_SET.has(id));
-      return [
-        version,
-        resolveTop(previousWeekId, candidates, previousCounts),
-      ] as const;
-    } catch {
-      // Per-version static metadata is optional for the weekly ranking.
-      return [version, unavailableFeaturedTop()] as const;
-    }
-  }));
-
-  return Object.fromEntries(entries) as ApplauseFeaturedTopByVersion;
 }
 
 export type GalleryFeaturedTopResolutionInput = {
@@ -112,18 +78,14 @@ export async function resolveGalleryFeaturedTop({
   loadDataset,
 }: GalleryFeaturedTopResolutionInput): Promise<ApplauseFeaturedTop> {
   try {
+    if (!publishedVersionKeys.includes(version)) return unavailableFeaturedTop();
     const previousWeekId = getPreviousBeijingWeekId(now());
     const previousCounts = await repository.readWeeklyRankings(
       ACTIVE_CHARACTER_IDS,
       previousWeekId,
     );
-    const byVersion = await resolveFeaturedTopByVersion({
-      previousWeekId,
-      previousCounts,
-      publishedVersionKeys,
-      loadDataset,
-    });
-    return byVersion[version] ?? unavailableFeaturedTop();
+    const dataset = await loadDataset(version);
+    return resolveTop(previousWeekId, dataset.characters, previousCounts);
   } catch {
     return unavailableFeaturedTop();
   }

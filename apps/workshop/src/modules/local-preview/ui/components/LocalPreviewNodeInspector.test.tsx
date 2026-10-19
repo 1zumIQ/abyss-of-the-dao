@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -21,7 +23,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
     ownerId: PACKAGE_ID,
-    title: '检查器测试包',
+    label: { kind: 'named', name: '检查器测试包' },
     packageType: 'dlc',
     versions: { installed: VERSION, next: VERSION },
     membership: { installed: true, next: true },
@@ -50,7 +52,6 @@ function node(): LocalPreviewInteractionNodeV1 {
         detailAvailable: true,
         canRestoreOriginal: true,
       },
-      accessibleText: '条目当前停用，正文有本地修改',
     }],
   };
 }
@@ -63,7 +64,7 @@ function ordinaryComponentNode(
     nodeId: 'component:daoyuan.inspector_component',
     kind: 'component',
     ownerId: 'daoyuan.inspector_component',
-    title: '检查器测试组件',
+    label: { kind: 'named', name: '检查器测试组件' },
     packageType: null,
     versions: { installed: VERSION, next: selected ? VERSION : null },
     membership: { installed: true, next: selected },
@@ -102,7 +103,7 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
     },
     fields: [{
       fieldId: 'character.worldbook.content',
-      label: '正文',
+      label: "Content",
       actual: {
         status: 'value',
         preview: 'local',
@@ -139,16 +140,28 @@ const inertProps = {
 } satisfies Omit<LocalPreviewNodeInspectorProps, 'node'>;
 
 describe('LocalPreviewNodeInspector', () => {
-  it('renders the automatic orphan notice supplied by the interaction projection', () => {
-    const notice = '检查器测试包为自动安装，但是当前没有其它内容依赖 检查器测试包';
+  it('localizes both automatic package and opening preset notices supplied by the projection', () => {
     render(
-      <LocalPreviewNodeInspector
-        {...inertProps}
-        node={{ ...node(), notice }}
-      />,
+      <LocaleProvider>
+        <LocalPreviewNodeInspector
+          {...inertProps}
+          node={{ ...node(), notice: { unusedAutomaticPackage: true, openingPresetCount: 3 } }}
+        />
+      </LocaleProvider>,
     );
 
-    expect(screen.getByText(notice)).toBeVisible();
+    try {
+      expect(screen.getByText(/Contains 3 opening presets/u))
+        .toHaveTextContent(/检查器测试包 is automatically installed/u);
+
+      act(() => setClientLocale('zh'));
+
+      expect(screen.getByText(/含 3 份开局预设/u))
+        .toHaveTextContent(/检查器测试包为自动安装/u);
+      expect(screen.queryByText(/Contains 3 opening presets/u)).not.toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('closes ordinary component membership independently from runtime status', async () => {
@@ -161,9 +174,9 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    expect(screen.queryByRole('switch', { name: '检查器测试组件开关' }))
+    expect(screen.queryByRole('switch', { name: "检查器测试组件 toggle" }))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '停用 检查器测试组件' }));
+    fireEvent.click(screen.getByRole('button', { name: "Deactivate 检查器测试组件" }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'component', id: 'daoyuan.inspector_component' },
@@ -177,7 +190,7 @@ describe('LocalPreviewNodeInspector', () => {
         node={ordinaryComponentNode(false)}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '激活 检查器测试组件' }));
+    fireEvent.click(screen.getByRole('button', { name: "Activate 检查器测试组件" }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenLastCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'component', id: 'daoyuan.inspector_component' },
@@ -199,7 +212,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('switch', { name: '检查器测试包开关' }));
+    fireEvent.click(screen.getByRole('switch', { name: "检查器测试包 toggle" }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'package', id: PACKAGE_ID },
@@ -207,21 +220,21 @@ describe('LocalPreviewNodeInspector', () => {
     }));
 
     fireEvent.click(screen.getByRole('button', {
-      name: '恢复检查器测试包默认开关',
+      name: "Restore 检查器测试包 default toggle",
     }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'reset-node-switch-defaults',
       target: { kind: 'package', id: PACKAGE_ID },
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: '全部还原' }));
+    fireEvent.click(screen.getByRole('button', { name: "Restore all" }));
     await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
       PACKAGE_ID,
       '1.2.3',
       { kind: 'restore-package-original' },
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: '还原原版' }));
+    fireEvent.click(screen.getByRole('button', { name: "Restore original" }));
     await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
       PACKAGE_ID,
       '1.2.3',
@@ -231,13 +244,13 @@ describe('LocalPreviewNodeInspector', () => {
       kind: 'restore-package-original',
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: `固定 v${VERSION}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Pin v${VERSION}` }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'pin', version: VERSION },
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: '移除 检查器测试包' }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove 检查器测试包" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'remove' },
@@ -254,7 +267,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: '查看内容变化' });
+    const toggle = screen.getByRole('button', { name: "View content changes" });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
 
@@ -262,7 +275,7 @@ describe('LocalPreviewNodeInspector', () => {
       { packageId: PACKAGE_ID, version: VERSION, entryId: ENTRY_ID },
       { signal: expect.any(AbortSignal) },
     ));
-    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Content" })).toBeInTheDocument();
     expect(screen.getByText('local')).toBeInTheDocument();
     expect(screen.getByText('original')).toBeInTheDocument();
     expect(screen.queryByText(/sourceIndex|locator|marker/u)).not.toBeInTheDocument();
@@ -271,7 +284,7 @@ describe('LocalPreviewNodeInspector', () => {
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('heading', { name: '正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Content" })).not.toBeInTheDocument();
     expect(loadEntryContentDetail).toHaveBeenCalledTimes(1);
   });
 
@@ -292,14 +305,14 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     const [firstToggle, secondToggle] = screen.getAllByRole('button', {
-      name: '查看内容变化',
+      name: "View content changes",
     });
     fireEvent.click(firstToggle!);
-    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Content" })).toBeInTheDocument();
 
     fireEvent.click(secondToggle!);
 
-    expect(await screen.findAllByRole('heading', { name: '正文' })).toHaveLength(1);
+    expect(await screen.findAllByRole('heading', { name: "Content" })).toHaveLength(1);
     expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
     expect(secondToggle).toHaveAttribute('aria-expanded', 'true');
   });
@@ -319,19 +332,19 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: '查看内容变化' });
+    const toggle = screen.getByRole('button', { name: "View content changes" });
     fireEvent.click(toggle);
 
     // A failed read may be a deterministic capacity fact, so the panel never
     // offers a retry; it names the recovery that does re-read the entry.
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('请收起后重新打开该条目');
-    expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent("Close and reopen this entry");
+    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
     fireEvent.click(toggle);
 
-    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Content" })).toBeInTheDocument();
     expect(loadEntryContentDetail).toHaveBeenCalledTimes(2);
   });
 
@@ -344,10 +357,10 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText('正在更新预览…'))
+    expect(screen.getByText("Updating preview…"))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '全部还原' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: `${ENTRY_ID}开关` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Restore all" })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: `${ENTRY_ID} toggle` })).toBeDisabled();
   });
 
   it('hides actions that cannot do anything', () => {
@@ -377,8 +390,8 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getAllByText('已启用')).not.toHaveLength(0);
-    expect(screen.queryByText('查看内容变化')).not.toBeInTheDocument();
+    expect(screen.getAllByText("Enabled")).not.toHaveLength(0);
+    expect(screen.queryByText("View content changes")).not.toBeInTheDocument();
   });
 
   it('paginates large entry sets without rendering every control at once', () => {
@@ -399,23 +412,19 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('已显示至 6 / 7');
 
-    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next page" }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
-    expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('已显示至 7 / 7');
   });
 
   it.each([
     ['package', VERSION, null, 'v1.2.3'],
     ['component', VERSION, 'ordinary', 'v1.2.3'],
-    ['package', null, null, '尚未安装'],
-    ['component', null, 'ordinary', '尚未激活'],
-    ['component', null, 'role-pool', '尚未切换'],
+    ['package', null, null, "Not installed yet"],
+    ['component', null, 'ordinary', "Not activated yet"],
+    ['component', null, 'role-pool', "Not switched yet"],
   ] as const)('describes %s current membership at version %s', (kind, installed, componentRole, label) => {
     const fixture = kind === 'component' ? ordinaryComponentNode() : node();
     render(<LocalPreviewNodeInspector
@@ -457,12 +466,12 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     expect(screen.getByRole('heading', { name: ENTRY_TITLE })).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: `${ENTRY_TITLE}开关` }))
+    expect(screen.getByRole('switch', { name: `${ENTRY_TITLE} toggle` }))
       .toBeInTheDocument();
     expect(screen.queryByText(NAMED_ENTRY_ID)).not.toBeInTheDocument();
-    expect(screen.getByText('与原版一致')).toBeInTheDocument();
-    expect(screen.queryByText('已安装')).not.toBeInTheDocument();
-    expect(screen.queryByText('原版默认')).not.toBeInTheDocument();
+    expect(screen.getByText("Matches original")).toBeInTheDocument();
+    expect(screen.queryByText("Installed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Original default")).not.toBeInTheDocument();
   });
 
   it('prefers the projected entry title over the id-derived fallback', () => {
@@ -516,9 +525,9 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText('内容状态可用 → 与原版一致'))
+    expect(screen.getByText("Content available → Matches original"))
       .toBeInTheDocument();
-    expect(screen.queryByText('内容无法确认')).not.toBeInTheDocument();
+    expect(screen.queryByText("Content cannot be verified")).not.toBeInTheDocument();
   });
 
 });

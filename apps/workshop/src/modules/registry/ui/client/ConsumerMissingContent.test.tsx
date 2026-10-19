@@ -1,31 +1,61 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 
+const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
+
+/** Start the site preloader the way every document load does, then hydrate the root layout's overlay. */
+function startDocumentEntrance() {
+  const markup = renderToStaticMarkup(<AppEntranceBootstrap />);
+  new Function(new DOMParser().parseFromString(markup, 'text/html').querySelector('script')?.textContent ?? '')();
+  render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan Workshop" stages={STAGES} />);
+}
+
 describe('ConsumerMissingContent', () => {
+  afterEach(() => {
+    window.sessionStorage.clear();
+    document.documentElement.removeAttribute('data-app-entrance');
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('keeps the site preloader up while checking, then reveals an unavailable directory with its retry', async () => {
+    startDocumentEntrance();
+    const view = render(<ConsumerMissingContent checking />);
+    await flushPendingUpdates();
+    // App stylesheets select on this <html> attribute, so its values are a cross-package contract.
+    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('pending');
+
+    view.rerender(<ConsumerMissingContent unavailable onRetry={vi.fn()} />);
+    await flushPendingUpdates();
+    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('dismissed');
+    expect(screen.getByRole('button', { name: 'Reload public directory' })).toBeInTheDocument();
+  });
+
   it('offers browser guidance for unsupported verification without blaming the directory', () => {
     render(<ConsumerMissingContent unavailable failureReason="CRYPTO_ALGORITHM_UNSUPPORTED" onRetry={vi.fn()} />);
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('更新浏览器');
-    expect(alert).toHaveTextContent('独立浏览器');
-    expect(alert).not.toHaveTextContent('信任配置不一致');
-    expect(alert).not.toHaveTextContent('等待站点更新');
+    expect(alert).toHaveTextContent(/up-to-date browser/i);
+    expect(alert).toHaveTextContent(/HTTPS/i);
   });
 
-  it('renders checking as a busy live loading status instead of a not-found state', () => {
+  it('renders checking as the directory loading status without the old text placeholder', () => {
     render(<ConsumerMissingContent checking />);
 
     const status = screen.getByRole('status');
-    expect(status).not.toHaveAttribute('aria-busy');
-    expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByRole('heading', { name: '正在查找公开内容' }))
-      .toBeInTheDocument();
-    expect(screen.queryByText('没有找到这个公开内容'))
+    expect(status).toHaveTextContent("Arranging directory content");
+    expect(screen.queryByRole('heading', { name: "Finding public content" }))
       .not.toBeInTheDocument();
-    expect(screen.queryByText('公开目录暂时无法加载'))
+    expect(screen.queryByText("Looking for this content."))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText("Public content not found"))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText("Public directory temporarily unavailable"))
       .not.toBeInTheDocument();
   });
 
@@ -36,22 +66,20 @@ describe('ConsumerMissingContent', () => {
     view.rerender(<ConsumerMissingContent unavailable onRetry={onRetry} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '公开目录暂时无法加载',
+      "Public directory temporarily unavailable",
     );
     expect(screen.getByRole('heading', {
-      name: '公开目录暂时无法加载',
+      name: "Public directory temporarily unavailable",
     })).toBeInTheDocument();
-    expect(screen.getByText('暂时无法确认公开目录状态。请稍后重试，无需刷新页面。'))
-      .toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: '重新加载公开目录',
+      name: "Reload public directory",
     })).toHaveAttribute('type', 'button');
     fireEvent.click(screen.getByRole('button', {
-      name: '重新加载公开目录',
+      name: "Reload public directory",
     }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByRole('link', {
-      name: '返回公开目录',
+      name: "Back to public directory",
     })).toHaveAttribute('href', '/workshop');
   });
 
@@ -65,13 +93,11 @@ describe('ConsumerMissingContent', () => {
     );
 
     expect(screen.getByRole('heading', {
-      name: '公开目录安全校验未通过',
+      name: "Directory verification failed",
     })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '无法确认目录来源',
+      "Directory verification failed",
     );
-    expect(screen.getByRole('alert')).not.toHaveTextContent('keyId');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('signature');
   });
 
   it('uses a real page heading for a settled not-found state', () => {
@@ -79,7 +105,7 @@ describe('ConsumerMissingContent', () => {
 
     expect(screen.getByRole('heading', {
       level: 1,
-      name: '没有找到这个公开内容',
+      name: "Public content not found",
     })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

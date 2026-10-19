@@ -10,6 +10,6 @@ export function markdownPlainTextSummary(markdown: string, maxLength = 108): str
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (text.length <= maxLength) return text || '暂无摘要';
+  if (text.length <= maxLength) return text || 'No summary available';
   return `${text.slice(0, maxLength)}...`;
 }

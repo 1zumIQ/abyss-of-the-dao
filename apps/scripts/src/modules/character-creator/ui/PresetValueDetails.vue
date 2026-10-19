@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed } from 'vue';
 import { describePresetValue } from './fields';
 const props = withDefaults(defineProps<{
@@ -6,8 +7,8 @@ const props = withDefaults(defineProps<{
   omit?: readonly string[];
   label?: string;
   collapseLongText?: boolean;
-}>(), { omit: () => [], label: '内容', collapseLongText: false });
-const fields = computed(() => describePresetValue(props.value, props.label)
+}>(), { omit: () => [], label: '', collapseLongText: false });
+const fields = computed(() => describePresetValue(props.value, props.label || ccText('Content'))
   .filter((field) => !props.omit.includes(field.key)));
 </script>
 
@@ -27,12 +28,12 @@ const fields = computed(() => describePresetValue(props.value, props.label)
         <details
           v-if="collapseLongText && field.text.length > 120"
           class="cc-value-disclosure"
-          :aria-label="`${field.label}详情`"
+          :aria-label="`${field.label}${ccText(' details')}`"
         >
           <summary>
             <span class="cc-value-disclosure__preview">{{ field.text.slice(0, 88).trimEnd() }}…</span>
-            <span class="cc-value-disclosure__expand">展开全文</span>
-            <span class="cc-value-disclosure__collapse">收起全文</span>
+            <span class="cc-value-disclosure__expand">{{ ccText('Expand full text') }}</span>
+            <span class="cc-value-disclosure__collapse">{{ ccText('Collapse full text') }}</span>
           </summary>
           <p class="cc-prose">
             {{ field.text }}

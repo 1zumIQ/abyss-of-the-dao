@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Star } from 'lucide-react';
 import { cn } from '@daoyuan/ui/cn';
@@ -24,6 +26,7 @@ export function FavoriteButton({
   appearance = 'star',
   className = '',
 }: FavoriteButtonProps) {
+  const t = useTranslations(messages);
   return (
     <CharacterActionButton
       actionSize={size}
@@ -33,7 +36,7 @@ export function FavoriteButton({
         favorite && 'is-active',
         className,
       )}
-      aria-label={favorite ? `取消收藏 ${characterName}` : `收藏 ${characterName}`}
+      aria-label={favorite ? t('unfavoriteCharacter', { p0: characterName }) : t('favoriteCharacter', { p0: characterName })}
       aria-pressed={favorite}
       onClick={(e) => {
         e.stopPropagation();

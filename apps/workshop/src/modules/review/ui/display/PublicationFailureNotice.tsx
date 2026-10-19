@@ -1,3 +1,7 @@
+'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
 import {
   publicationAttemptLeaseExpiredFailureV1,
 } from '@/modules/publication/domain/attempt';
@@ -5,36 +9,28 @@ import type {
   PublicationFailureV1,
 } from '@/modules/publication/domain/shared';
 
-const statusPresentation = Object.freeze({
-  pending: { label: '等待发布', variant: 'outline' },
-  running: { label: '发布中', variant: 'secondary' },
-  failed: { label: '发布失败', variant: 'destructive' },
-  succeeded: { label: '发布成功', variant: 'secondary' },
+function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
+  return Object.freeze({
+  pending: { label: translate(messages, locale, "statuspresentation.awaitingPublication"), variant: 'outline' },
+  running: { label: translate(messages, locale, "statuspresentation.publishing"), variant: 'secondary' },
+  failed: { label: translate(messages, locale, "statuspresentation.publicationFailed"), variant: 'destructive' },
+  succeeded: { label: translate(messages, locale, "statuspresentation.publishedSuccessfully"), variant: 'secondary' },
 } as const);
+}
 
-const interruptedPresentation = Object.freeze({
-  label: '等待重试',
+
+function getInterruptedPresentation(locale: Locale = DEFAULT_LOCALE) {
+  return Object.freeze({
+  label: translate(messages, locale, "interruptedpresentation.awaitingRetry"),
   variant: 'destructive',
 } as const);
+}
 
-const failureClassificationLabels: Readonly<
-Record<PublicationFailureV1['classification'], string>
-> = Object.freeze({
-  workflow_start: '工作流启动',
-  configuration: '发布配置',
-  source_integrity: '来源内容完整性',
-  content_build: '内容构建',
-  artifact_build: '发布物构建',
-  signing: '签名',
-  object_write: '对象写入',
-  object_verification: '对象复验',
-  finalization: '最终确认',
-  publication_terminated: '发布已终止',
-  cleanup: '清理',
-  infrastructure: '基础设施',
-});
 
-type PublicationPresentationStatus = keyof typeof statusPresentation;
+
+
+
+type PublicationPresentationStatus = keyof ReturnType<typeof getStatusPresentationLabels>;
 
 export function getPublicationExecutionAttention(publication: Readonly<{
   status: PublicationPresentationStatus;
@@ -49,14 +45,31 @@ export function getPublicationExecutionAttention(publication: Readonly<{
 
 export function getPublicationStatusPresentation(
   status: PublicationPresentationStatus,
-  attention: PublicationFailureV1 | null,
+  attention: PublicationFailureV1 | null, locale: Locale = DEFAULT_LOCALE,
 ) {
-  return attention === null ? statusPresentation[status] : interruptedPresentation;
+  return attention === null ? getStatusPresentationLabels(locale)[status] : getInterruptedPresentation(locale);
 }
 
 export function PublicationFailureNotice({
   failure,
 }: Readonly<{ failure: PublicationFailureV1 }>) {
+  const translateCopy = useTranslations(messages);
+  const failureClassificationLabels: Readonly<
+Record<PublicationFailureV1['classification'], string>
+> = Object.freeze({
+  workflow_start: translateCopy("failureclassificationlabels.workflowStart"),
+  configuration: translateCopy("failureclassificationlabels.publicationConfiguration"),
+  source_integrity: translateCopy("failureclassificationlabels.sourceContentIntegrity"),
+  content_build: translateCopy("failureclassificationlabels.contentBuild"),
+  artifact_build: translateCopy("failureclassificationlabels.artifactBuild"),
+  signing: translateCopy("failureclassificationlabels.signing"),
+  object_write: translateCopy("failureclassificationlabels.objectWrite"),
+  object_verification: translateCopy("failureclassificationlabels.objectVerification"),
+  finalization: translateCopy("failureclassificationlabels.finalConfirmation"),
+  publication_terminated: translateCopy("failureclassificationlabels.publicationTerminated"),
+  cleanup: translateCopy("failureclassificationlabels.cleanup"),
+  infrastructure: translateCopy("failureclassificationlabels.infrastructure"),
+});
   return (
     <div className="c-review-failure" role="alert">
       <strong>{failure.safeMessage}</strong>
@@ -65,7 +78,7 @@ export function PublicationFailureNotice({
         {' · '}
         {failureClassificationLabels[failure.classification]}
         {' · '}
-        {failure.retryable ? '可重试' : '不可重试'}
+        {failure.retryable ? translateCopy("publicationfailurenotice.retryable") : translateCopy("publicationfailurenotice.notRetryable")}
       </span>
     </div>
   );

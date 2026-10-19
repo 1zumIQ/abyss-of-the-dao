@@ -27,13 +27,13 @@ describe('PublicationOperations', () => {
       hasPreviousPage={false}
       onNextPage={null}
       onPreviousPage={() => undefined}
-      renderRetry={() => <button type="button">重试发布</button>}
+      renderRetry={() => <button type="button">{"Retry publication"}</button>}
     />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'PUBLICATION_EXECUTION_LEASE_EXPIRED',
     );
-    expect(screen.getByText('等待重试')).toBeInTheDocument();
+    expect(screen.getByText("Awaiting retry")).toBeInTheDocument();
   });
 
   it('exposes a failed publication, its safe evidence, detail, and retry action', () => {
@@ -62,18 +62,18 @@ describe('PublicationOperations', () => {
       hasPreviousPage={false}
       onNextPage={null}
       onPreviousPage={() => undefined}
-      renderRetry={() => <button type="button">重试发布</button>}
+      renderRetry={() => <button type="button">{"Retry publication"}</button>}
     />);
 
-    expect(screen.getByRole('region', { name: '发布任务' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Publication tasks" })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'A frozen publication image failed integrity verification',
     );
-    expect(screen.getByRole('link', { name: '查看详情' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "View details" })).toHaveAttribute(
       'href',
       '/workshop/review/publications/01890d57-02d8-7cc1-98a1-123456789a01',
     );
-    expect(screen.getByRole('button', { name: '重试发布' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Retry publication" })).toBeEnabled();
   });
 
   it('provides bounded forward and backward navigation', () => {
@@ -87,8 +87,8 @@ describe('PublicationOperations', () => {
       renderRetry={() => null}
     />);
 
-    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
-    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next page" }));
+    fireEvent.click(screen.getByRole('button', { name: "Previous page" }));
     expect(onNextPage).toHaveBeenCalledOnce();
     expect(onPreviousPage).toHaveBeenCalledOnce();
   });

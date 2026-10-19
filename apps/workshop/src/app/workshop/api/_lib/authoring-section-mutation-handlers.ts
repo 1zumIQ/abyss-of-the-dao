@@ -63,6 +63,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
 
@@ -104,10 +105,6 @@ const styleParametersSchema = z.strictObject({
   path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
 }));
 
-type MutationResult<Result> =
-  | Readonly<{ ok: true; result: Result }>
-  | Readonly<{ ok: false; response: Response }>;
-
 export type WorkshopSectionMutationHandlerDependencies = Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
   environment: WorkshopEnvironment;
@@ -132,44 +129,43 @@ export function createWorkshopSectionMutationHttpHandlers(
         command: Command,
       ) => Promise<Result>;
     }>,
-  ): Promise<MutationResult<Result>> {
-    const parsed = await readAuthoringCommand(
-      request,
-      options.method,
-      options.bodySchema,
-      dependencies.environment,
-      options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES,
-    );
-    if (!parsed.ok) return parsed;
-    const parameters = await readAuthoringParameters(params, options.parametersSchema);
-    if (!parameters) {
-      return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND', 404) };
-    }
-    const command = assembleAuthoringCommand(
-      options.commandSchema,
-      parsed.command,
-      parameters as object,
-    );
+    respond: (result: Result) => Response,
+  ): Promise<Response> {
     try {
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
+        request,
+        options.method,
+        options.bodySchema,
+        dependencies.environment,
+        options.operation,
+        options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES,
+      ));
+      if (!parsed.ok) return parsed.response;
+      const parameters = await readAuthoringParameters(params, options.parametersSchema);
+      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+        options.commandSchema,
+        parsed.command,
+        parameters as object,
+      ));
       const outcome = await dependencies.requestIdentity.withMutationActor(
         request,
         async (actor, transaction) => commitWorkshopProfileMutation(
-          await options.invoke(actor, transaction, command),
+          await runFailurePhase('draft_persistence', () => options.invoke(
+            actor, transaction, command,
+          )),
         ),
         dependencies.environment,
       );
-      return { ok: true, result: outcome.result };
+      return respond(outcome.result);
     } catch (error) {
-      return {
-        ok: false,
-        response: mapAndReportWorkshopHttpFailure(
-          error,
-          'authoring',
-          options.operation,
-          projectWorkshopAuthoringHttpError,
-          request,
-        ),
-      };
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        options.operation,
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -178,12 +174,11 @@ export function createWorkshopSectionMutationHttpHandlers(
     params: Promise<DynamicParameters>,
     options: Parameters<typeof execute<Body, Locator, Command, SavedAuthoringDraft>>[2],
   ): Promise<Response> {
-    const outcome = await execute(request, params, options);
-    if (!outcome.ok) return outcome.response;
-    return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
-      schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-      data: outcome.result,
-    }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
+    return execute(request, params, options, result => workshopBrowserJsonResponse(
+      workshopSavedAuthoringDraftHttpResponseSchemaV1,
+      { schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION, data: result },
+      { headers: WORKSHOP_API_NO_STORE_HEADERS },
+    ));
   }
 
   return Object.freeze({
@@ -276,7 +271,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       },
     ),
     async createEntry(request: Request, params: Promise<DynamicParameters>) {
-      const outcome = await execute(
+      return execute(
         request,
         params,
         {
@@ -287,12 +282,11 @@ export function createWorkshopSectionMutationHttpHandlers(
           operation: 'create_entry',
           invoke: createWorkshopDraftEntry,
         },
+        result => workshopBrowserJsonResponse(workshopCreatedDraftEntryHttpResponseSchemaV1, {
+          schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
+          data: result,
+        }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS }),
       );
-      if (!outcome.ok) return outcome.response;
-      return workshopBrowserJsonResponse(workshopCreatedDraftEntryHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-        data: outcome.result,
-      }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     },
     importEntries: (request: Request, params: Promise<DynamicParameters>) => saved(
       request,

@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import {
   type KeyboardEvent,
@@ -165,11 +169,7 @@ export type ReviewDiffDisplayData = Readonly<{
 
 type ChangeKind = 'added' | 'removed' | 'changed';
 
-const KIND_LABEL: Readonly<Record<ChangeKind, string>> = {
-  added: '新增',
-  removed: '移除',
-  changed: '修改',
-};
+
 
 const KIND_GLYPH: Readonly<Record<ChangeKind, string>> = {
   added: '+',
@@ -178,6 +178,12 @@ const KIND_GLYPH: Readonly<Record<ChangeKind, string>> = {
 };
 
 function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
+  const translateCopy = useTranslations(messages);
+  const KIND_LABEL: Readonly<Record<ChangeKind, string>> = {
+  added: translateCopy("kindLabel.added"),
+  removed: translateCopy("feedbacklocatoreditor.remove"),
+  changed: translateCopy("kindLabel.modified"),
+};
   return (
     <span className="c-review-compact__glyph" data-kind={kind}>
       <span aria-hidden="true">{KIND_GLYPH[kind]}</span>
@@ -221,11 +227,12 @@ function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange 
 function RelationChangeRow({
   change,
 }: Readonly<{ change: ReviewDiffDisplayData['relationChanges'][number] }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <li className="c-review-compact__row">
       <KindGlyph kind={change.kind} />
       <span className="c-review-compact__name">
-        {change.relation === 'dependency' ? '依赖' : '冲突'}
+        {change.relation === 'dependency' ? translateCopy("relationchangerow.dependency") : translateCopy("relationchangerow.conflict")}
       </span>
       <code className="c-mono c-review-compact__pointer" title={change.targetId}>
         {change.targetId}
@@ -239,19 +246,21 @@ function RelationChangeRow({
   );
 }
 
-function entryMeta(change: AuthorVisibleEntryChange): string {
-  if (change.kind === 'added') return `${change.afterType} · 新位置 ${change.afterIndex}`;
-  if (change.kind === 'removed') return `${change.beforeType} · 原位置 ${change.beforeIndex}`;
+function entryMeta(change: AuthorVisibleEntryChange, locale: Locale = DEFAULT_LOCALE): string {
+  if (change.kind === 'added') return translate(messages, locale, "entrymeta.newPosition", { value1: String(change.afterType), value2: String(change.afterIndex) });
+  if (change.kind === 'removed') return translate(messages, locale, "entrymeta.previousPosition", { value1: String(change.beforeType), value2: String(change.beforeIndex) });
   const parts = [
     `${change.beforeType} → ${change.afterType}`,
-    `位置 ${change.beforeIndex} → ${change.afterIndex}`,
+    translate(messages, locale, "entrymeta.position", { value1: String(change.beforeIndex), value2: String(change.afterIndex) }),
   ];
-  if (change.moved) parts.push('顺序已调整');
-  if (change.fieldChangeCount > 0) parts.push(`${change.fieldChangeCount} 个字段`);
+  if (change.moved) parts.push(translate(messages, locale, "textchangerow.orderChanged"));
+  if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
   return parts.join(' · ');
 }
 
 function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
     <li className="c-review-compact__row c-review-compact__row--block">
       <div className="c-review-compact__line">
@@ -259,7 +268,7 @@ function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange 
         <code className="c-mono c-review-compact__pointer" title={change.entryId}>
           {change.entryId}
         </code>
-        <span className="c-review-compact__meta">{entryMeta(change)}</span>
+        <span className="c-review-compact__meta">{entryMeta(change, locale)}</span>
       </div>
       {change.kind === 'changed' && change.fieldChanges.length > 0 ? (
         <ul className="c-review-compact__chips">
@@ -271,8 +280,7 @@ function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange 
           ))}
           {change.fieldChangesTruncated ? (
             <li className="c-review-compact__meta">
-              共 {change.fieldChangeCount} 个字段路径
-            </li>
+              {translateCopy("entrychangerow.total")}{change.fieldChangeCount} {translateCopy("entrychangerow.fieldPaths")}</li>
           ) : null}
         </ul>
       ) : null}
@@ -285,6 +293,7 @@ function assetLabel(asset: Readonly<{ label: string; path: string }>): string {
 }
 
 function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange }>) {
+  const translateCopy = useTranslations(messages);
   const subject = change.kind === 'removed' ? change.before : change.after;
   return (
     <li className="c-review-compact__row c-review-compact__row--block">
@@ -305,10 +314,10 @@ function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange 
           </code>
         )}
         {change.kind === 'changed' && change.contentChanged ? (
-          <span className="c-review-compact__tag">内容已替换</span>
+          <span className="c-review-compact__tag">{translateCopy("assetchangerow.contentReplaced")}</span>
         ) : null}
         {change.kind === 'changed' && change.metadataChangeCount > 0 ? (
-          <span className="c-review-compact__meta">{change.metadataChangeCount} 个具体字段</span>
+          <span className="c-review-compact__meta">{change.metadataChangeCount} {translateCopy("assetchangerow.specificFields")}</span>
         ) : null}
       </div>
       {change.kind === 'changed' && change.metadataChanges.length > 0 ? (
@@ -320,9 +329,7 @@ function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange 
       ) : null}
       {change.kind === 'changed' && change.metadataChangesTruncated ? (
         <p className="c-review-compact__meta">
-          具体字段当前显示 {change.metadataChanges.length} / {change.metadataChangeCount} 项；
-          其余字段请进入图片与文件分区核对。
-        </p>
+          {translateCopy("assetchangerow.specificFieldsCurrentlyShown")}{change.metadataChanges.length} / {change.metadataChangeCount} {translateCopy("assetchangerow.itemsCheckRemainingFieldsInImagesAndFiles")}</p>
       ) : null}
     </li>
   );
@@ -350,17 +357,17 @@ function DiffStat({ added, removed }: Readonly<{ added: number; removed: number 
 }
 
 function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <li className="c-review-compact__row">
       <KindGlyph kind={change.kind} />
       <code className="c-mono c-review-compact__pointer" title={change.path}>
         {change.path}
       </code>
-      {change.moved ? <span className="c-review-compact__tag">顺序已调整</span> : null}
+      {change.moved ? <span className="c-review-compact__tag">{translateCopy("textchangerow.orderChanged")}</span> : null}
       {change.contentChanged ? <DiffStat added={change.addedLineCount} removed={change.removedLineCount} /> : null}
       <span className="c-review-compact__meta">
-        {change.beforeLineCount} → {change.afterLineCount} 行 · 内容大小 {change.beforeByteLength} → {change.afterByteLength} 字节
-      </span>
+        {change.beforeLineCount} → {change.afterLineCount} {translateCopy("textchangerow.linesContentSize")}{change.beforeByteLength} → {change.afterByteLength} {translateCopy("textchangerow.bytes")}</span>
     </li>
   );
 }
@@ -369,29 +376,33 @@ function VisibilityNotice({
   section,
   subject,
 }: Readonly<{ section: DiffSectionVisibility; subject: string }>) {
+  const translateCopy = useTranslations(messages);
   return section.truncated ? (
     <p className="c-review-compact__notice">
-      当前显示 {section.visibleCount} / {section.totalCount} 项{subject}；
-      完整内容请进入对应单项分区核对。
-    </p>
+      {translateCopy("visibilitynotice.currentlyShowing")}{section.visibleCount} / {section.totalCount} {translateCopy("visibilitynotice.items")}{subject}{translateCopy("visibilitynotice.checkCompleteContentInItsIndividualSection")}</p>
   ) : null;
 }
 
-const DIFF_TABS = [
-  { id: 'package', label: '作品信息' },
-  { id: 'relations', label: '依赖' },
-  { id: 'entries', label: '条目' },
-  { id: 'assets', label: '图片与文件信息' },
-  { id: 'text', label: '文本' },
+function getDiffTabs(locale: Locale = DEFAULT_LOCALE) {
+  return [
+  { id: 'package', label: translate(messages, locale, "diffTabs.workInformation") },
+  { id: 'relations', label: translate(messages, locale, "relationchangerow.dependency") },
+  { id: 'entries', label: translate(messages, locale, "reviewsubmissionmodal.entry") },
+  { id: 'assets', label: translate(messages, locale, "diffTabs.imageAndFileInformation") },
+  { id: 'text', label: translate(messages, locale, "diffTabs.text") },
 ] as const;
+}
 
-type DiffTabId = (typeof DIFF_TABS)[number]['id'];
+
+type DiffTabId = ReturnType<typeof getDiffTabs>[number]['id'];
 
 export interface ReviewDiffCompactProps {
   diff: ReviewDiffDisplayData;
 }
 
 export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const textChanges = [
     ...(diff.readmeChange === null ? [] : [diff.readmeChange]),
     ...diff.styleChanges,
@@ -410,7 +421,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     text: diff.summary.textFileChanges,
   };
   const [active, setActive] = useState<DiffTabId>(
-    () => DIFF_TABS.find((tab) => counts[tab.id] > 0)?.id ?? 'package',
+    () => getDiffTabs(locale).find((tab) => counts[tab.id] > 0)?.id ?? 'package',
   );
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -421,11 +432,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     const nextIndex = resolveRovingFocusIndex(
       event.key,
       currentIndex,
-      DIFF_TABS.length,
+      getDiffTabs(locale).length,
       'horizontal',
     );
     if (nextIndex === null) return;
-    const nextTab = DIFF_TABS[nextIndex];
+    const nextTab = getDiffTabs(locale)[nextIndex];
     if (!nextTab) return;
     event.preventDefault();
     setActive(nextTab.id);
@@ -437,23 +448,23 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
       <div className="c-review-diff-identity">
         {diff.baselinePackage ? (
           <p>
-            对比版本：<code className="c-mono">{diff.baselinePackage.version}</code>
+            {translateCopy("reviewdiffcompact.comparisonVersion")}<code className="c-mono">{diff.baselinePackage.version}</code>
           </p>
         ) : (
-          <p>首次发布</p>
+          <p>{translateCopy("reviewdiffcompact.firstPublication")}</p>
         )}
         <p>
-          当前版本：<code className="c-mono">{diff.currentPackage.version}</code>
+          {translateCopy("reviewdiffcompact.currentVersion")}<code className="c-mono">{diff.currentPackage.version}</code>
         </p>
       </div>
 
       <div
-        aria-label="差异分区"
+        aria-label={translateCopy("reviewdiffcompact.diffSection")}
         aria-orientation="horizontal"
         className="c-review-compact__tabs"
         role="tablist"
       >
-        {DIFF_TABS.map((tab, index) => (
+        {getDiffTabs(locale).map((tab, index) => (
           <button
             aria-controls={`review-compact-panel-${tab.id}`}
             aria-selected={active === tab.id}
@@ -488,7 +499,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'package' ? (
           <>
             {diff.packageChanges.length === 0 ? (
-              <p className="c-review-empty">没有具体字段变更。</p>
+              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noSpecificFieldChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.packageChanges.map((change) => (
@@ -496,14 +507,14 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={diff.sections.packageChanges} subject="具体字段变更" />
+            <VisibilityNotice section={diff.sections.packageChanges} subject={translateCopy("reviewdiffcompact.specificFieldChanges")} />
           </>
         ) : null}
 
         {active === 'relations' ? (
           <>
             {diff.relationChanges.length === 0 ? (
-              <p className="c-review-empty">没有依赖关系变更。</p>
+              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noDependencyChanges")}</p>
             ) : (
               <ul className="c-review-compact__list">
                 {diff.relationChanges.map((change) => (
@@ -511,14 +522,14 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ul>
             )}
-            <VisibilityNotice section={diff.sections.relationChanges} subject="依赖关系变更" />
+            <VisibilityNotice section={diff.sections.relationChanges} subject={translateCopy("reviewdiffcompact.dependencyChanges")} />
           </>
         ) : null}
 
         {active === 'entries' ? (
           <>
             {diff.entryChanges.length === 0 ? (
-              <p className="c-review-empty">没有条目变更。</p>
+              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noEntryChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.entryChanges.map((change) => (
@@ -526,13 +537,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={diff.sections.entryChanges} subject="条目变更" />
+            <VisibilityNotice section={diff.sections.entryChanges} subject={translateCopy("reviewdiffcompact.entryChanges")} />
             {diff.sections.entryFieldChanges.truncated ? (
               <p className="c-review-compact__notice">
-                具体字段当前显示 {diff.sections.entryFieldChanges.visibleCount} /
-                {' '}{diff.sections.entryFieldChanges.totalCount} 项；
-                其余路径请进入对应条目分区核对。
-              </p>
+                {translateCopy("assetchangerow.specificFieldsCurrentlyShown")}{diff.sections.entryFieldChanges.visibleCount} /
+                {' '}{diff.sections.entryFieldChanges.totalCount} {translateCopy("reviewdiffcompact.itemsCheckRemainingPathsInTheCorrespondingEntrySection")}</p>
             ) : null}
           </>
         ) : null}
@@ -540,7 +549,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'assets' ? (
           <>
             {diff.assetChanges.length === 0 ? (
-              <p className="c-review-empty">没有图片与文件信息变更。</p>
+              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noImageOrFileInformationChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.assetChanges.map((change) => (
@@ -548,16 +557,14 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={diff.sections.assetChanges} subject="图片与文件信息变更" />
+            <VisibilityNotice section={diff.sections.assetChanges} subject={translateCopy("reviewdiffcompact.imageAndFileInformationChanges")} />
             {diff.sections.styleChanges.totalCount > 0 ? (
               <p className="c-review-compact__notice">
-                CSS 样式文件的改动汇总在“文本”分区。
-              </p>
+                {translateCopy("reviewdiffcompact.cssStyleChangesAreSummarizedInText")}</p>
             ) : null}
             {diff.assetChanges.some((c) => c.kind === 'changed' && c.metadataChangesTruncated) ? (
               <p className="c-review-compact__notice">
-                部分图片的具体字段过多，已折叠；完整内容请进入对应图片与文件核对。
-              </p>
+                {translateCopy("reviewdiffcompact.someImagesHaveTooManySpecificFieldsAndAre")}</p>
             ) : null}
           </>
         ) : null}
@@ -565,10 +572,10 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'text' ? (
           <>
             <div className="c-review-compact__panel-hint">
-              <TextDiffScopeHint label="文本差异" />
+              <TextDiffScopeHint label={translateCopy("reviewdiffcompact.textDiff")} />
             </div>
             {textChanges.length === 0 ? (
-              <p className="c-review-empty">没有文本变更。</p>
+              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noTextChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {textChanges.map((change) => (
@@ -576,7 +583,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={textVisibility} subject="文本文件变更" />
+            <VisibilityNotice section={textVisibility} subject={translateCopy("reviewdiffcompact.textFileChanges")} />
           </>
         ) : null}
       </div>

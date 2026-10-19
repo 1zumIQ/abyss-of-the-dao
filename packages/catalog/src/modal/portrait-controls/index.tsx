@@ -1,5 +1,9 @@
 'use client';
 
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/catalog/modal/messages';
+
 import {
   startTransition,
   useCallback,
@@ -30,10 +34,10 @@ export type CharacterThemeModalImage = ModalMediaImage & Readonly<{
   theme: string;
 }>;
 
-const CHARACTER_GROUP_LABELS: Readonly<Record<CharacterModalImageGroupId, string>> = {
-  male: '默认',
-  female: '女版',
-  special: '特殊',
+const CHARACTER_GROUP_LABELS: Readonly<Record<CharacterModalImageGroupId, 'defaultGroup' | 'femaleGroup' | 'specialGroup'>> = {
+  male: 'defaultGroup',
+  female: 'femaleGroup',
+  special: 'specialGroup',
 };
 
 /**
@@ -42,6 +46,7 @@ const CHARACTER_GROUP_LABELS: Readonly<Record<CharacterModalImageGroupId, string
  */
 export function projectCharacterModalImageGroups<Image extends CharacterThemeModalImage>(
   images: readonly Image[],
+  locale: Locale = 'en',
 ): readonly ModalMediaGroup<Image>[] {
   const grouped: Record<CharacterModalImageGroupId, Image[]> = {
     male: [],
@@ -58,7 +63,7 @@ export function projectCharacterModalImageGroups<Image extends CharacterThemeMod
     .filter((groupId) => grouped[groupId].length > 0)
     .map((groupId) => ({
       id: groupId,
-      label: CHARACTER_GROUP_LABELS[groupId],
+      label: translate(modalMessages, locale, CHARACTER_GROUP_LABELS[groupId]),
       images: grouped[groupId],
     }));
 }
@@ -66,9 +71,10 @@ export function projectCharacterModalImageGroups<Image extends CharacterThemeMod
 /** Preserves source order in the single image group used by lore/worldbooks. */
 export function projectDefaultModalImageGroups<Image extends ModalMediaImage>(
   images: readonly Image[],
+  locale: Locale = 'en',
 ): readonly ModalMediaGroup<Image>[] {
   return images.length > 0
-    ? [{ id: 'default', label: '图片', images }]
+    ? [{ id: 'default', label: translate(modalMessages, locale, 'image'), images }]
     : [];
 }
 
@@ -105,6 +111,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   isMobileViewport = false,
   renderPreviewImage,
 }: ModalPortraitControlsProps<Image>) {
+  const t = useTranslations(modalMessages);
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
@@ -270,7 +277,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
           <PortraitIndexSwitch
             count={images.length}
             activeIndex={controls.activeIndex}
-            imageNoun={characterMode ? '立绘' : '图片'}
+            imageNoun={characterMode ? t('portrait') : t('image')}
             vertical={vertical}
             onChange={controls.selectIndex}
             onPreviewIndexChange={previewIndex}

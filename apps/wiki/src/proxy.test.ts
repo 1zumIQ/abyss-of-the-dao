@@ -1,5 +1,86 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { negotiatedMarkdownPath } from '@/modules/catalog/publishing/server/agent-markdown-paths';
+import { config, proxy } from './proxy';
+
+const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(null, {
+  headers: { 'x-zone-result': 'forwarded' },
+})));
+vi.mock('#wiki/provider/zone-proxy', () => ({ handleWikiProviderZoneRequest }));
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('Wiki hidden locale routing', () => {
+  it.each([
+    ['/v54', { 'accept-language': 'zh-CN,en;q=0.9' }, '/zh/v54'],
+    ['/does/not/exist', { cookie: 'daoyuan.locale=zh' }, '/zh/does/not/exist'],
+    ['/v54?name=Lin&_rsc=payload', { cookie: 'daoyuan.locale=zh' }, '/zh/v54?name=Lin&_rsc=payload'],
+    ['/legal/disclaimer', { cookie: 'daoyuan.locale=en', 'accept-language': 'zh' }, '/en/legal/disclaimer'],
+    ['/embed/v54/characters/Lin', {}, '/en/embed/v54/characters/Lin'],
+    ['/modal/v54/characters/Lin', { 'accept-language': 'zh' }, '/zh/modal/v54/characters/Lin'],
+    ['/latest', { 'accept-language': 'zh' }, '/zh/latest'],
+    ['/latest/characters/Lin', {}, '/en/latest/characters/Lin'],
+    ['/latest/lore', {}, '/en/latest/lore'],
+    ['/latest/fortunes', {}, '/en/latest/fortunes'],
+  ] as const)('rewrites %s to its selected static locale', async (path, headers, expected) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers }));
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example${expected}`);
+    expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('preserves authentication and preference cookies without overriding the request', async () => {
+    const cookie = 'daoyuan.locale=zh; __Host-daoyuan-session=signed; default-version=v49';
+    const request = new NextRequest('https://wiki.example/v54', { headers: { cookie } });
+    const response = await proxy(request);
+    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/zh/v54');
+    expect(response.headers.get('x-middleware-override-headers')).toBeNull();
+    expect(request.headers.get('cookie')).toBe(cookie);
+  });
+
+  it.each(['/en/v54?name=Lin', '/zh/legal/disclaimer?from=footer'])('keeps internal locale prefixes out of public URLs: %s', async (path) => {
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(`https://wiki.example${path.slice(3)}`);
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it.each([
+    '/api', '/api/auth/session', '/api/v1/catalog/agent/search', '/md', '/md/v54/characters/Lin',
+    '/_next/static/chunk.js', '/_next/image?url=portrait.webp', '/favicon.ico',
+    '/llms.txt', '/sitemap.xml', '/sitemap.md', '/robots.txt', '/applause-character-registry.json',
+    '/_daoyuan/catalog-search/index.json', '/rank-logos/runtime/rank.webp', '/_headers',
+  ])('does not localize machine or static asset requests: %s', async (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(false);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`));
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it.each(['/workshop/mods', '/workshop-static/chunk.js', '/scripts/widget', '/scripts-static/chunk.js'])('preserves the owning zone for %s', async (path) => {
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`));
+    expect(response.headers.get('x-zone-result')).toBe('forwarded');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('negotiates Markdown before selecting a UI locale and retains query parameters', async () => {
+    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
+    const response = await proxy(new NextRequest('https://wiki.example/v54/characters/Lin?source=agent', {
+      headers: { accept: 'text/markdown', cookie: 'daoyuan.locale=zh' },
+    }));
+    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/md/negotiated/v54/characters/Lin?source=agent');
+    expect(response.headers.get('vary')).toBe('Accept');
+  });
+
+  it('keeps Accept in the Vary set for a localized HTML representation', async () => {
+    const response = await proxy(new NextRequest('https://wiki.example/v54/characters/Lin', {
+      headers: { accept: 'text/html', 'accept-language': 'zh' },
+    }));
+    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/zh/v54/characters/Lin');
+    expect(response.headers.get('vary')).toBe('Accept, Cookie, Accept-Language');
+  });
+});
 
 describe('Wiki proxy Markdown negotiation policy', () => {
   it('rewrites the root Markdown representation to llms.txt', () => {

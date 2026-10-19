@@ -33,7 +33,7 @@ describe('LoreIndexRouteContent', () => {
 
     expect(getLoreIndexDataMock).toHaveBeenCalledWith('v52');
     expect(screen.getByTestId('lore-catalog')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '设定集' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Lore" })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '境界体系' })).toHaveAttribute(
       'href',
       '/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',

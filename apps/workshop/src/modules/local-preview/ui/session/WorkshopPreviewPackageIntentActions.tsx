@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { packageInstallMessages } from '@/modules/local-preview/ui/session/package-install-messages';
+
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
 import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star, ChevronLeft } from 'lucide-react';
@@ -16,10 +19,11 @@ import type {
 import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
+import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import {
   describePackageInstallState,
@@ -64,17 +68,8 @@ function secondaryActionClassName(
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
-function RegistryLoadingNotice() {
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setDismissed(true), 6000);
-    return () => window.clearTimeout(timeout);
-  }, []);
-  if (dismissed) return null;
-  return <WorkshopNotice floating role="status" title="正在加载公开目录" onDismiss={() => setDismissed(true)}>
-    当前目录内容可以浏览，加载完成后即可检查并调整安装方案。
-  </WorkshopNotice>;
-}
+const REGISTRY_STATUS_TOAST_ID = 'workshop-registry-status';
+const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
 
 export function PackageIntentRegistryStatus({
   failureCategory,
@@ -83,72 +78,89 @@ export function PackageIntentRegistryStatus({
   onRetry,
   status,
 }: ConsumerRegistryStatusProps) {
-  if (status === 'not-found' || (status === 'ready' && interactive)) {
-    return null;
-  }
-  if (status === 'failed') {
-    const failure = presentWorkshopRegistryFailureCategory(failureCategory);
-    return (
-      <WorkshopNotice
-        floating
-        action={(
-          <RefreshActionButton label="重试公开目录" onClick={onRetry} />
-        )}
-        role="alert"
-        title={failure.title}
-        tone="error"
-      >
-        {failure.description} 安装调整已暂停。
-        <WorkshopFailureDetails failureId={failureId} code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE" />
-      </WorkshopNotice>
-    );
-  }
+  const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
+  const { showToast, closeToast } = useToast();
   const loading = status === 'loading';
-  return (
-    <>
-      {loading ? <RegistryLoadingNotice /> : <WorkshopNotice
-        floating
-        role="status"
-        title="当前目录已过期"
-        tone="warning"
-      >
-        请刷新页面后再调整安装方案。
-      </WorkshopNotice>}
-      {loading ? (
-        <noscript>
-          <WorkshopNotice title="当前目录内容可以浏览">
-            启用 JavaScript 后可检查并调整安装方案。
-          </WorkshopNotice>
-        </noscript>
-      ) : null}
-    </>
-  );
+  const failed = status === 'failed';
+  const hidden = status === 'not-found' || (status === 'ready' && interactive);
+  const stale = !loading && !failed && !hidden;
+
+  useEffect(() => {
+    if (loading || stale) {
+      showToast({
+        id: REGISTRY_STATUS_TOAST_ID,
+        message: loading ? t("loading_public_directory") : t("current_directory_expired"),
+        description: loading
+          ? t("you_can_browse_current_directory_content_installation_plans_can_be_che")
+          : t("refresh_the_page_before_adjusting_the_installation_plan"),
+        tone: loading ? 'info' : 'warning',
+        duration: 6000,
+        persistent: stale,
+      });
+    } else {
+      closeToast(REGISTRY_STATUS_TOAST_ID);
+    }
+  }, [loading, stale, t, showToast, closeToast]);
+
+  useEffect(() => {
+    if (failed) {
+      const failure = presentWorkshopRegistryFailureCategory(failureCategory, locale);
+      showToast({
+        id: REGISTRY_FAILED_TOAST_ID,
+        message: failure.title,
+        description: `${failure.description} ${t("installation_adjustments_paused")}`,
+        tone: 'error',
+        persistent: true,
+        actions: <>
+          <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
+          <WorkshopCopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
+        </>,
+      });
+    } else {
+      closeToast(REGISTRY_FAILED_TOAST_ID);
+    }
+  }, [failed, failureCategory, failureId, locale, t, onRetry, showToast, closeToast]);
+
+  useEffect(() => () => {
+    closeToast(REGISTRY_STATUS_TOAST_ID);
+    closeToast(REGISTRY_FAILED_TOAST_ID);
+  }, [closeToast]);
+
+  return loading ? (
+    <noscript>
+      <WorkshopNotice title={t("current_directory_content_can_be_browsed")}>
+        {t("enable_javascript_to_check_and_adjust_installation_plans")}</WorkshopNotice>
+    </noscript>
+  ) : null;
 }
 
 /**
- * 紧凑安装状态徽章。与操作区共享命令状态;完整版本与失败说明保留在
- * 可访问名称及悬停提示中,位置由卡片布局决定。
+ * Compact installation status shares command state with actions. Accessible names and hints retain full version
+ * and failure details; card layout owns placement.
  */
 export function DirectoryPackageIntentStatus({
   item,
 }: Readonly<{
   item: ConsumerDirectoryItemV1;
 }>) {
+  const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
-  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
-  if (command.state.status !== 'failed' && !selection.unsupportedCard && model.statusText === '未安装') {
+  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version, locale);
+  if (command.state.status !== 'failed' && !selection.unsupportedCard && (!selection.actual && !selection.proposed)) {
     return null;
   }
-  const text = command.state.status !== 'failed' && model.statusText === '未安装'
-    ? '当前角色卡版本暂不支持安装扩展'
-    : installStatusText(model.statusText, selection, command.state.status);
+  const text = command.state.status !== 'failed' && (!selection.actual && !selection.proposed)
+    ? t("this_character_card_version_does_not_support_installing_extensions")
+    : installStatusText(model.statusText, selection, command.state.status, locale);
   const switching = selection.actual && selection.proposed && selection.proposedVersion !== null
     && selection.actualVersion !== selection.proposedVersion;
   const planned = selection.actual !== selection.proposed || switching;
   const failed = command.state.status === 'failed';
   const Icon = failed || selection.unsupportedCard ? CircleAlert : planned ? Clock3 : CircleCheck;
-  const shortText = failed ? '操作失败' : selection.unsupportedCard ? '暂不支持'
-    : !selection.actual ? '待安装' : !selection.proposed ? '待卸载' : switching ? '待切换' : '已安装';
+  const shortText = failed ? t("action_failed") : selection.unsupportedCard ? t("unsupported")
+    : !selection.actual ? t("pending_installation") : !selection.proposed ? t("pending_removal") : switching ? t("pending_switch") : t("installed");
   return (
     <p className="c-pub-action-status" data-state={failed ? 'failed' : planned ? 'planned' : 'installed'} role="status" title={text} aria-label={text}>
       <Icon aria-hidden="true" className="c-pub-action-status__icon" />
@@ -158,14 +170,15 @@ export function DirectoryPackageIntentStatus({
 }
 
 function CardPlaceholderButtons() {
+  const t = useTranslations(packageInstallMessages);
   return <>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="反馈" title="反馈功能暂未开放"><CircleAlert aria-hidden="true" /></button>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="分享" title="分享功能暂未开放"><Share2 aria-hidden="true" /></button>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="收藏" title="收藏功能暂未开放"><Star aria-hidden="true" /></button>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></button>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></button>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("favorite")} title={t("favorites_are_not_available_yet")}><Star aria-hidden="true" /></button>
   </>;
 }
 
-/** 目录卡片的版本固定控件:Pin 图标按钮点开原生下拉,选中即固定该版本。 */
+/** The card pin icon opens a native select; choosing a version pins it. */
 function PinVersionSelect({
   candidateDisabled,
   pinned,
@@ -177,14 +190,14 @@ function PinVersionSelect({
   item: ConsumerDirectoryItemV1;
   onPin(version: string): Promise<boolean>;
 }>) {
+  const t = useTranslations(packageInstallMessages);
   const [selectedVersion, setSelectedVersion] = useState('');
   return (
     <>
       <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
-        固定 {item.latestRelease.displayName} 的版本
-      </label>
+        {t("pin")} {item.latestRelease.displayName} {t("version_246")}</label>
       <span className="c-pub-pin-select" data-pinned={pinned}
-        title={pinned ? '已固定版本，选择其他版本' : '固定版本'}>
+        title={pinned ? t("version_pinned_choose_another_version") : t("pin_version")}>
         <Pin aria-hidden="true" className="c-pub-pin-select__glyph" />
         <select
           className="c-pub-pin-select__control"
@@ -197,7 +210,7 @@ function PinVersionSelect({
             if (version) void onPin(version);
           }}
         >
-          <option value="">固定版本…</option>
+          <option value="">{t("pin_version_249")}</option>
           {item.recentAvailableVersions.map((version) => (
             <option key={version} value={version}>v{version}</option>
           ))}
@@ -207,7 +220,7 @@ function PinVersionSelect({
   );
 }
 
-/** 目录卡片操作区:主安装按钮(失败时变为「重试」)+ 次操作 + Pin 固定按钮。 */
+/** Directory actions: primary install or retry, secondary action, and version pin. */
 export function DirectoryPackageIntentAction({
   item,
   interactive,
@@ -215,8 +228,10 @@ export function DirectoryPackageIntentAction({
   item: ConsumerDirectoryItemV1;
   interactive: boolean;
 }>) {
+  const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
-  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
+  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version, locale);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
@@ -224,6 +239,7 @@ export function DirectoryPackageIntentAction({
     model,
     command.state.lastIntent,
     command.state.status,
+    locale,
   );
   const primaryDisabled = primary === null
     || primary.disabled
@@ -298,7 +314,7 @@ export function DirectoryPackageIntentAction({
         className="c-pub-split-action c-pub-card-action-row"
         role="group"
         tabIndex={-1}
-        aria-label={`${item.latestRelease.displayName} 安装方案`}
+        aria-label={t("value_installation_plan", { value1: item.latestRelease.displayName })}
         aria-busy={pending}
       >
         <div className="c-pub-card-leading" ref={leadingRef}>
@@ -307,7 +323,7 @@ export function DirectoryPackageIntentAction({
           className="c-button c-action-button"
           data-reveal-on-hover={revealInstallOnHover || undefined}
           aria-busy={pending}
-          title={pending ? '正在更新安装方案' : primary?.label}
+          title={pending ? t("updating_installation_plan") : primary?.label}
           type="button"
           disabled={primaryDisabled}
           onClick={() => {
@@ -346,7 +362,7 @@ export function DirectoryPackageIntentAction({
               <button className="c-button c-button--ghost c-pub-card-utility-toggle" type="button"
                 ref={utilityToggleRef}
                 disabled={!utilitiesCollapsed}
-                aria-label={utilitiesOpen ? '收起更多卡片操作' : '展开更多卡片操作'}>
+                aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
                 <ChevronLeft aria-hidden="true" />
               </button>
             </PopoverTrigger>
@@ -359,7 +375,7 @@ export function DirectoryPackageIntentAction({
                   focusStableControl();
                 }
               }}
-              className="c-pub-card-utility-menu" aria-label="更多卡片操作">
+              className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
               <CardPlaceholderButtons />
             </PopoverContent>
           </Popover>
@@ -378,7 +394,7 @@ export function DirectoryPackageIntentAction({
   );
 }
 
-/** 包详情 hero 操作区:主按钮(失败时变为「重试」)+ 次操作 + 状态行。 */
+/** Package hero actions: primary action or retry, secondary action, and status row. */
 export function ExactReleaseIntentActions({
   packageId,
   version,
@@ -390,8 +406,10 @@ export function ExactReleaseIntentActions({
   availability: 'available' | 'yanked';
   interactive: boolean;
 }>) {
+  const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
-  const model = presentReleasePackageInstall(selection, { version, availability });
+  const model = presentReleasePackageInstall(selection, { version, availability }, locale);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
@@ -399,6 +417,7 @@ export function ExactReleaseIntentActions({
     model,
     command.state.lastIntent,
     command.state.status,
+    locale,
   );
   const primaryDisabled = primary === null
     || primary.disabled
@@ -414,14 +433,14 @@ export function ExactReleaseIntentActions({
       <div
         className="c-pub-release-actions__buttons"
         role="group"
-        aria-label="此版本的安装方案"
+        aria-label={t("installation_plan_for_this_version")}
         aria-busy={pending}
       >
         {primary?.intent == null ? null : (
           <button
             className="c-button c-action-button"
             aria-busy={pending}
-            title={pending ? '正在更新安装方案' : undefined}
+            title={pending ? t("updating_installation_plan") : undefined}
             type="button"
             disabled={primaryDisabled}
             onClick={() => {
@@ -437,7 +456,7 @@ export function ExactReleaseIntentActions({
             key={action.label}
             className={`${secondaryActionClassName(action, 'md')} c-action-button`}
             aria-busy={pending && primary?.intent == null}
-            title={pending && primary?.intent == null ? '正在更新安装方案' : undefined}
+            title={pending && primary?.intent == null ? t("updating_installation_plan") : undefined}
             type="button"
             disabled={
               packageInstallIntentNeedsSupportedCard(action.intent)
@@ -456,13 +475,14 @@ export function ExactReleaseIntentActions({
           model.statusText,
           selection,
           command.state.status,
+          locale,
         )}
       </p>
     </div>
   );
 }
 
-/** 不可安装版本的操作区:唯一 ghost 按钮兼作命令失败后的「重试」入口。 */
+/** Unavailable-version actions use one ghost button, which also retries failed commands. */
 export function UnavailablePackageIntentActions({
   packageId,
   interactive,
@@ -470,6 +490,8 @@ export function UnavailablePackageIntentActions({
   packageId: string;
   interactive: boolean;
 }>) {
+  const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
   const pending = command.state.status === 'pending';
   const removing = selection.intent?.operation === 'remove';
@@ -479,14 +501,14 @@ export function UnavailablePackageIntentActions({
     <div
       className="c-pub-release-actions"
       role="group"
-      aria-label="此扩展的安装方案"
+      aria-label={t("installation_plan_for_this_extension")}
       aria-busy={pending}
     >
       {selection.actual ? (
         <button
           className="c-button c-button--ghost c-action-button"
           aria-busy={pending}
-          title={pending ? '正在更新安装方案' : undefined}
+          title={pending ? t("updating_installation_plan") : undefined}
           type="button"
           disabled={!interactive || pending}
           onClick={() => {
@@ -500,14 +522,15 @@ export function UnavailablePackageIntentActions({
           }}
         >
           <ActionGlyph icon={null} pending={pending} />
-          <span>{retrying ? '重试' : (removing ? '撤销卸载' : '卸载')}</span>
+          <span>{retrying ? t("retry") : (removing ? t("undo_uninstall") : t("uninstall"))}</span>
         </button>
       ) : null}
       <p className="c-pub-action-status" role="status">
         {installStatusText(
-          describePackageInstallState(selection),
+          describePackageInstallState(selection, locale),
           selection,
           command.state.status,
+          locale,
         )}
       </p>
     </div>

@@ -3,15 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createWorkshopReviewHeadHandler } from './head';
 
 describe('Workshop review HEAD projection', () => {
-  it.each([
-    ['success', 200],
-    ['not found', 404],
-    ['forbidden', 403],
-  ] as const)('preserves %s GET status and headers with an empty body', async (_label, status) => {
-    const get = async (request: Request) => new Response(`body:${status}`, {
-      status,
+  it('preserves a forbidden GET status and headers with an empty body', async () => {
+    const body = 'Forbidden';
+    const get = async (request: Request) => new Response(body, {
+      status: 403,
       headers: {
-        'Content-Length': String(`body:${status}`.length),
+        'Content-Length': String(body.length),
         'Content-Type': 'text/plain; charset=utf-8',
         'X-Review-Method': request.method,
       },

@@ -1,38 +1,37 @@
+import { messages } from '@/modules/authoring/ui/editor/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 
-import { editorSectionForLocator, type DraftEditorSection } from '../routes';
+import {
+  editorSectionForLocator,
+  pointerSegments,
+  type DraftEditorSection,
+} from '../routes';
 import type { DraftSectionSnapshot } from '../state/draft-mutation-coordinator';
 
 function locatorPointer(locator: ValidationLocatorV1): string | undefined {
   return 'pointer' in locator ? locator.pointer : undefined;
 }
 
-function pointerSegments(pointer: string | undefined): readonly string[] {
-  if (!pointer) return [];
-  return pointer.slice(1).split('/').map((segment) => (
-    segment.replaceAll('~1', '/').replaceAll('~0', '~')
-  ));
-}
-
-/** Short human label for one issue's deep link, e.g. 「条目 · xxx」「样式文件 · path」。 */
-export function locatorLinkLabel(locator: ValidationLocatorV1): string {
+/** Short human label for an issue deep link, such as Entry · ID or Style file · path. */
+export function locatorLinkLabel(locator: ValidationLocatorV1, locale: Locale = DEFAULT_LOCALE): string {
   const { target } = locator;
-  if (target.kind === 'entry') return `条目 · ${target.entryId}`;
-  if (target.kind === 'asset') return `图片 · ${target.assetId}`;
+  if (target.kind === 'entry') return translate(messages, locale, "locatorlinklabel.entry", { value1: String(target.entryId) });
+  if (target.kind === 'asset') return translate(messages, locale, "locatorlinklabel.image", { value1: String(target.assetId) });
   if (target.kind === 'relation') {
-    return `${target.relation === 'dependency' ? '依赖' : '冲突'} · ${target.targetId}`;
+    return `${target.relation === 'dependency' ? translate(messages, locale, "commonrelationshortcuts.dependency") : translate(messages, locale, "commonrelationshortcuts.conflict")} · ${target.targetId}`;
   }
   if (target.kind === 'file') {
-    return locator.area === 'styles' ? `样式文件 · ${target.path}` : `文档 · ${target.path}`;
+    return locator.area === 'styles' ? translate(messages, locale, "locatorlinklabel.styleFile", { value1: String(target.path) }) : translate(messages, locale, "locatorlinklabel.document", { value1: String(target.path) });
   }
-  if (locator.area === 'version') return '基本信息 · 版本号';
+  if (locator.area === 'version') return translate(messages, locale, "locatorlinklabel.basicInformationVersion");
   const [root, targetId] = pointerSegments(locatorPointer(locator));
-  if (root === 'openingPresets') return targetId ? `开局预设 · ${targetId}` : '开局预设';
+  if (root === 'openingPresets') return targetId ? translate(messages, locale, "locatorlinklabel.openingPreset", { value1: String(targetId) }) : translate(messages, locale, "openingpresetsworkspace.openingPresets");
   if (root === 'dependencies' || root === 'conflicts') {
-    const relationLabel = root === 'dependencies' ? '依赖' : '冲突';
-    return targetId ? `${relationLabel} · ${targetId}` : `依赖与冲突 · ${relationLabel}`;
+    const relationLabel = root === 'dependencies' ? translate(messages, locale, "commonrelationshortcuts.dependency") : translate(messages, locale, "commonrelationshortcuts.conflict");
+    return targetId ? `${relationLabel} · ${targetId}` : translate(messages, locale, "locatorlinklabel.dependenciesAndConflicts", { value1: String(relationLabel) });
   }
-  return '基本信息';
+  return translate(messages, locale, "basicinformationform.basicInformation");
 }
 
 /**
@@ -41,36 +40,36 @@ export function locatorLinkLabel(locator: ValidationLocatorV1): string {
  * task-oriented copy from the finding code and locator instead, including for
  * reports that were persisted before this UI existed.
  */
-export function validationFindingMessage(finding: ValidationFindingV1): string {
+export function validationFindingMessage(finding: ValidationFindingV1, locale: Locale = DEFAULT_LOCALE): string {
   if (finding.code !== 'submission_schema_invalid') return finding.message;
 
   const [field] = pointerSegments(locatorPointer(finding.locator));
   if (finding.locator.area === 'package') {
-    if (field === 'displayName') return '请填写作品名称，并确认长度符合要求。';
-    if (field === 'summary') return '请填写作品简介，并确认长度符合要求。';
-    if (field === 'slug') return 'ID格式不正确，请使用小写字母、数字和下划线。';
-    if (field === 'openingPresets') return '开局预设不完整，请检查必填字段、重复名称和内容长度。';
-    return '基本信息不完整，请检查必填项和格式。';
+    if (field === 'displayName') return translate(messages, locale, "validationfindingmessage.enterAWorkNameWithinTheLengthLimit");
+    if (field === 'summary') return translate(messages, locale, "validationfindingmessage.enterAWorkDescriptionWithinTheLengthLimit");
+    if (field === 'slug') return translate(messages, locale, "validationfindingmessage.invalidIdFormatUseLowercaseLettersNumbersAndUnderscores");
+    if (field === 'openingPresets') return translate(messages, locale, "validationfindingmessage.theOpeningPresetIsIncompleteCheckRequiredFieldsDuplicate");
+    return translate(messages, locale, "validationfindingmessage.basicInformationIsIncompleteCheckRequiredFieldsAndFormats");
   }
   if (finding.locator.area === 'version') {
-    return '版本号格式不正确，请使用“主.次.修”格式，例如 1.2.0。';
+    return translate(messages, locale, "validationfindingmessage.invalidVersionFormatUseMajorMinorPatchSuchAs");
   }
   if (finding.locator.area === 'entries') {
-    return '这个条目的内容不完整，请检查必填项和格式。';
+    return translate(messages, locale, "validationfindingmessage.thisEntryIsIncompleteCheckRequiredFieldsAndFormats");
   }
   if (finding.locator.area === 'assets') {
-    return '这张图片的信息不完整，请重新选择或补充。';
+    return translate(messages, locale, "validationfindingmessage.thisImageInformationIsIncompleteSelectItAgainOr");
   }
   if (finding.locator.area === 'styles') {
-    return '这个样式文件不符合发布要求，请检查内容。';
+    return translate(messages, locale, "validationfindingmessage.thisStyleFileDoesNotMeetPublicationRequirementsCheck");
   }
   if (finding.locator.area === 'readme') {
-    return 'README 内容不符合发布要求，请检查格式。';
+    return translate(messages, locale, "validationfindingmessage.readmeDoesNotMeetPublicationRequirementsCheckItsFormat");
   }
   if (finding.locator.area === 'relations') {
-    return '依赖或冲突声明不完整，请检查目标和版本范围。';
+    return translate(messages, locale, "validationfindingmessage.theDependencyOrConflictDeclarationIsIncompleteCheckIts");
   }
-  return '内容不完整，请检查必填项和格式。';
+  return translate(messages, locale, "validationfindingmessage.contentIsIncompleteCheckRequiredFieldsAndFormats");
 }
 
 /** Issue counts bucketed by editor section; sections without issues are absent. */

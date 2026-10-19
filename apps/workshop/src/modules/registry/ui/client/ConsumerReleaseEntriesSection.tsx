@@ -1,12 +1,15 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { ConsumerReleaseEntryButton } from './ConsumerReleaseEntryButton';
 
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseEntryPageV1,
 } from '@/modules/registry/domain/release-document-presentation';
-import { entryKindLabels } from '@/modules/registry/domain/presentation';
+import { entryKindLabelsForLocale } from '@/modules/registry/domain/presentation';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 
 const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex'] as const;
@@ -26,6 +29,8 @@ export function ConsumerReleaseEntriesSection({
   pendingPage: boolean;
   regionId: string;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   const groups = ENTRY_GROUP_ORDER
     .map((kind) => ({
       kind,
@@ -40,8 +45,8 @@ export function ConsumerReleaseEntriesSection({
       aria-labelledby={`${regionId}-entries-title`}
     >
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-entries-title`}>条目</h2>
-        <span className="c-pub-showcase__count">共 {page.totalCount} 项</span>
+        <h2 id={`${regionId}-entries-title`}>{t("entries")}</h2>
+        <span className="c-pub-showcase__count">{t("total")} {page.totalCount} {t("items")}</span>
       </div>
       <div className="c-pub-entry-groups">
         {groups.map((group) => (
@@ -52,11 +57,10 @@ export function ConsumerReleaseEntriesSection({
           >
             <div className="c-pub-entry-group__head">
               <h3 id={`${regionId}-entries-${group.kind}-title`}>
-                {entryKindLabels[group.kind]}
+                {entryKindLabelsForLocale(locale)[group.kind]}
               </h3>
               <span className="c-pub-entry-group__count">
-                {group.items.length} 项
-              </span>
+                {group.items.length} {t("items")}</span>
             </div>
             <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
               {group.items.map((entry) => (
@@ -71,7 +75,7 @@ export function ConsumerReleaseEntriesSection({
                       data-enabled={entry.defaultEnabled || undefined}
                     >
                       <span aria-hidden="true" />
-                      {entry.defaultEnabled ? '默认开启' : '默认关闭'}
+                      {entry.defaultEnabled ? t("enabled_by_default") : t("disabled_by_default")}
                     </span>
                   </ConsumerReleaseEntryButton>
                 </li>

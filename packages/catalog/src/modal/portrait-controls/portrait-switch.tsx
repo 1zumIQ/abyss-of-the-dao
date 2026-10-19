@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/catalog/modal/messages';
+
 import type { CSSProperties, RefObject } from 'react';
 
 import {
@@ -10,7 +13,7 @@ import {
 type PortraitIndexSwitchProps = {
   count: number;
   activeIndex: number;
-  imageNoun: '立绘' | '图片';
+  imageNoun: string;
   onChange(index: number): void;
   onPreviewIndexChange(index: number | null): void;
   onTapIndexChange(index: number): void;
@@ -26,6 +29,7 @@ export function PortraitIndexSwitch({
   onTapIndexChange,
   vertical = false,
 }: PortraitIndexSwitchProps) {
+  const t = useTranslations(modalMessages);
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
     count,
     activeIndex,
@@ -50,7 +54,7 @@ export function PortraitIndexSwitch({
         ? { '--portrait-switch-segment-count': count } as CSSProperties
         : undefined}
       role="group"
-      aria-label={`切换${imageNoun}`}
+      aria-label={t('switchImage', { kind: imageNoun })}
       onPointerLeave={(event) => {
         if (event.pointerType === 'mouse') onPreviewIndexChange(null);
       }}
@@ -72,8 +76,8 @@ export function PortraitIndexSwitch({
           className="c-modal-portrait-switch__button"
           data-active={index === activeIndex ? 'true' : undefined}
           aria-pressed={index === activeIndex}
-          aria-label={`第 ${index + 1} 张${imageNoun}`}
-          title={`第 ${index + 1} 张${imageNoun}`}
+          aria-label={t('numberedImage', { kind: imageNoun, index: index + 1 })}
+          title={t('numberedImage', { kind: imageNoun, index: index + 1 })}
           onPointerEnter={(event) => {
             if (event.pointerType === 'mouse') onPreviewIndexChange(index);
           }}
@@ -109,16 +113,16 @@ const ALTERNATE_OPTIONS = {
   female: {
     defaultSymbol: '♂',
     symbol: '♀',
-    switchTitle: '切换到女版立绘',
-    activeTitle: '切换到男版立绘',
-    ariaLabel: '使用女版立绘',
+    switchTitle: 'switchFemale',
+    activeTitle: 'switchMale',
+    ariaLabel: 'useFemale',
   },
   special: {
     defaultSymbol: '♀',
     symbol: '♥',
-    switchTitle: '切换到特殊立绘',
-    activeTitle: '切换到默认立绘',
-    ariaLabel: '使用特殊立绘',
+    switchTitle: 'switchSpecial',
+    activeTitle: 'switchDefault',
+    ariaLabel: 'useSpecial',
   },
 } as const;
 
@@ -130,10 +134,11 @@ export function PortraitVariantSwitch({
   onPreviewGroupChange,
   onTapGroupChange,
 }: PortraitVariantSwitchProps) {
+  const t = useTranslations(modalMessages);
   const alternate = ALTERNATE_OPTIONS[alternateGroupId];
   const isAlternateActive = activeGroupId === alternateGroupId;
   const nextGroupId = isAlternateActive ? baseGroupId : alternateGroupId;
-  const title = isAlternateActive ? alternate.activeTitle : alternate.switchTitle;
+  const title = t(isAlternateActive ? alternate.activeTitle : alternate.switchTitle);
   const options: Array<{ groupId: CharacterModalImageGroupId; symbol: string }> = [
     { groupId: baseGroupId, symbol: alternate.defaultSymbol },
     { groupId: alternateGroupId, symbol: alternate.symbol },
@@ -161,7 +166,7 @@ export function PortraitVariantSwitch({
         'c-modal-portrait-controls__variant-switch',
       ].filter(Boolean).join(' ')}
       role="switch"
-      aria-label={alternate.ariaLabel}
+      aria-label={t(alternate.ariaLabel)}
       aria-checked={isAlternateActive}
       title={title}
       onPointerEnter={(event) => {

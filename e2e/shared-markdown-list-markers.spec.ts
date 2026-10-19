@@ -11,7 +11,7 @@ test('shared Markdown lists keep visible native markers after the global reset',
   await page.setViewportSize({ width: 1_280, height: 900 });
   await page.goto(wikiListFixturePath);
 
-  const reader = page.getByRole('region', { name: '设定正文' });
+  const reader = page.getByRole('region', { name: "Lore content" });
   await expect(reader.getByRole('heading', {
     name: '核心机制：机缘获取与等价交换(严格执行)',
   })).toBeVisible();

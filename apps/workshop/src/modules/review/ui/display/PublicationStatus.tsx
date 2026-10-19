@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import type { ReactNode } from 'react';
 
@@ -18,10 +21,12 @@ export interface PublicationStatusProps {
 }
 
 export function PublicationStatus({ publication, children }: PublicationStatusProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const executionAttention = getPublicationExecutionAttention(publication);
   const presentation = getPublicationStatusPresentation(
     publication.status,
-    executionAttention,
+    executionAttention, locale,
   );
 
   return (
@@ -31,52 +36,52 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
       id="review-section-publication"
     >
       <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-publication-title">发布状态</h2>
+        <h2 className="c-panel__title" id="review-publication-title">{translateCopy("publicationstatus.publicationStatus")}</h2>
         <div className="c-review-section__badges">
           <Badge variant={presentation.variant}>{presentation.label}</Badge>
-          {publication.canRetry ? <Badge variant="outline">允许重试</Badge> : null}
+          {publication.canRetry ? <Badge variant="outline">{translateCopy("publicationstatus.retryAllowed")}</Badge> : null}
         </div>
       </div>
 
       <div className="c-panel__body c-review-section__body">
         <dl className="c-facts">
           <div className="c-facts__row">
-            <dt>目标包</dt>
+            <dt>{translateCopy("publicationstatus.targetPackage")}</dt>
             <dd><code className="c-mono">{publication.packageId}@{publication.version}</code></dd>
           </div>
           <div className="c-facts__row">
-            <dt>发布记录</dt>
+            <dt>{translateCopy("publicationstatus.publicationRecord")}</dt>
             <dd><code className="c-mono">{publication.releasePublicationId}</code></dd>
           </div>
           <div className="c-facts__row">
-            <dt>创建时间</dt>
+            <dt>{translateCopy("publicationstatus.createdAt")}</dt>
             <dd>
               <time dateTime={publication.createdAt}>
-                {formatWorkshopDate(publication.createdAt)}
+                {formatWorkshopDate(publication.createdAt, locale)}
               </time>
             </dd>
           </div>
           <div className="c-facts__row">
-            <dt>更新时间</dt>
+            <dt>{translateCopy("publicationstatus.updated")}</dt>
             <dd>
               <time dateTime={publication.updatedAt}>
-                {formatWorkshopDate(publication.updatedAt)}
+                {formatWorkshopDate(publication.updatedAt, locale)}
               </time>
             </dd>
           </div>
           {publication.retryAvailableAt ? (
             <div className="c-facts__row">
-              <dt>可重试时间</dt>
+              <dt>{translateCopy("publicationstatus.retryAvailableAt")}</dt>
               <dd>
-                <time aria-label="可重试时间" dateTime={publication.retryAvailableAt}>
-                  {formatWorkshopDate(publication.retryAvailableAt)}
+                <time aria-label={translateCopy("publicationstatus.retryAvailableAt")} dateTime={publication.retryAvailableAt}>
+                  {formatWorkshopDate(publication.retryAvailableAt, locale)}
                 </time>
               </dd>
             </div>
           ) : null}
           {publication.releaseId ? (
             <div className="c-facts__row">
-              <dt>正式版本</dt>
+              <dt>{translateCopy("publicationstatus.publishedVersion")}</dt>
               <dd><code className="c-mono">{publication.releaseId}</code></dd>
             </div>
           ) : null}
@@ -90,24 +95,25 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
 
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
-            <h3>尝试历史</h3>
-            <Badge variant="outline">{publication.attemptCount} 次</Badge>
+            <h3>{translateCopy("publicationstatus.attemptHistory")}</h3>
+            <Badge variant="outline">{publication.attemptCount} {translateCopy("publicationstatus.attempts")}</Badge>
           </div>
           {publication.attempts.length === 0 ? (
-            <p className="c-review-empty">尚未登记发布尝试。</p>
+            <p className="c-review-empty">{translateCopy("publicationstatus.noPublicationAttemptsRegistered")}</p>
           ) : (
             <>
               {publication.attemptCount > publication.attempts.length ? (
                 <p className="c-review-note">
-                  当前展示最近 {publication.attempts.length} 次尝试;共记录{' '}
-                  {publication.attemptCount} 次。
-                </p>
+                  {translateCopy("publicationstatus.recentAttempts", {
+                    value1: publication.attempts.length,
+                    value2: publication.attemptCount,
+                  })}</p>
               ) : null}
               <ol className="c-review-attempts">
                 {publication.attempts.map((attempt) => {
                   const attemptPresentation = getPublicationStatusPresentation(
                     attempt.status,
-                    attempt.status === 'running' ? executionAttention : null,
+                    attempt.status === 'running' ? executionAttention : null, locale,
                   );
                   return (
                     <li className="c-review-attempt" key={attempt.attemptId}>
@@ -123,35 +129,35 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
                             {attemptPresentation.label}
                           </Badge>
                           <span className="c-review-attempt__reason">
-                            {attempt.reason === 'initial' ? '首次尝试' : '人工重试'}
+                            {attempt.reason === 'initial' ? translateCopy("publicationstatus.firstAttempt") : translateCopy("publicationstatus.manualRetry")}
                           </span>
                         </div>
                         <code className="c-mono c-faint">{attempt.attemptId}</code>
                         <dl className="c-review-attempt__facts">
                           <div>
-                            <dt>发起</dt>
+                            <dt>{translateCopy("publicationstatus.requested")}</dt>
                             <dd>
                               <time dateTime={attempt.createdAt}>
-                                {formatWorkshopDate(attempt.createdAt)}
+                                {formatWorkshopDate(attempt.createdAt, locale)}
                               </time>
                             </dd>
                           </div>
                           {attempt.startedAt ? (
                             <div>
-                              <dt>开始</dt>
+                              <dt>{translateCopy("publicationstatus.started")}</dt>
                               <dd>
                                 <time dateTime={attempt.startedAt}>
-                                  {formatWorkshopDate(attempt.startedAt)}
+                                  {formatWorkshopDate(attempt.startedAt, locale)}
                                 </time>
                               </dd>
                             </div>
                           ) : null}
                           {attempt.finishedAt ? (
                             <div>
-                              <dt>结束</dt>
+                              <dt>{translateCopy("publicationstatus.ended")}</dt>
                               <dd>
                                 <time dateTime={attempt.finishedAt}>
-                                  {formatWorkshopDate(attempt.finishedAt)}
+                                  {formatWorkshopDate(attempt.finishedAt, locale)}
                                 </time>
                               </dd>
                             </div>

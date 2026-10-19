@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
@@ -60,6 +62,7 @@ function StandaloneCharacterPageContent({
   navigationCharacters,
   loreEntriesForLinks = [],
 }: StandaloneCharacterPageProps) {
+  const t = useTranslations(messages);
   useApplauseCharacterConsumer(character.id);
   const userPreferences = useUserPreferencesContext();
   const portraitPreferences = userPreferences?.portraitPreferences ?? DEFAULT_PORTRAIT_PREFERENCES;
@@ -83,7 +86,7 @@ function StandaloneCharacterPageContent({
   }));
   const loreLinks = buildLoreTermLinks(version, loreEntriesForLinks);
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
-  const identityLabel = character.identity || character.position || character.affiliation || '身份未知';
+  const identityLabel = character.identity || character.position || character.affiliation || t('unknownIdentity');
 
   const imageAspect = activePortrait
     ? activePortrait.width / activePortrait.height
@@ -139,12 +142,11 @@ function StandaloneCharacterPageContent({
     ? navigationCharacters[currentIndex + 1]
     : null;
 
-
   return (
-    <main className="l-app-shell c-character-detail" aria-label={`${character.name} 详情页`}>
+    <main className="l-app-shell c-character-detail" aria-label={t('characterDetailPage', { p0: character.name })}>
       <div className="c-character-detail__stage">
         <article className="c-character-detail__shell">
-          <aside className="c-character-detail__portrait-panel" aria-label={`${character.name} 立绘`}>
+          <aside className="c-character-detail__portrait-panel" aria-label={t('characterPortrait', { p0: character.name })}>
             <div className="c-character-detail__portrait-frame" style={mediaStyle}>
               {isPortraitReady ? (
                 <>
@@ -187,9 +189,9 @@ function StandaloneCharacterPageContent({
           <section className="c-character-detail__reader-panel" aria-labelledby="character-detail-title">
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
-                <div className="c-character-detail__meta-badges" aria-label="角色属性">
+                <div className="c-character-detail__meta-badges" aria-label={t('characterProperties')}>
                   <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                  <Badge variant="outline">{character.world || '未知世界'}</Badge>
+                  <Badge variant="outline">{character.world || t('unknownWorld')}</Badge>
                 </div>
                 <div className="c-character-detail__title-row">
                   <h1 id="character-detail-title">{character.name}</h1>
@@ -232,19 +234,19 @@ function StandaloneCharacterPageContent({
             />
 
             {(prevChar || nextChar) && (
-              <div className="c-character-detail__bottom-nav" role="navigation" aria-label="人物导航">
+              <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('characterNavigation')}>
                 {prevChar ? (
                   <a
                     href={characterPath(version, prevChar.name)}
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
                   >
-                    <span className="c-character-detail__bottom-nav-label">上一位</span>
+                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
                     <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
                   </a>
                 ) : (
                   <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">上一位</span>
-                    <span className="c-character-detail__bottom-nav-name">无</span>
+                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
+                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
                   </div>
                 )}
                 {nextChar ? (
@@ -252,13 +254,13 @@ function StandaloneCharacterPageContent({
                     href={characterPath(version, nextChar.name)}
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
                   >
-                    <span className="c-character-detail__bottom-nav-label">下一位</span>
+                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
                     <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
                   </a>
                 ) : (
                   <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">下一位</span>
-                    <span className="c-character-detail__bottom-nav-name">无</span>
+                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
+                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
                   </div>
                 )}
               </div>

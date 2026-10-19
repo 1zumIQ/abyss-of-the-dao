@@ -1,6 +1,7 @@
 import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
+import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
-  WIKI_MONITORING_CACHE_OPTIONS,
+  createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
 
 import {
@@ -12,7 +13,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createProductionReadinessHandler({
-  ...WIKI_MONITORING_CACHE_OPTIONS,
+  cdnHeaders: createWikiProviderCacheHeaders('no-store'),
   component: 'community',
   zone: 'wiki',
   probe: probeWikiCommunityReadiness,
@@ -21,6 +22,7 @@ export const GET = createProductionReadinessHandler({
       event: 'wiki_readiness_failure',
       component: 'community',
       ...projectWikiReadinessFailure(error),
+      ...readFailurePhase(error),
     }));
   },
 });

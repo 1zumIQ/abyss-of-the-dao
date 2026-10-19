@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
@@ -23,11 +26,7 @@ const cleanupReprocessUiResponseSchema = z.object({
   data: z.object({ result: workshopCleanupReprocessResultSchema }),
 });
 
-const resultMessages = Object.freeze({
-  completed: '该清理任务已经完成。',
-  already_scheduled: '该清理任务已经重新安排。',
-  reprocessing_scheduled: '已安排重新处理。',
-});
+
 
 export function CleanupReprocessAction({
   disabled = false,
@@ -42,6 +41,12 @@ export function CleanupReprocessAction({
   scheduling: boolean;
   targetLabel: string;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const resultMessages = Object.freeze({
+  completed: translateCopy("resultmessages.thisCleanupTaskHasAlreadyCompleted"),
+  already_scheduled: translateCopy("resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled"),
+  reprocessing_scheduled: translateCopy("resultmessages.reprocessingScheduled"),
+});
   const trigger = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const clientRequestId = useRef<string | null>(null);
@@ -68,14 +73,14 @@ export function CleanupReprocessAction({
           clientRequestId: clientRequestId.current,
         }),
         responseSchema: cleanupReprocessUiResponseSchema,
-        operationLabel: '清理重新处理',
+        operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
       });
       setCommitted(true);
       const committedMessage = resultMessages[response.data.result];
       const refreshed = await refreshWorkshopProjection(onReadModelChanged);
       setMessage(refreshed
         ? committedMessage
-        : `${committedMessage} 最新状态读取失败，请只重新读取页面。`);
+        : translateCopy("cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe", { value1: String(committedMessage) }));
     } catch (error) {
       if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
         clientRequestId.current = null;
@@ -83,7 +88,7 @@ export function CleanupReprocessAction({
       }
       setMessage(presentWorkshopMutationFailure(
         error,
-        '重新处理未登记，请重新读取状态后再试。',
+        translateCopy("cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry"),
       ));
     } finally {
       submitting.current = false;
@@ -101,7 +106,7 @@ export function CleanupReprocessAction({
         type="button"
         variant="outline"
       >
-        {scheduling ? '正在安排' : pending ? '正在安排…' : committed ? '已登记' : '重新处理'}
+        {scheduling ? translateCopy("cleanupreprocessaction.scheduling") : pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
       </Button>
       {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
       <HighRiskConfirmDialog
@@ -124,11 +129,11 @@ export function CleanupReprocessAction({
         }}
         open={!unavailable && confirmationOpen}
         policy={{
-          title: '重新处理清理任务？',
-          confirmLabel: '确认重新处理',
+          title: translateCopy("cleanupreprocessaction.reprocessCleanupTask"),
+          confirmLabel: translateCopy("cleanupreprocessaction.confirmReprocessing"),
           targetLabel,
-          consequence: '系统会重新核对当前任务，并在仍需处理时登记一次新的后台清理',
-          irreversibility: '成功登记会写入永久安全审计；不会直接修改业务状态或删除资源',
+          consequence: translateCopy("cleanupreprocessaction.theSystemRechecksThisTaskAndRegistersNewBackground"),
+          irreversibility: translateCopy("cleanupreprocessaction.successfulRegistrationCreatesAPermanentSecurityAuditRecordIt"),
         }}
       />
     </div>

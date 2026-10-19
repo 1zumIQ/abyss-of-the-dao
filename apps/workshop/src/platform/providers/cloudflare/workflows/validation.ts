@@ -15,6 +15,7 @@ import {
   executeValidationRunOperation,
   settleValidationRunOperation,
   ValidationWorkflowBoundaryError,
+  ValidationWorkflowRetryError,
 } from '@/modules/validation/workflow/operations';
 import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
@@ -33,6 +34,14 @@ const RETRIES = Object.freeze({
   delay: (WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1) * 1_000,
 });
 
+function reportFailure(error: unknown): void {
+  reportWorkshopFailure(error, {
+    boundary: 'workflow',
+    subsystem: 'validation',
+    operation: 'run_validation_workflow',
+  });
+}
+
 async function runStep(
   step: WorkflowStep,
   name: string,
@@ -40,14 +49,24 @@ async function runStep(
   workflowRunId: string,
   operation: typeof executeValidationRunOperation,
 ) {
-  return step.do(name, { retries: RETRIES }, async () => {
+  return step.do(name, { retries: RETRIES }, async (context) => {
     try {
       return await operation(input, workflowRunId);
     } catch (error) {
-      if (error instanceof ValidationWorkflowBoundaryError) {
-        throw new NonRetryableError(error.message);
+      const stepError = error instanceof ValidationWorkflowBoundaryError
+        ? new NonRetryableError(error.message)
+        : error;
+      if (
+        (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit)
+        && (
+          operation === settleValidationRunOperation
+          || !(stepError instanceof ValidationWorkflowRetryError)
+        )
+      ) {
+        // Expected execute contention can still recover in settle.
+        reportFailure(stepError);
       }
-      throw error;
+      throw stepError;
     }
   });
 }
@@ -82,11 +101,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
         ),
       });
     } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'validation',
-        operation: 'run_validation_workflow',
-      });
+      reportFailure(error);
       throw error;
     }
   }

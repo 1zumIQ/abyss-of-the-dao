@@ -20,35 +20,7 @@ import type {
 import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
 } from '@/modules/registry/domain/snapshot-verification';
-import {
-  MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS,
-  MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS,
-  materializedReleaseAssetsSchemaV1,
-  materializedReleaseDocumentProjectionSchemaV1,
-  materializedReleaseEntriesSchemaV1,
-  materializedReleaseRelationsSchemaV1,
-  projectMaterializedReleaseDocument,
-  type MaterializedReleaseAssetsV1,
-  type MaterializedReleaseDocumentProjectionV1,
-  type MaterializedReleaseEntriesV1,
-  type MaterializedReleaseRelationsV1,
-} from '@/modules/registry/domain/release-document-presentation';
 import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
-
-export {
-  MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS,
-  MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS,
-  materializedReleaseAssetsSchemaV1,
-  materializedReleaseDocumentProjectionSchemaV1,
-  materializedReleaseEntriesSchemaV1,
-  materializedReleaseRelationsSchemaV1,
-};
-export type {
-  MaterializedReleaseAssetsV1,
-  MaterializedReleaseDocumentProjectionV1,
-  MaterializedReleaseEntriesV1,
-  MaterializedReleaseRelationsV1,
-};
 
 export type MaterializedReleaseDocumentFetchOptions = Readonly<{
   cache: 'force-cache';
@@ -116,30 +88,6 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
     throw new MaterializedReleaseDocumentReadError();
   }
   return resolved;
-}
-
-/** Resolves and presents one immutable ReleaseDocument from one fixed snapshot. */
-export async function loadMaterializedReleaseDocumentProjection(
-  snapshot: MaterializedRegistrySnapshot,
-  rawPackageId: string,
-  rawVersion: string,
-  fetchBytes: MaterializedReleaseDocumentByteFetcher,
-): Promise<MaterializedReleaseDocumentProjectionV1> {
-  const verified = await loadVerifiedMaterializedReleaseDocument(
-    snapshot,
-    rawPackageId,
-    rawVersion,
-    fetchBytes,
-  );
-  try {
-    return projectMaterializedReleaseDocument(
-      snapshot.descriptor.contentBaseUrl,
-      verified.release,
-      verified.document,
-    );
-  } catch {
-    throw new MaterializedReleaseDocumentReadError();
-  }
 }
 
 /** Loads one exact RD and retains the Index identities used to verify it. */

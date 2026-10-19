@@ -43,7 +43,7 @@ function summaryFromRawText(rawText: string, affiliation: string): string {
     fallbackLines.push(value);
   }
 
-  return fallbackLines.find((line) => isUsefulSummary(line, affiliation)) ?? '简介未载';
+  return fallbackLines.find((line) => isUsefulSummary(line, affiliation)) ?? 'No description available';
 }
 
 export function characterCardSummary(character: CharacterRecord): string {

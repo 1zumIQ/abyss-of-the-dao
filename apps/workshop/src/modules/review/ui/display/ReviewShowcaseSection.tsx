@@ -1,26 +1,27 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import type { ReactNode } from 'react';
 
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
-/**
- * 提交内容 showcase 的分区骨架:与 package release 页的
- * c-pub-showcase__section 同构(标题 + 计数 + 平铺正文)。
- */
+/** Submission showcase section matches the release-page c-pub-showcase__section structure: title, count, and flat body. */
 export function ReviewShowcaseSection({
   anchorId,
   children,
   count,
   title,
 }: Readonly<{
-  /** 分区锚点 id,同时作为 aria-labelledby 前缀。 */
+  /** Section anchor ID also prefixes aria-labelledby. */
   anchorId: string;
   children: ReactNode;
-  /** 汇总数;为 null 时不显示计数(如 README 单件)。 */
+  /** Summary count; null hides the count, such as for one README. */
   count?: number | null;
   title: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <section
       aria-labelledby={`${anchorId}-title`}
@@ -30,7 +31,7 @@ export function ReviewShowcaseSection({
       <div className="c-pub-showcase__head">
         <h2 id={`${anchorId}-title`}>{title}</h2>
         {count === undefined || count === null ? null : (
-          <span className="c-pub-showcase__count">共 {count} 项</span>
+          <span className="c-pub-showcase__count">{translateCopy("reviewshowcasesection.total")}{count} {translateCopy("reviewdecision.items")}</span>
         )}
       </div>
       {children}
@@ -55,11 +56,12 @@ export function ReviewShowcaseSkeleton() {
 export function ReviewShowcaseErrorNote({
   onRetry,
 }: Readonly<{ onRetry: () => void }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <p className="c-pub-note" role="alert">
-      这部分内容暂时无法读取。{' '}
+      {translateCopy("reviewshowcaseerrornote.thisContentCouldNotBeLoaded")}{' '}
       <RefreshActionButton
-        label="重新读取"
+        label={translateCopy("reviewshowcaseerrornote.reload")}
         onClick={onRetry}
         size="icon-sm"
         variant="ghost"

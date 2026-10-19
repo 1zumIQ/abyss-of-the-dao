@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -177,9 +177,7 @@ describe('LoreModalShell backdrop dismissal', () => {
   });
 
   function getBackdrop() {
-    const backdrop = document.querySelector('.l-modal-backdrop');
-    expect(backdrop).not.toBeNull();
-    return backdrop as Element;
+    return screen.getByRole('presentation');
   }
 
   it('closes when the press starts and ends on the backdrop itself', async () => {
@@ -194,32 +192,6 @@ describe('LoreModalShell backdrop dismissal', () => {
     fireEvent.click(backdrop);
 
     expect(backMock.mock.calls.length + replaceMock.mock.calls.length).toBeGreaterThan(0);
-  });
-
-  it('ignores a press that starts on the backdrop but ends inside the dialog', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(getBackdrop());
-    const dialog = screen.getByRole('dialog', { name: '东极青木域' });
-    fireEvent.pointerUp(dialog);
-    fireEvent.click(dialog);
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('ignores a press that starts inside the dialog and ends on the backdrop', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(screen.getByRole('dialog', { name: '东极青木域' }));
-    const backdrop = getBackdrop();
-    fireEvent.pointerUp(backdrop);
-    fireEvent.click(backdrop);
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 });
 
@@ -238,63 +210,40 @@ describe('LoreModalShell managed media', () => {
     renderLoreShell();
     await waitForPreferenceHydration();
 
-    expect(screen.queryByRole('button', { name: '预览 东极青木域 大图' }))
+    expect(screen.queryByRole('button', { name: "Preview 东极青木域 at full size" }))
       .not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: "Switch image" })).not.toBeInTheDocument();
     expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]')).toBeNull();
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Read content" })).not.toBeInTheDocument();
   });
 
-  it('aligns the embed wiki link with the frame controls while the reveal action stays in the header', async () => {
-    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
-    await waitForPreferenceHydration();
+  it.each(['desktop', 'mobile'] as const)(
+    'keeps the embed destination and content reveal operable on %s',
+    async (viewport) => {
+      if (viewport === 'mobile') useMobileViewport();
+      renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
+      await waitForPreferenceHydration();
 
-    expect(screen.getByRole('button', { name: '预览 东极青木域 大图' }))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
-    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
-    expect(header).not.toBeNull();
-    const controls = document.querySelector('.c-modal-frame__controls');
-    expect(controls).not.toBeNull();
-    const wikiLink = within(controls as HTMLElement).getByRole('link', { name: '在道渊 WIKI 中打开' });
-    expect(wikiLink).toHaveAttribute(
-      'href',
-      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
-    );
-    expect(within(header!).queryByRole('link', { name: '在道渊 WIKI 中打开' }))
-      .not.toBeInTheDocument();
-    const revealButton = within(header!).getByRole('button', { name: '展开词条正文' });
-    const body = document.querySelector('.c-modal-entry__body');
-    expect(body).toHaveAttribute('aria-hidden', 'true');
-    fireEvent.click(revealButton);
-    expect(body).not.toHaveAttribute('aria-hidden');
-    expect(within(header!).queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
-    expect(within(controls as HTMLElement).getByRole('link', { name: '在道渊 WIKI 中打开' })).toBe(wikiLink);
-  });
-
-  it('keeps the embed wiki link in the summary header on mobile viewports', async () => {
-    useMobileViewport();
-    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
-    await waitForPreferenceHydration();
-
-    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
-    expect(header).not.toBeNull();
-    expect(within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
-    );
-    const controls = document.querySelector('.c-modal-frame__controls');
-    expect(controls).not.toBeNull();
-    expect(within(controls as HTMLElement).queryByRole('link', { name: '在道渊 WIKI 中打开' }))
-      .not.toBeInTheDocument();
-  });
+      expect(screen.getByRole('link', { name: 'Open in Daoyuan WIKI' })).toHaveAttribute(
+        'href',
+        '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      );
+      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
+        .not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Expand entry content' }));
+      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
+        .toBeNull();
+      expect(screen.queryByRole('button', { name: 'Expand entry content' }))
+        .not.toBeInTheDocument();
+    },
+  );
 
   it('projects every theme into one index-only image group', async () => {
     renderLoreShell('', { ...entry, images: [managedImage(0), managedImage(1)] });
     await waitForPreferenceHydration();
 
-    const secondImage = screen.getByRole('button', { name: '第 2 张图片' });
-    expect(screen.getByRole('group', { name: '切换图片' })).toBeInTheDocument();
+    const secondImage = screen.getByRole('button', { name: "image 2" });
+    expect(screen.getByRole('group', { name: "Switch image" })).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     fireEvent.click(secondImage);

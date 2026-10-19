@@ -9,6 +9,7 @@ import type {
   WorkshopDatabaseSession,
   WorkshopDatabaseSessionFactory,
 } from '@/platform/database/contract';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 export type {
   WorkshopDatabase,
@@ -25,11 +26,13 @@ export function createWorkshopDatabaseExecutor(
     operation: (database: WorkshopDatabase) => Promise<Result>,
     environment: Readonly<Record<string, string | undefined>> = process.env,
   ): Promise<Result> {
-    const session = await openSession(environment);
+    const session = await runFailurePhase(
+      'database_connect', () => openSession(environment),
+    );
     try {
       return await operation(session.db);
     } finally {
-      await session.close();
+      await runFailurePhase('database_close', () => session.close());
     }
   };
 }
@@ -38,7 +41,9 @@ export function createWorkshopDatabaseExecutor(
 export function getWorkshopDb(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<WorkshopDatabaseSession> {
-  return Promise.resolve(openWorkshopDatabaseSession(environment));
+  return runFailurePhase(
+    'database_connect', () => openWorkshopDatabaseSession(environment),
+  );
 }
 
 /** Preferred operation-scoped API. */

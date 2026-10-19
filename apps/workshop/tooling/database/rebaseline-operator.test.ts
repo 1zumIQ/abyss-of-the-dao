@@ -1,22 +1,19 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkshopRebaselineError } from './rebaseline-errors';
 import {
   readWorkshopRebaselineUploadGrantExpiresAt,
 } from './rebaseline-operator';
 
-const databases: PGlite[] = [];
+let database: PGlite;
 
-async function createUploadIntentDatabase(column: string): Promise<PGlite> {
-  const database = new PGlite();
-  databases.push(database);
+async function createUploadIntentTable(column: string): Promise<void> {
   await database.exec(`
 CREATE TABLE workshop_image_upload_intents (
   ${column}
 )
 `);
-  return database;
 }
 
 function session(database: PGlite) {
@@ -30,13 +27,22 @@ function session(database: PGlite) {
   });
 }
 
-afterEach(async () => {
-  await Promise.all(databases.splice(0).map((database) => database.close()));
+beforeAll(async () => {
+  database = new PGlite();
+  await database.waitReady;
+});
+
+beforeEach(async () => {
+  await database.exec('DROP TABLE IF EXISTS workshop_image_upload_intents');
+});
+
+afterAll(async () => {
+  await database.close();
 });
 
 describe('Workshop rebaseline upload drain', () => {
   it('waits for the latest current upload deadline', async () => {
-    const database = await createUploadIntentDatabase(
+    await createUploadIntentTable(
       'upload_deadline_at timestamptz NOT NULL',
     );
     await database.exec(`
@@ -50,7 +56,7 @@ VALUES ('2030-01-01T00:01:00Z'), ('2030-01-01T00:03:00Z')
   });
 
   it('rejects the discarded upload-token expiry lineage', async () => {
-    const database = await createUploadIntentDatabase(
+    await createUploadIntentTable(
       'upload_token_expires_at timestamptz NOT NULL',
     );
     await database.exec(`
@@ -70,7 +76,7 @@ VALUES ('2030-01-01T00:02:00Z')
   });
 
   it('uses only the current upload deadline when legacy bytes coexist', async () => {
-    const database = await createUploadIntentDatabase(`
+    await createUploadIntentTable(`
 upload_deadline_at timestamptz NOT NULL,
 upload_token_expires_at timestamptz NOT NULL
 `);
@@ -92,7 +98,7 @@ VALUES ('2030-01-01T00:03:00Z', '2030-01-01T00:02:00Z')
     ['a parseable but incorrectly typed column', 'upload_deadline_at text NOT NULL'],
     ['a nullable expiry column', 'upload_deadline_at timestamptz'],
   ])('fails closed for %s', async (_case, column) => {
-    const database = await createUploadIntentDatabase(column);
+    await createUploadIntentTable(column);
 
     const failure = await readWorkshopRebaselineUploadGrantExpiresAt(
       session(database),

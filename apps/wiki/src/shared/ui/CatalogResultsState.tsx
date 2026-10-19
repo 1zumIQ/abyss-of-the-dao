@@ -6,7 +6,7 @@ import { cn } from '@daoyuan/ui/cn';
 type CatalogResultsStateProps = {
   as?: 'div' | 'section';
   titleId: string;
-  title: string;
+  title: ReactNode;
   description: string;
   className?: string;
   role?: 'alert' | 'status';

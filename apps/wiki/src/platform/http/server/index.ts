@@ -69,14 +69,6 @@ export function getQueryParam(request: Request, name: string): string | undefine
   return getRequestUrl(request).searchParams.get(name) || undefined;
 }
 
-export function escapeHtmlAttribute(value: string): string {
-  return value
-    .replace(/&/gu, '&amp;')
-    .replace(/"/gu, '&quot;')
-    .replace(/</gu, '&lt;')
-    .replace(/>/gu, '&gt;');
-}
-
 /** Parse a browser Origin header; requires an exact origin form (no path/query). */
 export function parseBrowserOriginHeader(value: string | null): string | null {
   if (value == null) return null;

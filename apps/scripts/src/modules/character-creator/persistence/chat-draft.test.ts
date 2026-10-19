@@ -44,7 +44,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('无法读取');
+    expect(() => store.load()).toThrow('cannot be read');
     expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
     expect(store.raw()).toBe(raw);
   });
@@ -52,11 +52,11 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const fixture = structuredClone(rawPendingV53);
     fixture.data.pending.worldbookName = '其它世界书';
     localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
-    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('无法读取');
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('cannot be read');
     fixture.data.pending.worldbookName = rawPendingV53.data.pending.worldbookName;
     Object.assign(fixture.data.pending.baseline, { worldbookName: null });
     localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
-    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('无法读取');
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('cannot be read');
   });
   it('reads a v1 draft without pending and writes only v2 on the next save', () => {
     const data = { values: createOpeningDraft(), step: 2, pending: null };
@@ -72,7 +72,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 4 });
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('较新版本');
+    expect(() => store.load()).toThrow('newer version');
     expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
     expect(store.raw()).toBe(raw);
   });
@@ -141,7 +141,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     localStorage.setItem(key, JSON.stringify(rawPendingV53));
     const stale = createOpeningDraftStore(localStorage, target); const previous = stale.load()!;
     const current = createOpeningDraftStore(localStorage, target); current.save(current.load()!);
-    expect(() => stale.save(previous)).toThrow('另一窗口');
+    expect(() => stale.save(previous)).toThrow('Another window');
 
   });
   it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
@@ -150,7 +150,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('无法读取');
+    expect(() => store.load()).toThrow('cannot be read');
     expect(store.raw()).toBe(raw);
   });
   it('roundtrips local random state and isolates encoded card/chat tuples', () => {
@@ -175,7 +175,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const first = createOpeningDraftStore(localStorage, target); first.load();
     const second = createOpeningDraftStore(localStorage, target); second.load();
     second.save({ values: createOpeningDraft(), step: 2, pending: null });
-    expect(() => first.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow('另一窗口');
+    expect(() => first.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow('Another window');
     expect(first.load()?.step).toBe(2);
   });
   it('maps old fields through the shared domain mapper without modifying the old key or granting draws', () => {
@@ -190,7 +190,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(localStorage.getItem('daoyuanCharacterPresets')).toBe(raw);
   });
   it('rejects future envelopes even when old-looking fields are present', () => {
-    expect(() => decodeOpeningPresetImport('{"schemaVersion":20,"charName":"青禾"}')).toThrow('版本');
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":20,"charName":"青禾"}')).toThrow('version');
   });
 });
 

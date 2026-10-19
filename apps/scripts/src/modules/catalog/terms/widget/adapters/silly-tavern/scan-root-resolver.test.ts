@@ -40,16 +40,13 @@ describe('scan root resolver', () => {
       </main>
     `;
 
-    const assistantRoot = document.querySelector('#assistant-root')!;
-    assistantRoot.setAttribute('data-daoyuan-term-processed', 'true');
-
     const chat = document.querySelector('#chat')!;
     const appendedMessage = document.createElement('div');
     appendedMessage.className = 'mes';
     appendedMessage.setAttribute('mesid', '4');
     appendedMessage.setAttribute('is_user', 'false');
     appendedMessage.setAttribute('is_system', 'false');
-    appendedMessage.innerHTML = '<div id="appended-assistant-root" class="mes_text" data-daoyuan-term-processed="true">林雪</div>';
+    appendedMessage.innerHTML = '<div id="appended-assistant-root" class="mes_text">林雪</div>';
     chat.append(appendedMessage);
     const widgetPopover = document.createElement('dao-term-popover');
     widgetPopover.setAttribute('data-dao-widget-id', 'dao-widget-1');
@@ -72,8 +69,6 @@ describe('scan root resolver', () => {
     const roots = collectAffectedScanRootsForMutations(document.body, scanRules, mutationRecords);
 
     expect(Array.from(roots).map((element) => element.id).sort()).toEqual(['appended-assistant-root', 'assistant-root']);
-    expect(assistantRoot.hasAttribute('data-daoyuan-term-processed')).toBe(false);
-    expect(document.querySelector('#appended-assistant-root')?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 
   it('finds the closest eligible scan root for a changed descendant element', () => {

@@ -42,44 +42,48 @@ describe('Workshop authoring failure presentation', () => {
   it('uses safe shared copy for server and uncertain mutation failures', () => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(403, 'PRIVATE', 'private server detail'),
-      '操作未完成',
-    )).toBe('当前账号没有执行这项操作的权限。');
+      "Action did not complete",
+    )).toMatch(/permission/i);
+    expect(presentWorkshopAuthoringFailure(
+      new WorkshopAuthoringApiError(403, 'WORKSHOP_ACCESS_DENIED', 'private server detail'),
+      "Action did not complete",
+    )).toMatch(/temporarily unavailable.*Try again/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
-      '操作未完成',
-    )).toBe('操作结果尚未确认，请重新读取最新状态后再继续。');
+      "Action did not complete",
+    )).toMatch(/could not confirm.*Reload/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftRevisionConflictError('private server detail'),
-      '操作未完成',
-    )).toBe('草稿已在其它页面更新，请重新读取最新版本。');
+      "Action did not complete",
+    )).toMatch(/updated.*Reload/i);
     expect(presentWorkshopAuthoringFailure(
       new Error('private server detail'),
-      '操作未完成',
-    )).toBe('操作未完成');
+      "Action did not complete",
+    )).toBe("Action did not complete");
   });
 
   it('preserves local validation guidance', () => {
     expect(presentWorkshopAuthoringFailure(
-      new WorkshopAuthoringValidationError('图片文件不能为空。'),
-      '图片上传失败',
-    )).toBe('图片文件不能为空。');
+      new WorkshopAuthoringValidationError("The image file must not be empty."),
+      "Image upload failed",
+    )).toBe("The image file must not be empty.");
     expect(presentWorkshopAuthoringFailure(
       new TypeError('Expected a canonical Workshop CSS path'),
-      '操作失败',
-    )).toBe('操作失败');
+      "Action failed",
+    )).toBe("Action failed");
   });
 
   it.each([
-    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', '未发布内容额度'],
-    ['PRIVATE_BLOB_QUOTA_EXCEEDED', '图片空间'],
-    ['SOURCE_SIZE_EXCEEDED', '原始图片文件'],
-    ['NORMALIZED_SIZE_EXCEEDED', '降低图片分辨率'],
-    ['NORMALIZATION_FAILED', '图片处理未完成'],
-    ['NORMALIZATION_PROVIDER_UNAVAILABLE', '图片处理服务暂时不可用'],
+    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content"],
+    ['PRIVATE_BLOB_QUOTA_EXCEEDED', "image storage"],
+    ['SOURCE_SIZE_EXCEEDED', "original image"],
+    ['NORMALIZED_SIZE_EXCEEDED', "Reduce its resolution"],
+    ['NORMALIZATION_FAILED', "Image processing did not complete"],
+    ['NORMALIZATION_PROVIDER_UNAVAILABLE', "image processing service is temporarily unavailable"],
   ])('distinguishes the %s authoring failure', (code, visibleGuidance) => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(413, code, 'private server detail'),
-      '操作未完成',
+      "Action did not complete",
     )).toContain(visibleGuidance);
   });
 });
@@ -91,7 +95,7 @@ describe('Workshop authoring validation client', () => {
         schemaVersion: 1, data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
       }), { status: 422, headers: header ? { [WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
       await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
-        name: 'WorkshopAuthoringApiError', code: 'SOURCE_BINDING_INVALID',
+        name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
         failureId: header === failureId ? failureId : null,
       });
     },
@@ -115,17 +119,6 @@ describe('Workshop authoring validation client', () => {
       schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
     }), { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     await expect(getBasicSection(draftId)).rejects.toMatchObject({ failureId, status: 503 });
-  });
-
-  it('keeps a rejected source binding distinct from an uncertain submission', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
-      schemaVersion: 1,
-      data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
-    }), { status: 422 }));
-
-    await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
-      name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
-    });
   });
 
   it.each([
@@ -214,7 +207,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     }));
 
     await expect(getBasicSection(draftId))
-      .rejects.toThrow('服务器返回了不兼容的 Workshop 数据');
+      .rejects.toMatchObject({ kind: 'decode' });
   });
 
   it('sends the current revision and controlled tags in the basic write body', async () => {
@@ -533,7 +526,7 @@ describe('Workshop authoring image upload preflight', () => {
     })).rejects.toMatchObject({
       name: 'DraftMutationRequestError',
       uncertain: true,
-      message: '图片上传连接中断，正在终止本次上传',
+      message: "The image upload connection was interrupted. Aborting this upload.",
     });
 
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
@@ -615,7 +608,7 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
-    })).rejects.toThrow('不兼容');
+    })).rejects.toThrow("incompatible");
 
     expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
@@ -644,7 +637,7 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Oversized',
         path: 'assets/oversized.webp',
       },
-    })).rejects.toThrow('图片总像素不能超过 40000000');
+    })).rejects.toThrow("The image must not exceed 40000000 total pixels");
 
     expect(decode).toHaveBeenCalledWith(file);
     expect(close).toHaveBeenCalledTimes(1);
@@ -666,7 +659,7 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Invalid',
         path: 'assets/invalid.webp',
       },
-    })).rejects.toThrow('仅支持 JPEG、PNG 或 WebP 图片');
+    })).rejects.toThrow("Only JPEG, PNG, and WebP images are supported");
 
     expect(decode).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();

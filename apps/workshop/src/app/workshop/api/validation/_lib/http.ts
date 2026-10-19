@@ -23,7 +23,10 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type {
+  SanitizedWorkshopError,
+  WorkshopHttpFailureOutcome,
+} from '@/platform/observability';
 
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;
@@ -165,10 +168,10 @@ export const WORKSHOP_VALIDATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADER
 export function workshopSubmitDraftHttpResponse(
   outcome: SubmitDraftOutcomeV1,
 ): Response {
-  const response = workshopAuthorSubmitDraftTransportResponseSchemaV1.parse({
+  const response = {
     schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
     data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
-  });
+  };
   if (outcome.outcome === 'submitted') {
     return workshopBrowserJsonResponse(
       workshopAuthorSubmitDraftTransportResponseSchemaV1,
@@ -240,7 +243,13 @@ export function projectWorkshopValidationHttpError(
 ): WorkshopHttpFailureOutcome {
   let code: WorkshopValidationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   let status: number | undefined;
+  let errorProjection: SanitizedWorkshopError | undefined;
   if (error instanceof WorkshopValidationAdmissionError) {
+    const admissionCode = error.code === 'VALIDATION_RATE_LIMITED'
+      || error.code === 'VALIDATION_CAPACITY_EXCEEDED'
+      || error.code === 'VALIDATION_INFRASTRUCTURE_FAILED'
+      ? error.code
+      : undefined;
     if (
       error.code === 'VALIDATION_RATE_LIMITED'
       || error.code === 'VALIDATION_CAPACITY_EXCEEDED'
@@ -253,7 +262,15 @@ export function projectWorkshopValidationHttpError(
       'Retry-After',
       String(Math.max(1, Math.ceil(error.retryAfterSeconds))),
     );
-    return Object.freeze({ response, code, status });
+    return Object.freeze({
+      response,
+      code,
+      status,
+      errorProjection: {
+        kind: 'WorkshopValidationAdmissionError',
+        ...(admissionCode === undefined ? {} : { code: admissionCode }),
+      },
+    });
   }
   if (error instanceof WorkshopValidationError) {
     const candidate = String(error.code);
@@ -263,6 +280,7 @@ export function projectWorkshopValidationHttpError(
     )[candidate];
     if (parsedCode.success && mapping) {
       code = parsedCode.data;
+      errorProjection = { kind: 'WorkshopValidationError', code };
     }
   }
   else if (error instanceof WorkshopIdentityError) {
@@ -274,7 +292,12 @@ export function projectWorkshopValidationHttpError(
     }
   }
   const response = workshopValidationHttpError(code, status);
-  return Object.freeze({ response, code, status: response.status });
+  return Object.freeze({
+    response,
+    code,
+    status: response.status,
+    ...(errorProjection === undefined ? {} : { errorProjection }),
+  });
 }
 
 export { hasNoQueryParameters };

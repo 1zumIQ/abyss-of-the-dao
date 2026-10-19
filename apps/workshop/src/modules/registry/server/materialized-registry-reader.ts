@@ -8,6 +8,8 @@ import {
   type RegistryTrustDomain,
 } from '@/modules/registry/domain/snapshot-common';
 import {
+  RegistrySnapshotFreshnessError,
+  RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain/snapshot-descriptor';
@@ -18,6 +20,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@/modules/registry/domain/snapshot-verification';
+import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 export type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
@@ -144,19 +147,19 @@ function resolveAuthenticatedIndexUrl(
     descriptor.trustDomain !== trustRoot.trustDomain
     || descriptor.contentBaseUrl !== trustRoot.contentBaseUrl
   ) {
-    throw new MaterializedRegistryReadError();
+    throw new RegistrySnapshotSignatureVerificationError();
   }
 
   const resolved = new URL(descriptor.indexPath, descriptor.contentBaseUrl).toString();
   if (resolved !== `${trustRoot.contentBaseUrl}${descriptor.indexPath}`) {
-    throw new MaterializedRegistryReadError();
+    throw new RegistrySnapshotSignatureVerificationError();
   }
   return resolved;
 }
 
 function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1): void {
   if (Date.now() < Date.parse(descriptor.createdAt)) {
-    throw new MaterializedRegistryReadError();
+    throw new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_NOT_YET_VALID');
   }
 }
 
@@ -224,7 +227,10 @@ export function createMaterializedRegistryReader(
 
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
     try {
-      const descriptorBytes = await readCurrentPointer();
+      const descriptorBytes = await runFailurePhase(
+        'registry_current_read',
+        readCurrentPointer,
+      );
       // Current is still read on every call. Only byte-for-byte equality with
       // an owned, fully verified descriptor can skip repeated canonical decode;
       // changed or invalid current bytes must pass the complete verifier.
@@ -238,13 +244,16 @@ export function createMaterializedRegistryReader(
             stableCurrentBytes.byteLength === entry.descriptorBytes.byteLength
             && entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])
           ) {
-            assertDescriptorHasStarted(entry.snapshot.descriptor);
+            runFailurePhaseSync('registry_descriptor_verify', () => (
+              assertDescriptorHasStarted(entry.snapshot.descriptor)
+            ));
             return readCachedSnapshot(identity)!;
           }
         }
       }
-      const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-        descriptorBytes,
+      const verifiedDescriptor = await runFailurePhase(
+        'registry_descriptor_verify',
+        () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes),
       );
       const descriptor = verifiedDescriptor.wire;
       const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
@@ -254,24 +263,27 @@ export function createMaterializedRegistryReader(
       if (inflight) return await inflight;
 
       const pending = (async () => {
-        const indexUrl = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
-        const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
-        if (!rawPublicKey) throw new MaterializedRegistryReadError();
+        const indexUrl = await runFailurePhase('registry_descriptor_verify', async () => {
+          const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+          const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
+          if (!rawPublicKey) throw new RegistrySnapshotSignatureVerificationError();
 
-        await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
-          trustDomain: trustRoot.trustDomain,
-          keyId: descriptor.signature.keyId,
-          rawPublicKey,
+          await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+            trustDomain: trustRoot.trustDomain,
+            keyId: descriptor.signature.keyId,
+            rawPublicKey,
+          });
+          assertDescriptorHasStarted(descriptor);
+          return url;
         });
-        assertDescriptorHasStarted(descriptor);
 
-        const indexBytes = await fetchImmutableBytes(
-          indexUrl,
-          Object.freeze({ cache: 'force-cache' }),
+        const indexBytes = await runFailurePhase(
+          'registry_index_read',
+          () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
         );
-        const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-          descriptor,
-          indexBytes,
+        const verifiedIndex = await runFailurePhase(
+          'registry_index_verify',
+          () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
         );
         const snapshot = Object.freeze({
           descriptor,
@@ -291,10 +303,12 @@ export function createMaterializedRegistryReader(
       });
       inflightSnapshots.set(descriptorIdentity, tracked);
       return await tracked;
-    } catch {
+    } catch (error) {
       // Never expose provider URLs, response bodies, key IDs, or verifier detail
       // through the public read-model boundary.
-      throw new MaterializedRegistryReadError();
+      const mapped = new MaterializedRegistryReadError();
+      transferFailurePhase(error, mapped);
+      throw mapped;
     }
   };
 }

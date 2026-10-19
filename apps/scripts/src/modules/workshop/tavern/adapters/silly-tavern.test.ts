@@ -667,7 +667,11 @@ describe('SillyTavern Workshop adapter', () => {
 
   it.each(['worldbook', 'character', 'global', 'preset'] as const)(
     'rejects an over-capacity %s observed collection', async (scope) => {
-      const entries = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 }, () => ({}));
+      const entries = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 }, (_, index) => (
+        scope === 'worldbook'
+          ? rawWorldbookEntry({ uid: index })
+          : { ...rawRegex(), id: `observed-${index}` }
+      ));
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ Current: entries }),
         captureWorkshopCharacterRegexes: () => characterRegexCapture(entries),
@@ -680,7 +684,9 @@ describe('SillyTavern Workshop adapter', () => {
         : scope === 'character'
           ? adapter.readCharacterRegexes()
           : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())
-        .rejects.toMatchObject({ diagnostic: { stage: 'content-projection' } });
+        .rejects.toMatchObject({ diagnostic: {
+          stage: 'content-projection', reason: 'size-limit-exceeded',
+        } });
     },
   );
 
@@ -1006,6 +1012,7 @@ describe('SillyTavern Workshop adapter', () => {
         stage: 'content-projection',
         field: 'character-regex.placement',
       },
+      input: { regex: { id: 'legacy-id', scriptName: 'Private name', placement: [99] } },
     });
   });
 

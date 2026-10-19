@@ -5,17 +5,19 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
-import type { WorkshopFailureContext } from '@/platform/observability';
 import {
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
+  sanitizeWorkshopSentryEvent,
+  WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
+  type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
   configureWorkshopServerObservability,
+  installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@/platform/observability/server';
-import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server';
 import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
@@ -46,10 +48,14 @@ export function workshopCloudflareSentryOptions(
       }
     : {
         dsn,
+        environment: readWorkshopFailureEnvironment(candidate),
+        normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+        maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
         sendDefaultPii: false,
         sendClientReports: false,
         enableLogs: false,
         defaultIntegrations: false,
+        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH })],
         skipOpenTelemetrySetup: true,
         enableRpcTracePropagation: false,
         tracePropagationTargets: [],
@@ -82,9 +88,7 @@ export function registerWorkshopObservability(): void {
     env as unknown as Readonly<Record<string, string | undefined>>,
   );
   sentryEnabled = dsn !== null;
-  configureWorkshopServerObservability(
-    dsn === null ? {} : { sentry: Sentry },
-  );
+  configureWorkshopServerObservability(dsn === null ? {} : { sentry: Sentry });
 }
 
 export const onWorkshopRequestError: Instrumentation.onRequestError = (
@@ -116,18 +120,3 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     // Vinext error reporting must never alter the fallback response.
   }
 };
-
-export function reportWorkshopFailure(
-  error: unknown,
-  context: WorkshopFailureContext,
-  request?: Request,
-) {
-  return reportWorkshopServerFailure(
-    error,
-    'cloudflare-worker',
-    withProviderRequestId(context, request),
-    readWorkshopFailureEnvironment(
-      env as unknown as Readonly<Record<string, string | undefined>>,
-    ),
-  );
-}

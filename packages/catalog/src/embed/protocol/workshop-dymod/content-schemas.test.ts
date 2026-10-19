@@ -5,10 +5,6 @@ import {
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
 } from './content-schemas';
-import {
-  workshopDymodRegexEntrySchemaV1,
-  workshopDymodWorldbookEntrySchemaV1,
-} from './contracts';
 
 const regex = {
   id: '550e8400-e29b-41d4-a716-446655440000',
@@ -27,11 +23,6 @@ const regex = {
 };
 
 describe('shared Workshop content fields', () => {
-  it('uses the same field contracts for signed DYM content', () => {
-    expect(workshopDymodWorldbookEntrySchemaV1).toBe(worldbookEntrySchemaV1);
-    expect(workshopDymodRegexEntrySchemaV1).toBe(regexEntrySchemaV1);
-  });
-
   it('preserves precise duplicate trigger and placement locations', () => {
     const triggers = worldbookExtensionsSchemaV1.shape.triggers.safeParse([
       'normal', 'swipe', 'normal', 'swipe',

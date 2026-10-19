@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
@@ -46,6 +48,7 @@ export function LoreEntryBottomNavigation({
   previousEntry: LoreIndexEntry | null;
   nextEntry: LoreIndexEntry | null;
 }) {
+  const t = useTranslations(messages);
   const searchNavigation = useContext(LoreSearchNavigationContext);
   const navigation = useMemo(() => {
     if (!searchNavigation?.isActive) {
@@ -88,19 +91,19 @@ export function LoreEntryBottomNavigation({
   );
 
   return (
-    <div className="c-character-detail__bottom-nav" role="navigation" aria-label="词条导航">
+    <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('loreEntryNavigation')}>
       {navigation.previousEntry ? (
         <a
           href={entryHref(navigation.previousEntry)}
           className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
         >
-          <span className="c-character-detail__bottom-nav-label">上一条</span>
+          <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
           <span className="c-character-detail__bottom-nav-name">{navigation.previousEntry.title}</span>
         </a>
       ) : (
         <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-          <span className="c-character-detail__bottom-nav-label">上一条</span>
-          <span className="c-character-detail__bottom-nav-name">无</span>
+          <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
+          <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
         </div>
       )}
       {navigation.nextEntry ? (
@@ -108,13 +111,13 @@ export function LoreEntryBottomNavigation({
           href={entryHref(navigation.nextEntry)}
           className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
         >
-          <span className="c-character-detail__bottom-nav-label">下一条</span>
+          <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>
           <span className="c-character-detail__bottom-nav-name">{navigation.nextEntry.title}</span>
         </a>
       ) : (
         <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-          <span className="c-character-detail__bottom-nav-label">下一条</span>
-          <span className="c-character-detail__bottom-nav-name">无</span>
+          <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>
+          <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
         </div>
       )}
     </div>

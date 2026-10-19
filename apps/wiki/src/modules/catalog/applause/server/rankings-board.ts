@@ -113,7 +113,7 @@ function projectEntries(
 ): ApplauseRankingsBoardEntry[] {
   return sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
     characterId,
-    name: NAME_BY_CHARACTER_ID.get(characterId) ?? '未知人物',
+    name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
     count: counts.get(characterId) ?? 0,
   })));
 }
@@ -158,7 +158,7 @@ export async function resolveMonthlyRankingsBoard(
     generatedAt: new Date().toISOString(),
     entries: sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
       characterId,
-      name: NAME_BY_CHARACTER_ID.get(characterId) ?? '未知人物',
+      name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
       count: counts.get(characterId)?.month ?? 0,
     }))),
   };
@@ -184,7 +184,7 @@ export async function resolveYearlyRankingsBoard(
     generatedAt: new Date().toISOString(),
     entries: sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
       characterId,
-      name: NAME_BY_CHARACTER_ID.get(characterId) ?? '未知人物',
+      name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
       count: counts.get(characterId)?.year ?? 0,
     }))),
   };

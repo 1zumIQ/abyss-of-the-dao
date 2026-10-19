@@ -1,8 +1,9 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+
 import {
-  ControlButton,
-  Controls,
   MiniMap,
   Panel,
   ReactFlow,
@@ -17,10 +18,11 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LocateFixed } from 'lucide-react';
+import { LocateFixed, Map, Maximize, Minus, Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -39,6 +41,11 @@ import {
   localPreviewConflictNodeActionLabel,
   type LocalPreviewConflictNodeAction,
 } from '../local-preview-conflict-action';
+import {
+  localPreviewGraphEdgeAccessibleText,
+  localPreviewGraphNodeAccessibleText,
+} from '../graph-text';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import {
   focusNeighborhood,
   overlayHighlightReferences,
@@ -65,7 +72,7 @@ export interface DependencyGraphProps {
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
-  /** 画布叠层追加内容(组件选择折叠区)。 */
+  /** Additional canvas overlay content, including component choices. */
   children?: ReactNode;
 }
 
@@ -88,21 +95,24 @@ const reactFlowProOptions = Object.freeze({
   hideAttribution: true,
 });
 
-const ariaLabelConfig = Object.freeze({
-  'node.a11yDescription.default': '按 Enter 或空格选择内容，使用 Tab 在内容之间移动焦点。',
-  'node.a11yDescription.keyboardDisabled': '依赖内容。',
+function createAriaLabelConfig(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
+  return Object.freeze({
+  'node.a11yDescription.default': t("press_enter_or_space_to_select_content_use_tab_to_move_focus_between_i"),
+  'node.a11yDescription.keyboardDisabled': t("dependency_content"),
   'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => (
-    `已移动到${direction}方向的内容`
+    t("moved_to_content_in_the_value_direction", { value1: direction })
   ),
-  'edge.a11yDescription.default': '按 Enter 选择依赖关系。',
-  'controls.ariaLabel': '依赖关系视图控制',
-  'controls.zoomIn.ariaLabel': '放大依赖关系视图',
-  'controls.zoomOut.ariaLabel': '缩小依赖关系视图',
-  'controls.fitView.ariaLabel': '显示完整依赖关系',
-  'controls.interactive.ariaLabel': '开启或关闭关系图操作',
-  'minimap.ariaLabel': '依赖关系缩略图',
-  'handle.ariaLabel': '依赖内容连接位置',
+  'edge.a11yDescription.default': t("press_enter_to_select_a_dependency"),
+  'controls.ariaLabel': t("dependency_view_controls"),
+  'controls.zoomIn.ariaLabel': t("zoom_in_dependency_view"),
+  'controls.zoomOut.ariaLabel': t("zoom_out_dependency_view"),
+  'controls.fitView.ariaLabel': t("fit_all_dependencies"),
+  'controls.interactive.ariaLabel': t("toggle_graph_interaction"),
+  'minimap.ariaLabel': t("dependency_minimap"),
+  'handle.ariaLabel': t("dependency_connection_position"),
 }) satisfies Partial<AriaLabelConfig>;
+}
+
 
 type TooltipState = Readonly<{
   edgeId: string;
@@ -143,13 +153,18 @@ function DependencyGraphFlow({
   onConflictAction?: DependencyGraphProps['onConflictAction'];
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
-  const { fitView, viewportInitialized } = useReactFlow<
+  const t = useTranslations(localPreviewGraphMessages);
+  const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
+  const disclosureName = useId();
+  const { fitView, viewportInitialized, zoomIn, zoomOut } = useReactFlow<
     DependencyGraphFlowNode,
     DependencyGraphFlowEdge
   >();
   const nodesInitialized = useNodesInitialized();
   const viewportWidth = useStore((state) => state.width);
   const viewportHeight = useStore((state) => state.height);
+  const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom);
+  const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
@@ -174,8 +189,8 @@ function DependencyGraphFlow({
       });
   }, [onConflictAction]);
 
-  // 诊断高亮是同步映射,不触发布局重算;布局因 graph 变化异步到达时,
-  // 旧帧继续渲染,选择与视口都不会丢失。
+  // Map diagnostic highlighting synchronously without rerunning layout. While new
+  // geometry arrives asynchronously, retain the old frame, selection, and viewport.
   const highlighted = useMemo(
     () => overlayHighlightReferences(graph, overlay),
     [graph, overlay],
@@ -204,6 +219,7 @@ function DependencyGraphFlow({
       : null;
     return {
       ...node,
+      ariaLabel: localPreviewGraphNodeAccessibleText(node.data.viewModel, t),
       selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
       data: {
         ...node.data,
@@ -212,7 +228,8 @@ function DependencyGraphFlow({
           disabled: pendingConflictNodeId !== null,
           label: localPreviewConflictNodeActionLabel(
             conflictAction,
-            node.data.viewModel.title,
+            localPreviewNodeLabelText(node.data.viewModel.label, t),
+            t,
           ),
           pending: pendingConflictNodeId === node.id,
           run: () => requestConflictAction(node.id, conflictAction),
@@ -222,6 +239,7 @@ function DependencyGraphFlow({
   }), [
     currentSelection,
     highlightedLayout.nodes,
+    t,
     neighborhood,
     onConflictAction,
     pendingConflictNodeId,
@@ -229,15 +247,21 @@ function DependencyGraphFlow({
   ]);
   const edges = useMemo(() => highlightedLayout.edges.map((edge) => ({
     ...edge,
+    ariaLabel: localPreviewGraphEdgeAccessibleText(
+      edge.data.viewModel,
+      edge.data.sourceLabel,
+      edge.data.targetLabel,
+      t,
+    ),
     selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,
     data: {
       ...edge.data,
       dimmed: neighborhood !== null && !neighborhood.edgeIds.has(edge.id),
     },
-  })), [currentSelection, highlightedLayout.edges, neighborhood]);
+  })), [currentSelection, highlightedLayout.edges, neighborhood, t]);
 
-  // 静态节点会同步提供完整几何;容器与 pan/zoom 挂载完成后,首次和真实
-  // 结构或容器尺寸变化共用一条下一帧取景路径。高亮、悬停与选择不重置用户视口。
+  // Static nodes immediately supply complete geometry. After container and pan/zoom
+  // mount, fit the initial and changed topology or dimensions on the next frame. Highlight, hover, and selection do not reset the viewport.
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
@@ -337,7 +361,7 @@ function DependencyGraphFlow({
   }, []);
 
   const handleEdgeClick = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
-    // 选择状态由 onEdgesChange 承载;点击只补充触屏友好的详情浮层。
+    // Selection is handled by onEdgesChange; click adds only the touch-friendly detail tooltip.
     setTooltip(tooltipPosition(event, edge.id));
   }, [tooltipPosition]);
 
@@ -349,6 +373,10 @@ function DependencyGraphFlow({
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
     if (event.key === 'Escape') clearSelection();
+    // React Flow's window-level Space handler otherwise cancels native disclosure activation.
+    if (event.key === ' ' && event.target instanceof HTMLElement && event.target.tagName === 'SUMMARY') {
+      event.stopPropagation();
+    }
   }, [clearSelection]);
 
   const handlePaneClick = clearSelection;
@@ -382,10 +410,10 @@ function DependencyGraphFlow({
       ref={containerRef}
     >
       {currentSelection ? null : (
-        <p className={styles.dependencyGraph__hint}>选择内容或依赖关系查看详情。</p>
+        <p className={styles.dependencyGraph__hint}>{t("select_content_or_a_dependency_to_view_details")}</p>
       )}
       <ReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>
-        aria-label="本地配置内容与依赖关系"
+        aria-label={t("local_configuration_content_and_dependencies")}
         ariaLabelConfig={ariaLabelConfig}
         autoPanOnNodeFocus
         colorMode="dark"
@@ -423,41 +451,85 @@ function DependencyGraphFlow({
         zoomOnScroll
       >
         <Panel position="top-left">
-          <DependencyGraphLegend defaultOpen={!compact} />
+          <DependencyGraphLegend defaultOpen={!compact} disclosureName={disclosureName} />
         </Panel>
-        <Controls
-          aria-label="依赖关系视图控制"
-          fitViewOptions={fitViewOptions}
-          orientation="horizontal"
+        <Panel
+          aria-label={t("dependency_view_controls")}
+          className={styles.dependencyGraph__controls}
           position="bottom-right"
-          showInteractive={false}
+          role="group"
         >
-          <ControlButton
-            aria-label="定位选中内容或依赖关系"
-            className={styles.dependencyGraph__locate}
+          <button
+            aria-label={t("zoom_in_dependency_view")}
+            className={styles.dependencyGraph__control}
+            disabled={maxZoomReached}
+            onClick={() => void zoomIn({ duration: 120 })}
+            title={t("zoom_in_dependency_view")}
+            type="button"
+          >
+            <Plus aria-hidden="true" />
+          </button>
+          <button
+            aria-label={t("zoom_out_dependency_view")}
+            className={styles.dependencyGraph__control}
+            disabled={minZoomReached}
+            onClick={() => void zoomOut({ duration: 120 })}
+            title={t("zoom_out_dependency_view")}
+            type="button"
+          >
+            <Minus aria-hidden="true" />
+          </button>
+          <button
+            aria-label={t("fit_all_dependencies")}
+            className={styles.dependencyGraph__control}
+            onClick={() => void fitView(fitViewOptions)}
+            title={t("fit_all_dependencies")}
+            type="button"
+          >
+            <Maximize aria-hidden="true" />
+          </button>
+          <button
+            aria-label={t("locate_selected_content_or_dependency")}
+            className={styles.dependencyGraph__control}
             disabled={!currentSelection}
             onClick={focusSelection}
-            title="定位选中内容或依赖关系"
+            title={t("locate_selected_content_or_dependency")}
+            type="button"
           >
-            <LocateFixed className={styles.dependencyGraph__locateIcon} size={16} />
-          </ControlButton>
-        </Controls>
-        <MiniMap
-          aria-label="依赖关系缩略图"
-          className={styles.dependencyGraph__minimap}
-          nodeColor={(node: DependencyGraphFlowNode) => (
-            node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
-          )}
-          nodeStrokeColor="var(--line-strong)"
-          pannable
-          position="bottom-left"
-          zoomable
-        />
+            <LocateFixed aria-hidden="true" />
+          </button>
+        </Panel>
+        <Panel position="bottom-left">
+          <details className={styles.dependencyGraph__minimapDisclosure} name={disclosureName} open={compact}>
+            <summary
+              aria-label={t("toggle_minimap")}
+              className={styles.dependencyGraph__minimapToggle}
+              title={t("toggle_minimap")}
+            >
+              <span className={styles.dependencyGraph__minimapExpand}>
+                <Map aria-hidden="true" />{t("minimap")}
+              </span>
+              <span className={styles.dependencyGraph__minimapMinimize}>
+                <Minus aria-hidden="true" />
+              </span>
+            </summary>
+            <MiniMap
+              aria-label={t("dependency_minimap")}
+              className={styles.dependencyGraph__minimap}
+              nodeColor={(node: DependencyGraphFlowNode) => (
+                node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
+              )}
+              nodeStrokeColor="var(--line-strong)"
+              pannable
+              zoomable
+            />
+          </details>
+        </Panel>
       </ReactFlow>
       {tooltip && tooltipEdge ? (
         <DependencyGraphTooltip
           below={tooltip.below}
-          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data)}
+          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data, t)}
           x={tooltip.x}
           y={tooltip.y}
         />
@@ -474,6 +546,7 @@ export function DependencyGraph({
   onSelectedNodeIdChange,
   children,
 }: DependencyGraphProps) {
+  const t = useTranslations(localPreviewGraphMessages);
   const layout = useDependencyGraphLayout(graph);
 
   return (
@@ -494,8 +567,7 @@ export function DependencyGraph({
         </ReactFlowProvider>
       ) : (
         <p className={styles.dependencyGraph__loading} role="status">
-          正在整理依赖关系…
-        </p>
+          {t("arranging_dependencies")}</p>
       )}
       {children}
     </div>

@@ -26,7 +26,7 @@ describe('Workshop validation HTTP errors', () => {
       schemaVersion: 1,
       data: {
         code: 'VALIDATION_RUN_NOT_FOUND',
-        message: 'The requested Workshop validation run does not exist',
+        message: expect.any(String),
       },
     });
   });
@@ -51,13 +51,32 @@ describe('Workshop validation HTTP errors', () => {
   });
 
   it('uses fixed public messages instead of caller-provided details', async () => {
-    const response = workshopValidationHttpError('CATALOG_SNAPSHOT_FAILED');
+    const privateDetail = 'postgres connection failed at private/catalog/pathname';
+    const { response, errorProjection } = projectWorkshopValidationHttpError(
+      new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED', privateDetail),
+    );
     const text = await response.text();
 
     expect(response.status).toBe(503);
-    expect(text).toContain('trusted Workshop catalog');
-    expect(text).not.toContain('postgres');
-    expect(text).not.toContain('pathname');
+    expect(JSON.parse(text)).toMatchObject({ data: { code: 'CATALOG_SNAPSHOT_FAILED' } });
+    expect(text).not.toContain(privateDetail);
+    expect(errorProjection).toEqual({
+      kind: 'WorkshopValidationError',
+      code: 'CATALOG_SNAPSHOT_FAILED',
+    });
+  });
+
+  it('does not project unrecognized codes from a known error class', () => {
+    const error = Object.assign(
+      new WorkshopValidationError('VALIDATION_INFRASTRUCTURE_FAILED', 'private message'),
+      { code: 'private-provider-code' },
+    );
+
+    const outcome = projectWorkshopValidationHttpError(error);
+
+    expect(outcome.code).toBe('SERVICE_UNAVAILABLE');
+    expect(outcome.status).toBe(503);
+    expect(outcome.errorProjection).toBeUndefined();
   });
 
   it('preserves the unpublished-content quota error during submission', async () => {
@@ -97,6 +116,12 @@ describe('Workshop validation admission failure projection', () => {
       expect(outcome.response.status).toBe(status);
       expect(outcome.response.headers.get('Retry-After')).toBe(retryAfter);
       expect(outcome.response.headers.get('Cache-Control')).toContain('no-store');
+      expect(outcome.errorProjection).toEqual({
+        kind: error instanceof WorkshopValidationAdmissionError
+          ? 'WorkshopValidationAdmissionError'
+          : 'WorkshopValidationError',
+        code,
+      });
       await expect(outcome.response.json()).resolves.toMatchObject({
         schemaVersion: 1,
         data: { code, message: expect.any(String) },

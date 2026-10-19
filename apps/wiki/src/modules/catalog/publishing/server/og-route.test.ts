@@ -6,15 +6,17 @@ import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type { ShareReader } from '@/modules/catalog/sharing/server';
 
 describe('OG route', () => {
-  it('rejects direct latest OG requests', async () => {
-    const handler = createTestHandler();
+  it.each(['latest', 'bad'])('rejects direct OG version %s', async (version) => {
+    const rendered: unknown[] = [];
+    const handler = createTestHandler(rendered);
 
-    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
+    const response = await handler.GET(new Request(`https://example.test/api/og?name=林若悠&version=${version}`));
 
     expect(response.status).toBe(400);
     expect(await response.text()).toBe('Invalid version');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(rendered).toHaveLength(0);
   });
 
   it('rejects direct OG requests without a version', async () => {
@@ -214,7 +216,7 @@ describe('OG route', () => {
     expect(collectImageSources(rendered[0]).some((src) => src.startsWith('https://example.test/_next/static/'))).toBe(false);
   });
 
-  it('uses the legacy concrete version when a stored share payload has no version', async () => {
+  it('renders retained short-share payloads without a version', async () => {
     const rendered: unknown[] = [];
     const handler = createTestHandler(rendered, {
       async get() {
@@ -245,8 +247,8 @@ describe('OG route', () => {
     const imageSources = collectImageSources(rendered[0]);
 
     expect(response.status).toBe(200);
-    expect(renderedText).toContain('分享已过期');
-    expect(renderedText).toContain('进入《道渊》WIKI首页');
+    expect(renderedText).toContain("Share expired");
+    expect(renderedText).toContain('Visit Daoyuan WIKI');
     expect(imageSources).toContain('data:image/png;base64,test');
   });
 

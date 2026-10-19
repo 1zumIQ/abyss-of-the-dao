@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { buildCatalogData } from './build-data';
 import {
   buildCharacterData,
@@ -18,6 +20,7 @@ import {
   AFFILIATIONS,
 } from '@daoyuan/catalog/character/domain';
 import { applauseCharacterRegistryCodec } from '@daoyuan/catalog/applause/domain';
+import { catalogSearchManifestCodec } from '@daoyuan/catalog/search';
 import {
   catalogChangelogCodec,
   datasetCharacterCodec,
@@ -46,6 +49,131 @@ type GeneratedSearchModule = Readonly<{
 function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
 }
+
+const timestampedArtifactCodecs = {
+  'index.json': datasetIndexCodec,
+  'lore/index.json': datasetLoreIndexCodec,
+  'fortunes/index.json': datasetFortuneIndexCodec,
+  'search/manifest.json': catalogSearchManifestCodec,
+} as const;
+
+function generatedTreeHashes(generatedRoot: string): Record<string, string> {
+  const timestamps = new Map<string, string>();
+  const timestampedPaths = new Map(REGISTERED_VERSION_KEYS.flatMap((version) => (
+    Object.entries(timestampedArtifactCodecs).map(([file, codec]) => {
+      const relativePath: string = `catalog/${version}/${file}`;
+      return [relativePath, { version, codec }] as const;
+    })
+  )));
+  return Object.fromEntries(fs.readdirSync(generatedRoot, {
+    recursive: true, withFileTypes: true,
+  }).filter((entry) => !entry.isDirectory()).map((entry) => {
+    const filePath = path.join(entry.parentPath, entry.name);
+    const relativePath = path.relative(generatedRoot, filePath).split(path.sep).join('/');
+    let contents: string | Buffer = fs.readFileSync(filePath);
+    const timestamped = timestampedPaths.get(relativePath);
+    if (timestamped) {
+      const value: unknown = JSON.parse(contents.toString('utf8'));
+      if (!contents.equals(Buffer.from(`${JSON.stringify(value, null, 2)}\n`))) {
+        throw new Error(`Unexpected generated JSON format: ${relativePath}`);
+      }
+      const { generatedAt } = timestamped.codec.decode(value).data;
+      const previous = timestamps.get(timestamped.version);
+      if (previous !== undefined && previous !== generatedAt) {
+        throw new Error(`Inconsistent generatedAt in ${timestamped.version}: ${relativePath}`);
+      }
+      timestamps.set(timestamped.version, generatedAt);
+      // Validate with the owning codec, then retain the raw fields: parsing
+      // would otherwise strip unknown metadata that must also match.
+      const envelope = z.looseObject({
+        data: z.record(z.string(), z.unknown()),
+      }).parse(value);
+      contents = JSON.stringify({
+        ...envelope,
+        data: { ...envelope.data, generatedAt: undefined },
+      });
+    }
+    return [relativePath, createHash('sha256').update(contents).digest('hex')];
+  }));
+}
+
+describe('generated artifact freshness', () => {
+  function fixture(generatedAt: string) {
+    return {
+      'catalog/manifest.ts': 'export const versions = ["v52"];\n',
+      'catalog/v52/search/characters.orama.json': '{"documents":[]}\n',
+      'catalog/v52/index.json': `${JSON.stringify({
+        ...datasetIndexCodec.encode({
+          sourceVersion: 'v52', generatedAt,
+          stats: {
+            sourceEntries: 0, characterCount: 0, imageCount: 0,
+            excludedEntries: 0, namelessCount: 0, missingGenderCount: 0,
+            missingRealmCount: 0, missingImageCount: 0,
+          },
+          characters: [],
+        }),
+        metadata: { generatedAt: 'preserved' },
+      }, null, 2)}\n`,
+      'catalog/v52/fortunes/index.json': `${JSON.stringify(datasetFortuneIndexCodec.encode({
+        sourceVersion: 'v52', generatedAt,
+        stats: {
+          fortuneCount: 0,
+          byCategory: {
+            true: 0, restricted: 0, female: 0, neutral: 0, male: 0,
+            'heavy-female': 0, heavy: 0,
+          },
+        },
+        categories: [], fortunes: [],
+      }), null, 2)}\n`,
+    };
+  }
+
+  function hashFixture(files: Record<string, string>) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-freshness-'));
+    try {
+      for (const [file, contents] of Object.entries(files)) {
+        const pathname = path.join(directory, file);
+        fs.mkdirSync(path.dirname(pathname), { recursive: true });
+        fs.writeFileSync(pathname, contents);
+      }
+      return generatedTreeHashes(directory);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it('ignores only consistent per-version generation timestamps', () => {
+    expect(hashFixture(fixture('1970-01-01T00:00:00.000Z')))
+      .toEqual(hashFixture(fixture('2026-10-14T00:00:00.000Z')));
+  });
+
+  it.each(['missing', 'stale', 'content', 'metadata'] as const)('detects %s drift', (kind) => {
+    const original = fixture('1970-01-01T00:00:00.000Z');
+    const changed: Record<string, string> = { ...original };
+    if (kind === 'missing') delete changed['catalog/manifest.ts'];
+    if (kind === 'stale') changed['public/stale.json'] = '{}';
+    if (kind === 'content') changed['catalog/v52/search/characters.orama.json'] = '{"documents":[1]}\n';
+    if (kind === 'metadata') {
+      changed['catalog/v52/index.json'] = original['catalog/v52/index.json']
+        .replace('preserved', 'changed');
+    }
+    expect(hashFixture(changed)).not.toEqual(hashFixture(original));
+  });
+
+  it('rejects partial timestamp updates within a version', () => {
+    const files = fixture('1970-01-01T00:00:00.000Z');
+    files['catalog/v52/index.json'] = files['catalog/v52/index.json']
+      .replace('1970-01-01T00:00:00.000Z', '2026-10-14T00:00:00.000Z');
+    expect(() => hashFixture(files)).toThrow('Inconsistent generatedAt in v52');
+  });
+
+  it('rejects byte-only JSON formatting drift', () => {
+    const files = fixture('1970-01-01T00:00:00.000Z');
+    files['catalog/v52/index.json'] = files['catalog/v52/index.json']
+      .replace('preserved', 'pr\\u0065served');
+    expect(() => hashFixture(files)).toThrow('Unexpected generated JSON format');
+  });
+});
 
 function expectImageAgnosticCharacters(data: ReturnType<typeof buildCharacterData>) {
   for (const character of data.characters) {
@@ -381,6 +509,12 @@ describe('real data build', () => {
         path.join(testOutputRoot, 'generated/catalog/changelog.json'),
       ));
       expect(changelogEnvelope.data.entries).toHaveLength(REGISTERED_VERSION_KEYS.length);
+
+      expect(
+        generatedTreeHashes(path.join(root, 'generated')),
+        'Catalog Data is stale. Run pnpm build:data and commit the generated changes.',
+      )
+        .toEqual(generatedTreeHashes(path.join(testOutputRoot, 'generated')));
     } finally {
       vi.unstubAllEnvs();
       fs.rmSync(testOutputRoot, { recursive: true, force: true });

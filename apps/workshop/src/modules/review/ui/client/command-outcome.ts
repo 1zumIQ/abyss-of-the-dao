@@ -1,5 +1,4 @@
 'use client';
-
 export type ReviewCommandOutcome<Result> =
   | Readonly<{ status: 'committed'; value: Result }>
   | Readonly<{ status: 'failed'; error: unknown }>;

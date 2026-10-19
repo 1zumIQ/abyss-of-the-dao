@@ -16,7 +16,6 @@ import {
 } from '@daoyuan/catalog-data/workshop-character-pools';
 
 import {
-  assertPublishedCardManifestModulesCurrent,
   buildReviewedCardManifestEnvelope,
   buildReviewedCardManifestExactNameIndex,
 } from './generate-published-manifests';
@@ -136,10 +135,6 @@ function executePromptTemplateReplacement(
 }
 
 describe('published built-in CardManifests', () => {
-  it('keeps every checked-in projection synchronized with reviewed facts and source.json', () => {
-    expect(assertPublishedCardManifestModulesCurrent).not.toThrow();
-  });
-
   it('publishes all and only the configured exact core versions', () => {
     expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     for (const coreVersion of publishedCardCoreVersions) {

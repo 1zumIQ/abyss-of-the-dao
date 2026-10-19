@@ -1,10 +1,15 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
   EDITOR_SECTION_GROUPS,
+  getEditorSectionGroups,
   draftEditorPath,
   editorSectionFromPathname,
   type DraftEditorSection,
@@ -17,8 +22,11 @@ export interface EditorSectionSelectProps {
 }
 
 /** Compact section switcher rendered in the top bar below the 64rem breakpoint. */
-export function EditorSectionSelect({ draftId, groups = EDITOR_SECTION_GROUPS }: EditorSectionSelectProps) {
-  const pathname = usePathname();
+export function EditorSectionSelect({ draftId, groups }: EditorSectionSelectProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  groups ??= getEditorSectionGroups(locale);
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const router = useRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selected = editorSectionFromPathname(pathname).id;
@@ -34,7 +42,7 @@ export function EditorSectionSelect({ draftId, groups = EDITOR_SECTION_GROUPS }:
     <NativeSelect
       className="c-ed-topbar__select"
       value={selected}
-      aria-label="切换编辑分区"
+      aria-label={translateCopy("editorsectionselect.switchEditorSection")}
       onChange={(event) => {
         void navigate(event.target.value as DraftEditorSection);
       }}

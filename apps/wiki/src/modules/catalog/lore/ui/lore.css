@@ -20,7 +20,7 @@
   justify-items: start;
   min-height: clamp(12rem, 35dvh, 24rem);
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 24%, transparent);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-card-sm);
   padding: clamp(1rem, 4vw, 2rem);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
 }

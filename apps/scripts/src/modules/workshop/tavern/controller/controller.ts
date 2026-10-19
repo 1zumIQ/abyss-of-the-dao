@@ -6,10 +6,6 @@ import {
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernApplyPlanSchemaV1,
-  workshopTavernArtifactTransferSchemaV1,
-  workshopTavernRegistrySnapshotTransferSchemaV1,
-  workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
@@ -2277,10 +2273,7 @@ export class WorkshopTavernController {
     }
   }
 
-  async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV1.safeParse(input);
-    if (!decoded.success) return;
-    const message = decoded.data;
+  async handle(message: WorkshopTavernFrameMessage, emit: Emit): Promise<void> {
     if (
       message.channelId !== this.#channelId
       || message.sessionNonce !== this.#sessionNonce
@@ -2643,19 +2636,7 @@ export class WorkshopTavernController {
     try {
       const capture = this.#capture;
       if (!capture) throw new WorkshopTavernHostError('snapshot-unavailable', 'Snapshot is unavailable');
-      const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
-      failureDiagnostic = {
-        stage: 'action-input',
-        field: 'registry-snapshot',
-      };
-      const registrySnapshot =
-        workshopTavernRegistrySnapshotTransferSchemaV1.parse(
-          message.registrySnapshot,
-        );
-      failureDiagnostic = { stage: 'action-input', field: 'artifacts' };
-      const artifacts = message.artifacts.map((artifact) => (
-        workshopTavernArtifactTransferSchemaV1.parse(artifact)
-      ));
+      const { plan, registrySnapshot, artifacts } = message;
       failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
       assertPlanClosure(capture, plan);
       failureDiagnostic = {
@@ -2974,7 +2955,11 @@ export class WorkshopTavernController {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
       if (!conflict) {
-        reportWorkshopTavernFailure('prepared apply', error, message.actionId);
+        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
+          diagnostic: failureDiagnostic,
+          scope: prepared.scope,
+          environment: prepared.capture.state.environment,
+        });
       }
       const diagnostic = safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,

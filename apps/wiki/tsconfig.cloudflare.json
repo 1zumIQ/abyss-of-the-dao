@@ -19,6 +19,10 @@
     "src/proxy.ts",
     "vite.config.ts"
   ],
+  "files": [
+    "src/platform/providers/cloudflare/notifications/deletion.test.ts",
+    "src/platform/providers/cloudflare/notifications/discovery-ordering.test.ts"
+  ],
   "exclude": [
     "node_modules",
     "src/**/*.test.ts",

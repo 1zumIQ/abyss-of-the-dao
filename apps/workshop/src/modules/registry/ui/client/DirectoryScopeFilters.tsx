@@ -1,5 +1,10 @@
 'use client';
 
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   useCallback,
   useEffect,
@@ -12,6 +17,9 @@ import {
 import { ArrowUpCircle, Boxes, CircleCheck, List, Star, type LucideIcon } from 'lucide-react';
 
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+
+type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
 export type DirectoryScope = 'all' | 'installed';
 export type DirectoryInstalledScope = 'all' | 'updatable';
@@ -33,10 +41,7 @@ type ScopeItem = Readonly<{ packageId: string; latestRelease: { version: string 
 
 const EMPTY_INSTALLED_PACKAGES: ReadonlySet<string> = new Set();
 
-/**
- * 目录范围是会话内的展示筛选:只作用于已加载的条目集合,不写 URL、不影响
- * Registry 查询,所以切换范围只是换一个过滤视图。
- */
+/** Directory scope is an in-session display filter over loaded items. It does not change URL state or Registry queries. */
 export function useDirectoryScope<Item extends ScopeItem>(
   items: readonly Item[],
   installedPackageIds: ReadonlySet<string> = EMPTY_INSTALLED_PACKAGES,
@@ -73,27 +78,28 @@ export function useDirectoryScope<Item extends ScopeItem>(
  */
 export function directoryScopeEmptyState(
   scope: DirectoryScope,
-  installedScope: DirectoryInstalledScope,
+  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation
 ): Readonly<{ title: string; description: string }> | null {
   if (scope !== 'installed') return null;
   return installedScope === 'updatable'
-    ? { title: '当前筛选下没有可更新的内容', description: '已安装的扩展发布了新版本时才会出现在这里。' }
-    : { title: '当前筛选下没有已安装的内容', description: '待安装的内容在应用到角色卡后才会出现在这里。' };
+    ? { title: t("no_updates_available_under_the_current_filters"), description: t("content_appears_here_when_an_installed_extension_releases_a_new_versio") }
+    : { title: t("no_installed_content_under_the_current_filters"), description: t("pending_content_appears_here_after_it_is_applied_to_the_character_card") };
 }
 
 const SCOPE_OPTIONS = [
-  { value: 'all', label: '全部类型', icon: Boxes },
-  { value: 'installed', label: '已安装', icon: CircleCheck },
+  { value: 'all', label: "all_works", icon: Boxes },
+  { value: 'installed', label: "installed", icon: CircleCheck },
 ] as const;
 
-const FAVORITES_OPTION = { label: '已收藏', icon: Star, title: '收藏功能暂未开放' } as const;
+const FAVORITES_OPTION = { label: "favorited", icon: Star, title: "favorites_are_not_available_yet" } as const;
 
-/** Compact layouts render these as icons only, so each keeps a label too; the
- * icons stay legible next to the level-1 set at 0.75rem, and "全部" must not
- * reuse the level-1 Boxes glyph. */
+/**
+ * Compact layouts use icons, retaining accessible labels. Keep them legible at 0.75rem and use a distinct glyph
+ * for the nested All option.
+ */
 const INSTALLED_SCOPE_OPTIONS = [
-  { value: 'all', label: '全部', icon: List },
-  { value: 'updatable', label: '可更新', icon: ArrowUpCircle },
+  { value: 'all', label: "all", icon: List },
+  { value: 'updatable', label: "update_available", icon: ArrowUpCircle },
 ] as const;
 
 /**
@@ -136,14 +142,10 @@ function ScopeOption({ label, icon: Icon, checked, tabbable, className, disabled
 }
 
 /**
- * 目录范围 segment control：一级范围 + 嵌在“已安装”段内的二级范围。折叠时该段
- * 显示一级标签与灰显的二级预览,展开后两个二级选项平铺在指示器胶囊上;展开、
- * 预览高亮与指示器滑动全部由 CSS 过渡驱动。
- *
- * 手写 radiogroup 而非 ToggleGroup:二级选项必须嵌在父单元内部,按钮无法嵌套。
- * 折叠态的二级预览本身不是控件,只是一层 aria-hidden 的命中区:标签居中排布,
- * 无法同时充当左右两半的点击目标,所以命中区单独铺一层。三层都由同一份
- * INSTALLED_SCOPE_OPTIONS 和同一个 selectInstalledScope 生成,不会各自漂移。
+ * Directory scope has a primary row and nested installed scopes. CSS transitions control preview and indicator
+ * movement. Use a manual radiogroup because nested buttons are invalid. The collapsed preview is a
+ * noninteractive, hidden hit region; one INSTALLED_SCOPE_OPTIONS table and one selection operation drive all
+ * layers.
  */
 export function DirectoryScopeFilters({
   scope,
@@ -152,6 +154,7 @@ export function DirectoryScopeFilters({
   onInstalledScopeChange,
   compact = false,
 }: DirectoryScopeControls & { compact?: boolean }) {
+  const t = useTranslations(registryMessages);
   const [previewScope, setPreviewScope] = useState<DirectoryInstalledScope | null>(null);
   const scopeButtons = useRef(new Map<DirectoryScope, HTMLButtonElement>());
   const subScopeButtons = useRef(new Map<DirectoryInstalledScope, HTMLButtonElement>());
@@ -223,13 +226,15 @@ export function DirectoryScopeFilters({
 
   return (
     <div
-      className={`c-directory-scope${compact ? ' c-directory-scope--compact' : ''}`}
+      className={`c-directory-scope c-app-entrance__segments${compact ? ' c-directory-scope--compact' : ''}`}
       role="radiogroup"
-      aria-label="目录范围"
+      aria-label={t("directory_scope")}
       data-scope={scope}
       style={{
         /* The two selectable scopes plus the disabled favorites placeholder. */
         '--scope-control-count': SCOPE_OPTIONS.length + 1,
+        /* Leads the list controls; the sort capsule follows it on the shared entrance timeline. */
+        '--app-entrance-segment-index': 0,
       } as CSSProperties}
     >
       {SCOPE_OPTIONS.map((option, optionIndex) => {
@@ -247,7 +252,7 @@ export function DirectoryScopeFilters({
             data-active={active}
           >
             <ScopeOption
-              label={option.label}
+              label={t(option.label)}
               icon={option.icon}
               checked={active}
               tabbable={tabbable}
@@ -271,7 +276,7 @@ export function DirectoryScopeFilters({
                       {compact ? <sub.icon aria-hidden="true" /> : (
                         <>
                           <sub.icon aria-hidden="true" />
-                          {sub.label}
+                          {t(sub.label)}
                         </>
                       )}
                     </span>
@@ -298,13 +303,13 @@ export function DirectoryScopeFilters({
                 <div
                   className="c-directory-scope__sub"
                   role="radiogroup"
-                  aria-label="已安装范围"
+                  aria-label={t("installed_scope")}
                   data-checked={installedScope}
                 >
                   {INSTALLED_SCOPE_OPTIONS.map((sub, subIndex) => (
                     <ScopeOption
                       key={sub.value}
-                      label={sub.label}
+                      label={t(sub.label)}
                       icon={sub.icon}
                       checked={installedScope === sub.value}
                       tabbable={installedScope === sub.value}
@@ -326,9 +331,9 @@ export function DirectoryScopeFilters({
       })}
       <div className="c-directory-scope__cell">
         <ScopeOption
-          label={FAVORITES_OPTION.label}
+          label={t(FAVORITES_OPTION.label)}
           icon={FAVORITES_OPTION.icon}
-          title={FAVORITES_OPTION.title}
+          title={t(FAVORITES_OPTION.title)}
           disabled
           checked={false}
           tabbable={false}

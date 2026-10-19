@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopAuthoringHttpHandlers } from './authoring-handlers';
 
@@ -47,7 +50,39 @@ function serviceWith(
   };
 }
 
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop authoring HTTP handlers', () => {
+  it('correlates a service initialization outage with a safe runtime phase', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const handlers = createWorkshopAuthoringHttpHandlers({
+      getRequestService: () => { throw new Error('private runtime configuration'); },
+      environment,
+    });
+
+    const response = await handlers.deleteUnpublishedPackage(requestWith(
+      'DELETE', `/workshop/api/authoring/packages/${packageRecordId}`,
+      { schemaVersion: 1, data: {} },
+    ), parameters({ packageRecordId }));
+
+    expect(response.status).toBe(503);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'delete_unpublished_package',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'runtime_initialization', classification: 'unknown' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
+    await expect(response.text()).resolves.not.toContain('private runtime configuration');
+  });
+
   it('checks the exact zone flag before body, service, session, or database work', async () => {
     const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
     const handlers = createWorkshopAuthoringHttpHandlers({

@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
 
 import {
   createContext,
@@ -24,12 +29,12 @@ import {
 
 import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
+import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
 import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
-  validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
 import { validationFindingMessage } from './issue-presentation';
@@ -52,6 +57,7 @@ export type AuthoringIssuesContextValue = Readonly<{
   validation: AuthoringValidationView | null;
   /** Human-readable message when run polling gave up; null while healthy. */
   pollFailure: string | null;
+  pollFailureDetails: WorkshopAuthoringFailureDetails | null;
   /** Restarts run polling after it gave up. */
   retryPoll: () => void;
   findings: readonly ValidationFindingV1[];
@@ -132,15 +138,17 @@ export function AuthoringIssuesProvider({
   children,
   editor,
 }: AuthoringIssuesProviderProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
     observedEditorValidation: editor.validation,
-    value: validationViewFromEditor(editor.validation),
+    value: editor.validation,
   }));
   if (validationState.observedEditorValidation !== editor.validation) {
     setValidationState({
       observedEditorValidation: editor.validation,
-      value: validationViewFromEditor(editor.validation),
+      value: editor.validation,
     });
   }
   const validation = validationState.value;
@@ -166,9 +174,12 @@ export function AuthoringIssuesProvider({
   const pollFailure = validationPoll.stopped
     ? presentWorkshopAuthoringFailure(
         validationPoll.error,
-        '无法刷新校验状态',
+        translateCopy("authoringissuesprovider.validationStatusCouldNotBeRefreshed"), locale,
       )
     : null;
+  const pollFailureDetails = useMemo(() => validationPoll.stopped
+    ? getWorkshopAuthoringFailureDetails(validationPoll.error)
+    : null, [validationPoll.error, validationPoll.stopped]);
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,
     WorkshopDataError,
@@ -194,13 +205,13 @@ export function AuthoringIssuesProvider({
     async (key) => {
       const offset = key[5];
       if (typeof offset !== 'number') {
-        throw new WorkshopDataError('decode', '校验分页标识无效');
+        throw new WorkshopDataError('decode', translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"));
       }
       const page = await getValidationFindings(editor.draft.draftId, offset);
       if (page.validationRunId !== validationRunId) {
         throw new WorkshopDataError(
           'decode',
-          '校验报告已变化，请查看最新问题',
+          translate(messages, 'en', "authoringissuesprovider.theValidationReportHasChangedViewTheLatestIssues"),
           200,
         );
       }
@@ -227,7 +238,7 @@ export function AuthoringIssuesProvider({
   const loadingMore = findingsState.isLoading || findingsState.isValidating;
   const setFindingsPageCount = findingsState.setSize;
   const loadError = findingsState.error
-    ? presentWorkshopAuthoringFailure(findingsState.error, '无法载入校验问题')
+    ? presentWorkshopAuthoringFailure(findingsState.error, translateCopy("authoringissuesprovider.validationIssuesCouldNotBeLoaded"), locale)
     : null;
   const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
@@ -238,7 +249,7 @@ export function AuthoringIssuesProvider({
       id: `validation:${validationRunId ?? 'unknown'}:${finding.ruleId}:${finding.code}:${index}`,
       source: 'validation' as const,
       severity: finding.severity,
-      message: validationFindingMessage(finding),
+      message: validationFindingMessage(finding, locale),
       code: `${finding.ruleId} · ${finding.code}`,
       locator: finding.locator,
       currentForFields: validationCurrent,
@@ -256,7 +267,7 @@ export function AuthoringIssuesProvider({
     editor.rejection?.feedback,
     findings,
     validationRunId,
-    validationCurrent,
+    validationCurrent, locale,
   ]);
 
   const loadMoreFindings = useCallback(async () => {
@@ -268,6 +279,7 @@ export function AuthoringIssuesProvider({
     issues,
     validation,
     pollFailure,
+    pollFailureDetails,
     retryPoll: validationPoll.retry,
     findings,
     nextOffset,
@@ -284,6 +296,7 @@ export function AuthoringIssuesProvider({
     loadingMore,
     nextOffset,
     pollFailure,
+    pollFailureDetails,
     replaceValidationRun,
     totalFindings,
     validation,

@@ -1,4 +1,8 @@
 'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { ChevronDown } from 'lucide-react';
@@ -26,27 +30,30 @@ type CreateOption = Readonly<{
   href: Route;
 }>;
 
-const CREATE_OPTIONS: readonly CreateOption[] = [
-  { key: 'character', label: '快速上传角色', href: createCharacterPath },
-  { key: 'mod', label: '创建 MOD', href: createModPath },
-  { key: 'dlc', label: '创建官方 DLC', href: createDlcPath },
+function getCreateOptions(locale: Locale = DEFAULT_LOCALE): readonly CreateOption[] {
+  return [
+  { key: 'character', label: translate(messages, locale, "createOptions.quickCharacterUpload"), href: createCharacterPath },
+  { key: 'mod', label: translate(messages, locale, "createOptions.createMod"), href: createModPath },
+  { key: 'dlc', label: translate(messages, locale, "createOptions.createOfficialDlc"), href: createDlcPath },
 ];
+}
+
+
 
 function createOptions({
   canCreateDlc,
   canCreateMod,
-}: CreatePermission): readonly CreateOption[] {
-  return CREATE_OPTIONS.filter((option) => (
+}: CreatePermission, locale: Locale = DEFAULT_LOCALE): readonly CreateOption[] {
+  return getCreateOptions(locale).filter((option) => (
     option.key === 'dlc' ? canCreateDlc : canCreateMod
   ));
 }
 
-/**
- * 创作中心的新建入口:桌面页头按钮与移动端顶栏 action 共享同一份
- * 「创建 MOD / 创建官方 DLC」选项与权限过滤。
- */
+/** Creation entry points share MOD/DLC options and permission filtering between the desktop header and mobile top bar. */
 export function DashboardCreateAction(permissions: CreatePermission) {
-  const options = createOptions(permissions);
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const options = createOptions(permissions, locale);
   const router = useRouter();
 
   if (options.length === 0) return null;
@@ -65,8 +72,7 @@ export function DashboardCreateAction(permissions: CreatePermission) {
     <DropdownMenuPrimitive.Root key={permissions.disabled ? 'paused' : 'active'}>
       <DropdownMenuPrimitive.Trigger asChild>
         <Button type="button" disabled={permissions.disabled}>
-          新建作品
-          <ChevronDown data-icon="inline-end" aria-hidden="true" />
+          {translateCopy("dashboardcreateaction.newWork")}<ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
@@ -92,9 +98,11 @@ export function DashboardCreateAction(permissions: CreatePermission) {
   );
 }
 
-/** 移动端顶栏独立 action:与桌面按钮行为一致,注册为 `c-mobile-topbar__action`。 */
+/** Mobile top-bar action matches desktop behavior and registers as c-mobile-topbar__action. */
 export function DashboardCreateTopbarAction(permissions: CreatePermission) {
-  const options = createOptions(permissions);
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const options = createOptions(permissions, locale);
   const router = useRouter();
 
   if (options.length === 0) return null;
@@ -120,8 +128,8 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
           type="button"
           disabled={permissions.disabled}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-          aria-label="新建作品"
-          title="新建作品"
+          aria-label={translateCopy("dashboardcreateaction.newWork")}
+          title={translateCopy("dashboardcreateaction.newWork")}
         >
           <PlusIcon aria-hidden="true" />
         </button>
@@ -134,7 +142,7 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
           sideOffset={6}
           collisionPadding={12}
           className="c-mobile-menu"
-          aria-label="新建作品"
+          aria-label={translateCopy("dashboardcreateaction.newWork")}
         >
           {options.map((option) => (
             <DropdownMenuPrimitive.Item

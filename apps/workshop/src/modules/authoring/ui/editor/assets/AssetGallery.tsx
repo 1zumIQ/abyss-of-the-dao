@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/assets/messages';
+
 
 import {
   useCallback,
@@ -29,7 +32,7 @@ import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/dom
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const INITIAL_VISIBLE_ITEMS = 12;
-/** 卡片除预览图外的固定块高约 7.5rem(名称/路径/元信息/操作行与留白)。 */
+/** Fixed card content outside the image occupies about 7.5rem, including name, path, metadata, actions, and spacing. */
 const CARD_TEXT_HEIGHT_REM = 7.5;
 const DEFAULT_ASPECT_RATIO = 4 / 3;
 
@@ -49,22 +52,14 @@ type GalleryItemStyle = CSSProperties & Readonly<{
 
 export interface AssetGalleryProps {
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
-  /**
-   * 需要为编辑器导航落焦的资源 id。存在时画廊保持全量静态渲染:
-   * 虚拟化只挂载可视卡片,屏幕外的落焦目标会不在 DOM 中。
-   */
+  /** Asset ID requiring editor navigation focus. Render the complete static gallery when present because virtualization omits offscreen focus targets from the DOM. */
   focusAssetId?: string | null;
   renderCard: (asset: WorkshopAuthoringAssetDescriptorV1) => ReactNode;
 }
 
-/**
- * 草稿图片库的瀑布流栅格:按图片原始纵横比占据最短列,仅挂载可视窗口。
- *
- * 布局引擎与消费端目录的 VirtualizedPackageMasonry 同一套基础设施
- * (窗口虚拟器 + measured lanes + 首屏静态栅格回退 + 列变化 FLIP 动画),
- * 列宽/列数由 CSS 自定义属性 --assets-card-min / --assets-gallery-columns 驱动。
- */
+/** Draft image masonry places images by aspect ratio in the shortest column and mounts only the visible window. Shares the directory masonry infrastructure: window virtualization, measured lanes, initial static fallback, and FLIP column transitions. CSS variables --assets-card-min and --assets-gallery-columns determine columns. */
 export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetGalleryProps) {
+  const translateCopy = useTranslations(messages);
   const focusIndex = focusAssetId ? assets.findIndex((asset) => asset.assetId === focusAssetId) : -1;
   const virtualize = focusIndex < 0;
   const gridRef = useRef<HTMLElement>(null);
@@ -162,7 +157,7 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
     enabled: virtualize,
   });
 
-  // 列宽变化是布局回流而非上方新内容;禁止 TanStack 在向上滚动时补偿偏移。
+  // Column-width changes are reflow, not new content above the viewport; disable TanStack upward-scroll compensation.
   // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => (
     !isGridReflowActive() && item.start < (instance.scrollOffset ?? 0)
@@ -206,7 +201,7 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
   }, [entries, metrics, reflowing, virtualizer]);
 
   return (
-    <section ref={gridRef} className="c-assets-gallery" aria-label="草稿图片">
+    <section ref={gridRef} className="c-assets-gallery" aria-label={translateCopy("assetgallery.draftImages")}>
       {isActive ? (
         <div className="c-assets-gallery__canvas" style={{ height: virtualizer.getTotalSize() }}>
           {entries.map((entry) => assets[entry.index] ? (

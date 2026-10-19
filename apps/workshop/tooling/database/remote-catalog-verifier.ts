@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless';
+import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
-import WebSocket from 'ws';
 
 import {
   compareWorkshopCatalogManifests,
@@ -23,8 +22,7 @@ import {
   verifyWorkshopCatalogPolicy,
 } from './current-lineage-verifier';
 import {
-  loadWorkshopMigrationConnection,
-  type WorkshopMigrationEnvironmentVariable,
+  loadWorkshopPostgresConfiguration,
 } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
@@ -35,7 +33,7 @@ import {
 import {
   reconcileWorkshopMigrationJournal,
 } from './migration-contract';
-import { withNeonPoolClient } from './neon-pool-session';
+import { withPostgresPoolClient } from './postgres-pool-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,
@@ -46,27 +44,10 @@ import {
 
 type RemoteCatalogTarget = 'preview' | 'production';
 
-const targetConfiguration = Object.freeze({
-  preview: Object.freeze({
-    connectionVariable: 'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
-    projectVariable: 'STORAGE_PREVIEW_NEON_PROJECT_ID',
-  }),
-  production: Object.freeze({
-    connectionVariable: 'STORAGE_PROD_DATABASE_URL_UNPOOLED',
-    projectVariable: 'STORAGE_PROD_NEON_PROJECT_ID',
-  }),
-} satisfies Readonly<Record<
-  RemoteCatalogTarget,
-  Readonly<{
-    connectionVariable: WorkshopMigrationEnvironmentVariable;
-    projectVariable: string;
-  }>
->>);
-
 const providerProjectIdSchema = z.string()
   .min(1)
   .max(255)
-  .regex(/^[A-Za-z0-9_-]+$/u);
+  .regex(/^[A-Za-z0-9_-]+$/u).nullable();
 const identitySchema = workshopTargetIdentitySchema.extend({
   serverVersionNum: z.string().regex(/^[0-9]+$/u).transform(Number),
 }).transform((identity) => ({
@@ -309,14 +290,9 @@ async function readWorkshopRemoteCatalogSnapshotInternal(
   session: RemoteCatalogSession,
   projectManifestCatalog: (catalog: WorkshopCatalog) => WorkshopCatalog,
 ) {
-  const [catalog, ownershipPolicy] = await Promise.all([
-    readWorkshopCatalog(catalogPort(session)),
-    queryRemoteCatalog(
-      session,
-      'ownership-policy',
-      ownershipPolicySql,
-    ).then((result) => parseSingle(ownershipPolicySchema, result.rows)),
-  ]);
+  const catalog = await readWorkshopCatalog(catalogPort(session));
+  const ownershipResult = await queryRemoteCatalog(session, 'ownership-policy', ownershipPolicySql);
+  const ownershipPolicy = parseSingle(ownershipPolicySchema, ownershipResult.rows);
   const manifest = createWorkshopCatalogManifest(
     normalizeWorkshopCatalogRuntimeOwnership(projectManifestCatalog(catalog)),
   );
@@ -361,19 +337,23 @@ export async function verifyWorkshopRemoteCatalog(
   session: RemoteCatalogSession,
   input: Readonly<{
     target: RemoteCatalogTarget;
-    providerProjectId: string;
+    providerProjectId?: string | null;
     expectedDatabaseName: string;
+    expectedRole?: string;
+    supabaseCandidate?: boolean;
+    requiredAccess?: 'read-only' | 'read-write';
     referenceCatalog: Awaited<ReturnType<typeof verifyPGliteCurrentLineage>>;
     plan: Parameters<typeof reconcileWorkshopMigrationJournal>[0];
   }>,
 ) {
-  const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId);
+  const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId ?? null);
   const identity = parseSingle(
     identitySchema,
     (await queryRemoteCatalog(session, 'identity', identitySql)).rows,
   );
   try {
-    assertWorkshopMigrationTargetSafe(identity, input.expectedDatabaseName);
+    assertWorkshopMigrationTargetSafe(identity, input.expectedDatabaseName, input.requiredAccess, input.expectedRole);
+    if (input.supabaseCandidate && input.expectedRole === undefined) throw new Error('Candidate owner is required');
   } catch (error) {
     throw new WorkshopRebaselineError({
       code: 'WORKSHOP_REMOTE_CATALOG_TARGET_MISMATCH',
@@ -408,11 +388,21 @@ export async function verifyWorkshopRemoteCatalog(
     });
   }
 
-  const remoteSnapshot = await readWorkshopRemoteCatalogSnapshot(session);
+  // Candidate grants belong to provisioning SQL and behavior smoke tests.
+  const structuralCatalog = (catalog: WorkshopCatalog): WorkshopCatalog => ({
+    ...catalog,
+    defaultPrivileges: input.supabaseCandidate ? [] : catalog.defaultPrivileges,
+  });
+  const remoteSnapshot = await readWorkshopRemoteCatalogSnapshotInternal(session, structuralCatalog);
   const remoteCatalog = remoteSnapshot.catalog;
   const remotePolicy = verifyWorkshopCatalogPolicy(remoteCatalog);
-  const ownershipPolicy = remoteSnapshot.ownershipPolicy;
-  if (!remoteSnapshot.ownershipPolicySafe) {
+  const ownershipPolicy = input.supabaseCandidate
+    ? { businessObjectsOwnedByCurrentRole: remoteSnapshot.ownershipPolicy.foreignOwnerCount === 0 }
+    : remoteSnapshot.ownershipPolicy;
+  const ownershipSafe = input.supabaseCandidate
+    ? remoteSnapshot.ownershipPolicy.foreignOwnerCount === 0
+    : remoteSnapshot.ownershipPolicySafe;
+  if (!ownershipSafe) {
     throw new WorkshopRebaselineError({
       code: 'WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED',
       stage: 'WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED',
@@ -421,12 +411,11 @@ export async function verifyWorkshopRemoteCatalog(
   }
 
   const referenceManifest = createWorkshopCatalogManifest(
-    normalizeWorkshopCatalogRuntimeOwnership(input.referenceCatalog.catalog),
+    normalizeWorkshopCatalogRuntimeOwnership(structuralCatalog(input.referenceCatalog.catalog)),
   );
-  const remoteManifest = remoteSnapshot.manifest;
   const differences = compareWorkshopCatalogManifests(
     referenceManifest,
-    remoteManifest,
+    remoteSnapshot.manifest,
   );
   if (differences.length > 0) {
     throw new WorkshopRebaselineError({
@@ -437,16 +426,18 @@ export async function verifyWorkshopRemoteCatalog(
   }
 
   return Object.freeze({
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: Object.freeze({
       target: input.target,
       providerProjectId,
+      roleName: identity.currentRole,
       databaseName: identity.databaseName,
       serverVersionNum: identity.serverVersionNum,
       migrationCount: reconciliation.appliedCount,
       catalogSummary: remoteSnapshot.summary,
       manifestSha256: remoteSnapshot.manifestSha256,
       differenceCount: differences.length,
+      permissionVerification: input.supabaseCandidate ? 'deployment-role-tests-required' : 'existing-neon-policy',
       policy: Object.freeze({
         ...remotePolicy,
         ...ownershipPolicy,
@@ -474,11 +465,8 @@ function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
 
 async function main(): Promise<void> {
   const target = parseTarget(process.argv[2]);
-  const config = targetConfiguration[target];
-  const providerProjectId = providerProjectIdSchema.parse(
-    process.env[config.projectVariable],
-  );
-  const connection = loadWorkshopMigrationConnection(config.connectionVariable);
+  const connection = loadWorkshopPostgresConfiguration(target);
+  const providerProjectId = connection.providerProjectId;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-remote-catalog-'),
   );
@@ -487,7 +475,6 @@ async function main(): Promise<void> {
   );
   const referenceCatalog = await verifyPGliteCurrentLineage(lineage);
 
-  neonConfig.webSocketConstructor = WebSocket;
   const pool = new Pool({
     connectionString: connection.connectionString,
     max: 1,
@@ -501,15 +488,23 @@ async function main(): Promise<void> {
   });
   let operationError: unknown;
   try {
-    const evidence = await withNeonPoolClient<PoolClient>(
+    const evidence = await withPostgresPoolClient<PoolClient>(
       pool,
-      (client) => verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
-        target,
-        providerProjectId,
-        expectedDatabaseName: connection.databaseName,
-        referenceCatalog,
-        plan: lineage.plan,
-      }),
+      async (client) => {
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        const result = await verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
+          target,
+          providerProjectId,
+          expectedDatabaseName: connection.identity.database,
+          expectedRole: connection.identity.role,
+          supabaseCandidate: connection.candidate,
+          requiredAccess: 'read-only',
+          referenceCatalog,
+          plan: lineage.plan,
+        });
+        await client.query('COMMIT');
+        return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
+      },
     );
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   } catch (error) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -349,11 +349,31 @@ describe('UserPreferencesProvider', () => {
 
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
 
-    expect(screen.getByTestId('import-result')).toHaveTextContent('浏览器没有保存迁移数据');
+    expect(screen.getByTestId('import-result')).toHaveTextContent('The browser did not save migration data');
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(previousVersionRaw);
+  });
+
+  it('reports unavailable storage without changing preferences when import snapshots cannot be read', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['乔梦玉']));
+    window.localStorage.setItem(VERSION_STORAGE_KEY, encodeVersionPreference('v49'));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isFavoriteListHydrated && result.current.isVersionHydrated).toBe(true));
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+
+    const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
+
+    expect(imported).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(result.current.favoriteList).toEqual(['乔梦玉']);
+    expect(result.current.defaultVersion).toBe('v49');
   });
 
   it('keeps the favorite toggle identity stable across a favorite change', async () => {
@@ -379,8 +399,8 @@ describe('UserPreferencesProvider', () => {
 
     const toggle = await screen.findByRole('button');
     await user.click(toggle);
-    // 收藏列表一变,context value 就会重建;这个回调是 memo 卡片的 props,标识必须
-    // 保持同一个,否则一次收藏就把整张人物网格重渲染一遍。
+    // Favorite changes rebuild the context value, but memoized card callbacks must
+    // keep their identity to avoid rerendering the entire character grid.
     await waitFor(() => expect(toggle).toHaveTextContent('1'));
     await user.click(toggle);
     await waitFor(() => expect(toggle).toHaveTextContent('0'));

@@ -1,5 +1,4 @@
 'use client';
-
 import { WikiAgentKnowledgeClientError } from '@daoyuan/catalog/agent-knowledge';
 import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
@@ -60,6 +59,7 @@ import {
   DraftRevisionConflictError,
   DraftStructuralReloadError,
   type DraftMutationCoordinator,
+  type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
 import {
   type CurrentDraftSectionBinding,
@@ -68,7 +68,7 @@ import {
 
 export const nonnegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 export const expectedDraftRevisionSchema = nonnegativeSafeIntegerSchema.describe(
-  '操作所依据的草稿 revision，可从 inspect_draft（如 view=basic）获取；版本已变化时请重新读取。',
+  "Draft revision this action is based on, available from inspect_draft (such as view=basic). Reload if the revision changed.",
 );
 export const emptyInputSchema = z.strictObject({});
 
@@ -184,12 +184,12 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   }
   if (error instanceof WikiAgentKnowledgeClientError) {
     const message = error.code === 'INVALID_REQUEST'
-      ? 'Wiki 请求参数不符合要求，请检查工具的参数说明。'
+      ? "The Wiki request parameters are invalid. Check the tool parameter descriptions."
       : error.code === 'STALE_RESOURCE'
-        ? '暂时无法读取最新的 Wiki 内容，请稍后重试。'
+        ? "The latest Wiki content could not be loaded. Retry later."
         : error.code === 'NOT_AVAILABLE'
-          ? '请求的 Wiki 人物或设定当前不可用。'
-          : 'Wiki 暂时不可用，请稍后重试。';
+          ? "The requested Wiki character or lore is unavailable."
+          : "The Wiki is temporarily unavailable. Retry later.";
     return failure(error.code, message);
   }
   if (error instanceof DraftMutationObservationError) {
@@ -204,13 +204,13 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   if (error instanceof DraftRevisionConflictError) {
     return failure(
       'DRAFT_REVISION_CHANGED',
-      '草稿已在其它页面更新，请重新读取最新版本。',
+      "The draft was updated on another page. Reload the latest version.",
     );
   }
   if (error instanceof DraftMutationRequestError && error.uncertain) {
     return failure(
       'MUTATION_OUTCOME_UNCERTAIN',
-      '操作结果尚未确认，请重新读取最新状态后再继续。',
+      "The action outcome is unconfirmed. Reload the latest state before continuing.",
     );
   }
   if (error instanceof WorkshopAuthoringValidationError) {
@@ -226,7 +226,7 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
     return failure('DRAFT_READ_FAILED', fallback);
   }
   if (error instanceof DOMException && error.name === 'AbortError') {
-    return failure('INVOCATION_ABORTED', '这次工具调用已取消。');
+    return failure('INVOCATION_ABORTED', "This tool call was cancelled.");
   }
   console.error('[Workshop Draft] WebMCP operation failed.', error);
   return failure('DRAFT_OPERATION_FAILED', fallback);
@@ -289,7 +289,7 @@ export function requireCurrentDraftRevision(
   }
   throw new WorkshopWebMcpError(
     'DRAFT_RELOAD_REQUIRED',
-    '服务器草稿版本与当前编辑器不一致，请重新载入编辑器后再继续。',
+    "The server draft revision differs from the current editor. Reload the editor before continuing.",
     { committed: false, action: 'reload_draft' },
   );
 }
@@ -348,6 +348,7 @@ export function entryEditorPath(draftId: string, entryId: string): string {
 
 export function structural<Result extends Readonly<{ revision: number }>>(
   runtime: DraftToolRuntime,
+  operation: DraftStructuralOperation,
   expectedRevision: number,
   mutate: (revision: number) => Promise<Result>,
   reloadSectionIds: readonly string[],
@@ -359,11 +360,12 @@ export function structural<Result extends Readonly<{ revision: number }>>(
   if (!sectionId) {
     throw new WorkshopWebMcpError(
       'CURRENT_SECTION_CHANGED',
-      '当前没有可操作的编辑分区，请打开草稿的编辑分区后再试。',
+      "No editable section is active. Open a draft editor section and retry.",
     );
   }
   return runtime.coordinator.agentStructural({
     sectionId,
+    operation,
     expectedRevision,
     mutate,
     reloadSectionIds,

@@ -13,7 +13,7 @@ const node: LocalPreviewInteractionNodeV1 = {
   nodeId: 'package:dlc:daoyuan.scrolling',
   kind: 'package',
   ownerId: 'dlc:daoyuan.scrolling',
-  title: '滚动测试包',
+  label: { kind: 'named', name: '滚动测试包' },
   packageType: 'dlc',
   versions: { installed: '1.0.0', next: '1.0.0' },
   membership: { installed: true, next: true },
@@ -39,7 +39,6 @@ const node: LocalPreviewInteractionNodeV1 = {
       installedStatus: 'modified', nextStatus: 'modified', changedFromInstalled: false,
       detailAvailable: true, canRestoreOriginal: false,
     },
-    accessibleText: `条目 ${index + 1}，正文有本地修改`,
   })),
 };
 
@@ -58,7 +57,7 @@ const loadDetail = async ({ entryId }: { entryId: string }): Promise<LocalPrevie
     switchChangedFromActual: false, diagnostics: [],
   },
   fields: [{
-    fieldId: 'character.worldbook.content', label: '正文',
+    fieldId: 'character.worldbook.content', label: "Content",
     actual: value, original: value, proposed: value,
     actualChangedFromOriginal: true, proposedChangedFromOriginal: true,
     proposedChangedFromActual: false, truncated: false,
@@ -69,11 +68,11 @@ const loadDetail = async ({ entryId }: { entryId: string }): Promise<LocalPrevie
 
 createRoot(document.getElementById('root')!).render(
   <main>
-    <h1>本地预览</h1>
-    <div aria-label="辅助文字表面" role="group">
+    <h1>Local preview</h1>
+    <div aria-label="Supporting text surfaces" role="group">
       {['bg', 'panel', 'panel-soft', 'panel-raised', 'panel-hover'].map((surface) => (
         <span key={surface} style={{ color: 'var(--text-faint)', backgroundColor: `var(--${surface})` }}>
-          辅助提示 {surface}
+          Supporting hint {surface}
         </span>
       ))}
     </div>

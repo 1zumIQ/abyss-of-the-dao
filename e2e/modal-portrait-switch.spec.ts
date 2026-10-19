@@ -18,8 +18,8 @@ async function openTargetModal(
 ): Promise<Locator> {
   await page.setViewportSize(viewport);
   await page.goto('/v53');
-  const searchButton = page.getByRole('button', { name: '搜索人物' });
-  const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
+  const searchButton = page.getByRole('button', { name: "Search characters" });
+  const searchbox = page.getByRole('searchbox', { name: "Search characters" });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   if (await searchButton.isVisible()) await searchButton.click();
   await searchbox.fill(targetName);
@@ -27,7 +27,7 @@ async function openTargetModal(
 
   const card = page.getByTestId(`character-card-${targetName}`);
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await card.getByRole('link', { name: `查看 ${targetName} 详情` }).click();
+  await card.getByRole('link', { name: `View ${targetName} details` }).click();
 
   const dialog = page.getByRole('dialog', { name: targetName, exact: true });
   await expect(dialog).toBeVisible();
@@ -150,8 +150,8 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
   test(`portrait fullscreen preview stays centered across loading and selection at ${viewport.width}px`, async ({ page }) => {
     const name = '许千寻';
     const dialog = await openTargetModal(page, viewport, name);
-    const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
-    const preview = page.getByRole('dialog', { name: `${name} 图片预览` });
+    const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
+    const preview = page.getByRole('dialog', { name: `${name} image preview` });
     const image = preview.getByRole('img', { name, exact: true });
     const runtimeErrors: string[] = [];
     page.on('pageerror', (error) => runtimeErrors.push(error.message));
@@ -183,7 +183,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       img.complete && img.naturalWidth > 0
     ))).toBe(true);
     await expectCenteredPixels();
-    await preview.getByRole('button', { name: '关闭预览' }).click();
+    await preview.getByRole('button', { name: "Close preview" }).click();
     await expect(preview).toBeHidden();
 
     let releaseOriginals!: () => void;
@@ -193,7 +193,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       await route.continue();
     });
     try {
-      await dialog.getByRole('button', { name: '第 2 张立绘' }).click();
+      await dialog.getByRole('button', { name: "portrait 2" }).click();
       await trigger.click();
       await expectCenteredPixels();
       await page.screenshot({ path: `/tmp/modal-preview-pending-${viewport.width}.png` });
@@ -201,8 +201,10 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       // Activate the visible backing while the original is still pending. Its
       // interactive original layer must occupy the same visual position.
       const backing = preview.locator('img').filter({ visible: true }).first();
+      const fittedImage = await readBox(backing, 'fitted preview image');
       await activatePixels(backing);
-      await expect(preview.getByText(/拖拽移动图片/)).toBeVisible();
+      await expect.poll(async () => (await readBox(backing, 'zoomed preview image')).width)
+        .toBeGreaterThan(fittedImage.width + 1);
       if (viewport.width !== MOBILE_VIEWPORT.width) {
         await image.evaluate(async (element) => {
           await Promise.all(element.getAnimations().map((animation) => animation.finished));
@@ -217,7 +219,9 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
         expect(afterPan.y).toBeGreaterThan(beforePan.y);
       }
       await activatePixels(backing);
-      await expect(preview.getByText(/轻触图片放大/)).toBeVisible();
+      await expect.poll(async () => Math.abs(
+        (await readBox(backing, 'restored preview image')).width - fittedImage.width,
+      )).toBeLessThanOrEqual(1);
       await expectCenteredPixels();
       releaseOriginals();
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => (
@@ -225,15 +229,15 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       ))).toBe(true);
       await expectCenteredPixels();
       await page.screenshot({ path: `/tmp/modal-preview-loaded-${viewport.width}.png` });
-      await preview.getByRole('button', { name: '关闭预览' }).click();
+      await preview.getByRole('button', { name: "Close preview" }).click();
       await expect(preview).toBeHidden();
       await expect(trigger).toBeFocused();
 
-      await dialog.getByRole('switch', { name: /使用.+立绘/ }).click();
+      await dialog.getByRole('switch', { name: /Use (female|special) portrait/ }).click();
       await trigger.click();
       await expectCenteredPixels();
       expect(runtimeErrors).toEqual([]);
-      await preview.getByRole('button', { name: '关闭预览' }).click();
+      await preview.getByRole('button', { name: "Close preview" }).click();
       await expect(preview).toBeHidden();
       await trigger.click();
       await expectCenteredPixels();
@@ -280,9 +284,9 @@ test('mobile portrait selection paints promptly under constrained CPU', async ({
   page,
 }, testInfo) => {
   const dialog = await openTargetModal(page);
-  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-  const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
-  const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
+  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+  const firstPortrait = portraitGroup.getByRole('button', { name: "portrait 1" });
+  const thirdPortrait = portraitGroup.getByRole('button', { name: "portrait 3" });
 
   // Decode both endpoints before measuring layout/paint responsiveness. Network
   // variance is a different boundary from the WebView resize regression.
@@ -325,8 +329,8 @@ test('mobile portrait selection updates the image and keeps the dialog in view',
   page,
 }) => {
   const dialog = await openTargetModal(page);
-  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-  const portraits = portraitGroup.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+  const portraits = portraitGroup.getByRole('button', { name: /^portrait \d+$/ });
   expect(await portraits.count()).toBeGreaterThan(4);
 
   const image = dialog.getByRole('img', { name: TARGET_NAME });
@@ -380,16 +384,16 @@ test('wide modal stays inside the viewport while browser height shrinks', async 
 
 test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {
   const dialog = await openTargetModal(page);
-  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
-  const portraits = portraitGroup.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+  const portraits = portraitGroup.getByRole('button', { name: /^portrait \d+$/ });
   expect(await portraits.count()).toBeGreaterThan(4);
   const thirdPortrait = portraits.nth(2);
   const lastPortrait = portraits.last();
 
   await thirdPortrait.click();
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: '展开详情' }).click();
-  await expect(page.getByRole('button', { name: '展开详情' })).toBeHidden();
+  await page.getByRole('button', { name: "Expand details" }).click();
+  await expect(page.getByRole('button', { name: "Expand details" })).toBeHidden();
   await page.waitForTimeout(900);
 
   await expect(portraitGroup).toBeVisible();
@@ -406,8 +410,8 @@ test('reduced motion settles portrait layout by the next painted frame', async (
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const dialog = await openTargetModal(page);
   const thirdPortrait = dialog
-    .getByRole('group', { name: '切换立绘' })
-    .getByRole('button', { name: '第 3 张立绘' });
+    .getByRole('group', { name: 'Switch portrait' })
+    .getByRole('button', { name: "portrait 3" });
 
   const heights = await thirdPortrait.evaluate((button) => new Promise<{
     initial: number;
@@ -443,8 +447,8 @@ test('variant selection resets both portrait index and visible geometry', async 
   const dialog = await openTargetModal(page, MOBILE_VIEWPORT, geometryTargetName);
   const image = dialog.getByRole('img', { name: geometryTargetName });
   const portraits = dialog
-    .getByRole('group', { name: '切换立绘' })
-    .getByRole('button', { name: /^第 \d+ 张立绘$/ });
+    .getByRole('group', { name: 'Switch portrait' })
+    .getByRole('button', { name: /^portrait \d+$/ });
   const secondPortrait = portraits.nth(1);
   const initialSource = await image.getAttribute('src');
   const initialBox = await readBox(dialog, 'first portrait dialog');
@@ -456,7 +460,7 @@ test('variant selection resets both portrait index and visible geometry', async 
   const nonFirstBox = await readBox(dialog, 'non-first portrait dialog');
   expect(Math.abs(nonFirstBox.height - initialBox.height)).toBeGreaterThan(1);
 
-  const variant = dialog.getByRole('switch', { name: /使用.+立绘/ });
+  const variant = dialog.getByRole('switch', { name: /Use (female|special) portrait/ });
   const portraitSource = await image.getAttribute('src');
   const initialVariant = await variant.getAttribute('aria-checked');
   await tap(page, variant);

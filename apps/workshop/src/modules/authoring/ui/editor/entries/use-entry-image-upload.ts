@@ -1,4 +1,9 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
+
 
 import { v4 as uuidV4 } from 'uuid';
 
@@ -8,6 +13,7 @@ import { uploadAndAttachImage } from '../../api/image-upload';
 import { useDraftAssets } from '../use-draft-assets';
 
 export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadModelV1) {
+  const translateCopy = useTranslations(messages);
   const assetController = useDraftAssets(initialAssets);
 
   async function uploadEntryImage(
@@ -16,18 +22,18 @@ export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadMo
   ): Promise<string> {
     const path = `assets/image-${uuidV4()}.webp`;
     let uploadedAssetId = '';
-    await assetController.structural(async (expectedRevision) => {
+    await assetController.structural('attach_image', async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
         file,
         draftId: initialAssets.draftId,
         expectedRevision,
-        operation: { kind: 'create', label: '条目图片', path },
+        operation: { kind: 'create', label: translateCopy("entryimageseditor.entryImages"), path },
         onProgress,
       });
       uploadedAssetId = outcome.attached.assetId;
       return { revision: outcome.attached.revision };
     });
-    if (!uploadedAssetId) throw new Error('图片已上传，但无法读取资源标识');
+    if (!uploadedAssetId) throw new Error(translate(messages, 'en', "useentryimageupload.theImageWasUploadedButItsAssetIdentifierCould"));
     return uploadedAssetId;
   }
 

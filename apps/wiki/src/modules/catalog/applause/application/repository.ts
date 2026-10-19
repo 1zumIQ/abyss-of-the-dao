@@ -6,12 +6,6 @@ import type {
 
 export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 
-export type ApplauseWeeklyRankingPair = {
-  current: Map<number, number>;
-  /** Omitted when any historical field is invalid. */
-  previous?: Map<number, number>;
-};
-
 export type ApplauseQuotaSnapshot = {
   appliedDelta: number;
   characters: Array<{
@@ -39,11 +33,6 @@ export interface ApplauseRepository {
     characterIds: readonly number[],
     weekId: string,
   ): Promise<Map<number, number>>;
-  readWeeklyRankingPair(
-    characterIds: readonly number[],
-    currentWeekId: string,
-    previousWeekId: string,
-  ): Promise<ApplauseWeeklyRankingPair>;
   readRankings(
     characterIds: readonly number[],
     periods: ApplausePeriods,

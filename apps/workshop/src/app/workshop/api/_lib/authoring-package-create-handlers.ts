@@ -11,6 +11,7 @@ import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { findPostgresError } from '@/platform/database/server/postgres-errors';
+import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
@@ -31,12 +32,15 @@ const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
 ]);
 
 function mapPackageSlugConflict(error: unknown): unknown {
-  return findPostgresError(error, { code: '23505', constraint: PACKAGE_SLUG_CONSTRAINTS })
-    ? new WorkshopAuthoringError(
-        'PACKAGE_SLUG_CONFLICT',
-        'The Workshop package slug is already in use',
-      )
-    : error;
+  if (!findPostgresError(error, { code: '23505', constraint: PACKAGE_SLUG_CONSTRAINTS })) {
+    return error;
+  }
+  const mapped = new WorkshopAuthoringError(
+    'PACKAGE_SLUG_CONFLICT',
+    'The Workshop package slug is already in use',
+  );
+  transferFailurePhase(error, mapped);
+  return mapped;
 }
 
 export type WorkshopPackageCreateHandlerDependencies = Readonly<{
@@ -56,6 +60,7 @@ export function createWorkshopPackageCreateHttpHandlers(
       'POST',
       createPackageDraftCommandSchemaV1,
       dependencies.environment,
+      type === 'mod' ? 'create_mod' : 'create_dlc',
     );
     if (!parsed.ok) return parsed.response;
 

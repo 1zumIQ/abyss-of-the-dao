@@ -29,7 +29,7 @@ vi.mock('next/link', () => ({
 function renderLink() {
   return render(
     <ConsumerBackLink fallbackHref={'/workshop' as Route}>
-      返回目录
+      Back to directory
     </ConsumerBackLink>,
   );
 }
@@ -54,7 +54,7 @@ describe('ConsumerBackLink', () => {
     );
     renderLink();
 
-    const link = screen.getByRole('link', { name: '返回目录' });
+    const link = screen.getByRole('link', { name: "Back to directory" });
     expect(fireEvent.click(link)).toBe(false);
 
     expect(navigation.router.back).toHaveBeenCalledOnce();
@@ -63,7 +63,7 @@ describe('ConsumerBackLink', () => {
   it('falls back to a client-side link when no history marker exists', () => {
     renderLink();
 
-    const link = screen.getByRole('link', { name: '返回目录' });
+    const link = screen.getByRole('link', { name: "Back to directory" });
     expect(link).toHaveAttribute('href', '/workshop');
     expect(fireEvent.click(link)).toBe(true);
 
@@ -81,7 +81,7 @@ describe('ConsumerBackLink', () => {
     );
     renderLink();
 
-    expect(fireEvent.click(screen.getByRole('link', { name: '返回目录' })))
+    expect(fireEvent.click(screen.getByRole('link', { name: "Back to directory" })))
       .toBe(true);
 
     expect(navigation.router.back).not.toHaveBeenCalled();

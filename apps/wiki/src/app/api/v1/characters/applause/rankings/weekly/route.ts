@@ -1,7 +1,6 @@
 import { applauseHandlers, applauseMethodNotAllowed } from '@/app/composition/applause-server';
 
 export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 function methodNotAllowed(request: Request) {
   return applauseMethodNotAllowed('rankings', request.method);

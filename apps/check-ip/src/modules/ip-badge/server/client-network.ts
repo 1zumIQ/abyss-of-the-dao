@@ -2,6 +2,7 @@ import 'server-only';
 
 import { geolocation, ipAddress } from '@vercel/functions';
 import ipaddr from 'ipaddr.js';
+import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 
 export type ClientNetwork = Readonly<{
   countryCode?: string;
@@ -9,9 +10,13 @@ export type ClientNetwork = Readonly<{
   ip: string;
 }>;
 
-const countryNames = new Intl.DisplayNames(['zh-CN'], {
-  fallback: 'none',
-  type: 'region',
+const countryNames = {
+  en: new Intl.DisplayNames(['en'], { fallback: 'none', type: 'region' }),
+  zh: new Intl.DisplayNames(['zh-CN'], { fallback: 'none', type: 'region' }),
+};
+const locationMessages = defineMessages({
+  en: { unknown: 'Unknown region' },
+  zh: { unknown: '未知地区' },
 });
 
 function normalizeIp(value: string | null | undefined): string | undefined {
@@ -33,11 +38,11 @@ function normalizeCountryCode(value: string | null | undefined): string | undefi
   return candidate;
 }
 
-function countryNameFor(code: string | undefined): string | undefined {
+function countryNameFor(code: string | undefined, locale: Locale): string | undefined {
   if (!code) return undefined;
 
   try {
-    return countryNames.of(code);
+    return countryNames[locale].of(code);
   } catch {
     return undefined;
   }
@@ -50,7 +55,7 @@ function cloudflareClientIp(headers: Headers): string | undefined {
     ?? normalizeIp(headers.get('cf-connecting-ip'));
 }
 
-export function resolveClientNetwork(request: Request): ClientNetwork | undefined {
+export function resolveClientNetwork(request: Request, locale: Locale = DEFAULT_LOCALE): ClientNetwork | undefined {
   const cloudflareIp = cloudflareClientIp(request.headers);
   const ip = cloudflareIp ?? normalizeIp(ipAddress(request));
   if (!ip) return undefined;
@@ -66,14 +71,14 @@ export function resolveClientNetwork(request: Request): ClientNetwork | undefine
     ...(countryCode
       ? {
           countryCode,
-          countryName: countryNameFor(countryCode),
+          countryName: countryNameFor(countryCode, locale),
         }
       : {}),
   };
 }
 
-export function formatClientLocation(network: ClientNetwork): string {
-  if (!network.countryCode) return '未知地区';
+export function formatClientLocation(network: ClientNetwork, locale: Locale = DEFAULT_LOCALE): string {
+  if (!network.countryCode) return translate(locationMessages, locale, 'unknown');
   return network.countryName
     ? `${network.countryCode} ${network.countryName}`
     : network.countryCode;

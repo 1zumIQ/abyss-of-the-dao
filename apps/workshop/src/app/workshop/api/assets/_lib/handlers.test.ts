@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  normalizedImageUploadSchemaV1,
   type AttachedNormalizedImageV1,
   type BegunImageUploadV1,
   type CancelledImageUploadV1,
@@ -21,7 +20,12 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
-import type { WorkshopHttpFailureReporter } from '@/platform/observability';
+import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import {
+  installWorkshopFailureReporter,
+  reportWorkshopFailure,
+} from '@/platform/observability/server/reporter';
 
 import {
   createWorkshopAssetAttachmentHttpHandlers,
@@ -210,7 +214,42 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
   await expect(response.text()).resolves.toBe(json);
 }
 
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop asset HTTP handlers', () => {
+  it('reports normalization runtime failures before reading the image body', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => {
+        throw Object.assign(new Error('private database credential'), {
+          code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
+        });
+      },
+      environment,
+      reportFailure: reportWorkshopFailure,
+    });
+    const request = binaryRequestWith(Uint8Array.from([1, 2]));
+    const response = await handlers.normalizeUpload(request, Promise.resolve({ uploadIntentId }));
+
+    expect(response.status).toBe(503);
+    expect(request.bodyUsed).toBe(false);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'normalize_upload',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'runtime_initialization', classification: 'database_configuration' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(JSON.stringify(reports)).not.toContain('private database credential');
+    expect(await response.text()).not.toContain('private database credential');
+  });
+
   it('fails closed before resolving runtime services when the zone is disabled', async () => {
     const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
@@ -222,27 +261,34 @@ describe('Workshop asset HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     expect(getRequestService).not.toHaveBeenCalled();
-    await expectExactJsonResponse(response, {
+    await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: {
         code: 'NOT_FOUND',
-        message: 'The requested Workshop asset endpoint does not exist',
+        message: expect.any(String),
       },
     });
   });
 
   it('fails closed on invalid origin configuration before query, body, or services', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
     const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-        PUBLIC_SITE_ORIGIN: `${publicSiteOrigin}/`,
+        PUBLIC_SITE_ORIGIN: 'https://private-config.example/',
       },
     });
     const request = requestWith(
       {},
       '/workshop/api/assets/upload-intents?unexpected=1',
+      { Origin: 'https://private-origin.example', Cookie: 'session=private-session' },
     );
 
     const response = await handlers.beginUpload(request);
@@ -250,11 +296,21 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.status).toBe(503);
     expect(request.bodyUsed).toBe(false);
     expect(getRequestService).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'begin_upload',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(JSON.stringify(reports)).not.toMatch(/private-origin|private-session|private-config|cookie/iu);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: {
         code: 'SERVICE_UNAVAILABLE',
-        message: 'The Workshop asset service is temporarily unavailable',
+        message: expect.any(String),
       },
     });
   });
@@ -286,7 +342,7 @@ describe('Workshop asset HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'FORBIDDEN',
-        message: 'The Workshop asset operation is not permitted',
+        message: expect.any(String),
       },
     });
   });
@@ -444,9 +500,7 @@ describe('Workshop asset HTTP handlers', () => {
     const normalizeResponse = await handlers.normalizeUpload(request, params);
 
     expect(normalizeResponse.status).toBe(200);
-    const normalizedBody = normalizedImageUploadSchemaV1.parse(
-      await normalizeResponse.json(),
-    );
+    const normalizedBody = await normalizeResponse.json();
     expect(normalizedBody).toEqual(normalized);
     expect(authorizeNormalization).toHaveBeenCalledWith(
       request,

@@ -40,18 +40,17 @@ function preview(revision: number | null) {
 describe('RelationsPreview refresh', () => {
   it('keeps the current results and expanded details during revalidation', () => {
     const view = render(preview(1));
-    fireEvent.click(screen.getByText(/依赖检查详情/));
+    fireEvent.click(screen.getByText(/View dependency details/i));
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
 
     projection.isValidating = true;
     view.rerender(preview(1));
-    expect(screen.getByText('检查中')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText("Checking")).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
-    expect(screen.queryByText(/正在读取已发布内容/)).not.toBeInTheDocument();
 
     projection.isValidating = false;
     view.rerender(preview(1));
-    expect(screen.getByText('检查通过')).toBeInTheDocument();
+    expect(screen.getByText("Checks passed")).toBeInTheDocument();
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
@@ -59,15 +58,15 @@ describe('RelationsPreview refresh', () => {
     const view = render(preview(1));
     projection.isValidating = true;
     view.rerender(preview(revision));
-    expect(screen.queryByText('道渊核心 5.2.0')).not.toBeInTheDocument();
-    expect(screen.queryByText(/依赖检查详情/)).not.toBeInTheDocument();
+    expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
+    expect(screen.queryByText(/View dependency details/i)).not.toBeInTheDocument();
   });
 
   it('withdraws results and exposes retry when the projection fails', () => {
     const view = render(preview(1));
     projection.error = new Error('Unavailable');
     view.rerender(preview(1));
-    expect(screen.queryByText('道渊核心 5.2.0')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重试检查' })).toBeEnabled();
+    expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Retry checks" })).toBeEnabled();
   });
 });

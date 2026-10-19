@@ -60,7 +60,7 @@ type ConsumerReleaseAssetItem = NonNullable<
   ConsumerReleaseAssetPageV1['items'][number]
 >;
 
-/** 全集顺序的资源槽位;null 表示该位置的页尚未读取。 */
+/** Asset slot in full inventory order; null means that page has not loaded. */
 type ConsumerReleaseAssetSlots = readonly (ConsumerReleaseAssetItem | null)[];
 
 function initialAssetSlots(
@@ -201,9 +201,9 @@ export function useConsumerReleaseDocumentController(
   };
 
   /**
-   * 展示页挂载后自动调用:幂等加载 overview(含 README 预览与各清单首页)。
-   * ready/loading 时重复调用为空操作;error 后再次调用即重试。
-   */
+ * Idempotently load overview, README preview, and initial inventory pages after mount. Calls while ready or
+ * loading do nothing; calls after failure retry.
+ */
   const load = async (): Promise<void> => {
     if (loadState.status === 'ready' || loadState.status === 'loading') return;
     const epoch = ++requestEpoch.current;
@@ -436,10 +436,10 @@ export function useConsumerReleaseDocumentController(
   };
 
   /**
-   * 挂载补齐全量资源清单:从第一个空槽位所在页开始顺序读取,
-   * 直到没有空洞;in-flight 去重,abort 安全。全集上限 100,
-   * overview 已含首页时至多再读一页。
-   */
+ * Fill remaining asset pages from the first missing slot, deduplicating in-flight reads and respecting
+ * cancellation. The full inventory is capped at 100; an overview with its initial page needs at most one further
+ * read.
+ */
   const ensureAssetItems = async (): Promise<void> => {
     for (;;) {
       const lifecycle = lifecycleController.current;

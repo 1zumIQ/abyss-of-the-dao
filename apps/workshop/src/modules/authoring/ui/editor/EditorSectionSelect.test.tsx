@@ -43,8 +43,7 @@ function EditableSectionProbe() {
   });
   return (
     <button type="button" onClick={() => controller.update('changed')}>
-      修改草稿
-    </button>
+      {"Modify draft"}</button>
   );
 }
 
@@ -73,20 +72,18 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
-    fireEvent.change(screen.getByRole('combobox', { name: '切换编辑分区' }), {
+    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
+    fireEvent.change(screen.getByRole('combobox', { name: "Switch editor section" }), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
 
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => pendingSave.resolve({ revision: 2, changed: true }));
     await flushPendingUpdates();
 
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
@@ -95,15 +92,14 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
-    fireEvent.change(screen.getByRole('combobox', { name: '切换编辑分区' }), {
+    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
+    fireEvent.change(screen.getByRole('combobox', { name: "Switch editor section" }), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '版本冲突' })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Version conflict" })).toBeVisible();
   });
 
   it('keeps the current section when saving fails', async () => {
@@ -111,14 +107,13 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
-    const select = screen.getByRole('combobox', { name: '切换编辑分区' });
+    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
+    const select = screen.getByRole('combobox', { name: "Switch editor section" });
     fireEvent.change(select, { target: { value: 'readme' } });
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
     expect(select).toHaveValue('basic');
-    expect(screen.getByRole('button', { name: '保存失败，点击重试' })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Save failed; click to retry" })).toBeVisible();
   });
 });

@@ -91,13 +91,13 @@ describe('ReviewEntryView', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原' })).toBeInTheDocument();
-    expect(screen.getByText('启用')).toBeInTheDocument();
-    expect(screen.getByText('常驻')).toBeInTheDocument();
-    expect(screen.getByText('选择性')).toBeInTheDocument();
+    expect(screen.getByText("Enable")).toBeInTheDocument();
+    expect(screen.getByText("Always active")).toBeInTheDocument();
+    expect(screen.getByText("Selective")).toBeInTheDocument();
     expect(screen.getByText('snow')).toBeInTheDocument();
     expect(screen.getByText('quiet')).toBeInTheDocument();
     expect(screen.getByText('覆盖雪原场景')).toBeInTheDocument();
-    expect(screen.getByText('角色定义之前')).toBeInTheDocument();
+    expect(screen.getByText("Before character definition")).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
 
     expect(screen.getAllByText(/A quiet field of snow/u).length)
@@ -113,9 +113,9 @@ describe('ReviewEntryView', () => {
     expect(thumbnailLink).toHaveAttribute('target', '_blank');
     expect(thumbnailLink).toHaveAttribute('rel', 'noopener');
 
-    expect(screen.getByText('原始 JSON')).toBeInTheDocument();
+    expect(screen.getByText("Raw JSON")).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: '打开完整条目 JSON' }),
+      screen.getByRole('link', { name: "Open complete entry JSON" }),
     ).toHaveAttribute(
       'href',
       `/workshop/api/review/submissions/${submissionId}/entries/${entryId}`,
@@ -131,7 +131,7 @@ describe('ReviewEntryView', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原' })).toBeInTheDocument();
-    expect(screen.getByText('角色定义之前')).toBeInTheDocument();
+    expect(screen.getByText("Before character definition")).toBeInTheDocument();
   });
 
   it('renders a regex entry with state badges, patterns, and placement labels', () => {
@@ -158,13 +158,13 @@ describe('ReviewEntryView', () => {
     );
 
     expect(screen.getByRole('heading', { name: '清理空白' })).toBeInTheDocument();
-    expect(screen.getByText('停用')).toBeInTheDocument();
-    expect(screen.getByText('编辑时运行')).toBeInTheDocument();
-    expect(screen.getByText('仅 Markdown')).toBeInTheDocument();
-    expect(screen.queryByText('仅提示词')).not.toBeInTheDocument();
-    expect(screen.getByText(/AI 输出/u)).toBeInTheDocument();
-    expect(screen.getByText(/世界书/u)).toBeInTheDocument();
-    expect(screen.getByText(/不限 ~ 8/u)).toBeInTheDocument();
+    expect(screen.getByText("Disable")).toBeInTheDocument();
+    expect(screen.getByText("Run while editing")).toBeInTheDocument();
+    expect(screen.getByText("Markdown only")).toBeInTheDocument();
+    expect(screen.queryByText("Prompt only")).not.toBeInTheDocument();
+    expect(screen.getByText(/AI output/ui)).toBeInTheDocument();
+    expect(screen.getByText(/Worldbook/ui)).toBeInTheDocument();
+    expect(screen.getByText(/Unlimited ~ 8/u)).toBeInTheDocument();
     expect(screen.getByText(regex.findRegex)).toBeInTheDocument();
     expect(view.container.querySelector('script')).toBeNull();
   });
@@ -177,11 +177,11 @@ describe('ReviewEntryView', () => {
       />,
     );
 
-    expect(screen.getByText(/不符合当前结构/u)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be previewed/u)).toBeInTheDocument();
     expect(screen.getByText(/"bogus": true/u)).toBeInTheDocument();
-    expect(screen.queryByText('原始 JSON')).not.toBeInTheDocument();
+    expect(screen.queryByText("Raw JSON")).not.toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: '打开完整条目 JSON' }),
+      screen.getByRole('link', { name: "Open complete entry JSON" }),
     ).toBeInTheDocument();
   });
 
@@ -197,9 +197,9 @@ describe('ReviewEntryView', () => {
       />,
     );
 
-    expect(screen.getByText('开启递归激活')).toBeInTheDocument();
-    expect(screen.getByText('排除递归扫描')).toBeInTheDocument();
-    expect(screen.getByText('阻止递归触发')).toBeInTheDocument();
+    expect(screen.getByText("Enable recursive activation")).toBeInTheDocument();
+    expect(screen.getByText("Exclude recursive scan")).toBeInTheDocument();
+    expect(screen.getByText("Prevent recursive triggering")).toBeInTheDocument();
 
     const disabledEntry = worldbookEntity();
     disabledEntry.worldbook.extensions.exclude_recursion = true;
@@ -212,6 +212,6 @@ describe('ReviewEntryView', () => {
       />,
     );
 
-    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
   });
 });

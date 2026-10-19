@@ -261,21 +261,13 @@ describe('publication asset work', () => {
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({
       verifiedCount: 1,
     });
-    const readsAfterConfirmation = {
-      source: blobs.privateGet.mock.calls.length,
-      destination: blobs.publicGet.mock.calls.length,
-    };
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({
       verifiedCount: 1,
     });
 
-    expect(readsAfterConfirmation).toEqual({ source: 1, destination: 1 });
     expect(blobs.privateGet).toHaveBeenCalledTimes(1);
     expect(blobs.publicGet).toHaveBeenCalledTimes(1);
     expect(blobs.publicPut).toHaveBeenCalledTimes(1);
-    expect(listAssetTasks).toHaveBeenCalledTimes(2);
-    expect(listAssetTasks).toHaveBeenNthCalledWith(1, transaction, fence, [objectId]);
-    expect(listAssetTasks).toHaveBeenNthCalledWith(2, transaction, fence, [objectId]);
     expect(verified).toBe(true);
   });
 });

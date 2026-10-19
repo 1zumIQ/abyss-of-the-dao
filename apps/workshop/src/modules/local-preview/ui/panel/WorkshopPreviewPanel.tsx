@@ -1,5 +1,7 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -27,7 +29,7 @@ type WorkshopPreviewPanelState = Readonly<{
 }>;
 
 export function WorkshopPreviewPanel() {
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const preview = useWorkshopPreview();
   const embedMode = useWorkshopEmbedMode();
   const isConfiguration = isWorkshopConfigurationPath(pathname);

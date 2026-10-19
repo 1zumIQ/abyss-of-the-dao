@@ -166,7 +166,7 @@ function installLayoutMocks(initialGridWidth = 1248) {
     },
   } as CSSStyleDeclaration));
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute('aria-label') === '人物列表'
+    return this.getAttribute('aria-label') === 'Character list'
       ? new DOMRect(0, 226, gridWidth, 494)
       : this.tagName === 'ARTICLE'
         ? new DOMRect(0, 0, 194.66, 427)
@@ -224,9 +224,9 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: '查看 测试角色01 详情' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: "View 测试角色01 details" })).toBeInTheDocument();
     });
-    expect(screen.getByRole('region', { name: '人物列表' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('region', { name: "Character list" })).toHaveAttribute('aria-busy', 'true');
   });
 
   it('exposes the current-week feature row as a labelled group', async () => {
@@ -243,7 +243,7 @@ describe('VirtualizedCharacterGrid', () => {
       />,
     );
 
-    await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
+    await screen.findByRole('group', { name: "This week’s top 6, 6 characters" });
   });
 
   it('updates the Top number from the measured responsive column count', async () => {
@@ -269,13 +269,13 @@ describe('VirtualizedCharacterGrid', () => {
 
     render(<ResponsiveFeaturedGrid />);
 
-    await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
+    await screen.findByRole('group', { name: "This week’s top 6, 6 characters" });
 
     act(() => {
       layout.setGridWidth(400);
     });
 
-    await screen.findByRole('group', { name: '本周 Top 2，共 2 位人物' });
+    await screen.findByRole('group', { name: "This week’s top 2, 2 characters" });
   });
 
   it('exposes the previous-week feature row as a labelled group', async () => {
@@ -292,7 +292,7 @@ describe('VirtualizedCharacterGrid', () => {
       />,
     );
 
-    await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
+    await screen.findByRole('group', { name: "Last week’s top 6, 6 characters" });
   });
 
   it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
@@ -300,7 +300,7 @@ describe('VirtualizedCharacterGrid', () => {
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
       favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
       featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />);
-    const group = await screen.findByRole('group', { name: `上周 Top ${APPLAUSE_FEATURED_TOP_LIMIT}，共 ${APPLAUSE_FEATURED_TOP_LIMIT} 位人物` });
+    const group = await screen.findByRole('group', { name: `Last week’s top ${APPLAUSE_FEATURED_TOP_LIMIT}, ${APPLAUSE_FEATURED_TOP_LIMIT} characters` });
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
     expect(within(group).queryByRole('link', { name: /测试角色11/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /测试角色11/ })).toBeInTheDocument();
@@ -323,7 +323,7 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: '查看 测试角色01 详情' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: "View 测试角色01 details" })).toBeInTheDocument();
     });
   });
 
@@ -376,7 +376,7 @@ describe('VirtualizedCharacterGrid', () => {
       await flushPendingUpdates();
 
       recorder.animations.length = 0;
-      // 收藏变化会重建 candidates 与排序结果(新数组),但顺序没有变。
+      // Favorites rebuild candidates and sorting results without changing their order.
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={[...characters]} />);
 
       expect(firstCardName()).toBe(characters[0].name);

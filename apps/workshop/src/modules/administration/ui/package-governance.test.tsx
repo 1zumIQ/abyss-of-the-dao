@@ -50,15 +50,15 @@ describe('PackageGovernance', () => {
       />,
     );
 
-    expect(screen.getByRole('link', { name: '管理版本' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Manage versions" })).toHaveAttribute(
       'href',
       `/workshop/admin/packages/${packageRecordId}`,
     );
-    fireEvent.click(screen.getByRole('button', { name: `下架 ${packageId}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: '下架原因' }), {
+    fireEvent.click(screen.getByRole('button', { name: `Unlist ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Unlisting reason" }), {
       target: { value: 'Policy violation' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `确认下架 ${packageId}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${packageId}` }));
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
     const [url, request] = fetchMutation.mock.calls[0]!;

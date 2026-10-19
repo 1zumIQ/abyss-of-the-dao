@@ -4,15 +4,15 @@ import type {
 } from '@/modules/local-preview/domain';
 
 import {
-  localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewResolutionExplanationFactMaxLengthV1,
+  localPreviewResolutionExplanationListLimitV1,
+  localPreviewResolutionExplanationNameMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
-import { localPreviewViewModelAccessibleNodeTitle } from './shared';
-
-const TITLE_MAX_LENGTH = 56;
-const INLINE_FACT_MAX_LENGTH = 40;
-const INLINE_LIST_LIMIT = 3;
-const INLINE_LIST_MAX_LENGTH = 40;
+import {
+  localPreviewViewModelNodeLabel,
+  type LocalPreviewViewModelNodeLabelV1,
+} from './shared';
 
 export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   reasons: readonly LocalPreviewResolutionReasonV1[];
@@ -21,6 +21,61 @@ export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   componentExclusions: readonly string[];
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
 }>;
+
+/** A bounded list of facts; `total` counts every fact, including those not listed. */
+export type LocalPreviewResolutionExplanationListV1 = Readonly<{
+  items: readonly string[];
+  total: number;
+}>;
+
+export type LocalPreviewResolutionExplanationNodeV1 = LocalPreviewViewModelNodeLabelV1;
+
+/**
+ * One external constraint fact from the resolver, free of wording: the UI
+ * chooses the sentence from the kind and these facts in the active locale.
+ */
+export type LocalPreviewResolutionExplanationV1 =
+  | Readonly<{
+      kind: 'locked';
+      node: LocalPreviewResolutionExplanationNodeV1;
+      /** Null when the locked version is currently unavailable. */
+      version: string | null;
+    }>
+  | Readonly<{
+      kind: 'required';
+      node: LocalPreviewResolutionExplanationNodeV1;
+      versions: LocalPreviewResolutionExplanationListV1;
+    }>
+  | Readonly<{
+      kind: 'dependency';
+      source: LocalPreviewResolutionExplanationNodeV1;
+      sourceVersions: LocalPreviewResolutionExplanationListV1;
+      target: LocalPreviewResolutionExplanationNodeV1;
+      ranges: LocalPreviewResolutionExplanationListV1;
+      targetRemoved: boolean;
+      /** Target versions that match the ranges alone, ignoring other selections. */
+      matchingVersions: LocalPreviewResolutionExplanationListV1;
+    }>
+  | Readonly<{
+      kind: 'conflict';
+      source: LocalPreviewResolutionExplanationNodeV1;
+      sourceVersion: string;
+      target: LocalPreviewResolutionExplanationNodeV1;
+      targetVersions: LocalPreviewResolutionExplanationListV1;
+      range: string;
+    }>
+  | Readonly<{
+      kind: 'no-versions';
+      node: LocalPreviewResolutionExplanationNodeV1;
+      lockedVersion: string | null;
+      removed: boolean;
+    }>
+  | Readonly<{
+      kind: 'cycle';
+      nodes: readonly LocalPreviewResolutionExplanationNodeV1[];
+      total: number;
+    }>
+  | Readonly<{ kind: 'hidden'; count: number }>;
 
 function compactText(value: string, maximum: number): string {
   if (maximum <= 0) return '';
@@ -37,77 +92,37 @@ function compactText(value: string, maximum: number): string {
   return `${value.slice(0, prefixEnd)}…`;
 }
 
-function compactInlineFact(value: string): string {
-  return compactText(value, INLINE_FACT_MAX_LENGTH);
+function compactFact(value: string): string {
+  return compactText(value, localPreviewResolutionExplanationFactMaxLengthV1);
 }
 
-function compactTitle(value: string): string {
-  return compactText(value, TITLE_MAX_LENGTH);
-}
-
-function compactExplanation(prefix: string, conclusion: string): string {
-  const prefixMaximum = Math.max(
-    0,
-    localPreviewResolutionExplanationMaxLengthV1 - conclusion.length,
-  );
-  return `${compactText(prefix, prefixMaximum)}${conclusion}`;
-}
-
-function nodeKind(nodeId: string): 'package' | 'component' {
-  return nodeId.startsWith('dlc:') || nodeId.startsWith('mod:')
-    ? 'package'
-    : 'component';
-}
-
-function nodeTitle(
+function nodeLabel(
   nodeId: string,
   versions: readonly string[],
   hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
-): string {
-  const exactVersion = hardPinVersion ?? versions[0] ?? null;
-  return compactTitle(localPreviewViewModelAccessibleNodeTitle(
-    nodeKind(nodeId),
+): LocalPreviewResolutionExplanationNodeV1 {
+  const label = localPreviewViewModelNodeLabel(
+    nodeId.startsWith('dlc:') || nodeId.startsWith('mod:') ? 'package' : 'component',
     nodeId,
-    exactVersion,
+    hardPinVersion ?? versions[0] ?? null,
     registryIndex,
-  ));
+  );
+  return label.kind === 'named'
+    ? {
+        kind: 'named',
+        name: compactText(label.name, localPreviewResolutionExplanationNameMaxLengthV1),
+      }
+    : label;
 }
 
-function quotedNode(
-  nodeId: string,
-  versions: readonly string[],
-  hardPinVersion: string | undefined,
-  registryIndex: VerifiedPinnedRegistryIndexV1 | null,
-): string {
-  return `“${nodeTitle(nodeId, versions, hardPinVersion, registryIndex)}”`;
-}
-
-function compactList(
-  values: readonly string[],
-  format: (value: string) => string = compactInlineFact,
-): string {
-  const visible = values.slice(0, INLINE_LIST_LIMIT).map(format);
-  const suffix = values.length > INLINE_LIST_LIMIT
-    ? ` 等 ${values.length} 项`
-    : '';
-  return `${compactText(
-    visible.join('、'),
-    INLINE_LIST_MAX_LENGTH - suffix.length,
-  )}${suffix}`;
-}
-
-function versions(values: readonly string[]): string {
-  return compactList(values, (value) => `v${compactInlineFact(value)}`);
-}
-
-function ranges(values: readonly string[]): string {
-  return compactList(values);
-}
-
-function versionSuffix(values: readonly string[]): string {
-  const summary = versions(values);
-  return summary.length === 0 ? '' : ` ${summary}`;
+function factList(values: readonly string[]): LocalPreviewResolutionExplanationListV1 {
+  return {
+    items: values
+      .slice(0, localPreviewResolutionExplanationListLimitV1)
+      .map(compactFact),
+    total: values.length,
+  };
 }
 
 function explanationForReason(
@@ -115,95 +130,72 @@ function explanationForReason(
   input: LocalPreviewResolutionExplanationsInputV1,
   excludedNodeIds: ReadonlySet<string>,
   hardPinVersions: ReadonlyMap<string, string>,
-): string {
-  const index = input.registryIndex;
-  const quoteNode = (nodeId: string, reasonVersions: readonly string[]) => (
-    quotedNode(
-      nodeId,
-      reasonVersions,
-      hardPinVersions.get(nodeId),
-      index,
-    )
+): LocalPreviewResolutionExplanationV1 {
+  const node = (nodeId: string, reasonVersions: readonly string[]) => (
+    nodeLabel(nodeId, reasonVersions, hardPinVersions.get(nodeId), input.registryIndex)
   );
   if (reason.kind === 'presence') {
-    const hardPinVersion = hardPinVersions.get(reason.nodeId);
-    const title = quoteNode(reason.nodeId, reason.allowedVersions);
     if (reason.requirement === 'hard-pin') {
-      const pinnedVersion = hardPinVersion
-        ?? reason.allowedVersions[0];
-      return pinnedVersion
-        ? compactExplanation(
-            `${title}已锁定为 v${compactInlineFact(pinnedVersion)}`,
-            '，当前方案必须保留这个版本。',
-          )
-        : compactExplanation(`${title}的锁定版本`, '当前不可用。');
+      const version = hardPinVersions.get(reason.nodeId) ?? reason.allowedVersions[0];
+      return {
+        kind: 'locked',
+        node: node(reason.nodeId, reason.allowedVersions),
+        version: version === undefined ? null : compactFact(version),
+      };
     }
-    const availableVersions = versions(reason.allowedVersions);
-    return availableVersions.length > 0
-      ? compactExplanation(
-          title,
-          `是当前方案必须保留的内容，可选版本为 ${availableVersions}。`,
-        )
-      : compactExplanation(
-          title,
-          '是当前方案必须保留的内容，但当前没有可选版本。',
-        );
+    return {
+      kind: 'required',
+      node: node(reason.nodeId, reason.allowedVersions),
+      versions: factList(reason.allowedVersions),
+    };
   }
   if (reason.kind === 'dependency') {
-    const source = quoteNode(reason.sourceNodeId, reason.sourceVersions);
-    const target = quoteNode(reason.targetNodeId, reason.allowedVersions);
-    const requirement = ranges(reason.ranges) || '已声明的版本范围';
-    const premise = `${source}${versionSuffix(reason.sourceVersions)} 需要${target}满足 ${requirement}`;
-    if (excludedNodeIds.has(reason.targetNodeId)) {
-      return compactExplanation(premise, `，但${target}已准备移除。`);
-    }
-    const allowedVersions = versions(reason.allowedVersions);
-    return allowedVersions.length === 0
-      ? compactExplanation(premise, '，但当前方案没有可同时满足的版本。')
-      : compactExplanation(
-          premise,
-          `；可匹配 ${allowedVersions}，但它与当前其它选择无法同时满足。`,
-        );
+    return {
+      kind: 'dependency',
+      source: node(reason.sourceNodeId, reason.sourceVersions),
+      sourceVersions: factList(reason.sourceVersions),
+      target: node(reason.targetNodeId, reason.allowedVersions),
+      ranges: factList(reason.ranges),
+      targetRemoved: excludedNodeIds.has(reason.targetNodeId),
+      matchingVersions: factList(reason.allowedVersions),
+    };
   }
   if (reason.kind === 'conflict') {
-    const source = quoteNode(reason.sourceNodeId, [reason.sourceVersion]);
-    const target = quoteNode(reason.targetNodeId, reason.targetVersions);
-    const targetVersions = versionSuffix(reason.targetVersions);
-    return compactExplanation(
-      `${source} v${compactInlineFact(reason.sourceVersion)} 与${target}${targetVersions} 冲突（范围 ${compactInlineFact(reason.range)}）`,
-      '，不能同时保留。',
-    );
+    return {
+      kind: 'conflict',
+      source: node(reason.sourceNodeId, [reason.sourceVersion]),
+      sourceVersion: compactFact(reason.sourceVersion),
+      target: node(reason.targetNodeId, reason.targetVersions),
+      targetVersions: factList(reason.targetVersions),
+      range: compactFact(reason.range),
+    };
   }
   if (reason.kind === 'no-versions') {
-    const pinnedVersion = hardPinVersions.get(reason.nodeId);
-    const title = quoteNode(reason.nodeId, reason.allowedVersions);
-    if (pinnedVersion) {
-      return compactExplanation(
-        `${title}锁定的 v${compactInlineFact(pinnedVersion)}`,
-        ' 在当前依赖条件下不可用。',
-      );
-    }
-    return excludedNodeIds.has(reason.nodeId)
-      ? compactExplanation(title, '已准备移除，因此当前方案不会为它选择版本。')
-      : compactExplanation(title, '在当前锁定、移除和版本要求下没有可选版本。');
+    const lockedVersion = hardPinVersions.get(reason.nodeId);
+    return {
+      kind: 'no-versions',
+      node: node(reason.nodeId, reason.allowedVersions),
+      lockedVersion: lockedVersion === undefined ? null : compactFact(lockedVersion),
+      removed: excludedNodeIds.has(reason.nodeId),
+    };
   }
-  const cycleNodes = reason.nodeIds.slice(0, INLINE_LIST_LIMIT).map((nodeId) => (
-    quoteNode(nodeId, [])
-  )).join('、');
-  const cycleSuffix = reason.nodeIds.length > INLINE_LIST_LIMIT
-    ? ` 等 ${reason.nodeIds.length} 项`
-    : '';
-  return compactExplanation(`${cycleNodes}${cycleSuffix}`, '形成循环依赖。');
+  return {
+    kind: 'cycle',
+    nodes: reason.nodeIds
+      .slice(0, localPreviewResolutionExplanationListLimitV1)
+      .map((nodeId) => node(nodeId, [])),
+    total: reason.nodeIds.length,
+  };
 }
 
 /**
- * Formats the resolver's existing external constraint facts for the bounded
- * diagnostic projection. It deliberately does not invent a proof order or a
- * minimal unsatisfiable core.
+ * Projects the resolver's existing external constraint facts for the bounded
+ * diagnostic view. It deliberately does not invent a proof order or a minimal
+ * unsatisfiable core.
  */
 export function createLocalPreviewResolutionExplanationsV1(
   input: LocalPreviewResolutionExplanationsInputV1,
-): readonly string[] {
+): readonly LocalPreviewResolutionExplanationV1[] {
   const excludedNodeIds = new Set([
     ...input.hardExclusions,
     ...input.componentExclusions,
@@ -213,24 +205,26 @@ export function createLocalPreviewResolutionExplanationsV1(
   )));
   const limit = localPreviewViewModelProfileV1.diagnosticExplanations;
   const visibleReasonLimit = input.reasons.length > limit ? limit - 1 : limit;
-  const explanations = [...new Set(input.reasons.slice(0, visibleReasonLimit).map((reason) => (
-    explanationForReason(
+  const unique = new Map<string, LocalPreviewResolutionExplanationV1>();
+  for (const reason of input.reasons.slice(0, visibleReasonLimit)) {
+    const explanation = explanationForReason(
       reason,
       input,
       excludedNodeIds,
       hardPinVersions,
-    )
-  )))];
+    );
+    unique.set(JSON.stringify(explanation), explanation);
+  }
+  const explanations = [...unique.values()];
   if (
     explanations.length <= limit
     && explanations.length === input.reasons.length
   ) {
     return Object.freeze(explanations);
   }
-  const visibleCount = limit - 1;
-  const visible = explanations.slice(0, visibleCount);
+  const visible = explanations.slice(0, limit - 1);
   return Object.freeze([
     ...visible,
-    `另有 ${input.reasons.length - visible.length} 条依赖条件未展开。`,
+    { kind: 'hidden' as const, count: input.reasons.length - visible.length },
   ]);
 }

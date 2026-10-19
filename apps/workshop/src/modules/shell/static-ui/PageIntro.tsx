@@ -5,12 +5,9 @@ export interface PageIntroProps {
   title: string;
   description: string;
   actions?: ReactNode;
-  /**
-   * 栏目落地页(标题与移动端顶栏标题相同)。
-   * 移动端隐藏重复标题与描述,由顶栏 h1 统一呈现;桌面端不受影响。
-   */
+  /** Landing pages hide repeated mobile headings because the top bar supplies the h1. Desktop presentation is unchanged. */
   landing?: boolean;
-  /** 紧凑页头:减小上下留白,用于列表密度优先的消费侧页面。 */
+  /** Compact header reduces vertical spacing for dense directory pages. */
   compact?: boolean;
 }
 

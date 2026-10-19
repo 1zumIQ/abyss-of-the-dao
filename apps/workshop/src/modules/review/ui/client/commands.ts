@@ -69,7 +69,7 @@ function optionalTextRange(feedback: FeedbackDraft): Readonly<{
   ];
   if (values.every((value) => value.trim() === '')) return {};
   if (!values.every((value) => /^[1-9]\d*$/u.test(value.trim()))) {
-    throw new TypeError('文本位置必须完整填写为正整数');
+    throw new TypeError("Text positions must be complete positive integers");
   }
   return {
     textRange: {

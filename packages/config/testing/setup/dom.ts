@@ -82,6 +82,40 @@ if (typeof window !== 'undefined') {
     writable: true,
     value: () => undefined,
   });
+
+  if (typeof window.matchMedia !== 'function') {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => {
+        const maxRem = /^\(max-width:\s*(\d+(?:\.\d+)?)rem\)$/u.exec(query);
+        return {
+          get matches() {
+            return maxRem ? window.innerWidth <= Number(maxRem[1]) * 16 : false;
+          },
+          media: query,
+          onchange: null,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+            if (type === 'change') window.addEventListener('resize', listener);
+          },
+          removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+            if (type === 'change') window.removeEventListener('resize', listener);
+          },
+          dispatchEvent: () => false,
+        };
+      },
+    });
+  }
+}
+
+// Vaul injects keyframe rules into document.head on import; jsdom never emits
+// animationend, which would leave Radix Presence waiting forever on close.
+if (typeof document !== 'undefined') {
+  const style = document.createElement('style');
+  style.textContent = '[data-vaul-drawer], [data-vaul-overlay] { animation-name: none !important; transition: none !important; }';
+  document.head.append(style);
 }
 
 afterEach(() => {

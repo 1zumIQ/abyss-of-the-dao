@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
@@ -36,13 +38,15 @@ function modalLoadingInfoCardClassName(index: number) {
 
 export function CharacterModalLoadingState({
   image: imageProp,
-  label = '人物详情',
+  label: providedLabel,
   onCancel,
 }: {
   image?: ModalOpeningImage;
   label?: string;
   onCancel?: () => void;
 } = {}) {
+  const t = useTranslations(messages);
+  const label = providedLabel ?? t('characterDetails');
   const opening = useRouteModalOpeningState();
   const image = imageProp ?? opening?.image;
   const portrait = image?.portrait;
@@ -91,7 +95,7 @@ export function CharacterModalLoadingState({
               <button
                 type="button"
                 className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-                aria-label="取消打开详情"
+                aria-label={t('cancelOpeningDetails')}
                 onClick={onCancel}
               >
                 <X aria-hidden="true" className="size-5" />
@@ -163,8 +167,8 @@ export function CharacterModalLoadingState({
           </div>
         </section>
 
-        <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev" disabled aria-label="上一个角色" aria-hidden="true" tabIndex={-1} />
-        <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next" disabled aria-label="下一个角色" aria-hidden="true" tabIndex={-1} />
+        <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev" disabled aria-label={t('previousCharacterButton')} aria-hidden="true" tabIndex={-1} />
+        <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next" disabled aria-label={t('nextCharacterButton')} aria-hidden="true" tabIndex={-1} />
       </div>
 
       <span
@@ -175,19 +179,20 @@ export function CharacterModalLoadingState({
       </span>
 
       <div role="status" className="sr-only">
-        正在读取人物详情
-      </div>
+        {t('readingCharacterDetails')}</div>
     </ModalBackdrop>
   );
 }
 
 export function LoreModalLoadingState({
-  label = '正在打开设定词条',
+  label: providedLabel,
   onCancel,
 }: {
   label?: string;
   onCancel?: () => void;
 } = {}) {
+  const t = useTranslations(messages);
+  const label = providedLabel ?? t('openingLoreEntry');
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
   useEffect(() => {
@@ -212,7 +217,7 @@ export function LoreModalLoadingState({
               <button
                 type="button"
                 className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-                aria-label="取消打开词条"
+                aria-label={t('cancelOpeningEntry')}
                 onClick={onCancel}
               >
                 <X aria-hidden="true" className="size-5" />
@@ -260,8 +265,7 @@ export function LoreModalLoadingState({
       </div>
 
       <div role="status" className="sr-only">
-        正在读取设定词条
-      </div>
+        {t('readingLoreEntry')}</div>
     </ModalBackdrop>
   );
 }

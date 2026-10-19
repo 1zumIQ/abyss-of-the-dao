@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
+  type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 
 const legacySchema = z.object({
@@ -38,6 +39,50 @@ describe('versioned envelope codec', () => {
     });
     expect(currentCodec.safeDecode({ schemaVersion: 1, data: { name: '道源' } }).success)
       .toBe(false);
+  });
+
+  it('applies current normalization once and preserves inferred data and version types', () => {
+    const currentCodec = createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 7,
+      dataSchema: z.object({
+        value: z.number().transform((value) => value + 1),
+        enabled: z.boolean().default(false),
+      }),
+    });
+    const input = { schemaVersion: 7, data: { value: 2, extra: 'discarded' }, extra: 'discarded' };
+    const expected = { schemaVersion: 7, data: { value: 3, enabled: false } };
+    expect(currentCodec.decode(input)).toEqual(expected);
+    const safe = currentCodec.safeDecode(input);
+    expect(safe).toEqual({ success: true, data: expected });
+    expect(currentCodec.encode({ value: 2, enabled: false })).toEqual(expected);
+
+    type Current = SchemaEnvelope<7, { value: number; enabled: boolean }>;
+    expectTypeOf<ReturnType<typeof currentCodec.decode>>().toEqualTypeOf<Current>();
+    expectTypeOf(currentCodec.encode).parameter(0).toEqualTypeOf<Current['data']>();
+    expectTypeOf(currentCodec.currentSchema.shape.data).toEqualTypeOf<z.ZodType<Current['data']>>();
+    if (safe.success) expectTypeOf(safe.data).toEqualTypeOf<Current>();
+  });
+
+  it('retains current-only boundary and writer validation', () => {
+    const currentCodec = createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema: z.object({ count: z.number().int().nonnegative() }),
+    });
+    expect(currentCodec.safeDecode({ schemaVersion: 3, data: { count: 1 } }).success).toBe(false);
+    expect(currentCodec.safeDecode({ schemaVersion: 2, data: {} }).success).toBe(false);
+    expect(currentCodec.safeDecodeJsonOrLegacyScalar('legacy').success).toBe(false);
+    expect(() => currentCodec.encode({ count: -1 })).toThrow(z.ZodError);
+  });
+
+  it('validates migrated values against the current schema', () => {
+    const migrationCodec = createVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema: z.object({ count: z.number().int().nonnegative() }),
+      persistedSchema: createEnvelopeSchema(1, z.string()),
+      migrate: (persisted) => ({ count: Number(persisted.data) }),
+    });
+    expect(migrationCodec.decode({ schemaVersion: 1, data: '2' }).data.count).toBe(2);
+    expect(migrationCodec.safeDecode({ schemaVersion: 1, data: '-1' }).success).toBe(false);
   });
 
   it('normalizes every supported version into the current envelope', () => {

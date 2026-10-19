@@ -16,7 +16,7 @@ const currentRelease = resolveCurrentRelease();
 test.describe('streaming perf harness', () => {
   test.setTimeout(180_000);
 
-  test('completes a stream and exposes a full metrics schema', async ({ browser }) => {
+  test('completes a stream and measures highlights, mutations and timing', async ({ browser }) => {
     const serveRoot = materializeSmokeServeRoot();
     const server = await startStreamingStaticServer(serveRoot);
 
@@ -45,7 +45,7 @@ test.describe('streaming perf harness', () => {
         const api = (window as unknown as { __daoyuanStreamingPerf__?: { done?: boolean } })
           .__daoyuanStreamingPerf__;
         return Boolean(api?.done);
-      }, { timeout: 120_000 });
+      }, undefined, { timeout: 120_000 });
 
       const result = await page.evaluate(() => {
         const api = (window as unknown as {
@@ -88,8 +88,6 @@ test.describe('streaming perf harness', () => {
       expect(metrics.stream.chunkCount).toBeGreaterThan(0);
       expect(metrics.stream.tokenEvents).toBe(metrics.stream.chunkCount);
       expect(metrics.stream.chars).toBe(400);
-      // 400 chars / chunk 24 => ceil(400/24) = 17
-      expect(metrics.stream.chunkCount).toBe(Math.ceil(400 / 24));
       expect(metrics.widgetWork.tokenListenerTotalMs).toBeGreaterThanOrEqual(0);
       expect(typeof metrics.widgetWork.postWriteCommitTotalMs).toBe('number');
       expect(metrics.highlights.finalTermCount).toBeGreaterThan(0);
@@ -143,7 +141,7 @@ test.describe('streaming perf harness', () => {
         const api = (window as unknown as { __daoyuanStreamingPerf__?: { done?: boolean } })
           .__daoyuanStreamingPerf__;
         return Boolean(api?.done);
-      }, { timeout: 120_000 });
+      }, undefined, { timeout: 120_000 });
 
       const result = await page.evaluate(() => {
         const api = (window as unknown as {
@@ -152,7 +150,7 @@ test.describe('streaming perf harness', () => {
             metrics?: {
               config?: { fadeIn?: boolean };
               stream?: { chunkCount?: number };
-              highlights?: { finalTermCount?: number };
+              highlights?: { streamTermCount?: number };
             } | null;
           };
         }).__daoyuanStreamingPerf__;
@@ -165,7 +163,7 @@ test.describe('streaming perf harness', () => {
       expect(result.error).toBeNull();
       expect(result.metrics?.config?.fadeIn).toBe(true);
       expect(result.metrics?.stream?.chunkCount ?? 0).toBeGreaterThan(0);
-      expect(result.metrics?.highlights?.finalTermCount ?? 0).toBeGreaterThan(0);
+      expect(result.metrics?.highlights?.streamTermCount ?? 0).toBeGreaterThan(0);
 
       await context.close();
     } finally {

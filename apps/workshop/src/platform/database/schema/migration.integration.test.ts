@@ -323,6 +323,43 @@ describe('Workshop PostgreSQL foundation', () => {
     );
   });
 
+  it('allows legacy profiles without a Discord ID and enforces unique valid bindings', async () => {
+    const legacyProfileId = '01890d57-02d8-7cc1-98a1-123456789ac3';
+    const discordAccountId = '123456789012345678';
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values ($1, $2, $3, 'legacy', 'Legacy')
+    `, [legacyProfileId, `dsk_v1_${'c'.repeat(64)}`, `pub_v1_${'c'.repeat(32)}`]);
+
+    const legacy = await database.query<{ discord_account_id: string | null }>(`
+      select discord_account_id from workshop_publisher_profiles
+      where profile_id in ($1, $2)
+    `, [profileId, legacyProfileId]);
+    expect(legacy.rows).toEqual([
+      { discord_account_id: null },
+      { discord_account_id: null },
+    ]);
+
+    await database.query(`
+      update workshop_publisher_profiles set discord_account_id = $2
+      where profile_id = $1
+    `, [profileId, discordAccountId]);
+    await expect(database.query(`
+      update workshop_publisher_profiles set discord_account_id = $2
+      where profile_id = $1
+    `, [legacyProfileId, discordAccountId])).rejects.toThrow(
+      'workshop_publisher_profiles_discord_account_id_unique',
+    );
+    await expect(database.query(`
+      update workshop_publisher_profiles set discord_account_id = $2
+      where profile_id = $1
+    `, [legacyProfileId, 'invalid'])).rejects.toThrow(
+      'workshop_publisher_profiles_discord_account_id_format',
+    );
+  });
+
   it('rotates subject lookup keys without permitting profile replacement', async () => {
     const isolatedProfileId = '01890d57-02d8-7cc1-98a1-123456789ac3';
     const isolatedPublisherId = `pub_v1_${'c'.repeat(32)}`;

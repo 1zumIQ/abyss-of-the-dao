@@ -39,7 +39,7 @@ describe('Workshop asset HTTP compatibility', () => {
       schemaVersion: 1,
       data: {
         code: 'NORMALIZATION_CAPACITY_EXCEEDED',
-        message: 'Image normalization is busy; retry shortly',
+        message: expect.any(String),
       },
     });
   });
@@ -64,7 +64,7 @@ describe('Workshop asset HTTP compatibility', () => {
       schemaVersion: 1,
       data: {
         code: 'NORMALIZATION_FAILED',
-        message: 'The source image could not be normalized',
+        message: expect.any(String),
       },
     });
 
@@ -104,7 +104,7 @@ describe('Workshop asset HTTP compatibility', () => {
       schemaVersion: 1,
       data: {
         code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
-        message: 'Image normalization provider is temporarily unavailable',
+        message: expect.any(String),
       },
     });
   });

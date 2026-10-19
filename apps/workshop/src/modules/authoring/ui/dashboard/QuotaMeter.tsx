@@ -1,8 +1,11 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
 export interface QuotaMeterProps {
   label: string;
   usedBytes: number;
   quotaBytes: number;
-  /** 非紧凑模式下展示在用量条下方;紧凑模式下仅供读屏。缺省时(如已有 breakdown)不渲染。 */
+  /** Show below the usage meter in full mode and to screen readers only in compact mode. Omit when absent, such as with a breakdown. */
   detail?: string;
   breakdown?: readonly Readonly<{ label: string; bytes: number }>[];
   compact?: boolean;
@@ -28,6 +31,7 @@ export function QuotaMeter({
   quotaBytes,
   usedBytes,
 }: QuotaMeterProps) {
+  const translateCopy = useTranslations(messages);
   const percentage = quotaBytes === 0
     ? 0
     : Math.min(100, Math.max(0, (usedBytes / quotaBytes) * 100));
@@ -51,7 +55,7 @@ export function QuotaMeter({
         <div className="c-meter__fill" style={{ inlineSize: `${percentage}%` }} />
       </div>
       {breakdown && breakdown.length > 0 ? (
-        <dl className="c-meter__breakdown" aria-label={`${label}明细`}>
+        <dl className="c-meter__breakdown" aria-label={translateCopy("quotameter.details", { value1: String(label) })}>
           {breakdown.map((item) => (
             <div className="c-meter__breakdown-item" key={item.label}>
               <dt>{item.label}</dt>

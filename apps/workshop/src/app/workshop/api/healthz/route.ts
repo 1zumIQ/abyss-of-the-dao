@@ -1,7 +1,7 @@
 import { createHealthzHandler } from '@daoyuan/monitoring/server';
 
 import {
-  WORKSHOP_CDN_PROVIDER,
+  createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import {
   isWorkshopMonitoringEnabled,
@@ -13,6 +13,6 @@ export const dynamic = 'force-dynamic';
 export const GET = createHealthzHandler({
   component: 'workshop-runtime',
   zone: 'workshop',
-  cdn: WORKSHOP_CDN_PROVIDER,
+  cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),
   isEnabled: isWorkshopMonitoringEnabled,
 });

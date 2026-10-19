@@ -29,7 +29,8 @@ import {
   createWorkshopAuthoringService,
 } from './service';
 
-function createWorkshopAuthoringRequestRuntime(
+/** Composes adapters; the caller owning the identity owns any lazy cache. */
+export function createWorkshopAuthoringRequestRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopAuthoringRequestService> {
   const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
@@ -47,13 +48,4 @@ function createWorkshopAuthoringRequestRuntime(
     service,
     currentDraftSource,
   );
-}
-
-let runtime: ReturnType<typeof createWorkshopAuthoringRequestService> | undefined;
-
-export function getWorkshopAuthoringRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): ReturnType<typeof createWorkshopAuthoringRequestService> {
-  runtime ??= createWorkshopAuthoringRequestRuntime(requestIdentity);
-  return runtime;
 }

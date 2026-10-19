@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { Button } from '@daoyuan/ui/button';
@@ -18,6 +21,9 @@ import {
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 
 import './image-quick-upload.css';
+
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
 
 function ImageUploadGlyph() {
   return (
@@ -51,11 +57,18 @@ export function ImageQuickUpload({
   onUpload,
   size = 'default',
 }: ImageQuickUploadProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [pending, setPending] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const mountedRef = useRef(true);
@@ -125,7 +138,7 @@ export function ImageQuickUpload({
       setProgress(null);
     } catch (error) {
       if (!mountedRef.current) return;
-      setMessage(presentWorkshopAuthoringFailure(error, '图片上传失败'));
+      setMessage({ error, fallbackKey: "imagequickupload.imageUploadFailed" });
       setProgress(null);
     } finally {
       if (mountedRef.current) setPending(false);
@@ -134,9 +147,9 @@ export function ImageQuickUpload({
 
   const uploadLabel = pending
     ? progress !== null && progress < 100
-      ? `正在上传 ${Math.round(progress)}%`
-      : '正在处理…'
-    : '上传';
+      ? translateCopy("imagequickupload.uploading", { value1: String(Math.round(progress)) })
+      : translateCopy("imagequickupload.processing")
+    : translateCopy("imagequickupload.upload");
 
   return (
     <section className="c-image-upload" data-size={size} aria-label={ariaLabel}>
@@ -167,11 +180,11 @@ export function ImageQuickUpload({
           <ImageUploadGlyph />
         </span>
         <span className={file ? 'c-image-upload__file' : undefined}>
-          {file?.name ?? '拖拽图片到这里，或点击选择'}
+          {file?.name ?? translateCopy("imagequickupload.dropAnImageHereOrClickToSelectOne")}
         </span>
       </div>
       <div className="c-image-upload__action">
-        <FeedbackHint label={ariaLabel} message={message} />
+        <FeedbackHint label={ariaLabel} message={renderedMessage} />
         <Button
           type="button"
           variant={size === 'compact' ? 'outline' : 'default'}

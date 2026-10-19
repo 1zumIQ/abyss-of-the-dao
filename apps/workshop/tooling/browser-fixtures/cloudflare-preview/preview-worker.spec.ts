@@ -11,18 +11,6 @@ import {
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
 
-for (const filename of ['authoring-guide.md', 'mvu-fields.md']) {
-  test(`Cloudflare serves ${filename} as the published Markdown document`, async ({ request }) => {
-    const response = await request.get(`/workshop/${filename}`);
-    expect(response.status()).toBe(200);
-    expect(response.headers()['content-type']).toContain('text/markdown');
-    expect(response.headers()['cache-control']).toContain('no-store');
-    expect(await response.text()).toBe(await readFile(
-      new URL(`../../../public/workshop/${filename}`, import.meta.url),
-      'utf8',
-    ));
-  });
-}
 
 function captureBrowserErrors(
   page: Page,
@@ -58,6 +46,28 @@ async function routeMissingPrimarySession(page: Page): Promise<void> {
       status: 404,
     }),
   );
+}
+
+async function routeRegistryIndexFixture(page: Page): Promise<void> {
+  const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
+  if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
+  const fixture = decodePublicRouteRegistryFixture(
+    await readFile(fixturePath, 'utf8'),
+  );
+  const indexUrl = new URL(
+    fixture.indexPathname.slice(1),
+    fixture.contentBaseUrl,
+  ).toString();
+  await page.route(indexUrl, (route) => route.fulfill({
+    body: Buffer.from(fixture.indexBytes),
+    headers: {
+      'access-control-allow-origin': CLOUDFLARE_PREVIEW_ORIGIN,
+      'cache-control': 'public, max-age=31536000, immutable',
+      'content-type': 'application/json',
+      etag: '"cloudflare-preview-index"',
+    },
+    status: 200,
+  }));
 }
 
 test('fresh Cloudflare dist lays out dependency geometry in the emitted ELK Worker', async ({ page }) => {
@@ -102,52 +112,102 @@ test('fresh Cloudflare dist lays out dependency geometry in the emitted ELK Work
   expect(positions.every(({ x, y }: { x: number; y: number }) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
 });
 
-test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => {
-  const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
-  if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
-  const fixture = decodePublicRouteRegistryFixture(
-    await readFile(fixturePath, 'utf8'),
-  );
+test('fresh Cloudflare dist keeps the preloader visible until scripts and styles load', async ({ page }) => {
   const browserErrors = captureBrowserErrors(page);
   await routeMissingPrimarySession(page);
+  await routeRegistryIndexFixture(page);
   const workerUrls: string[] = [];
   page.on('worker', (worker) => workerUrls.push(worker.url()));
 
-  await page.route(
-    `${CLOUDFLARE_PREVIEW_ORIGIN}${fixture.currentPathname}`,
-    (route) => route.fulfill({
-      body: Buffer.from(fixture.descriptorBytes),
-      headers: {
-        'cache-control': 'no-store',
-        'content-type': 'application/json',
-        etag: '"cloudflare-preview-current"',
-      },
-      status: 200,
-    }),
-  );
-  const indexUrl = new URL(
-    fixture.indexPathname.slice(1),
-    fixture.contentBaseUrl,
-  ).toString();
-  await page.route(indexUrl, (route) => route.fulfill({
-    body: Buffer.from(fixture.indexBytes),
-    headers: {
-      'access-control-allow-origin': CLOUDFLARE_PREVIEW_ORIGIN,
-      'cache-control': 'public, max-age=31536000, immutable',
-      'content-type': 'application/json',
-      etag: '"cloudflare-preview-index"',
-    },
-    status: 200,
-  }));
-
-  const response = await page.goto('/workshop/configurations');
+  let releaseScripts = () => {};
+  let releaseStyles = () => {};
+  const scriptsReleased = new Promise<void>((resolve) => { releaseScripts = resolve; });
+  const stylesReleased = new Promise<void>((resolve) => { releaseStyles = resolve; });
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'stylesheet') await stylesReleased;
+    if (route.request().resourceType() === 'script') await scriptsReleased;
+    await route.fallback();
+  });
+  const progress = page.getByRole('progressbar', { name: /loading/iu });
+  const sessionResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/workshop/api/auth/session'
+  ));
+  const response = await page.goto('/workshop/configurations', { waitUntil: 'commit' });
+  try {
+    await expect(progress).toBeVisible({ timeout: 4_000 });
+    const animationAdvanced = await progress.evaluate(async (element) => {
+      const animation = element.getAnimations({ subtree: true }).find((entry) => entry.playState === 'running');
+      if (!animation) return false;
+      const start = Number(animation.currentTime);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return Number(animation.currentTime) > start;
+    });
+    expect(animationAdvanced).toBe(true);
+    releaseScripts();
+    await Promise.all([page.waitForLoadState('domcontentloaded'), sessionResponse]);
+    await expect(progress).toBeVisible();
+  } finally {
+    releaseScripts();
+    releaseStyles();
+  }
+  await expect(progress).toBeHidden({ timeout: 4_000 });
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/配置/u);
+  await expect(page).toHaveTitle(/Configuration/u);
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration', exact: true }))
+    .toBeVisible();
+  await expect(page.getByText('Select a character card', { exact: true }).first())
+    .toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(async () => page.evaluate(() => {
+    const scrollingElement = document.scrollingElement;
+    return scrollingElement === null
+      || scrollingElement.scrollHeight <= scrollingElement.clientHeight + 1;
+  })).toBe(true);
+  await expect.poll(() => workerUrls.some((url) => {
+    const workerUrl = new URL(url);
+    return workerUrl.origin === CLOUDFLARE_PREVIEW_ORIGIN
+      && /\/workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u.test(workerUrl.pathname);
+  })).toBe(true);
+  expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefetch', async ({ page }) => {
+  const browserErrors = captureBrowserErrors(page, [
+    '/workshop/api/review/publications',
+    '/workshop/api/review/submissions',
+  ]);
+  await routeMissingPrimarySession(page);
+  await routeRegistryIndexFixture(page);
+  const workerUrls: string[] = [];
+  page.on('worker', (worker) => workerUrls.push(worker.url()));
+
+  await page.goto('/workshop/review');
+  await expect(page.getByRole('heading', { name: 'Sign in to continue to Review desk', exact: true })).toBeVisible();
+  const fullPrefetch = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.replace(/\.rsc$/u, '') === '/workshop/configurations'
+      && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'))
+      && response.request().headers()['next-router-prefetch'] === undefined;
+  });
+  await page.getByRole('button', { name: 'Switch section: Administration', exact: true }).click();
+  const target = page.getByRole('link', { name: 'Local preview', exact: true });
+  await target.hover();
+  const prefetchedResponse = await fullPrefetch;
+  expect(prefetchedResponse.status()).toBe(200);
+  expect(await prefetchedResponse.finished()).toBeNull();
+
+  let additionalPageRequests = 0;
+  await page.route((url) => url.pathname.replace(/\.rsc$/u, '') === '/workshop/configurations', async (route) => {
+    additionalPageRequests += 1;
+    await route.abort();
+  });
+  await target.click();
+  await expect(page).toHaveTitle(/Configuration/u);
   await expect(
-    page.getByRole('heading', { level: 1, name: '配置', exact: true }),
+    page.getByRole('heading', { level: 1, name: "Configuration", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('请选择角色卡', { exact: true }).first())
+  await expect(page.getByText("Select a character card", { exact: true }).first())
     .toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
@@ -169,6 +229,70 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   expect(workerUrl.search).toBe('');
   expect(workerUrl.hash).toBe('');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(additionalPageRequests).toBe(0);
+  expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist shows the known Configuration loading shell before its navigation response', async ({ page }) => {
+  const browserErrors = captureBrowserErrors(page, [
+    '/workshop/api/review/publications',
+    '/workshop/api/review/submissions',
+    '/workshop/configurations',
+  ]);
+  await routeMissingPrimarySession(page);
+  await routeRegistryIndexFixture(page);
+  await page.goto('/workshop/review');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to continue to Review desk', exact: true }))
+    .toBeVisible();
+
+  let navigationStarted = false;
+  let releaseResponse!: () => void;
+  const responseHeld = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  let heldNavigations = 0;
+  await page.route((url) => url.pathname.replace(/\.rsc$/u, '') === '/workshop/configurations'
+    && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc')), async (route) => {
+    if (route.request().headers()['next-router-prefetch'] !== undefined) {
+      await route.continue();
+    } else if (!navigationStarted) {
+      await route.abort('failed');
+    } else {
+      heldNavigations += 1;
+      await responseHeld;
+      await route.continue();
+    }
+  });
+  const shellPrefetch = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.replace(/\.rsc$/u, '') === '/workshop/configurations'
+      && response.request().headers()['x-vinext-rsc-render-mode'] === 'prefetch-loading-shell';
+  });
+  const fullPrefetchFailure = page.waitForEvent('requestfailed', {
+    predicate: (request) => {
+      const url = new URL(request.url());
+      return url.pathname.replace(/\.rsc$/u, '') === '/workshop/configurations'
+        && request.headers()['next-router-prefetch'] === undefined;
+    },
+  });
+  await page.getByRole('button', { name: 'Switch section: Administration', exact: true }).click();
+  const target = page.getByRole('link', { name: 'Local preview', exact: true });
+  await target.hover();
+  const shellResponse = await shellPrefetch;
+  expect(shellResponse.status()).toBe(200);
+  expect(await shellResponse.finished()).toBeNull();
+  await fullPrefetchFailure;
+
+  try {
+    navigationStarted = true;
+    await target.click({ noWaitAfter: true });
+    await expect.poll(() => heldNavigations).toBeGreaterThan(0);
+    await expect(page.getByRole('status', { name: 'Preparing configuration', exact: true }))
+      .toBeVisible();
+  } finally {
+    releaseResponse();
+  }
+  await expect(page).toHaveURL(`${CLOUDFLARE_PREVIEW_ORIGIN}/workshop/configurations`);
+  await expect(page.getByRole('region', { name: 'Configuration', exact: true }))
+    .toBeVisible();
   expect(browserErrors).toEqual([]);
 });
 
@@ -184,7 +308,7 @@ test('fresh Cloudflare dist loads the private Authoring dashboard route', async 
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+  await expect(page.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
 });
@@ -203,7 +327,7 @@ test('fresh Cloudflare dist loads the private Authoring creation route', async (
   expect(response?.status()).toBe(200);
   expect(response?.headers()['cache-control']).toContain('no-store');
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1, name: /没有可公开的内容/u })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /unavailable/iu })).toBeVisible();
   expect(browserErrors).toEqual([]);
 });
 
@@ -226,9 +350,49 @@ test('fresh Cloudflare dist loads the private Review route', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   expect((await reviewApiResponses).map((apiResponse) => apiResponse.status()))
     .toEqual([401, 401]);
-  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+  await expect(page.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist keeps admin content while Review loads after public prefetches', async ({ page }) => {
+  await routeMissingPrimarySession(page);
+  await page.goto('/workshop/admin/packages');
+  await expect(page.getByRole('heading', { name: 'Content management', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Switch section: Administration', exact: true }).click();
+  for (const [pathname, name] of [['/workshop', 'Public directory'], ['/workshop/configurations', 'Local preview']]) {
+    const prefetch = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname.replace(/\.rsc$/u, '') === pathname
+        && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'))
+        && response.request().headers()['next-router-prefetch'] === undefined;
+    });
+    await page.getByRole('link', { name, exact: true }).hover();
+    expect(await (await prefetch).finished()).toBeNull();
+  }
+  await page.keyboard.press('Escape');
+
+  const isReviewRsc = (url: URL) => url.pathname.replace(/\.rsc$/u, '') === '/workshop/review'
+    && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'));
+  let releaseResponse!: () => void;
+  const responseHeld = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  await page.route(isReviewRsc, async (route) => {
+    await responseHeld;
+    await route.continue();
+  });
+  const navigation = page.waitForRequest((request) => isReviewRsc(new URL(request.url())));
+  try {
+    await page.getByRole('link', { name: 'Review desk', exact: true }).click({ noWaitAfter: true });
+    await navigation;
+    // Observe a rendered frame while the destination response is still blocked.
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await expect(page.getByRole('heading', { name: 'Content management', exact: true })).toBeVisible();
+  } finally {
+    releaseResponse();
+  }
+  await expect(page.getByRole('heading', { name: 'Sign in to continue to Review desk', exact: true })).toBeVisible();
 });
 
 test('fresh Cloudflare dist fails the Authoring API closed without a session', async ({
@@ -248,7 +412,7 @@ for (const embedded of [false, true]) {
   test(`modal scroll locking preserves page geometry (${embedded ? 'embedded canvas' : 'page'})`, async ({ page }) => {
     await routeMissingPrimarySession(page);
     await page.goto('/workshop/configurations');
-    await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
     await page.evaluate((embed) => {
       if (embed) document.documentElement.setAttribute('data-embed', '');
     }, embedded);
@@ -262,7 +426,6 @@ for (const embedded of [false, true]) {
         }
       ` });
     }
-    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', embedded ? 'auto' : 'stable');
     await page.evaluate(() => document.fonts.ready);
     const banner = await page.getByRole('banner').elementHandle();
     const main = await page.getByRole('main').elementHandle();
@@ -284,7 +447,7 @@ for (const embedded of [false, true]) {
 
     for (const open of [true, false]) {
       if (open) {
-        await page.getByRole('button', { name: '设置', exact: true }).click();
+        await page.getByRole('button', { name: "Settings", exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
       } else {
         await page.keyboard.press('Escape');

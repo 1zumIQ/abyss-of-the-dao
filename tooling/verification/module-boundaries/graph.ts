@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseVueSfc } from '@vue/compiler-sfc';
-import { createProjectModuleResolver } from './resolver';
+import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
 
 export type ImportEdge = {
   from: string;
@@ -141,13 +141,13 @@ function parseGraphSource(file: string, text: string) {
       // Graph facts do not consume JSDoc nodes or type-checking metadata.
       jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
     }, true, kind);
-    references.push(...collectModuleReferences(script).map((reference) => ({
+    const facts = collectScriptFacts(script);
+    references.push(...facts.references.map((reference) => ({
       ...reference, line: reference.line + lineOffset,
     })));
     for (const directive of collectDirectives(script)) directives.add(directive);
-    const environment = collectEnvironmentAccesses(script);
-    for (const name of environment.names) environmentVariables.add(name);
-    hasDynamicEnvironmentAccess ||= environment.dynamic;
+    for (const name of facts.environmentVariables) environmentVariables.add(name);
+    hasDynamicEnvironmentAccess ||= facts.hasDynamicEnvironmentAccess;
   };
 
   if (path.extname(file) === '.vue') {
@@ -171,8 +171,10 @@ function parseGraphSource(file: string, text: string) {
   return { references, directives, environmentVariables, hasDynamicEnvironmentAccess };
 }
 
-function collectModuleReferences(sourceFile: ts.SourceFile): ParsedModuleReference[] {
+function collectScriptFacts(sourceFile: ts.SourceFile) {
   const imports: ParsedModuleReference[] = [];
+  const environmentVariables = new Set<string>();
+  let hasDynamicEnvironmentAccess = false;
   const add = (
     moduleSpecifier: ts.StringLiteralLike,
     typeOnly: boolean,
@@ -221,11 +223,22 @@ function collectModuleReferences(sourceFile: ts.SourceFile): ParsedModuleReferen
     ) {
       add(node.argument.literal, true, true);
     }
+    if (ts.isPropertyAccessExpression(node) && isProcessEnv(node.expression)) {
+      environmentVariables.add(node.name.text);
+    } else if (ts.isElementAccessExpression(node) && isProcessEnv(node.expression)) {
+      if (node.argumentExpression && ts.isStringLiteralLike(node.argumentExpression)) {
+        environmentVariables.add(node.argumentExpression.text);
+      } else {
+        hasDynamicEnvironmentAccess = true;
+      }
+    } else if (isProcessEnv(node) && !isNestedEnvironmentBase(node)) {
+      hasDynamicEnvironmentAccess = true;
+    }
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(sourceFile, visit);
 
-  return imports;
+  return { references: imports, environmentVariables, hasDynamicEnvironmentAccess };
 }
 
 function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
@@ -255,30 +268,6 @@ function collectDirectives(sourceFile: ts.SourceFile): ReadonlySet<string> {
     directives.add(statement.expression.text);
   }
   return directives;
-}
-
-function collectEnvironmentAccesses(sourceFile: ts.SourceFile): {
-  names: ReadonlySet<string>;
-  dynamic: boolean;
-} {
-  const names = new Set<string>();
-  let dynamic = false;
-  const visit = (node: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(node) && isProcessEnv(node.expression)) {
-      names.add(node.name.text);
-    } else if (ts.isElementAccessExpression(node) && isProcessEnv(node.expression)) {
-      if (node.argumentExpression && ts.isStringLiteralLike(node.argumentExpression)) {
-        names.add(node.argumentExpression.text);
-      } else {
-        dynamic = true;
-      }
-    } else if (isProcessEnv(node) && !isNestedEnvironmentBase(node)) {
-      dynamic = true;
-    }
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(sourceFile, visit);
-  return { names, dynamic };
 }
 
 function isProcessEnv(node: ts.Node): node is ts.PropertyAccessExpression {

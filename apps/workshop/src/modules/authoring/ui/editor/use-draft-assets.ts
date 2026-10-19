@@ -1,5 +1,4 @@
 'use client';
-
 import { useMemo } from 'react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
@@ -7,10 +6,7 @@ import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/dom
 import { getAssets } from '../api/assets';
 import { useDraftSection } from '../state';
 
-/**
- * 草稿图片集合的共享协调边界。
- * 图片上传、替换、重命名和删除都通过同一个 section 串行化并在写入后刷新。
- */
+/** Shared coordination boundary for draft images. Upload, replacement, rename, and deletion serialize through one section and refresh after writing. */
 export function useDraftAssets(initial: WorkshopAuthoringAssetsReadModelV1) {
   const adapter = useMemo(() => ({
     load: async () => {

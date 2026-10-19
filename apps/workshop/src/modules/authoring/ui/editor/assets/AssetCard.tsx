@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/assets/messages';
+
 
 import { memo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
@@ -21,8 +25,8 @@ export interface AssetCardProps {
   onDelete: (asset: WorkshopAuthoringAssetDescriptorV1) => void;
 }
 
-function assetSourceBadge(source: WorkshopAuthoringAssetDescriptorV1['source']): string {
-  return source === 'draft_private' ? '草稿新增' : '沿用已发布版本';
+function assetSourceBadge(source: WorkshopAuthoringAssetDescriptorV1['source'], locale: Locale = DEFAULT_LOCALE): string {
+  return source === 'draft_private' ? translate(messages, locale, "assetsourcebadge.addedInDraft") : translate(messages, locale, "assetsourcebadge.fromPublishedVersion");
 }
 
 function AssetCardContent({
@@ -34,6 +38,8 @@ function AssetCardContent({
   onRename,
   onDelete,
 }: AssetCardProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const actionDisabled = !editable || busy;
   return (
     <article
@@ -57,18 +63,18 @@ function AssetCardContent({
       <div className="c-assets-card__body">
         <div className="c-assets-card__label-row">
           <strong className="c-assets-card__label" id={`authoring-asset-${asset.assetId}-label`} tabIndex={-1}>{asset.label}</strong>
-          <Badge variant="outline">{assetSourceBadge(asset.source)}</Badge>
+          <Badge variant="outline">{assetSourceBadge(asset.source, locale)}</Badge>
         </div>
         <code className="c-assets-card__path">{asset.path}</code>
         <p className="c-assets-card__meta">{asset.width} × {asset.height} · {formatBytes(asset.byteLength)} · WebP</p>
       </div>
       <div className="c-assets-card__actions">
         {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
-          <span className="c-assets-hint c-assets-card__hint">在“基本信息”中管理封面</span>
+          <span className="c-assets-hint c-assets-card__hint">{translateCopy("assetcardcontent.manageTheCoverInBasicInformation")}</span>
         ) : (
           <>
-            <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={actionDisabled} onClick={() => onRename(asset)}>更改路径</Button>
-            <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={actionDisabled} onClick={() => onDelete(asset)}>删除</Button>
+            <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={actionDisabled} onClick={() => onRename(asset)}>{translateCopy("assetcardcontent.changePath")}</Button>
+            <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={actionDisabled} onClick={() => onDelete(asset)}>{translateCopy("assetcardcontent.delete")}</Button>
           </>
         )}
       </div>
@@ -81,5 +87,5 @@ function AssetCardContent({
   );
 }
 
-// 布局回流只移动外层包装,卡片本身不应随虚拟条目重渲染。
+// Reflow moves only the wrapper; virtual-item updates should not rerender the card.
 export const AssetCard = memo(AssetCardContent);

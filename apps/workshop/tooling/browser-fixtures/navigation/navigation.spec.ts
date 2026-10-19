@@ -205,16 +205,15 @@ test('a 409 conflict preserves local input, then cancel and reload are determini
 
   await page.evaluate(() => window.history.back());
   await expect(page.getByTestId('save-state')).toHaveText('conflict');
-  await expect(page.getByTestId('save-message')).toContainText('草稿已在其它页面更新，请重新读取最新版本。');
   await expect(page.getByTestId('input')).toHaveValue('local-b-conflict');
   await expect(page.getByTestId('server-b')).toHaveText('external-b');
   await expect(page).toHaveURL(`${origin()}/b`);
 
-  const conflictDialog = page.getByRole('dialog', { name: '版本冲突' });
+  const conflictDialog = page.getByRole('dialog', { name: "Version conflict" });
   await page.evaluate(() => window.history.back());
   await expect(conflictDialog).toBeVisible();
-  await expect(conflictDialog.getByText('当前未保存的更改会丢失。')).toBeVisible();
-  await expect(conflictDialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await expect(conflictDialog.getByText('discards unsaved changes.')).toBeVisible();
+  await expect(conflictDialog.getByRole('button', { name: "Cancel" })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(conflictDialog).toBeHidden();
   await expect(conflictModeButton).toBeFocused();
@@ -223,7 +222,7 @@ test('a 409 conflict preserves local input, then cancel and reload are determini
 
   await page.evaluate(() => window.history.back());
   await expect(conflictDialog).toBeVisible();
-  await conflictDialog.getByRole('button', { name: '重新载入' }).click();
+  await conflictDialog.getByRole('button', { name: "Reload" }).click();
   await expect(page).toHaveURL(`${origin()}/b`);
   await expect(page.getByTestId('route')).toHaveText('/b');
   await expect.poll(() => page.evaluate(() => (

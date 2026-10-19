@@ -53,13 +53,13 @@ describe('ReviewQueue capability filters', () => {
       />,
     );
 
-    const filters = within(screen.getByRole('navigation', { name: '审核类型筛选' }));
-    expect(filters.getByRole('link', { name: '社区 MOD' }))
+    const filters = within(screen.getByRole('navigation', { name: "Review type filter" }));
+    expect(filters.getByRole('link', { name: "Community MOD" }))
       .toHaveAttribute('href', '/workshop/review?packageType=mod');
-    expect(filters.queryByRole('link', { name: '官方 DLC' }) !== null).toBe(hasDlc);
-    if (hasDlc) expect(filters.getByRole('link', { name: '官方 DLC' }))
+    expect(filters.queryByRole('link', { name: "Official DLC" }) !== null).toBe(hasDlc);
+    if (hasDlc) expect(filters.getByRole('link', { name: "Official DLC" }))
       .toHaveAttribute('href', '/workshop/review?packageType=dlc');
-    expect(screen.getByRole('link', { name: '打开审核' }))
+    expect(screen.getByRole('link', { name: "Open review" }))
       .toHaveAttribute('href', `/workshop/review/submissions/${ids.submissionId}`);
   });
 });

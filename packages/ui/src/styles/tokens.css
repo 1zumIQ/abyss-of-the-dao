@@ -29,7 +29,7 @@
   --content-card-hover-bg: #101010;
   --content-card-hover-transform: translateY(-0.125rem);
   --content-card-transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-  /* 全站共用缓动:揭示、栅格重排与外壳过渡只有这一条曲线。 */
+  /* Shared easing for reveals, grid reordering and shell transitions. */
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --text: #dedede;
   --text-muted: #a3a3a3;
@@ -45,6 +45,11 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 34%, transparent);
   --modal-backdrop: rgba(0, 0, 0, 0.78);
   --radius: 0.375rem;
+  /* Shared card radius ladder. Each step derives from --radius so the light
+     theme's larger base scales the whole ladder. */
+  --radius-card-sm: calc(var(--radius) + 0.25rem);
+  --radius-card-md: calc(var(--radius) + 0.5rem);
+  --radius-card-lg: calc(var(--radius) + 0.875rem);
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--panel);
@@ -78,12 +83,7 @@
   --sidebar-ring: var(--ring);
 }
 
-/* ==========================================================================
-   亮色主题:「绢纸·墨金」——近中性纸白、墨色文字、干净的古金点缀。
-   仅在 <html data-theme="light"> 时生效;暗色(默认)令牌与呈现完全不变。
-   亮色刻意采用与暗色不同的气质:更大的圆角、暖调软阴影、
-   提亮古金并去土黄调,保持纸面上的金属光泽与对比度。
-   ========================================================================== */
+/* Light theme: neutral paper white, ink text and antique gold accents. Applies only to <html data-theme="light">. Uses larger radii, warm soft shadows and brighter gold with less earthy yellow while preserving contrast and metallic detail. */
 :root[data-theme='light'] {
   --content-card-hover-bg: #ffffff;
   color-scheme: light;

@@ -1,12 +1,16 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
+
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@daoyuan/ui/cn';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
-import { WorkshopNoticeRegion } from './WorkshopNotice';
 import { WorkshopHeader } from './WorkshopHeader';
 import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
@@ -21,8 +25,9 @@ export function WorkshopShell({
   children,
   headerAccessory,
 }: WorkshopShellProps) {
+  const translateCopy = useTranslations(messages);
   const safeAreaOwner = useWorkshopSafeAreaOwner();
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
   const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
     .some((root) => pathname === root || pathname.startsWith(`${root}/`));
@@ -35,10 +40,8 @@ export function WorkshopShell({
       directory && 'c-workshop-shell--directory',
       workspace && 'c-workshop-shell--workspace',
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
-      <WorkshopNoticeRegion>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
-        跳到主要内容
-      </a>
+        {translateCopy("workshopshell.skipToMainContent")}</a>
       <WorkshopNavigationProgress><WorkshopMobileShell>
         <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
@@ -51,7 +54,6 @@ export function WorkshopShell({
           {children}
         </main>
       </WorkshopMobileShell></WorkshopNavigationProgress>
-      </WorkshopNoticeRegion>
     </div>
     </WorkshopHeaderLeadingContext.Provider>
   );

@@ -250,8 +250,8 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 describe('ApplauseStore', () => {
 
   it.each([
-    ['weekly', '周榜加载失败，请稍后再试'],
-    ['full', '排行榜加载失败，请稍后再试'],
+    ['weekly', "Weekly rankings could not be loaded. Try again later."],
+    ['full', "Rankings could not be loaded. Try again later."],
   ] as const)('describes a failed %s ranking request as a ranking read failure', async (
     ranking,
     message,
@@ -572,7 +572,7 @@ describe('ApplauseStore', () => {
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayWeek: 10, optimisticDelta: 0 });
-    expect(store.getGlobalSnapshot().notice?.message).toBe('点赞失败');
+    expect(store.getGlobalSnapshot().notice?.message).toBe("Applause failed");
     await env.advance(5000);
     expect(postAttempts).toBe(1);
     store.applaud(character.characterId);
@@ -597,7 +597,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
       writeDisabled: true,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe('点赞太快了，请稍后再试');
+    expect(store.getGlobalSnapshot().notice?.message).toBe("Applause is too fast. Try again later.");
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
     await env.advance(2000);
@@ -1980,7 +1980,7 @@ describe('ApplauseStore daily quota', () => {
       quotaExhausted: true,
       writeDisabled: false,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe('今日点赞额度已用尽，明日再来');
+    expect(store.getGlobalSnapshot().notice?.message).toBe("Your daily applause quota is exhausted. Come back tomorrow.");
     await env.advance(3_000);
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
 
@@ -2024,7 +2024,7 @@ describe('ApplauseStore daily quota', () => {
       writeDisabled: false,
     });
     expect(store.getQuotaSnapshot()).toMatchObject({ state: 'exhausted', remaining: 0 });
-    expect(store.getGlobalSnapshot().notice?.message).toBe('今日点赞额度已用尽，明日再来');
+    expect(store.getGlobalSnapshot().notice?.message).toBe("Your daily applause quota is exhausted. Come back tomorrow.");
   });
 
   it('does not cancel an in-flight POST when quota GET reaches zero, but drops later pending work', async () => {
@@ -2100,7 +2100,7 @@ describe('ApplauseStore daily quota', () => {
       writeDisabled: false,
       writeDisabledUntilMono: 0,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe('今日点赞额度已用尽，明日再来');
+    expect(store.getGlobalSnapshot().notice?.message).toBe("Your daily applause quota is exhausted. Come back tomorrow.");
   });
 
   it('keeps a failed daily GET marker across refresh without retrying it', async () => {

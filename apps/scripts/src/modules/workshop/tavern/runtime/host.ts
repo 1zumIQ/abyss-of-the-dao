@@ -1,6 +1,10 @@
+import { scriptText } from '@/platform/embed/locale';
 import {
   isWorkshopTavernApplyPhaseDismissible,
+  WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
@@ -27,7 +31,7 @@ import {
   readEmbedCapabilities,
   resolveEmbedFrameCopy,
   type EmbedCapabilities,
-} from '@/modules/catalog/embed';
+} from '@/platform/embed';
 import {
   createExternalAuthHostBridge,
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
@@ -73,9 +77,8 @@ import {
 
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
-const WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS = 20_000;
-const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
-const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
+const WORKSHOP_TAVERN_TERMINAL_RETRY_MS = 750;
+const WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS = 750;
 
 type ConnectionAttempt = {
   attemptId: string;
@@ -97,6 +100,7 @@ type ActiveSession = {
     | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
+  connectionRequested: boolean;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
@@ -368,7 +372,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   dialog.className = 'daoyuan-workshop-host-dialog';
   dialog.role = 'dialog';
   dialog.ariaModal = 'true';
-  dialog.setAttribute('aria-label', '道渊工坊');
+  dialog.setAttribute('aria-label', scriptText("DaoYuan Workshop"));
 
   const recovery = document.createElement('div');
   recovery.className = 'daoyuan-workshop-host-recovery';
@@ -376,7 +380,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   status.className = 'daoyuan-workshop-host-status';
   status.role = 'status';
   status.setAttribute('aria-live', 'polite');
-  status.textContent = '正在连接本地控制器';
+  status.textContent = scriptText("Connecting to the local controller");
 
   const failureDetails = document.createElement('dl');
   failureDetails.className = 'daoyuan-workshop-host-failure-details';
@@ -393,11 +397,11 @@ function createModal(document: Document, state: HostState): ModalElements {
     failureDetails.append(field);
     return value;
   };
-  const failureCode = createFailureField('错误码');
-  const failureOperation = createFailureField('失败阶段');
-  const failureContent = createFailureField('错误内容');
-  const failureCapabilities = createFailureField('运行时能力');
-  const failureBrowser = createFailureField('浏览器');
+  const failureCode = createFailureField(scriptText("Error code"));
+  const failureOperation = createFailureField(scriptText("Failed stage"));
+  const failureContent = createFailureField(scriptText("Error details"));
+  const failureCapabilities = createFailureField(scriptText("Runtime capabilities"));
+  const failureBrowser = createFailureField(scriptText("Browser"));
 
   const diagnostics = document.createElement('div');
   diagnostics.className = 'daoyuan-workshop-host-diagnostics';
@@ -408,13 +412,13 @@ function createModal(document: Document, state: HostState): ModalElements {
   const reloadButton = document.createElement('button');
   reloadButton.type = 'button';
   reloadButton.className = 'daoyuan-workshop-host-control';
-  reloadButton.textContent = '重新加载';
+  reloadButton.textContent = scriptText("Reload");
   reloadButton.hidden = true;
   reloadButton.addEventListener('click', () => startSession(state));
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
   closeButton.className = 'daoyuan-workshop-host-control';
-  closeButton.textContent = '关闭';
+  closeButton.textContent = scriptText("Close");
   closeButton.addEventListener('click', () => closeModal(state));
   actions.append(reloadButton, closeButton);
   recovery.append(status, failureDetails, diagnostics, actions);
@@ -485,8 +489,8 @@ function showRecovery(
 }
 
 /**
- * 引擎低于声明的浏览器基线时，这张卡片是现场唯一的证据：只报告 workshop
- * 真正依赖的能力，缺失后怎么做仍由各调用方自己决定。
+ * Below the supported browser baseline, report only capabilities Workshop uses.
+ * Each caller owns the behavior when a capability is missing.
  */
 const WORKSHOP_BROWSER_CAPABILITIES: readonly (readonly [keyof EmbedCapabilities, string])[] = [
   ['structuredClone', 'structuredClone'],
@@ -499,21 +503,21 @@ function describeWorkshopBrowserCapabilities(capabilities: EmbedCapabilities): s
   const missing = WORKSHOP_BROWSER_CAPABILITIES
     .filter(([capability]) => !capabilities[capability])
     .map(([, label]) => label);
-  return missing.length === 0 ? '全部可用' : `缺少 ${missing.join('、')}`;
+  return missing.length === 0 ? scriptText("All available") : scriptText("Missing {capabilities}", { capabilities: missing.join(', ') });
 }
 
 function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
 ): void {
-  showRecovery(modal, '本地控制器连接失败，请重新加载', '重新加载');
+  showRecovery(modal, scriptText("The local controller connection failed. Please reload."), scriptText("Reload"));
   modal.failureCode.textContent = failure.code;
   modal.failureOperation.textContent = failure.operation;
   modal.failureContent.textContent = failure.details;
   modal.failureCapabilities.textContent = describeWorkshopBrowserCapabilities(
     readEmbedCapabilities(document.defaultView ?? undefined),
   );
-  modal.failureBrowser.textContent = document.defaultView?.navigator?.userAgent ?? '未知';
+  modal.failureBrowser.textContent = document.defaultView?.navigator?.userAgent ?? scriptText("Unknown");
   modal.failureDetails.hidden = false;
   if (modal.diagnostics.childElementCount === 0) {
     modal.diagnostics.append(createEmbedFrameDiagnostics(
@@ -586,8 +590,8 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
   if (reason === 'reloaded' && state.modal) {
     showRecovery(
       state.modal,
-      '控制器已重新加载，请显式重新加载会话',
-      '重新加载',
+      scriptText("The controller reloaded. Reload this session to continue."),
+      scriptText("Reload"),
     );
   }
 }
@@ -685,18 +689,33 @@ function receiveLifecycleMessage(
   event: MessageEvent<unknown>,
 ): void {
   const session = state.active;
-  const attempt = session?.attempt;
   if (
     !session
-    || !attempt
     || state.disposed
-    || session.phase !== 'handshake-confirmed'
+    || session.generation !== state.generation
     || session.recovery !== null
     || event.source !== session.iframe.contentWindow
     || event.origin !== state.registration.workshopOrigin
   ) {
     return;
   }
+  const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
+  if (requested.success) {
+    if (
+      event.ports.length !== 0
+      || state.mutation !== null
+      || session.connectionRequested
+      || session.attempt?.handshakeReceived
+      || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+    ) return;
+    session.connectionRequested = true;
+    // A listener may start before load. The initial document's load still owns
+    // navigation completion; a request can only accelerate an already loaded frame.
+    if (session.phase === 'offer-sent') startConnectionAttempt(state, session);
+    return;
+  }
+  const attempt = session.attempt;
+  if (!attempt || session.phase !== 'handshake-confirmed') return;
   const reporting = workshopTavernReportingMessageCodec.safeDecode(event.data);
   if (reporting.success) {
     const message = reporting.data.data;
@@ -1045,10 +1064,10 @@ function updateApplyState(
     }
     if (modal) {
       modal.status.textContent = message.state === 'mutating'
-        ? '正在应用更改'
+        ? scriptText("Applying changes")
         : message.state === 'verifying'
-          ? '正在核对本地结果'
-          : '正在检查本地状态';
+          ? scriptText("Verifying local results")
+          : scriptText("Checking local state");
     }
     setDismissible(state, dismissible);
   } else if (message.type === 'result' || message.type === 'failure') {
@@ -1061,10 +1080,10 @@ function updateApplyState(
     }
     if (modal) {
       modal.status.textContent = message.type === 'result'
-        ? '本地更改已完成'
+        ? scriptText("Local changes completed")
         : message.partial
-          ? '操作失败，本地状态可能已部分改变'
-          : '操作未完成';
+          ? scriptText("The operation failed. Local state may have partially changed.")
+          : scriptText("The operation did not complete");
     }
     if (mutation !== null) {
       if (mutation.terminal === null) {
@@ -1084,11 +1103,11 @@ function updateApplyState(
   } else if (message.type === 'session-invalidated') {
     enterSessionRecovery(state, session, {
       message: message.reason === 'character-changed'
-        ? '当前角色已切换，请显式加载当前角色'
-        : '当前本地会话已失效',
+        ? scriptText("The current character changed. Load the current character to continue.")
+        : scriptText("The current local session is no longer valid"),
       reloadLabel: message.reason === 'character-changed'
-        ? '加载当前角色'
-        : '重新加载会话',
+        ? scriptText("Load current character")
+        : scriptText("Reload session"),
     });
   }
   return 'none';
@@ -1170,7 +1189,7 @@ function postPreservedTerminal(
 function scheduleTerminalReplay(
   state: HostState,
   session: ActiveSession,
-  delay = WORKSHOP_TAVERN_OFFER_RETRY_MS,
+  delay = WORKSHOP_TAVERN_TERMINAL_RETRY_MS,
 ): void {
   const mutation = state.mutation;
   if (
@@ -1206,8 +1225,8 @@ function startTerminalReplayAttempt(
   const terminalActionId = mutation.actionId;
 
   enterSessionRecovery(state, session, {
-    message: '正在恢复本地结果确认',
-    reloadLabel: '重新加载',
+    message: scriptText("Recovering local result verification"),
+    reloadLabel: scriptText("Reload"),
   });
   closeAttemptTransport(previous);
 
@@ -1370,8 +1389,8 @@ function failConnection(
       }
     }
     enterSessionRecovery(state, session, {
-      message: '连接已中断，正在等待当前更改完成',
-      reloadLabel: '重新加载',
+      message: scriptText("The connection was interrupted. Waiting for the current changes to finish."),
+      reloadLabel: scriptText("Reload"),
     });
     if (state.mutation.terminal !== null) {
       scheduleTerminalReplay(state, session);
@@ -1385,6 +1404,20 @@ function failConnection(
   const modal = state.modal;
   if (!modal) return;
   showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
+}
+
+function startSessionDeadline(
+  state: HostState,
+  session: ActiveSession,
+  operation: 'frame loading' | 'frame startup' | 'connection deadline',
+): void {
+  if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+  session.deadlineTimer = setTimeout(() => {
+    session.deadlineTimer = null;
+    failConnection(state, session, operation, new WorkshopTavernRuntimeError('connection-timeout'));
+  }, operation === 'connection deadline'
+    ? WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS
+    : WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS);
 }
 
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {
@@ -1582,6 +1615,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         return;
       }
       attempt.handshakeReceived = true;
+      startSessionDeadline(state, session, 'connection deadline');
       if (session.retryTimer !== null) {
         clearTimeout(session.retryTimer);
         session.retryTimer = null;
@@ -1669,9 +1703,14 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     failConnection(state, session, 'session offer delivery', error);
     return;
   }
-  session.retryTimer = setTimeout(() => {
-    startConnectionAttempt(state, session);
-  }, WORKSHOP_TAVERN_OFFER_RETRY_MS);
+  if (!session.connectionRequested) {
+    // Shipped clients cannot request an offer; preserve their discovery cadence.
+    // A requested offer is the final window message in this ordered stream and
+    // remains usable until handshake or the document's bounded startup deadline.
+    session.retryTimer = setTimeout(() => {
+      if (!session.connectionRequested) startConnectionAttempt(state, session);
+    }, WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS);
+  }
 }
 
 function startSession(state: HostState): void {
@@ -1679,13 +1718,13 @@ function startSession(state: HostState): void {
   if (!modal || modal.root.hidden || state.mutation !== null) return;
   setWorkshopTavernReportingConsent(false);
   terminateSession(state, 'closed');
-  showRecovery(modal, '正在连接本地控制器');
-  modal.reloadButton.textContent = '重新加载';
+  showRecovery(modal, scriptText("Connecting to the local controller"));
+  modal.reloadButton.textContent = scriptText("Reload");
   updateDismissibilityControls(state, true);
 
   const iframe = document.createElement('iframe');
   iframe.className = 'daoyuan-workshop-host-frame';
-  iframe.title = '道渊工坊';
+  iframe.title = scriptText("DaoYuan Workshop");
   iframe.referrerPolicy = 'no-referrer';
   iframe.setAttribute('allow', [
     'clipboard-write',
@@ -1700,6 +1739,7 @@ function startSession(state: HostState): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
+    connectionRequested: false,
     externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
@@ -1707,20 +1747,15 @@ function startSession(state: HostState): void {
     failureReported: false,
   };
   state.active = session;
-  const failAtDeadline = (): void => {
-    failConnection(
-      state,
-      session,
-      session.phase === 'frame-loading' ? 'frame loading' : 'connection deadline',
-      new WorkshopTavernRuntimeError('connection-timeout'),
-    );
-  };
-  session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS);
+  startSessionDeadline(state, session, 'frame loading');
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
     const isInitialDocumentLoad = session.phase === 'frame-loading'
-      || (session.phase === 'offer-sent' && state.mutation === null);
+      || (session.phase === 'offer-sent'
+        && !session.connectionRequested
+        && !session.attempt?.handshakeReceived
+        && state.mutation === null);
     if (!isInitialDocumentLoad) {
       failConnection(
         state,
@@ -1731,10 +1766,9 @@ function startSession(state: HostState): void {
       return;
     }
     if (session.phase === 'frame-loading') {
-      // Cold navigation has its own budget. Repeated unconfirmed loads may
-      // replace an offer, but cannot extend the bounded handshake window.
-      if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
-      session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
+      // Load does not imply that hydration or the lazy bridge has finished.
+      // Repeated loads cannot renew this document's finite startup budget.
+      startSessionDeadline(state, session, 'frame startup');
     }
     disposeExternalAuthBridge(session);
     session.externalAuthBridge = createExternalAuthHostBridge({
@@ -1873,8 +1907,8 @@ function createRuntime(
         clearContentRuntimeSnapshot(state);
         state.deferredBridge = Object.freeze({ bridge });
         enterSessionRecovery(state, mutation.session, {
-          message: '控制器已重新加载，正在等待当前更改完成',
-          reloadLabel: '重新加载',
+          message: scriptText("The controller reloaded. Waiting for the current changes to finish."),
+          reloadLabel: scriptText("Reload"),
         });
         return;
       }
@@ -1958,7 +1992,7 @@ export function installWorkshopTavernHost(
   }
 
   const runtime = createRuntime(registration, publicKeyRegistry);
-  configureWorkshopTavernSentryReporter(sentryDsn);
+  configureWorkshopTavernSentryReporter(sentryDsn, runtime.lifecycle.registration);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
   try {
     runtime.registerBridge(registration);

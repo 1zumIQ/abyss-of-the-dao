@@ -8,9 +8,6 @@
 }
 
 .c-changelog {
-  --changelog-back-btn-bg: color-mix(in srgb, var(--bg) 40%, transparent);
-  --changelog-back-hover-text: var(--text);
-  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   --changelog-section-title-text: var(--text);
   --changelog-setting-label-text: var(--text);
   --changelog-badge-added-bg: rgba(34, 197, 94, 0.1);
@@ -30,44 +27,6 @@
   --changelog-text-tag-border: rgba(59, 130, 246, 0.15);
   padding: 1.5rem 0;
   color: var(--text-color);
-}
-
-.c-changelog__back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--gold-bright);
-  text-decoration: none;
-  margin-bottom: 2rem;
-  padding: 0.5rem 1rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
-  border-radius: 0.0625rem;
-  background-color: var(--changelog-back-btn-bg);
-  transition: all 0.2s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .c-changelog__back-btn:hover {
-    background-color: color-mix(in srgb, var(--gold) 10%, transparent);
-    color: var(--changelog-back-hover-text);
-    border-color: var(--gold-bright);
-  }
-}
-
-.c-changelog__title {
-  font-family: var(--font-serif);
-  font-size: 2.25rem;
-  font-weight: 700;
-  color: var(--gold-bright);
-  margin-bottom: 0.75rem;
-  text-shadow: var(--changelog-title-shadow);
-}
-
-.c-changelog__subtitle {
-  font-size: 1rem;
-  color: var(--text-muted);
-  margin-bottom: 3rem;
 }
 
 .c-changelog__layout {
@@ -116,7 +75,7 @@
   color: var(--text-muted);
   text-decoration: none;
   padding: 0.375rem 0.5rem;
-  border-radius: 0.125rem;
+  border-radius: var(--radius-card-sm);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   border: 0.0625rem solid transparent;
 }
@@ -221,11 +180,6 @@
   color: var(--gold-bright);
 }
 
-.c-changelog__date {
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
 .c-changelog__stats {
   display: flex;
   gap: 0.5rem;
@@ -315,7 +269,7 @@
   padding: 0.75rem;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-md);
   transition: all 0.25s ease;
   position: relative;
   overflow: hidden;
@@ -352,7 +306,7 @@
   width: 3.5rem;
   height: 4.5rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
 }
@@ -443,7 +397,7 @@
   padding: 1rem;
   background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   position: relative;
   overflow: hidden;
   transition: all 0.25s ease;
@@ -490,7 +444,7 @@
   width: 3.5rem;
   height: 4.5rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
 }
@@ -594,7 +548,7 @@
   position: relative;
   width: 2.5rem;
   height: 3.25rem;
-  border-radius: 0.0625rem;
+  border-radius: var(--radius-card-sm);
   overflow: hidden;
   background-color: #000;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
@@ -737,7 +691,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-changelog__back-btn,
   .c-changelog__nav-link,
   .c-changelog__nav-dot,
   .c-changelog__item::before,
@@ -753,10 +706,9 @@
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
 [data-theme='light'] .c-changelog {
-  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
   --changelog-badge-added-bg: rgba(22, 163, 74, 0.12);
   --changelog-badge-added-text: #16a34a;
   --changelog-badge-added-border: rgba(22, 163, 74, 0.24);

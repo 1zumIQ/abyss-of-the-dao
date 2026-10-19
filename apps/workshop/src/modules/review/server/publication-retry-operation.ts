@@ -11,7 +11,7 @@ import {
 import {
   getWorkshopPublicationAdministrationMutationService,
 } from '@/modules/publication/server/request-orchestration-runtime';
-import { getWorkshopWorkflowDispatchService } from '@/platform/providers/workflow-dispatch-runtime';
+import { getWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch/runtime';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 

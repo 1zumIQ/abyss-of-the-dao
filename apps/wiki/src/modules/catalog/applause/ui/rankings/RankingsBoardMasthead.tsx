@@ -1,47 +1,43 @@
-import type { Route } from 'next';
-import { ArrowLeft } from 'lucide-react';
+'use client';
 
-import { versionPath } from '@daoyuan/catalog/versioning/normalization';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
-import { ThemeToggle } from '@daoyuan/ui/theme';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
-import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { Badge } from '@daoyuan/ui/badge';
 
-import {
-  RankingsPeriodNav,
-  type RankingsPeriodNavProps,
-} from './RankingsPeriodNav';
+/** Whether the displayed board is closed for good or still collecting applause. */
+export type RankingsBoardStatus = 'final' | 'inProgress';
 
 /**
- * Board masthead: the page title and utility controls share the header row;
- * the period switcher sits centered on the row directly beneath it. On mobile
- * the shell top bar already carries the page title, so only the switcher row
- * stays visible.
+ * Board hero in the reader-panel vocabulary shared with the fortune and
+ * changelog pages: serif title with its badges on the right, introduction and the ✦
+ * separator. On mobile the shell top bar owns the title, so CSS hides it.
  */
-export function RankingsBoardMasthead({
-  subtitle,
-  ...navProps
-}: { subtitle: string } & RankingsPeriodNavProps) {
+export function RankingsBoardMasthead({ status }: { status?: RankingsBoardStatus }) {
+  const t = useTranslations(messages);
   return (
     <>
-      <header className="c-page-header c-rankings-board__header">
-        <div className="c-page-header__copy">
-          <h1>排行榜</h1>
-          <p className="c-rankings-board__subtitle">{subtitle}</p>
+      <div className="c-character-detail__hero">
+        <div className="c-character-detail__title-stack">
+          <div className="c-character-detail__title-row">
+            <h1>{t('rankings')}</h1>
+          </div>
+          <p>{t('rankingsIntroduction')}</p>
         </div>
-        <div className="c-page-header__version-control">
-          <ThemeToggle className="shrink-0" />
-          <WikiMainNavigationLink
-            href={versionPath(DEFAULT_VERSION_KEY) as Route}
-            className="c-page-header__utility-link c-rankings-board__back-link"
-            title="人物小全"
-            aria-label="返回人物小全"
-          >
-            <ArrowLeft />
-          </WikiMainNavigationLink>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
+          <Badge variant="secondary">{t('readerApplause')}</Badge>
+          {status ? (
+            <Badge variant="outline" className="c-rankings-board__status" data-status={status}>
+              {status === 'inProgress' ? t('inProgress') : t('finalResults')}
+            </Badge>
+          ) : null}
         </div>
-      </header>
-      <RankingsPeriodNav {...navProps} />
+      </div>
+      <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
+        <div className="c-character-detail__separator-line" />
+        <span className="c-character-detail__separator-icon">✦</span>
+        <div className="c-character-detail__separator-line" />
+      </div>
     </>
   );
 }

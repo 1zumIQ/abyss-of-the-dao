@@ -1,7 +1,5 @@
 import { getCatalogSearchResourceResponse } from '@/modules/catalog/search/server';
 
-export const dynamic = 'force-dynamic';
-
 type CatalogSearchRouteContext = Readonly<{
   params: Promise<{ version: string; resource: string }>;
 }>;

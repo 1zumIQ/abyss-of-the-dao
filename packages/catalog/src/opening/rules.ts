@@ -8,6 +8,7 @@ import {
   validateOpeningFirstText,
 } from './contracts';
 import type { AtomicField } from './directory';
+import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from './messages';
 
 export { validateOpeningFirstText } from './contracts';
 
@@ -49,7 +50,7 @@ export const openingDraftSchema = z.object({
   random: openingRandomStateSchema,
 }).strict();
 export type OpeningDraft = z.infer<typeof openingDraftSchema>;
-export type OpeningIssue = { field: string; reason: string };
+export type OpeningIssue = { field: string; code: OpeningIssueCode };
 export type OpeningConflict = {
   id: string; field: string; name: string; existing: Fortune | Technique | Companion; incoming: unknown;
 };
@@ -97,7 +98,7 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
   const applied: string[] = complete ? ['complete'] : [];
   const skipped: OpeningIssue[] = [];
   const conflicts: OpeningConflict[] = [];
-  const skip = (field: string, reason: string) => skipped.push({ field, reason });
+  const skip = (field: string, code: OpeningIssueCode) => skipped.push({ field, code });
   const append = <T extends Fortune | Companion>(field: string, existing: T[], incoming: readonly T[]): T[] => {
     const result = [...existing];
     for (const item of incoming) {
@@ -115,25 +116,25 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
     for (const field of scalarFields) {
       const value = profile[field];
       if (value === undefined) continue;
-      if (field === 'spiritRoot' && next.mode !== 'simple') { skip('protagonist.spiritRoot', '当前模式的灵根须由本次抽取获得'); continue; }
-      if (field === 'realm' && !realmAllowed(next.mode, value)) { skip('protagonist.realm', '境界不符合当前模式'); continue; }
+      if (field === 'spiritRoot' && next.mode !== 'simple') { skip('protagonist.spiritRoot', 'spiritRootRollRequired'); continue; }
+      if (field === 'realm' && !realmAllowed(next.mode, value)) { skip('protagonist.realm', 'realmUnavailable'); continue; }
       next.protagonist[field] = value;
       applied.push(`protagonist.${field}`);
     }
     if (profile.fortunes !== undefined) {
-      if (next.mode !== 'simple') { if (profile.fortunes.length) skip('protagonist.fortunes', '当前模式不允许手动气运'); }
+      if (next.mode !== 'simple') { if (profile.fortunes.length) skip('protagonist.fortunes', 'manualFortunesUnavailable'); }
       else next.protagonist.fortunes = complete ? clone(profile.fortunes) : append('protagonist.fortunes', next.protagonist.fortunes, profile.fortunes);
     }
     if (profile.techniques !== undefined) next.protagonist.techniques = complete ? clone(profile.techniques) : append('protagonist.techniques', next.protagonist.techniques, profile.techniques);
   }
   if (values.companions !== undefined) {
-    if (next.mode !== 'simple') { if (values.companions.length) skip('companions', '当前模式不允许添加道侣'); }
+    if (next.mode !== 'simple') { if (values.companions.length) skip('companions', 'addingCompanionsUnavailable'); }
     else next.companions = complete ? clone(values.companions) : append('companions', next.companions, values.companions);
   }
   if (preset.scope === 'partial' && preset.values.companion) {
     const index = options.companionIndex;
-    if (next.mode !== 'simple') skip('companion', '当前模式不允许编辑道侣');
-    else if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !next.companions[index]) skip('companion', '请先选择当前道侣');
+    if (next.mode !== 'simple') skip('companion', 'editingCompanionsUnavailable');
+    else if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !next.companions[index]) skip('companion', 'companionSelectionRequired');
     else {
       const existing = next.companions[index]!;
       const incoming = companionSchema.parse({ ...existing, ...preset.values.companion });
@@ -173,7 +174,7 @@ export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, valu
   else {
     const [source, key] = field.split('.');
     const target = options.target ?? (source === 'protagonist' ? 'protagonist' : 'companion');
-    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !commonFields.has(key))) throw new Error('该字段不适用于选中的人物');
+    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !commonFields.has(key))) throw new OpeningRuleError('fieldTargetMismatch');
     patch = target === 'protagonist'
       ? { protagonist: protagonistFieldsSchema.parse({ [key]: value }) }
       : { companion: companionFieldsSchema.parse({ [key]: value }) };
@@ -190,15 +191,15 @@ export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApp
   next.mode = mode;
   next.random = createOpeningRandomState();
   if (mode !== 'simple') {
-    if (next.protagonist.spiritRoot) skipped.push({ field: 'protagonist.spiritRoot', reason: '切换模式后须重新抽取灵根' });
-    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', reason: '当前模式不允许手动气运' });
-    if (next.companions.length) skipped.push({ field: 'companions', reason: '当前模式不允许道侣' });
+    if (next.protagonist.spiritRoot) skipped.push({ field: 'protagonist.spiritRoot', code: 'spiritRootRerollRequired' });
+    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', code: 'manualFortunesUnavailable' });
+    if (next.companions.length) skipped.push({ field: 'companions', code: 'companionsUnavailable' });
     next.protagonist.spiritRoot = '';
     next.protagonist.fortunes = [];
     next.companions = [];
   }
   if (!realmAllowed(mode, next.protagonist.realm)) {
-    skipped.push({ field: 'protagonist.realm', reason: '境界已恢复为当前模式初始值' });
+    skipped.push({ field: 'protagonist.realm', code: 'realmReset' });
     next.protagonist.realm = createOpeningDraft(mode).protagonist.realm;
   }
   return finish(current, next, ['mode'], skipped, [], {});
@@ -213,42 +214,42 @@ export function getOpeningEffectiveFortunes(draft: OpeningDraft): Fortune[] {
 /** Shared by start validation and draws; it does not require completed character fields. */
 export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>): OpeningIssue[] {
   const issues: OpeningIssue[] = [];
-  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const rules = OPENING_MODE_RULES[mode];
-  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', '灵根抽取状态无效');
-  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', '气运抽取次数超限');
-  if (!rules.cheat && random.cheat) add('random.cheat', '困难模式不允许逆天改命');
-  if (!rules.customSelection && random.customSelection) add('random.customSelection', '当前模式不允许自选气运');
-  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', '困难模式不能取得真气运');
-  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', '气运候选数量超限');
-  if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', '气运候选重复');
-  if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', '候选缺少抽取状态');
-  if (random.heavy && !random.ero) add('random.heavy', '重口选项须启用合欢');
+  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', 'invalidSpiritRootRolls');
+  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', 'fortuneRollLimitExceeded');
+  if (!rules.cheat && random.cheat) add('random.cheat', 'cheatUnavailable');
+  if (!rules.customSelection && random.customSelection) add('random.customSelection', 'customSelectionUnavailable');
+  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'trueFortunesUnavailable');
+  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', 'duplicateFortuneCandidates');
+  if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (random.heavy && !random.ero) add('random.heavy', 'heavyRequiresEro');
   if (!random.customSelection) {
-    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', '选中的气运必须来自当前抽取候选');
+    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', 'selectionOutsideCandidates');
     const normal = random.selected.filter((item) => item.kind === 'normal').length;
     const ero = random.selected.filter((item) => item.kind === 'ero').length;
-    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', '每类气运最多选择一项');
+    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', 'tooManySelectedPerCategory');
   }
   return issues;
 }
 
 export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
-  if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), reason: issue.message }));
+  if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), code: openingSchemaIssueCode(issue) }));
   const issues: OpeningIssue[] = [];
-  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { mode, protagonist, random } = draft;
-  if (!protagonist.name.trim()) add('protagonist.name', '请填写主角姓名');
-  if (draft.opening.kind === 'fixed') for (const reason of validateOpeningFirstText(draft.opening.text)) add('opening', reason);
-  if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', '境界不符合当前模式');
+  if (!protagonist.name.trim()) add('protagonist.name', 'protagonistNameRequired');
+  if (draft.opening.kind === 'fixed') for (const code of validateOpeningFirstText(draft.opening.text)) add('opening', code);
+  if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', 'realmUnavailable');
   if (mode !== 'simple') {
-    if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', '请先抽取本次灵根');
-    if (protagonist.spiritRoot) add('protagonist.spiritRoot', '当前模式不允许手动灵根');
-    if (protagonist.fortunes.length) add('protagonist.fortunes', '当前模式不允许手动气运');
-    if (draft.companions.length) add('companions', '当前模式不允许道侣');
+    if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', 'spiritRootRollMissing');
+    if (protagonist.spiritRoot) add('protagonist.spiritRoot', 'spiritRootRollRequired');
+    if (protagonist.fortunes.length) add('protagonist.fortunes', 'manualFortunesUnavailable');
+    if (draft.companions.length) add('companions', 'companionsUnavailable');
   }
-  if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', '选中的气运与手动气运名称重复');
+  if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'duplicateEffectiveFortunes');
   return [...issues, ...validateOpeningRandomRules(draft)];
 }
 

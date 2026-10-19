@@ -261,8 +261,8 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_RUNTIME_FAILED' as const;
   readonly retryable = true;
 
-  constructor(readonly stage: WorkshopPreviewWorkerRuntimeStage) {
-    super('Workshop preview Worker runtime failed');
+  constructor(readonly stage: WorkshopPreviewWorkerRuntimeStage, options?: ErrorOptions) {
+    super('Workshop preview Worker runtime failed', options);
     this.name = 'WorkshopPreviewWorkerRuntimeError';
   }
 }

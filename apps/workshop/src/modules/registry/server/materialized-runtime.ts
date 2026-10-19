@@ -7,13 +7,8 @@ import {
   type MaterializedRegistryQuery,
 } from './materialized-query';
 import {
-  getWorkshopMaterializedRegistryRuntime,
   loadWorkshopMaterializedRegistrySnapshot,
 } from './materialized-read-runtime';
-import {
-  loadMaterializedReleaseDocumentProjection,
-  type MaterializedReleaseDocumentProjectionV1,
-} from './materialized-release-document';
 import type {
   MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
@@ -35,17 +30,3 @@ export const loadWorkshopMaterializedRegistryContext = cache(
     });
   },
 );
-
-/** Lazy public sections share both the request generation and one document read. */
-export const loadWorkshopMaterializedReleaseDocument = cache(async (
-  packageId: string,
-  version: string,
-): Promise<MaterializedReleaseDocumentProjectionV1> => {
-  const context = await loadWorkshopMaterializedRegistryContext();
-  return loadMaterializedReleaseDocumentProjection(
-    context.snapshot,
-    packageId,
-    version,
-    getWorkshopMaterializedRegistryRuntime().fetchReleaseDocumentBytes,
-  );
-});

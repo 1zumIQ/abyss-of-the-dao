@@ -35,7 +35,7 @@
   overflow: hidden;
   pointer-events: auto;
   border: 0.0625rem solid var(--line-strong, rgb(255 255 255 / 16%));
-  border-radius: var(--radius-lg, 0.625rem);
+  border-radius: var(--radius-card-lg, 0.625rem);
   outline: none;
   color: var(--text, CanvasText);
   background: var(--panel-strong, Canvas);

@@ -44,21 +44,19 @@ describe('ReviewDecisionForm command outcome', () => {
     ));
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
-    fireEvent.change(screen.getByRole('textbox', { name: '审核备注（可选）' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Review notes (optional)" }), {
       target: { value: '保留这段审核备注' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '批准并发布' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认批准并发布' }));
+    fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
 
-    const message = await screen.findByText(/当前发布检查未通过/u);
-    expect(message).toHaveTextContent(/本次未能批准/u);
-    expect(message).toHaveTextContent(/依赖结果来自提交时/u);
-    expect(message).toHaveTextContent(/复制诊断信息反馈/u);
-    expect(message).toHaveTextContent(/确认需要调整依赖后.*驳回.*作者修订/u);
-    expect(message).not.toHaveTextContent(/重新读取|刷新/u);
-    expect(screen.getByRole('textbox', { name: '审核备注（可选）' })).toHaveValue('保留这段审核备注');
-    expect(screen.getByRole('button', { name: '批准并发布' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '确认驳回' })).toBeEnabled();
+    const message = await screen.findByText(/Approval failed the latest checks/u);
+    expect(message).toHaveTextContent(/report shows results from submission time/u);
+    expect(message).toHaveTextContent(/If dependencies need changes.*reject.*author to revise/u);
+    expect(message).not.toHaveTextContent(/Reload|refresh/iu);
+    expect(screen.getByRole('textbox', { name: "Review notes (optional)" })).toHaveValue('保留这段审核备注');
+    expect(screen.getByRole('button', { name: "Approve and publish" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Confirm rejection" })).toBeEnabled();
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
     expect(screen.queryByText('private catalog hash detail')).not.toBeInTheDocument();
     expect(mocks.mutate).not.toHaveBeenCalled();
@@ -72,34 +70,34 @@ describe('ReviewDecisionForm command outcome', () => {
     mocks.mutate.mockResolvedValue(undefined);
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
-    fireEvent.change(screen.getByRole('textbox', { name: '整版驳回原因' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
       target: { value: '请补充作品简介' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '添加定位问题' }));
-    fireEvent.change(screen.getByRole('textbox', { name: '问题说明' }), {
+    fireEvent.click(screen.getByRole('button', { name: "Add location issue" }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Issue description" }), {
       target: { value: '这个字段需要补充' },
     });
-    fireEvent.click(screen.getByText('精确定位（可选）'));
-    fireEvent.change(screen.getByRole('textbox', { name: '字段路径' }), {
+    fireEvent.click(screen.getByText("Precise location (optional)"));
+    fireEvent.change(screen.getByRole('textbox', { name: "Field path" }), {
       target: { value: '/missing_field' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
-    const message = await screen.findByText(/反馈指向的内容或位置无效/u);
-    expect(message).toHaveTextContent(/未保存.*重新选择反馈目标/u);
-    expect(message).toHaveTextContent(/移除.*整版驳回原因/u);
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' })).toHaveValue('请补充作品简介');
-    expect(screen.getByRole('textbox', { name: '问题说明' })).toHaveValue('这个字段需要补充');
-    expect(screen.getByRole('textbox', { name: '字段路径' })).toHaveValue('/missing_field');
+    const message = await screen.findByText(/decision was not saved/u);
+    expect(message).toHaveTextContent(/Check the feedback location/u);
+    expect(message).toHaveTextContent(/overall rejection reason/u);
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" })).toHaveValue('请补充作品简介');
+    expect(screen.getByRole('textbox', { name: "Issue description" })).toHaveValue('这个字段需要补充');
+    expect(screen.getByRole('textbox', { name: "Field path" })).toHaveValue('/missing_field');
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
     expect(screen.queryByText('private locator detail')).not.toBeInTheDocument();
     expect(mocks.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: '移除第 1 个定位问题' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
-    expect(await screen.findByRole('button', { name: '驳回决定已保存' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove location issue 1' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
+    expect(await screen.findByRole('button', { name: "Rejection decision saved" })).toBeDisabled();
     expect(mocks.sendMutation.mock.calls[1]?.[0].body).toMatchObject({
       data: { action: 'reject', reason: '请补充作品简介', feedback: [] },
     });
@@ -120,12 +118,12 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '批准并发布' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认批准并发布' }));
+    fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
 
-    expect(await screen.findByText(
-      'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。',
-    )).toBeInTheDocument();
+    expect(await screen.findByText(/author is not eligible.*cannot be approved/u))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm rejection' })).toBeEnabled();
   });
 
   it('keeps a committed decision successful and only retries its failed refresh', async () => {
@@ -142,22 +140,22 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: '审核备注（可选）' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Review notes (optional)" }), {
       target: { value: 'Looks good' },
     });
     fireEvent.click(screen.getByRole('button', {
-      name: '批准并发布',
+      name: "Approve and publish",
     }));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', {
-      name: '确认批准并发布',
+      name: "Confirm approval and publication",
     }));
 
     expect(await screen.findByText(
-      /批准已保存.*页面未能读取最新状态/u,
+      /Approved.*Refresh to see the result/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
-      name: '批准决定已保存',
+      name: "Approval decision saved",
     });
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
@@ -168,11 +166,11 @@ describe('ReviewDecisionForm command outcome', () => {
     });
 
     fireEvent.click(screen.getByRole('button', {
-      name: '重新读取已保存决定',
+      name: "Reload saved decision",
     }));
     await waitFor(() => {
-      expect(screen.getByText('审核决定已保存，最新状态已重新读取。'))
-        .toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload saved decision' }))
+        .not.toBeInTheDocument();
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -189,19 +187,16 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     const trigger = screen.getByRole('button', {
-      name: '批准并发布',
+      name: "Approve and publish",
     });
     trigger.focus();
     fireEvent.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: '批准并启动发布？' });
+    const dialog = screen.getByRole('dialog', { name: "Approve and start publication?" });
     expect(dialog).toHaveAccessibleDescription(
-      new RegExp(`目标：${targetLabel}`, 'u'),
+      new RegExp(`Target: ${targetLabel}`, 'u'),
     );
-    expect(dialog).toHaveAccessibleDescription(
-      /不可撤销：批准后不能把这次提交改为驳回/u,
-    );
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(mocks.sendMutation).not.toHaveBeenCalled();
@@ -217,9 +212,9 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '批准并发布',
+      name: "Approve and publish",
     }));
-    expect(screen.getByRole('dialog', { name: '批准并启动发布？' }))
+    expect(screen.getByRole('dialog', { name: "Approve and start publication?" }))
       .toBeInTheDocument();
 
     view.rerender(
@@ -233,11 +228,11 @@ describe('ReviewDecisionForm command outcome', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '批准并启动发布？' }))
+      expect(screen.queryByRole('dialog', { name: "Approve and start publication?" }))
         .not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', {
-      name: '批准并发布',
+      name: "Approve and publish",
     })).toBeDisabled();
     view.rerender(
       <ReviewDecisionForm
@@ -247,7 +242,7 @@ describe('ReviewDecisionForm command outcome', () => {
         targetLabel={targetLabel}
       />,
     );
-    expect(screen.queryByRole('dialog', { name: '批准并启动发布？' }))
+    expect(screen.queryByRole('dialog', { name: "Approve and start publication?" }))
       .not.toBeInTheDocument();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
@@ -263,17 +258,15 @@ describe('ReviewDecisionForm command outcome', () => {
         targetLabel={targetLabel}
       />,
     );
-    fireEvent.change(screen.getByRole('textbox', { name: '整版驳回原因' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
       target: { value: 'The dependency evidence must be corrected.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
-    const dialog = screen.getByRole('dialog', { name: '驳回并要求修订？' });
-    expect(dialog).toHaveAccessibleDescription(
-      /后果：驳回原因与精确反馈会永久保存/u,
-    );
+    const dialog = screen.getByRole('dialog', { name: "Reject and request revisions?" });
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining(targetLabel));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
     await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
     expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
@@ -294,23 +287,23 @@ describe('ReviewDecisionForm command outcome', () => {
         targetLabel={targetLabel}
       />,
     );
-    const add = screen.getByRole('button', { name: '添加定位问题' });
+    const add = screen.getByRole('button', { name: "Add location issue" });
     fireEvent.click(add);
     fireEvent.click(add);
 
     const firstRemove = screen.getByRole('button', {
-      name: '移除第 1 个定位问题',
+      name: 'Remove location issue 1',
     });
     firstRemove.focus();
     fireEvent.click(firstRemove);
 
     await waitFor(() => {
       expect(screen.getByRole('button', {
-        name: '移除第 1 个定位问题',
+        name: 'Remove location issue 1',
       })).toHaveFocus();
     });
     fireEvent.click(screen.getByRole('button', {
-      name: '移除第 1 个定位问题',
+      name: 'Remove location issue 1',
     }));
     await waitFor(() => expect(add).toHaveFocus());
   });

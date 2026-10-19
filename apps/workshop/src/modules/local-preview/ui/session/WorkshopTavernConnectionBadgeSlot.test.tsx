@@ -97,7 +97,7 @@ function ThemeControl() {
   const { mode, toggleMode } = useThemeMode();
   return (
     <button type="button" onClick={toggleMode}>
-      当前主题：{mode}
+      Current theme: {mode}
     </button>
   );
 }
@@ -131,7 +131,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('连接 Tavern 中')).toBeInTheDocument();
+    expect(await screen.findByText("Connecting to Tavern")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -141,7 +141,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         dismissible: true,
       });
     });
-    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -149,7 +149,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         reason: 'controller-incompatible',
       });
     });
-    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connection failed")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -158,7 +158,10 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         dismissible: true,
       });
     });
-    expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
+    expect(screen.getByText("Tavern connection expired")).toBeInTheDocument();
+
+    act(() => fixture.publish({ status: 'unavailable' }));
+    expect(screen.queryByText(/Tavern/u)).not.toBeInTheDocument();
   });
 
   it('follows new Tavern themes without overriding local switches between them', async () => {
@@ -188,13 +191,13 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         theme: 'dark',
       });
     });
-    await screen.findByRole('button', { name: '当前主题：dark' });
+    await screen.findByRole('button', { name: "Current theme: dark" });
 
-    fireEvent.click(screen.getByRole('button', { name: '当前主题：dark' }));
-    await screen.findByRole('button', { name: '当前主题：light' });
+    fireEvent.click(screen.getByRole('button', { name: "Current theme: dark" }));
+    await screen.findByRole('button', { name: "Current theme: light" });
 
-    fireEvent.click(screen.getByRole('button', { name: '当前主题：light' }));
-    await screen.findByRole('button', { name: '当前主题：dark' });
+    fireEvent.click(screen.getByRole('button', { name: "Current theme: light" }));
+    await screen.findByRole('button', { name: "Current theme: dark" });
 
     act(() => {
       fixture.publish({
@@ -205,6 +208,6 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         theme: 'light',
       });
     });
-    await screen.findByRole('button', { name: '当前主题：light' });
+    await screen.findByRole('button', { name: "Current theme: light" });
   });
 });

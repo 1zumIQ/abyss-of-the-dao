@@ -16,8 +16,11 @@ import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-ove
 import { createLocalPreviewGraphViewModelV1 } from './graph';
 import {
   LocalPreviewViewModelProfileError,
+  localPreviewResolutionExplanationFactMaxLengthV1,
+  localPreviewResolutionExplanationNameMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
+import type { LocalPreviewResolutionExplanationV1 } from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 import {
   localPreviewDiagnosticOverlayViewModelSchemaV1,
@@ -404,7 +407,7 @@ function characterImplementationIndex(): VerifiedPinnedRegistryIndexV1 {
         conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
       }, {
         id: WORKSHOP_INJECTION_ID,
-        displayName: 'Workshop 角色池注入',
+        displayName: "Workshop Character Pool Injection",
         dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
         conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
       }],
@@ -575,7 +578,7 @@ describe('local preview UI view models', () => {
     expect(updatedNode.availableUpdateVersion).toBe(expectedUpdate);
     expect(updatedNode.change).toBe('preserved');
     if (expectedUpdate !== null) {
-      expect(updatedNode.accessibleText).toContain('可更新至 v1.0.1');
+      expect(updatedNode.statusLabels).toContain('update-available');
       for (const invalidUpdate of ['1.0.0', '9007199254740992.0.0']) {
         expect(localPreviewGraphViewModelSchemaV1.safeParse({
           ...graph,
@@ -586,7 +589,10 @@ describe('local preview UI view models', () => {
       }
       const historical = {
         ...graph,
-        nodes: graph.nodes.map(({ availableUpdateVersion: _update, ...rest }) => rest),
+        nodes: graph.nodes.map(({ availableUpdateVersion: _update, statusLabels, ...rest }) => ({
+          ...rest,
+          statusLabels: statusLabels.filter((label) => label !== 'update-available'),
+        })),
       };
       expect(localPreviewGraphViewModelSchemaV1.parse(historical).nodes.every(
         (item) => item.availableUpdateVersion === null,
@@ -620,8 +626,10 @@ describe('local preview UI view models', () => {
         actionable: true,
       }),
     ]));
-    expect(graph.summary.accessibleText).toContain('将停用组件 1 项');
-    expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
+    expect(graph.summary).toMatchObject({
+      componentsToDeactivate: 1,
+      packagesToUninstall: 1,
+    });
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID))
       .toHaveProperty('canChangeMembership', false);
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
@@ -635,12 +643,15 @@ describe('local preview UI view models', () => {
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
           ownerId: OPTIONAL_ID,
-          statusLabel: '将停用组件',
-          entryGroups: [expect.objectContaining({ label: '停用条目' })],
+          kind: 'component',
+          status: { kind: 'removed' },
+          entryGroups: [expect.objectContaining({ groupId: 'removed' })],
         }),
         expect.objectContaining({
           ownerId: REMOVED_ID,
-          statusLabel: '将卸载 v1.0.0',
+          kind: 'package',
+          beforeVersion: '1.0.0',
+          status: { kind: 'removed' },
         }),
       ]));
 
@@ -679,9 +690,9 @@ describe('local preview UI view models', () => {
       .toMatchObject({
         componentRole: 'ordinary',
         canChangeMembership: true,
-        statusLabels: expect.arrayContaining(['准备激活']),
+        statusLabels: expect.arrayContaining(['activation-prepared']),
       });
-    expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
+    expect(activationGraph.summary.componentsToActivate).toBe(1);
 
     const readOnlyGraph = createLocalPreviewGraphViewModelV1({
       state: baseline,
@@ -776,11 +787,11 @@ describe('local preview UI view models', () => {
       .toMatchObject({
         componentRole: 'role-pool',
         canChangeMembership: false,
-        statusLabels: expect.arrayContaining(['当前角色池方案']),
+        statusLabels: expect.arrayContaining(['role-pool-current']),
       });
     expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
       ownerId: WORKSHOP_INJECTION_ID,
-      title: 'Workshop 角色池注入',
+      label: { kind: 'named', name: "Workshop Character Pool Injection" },
       action: 'switch-role-pool',
       actionable: true,
     })]);
@@ -806,9 +817,9 @@ describe('local preview UI view models', () => {
     });
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
-      .toMatchObject({ title: '原版角色池注入' });
-    expect(graph.nodes.some(({ title }) => (
-      title === '角色池 Regex（本地自定义）'
+      .toMatchObject({ label: { kind: 'named', name: '原版角色池注入' } });
+    expect(graph.nodes.some(({ label }) => (
+      label.kind === 'named' && label.name === '角色池 Regex（本地自定义）'
     ))).toBe(false);
   });
 
@@ -833,12 +844,12 @@ describe('local preview UI view models', () => {
       ownerId === LEGACY_INJECTION_ID
     ))).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === WORKSHOP_INJECTION_ID))
-      .toMatchObject({ statusLabels: expect.arrayContaining(['准备切换']) });
-    expect(graph.summary.accessibleText).toContain('准备切换角色池方案 1 项');
+      .toMatchObject({ statusLabels: expect.arrayContaining(['switch-prepared']) });
+    expect(graph.summary.rolePoolSwitches).toBe(1);
     expect(graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: LEGACY_INJECTION_ID,
-        title: '原版角色池注入',
+        label: { kind: 'named', name: '原版角色池注入' },
         action: 'switch-role-pool',
         actionable: true,
       }),
@@ -955,7 +966,7 @@ describe('local preview UI view models', () => {
       membership: { actual: false, proposed: true },
       change: 'added',
       statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
-      statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
+      statusLabels: expect.arrayContaining(['installation-prepared', 'action-required']),
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
@@ -1030,7 +1041,7 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes[0]).toMatchObject({
       diagnosticCodes: ['MODIFIED_LOCAL_CONTENT'],
-      statusLabels: expect.arrayContaining(['内容需留意']),
+      statusLabels: expect.arrayContaining(['warning-content']),
     });
     expect(overlay.items.find(({ code }) => code === 'MODIFIED_LOCAL_CONTENT'))
       .toMatchObject({ nodeIds: [`package:${CONTEXT_ID}`] });
@@ -1085,8 +1096,6 @@ describe('local preview UI view models', () => {
       'DECLARED_CONFLICT',
       'UNAVAILABLE_PACKAGE_RELEASE',
     ]);
-    expect(overlay.accessibleText).not.toContain('actual');
-    expect(overlay.accessibleText).not.toContain('proposed');
   });
 
   it('keeps the global no-verdict state while retaining known conflict evidence', () => {
@@ -1112,7 +1121,6 @@ describe('local preview UI view models', () => {
     expect(graph.edges.some(({ attention }) => attention === 'conflict')).toBe(true);
     expect(overlay).toMatchObject({
       state: 'checking',
-      title: '正在检查',
       items: [expect.objectContaining({ code: 'DECLARED_CONFLICT' })],
     });
   });
@@ -1174,7 +1182,7 @@ describe('local preview UI view models', () => {
     );
 
     expect(cyclicGraph.edges.filter(({ statusLabels }) => (
-      statusLabels.includes('依赖形成循环')
+      statusLabels.includes('dependency-cycle')
     ))).toHaveLength(2);
     expect(cycleItem).toMatchObject({
       nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),
@@ -1245,13 +1253,16 @@ describe('local preview UI view models', () => {
         attention: 'warning',
       });
       expect(graph.nodes[0]).toMatchObject({ attention: 'warning', blocked: false });
-      expect(coreRelation?.accessibleText).not.toContain(CORE_ID);
-      expect(coreRelation?.accessibleText).not.toMatch(/(?:package|component):/u);
+      expect(JSON.stringify(graph.nodes[0]!.label)).not.toContain(CONTEXT_ID);
     },
   );
 
-  it('keeps machine IDs out of every accessibility announcement', () => {
-    const proposal = state();
+  it('keeps machine IDs out of display labels when Registry names are unavailable', () => {
+    const baseline = state();
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      components: baseline.components.filter(({ id }) => id !== OPTIONAL_ID),
+    }) as LocalPreviewProposalStateV1;
     const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
@@ -1260,31 +1271,23 @@ describe('local preview UI view models', () => {
       registryIndex: null,
     });
 
-    for (const relation of [...graph.edges, ...graph.unresolvedRelations]) {
-      expect(relation.accessibleText).not.toMatch(/(?:package|component):/u);
-      expect(relation.accessibleText).not.toContain(MISSING_ID);
-      expect(relation.accessibleText).not.toContain(CHANGED_ID);
-    }
-
+    expect(graph.nodes.length).toBeGreaterThan(0);
     for (const node of graph.nodes) {
-      expect(node.accessibleText).not.toContain(node.ownerId);
-      expect(node.accessibleText).not.toMatch(/(?:package|component):/u);
+      expect(node.label).toEqual({ kind: 'unrecognized', subject: node.kind });
     }
 
+    expect(graph.componentChoices).toHaveLength(1);
     for (const component of graph.componentChoices) {
-      expect(component.accessibleText).not.toContain(component.ownerId);
-      expect(component.accessibleText).not.toMatch(/(?:package|component):/u);
+      expect(component.label).toEqual({ kind: 'unrecognized', subject: 'component' });
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
       diff: createLocalPreviewDiffV1(proposal),
     });
-    for (const item of unified.groups.flatMap(({ items }) => items)) {
-      expect(item.accessibleText).not.toContain(item.ownerId);
-      expect(item.accessibleText).not.toMatch(/(?:package|component):/u);
-      for (const entry of item.entryGroups.flatMap(({ items }) => items)) {
-        expect(entry.accessibleText).not.toContain(entry.entryId);
-      }
+    const changedItems = unified.groups.flatMap(({ items }) => items);
+    expect(changedItems.length).toBeGreaterThan(0);
+    for (const item of changedItems) {
+      expect(item.label).toEqual({ kind: 'unrecognized', subject: item.kind });
     }
   });
 
@@ -1309,23 +1312,15 @@ describe('local preview UI view models', () => {
       verdict: unsatisfiableVerdict,
     })).toThrowError(TypeError);
 
-    for (const explanations of [
-      [''],
-      ['重复说明。', '重复说明。'],
-      ['过'.repeat(281)],
-    ]) {
-      expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
-        graph,
-        verdict: unsatisfiableVerdict,
-        diagnosticEvidence: {
-          diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
-          nodeIds: [],
-          edgeIds: [],
-          explanations,
-        },
-      })).toThrowError(TypeError);
-    }
-
+    const explanation: LocalPreviewResolutionExplanationV1 = {
+      kind: 'dependency',
+      source: { kind: 'named', name: 'Extension A' },
+      sourceVersions: { items: ['1.0.0'], total: 1 },
+      target: { kind: 'named', name: 'Extension B' },
+      ranges: { items: ['^1.0.0'], total: 1 },
+      targetRemoved: false,
+      matchingVersions: { items: [], total: 0 },
+    };
     const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict: unsatisfiableVerdict,
@@ -1333,12 +1328,50 @@ describe('local preview UI view models', () => {
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
         nodeIds: [],
         edgeIds: [],
-        explanations: ['扩展 A 需要扩展 B 1.x，但当前固定为 2.0.0。'],
+        explanations: [explanation],
       },
     });
 
     expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay))
       .not.toThrow();
+    expect(overlay.items[0]!.explanations).toEqual([explanation]);
+
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: [explanation, explanation],
+      },
+    })).toThrowError(TypeError);
+
+    for (const explanations of [
+      [],
+      [explanation, explanation],
+      [{ ...explanation, source: { kind: 'named', name: '' } }],
+      [{
+        ...explanation,
+        source: {
+          kind: 'named',
+          name: '界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 + 1),
+        },
+      }],
+      [{
+        ...explanation,
+        ranges: {
+          items: ['界'.repeat(localPreviewResolutionExplanationFactMaxLengthV1 + 1)],
+          total: 1,
+        },
+      }],
+      [{ ...explanation, sourceVersions: { items: ['1.0.0'], total: 0 } }],
+    ]) {
+      expect(localPreviewDiagnosticOverlayViewModelSchemaV1.safeParse({
+        ...overlay,
+        items: overlay.items.map((item) => ({ ...item, explanations })),
+      }).success).toBe(false);
+    }
 
     const boundedOverlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
@@ -1349,7 +1382,14 @@ describe('local preview UI view models', () => {
         edgeIds: [],
         explanations: Array.from(
           { length: localPreviewViewModelProfileV1.diagnosticExplanations },
-          (_, index) => `${index}${'界'.repeat(279)}`,
+          (_, index): LocalPreviewResolutionExplanationV1 => ({
+            kind: 'locked',
+            node: {
+              kind: 'named',
+              name: `${index}${'界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 - 1)}`,
+            },
+            version: '1'.repeat(localPreviewResolutionExplanationFactMaxLengthV1),
+          }),
         ),
       },
     });
@@ -1461,7 +1501,7 @@ describe('local preview UI view models', () => {
     });
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
-    )).toMatchObject({ title: '可选组件' });
+    )).toMatchObject({ label: { kind: 'named', name: '可选组件' } });
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/messages';
+
 
 import type { ReactNode } from 'react';
 
@@ -19,14 +22,17 @@ type ReviewQueueProps = Readonly<{
   pager?: ReactNode;
 }>;
 
-const typeLabels = Object.freeze({ dlc: '官方 DLC', mod: '社区 MOD' });
+
 
 export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const typeLabels = Object.freeze({ dlc: translateCopy("typelabels.officialDlc"), mod: translateCopy("typelabels.communityMod") });
   const availableFilters = ['all', ...queue.allowedPackageTypes] as const;
   return (
-    <section aria-label="待审核的提交" className="l-stack l-stack--lg">
+    <section aria-label={translateCopy("reviewqueue.pendingSubmissions")} className="l-stack l-stack--lg">
       <div className="c-toolbar">
-        <nav className="c-review-filters" aria-label="审核类型筛选">
+        <nav className="c-review-filters" aria-label={translateCopy("reviewqueue.reviewTypeFilter")}>
           {availableFilters.map((type) => (
             <ReviewNavigationLink
               aria-current={packageType === type ? 'page' : undefined}
@@ -34,7 +40,7 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
               href={reviewQueueFilterPath(type)}
               key={type}
             >
-              {type === 'all' ? '全部' : typeLabels[type]}
+              {type === 'all' ? translateCopy("reviewqueue.all") : typeLabels[type]}
             </ReviewNavigationLink>
           ))}
         </nav>
@@ -43,7 +49,7 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
 
       {queue.items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">当前没有待审核的提交。</p>
+          <p className="c-empty__title">{translateCopy("reviewqueue.noPendingSubmissions")}</p>
         </div>
       ) : (
         <ul className="c-rowlist">
@@ -58,9 +64,9 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
                 </div>
                 <p className="c-review-row__id c-mono c-truncate">{item.packageId}</p>
                 <div className="c-review-row__meta">
-                  <span>版本 {item.version}</span>
-                  <span title={formatAbsoluteTime(item.submittedAt)}>
-                    提交于 {formatRelativeTime(item.submittedAt)}
+                  <span>{translateCopy("reviewqueue.version")}{item.version}</span>
+                  <span title={formatAbsoluteTime(item.submittedAt, locale)}>
+                    {translateCopy("reviewqueue.submittedAt")}{formatRelativeTime(item.submittedAt, undefined, locale)}
                   </span>
                 </div>
               </div>
@@ -69,8 +75,7 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
                   className="c-button c-button--outline"
                   href={reviewSubmissionPagePath(item.submissionId, null)}
                 >
-                  打开审核
-                </ReviewNavigationLink>
+                  {translateCopy("reviewqueue.openReview")}</ReviewNavigationLink>
               </div>
             </li>
           ))}

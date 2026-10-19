@@ -67,9 +67,6 @@ vi.mock('@/modules/review/ui/review-notice', () => ({
 vi.mock('@/modules/review/ui/review-page', () => ({
   ReviewPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock('@/modules/shell/static-ui/StatePanel', () => ({
-  StatePanel: () => <div>loading detail</div>,
-}));
 vi.mock('./ReviewAssetsSectionData', () => ({
   ReviewAssetsSectionData: () => <section>assets</section>,
 }));
@@ -164,6 +161,38 @@ beforeEach(() => {
 });
 
 describe('ReviewSubmissionData', () => {
+  it('withdraws mismatched publication data and retries only publication status', () => {
+    const submissionDetail = detail();
+    mocks.detailState.data = {
+      ...submissionDetail,
+      decision: {
+        outcome: 'approved',
+        releasePublication: { releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03' },
+      },
+    };
+    mocks.publicationState.data = {
+      packageId: submissionDetail.submission.packageId,
+      version: '2.0.0',
+    };
+
+    render(
+      <ReviewSubmissionData
+        initialSectionQuery={{ kind: 'readme' }}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.queryByText('decision')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
+    expect(screen.queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(mocks.publicationState.mutate).toHaveBeenCalledOnce();
+    expect(mocks.detailState.mutate).not.toHaveBeenCalled();
+    expect(mocks.sectionState.mutate).not.toHaveBeenCalled();
+  });
+
   it('renders the flat sections and the decision form together, keeping the draft across busy re-renders', () => {
     const view = render(
       <ReviewSubmissionData
@@ -180,7 +209,7 @@ describe('ReviewSubmissionData', () => {
     expect(screen.getByText('presets')).toBeInTheDocument();
     expect(screen.getByText('modal:null')).toBeInTheDocument();
 
-    const reason = screen.getByRole('textbox', { name: '整版驳回原因' });
+    const reason = screen.getByRole('textbox', { name: "Overall rejection reason" });
     fireEvent.change(reason, { target: { value: '保留这份未提交原因' } });
 
     mocks.detailState.isLoading = true;
@@ -190,7 +219,7 @@ describe('ReviewSubmissionData', () => {
         submissionId={submissionId}
       />,
     );
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('保留这份未提交原因');
   });
 
@@ -223,7 +252,7 @@ describe('ReviewSubmissionData', () => {
         submissionId={nextSubmissionId}
       />,
     );
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('');
   });
 });

@@ -1,15 +1,9 @@
-/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+/* Import @daoyuan/ui dialog styles without overriding them. */
 @import "@daoyuan/ui/dialog.css";
 
-/* ==========================================================================
-   草稿编辑器外壳
-   只放外壳与共享基础设施样式:布局、侧栏导航、问题抽屉、保存状态、
-   确认/输入对话框补充类、导航延迟提示条。各分区工作区样式归各自的
-   entries/basic/assets/readme/relations/release.css。
-   命名:.c-ed-<块>__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
-   ========================================================================== */
+/* Draft editor shell contains layout, navigation, issues, save state, supplemental dialogs, and navigation progress. Each workspace owns its own entries/basic/assets/readme/relations/release stylesheet. BEM uses c-ed; breakpoints are 40rem and 64rem, with rem units. */
 
-/* ---- 布局骨架 ---- */
+/* Layout. */
 .c-ed-shell {
   --ed-viewport-content-block-size: calc(
     100dvh - var(--workshop-header-block-size) - var(--space-6) - var(--space-6)
@@ -25,7 +19,7 @@
   min-width: 0;
 }
 
-/* 编辑区表单保持同一紧凑节奏；图标按钮与列表式触控目标使用各自尺寸。 */
+/* Keep editor forms compact while preserving control-specific icon and list touch targets. */
 .c-ed-shell .c-ed-content input:is(
   :not([type]),
   [type="email"],
@@ -40,7 +34,7 @@
   min-height: var(--ed-form-control-block-size);
 }
 
-/* ---- 分区切换状态:侧栏与协调器保持挂载,避免整块内容 skeleton 闪烁 ---- */
+/* Keep sidebar and coordinator mounted during section transitions to avoid full skeleton flashes. */
 .c-ed-section-loading {
   display: grid;
   min-block-size: clamp(14rem, 50dvh, 24rem);
@@ -82,7 +76,7 @@
   }
 }
 
-/* ---- 顶部条(<64rem;桌面隐藏) ---- */
+/* Top bar below 64rem; hidden on desktop. */
 .c-ed-topbar {
   --ed-topbar-control-block-size: 2.25rem;
 
@@ -93,7 +87,7 @@
   grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-1);
-  /* 内边距需容纳子控件 3px 的 focus-visible 圆环,否则被 overflow 截断 */
+  /* Padding must contain the child controls' 3px focus-visible rings to avoid overflow clipping. */
   padding: var(--space-1);
   overflow: hidden;
   border: 0.0625rem solid var(--line);
@@ -167,7 +161,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 共享移动 shell chrome(仅 shell 顶栏在 <=40rem 可见) ---- */
+/* Shared mobile shell chrome is visible at 40rem or narrower. */
 .c-ed-mobile-chrome__save {
   display: flex;
   min-block-size: 2.75rem;
@@ -199,8 +193,8 @@
   color: var(--error);
 }
 
-/* ---- 侧栏 ---- */
-/* 小屏下侧栏盒子拆开:顶条直接粘在页面外壳上,标题区常规流式排列。 */
+/* Sidebar. */
+/* On small screens, the top bar sticks to the page shell while the heading stays in normal flow. */
 .c-ed-side {
   display: contents;
 }
@@ -295,7 +289,7 @@
   background: var(--panel-raised);
 }
 
-/* ---- 提示条(只读 / 校验过期) ---- */
+/* Read-only and outdated-validation notices. */
 .c-ed-note {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -312,7 +306,7 @@
   background: var(--warning-soft);
 }
 
-/* ---- 分区导航(桌面侧栏;<64rem 由顶部条里的下拉切换代替) ---- */
+/* Desktop section navigation; a top-bar select replaces it below 64rem. */
 .c-ed-nav {
   display: none;
   gap: var(--space-5);
@@ -412,7 +406,7 @@
   }
 }
 
-/* ---- 侧栏底部(保存状态 + 问题入口;<64rem 由顶部条精简控件代替) ---- */
+/* Sidebar save state and issues; compact top-bar controls replace them below 64rem. */
 .c-ed-side__footer {
   display: none;
   gap: var(--space-3);
@@ -422,7 +416,7 @@
   width: 100%;
 }
 
-/* ---- 保存状态 ---- */
+/* Save state. */
 .c-ed-save {
   display: inline-flex;
   min-width: 0;
@@ -480,7 +474,7 @@
   color: var(--text);
 }
 
-/* ---- 问题抽屉 ---- */
+/* Issue drawer. */
 .c-ed-issues__body {
   gap: var(--space-6);
 }
@@ -538,25 +532,7 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 导航延迟提示条 ---- */
-.c-ed-nav-pending {
-  position: fixed;
-  z-index: 60;
-  inset-inline: 0;
-  bottom: var(--space-6);
-  width: fit-content;
-  max-width: calc(100% - 2 * var(--workshop-gutter));
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-4);
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  background: var(--popover);
-  box-shadow: var(--shadow-md);
-  font-size: var(--text-sm);
-}
-
-/* ---- 输入对话框字段 ---- */
+/* Prompt fields. */
 .c-ed-dialog__field {
   display: grid;
   gap: var(--space-2);
@@ -567,7 +543,7 @@
   font-weight: 600;
 }
 
-/* ---- 非桌面(<64rem):顶条与标题形成一个紧凑区域 ---- */
+/* Below 64rem, the top bar and heading form one compact region. */
 @media (max-width: 63.999rem) {
   .c-ed-shell {
     gap: var(--space-3);
@@ -578,7 +554,7 @@
   }
 }
 
-/* ---- 移动端(<40rem):紧凑工具栏 ---- */
+/* Compact mobile toolbar below 40rem. */
 @media (max-width: 40rem) {
   .c-ed-shell {
     --ed-form-control-block-size: 2.75rem;
@@ -646,9 +622,9 @@
   }
 }
 
-/* ---- 桌面(>=64rem):侧栏 + 内容双列 ---- */
+/* Desktop sidebar and content columns at 64rem or wider. */
 @media (min-width: 64rem) {
-  /* 编辑器自身已保留底部间距；额外的外层留白会在页尾将 sticky 侧栏向上推。 */
+  /* The editor already has bottom spacing. Extra outer spacing pushes the sticky sidebar upward at the page end. */
   .c-workshop-main:has(.c-ed-shell) {
     padding-block-end: 0;
   }

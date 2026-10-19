@@ -1,11 +1,6 @@
-/* ==========================================================================
-   审核台(/workshop/review)
-   只放 review 专属结构样式;面板、行式列表、统计卡、状态点、空态、骨架屏、
-   原生控件等直接使用 shell primitives.css 的共享原语。
-   命名:.c-review-<块>__<元素>--<变体>
-   ========================================================================== */
+/* Review-specific structure for /workshop/review uses c-review BEM. Panels, rows, statistics, status, empty states, skeletons, and controls reuse shell primitives. */
 
-/* ---- 页面骨架 ---- */
+/* Page layout. */
 .c-review-page {
   display: grid;
   gap: var(--space-6);
@@ -16,7 +11,7 @@
   flex-wrap: wrap;
 }
 
-/* ---- 筛选与区段 chips(链接式) ---- */
+/* Linked filter and section chips. */
 .c-review-filters {
   display: flex;
   flex-wrap: wrap;
@@ -57,7 +52,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 队列行(c-rowlist 内部列布局) ---- */
+/* Queue-row columns within c-rowlist. */
 .c-review-row__main {
   display: grid;
   min-width: min(100%, 14rem);
@@ -102,14 +97,14 @@
   margin-inline-start: auto;
 }
 
-/* ---- 提交详情 ---- */
+/* Submission details. */
 .c-review-detail {
   display: grid;
   gap: var(--space-5);
   align-items: start;
 }
 
-/* ---- 分区面板 ---- */
+/* Section panels. */
 .c-review-section,
 .c-review-section [id^="review-"] {
   scroll-margin-block-start: calc(
@@ -121,7 +116,7 @@
   border-color: var(--line-gold);
 }
 
-/* 校验发现 / 精确反馈的定位锚点 */
+/* Validation and feedback location anchors. */
 .c-review-section [id^="review-"]:target {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: var(--space-1);
@@ -182,7 +177,7 @@
   border-top: 0.0625rem solid var(--line);
 }
 
-/* ---- 概览 ---- */
+/* Overview. */
 .c-review-summary__name {
   margin: 0;
   font-size: var(--text-lg);
@@ -190,7 +185,7 @@
   line-height: 1.4;
 }
 
-/* ---- 长标识符(单行折叠,点击展开) ---- */
+/* Long identifiers collapse to one line and expand on selection. */
 .c-review-identifier {
   position: relative;
   display: grid;
@@ -260,7 +255,7 @@
   white-space: nowrap;
 }
 
-/* ---- 提示与状态块 ---- */
+/* Notices and status blocks. */
 .c-review-note {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -320,7 +315,7 @@
   line-height: 1.6;
 }
 
-/* ---- 校验发现 / 精确反馈列表 ---- */
+/* Validation findings and precise feedback. */
 .c-review-findings {
   display: grid;
   margin: 0;
@@ -377,7 +372,7 @@
   outline-offset: 0.1875rem;
 }
 
-/* ---- 简单行列表(关系 / 条目 / 样式 / 图片) ---- */
+/* Simple rows for relations, entries, styles, and images. */
 .c-review-list {
   display: grid;
   margin: 0;
@@ -402,7 +397,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 数据卡(条目 / README / 样式 / 差异条目) ---- */
+/* Data cards for entries, README, styles, and diff entries. */
 .c-review-card {
   display: grid;
   min-width: 0;
@@ -430,7 +425,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 只读源码 / 结构化数据 ---- */
+/* Read-only source and structured data. */
 .c-review-source {
   width: 100%;
   max-height: min(44dvh, 32rem);
@@ -448,7 +443,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 差异摘要 ---- */
+/* Diff summary. */
 .c-review-diff-identity {
   display: flex;
   flex-wrap: wrap;
@@ -514,7 +509,7 @@
   }
 }
 
-/* ---- 图片缩略图 ---- */
+/* Image thumbnails. */
 .c-review-asset__thumb {
   width: 3.5rem;
   aspect-ratio: 1;
@@ -540,7 +535,7 @@
   text-underline-offset: 0.2em;
 }
 
-/* ---- 条目结构化预览 ---- */
+/* Structured entry preview. */
 .c-review-entry-keys {
   display: inline-flex;
   flex-wrap: wrap;
@@ -548,7 +543,7 @@
   gap: var(--space-1);
 }
 
-/* ---- 发布尝试时间线 ---- */
+/* Publication attempt timeline. */
 .c-review-attempts {
   display: grid;
   margin: 0;
@@ -624,7 +619,7 @@
   margin: 0;
 }
 
-/* ---- 协作领取 ---- */
+/* Collaborative claims. */
 .c-review-feedback-group {
   display: grid;
   gap: var(--space-3);
@@ -654,7 +649,7 @@
   gap: var(--space-2);
 }
 
-/* ---- 审核决定表单 ---- */
+/* Review decision form. */
 .c-review-decision-grid {
   display: grid;
   gap: var(--space-4);
@@ -703,7 +698,7 @@
   width: 100%;
 }
 
-/* ---- 精确反馈编辑器 ---- */
+/* Precise feedback editor. */
 .c-review-feedback-list {
   display: grid;
   margin: 0;
@@ -776,7 +771,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 骨架屏 ---- */
+/* Loading skeleton. */
 .c-review-skeleton-stack {
   display: grid;
   gap: var(--space-5);
@@ -791,9 +786,9 @@
   min-height: 1.25rem;
 }
 
-/* ---- 移动端触控目标 ---- */
+/* Mobile touch targets. */
 @media (max-width: 40rem) {
-  /* 管理区导航已迁入移动顶栏菜单,页头隐藏分段 tabs */
+  /* Management navigation moves to the mobile top-bar menu, hiding header tabs. */
   .c-review-page .c-admin-tabs {
     display: none;
   }

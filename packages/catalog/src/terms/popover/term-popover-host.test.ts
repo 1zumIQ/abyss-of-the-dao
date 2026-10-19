@@ -3,16 +3,16 @@ import {
   mountTermPopover,
   removeMountedTermPopovers,
   registerDaoTermPopoverElement,
-  type DaoTermPopoverElement,
   type TermPopoverRecord,
 } from '@daoyuan/catalog/terms/popover';
+import { within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 function record(overrides: Partial<TermPopoverRecord> & Pick<TermPopoverRecord, 'id' | 'title'>): TermPopoverRecord {
   return {
     kind: 'character',
     href: '/v52/characters/x',
-    badgeLabel: '角色',
+    badgeLabel: 'Character',
     ...overrides,
   };
 }
@@ -29,7 +29,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     const popover = mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
         alternatives: [],
@@ -56,7 +56,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     const popover = mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       theme: 'light',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
@@ -78,7 +78,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
     const firstClose = vi.fn();
     mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:a', title: 'A' }),
         alternatives: [],
@@ -86,9 +86,9 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
       onClose: firstClose,
     });
 
-    mountTermPopover({
+    const replacement = mountTermPopover({
       anchor,
-      actionLabel: '打开',
+      actionLabel: 'Open',
       records: {
         primary: record({ id: 'character:b', title: 'B' }),
         alternatives: [],
@@ -97,11 +97,8 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     expect(firstClose).toHaveBeenCalledTimes(1);
     expect(document.querySelectorAll('dao-term-popover')).toHaveLength(1);
-    expect(
-      (document.querySelector('dao-term-popover') as DaoTermPopoverElement)
-        .shadowRoot
-        ?.textContent,
-    ).toContain('B');
+    expect(within(replacement.shadowRoot as unknown as HTMLElement)
+      .getByRole('dialog', { name: 'B' })).toBeInTheDocument();
 
     removeMountedTermPopovers(document);
     anchor.remove();

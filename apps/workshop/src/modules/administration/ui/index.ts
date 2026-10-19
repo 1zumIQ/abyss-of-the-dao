@@ -1,5 +1,4 @@
 'use client';
-
 import './administration.css';
 
 export * from './admin-page';

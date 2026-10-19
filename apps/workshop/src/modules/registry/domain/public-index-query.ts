@@ -232,18 +232,6 @@ export const materializedReleaseHistorySchemaV1 = z.strictObject({
   });
 });
 
-const materializedAvailableReleaseSummarySchemaV1 = z.strictObject({
-  ...publicReleaseSummarySchemaV1.shape,
-  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
-});
-
-export const materializedPackageSummarySchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  publisher: publicPublisherSummarySchemaV1.nullable(),
-  latestRelease: materializedAvailableReleaseSummarySchemaV1.nullable(),
-}).superRefine(addPackageIdentityIssues);
-
 export const materializedPackageDetailSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
@@ -312,69 +300,6 @@ function addLatestReleaseHistoryIssues(
     });
   }
 }
-
-export const materializedLatestPackagePageSchemaV1 = z.strictObject({
-  detail: materializedPackageDetailSchemaV1,
-  history: materializedReleaseHistorySchemaV1,
-}).superRefine((page, context) => {
-  if (
-    page.detail.packageId !== page.history.packageId
-    || page.detail.type !== page.history.type
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Latest package page projections must share one package identity',
-    });
-  }
-  addLatestReleaseHistoryIssues(
-    page.detail.latestRelease,
-    page.history,
-    context,
-    ['detail', 'latestRelease'],
-  );
-});
-
-export const materializedExactReleasePageSchemaV1 = z.strictObject({
-  package: materializedPackageSummarySchemaV1,
-  release: materializedExactReleaseSchemaV1,
-  history: materializedReleaseHistorySchemaV1,
-}).superRefine((page, context) => {
-  if (
-    page.package.packageId !== page.release.packageId
-    || page.package.packageId !== page.history.packageId
-    || page.package.type !== page.release.type
-    || page.package.type !== page.history.type
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Exact release page projections must share one package identity',
-    });
-  }
-  addLatestReleaseHistoryIssues(
-    page.package.latestRelease,
-    page.history,
-    context,
-    ['package', 'latestRelease'],
-  );
-  const matchingHistoryRelease = page.history.releases.find(({ version }) => (
-    version === page.release.version
-  ));
-  if (
-    matchingHistoryRelease === undefined
-    || !releaseSummariesMatch(page.release, matchingHistoryRelease)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['release'],
-      message: 'Exact release must match its package history projection',
-    });
-  }
-});
-
-export const materializedPublisherPageSchemaV1 = z.strictObject({
-  publisher: publicPublisherDetailSchemaV1,
-  packages: packageListResponseDataSchemaV1,
-});
 
 export const ConsumerDirectoryPageSchemaVersion = 1 as const;
 export const ConsumerPublisherPageSchemaVersion = 1 as const;
@@ -704,20 +629,8 @@ export type MaterializedExactReleaseV1 = z.infer<
 export type MaterializedReleaseHistoryV1 = z.infer<
   typeof materializedReleaseHistorySchemaV1
 >;
-export type MaterializedPackageSummaryV1 = z.infer<
-  typeof materializedPackageSummarySchemaV1
->;
 export type MaterializedPackageDetailV1 = z.infer<
   typeof materializedPackageDetailSchemaV1
->;
-export type MaterializedLatestPackagePageV1 = z.infer<
-  typeof materializedLatestPackagePageSchemaV1
->;
-export type MaterializedExactReleasePageV1 = z.infer<
-  typeof materializedExactReleasePageSchemaV1
->;
-export type MaterializedPublisherPageV1 = z.infer<
-  typeof materializedPublisherPageSchemaV1
 >;
 export type ConsumerDirectoryItemV1 = z.infer<
   typeof consumerDirectoryItemSchemaV1
@@ -745,19 +658,10 @@ export type PublicIndexQuery = Readonly<{
     publisherId: string,
     query: PublisherPackageListQueryV1,
   ) => Promise<PackageListResponseDataV1>;
-  getPublisherPage: (
-    publisherId: string,
-    query: PublisherPackageListQueryV1,
-  ) => Promise<MaterializedPublisherPageV1>;
   getPackage: (packageId: string) => MaterializedPackageDetailV1;
   getLatestRelease: (packageId: string) => MaterializedExactReleaseV1 | null;
-  getLatestPackagePage: (packageId: string) => MaterializedLatestPackagePageV1;
   getReleaseHistory: (packageId: string) => MaterializedReleaseHistoryV1;
   getExactRelease: (packageId: string, version: string) => MaterializedExactReleaseV1;
-  getExactReleasePage: (
-    packageId: string,
-    version: string,
-  ) => MaterializedExactReleasePageV1;
   getConsumerDirectoryPage: (
     query: PackageListQueryV1,
   ) => Promise<ConsumerDirectoryPageV1>;
@@ -1153,9 +1057,7 @@ function knownCoreDependencyPath(
   targetId: string;
   range: string;
 }>[] | null {
-  for (const manifest of [...manifests].sort((left, right) => (
-    semver.rcompare(left.coreVersion, right.coreVersion)
-  ))) {
+  for (const manifest of manifests) {
     const nodes = selectedTargetGraphNodes(manifest, packageCandidates);
     if (!nodes.some(({ id }) => id === targetId)) continue;
     const path = findSelectedDependencyPathToCore(nodes, targetId);
@@ -1245,18 +1147,6 @@ export function createPublicIndexQuery(
   const latest = (workshopPackage: RegistryAvailablePackageV3) => {
     const release = latestAvailableRelease(workshopPackage);
     return release === null ? null : exactRelease(workshopPackage, release);
-  };
-
-  const packageSummary = (
-    workshopPackage: RegistryAvailablePackageV3,
-  ): MaterializedPackageSummaryV1 => {
-    const release = latestAvailableRelease(workshopPackage);
-    return materializedPackageSummarySchemaV1.parse({
-      packageId: workshopPackage.packageId,
-      type: workshopPackage.type,
-      publisher: publicPublisher(workshopPackage.publisher),
-      latestRelease: release === null ? null : releaseSummary(release),
-    });
   };
 
   const packageDetail = (
@@ -1421,18 +1311,6 @@ export function createPublicIndexQuery(
       });
     },
 
-    async getPublisherPage(rawPublisherId, query) {
-      const publisher = requirePublisher(rawPublisherId);
-      const input = publisherPackageListQueryCodec.decode(query).data;
-      const result = await list({
-        ...input,
-        type: 'mod',
-        tag: null,
-        publisherId: publisher.publisherId,
-      });
-      return materializedPublisherPageSchemaV1.parse({ publisher, packages: result });
-    },
-
     getPackage(rawPackageId) {
       return packageDetail(requirePackage(rawPackageId));
     },
@@ -1441,29 +1319,12 @@ export function createPublicIndexQuery(
       return latest(requirePackage(rawPackageId));
     },
 
-    getLatestPackagePage(rawPackageId) {
-      const workshopPackage = requirePackage(rawPackageId);
-      return materializedLatestPackagePageSchemaV1.parse({
-        detail: packageDetail(workshopPackage),
-        history: history(workshopPackage),
-      });
-    },
-
     getReleaseHistory(rawPackageId) {
       return history(requirePackage(rawPackageId));
     },
 
     getExactRelease(rawPackageId, rawVersion) {
       return exact(requirePackage(rawPackageId), rawVersion);
-    },
-
-    getExactReleasePage(rawPackageId, rawVersion) {
-      const workshopPackage = requirePackage(rawPackageId);
-      return materializedExactReleasePageSchemaV1.parse({
-        package: packageSummary(workshopPackage),
-        release: exact(workshopPackage, rawVersion),
-        history: history(workshopPackage),
-      });
     },
 
     async getConsumerDirectoryPage(query) {
@@ -1529,18 +1390,20 @@ export function createPublicIndexQuery(
       const after = input.cursor === null
         ? null
         : await decodeRegistryTargetsCursor(input.cursor, cursorScope);
-      const selected = targetCandidates.flatMap((candidate) => {
+      const manifests = [...index.cardManifests].sort((left, right) => (
+        semver.rcompare(left.coreVersion, right.coreVersion)
+      ));
+      const selected: { candidate: MaterializedTargetCandidate; path: NonNullable<ReturnType<typeof knownCoreDependencyPath>> }[] = [];
+      for (const candidate of targetCandidates) {
         if (
           (after !== null && compareBinaryText(candidate.targetId, after.targetId) <= 0)
           || !targetCandidateMatchesQuery(candidate, input.query)
-        ) return [];
-        const path = knownCoreDependencyPath(
-          candidate.targetId,
-          index.cardManifests,
-          packageTargetCandidates,
-        );
-        return path === null ? [] : [{ candidate, path }];
-      });
+        ) continue;
+        const path = knownCoreDependencyPath(candidate.targetId, manifests, packageTargetCandidates);
+        if (path === null) continue;
+        selected.push({ candidate, path });
+        if (selected.length > input.limit) break;
+      }
       const page = selected.slice(0, input.limit);
       const targets = page.map(({ candidate, path }) => {
         if (candidate.kind === 'component') {
