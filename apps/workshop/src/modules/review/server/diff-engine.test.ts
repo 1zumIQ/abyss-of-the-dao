@@ -21,8 +21,11 @@ import {
   reviewTestIds,
 } from './test-fixtures';
 
-import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
-import { projectSubmissionForReviewDiff } from './diff-projection';
+import {
+  createReviewDiff,
+  createReviewDiffMetadata,
+  projectSubmissionForReviewDiff,
+} from '@/modules/content-diff/server';
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const secondAssetHash = 'e'.repeat(64);
