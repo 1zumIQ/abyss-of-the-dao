@@ -8,7 +8,10 @@ import {
 } from '@/modules/validation/server/recovery';
 import { reportWorkshopFailure } from '@/platform/observability/server';
 
-import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
+import {
+  cloudflareWorkflowInstanceId,
+  isCloudflareValidationWorkflowInstanceOf,
+} from './workflow-instance-id';
 
 type DeployedEnvironment = 'preview' | 'production';
 
@@ -74,7 +77,10 @@ async function recoverValidation(
   const candidates = await recovery.listExpiredValidationWorkflowRuns();
   for (const candidate of candidates) {
     try {
-      if (!candidate.workflowRunId.startsWith(`validation-${candidate.validationRunId}-`)) {
+      if (!isCloudflareValidationWorkflowInstanceOf(
+        candidate.workflowRunId,
+        candidate.validationRunId,
+      )) {
         await recovery.observeExpiredValidationWorkflowRun(candidate);
         reportRecoveryIssue(
           'validation', 'recover_validation_run_invalid', candidate.validationRunId,
