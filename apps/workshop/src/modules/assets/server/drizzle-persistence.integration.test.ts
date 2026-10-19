@@ -13,6 +13,7 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   isAuthenticWorkshopImageError,
   type AttachNormalizedImageCommandV1,
+  type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
@@ -259,6 +260,12 @@ type AssetTestOperationsOptions = Readonly<{
   normalizeImage?: WorkshopImageNormalizer;
 }>;
 
+type ImageSourceBytes = Readonly<{
+  bytes: Uint8Array;
+  mediaType: WorkshopSourceImageMediaType;
+}>;
+type NormalizeCommand = Readonly<{ schemaVersion: 1; data: { uploadIntentId: string } }>;
+
 function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
   const actors = new Map([
@@ -331,8 +338,8 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
     claimNormalization(
       uploadActor: WorkshopActor,
       transaction: WorkshopDatabaseTransaction,
-      command: Parameters<typeof normalization.normalizeUpload>[1],
-      source: Parameters<typeof normalization.normalizeUpload>[2],
+      command: NormalizeCommand,
+      source: ImageSourceBytes,
     ) {
       const claimedAt = now();
       return normalizationPersistence.claimNormalization(transaction, {
@@ -345,22 +352,31 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
         receivedMediaType: source.mediaType,
       }).then(unwrapImagePersistenceResult);
     },
-    authorizeNormalization(
-      uploadActor: WorkshopActor,
-      command: Parameters<typeof normalization.authorizeNormalization>[1],
-    ) {
-      return normalization.authorizeNormalization(requestFor(uploadActor), command);
+    authorizeNormalization(uploadActor: WorkshopActor, command: NormalizeCommand) {
+      return inTransaction(transaction => normalizationPersistence.authorizeNormalization(
+        transaction,
+        {
+          actor: uploadActor,
+          environment: 'preview',
+          uploadIntentId: command.data.uploadIntentId,
+          authorizedAt: now(),
+        },
+      )).then(unwrapImagePersistenceResult);
     },
     normalizeUpload(
       uploadActor: WorkshopActor,
-      command: Parameters<typeof normalization.normalizeUpload>[1],
-      source: Parameters<typeof normalization.normalizeUpload>[2],
+      command: NormalizeCommand,
+      source: ImageSourceBytes,
       signal?: AbortSignal,
     ) {
       return normalization.normalizeUpload(
         requestFor(uploadActor, signal),
         command,
-        source,
+        () => ({
+          byteLength: source.bytes.byteLength,
+          mediaType: source.mediaType,
+          readBytes: async () => source.bytes,
+        }),
       );
     },
     async attachImage(

@@ -16,10 +16,11 @@ import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
 import { withWorkshopDb } from '@/platform/database/server/client';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+
 import {
   createWorkshopAssetNormalizationHttpHandler,
-} from '@/app/workshop/api/assets/_lib/handlers';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from './handlers';
 
 let operations: WorkshopImageNormalizationOperations | undefined;
 

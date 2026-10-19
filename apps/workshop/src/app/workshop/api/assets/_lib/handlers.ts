@@ -30,6 +30,7 @@ import type {
 } from '@/modules/assets/server/attachment-operations';
 import type {
   WorkshopImageNormalizationOperations,
+  WorkshopImageSourceUpload,
 } from '@/modules/assets/server/normalization-operations';
 import type {
   WorkshopImagePreviewOperations,
@@ -100,11 +101,31 @@ function previewEtagHeader(etag: string): string {
   return etag.startsWith('"') ? etag : `"${etag}"`;
 }
 
+/** Streams a validated private image; an invalid read is cancelled and thrown. */
+async function privatePreviewResponse(rawPreview: unknown): Promise<Response> {
+  const parsedPreview = privatePreviewReadSchema.safeParse(rawPreview);
+  if (!parsedPreview.success) {
+    const parsedStream = privatePreviewStreamSchema.safeParse(rawPreview);
+    if (parsedStream.success) {
+      await parsedStream.data.stream.cancel().catch(() => undefined);
+    }
+    throw parsedPreview.error;
+  }
+  const preview = parsedPreview.data;
+  return new Response(preview.stream, {
+    headers: {
+      ...PRIVATE_PREVIEW_HEADERS,
+      'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      'Content-Length': String(preview.metadata.size),
+      ETag: previewEtagHeader(preview.metadata.etag),
+    },
+  });
+}
+
 type DynamicParameter = Readonly<Record<string, string>>;
 type WorkshopAssetHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   reportFailure?: WorkshopHttpFailureReporter;
-  now?: () => Date;
 }>;
 
 export type WorkshopAssetUploadHandlerDependencies =
@@ -230,32 +251,17 @@ async function readWithAbort(
   }
 }
 
-async function readExactNormalizationBody(
+async function readExactBody(
   request: Request,
   expectedByteLength: number,
-  deadlineAt: Date,
-  now: () => Date,
+  signal: AbortSignal,
 ): Promise<Uint8Array> {
-  const remainingMs = deadlineAt.getTime() - now().getTime();
-  if (remainingMs <= 0) {
-    throw new WorkshopImageError(
-      'UPLOAD_INTENT_EXPIRED',
-      'The image upload deadline has expired',
-    );
-  }
   if (request.body === null) {
     throw new WorkshopImageError(
       'UPLOAD_DECLARED_SIZE_MISMATCH',
       'The image upload body is missing',
     );
   }
-
-  const timeout = new AbortController();
-  const timeoutId = setTimeout(() => timeout.abort(new WorkshopImageError(
-    'UPLOAD_INTENT_EXPIRED',
-    'The image upload exceeded its deadline',
-  )), remainingMs);
-  const signal = AbortSignal.any([request.signal, timeout.signal]);
   const reader = request.body.getReader();
   const bytes = new Uint8Array(expectedByteLength);
   let offset = 0;
@@ -276,7 +282,6 @@ async function readExactNormalizationBody(
     await reader.cancel(error).catch(() => undefined);
     throw error;
   } finally {
-    clearTimeout(timeoutId);
     reader.releaseLock();
   }
   if (offset !== expectedByteLength) {
@@ -286,6 +291,41 @@ async function readExactNormalizationBody(
     );
   }
   return bytes;
+}
+
+/** An unusable binary request frame, answered with its fixed asset error. */
+class WorkshopAssetFramingRejection extends Error {
+  constructor(readonly response: Response) {
+    super('The Workshop asset request frame was rejected');
+  }
+}
+
+/** Describes the request body as an identity-encoded, length-delimited image source. */
+function openRequestImageSource(request: Request): WorkshopImageSourceUpload {
+  const contentLength = parseExactContentLength(request);
+  if (
+    contentLength === null
+    || request.headers.has('Transfer-Encoding')
+    || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
+  ) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('INVALID_REQUEST', 400));
+  }
+  if (contentLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
+  }
+  const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
+    request.headers.get('Content-Type'),
+  );
+  if (!mediaType.success) {
+    throw new WorkshopAssetFramingRejection(
+      workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415),
+    );
+  }
+  return Object.freeze({
+    byteLength: contentLength,
+    mediaType: mediaType.data,
+    readBytes: signal => readExactBody(request, contentLength, signal),
+  });
 }
 
 export function createWorkshopAssetUploadHttpHandlers(
@@ -339,96 +379,21 @@ export function createWorkshopAssetNormalizationHttpHandler(
       schemaVersion: 1,
       data: { uploadIntentId: parameters.uploadIntentId },
     });
-    let operations: WorkshopImageNormalizationOperations;
-    let admission: Awaited<ReturnType<
-      WorkshopImageNormalizationOperations['authorizeNormalization']
-    >>;
     try {
-      operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
-      admission = await operations.authorizeNormalization(
-        request,
-        command,
-        dependencies.environment,
-      );
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'normalize_upload');
-    }
-
-    const rejectAdmission = async (failure: Response | unknown): Promise<Response> => {
-      try {
-        await operations.rejectNormalization(
-          request,
-          command,
-          dependencies.environment,
-        );
-      } catch (error) {
-        return reportAssetFailure(
-          dependencies,
-          request,
-          error,
-          'reject_normalization',
-        );
-      }
-      return failure instanceof Response
-        ? failure
-        : reportAssetFailure(dependencies, request, failure, 'normalize_upload');
-    };
-
-    const contentLength = parseExactContentLength(request);
-    if (
-      contentLength === null
-      || request.headers.has('Transfer-Encoding')
-      || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
-    ) {
-      return rejectAdmission(workshopAssetError('INVALID_REQUEST', 400));
-    }
-    if (contentLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      return rejectAdmission(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
-    }
-    const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
-      request.headers.get('Content-Type'),
-    );
-    if (!mediaType.success) {
-      return rejectAdmission(workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415));
-    }
-    if (
-      contentLength !== admission.declaredByteLength
-      || mediaType.data !== admission.declaredMediaType
-    ) {
-      return rejectAdmission(new WorkshopImageError(
-        contentLength !== admission.declaredByteLength
-          ? 'UPLOAD_DECLARED_SIZE_MISMATCH'
-          : 'SOURCE_MEDIA_TYPE_MISMATCH',
-        'The source body does not match its upload intent declaration',
-      ));
-    }
-
-    let bytes: Uint8Array;
-    try {
-      bytes = await readExactNormalizationBody(
-        request,
-        contentLength,
-        admission.uploadDeadlineAt,
-        dependencies.now ?? (() => new Date()),
-      );
-    } catch (error) {
-      return rejectAdmission(error);
-    }
-
-    try {
+      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       const result = await operations.normalizeUpload(
         request,
         command,
-        Object.freeze({ bytes, mediaType: mediaType.data }),
+        () => openRequestImageSource(request),
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
+      if (error instanceof WorkshopAssetFramingRejection) return error.response;
       return reportAssetFailure(dependencies, request, error, 'normalize_upload');
     }
-
   };
 }
 
@@ -537,23 +502,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
         command,
         dependencies.environment,
       );
-      const parsedPreview = privatePreviewReadSchema.safeParse(rawPreview);
-      if (!parsedPreview.success) {
-        const parsedStream = privatePreviewStreamSchema.safeParse(rawPreview);
-        if (parsedStream.success) {
-          await parsedStream.data.stream.cancel().catch(() => undefined);
-        }
-        throw parsedPreview.error;
-      }
-      const preview = parsedPreview.data;
-      return new Response(preview.stream, {
-        headers: {
-          ...PRIVATE_PREVIEW_HEADERS,
-          'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-          'Content-Length': String(preview.metadata.size),
-          ETag: previewEtagHeader(preview.metadata.etag),
-        },
-      });
+      return await privatePreviewResponse(rawPreview);
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'get_private_preview');
     }
@@ -584,23 +533,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
         command,
         dependencies.environment,
       );
-      const parsedPreview = privatePreviewReadSchema.safeParse(rawPreview);
-      if (!parsedPreview.success) {
-        const parsedStream = privatePreviewStreamSchema.safeParse(rawPreview);
-        if (parsedStream.success) {
-          await parsedStream.data.stream.cancel().catch(() => undefined);
-        }
-        throw parsedPreview.error;
-      }
-      const preview = parsedPreview.data;
-      return new Response(preview.stream, {
-        headers: {
-          ...PRIVATE_PREVIEW_HEADERS,
-          'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-          'Content-Length': String(preview.metadata.size),
-          ETag: previewEtagHeader(preview.metadata.etag),
-        },
-      });
+      return await privatePreviewResponse(rawPreview);
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'get_draft_asset_preview');
     }
