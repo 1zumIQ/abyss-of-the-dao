@@ -261,32 +261,6 @@ describe('Workshop validation request service submit outcomes', () => {
     expect(JSON.stringify(failures)).not.toContain('Workflow dispatcher unavailable');
   });
 
-  it('preserves a committed submission when cleanup publication fails and records a safe warning', async () => {
-    const failures = captureFailures();
-    const service = createWorkshopValidationRequestService(
-      requestIdentity(),
-      serviceWith({ promoteValidatedSubmission: async () => submittedMutation }),
-      { enqueueValidationRun: vi.fn() },
-      () => { throw new Error('Queue endpoint with private credentials'); },
-    );
-
-    await expect(service.submitDraft(request, command, environment))
-      .resolves.toEqual(submittedOutcome);
-    expect(failures).toEqual([expect.objectContaining({
-      level: 'warning',
-      boundary: 'http',
-      subsystem: 'validation',
-      operation: 'submit_draft',
-      error: {
-        kind: 'UnknownFailure',
-        phase: 'submission_cleanup',
-        classification: 'unknown',
-        durationMs: expect.any(Number),
-      },
-    })]);
-    expect(JSON.stringify(failures)).not.toContain('Queue endpoint with private credentials');
-  });
-
   it('preserves the original validation error and phase after a submit fallback', async () => {
     const snapshotError = new Error('Snapshot preparation failed');
     const service = createWorkshopValidationRequestService(

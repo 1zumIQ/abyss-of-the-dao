@@ -130,6 +130,20 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it('reports a request-lifecycle scheduling failure without failing the committed caller', async () => {
+    const schedulingError = new Error('after() called outside a request scope');
+    mocks.defer.mockImplementation(() => { throw schedulingError; });
+
+    expect(() => deferWorkshopCleanupOutbox(outboxId, {})).not.toThrow();
+    expect(mocks.report).toHaveBeenCalledWith(schedulingError, expect.objectContaining({
+      operation: 'publish_cleanup_outbox',
+      requestId: outboxId,
+      retryable: true,
+    }));
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
   it('safely sends a duplicate when Queue accepted the first handoff but deletion failed', async () => {
     mocks.read.mockResolvedValue(expiryRow());
     mocks.remove
