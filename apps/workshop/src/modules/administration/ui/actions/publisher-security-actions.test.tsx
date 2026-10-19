@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherDetailReadModelV1 } from '@/modules/identity/domain';
+import { WorkshopMutationError } from '@/modules/shell/ui';
 
 import { PublisherSecurityActions } from './publisher-security-actions';
 
@@ -118,6 +119,37 @@ describe('PublisherSecurityActions high-risk policy', () => {
         /removing your own administration access/u,
       );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
+  });
+
+  it('reuses its mutation ID only while the exact outcome is unknown', async () => {
+    shell.sendWorkshopMutation
+      .mockRejectedValueOnce(new WorkshopMutationError(
+        'The network connection failed and the outcome is unconfirmed.',
+        null,
+        null,
+        true,
+      ))
+      .mockRejectedValueOnce(new WorkshopMutationError(
+        'The administration request was rejected.',
+        403,
+        null,
+        false,
+      ));
+    prepare();
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (attempt > 1) {
+        const trigger = screen.getByRole('button', { name: "Continue to confirmation" });
+        await waitFor(() => expect(trigger).toBeEnabled());
+        fireEvent.click(trigger);
+      }
+      fireEvent.click(await screen.findByRole('button', { name: "Confirm ban" }));
+      await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(attempt));
+    }
+
+    const mutationIds = shell.sendWorkshopMutation.mock.calls
+      .map(([request]) => request.body.data.mutationId);
+    expect(mutationIds[1]).toBe(mutationIds[0]);
+    expect(mutationIds[2]).not.toBe(mutationIds[1]);
   });
 
   it('keeps a committed result when the projection refresh fails', async () => {

@@ -1,41 +1,31 @@
 'use client';
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import { useRef, useState } from 'react';
-import { v7 as uuidV7 } from 'uuid';
+import { useState } from 'react';
 
 import {
   workshopPackageModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
 import {
   presentWorkshopMutationFailure,
-  refreshWorkshopProjection,
   sendWorkshopMutation,
-  WorkshopMutationError,
 } from '@/modules/shell/ui';
 
 import {
   buildPackageModerationMutation,
   canonicalizeAdministrationReason,
+  packageModerationTransition,
 } from './commands';
-import { administrationConflictPresentation } from './administration-conflict-presentation';
+import { useAdministrationMutation } from './administration-mutation';
 import {
   ModerationActionNotice,
   type ModerationActionNoticeState,
 } from './moderation-action-notice';
-import {
-  assertModerationMutationOutcome,
-  WORKSHOP_MUTATION_OUTCOME_MISMATCH,
-} from './moderation-mutation-outcome';
+import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
-
-type ReusableMutationIdentity = Readonly<{
-  fingerprint: string;
-  mutationId: string;
-}>;
 
 export function PackageModerationAction({
   availability,
@@ -54,20 +44,18 @@ export function PackageModerationAction({
   packageId: string;
   packageRecordId: string;
 }>) {
-  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const pendingSubmission = useRef(false);
-  const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
+  const mutation = useAdministrationMutation(onReadModelChanged);
+  const { pending } = mutation;
   const [open, setOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
     if (disabled && open) setOpen(false);
   }
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ModerationActionNoticeState | null>(null);
-  const action = availability === 'available' ? 'soft-delete' : 'restore';
+  const { action, nextAvailability } = packageModerationTransition(availability);
   const reasonId = `package-reason-${packageRecordId}`;
 
   function changeOpen(next: boolean) {
@@ -79,9 +67,8 @@ export function PackageModerationAction({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled || pendingSubmission.current) return;
-    const form = event.currentTarget;
-    const rawReason = new FormData(form).get('reason');
+    if (disabled) return;
+    const rawReason = new FormData(event.currentTarget).get('reason');
     if (typeof rawReason !== 'string') {
       setError(translateCopy("packagemoderationaction.enterAReasonForThisAction"));
       return;
@@ -94,41 +81,33 @@ export function PackageModerationAction({
       setError(translateCopy("packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"));
       return;
     }
-    const fingerprint = JSON.stringify({
+
+    setError(null);
+    setNotice(null);
+    const outcome = await mutation.run({
       action,
       availabilityRevision,
       availabilityUpdatedAt,
       packageId,
       reason,
-    });
-    if (reusableIdentity.current?.fingerprint !== fingerprint) {
-      reusableIdentity.current = { fingerprint, mutationId: uuidV7() };
-    }
-
-    pendingSubmission.current = true;
-    setPending(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const mutation = buildPackageModerationMutation({
-        action,
-        availability,
-        availabilityRevision,
-        availabilityUpdatedAt,
-        mutationId: reusableIdentity.current.mutationId,
-        packageRecordId,
-        reason,
-      });
+    }, async (mutationId) => {
       const response = await sendWorkshopMutation({
-        ...mutation,
+        ...buildPackageModerationMutation({
+          availability,
+          availabilityRevision,
+          availabilityUpdatedAt,
+          mutationId,
+          packageRecordId,
+          reason,
+        }),
         operationLabel: action === 'soft-delete' ? translateCopy("packagemoderationaction.contentRemoval") : translateCopy("packagemoderationaction.contentRestoration"),
         responseSchema: workshopPackageModerationHttpResponseCodec.decodedSchema,
       });
       assertModerationMutationOutcome({
-        availability: action === 'soft-delete' ? 'withdrawn' : 'available',
+        availability: nextAvailability,
         availabilityRevision,
         availabilityUpdatedAt,
-        mutationId: reusableIdentity.current.mutationId,
+        mutationId,
         packageId,
         packageRecordId,
       }, {
@@ -136,41 +115,28 @@ export function PackageModerationAction({
         changed: response.data.changed,
         mutationId: response.data.mutationId,
       });
-      reusableIdentity.current = null;
-      setOpen(false);
-      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
-      setNotice(refreshed
-        ? { message: translateCopy("packagemoderationaction.statusRegisteredPublicDirectorySyncPending"), tone: 'success' }
-        : {
-            message: translateCopy("packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot"),
-            tone: 'error',
-          });
-    } catch (mutationError) {
-      const conflict = administrationConflictPresentation(mutationError, locale);
-      const outcomeMismatch = mutationError instanceof WorkshopMutationError
-        && mutationError.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH;
-      if (!(mutationError instanceof WorkshopMutationError && mutationError.outcomeUnknown)) {
-        reusableIdentity.current = null;
-      }
-      if (conflict !== null || outcomeMismatch) {
+    });
+    switch (outcome.status) {
+      case 'committed':
+        setOpen(false);
+        setNotice(await outcome.reloaded
+          ? { message: translateCopy("packagemoderationaction.statusRegisteredPublicDirectorySyncPending"), tone: 'success' }
+          : {
+              message: translateCopy("packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot"),
+              tone: 'error',
+            });
+        return;
+      case 'reconciling':
         setOpen(false);
         setError(null);
-        setNotice({
-          message: outcomeMismatch
-            ? mutationError.message
-            : conflict!.message,
-          tone: 'error',
-        });
-        await refreshWorkshopProjection(onReadModelChanged);
-      } else {
+        setNotice({ message: outcome.message, tone: 'error' });
+        return;
+      case 'failed':
         setError(presentWorkshopMutationFailure(
-          mutationError,
+          outcome.error,
           translateCopy("packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"),
         ));
-      }
-    } finally {
-      pendingSubmission.current = false;
-      setPending(false);
+        return;
     }
   }
 

@@ -504,7 +504,6 @@ function unsupported(): Promise<never> {
 function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
-  failCleanupDeferral?: boolean;
   claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
 }> = {}) {
@@ -1110,9 +1109,6 @@ function createHarness(options: Readonly<{
     ]),
     deferCleanupOutbox: (outboxId) => {
       if (transactionActive) throw new Error('Cleanup Outbox deferred before commit');
-      if (options.failCleanupDeferral) {
-        throw new Error('Cleanup deferral unavailable');
-      }
       deferredCleanupOutboxIds.push(outboxId);
     },
     generateId: () => generatedIds[generatedIdIndex++]!,
@@ -1616,18 +1612,6 @@ describe('Workshop Registry publication orchestration', () => {
       recovery: 'recovered',
     });
     expect(harness.getRequest()?.status).toBe('succeeded');
-  });
-
-  it('keeps a committed publication successful when immediate cleanup deferral is unavailable', async () => {
-    const harness = createHarness({ failCleanupDeferral: true });
-
-    await expect(prepareAndPublish(harness)).resolves.toMatchObject({
-      published: {
-        releaseId: IDS.release,
-        changed: true,
-      },
-    });
-    expect(harness.deferredCleanupOutboxIds).toEqual([]);
   });
 
   it('renews the execution fence and schedules from the current FIFO blocker', async () => {

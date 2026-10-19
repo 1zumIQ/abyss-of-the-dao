@@ -6,7 +6,6 @@ import {
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
 import {
   deleteAsset,
@@ -42,6 +41,7 @@ import {
   submitDraft,
 } from '../api/release';
 import { getValidationFindings } from '../api/validation-findings';
+import type { DraftReleaseCommandResult } from '../state/release-command';
 import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import {
   type CurrentDraftSectionBinding,
@@ -104,9 +104,7 @@ export interface CreateWorkshopDraftToolsOptions {
   getStructuralAnchor?: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
-  onSubmitted: (
-    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
-  ) => void;
+  applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
   api?: Partial<WorkshopDraftToolApi>;
 }
 
@@ -127,7 +125,7 @@ export function createWorkshopDraftTools(
       ?? (() => options.getCurrentBinding()?.sectionId ?? null),
     invalidateCurrentBinding: options.invalidateCurrentBinding,
     mutationToolsEnabled: options.mutationToolsEnabled,
-    onSubmitted: options.onSubmitted,
+    applyReleaseCommand: options.applyReleaseCommand,
   };
 
   const tools: WebMcpTool[] = [

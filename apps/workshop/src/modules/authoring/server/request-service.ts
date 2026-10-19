@@ -91,11 +91,7 @@ export function createWorkshopAuthoringRequestService<Transaction>(
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): void {
     for (const outboxId of outboxIds) {
-      try {
-        deferCleanupOutbox(outboxId, environment ?? process.env);
-      } catch {
-        // A committed domain mutation remains successful if request-side publishing is unavailable.
-      }
+      deferCleanupOutbox(outboxId, environment ?? process.env);
     }
   }
   async function loadDraftForAssetMutation(
