@@ -14,7 +14,8 @@ import '@/modules/authoring/ui/editor/editor.css';
 import '@/modules/authoring/ui/editor/entries/entries.css';
 import './fixture.css';
 
-const { draftId, models, initialList, editor } = createEntryLayoutReadModels();
+declare const __ENTRY_LAYOUT_FIXTURE_MODE__: 'worldbook' | 'long-regex';
+const { draftId, models, initialList, editor } = createEntryLayoutReadModels(__ENTRY_LAYOUT_FIXTURE_MODE__);
 const initialEntry = new URLSearchParams(window.location.search).has('list') ? null : models[0]!;
 const router = createFixtureAppRouter('entry-layout-fixture');
 
