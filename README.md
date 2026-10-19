@@ -243,6 +243,7 @@ historical readers.
 ### Architecture and contracts
 
 - [Project structure and module boundaries](./docs/architecture/project-structure.md)
+- [Compatibility matrix and verification limits](./docs/architecture/compatibility.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
