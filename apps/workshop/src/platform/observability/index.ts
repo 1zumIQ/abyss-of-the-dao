@@ -36,4 +36,4 @@ export {
   reportCaughtWorkshopBrowserFailure,
   type WorkshopBrowserFailureContext,
 } from './browser-console';
-export { sanitizeWorkshopSentryEvent } from './sentry-privacy';
+export { sanitizeWorkshopSentryEvent, WORKSHOP_SENTRY_NORMALIZE_DEPTH } from './sentry-privacy';

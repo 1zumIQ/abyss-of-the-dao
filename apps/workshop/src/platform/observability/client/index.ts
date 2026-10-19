@@ -1,21 +1,27 @@
 'use client';
 
-import * as Sentry from '@sentry/nextjs';
-
 import {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
   reportCaughtWorkshopBrowserFailure,
   sanitizedWorkshopFailureSchema,
-  workshopFailureFingerprint,
   WORKSHOP_FAILURE_SCHEMA_VERSION,
+  type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
 const capturedErrors = new WeakSet<Error>();
+let remoteReporter: ((failure: SanitizedWorkshopFailure, error?: Error) => void) | undefined;
+
+/** Installed only by the optional browser SDK bootstrap after user consent. */
+export function setWorkshopClientRemoteReporter(
+  reporter: (failure: SanitizedWorkshopFailure, error?: Error) => void,
+): void {
+  remoteReporter = reporter;
+}
 
 export type WorkshopClientFailureReportOptions = Readonly<{
-  capture?: false | Error;
+  capture?: Error;
 }>;
 
 /** Observation-only capacity facts: labels and counters, never user content. */
@@ -42,8 +48,8 @@ export function reportWorkshopClientFailure(
 
   const capturedError = options.capture === undefined
     ? error instanceof Error ? error : null
-    : options.capture === false ? null : options.capture;
-  if (capturedError === null) return localFailureId;
+    : options.capture;
+  if (capturedError === null || remoteReporter === undefined) return localFailureId;
 
   try {
     if (hasServerDigest(capturedError) || capturedErrors.has(capturedError)) {
@@ -57,14 +63,7 @@ export function reportWorkshopClientFailure(
       boundary: 'react',
     });
     if (failure === null) return localFailureId;
-    Sentry.withScope((scope) => {
-      scope.setTag('workshop.failure_id', failure.failureId);
-      scope.setTag('workshop.subsystem', failure.subsystem);
-      scope.setTag('workshop.operation', failure.operation);
-      scope.setContext('workshop', failure);
-      scope.setFingerprint(workshopFailureFingerprint(failure));
-      Sentry.captureException(capturedError);
-    });
+    remoteReporter(failure, capturedError);
   } catch {
     // Error UI must remain usable when observability is unavailable.
   }
@@ -97,17 +96,7 @@ export function reportWorkshopClientWatermark(
       },
     });
     if (!failure.success) return;
-    Sentry.withScope((scope) => {
-      scope.setTag('workshop.failure_id', failure.data.failureId);
-      scope.setTag('workshop.subsystem', failure.data.subsystem);
-      scope.setTag('workshop.operation', failure.data.operation);
-      scope.setTag('workshop.code', 'client-profile-watermark');
-      scope.setContext('workshop', failure.data);
-      scope.setFingerprint(workshopFailureFingerprint(failure.data));
-      Sentry.captureMessage(
-        `[DaoYuan Workshop] ${failure.data.operation} is near a client profile limit`,
-      );
-    });
+    remoteReporter?.(failure.data);
   } catch {
     // A water level is diagnostics; it must never break the preview.
   }

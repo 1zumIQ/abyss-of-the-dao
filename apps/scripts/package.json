@@ -30,6 +30,7 @@
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@sentry/browser": "catalog:",

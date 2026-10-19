@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { parseCliOptions } from '@daoyuan/cli/parse';
+import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import pc from 'picocolors';
 import { parse as parseDotenv } from 'dotenv';
 import {
@@ -82,7 +83,7 @@ export function resolveWorkshopPublicSentryDsn(
     }
   }
   for (const entry of values) {
-    if (!validSentryDsn(entry.value)) {
+    if (parseSentryDsn(entry.value) === null) {
       throw new Error(`Invalid ${WORKSHOP_PUBLIC_SENTRY_DSN_ENV} in ${entry.source}`);
     }
   }
@@ -91,26 +92,6 @@ export function resolveWorkshopPublicSentryDsn(
     throw new Error(`Conflicting ${WORKSHOP_PUBLIC_SENTRY_DSN_ENV} values across Script and Workshop sources`);
   }
   return selected;
-}
-
-function validSentryDsn(value: string): boolean {
-  if (value.length > 2_048) return false;
-  try {
-    const url = new URL(value);
-    const projectId = url.pathname.split('/').filter(Boolean).at(-1);
-    return url.protocol === 'https:'
-      && /^[A-Za-z0-9_]+$/u.test(url.username)
-      && url.password === ''
-      && url.search === ''
-      && url.hash === ''
-      && !value.includes('?')
-      && !value.includes('#')
-      && url.toString() === value
-      && projectId !== undefined
-      && /^\d+$/u.test(projectId);
-  } catch {
-    return false;
-  }
 }
 
 function requiredChannel(value: unknown): ScriptChannel {

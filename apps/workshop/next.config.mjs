@@ -94,6 +94,8 @@ const nextConfig = {
     // The Vite dev pipeline inlines the same values via a transform plugin;
     // both read from the shared `readRegistryBuildTrustRoot` module.
     define: {
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_ENVIRONMENT':
+        runtimeEnvironment ?? 'unknown',
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY':
         registryBuildTrustRoot.publicKeyRegistryJson,
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL':

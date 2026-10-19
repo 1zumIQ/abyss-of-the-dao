@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts"
   },
   "scripts": {

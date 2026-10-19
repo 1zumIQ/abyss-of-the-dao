@@ -32,7 +32,6 @@ import {
   subscribeWorkshopErrorReportingPreference,
   writeWorkshopErrorReportingPreference,
 } from '@/platform/observability/client/error-reporting-preference';
-import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 
 import {
   normalizeWorkshopReturnTo,
@@ -78,12 +77,7 @@ function WorkshopErrorReportingSettings() {
         checked={preference.enabled}
         disabled={!reportingAvailable && !preference.enabled}
         onCheckedChange={(enabled) => {
-          if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
-            loadWorkshopBrowserObservability(
-              process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-              process.env.NEXT_PUBLIC_SENTRY_DSN,
-            );
-          }
+          writeWorkshopErrorReportingPreference(enabled);
           setPreference(readWorkshopErrorReportingPreference());
         }}
       />
