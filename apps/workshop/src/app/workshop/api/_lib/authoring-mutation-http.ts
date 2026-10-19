@@ -64,7 +64,7 @@ export async function readAuthoringCommand<Command>(
 
   const rejected = rejectWorkshopBrowserMutation(
     request, environment, 'authoring', operation,
-    code => workshopAuthoringHttpError(code, code === 'FORBIDDEN' ? 403 : 503),
+    workshopAuthoringHttpError,
   );
   if (rejected) return { ok: false, response: rejected };
   if (request.method !== method || !hasNoQueryParameters(request)) {

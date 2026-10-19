@@ -206,7 +206,7 @@ function guardBrowserMutation(
 ): Response | null {
   return rejectWorkshopBrowserMutation(
     request, dependencies.environment, 'assets', operation,
-    code => workshopAssetError(code, code === 'FORBIDDEN' ? 403 : 503),
+    workshopAssetError,
   );
 }
 

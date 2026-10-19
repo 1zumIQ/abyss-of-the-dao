@@ -201,40 +201,39 @@ describe('Workshop browser mutation rejection policy', () => {
   function reject(request: Request, mutationEnvironment: Readonly<Record<string, string>>) {
     const reporter = vi.fn();
     installWorkshopFailureReporter(reporter);
-    const errorResponse = vi.fn((code: string) => new Response(code, { status: 418 }));
     const response = rejectWorkshopBrowserMutation(
-      request, mutationEnvironment, 'review', 'decide_submission', errorResponse,
+      request, mutationEnvironment, 'review', 'decide_submission',
+      (code, status) => new Response(code, { status }),
     );
-    return { response, reporter, errorResponse };
+    return { response, reporter };
   }
 
-  it('lets an allowed request proceed without building a response', () => {
-    const { response, reporter, errorResponse } = reject(
+  it('lets an allowed request proceed without reporting a failure', () => {
+    const { response, reporter } = reject(
       requestWith({ Origin: origin }),
       environment,
     );
     expect(response).toBeNull();
-    expect(errorResponse).not.toHaveBeenCalled();
     expect(reporter).not.toHaveBeenCalled();
   });
 
-  it('forbids a cross-site request without reporting a failure', () => {
-    const { response, reporter, errorResponse } = reject(
+  it('forbids a cross-site request without reporting a failure', async () => {
+    const { response, reporter } = reject(
       requestWith({ Origin: 'https://attacker.example' }),
       environment,
     );
-    expect(response).not.toBeNull();
-    expect(errorResponse).toHaveBeenCalledExactlyOnceWith('FORBIDDEN');
+    expect(response?.status).toBe(403);
+    expect(await response?.text()).toBe('FORBIDDEN');
     expect(reporter).not.toHaveBeenCalled();
   });
 
-  it('reports invalid origin configuration as unavailable without its values', () => {
-    const { response, reporter, errorResponse } = reject(
+  it('reports invalid origin configuration as unavailable without its values', async () => {
+    const { response, reporter } = reject(
       requestWith({ Origin: 'https://private-origin.example' }),
       { PUBLIC_SITE_ORIGIN: 'https://private-config.example/' },
     );
-    expect(response).not.toBeNull();
-    expect(errorResponse).toHaveBeenCalledExactlyOnceWith('SERVICE_UNAVAILABLE');
+    expect(response?.status).toBe(503);
+    expect(await response?.text()).toBe('SERVICE_UNAVAILABLE');
     expect(reporter).toHaveBeenCalledOnce();
     expect(reporter.mock.calls[0]?.[1]).toMatchObject({
       subsystem: 'review',
