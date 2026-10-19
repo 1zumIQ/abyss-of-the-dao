@@ -4,6 +4,7 @@ import {
   consumePrefetchResponse,
   getPrefetchCache,
   getPrefetchedUrls,
+  peekPrefetchedRenderedHref,
   type PrefetchCacheEntry,
 } from '../../node_modules/vinext/dist/shims/navigation.js';
 import { AppElementsWire } from '../../node_modules/vinext/dist/server/app-elements.js';
@@ -45,6 +46,21 @@ describe('vinext prepared prefetch reuse', () => {
       url: target,
     });
     expect(getPrefetchCache().size).toBe(0);
+  });
+
+  it('reads fresh route identity from a shell without consuming it', () => {
+    const entry = seedPreparedPrefetch(null);
+    entry.cacheForNavigation = false;
+
+    expect(peekPrefetchedRenderedHref('/target?_rsc=navigation')).toBe('/target');
+    expect(peekPrefetchedRenderedHref('/target?different=query')).toBeNull();
+    expect(consumePrefetchResponse(target)).toBeNull();
+
+    entry.snapshot!.redirectHeader = '/sign-in';
+    expect(peekPrefetchedRenderedHref(target)).toBeNull();
+    delete entry.snapshot!.redirectHeader;
+    entry.expiresAt = Date.now() - 1;
+    expect(peekPrefetchedRenderedHref(target)).toBeNull();
   });
 
   it.each([null, 'slot:other:/(route-modal)'])(
