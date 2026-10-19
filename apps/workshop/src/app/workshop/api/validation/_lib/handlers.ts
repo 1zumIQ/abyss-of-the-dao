@@ -6,10 +6,6 @@ import {
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
   workshopAuthorValidationRunTransportResponseSchemaV1,
-  type SubmitDraftOutcomeV1,
-  type SubmitDraftCommandV1,
-  type ValidateDraftCommandV1,
-  type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import {
   projectWorkshopAuthorValidationRunTransport,
@@ -26,9 +22,6 @@ import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   createWorkshopValidationRuntime,
 } from '@/modules/validation/server/runtime';
-import {
-  getWorkshopWorkflowDispatchService,
-} from '@/platform/workflow-dispatch/runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -59,21 +52,8 @@ const draftMutationBodySchemaV1 = createEnvelopeSchema(
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopValidationHttpRequestService = Readonly<{
-  validateDraft: (
-    request: Request,
-    command: ValidateDraftCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<ValidationRunReadModelV1>;
-  submitDraft: (
-    request: Request,
-    command: SubmitDraftCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<SubmitDraftOutcomeV1>;
-}>;
-
 export type WorkshopValidationHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopValidationHttpRequestService;
+  getRequestService: () => WorkshopValidationRequestService;
   environment: WorkshopEnvironment;
 }>;
 
@@ -218,16 +198,9 @@ export function createWorkshopValidationHttpHandlers(
 let requestService: WorkshopValidationRequestService | undefined;
 
 function getWorkshopValidationRequestService(): WorkshopValidationRequestService {
-  const dispatch = getWorkshopWorkflowDispatchService();
   requestService ??= createWorkshopValidationRuntime(
     createWorkshopRegistryBackedRequestIdentity(),
     process.env,
-    Object.freeze({
-      async enqueueValidationRun(validationRunId: string) {
-        await dispatch.dispatch({ kind: 'validation', validationRunId });
-        return Object.freeze({});
-      },
-    }),
   );
   return requestService;
 }
