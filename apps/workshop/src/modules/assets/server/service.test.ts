@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
@@ -262,8 +263,9 @@ describe('Workshop image normalization admission', () => {
     expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
   });
 
-  it('bounds the source read by the caller signal and the upload deadline', async () => {
+  it('stops reading the source when the caller disconnects', async () => {
     const abort = new AbortController();
+    const disconnect = new DOMException('caller disconnected', 'AbortError');
     const harness = normalizationHarness();
     let readSignal: AbortSignal | undefined;
 
@@ -275,14 +277,57 @@ describe('Workshop image normalization admission', () => {
         mediaType: 'image/png',
         readBytes: async (signal) => {
           readSignal = signal;
-          abort.abort(new DOMException('caller disconnected', 'AbortError'));
+          abort.abort(disconnect);
           throw signal.reason;
         },
       }),
-    )).rejects.toMatchObject({ name: 'AbortError' });
-    expect(readSignal?.aborted).toBe(true);
+    )).rejects.toBe(disconnect);
+    expect(readSignal?.reason).toBe(disconnect);
     expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
     expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the remaining upload deadline', 5_000, 5_000],
+    [
+      'one upload window when the stored deadline is further away',
+      365 * 24 * 60 * 60 * 1_000,
+      WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+    ],
+  ])('expires a source read after %s', async (_label, remainingMs, expiresAfterMs) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const harness = normalizationHarness({
+        now: () => new Date(admission.uploadDeadlineAt.getTime() - remainingMs),
+      });
+      let readSignal: AbortSignal | undefined;
+      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, () => ({
+        byteLength: 1,
+        mediaType: 'image/png',
+        readBytes: signal => new Promise<Uint8Array>((_resolve, reject) => {
+          readSignal = signal;
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+      })).then(
+        value => ({ status: 'fulfilled' as const, value }),
+        error => ({ status: 'rejected' as const, error }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readSignal?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(expiresAfterMs - 1);
+      expect(readSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(outcome).resolves.toMatchObject({
+        status: 'rejected',
+        error: { code: 'UPLOAD_INTENT_EXPIRED' },
+      });
+      expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
+      expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('durably rejects an unacceptable source and defers only committed GC work', async () => {
