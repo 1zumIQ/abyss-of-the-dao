@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,8 +30,8 @@ function LocalRelationsEditor() {
   });
   return (
     <>
-      <button onClick={() => controller.update(savedRelations)} type="button">声明角色池依赖</button>
-      <button onClick={() => controller.update({ dependencies: {}, conflicts: {} })} type="button">移除角色池依赖</button>
+      <button onClick={() => controller.update(savedRelations)} type="button">Declare character pool dependency</button>
+      <button onClick={() => controller.update({ dependencies: {}, conflicts: {} })} type="button">Remove character pool dependency</button>
     </>
   );
 }
@@ -56,31 +56,36 @@ describe('CharacterDependencyNotice current declarations', () => {
   it('follows unsaved relations instead of an older saved declaration', async () => {
     const user = userEvent.setup();
     renderNotice(true);
-    expect(await screen.findByRole('link', { name: '设置角色池依赖' })).toBeVisible();
+    expect(await screen.findByRole('link', { name: "Set character pool dependency" })).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: '声明角色池依赖' }));
-    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Declare character pool dependency' }));
+    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '移除角色池依赖' }));
-    expect(screen.getByRole('link', { name: '设置角色池依赖' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Remove character pool dependency' }));
+    expect(screen.getByRole('link', { name: "Set character pool dependency" })).toBeVisible();
   });
 
   it('distinguishes a failed read from a missing dependency and supports retry', async () => {
     const user = userEvent.setup();
-    api.getRelationsSection.mockRejectedValueOnce(new Error('Unavailable'));
+    api.getRelationsSection
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({ ...savedRelations, dependencies: {} });
     renderNotice();
-    const retry = await screen.findByRole('button', { name: '重新读取依赖' });
-    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    const retry = await screen.findByRole('button', { name: "Reload dependencies" });
+    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
 
     await user.click(retry);
-    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    const declaration = await screen.findByRole('link', { name: "Set character pool dependency" });
+    expect(declaration).toBeVisible();
+    expect(declaration).toHaveAttribute('href', `/workshop/drafts/${draftId}/relations`);
+    expect(screen.queryByRole('button', { name: "Reload dependencies" })).not.toBeInTheDocument();
   });
 
   it('does not report a missing dependency from a different draft revision', async () => {
     api.getRelationsSection.mockResolvedValue({ ...savedRelations, revision: 2, dependencies: {} });
     renderNotice();
 
-    expect(await screen.findByRole('button', { name: '重新读取依赖' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Reload dependencies" })).toBeVisible();
+    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
   });
 });

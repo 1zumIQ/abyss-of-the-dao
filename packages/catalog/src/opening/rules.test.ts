@@ -52,7 +52,7 @@ describe('opening draft application', () => {
     const current = createOpeningDraft();
     current.companions = [{ name: '甲', clothing: '青衣', backstory: '甲的经历' }, { name: '乙', clothing: '白衣' }];
     const preset = partial({ companion: { name: '乙', clothing: '红衣' } });
-    expect(applyOpeningPreset(current, preset).skipped[0]?.reason).toContain('先选择');
+    expect(applyOpeningPreset(current, preset).skipped).toEqual([expect.objectContaining({ field: 'companion' })]);
     expect(applyOpeningPreset(current, preset, { companionIndex: 0 }).changed).toBe(false);
     const result = applyOpeningPreset(current, preset, { companionIndex: 0, resolutions: { 'companion.name:乙': 'replace' } });
     expect(result.draft.companions).toEqual([{ name: '乙', clothing: '红衣', backstory: '甲的经历' }]);

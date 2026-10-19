@@ -28,3 +28,5 @@ export type {
   BrowserAuthSnapshot,
   ConsumerPolicyId,
 } from './types';
+
+export { getAuthMessage, type AuthMessageKey } from './messages';

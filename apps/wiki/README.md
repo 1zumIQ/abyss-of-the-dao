@@ -1,6 +1,7 @@
 # Wiki
 
-Wiki 是独立 delivery unit。Cloudflare Workers Builds 从本目录执行：
+Wiki is an independent delivery unit. Cloudflare Workers Builds executes from
+this directory:
 
 ```sh
 pnpm cloudflare-builds:prepare
@@ -8,6 +9,6 @@ pnpm cloudflare-builds:deploy
 pnpm cloudflare-builds:upload
 ```
 
-本地开发使用仓库根目录的 `pnpm dev:wiki`。Git 分支、构建变量、监视路径和发布边界以
-[`docs/architecture/cloudflare-workers-builds-runtime.md`](../../docs/architecture/cloudflare-workers-builds-runtime.md)
-为准。
+Local development uses root `pnpm dev:wiki`. Branches, build variables, watched
+paths and release boundaries belong to the
+[Workers Builds runtime](../../docs/architecture/cloudflare-workers-builds-runtime.md).

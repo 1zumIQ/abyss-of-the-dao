@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { reactive } from 'vue';
 import type { OpeningConflict } from '@daoyuan/catalog/opening/rules';
 import CreatorDialog from './CreatorDialog.vue';
@@ -10,11 +11,11 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
 
 <template>
   <CreatorDialog
-    title="处理同名内容"
+    :title="ccText('Resolve duplicate names')"
     @close="emit('cancel')"
   >
     <p class="cc-muted">
-      以下内容与草稿中已有的内容同名。逐项选择保留或替换；取消则不应用任何内容。
+      {{ ccText('These items have the same names as existing draft content. Choose whether to keep or replace each item. Cancel applies nothing.') }}
     </p>
     <fieldset
       v-for="(item, index) in conflicts"
@@ -23,10 +24,10 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
     >
       <legend>{{ item.name }}</legend>
       <p>
-        <span class="cc-muted">当前：</span>{{ summarizeValue(item.existing) }}
+        <span class="cc-muted">{{ ccText('Current:') }}</span>{{ summarizeValue(item.existing) }}
       </p>
       <p>
-        <span class="cc-muted">选入：</span>{{ summarizeValue(item.incoming) }}
+        <span class="cc-muted">{{ ccText('Selected:') }}</span>{{ summarizeValue(item.incoming) }}
       </p>
       <div class="cc-inline-options">
         <label>
@@ -35,14 +36,14 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
             type="radio"
             :name="`conflict-${index}`"
             value="keep"
-          >保留当前</label>
+          >{{ ccText('Keep current') }}</label>
         <label>
           <input
             v-model="resolutions[item.id]"
             type="radio"
             :name="`conflict-${index}`"
             value="replace"
-          >整项替换</label>
+          >{{ ccText('Replace item') }}</label>
       </div>
     </fieldset>
     <footer class="cc-dialog__footer">
@@ -51,14 +52,14 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
         class="cc-button cc-button--quiet"
         @click="emit('cancel')"
       >
-        取消
+        {{ ccText('Cancel') }}
       </button>
       <button
         type="button"
         class="cc-button cc-button--primary"
         @click="emit('confirm', resolutions)"
       >
-        应用
+        {{ ccText('Apply') }}
       </button>
     </footer>
   </CreatorDialog>

@@ -808,8 +808,13 @@ describe('local preview proposal state', () => {
       },
     );
 
-    expect(changed.packages[0]?.entries.every(({ enabled }) => enabled === false))
-      .toBe(true);
+    expect(changed.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      entries: [
+        { entryId: ENTRY_A, enabled: false },
+        { entryId: ENTRY_B, enabled: false },
+      ],
+    });
     expect(changed.resolution.status).toBe('incomplete');
   });
 
@@ -1530,7 +1535,7 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
     const withoutNoopFrame = discardLastLocalPreviewProposalUndoFrameV1(committed);
     expect(withoutNoopFrame.undoStack).toHaveLength(0);
     expect(withoutNoopFrame.packages).toEqual(committed.packages);
-    // 帧已丢弃后再次撤销保持状态原样(栈空),而不是恢复混合状态。
+    // Undo after frame disposal keeps the state unchanged with an empty stack, without restoring mixed state.
     expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
       .toEqual(committed.packages);
   });

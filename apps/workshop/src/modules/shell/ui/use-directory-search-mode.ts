@@ -1,12 +1,18 @@
 'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { messages } from '@/modules/shell/ui/messages';
 
 import { useCallback } from 'react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
-export const DIRECTORY_SEARCH_MODES = [
-  { value: 'brief', label: '简要', description: '搜索作品标题、简介和作者' },
-  { value: 'detailed', label: '＋条目', description: '在简要搜索基础上增加条目，仍包含作品标题、简介和作者' },
+export function getDirectorySearchModes(locale: Locale = DEFAULT_LOCALE) {
+  return [
+  { value: 'brief', label: translate(messages, locale, "directorySearchModes.basic"), description: translate(messages, locale, "directorySearchModes.searchWorkTitlesDescriptionsAndAuthors") },
+  { value: 'detailed', label: translate(messages, locale, "directorySearchModes.entries"), description: translate(messages, locale, "directorySearchModes.includeEntriesAsWellAsWorkTitlesDescriptionsAnd") },
 ] as const;
+}
+
+export const DIRECTORY_SEARCH_MODES = getDirectorySearchModes();
 
 export type DirectorySearchMode = (typeof DIRECTORY_SEARCH_MODES)[number]['value'];
 

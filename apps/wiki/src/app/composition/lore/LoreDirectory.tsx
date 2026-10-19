@@ -1,5 +1,9 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { messages } from '@/app/composition/lore/messages';
+import { useTranslations } from '@daoyuan/i18n/react';
+
 import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -14,12 +18,12 @@ import {
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
@@ -60,8 +64,9 @@ export function LoreDirectory({
   totalCount: controlledTotalCount,
   searchStatusLabel,
 }: LoreDirectoryProps) {
-  const pathname = usePathname();
-  const currentRoute = currentLoreRoute(pathname ?? '');
+  const t = useTranslations(messages);
+  const pathname = publicPathname(usePathname() ?? '');
+  const currentRoute = currentLoreRoute(pathname);
   const [localQuery, setLocalQuery] = useState('');
   const currentQuery = query ?? localQuery;
   const setCurrentQuery = onQueryChange ?? setLocalQuery;
@@ -83,20 +88,20 @@ export function LoreDirectory({
   );
   const resultCount = controlledResultCount ?? computedResultCount;
   const statusLabel = searchStatusLabel
-    ?? (normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version]);
+    ?? (normalizedQuery ? t('entryResultsCount', { p0: resultCount, p1: totalCount }) : VERSION_LABELS[version]);
 
   return (
     <aside id="lore-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
       <div className="c-lore-directory__heading">
-        <span>设定目录</span>
+        <span>{t('loreDirectory')}</span>
         <small>{statusLabel}</small>
       </div>
       <CatalogSearchField
-        label="搜索设定"
+        label={t('searchLore')}
         value={currentQuery}
         onValueChange={setCurrentQuery}
         onSearchIntent={onSearchIntent}
-        placeholder="搜索标题、关键词、正文"
+        placeholder={t('searchLorePlaceholder')}
         className="c-lore-directory__search"
       />
       <LoreDirectoryList
@@ -122,9 +127,10 @@ export function LoreMobileControls({
   totalCount,
   searchStatusLabel,
 }: LoreMobileControlsProps) {
-  const pathname = usePathname();
+  const t = useTranslations(messages);
+  const pathname = publicPathname(usePathname() ?? '');
   const router = useRouter();
-  const currentRoute = currentLoreRoute(pathname ?? '');
+  const currentRoute = currentLoreRoute(pathname);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const activeFilterCount = currentRoute.category ? 1 : 0;
   const canResetFilters = Boolean(query.trim() || currentRoute.category);
@@ -145,16 +151,16 @@ export function LoreMobileControls({
   return (
     <>
       <MobileShellChrome
-        title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
+        title={currentEntryTitle ?? currentRoute.category ?? t('lore')}
         search={{
-          label: '搜索设定',
+          label: t('searchLore'),
           value: query,
           onValueChange: onQueryChange,
           onIntent: onSearchIntent,
-          placeholder: '搜索标题、关键词、正文',
+          placeholder: t('searchLorePlaceholder'),
         }}
         menu={{
-          label: '设定目录与设置',
+          label: t('loreDirectorySettings'),
           badgeCount: activeFilterCount,
           items: [
             {
@@ -163,7 +169,7 @@ export function LoreMobileControls({
               content: (
                 <MobileShellFilterMenuActions
                   activeFilterCount={activeFilterCount}
-                  ariaLabel="设定筛选操作"
+                  ariaLabel={t('loreFilterActions')}
                   resetDisabled={!canResetFilters}
                   onOpenFilters={() => setDirectoryOpen(true)}
                   onResetFilters={resetFilters}
@@ -173,21 +179,21 @@ export function LoreMobileControls({
           ],
         }}
       />
-      <Sheet open={directoryOpen} onOpenChange={setDirectoryOpen}>
-        <SheetContent
-          side="bottom"
+      <Drawer open={directoryOpen} onOpenChange={setDirectoryOpen}>
+        <DrawerContent
           showCloseButton={false}
           className="c-mobile-sheet"
-          aria-label="设定目录"
+          aria-label={t('loreDirectory')}
         >
-          <SheetHeader>
-            <SheetTitle>设定目录</SheetTitle>
-            <SheetDescription>
-              {searchStatusLabel ?? `当前显示 ${resultCount} / ${totalCount} 条设定`}
-            </SheetDescription>
-          </SheetHeader>
+          <DrawerHeader className="c-mobile-sheet__header">
+            <DrawerTitle>{t('loreDirectory')}</DrawerTitle>
+            <DrawerDescription>
+              {searchStatusLabel ?? t('visibleLoreCount', { p0: resultCount, p1: totalCount })}
+            </DrawerDescription>
+          </DrawerHeader>
           <div
             className="c-mobile-sheet__body c-lore-mobile-menu c-scroll-region"
+            data-vaul-no-drag
             onClickCapture={(event) => {
               if (event.target instanceof Element && event.target.closest('a[href]')) {
                 setDirectoryOpen(false);
@@ -203,8 +209,8 @@ export function LoreMobileControls({
               searchQuery={query}
             />
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
     </>
   );
 }
@@ -224,15 +230,15 @@ function LoreDirectoryList({
   isSearching: boolean;
   searchQuery?: string;
 }) {
+  const t = useTranslations(messages);
   return (
-    <nav className="c-lore-directory__nav" aria-label="设定目录">
+    <nav className="c-lore-directory__nav" aria-label={t('loreDirectory')}>
       <IntentPrefetchLink
         href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route}
         className="c-lore-directory__home-link"
         aria-current={!currentCategory ? 'page' : undefined}
       >
-        设定集总览
-      </IntentPrefetchLink>
+        {t('loreOverview')}</IntentPrefetchLink>
       <div className="c-lore-directory__groups">
         {groups.length > 0 ? groups.map((group) => {
           const isCurrentCategory = group.category === currentCategory;
@@ -247,7 +253,7 @@ function LoreDirectoryList({
                 <span className="c-lore-directory__count">{group.count}</span>
               </IntentPrefetchLink>
               <details className="c-lore-directory__entries" open={isSearching || isCurrentCategory}>
-                <summary>词条</summary>
+                <summary>{t('entry')}</summary>
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
@@ -266,7 +272,7 @@ function LoreDirectoryList({
             </section>
           );
         }) : (
-          <p className="c-lore-directory__empty" role="status">没有匹配的设定</p>
+          <p className="c-lore-directory__empty" role="status">{t('noMatchingLore')}</p>
         )}
       </div>
     </nav>

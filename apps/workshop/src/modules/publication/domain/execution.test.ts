@@ -140,19 +140,12 @@ describe('publication execution contracts', () => {
     })).toThrow();
     expect(() => publicationWorkflowFailureStepInputCodec.decode({
       schemaVersion: 2,
-      data: {
-        ...encoded.data,
-        phase: {
-          owner: 'registry',
-          phase: 'publish_registry_snapshot',
-          registryRequestId: null,
-        },
-      },
+      data: encoded.data,
     })).toThrow();
   });
 
   it('requires current Registry request binding for publish failures', () => {
-    expect(publicationWorkflowFailureStepInputCodec.encode({
+    const encoded = publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
       phase: {
@@ -161,11 +154,37 @@ describe('publication execution contracts', () => {
         registryRequestId,
       },
       failure: safeFailure,
-    }).schemaVersion).toBe(1);
+    });
+    expect(encoded.schemaVersion).toBe(1);
     expect(() => publicationWorkflowFailureStepInputCodec.decode({
-      schemaVersion: 3,
-      data: { ...input, generation, failure: safeFailure },
-    })).toThrow();
+      ...encoded,
+      data: {
+        ...encoded.data,
+        phase: {
+          owner: 'registry',
+          phase: 'publish_registry_snapshot',
+          registryRequestId: null,
+        },
+      },
+    })).toThrow(expect.objectContaining({
+      issues: expect.arrayContaining([
+        expect.objectContaining({ path: ['data', 'phase', 'registryRequestId'] }),
+      ]),
+    }));
+    expect(() => publicationWorkflowFailureStepInputCodec.encode({
+      ...input,
+      generation,
+      phase: {
+        owner: 'registry',
+        phase: 'prepare_registry_publication',
+        registryRequestId,
+      },
+      failure: safeFailure,
+    })).toThrow(expect.objectContaining({
+      issues: expect.arrayContaining([
+        expect.objectContaining({ path: ['data', 'phase', 'registryRequestId'] }),
+      ]),
+    }));
     expect(() => publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation: null,

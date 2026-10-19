@@ -11,7 +11,7 @@ import {
   type WorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/contract';
 
-const pooledPostgresUrlSchema = z.string().min(1).superRefine((value, context) => {
+const postgresUrlSchema = z.string().min(1).superRefine((value, context) => {
   let url: URL;
   try {
     url = new URL(value);
@@ -25,8 +25,11 @@ const pooledPostgresUrlSchema = z.string().min(1).superRefine((value, context) =
   if (!url.username || !url.password || !url.hostname || url.pathname === '/') {
     context.addIssue({ code: 'custom', message: 'Connection URL is missing required credentials' });
   }
-  if (!url.hostname.includes('-pooler.')) {
-    context.addIssue({ code: 'custom', message: 'Runtime requires a pooled Neon connection URL' });
+  try {
+    const database = decodeURIComponent(url.pathname.slice(1));
+    if (database.includes('/') || database.includes('\0')) throw new Error('Invalid database');
+  } catch {
+    context.addIssue({ code: 'custom', message: 'Connection URL has an invalid database name' });
   }
   if (url.hash) {
     context.addIssue({ code: 'custom', message: 'Connection URL must not contain a fragment' });
@@ -53,8 +56,9 @@ export function resolveVercelWorkshopDatabaseConnectionConfig(
   const variableName = target === 'production'
     ? 'STORAGE_PROD_DATABASE_URL'
     : 'STORAGE_PREVIEW_DATABASE_URL';
-  const connectionString = pooledPostgresUrlSchema.safeParse(environment[variableName]);
-  if (!connectionString.success) {
+  const connectionString = postgresUrlSchema.safeParse(environment[variableName]);
+  if (!connectionString.success
+    || (target === 'preview' && !new URL(connectionString.data).hostname.includes('-pooler.'))) {
     throw new WorkshopDatabaseConfigurationError(target, variableName);
   }
   return Object.freeze({

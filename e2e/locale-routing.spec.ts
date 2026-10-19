@@ -1,0 +1,270 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+type Locale = 'en' | 'zh';
+type LocaleText = Record<Locale, string>;
+type PageRoute = { path: string; heading: LocaleText; loading?: LocaleText };
+type LocaleFrame = { path: string; lang: string; heading: string };
+type Zone = {
+  name: string;
+  baseURL: string;
+  routes: readonly [PageRoute, PageRoute];
+  noJavaScript: { browserLocale: string; cookie: Locale };
+  navigation: { name: LocaleText; target: LocaleText };
+  search: LocaleText;
+  chineseDescription: RegExp;
+  readyButton?: Record<Locale, RegExp>;
+};
+
+const localeCookie = 'daoyuan.locale';
+const frameStorageKey = 'daoyuan.e2e.locale-frames';
+const settings = { en: 'Settings', zh: '设置' } as const;
+const sectionToggle = { en: /^Switch section:/u, zh: /^切换栏目：/u } as const;
+const zones: readonly [Zone, Zone] = [
+  {
+    name: 'Wiki',
+    baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
+    routes: [
+      { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' }, loading: { en: 'Loading character list…', zh: '正在加载人物列表…' } },
+      { path: '/changelog', heading: { en: 'Version changelog', zh: '版本更新日志' } },
+    ],
+    noJavaScript: { browserLocale: 'en-US', cookie: 'zh' },
+    navigation: {
+      name: { en: 'Daoyuan WIKI main navigation', zh: '道渊 WIKI 主导航' },
+      target: { en: 'Changelog', zh: '更新日志' },
+    },
+    search: { en: 'Search characters', zh: '搜索人物' },
+    chineseDescription: /^浏览《道渊》/u,
+  },
+  {
+    name: 'Workshop',
+    baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001',
+    routes: [
+      { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' } },
+      { path: '/workshop/configurations', heading: { en: 'Configuration', zh: '配置' } },
+    ],
+    noJavaScript: { browserLocale: 'zh-CN', cookie: 'en' },
+    navigation: {
+      name: { en: 'DaoYuan Workshop main navigation', zh: '道渊工坊主导航' },
+      target: { en: 'Local preview', zh: '本地预览' },
+    },
+    search: { en: 'Search public content', zh: '搜索公开内容' },
+    chineseDescription: /^浏览道渊官方/u,
+    readyButton: { en: /^Notifications(?:, \d+ unread)?$/u, zh: /^通知(?:，\d+ 条未读)?$/u },
+  },
+];
+const [wiki, workshop] = zones;
+const renderingErrors = new WeakMap<Page, string[]>();
+
+test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 900 } });
+test.beforeEach(({ page }) => {
+  const errors: string[] = [];
+  renderingErrors.set(page, errors);
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && /hydrat|Minified React error|react\.dev\/errors\//iu.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+});
+test.afterEach(({ page }) => {
+  expect(renderingErrors.get(page), 'Page execution and hydration must complete without errors').toEqual([]);
+});
+
+async function setLocaleCookie(context: BrowserContext, baseURL: string, locale: Locale) {
+  await context.addCookies([{ name: localeCookie, value: locale, url: baseURL }]);
+}
+
+async function expectRoute(page: Page, zone: Zone, route: PageRoute, locale: Locale) {
+  await expect.poll(() => new URL(page.url()).pathname.replace(/\/$/u, '')).toBe(route.path);
+  await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  await expect(page.getByRole('heading', { level: 1, name: route.heading[locale], exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: route.heading[locale === 'en' ? 'zh' : 'en'], exact: true })).toHaveCount(0);
+  if (zone.readyButton) {
+    await expect(page.getByRole('button', { name: zone.readyButton[locale] })).toBeEnabled();
+  }
+}
+
+async function recordLocaleFrames(page: Page) {
+  await page.addInitScript(storageKey => {
+    let previous = '';
+    const record = () => {
+      const heading = document.querySelector<HTMLElement>('main h1, main [role="heading"][aria-level="1"]');
+      const style = heading && getComputedStyle(heading);
+      const visible = heading && style && heading.getClientRects().length > 0
+        && style.visibility === 'visible' && style.display !== 'none' && style.opacity !== '0';
+      const text = visible ? heading.getAttribute('aria-label') ?? heading.textContent?.trim() : null;
+      if (text) {
+        const frame = { path: location.pathname, lang: document.documentElement.lang, heading: text };
+        const serialized = JSON.stringify(frame);
+        if (serialized !== previous) {
+          const frames = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]') as unknown[];
+          sessionStorage.setItem(storageKey, JSON.stringify([...frames, frame]));
+          previous = serialized;
+        }
+      }
+      requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  }, frameStorageKey);
+}
+
+async function readFrames(page: Page): Promise<LocaleFrame[]> {
+  return page.evaluate(key => JSON.parse(sessionStorage.getItem(key) ?? '[]') as LocaleFrame[], frameStorageKey);
+}
+
+async function keepFramesFrom(page: Page, heading: string) {
+  await expect.poll(async () => (await readFrames(page)).some(frame => frame.heading === heading)).toBe(true);
+  await page.evaluate(({ key, heading }) => {
+    const frames = JSON.parse(sessionStorage.getItem(key) ?? '[]') as LocaleFrame[];
+    sessionStorage.setItem(key, JSON.stringify(frames.slice(frames.findIndex(frame => frame.heading === heading))));
+  }, { key: frameStorageKey, heading });
+}
+
+async function expectLocaleFrames(page: Page, locale: Locale, routes: readonly PageRoute[]) {
+  await expect.poll(async () => {
+    const frames = await readFrames(page);
+    return routes.every(route => frames.some(frame => frame.lang === locale && frame.heading === route.heading[locale]));
+  }).toBe(true);
+  const frames = await readFrames(page);
+  const opposite = routes.map(route => route.heading[locale === 'en' ? 'zh' : 'en']);
+  expect(frames.length, 'Rendered-frame evidence must not be empty').toBeGreaterThan(0);
+  expect(frames.filter(frame => frame.lang !== locale || opposite.includes(frame.heading))).toEqual([]);
+}
+
+async function navigateToTarget(page: Page, zone: Zone, locale: Locale) {
+  await page.getByRole('button', { name: sectionToggle[locale] }).click();
+  await page.getByRole('navigation', { name: zone.navigation.name[locale], exact: true })
+    .getByRole('link', { name: zone.navigation.target[locale], exact: true }).click();
+}
+
+async function switchToChinese(page: Page, zone: Zone) {
+  await page.getByRole('button', { name: settings.en, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: settings.en, exact: true });
+  await dialog.getByRole('button', { name: 'Language', exact: true }).click();
+  await dialog.getByRole('combobox').selectOption('zh');
+  // Searching the whole document catches stale metadata left outside <head>.
+  await expect.poll(() => page.locator('meta[name="description"]')
+    .evaluateAll(elements => elements.map(element => element.getAttribute('content'))))
+    .toEqual([expect.stringMatching(zone.chineseDescription)]);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  // The refreshed route keeps the dialog and its selected section mounted.
+  const translatedDialog = page.getByRole('dialog', { name: settings.zh, exact: true });
+  await expect(translatedDialog.getByRole('combobox')).toHaveValue('zh');
+  await page.keyboard.press('Escape');
+  await expect(translatedDialog).toHaveCount(0);
+}
+
+for (const zone of zones) {
+  test.describe(`${zone.name} locale`, () => {
+    test.use({ baseURL: zone.baseURL, locale: 'en-US' });
+
+    test('renders the cookie language in the first response without JavaScript', async ({ browser }) => {
+      const { browserLocale, cookie } = zone.noJavaScript;
+      const context = await browser.newContext({ baseURL: zone.baseURL, javaScriptEnabled: false, locale: browserLocale });
+      try {
+        await setLocaleCookie(context, zone.baseURL, cookie);
+        const page = await context.newPage();
+        expect((await page.goto(zone.routes[0].path, { waitUntil: 'domcontentloaded' }))?.status()).toBe(200);
+        await expect(page.locator('html')).toHaveAttribute('lang', cookie);
+        const route = zone.routes[0];
+        if (route.loading) {
+          const status = page.getByRole('main').getByRole('status');
+          await expect(status).toContainText(route.loading[cookie]);
+          await expect(status).not.toContainText(route.loading[cookie === 'en' ? 'zh' : 'en']);
+        } else {
+          await expect(page.getByRole('button', { name: settings[cookie], exact: true })).toBeVisible();
+          await expect(page.getByRole('button', { name: settings[cookie === 'en' ? 'zh' : 'en'], exact: true })).toHaveCount(0);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+
+    test('replaces stale English history through forward, back, and refresh', async ({ page, context, baseURL }) => {
+      await recordLocaleFrames(page);
+      await page.goto(zone.routes[0].path);
+      await expectRoute(page, zone, zone.routes[0], 'en');
+      await navigateToTarget(page, zone, 'en');
+      await expectRoute(page, zone, zone.routes[1], 'en');
+      await page.goBack();
+      await switchToChinese(page, zone);
+      await expectRoute(page, zone, zone.routes[0], 'zh');
+      await keepFramesFrom(page, zone.routes[0].heading.zh);
+      await page.goForward();
+      await expectRoute(page, zone, zone.routes[1], 'zh');
+      await page.goBack();
+      await page.reload();
+      await expectRoute(page, zone, zone.routes[0], 'zh');
+      await expectLocaleFrames(page, 'zh', zone.routes);
+      expect((await context.cookies(baseURL!)).find(({ name }) => name === localeCookie)?.value).toBe('zh');
+    });
+
+    test('preserves the current search input while changing language', async ({ page }) => {
+      await page.goto(zone.routes[0].path);
+      await expectRoute(page, zone, zone.routes[0], 'en');
+      const search = page.getByRole('searchbox', { name: zone.search.en, exact: true });
+      await search.fill('林若悠');
+
+      await switchToChinese(page, zone);
+
+      const translatedSearch = page.getByRole('searchbox', { name: zone.search.zh, exact: true });
+      await expect(translatedSearch).toBeVisible();
+      await expect(translatedSearch).toHaveValue('林若悠');
+      await expectRoute(page, zone, zone.routes[0], 'zh');
+    });
+  });
+}
+
+test.describe('cross-zone and modal locale routing', () => {
+  test.use({ baseURL: wiki.baseURL, locale: 'en-US' });
+
+  test('renders a localized Workshop 404 for an unknown public path', async ({ page, context, baseURL }) => {
+    await setLocaleCookie(context, baseURL!, 'zh');
+    const response = await page.goto('/workshop/no-such-route');
+    expect(response?.status()).toBe(404);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+    await expect(page.getByRole('heading', { name: '内容不可用', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '返回公开目录', exact: true })).toHaveAttribute('href', '/workshop');
+  });
+
+  test('preserves Chinese and public URLs across Wiki and Workshop', async ({ page, context, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    await setLocaleCookie(context, baseURL!, 'zh');
+    await recordLocaleFrames(page);
+    await page.goto(wiki.routes[0].path);
+    await page.getByRole('link', { name: '道渊工坊', exact: true }).click();
+    await expectRoute(page, workshop, workshop.routes[0], 'zh');
+    expect(new URL(page.url()).origin).toBe(origin);
+    await page.getByRole('navigation', { name: '工坊快捷入口', exact: true })
+      .getByRole('link', { name: '本地预览', exact: true }).click();
+    await expectRoute(page, workshop, workshop.routes[1], 'zh');
+    await page.getByRole('link', { name: '返回道渊 WIKI', exact: true }).click();
+    await expectRoute(page, wiki, wiki.routes[0], 'zh');
+    await expectLocaleFrames(page, 'zh', [wiki.routes[0], ...workshop.routes]);
+    expect(new URL(page.url()).origin).toBe(origin);
+    expect((await readFrames(page)).map(({ path }) => path))
+      .not.toContainEqual(expect.stringMatching(/^\/(?:en|zh)(?:\/|$)|^\/workshop\/(?:en|zh)(?:\/|$)/u));
+  });
+
+  test('keeps Chinese modal open, close, and back navigation on public paths', async ({ page, context, baseURL }) => {
+    const modal = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
+    await setLocaleCookie(context, baseURL!, 'zh');
+    await page.goto(wiki.routes[0].path);
+    const character = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+    const target = await character.getAttribute('href');
+    expect(target).toMatch(/^\/v54\/characters\/[^/]+$/u);
+    await character.click();
+    await expect(modal).toBeVisible();
+    await expect(modal).not.toHaveAttribute('aria-busy', 'true');
+    await expect.poll(() => new URL(page.url()).pathname).toBe(target);
+    await page.keyboard.press('Escape');
+    await expectRoute(page, wiki, wiki.routes[0], 'zh');
+    await character.click();
+    await expect(modal).toBeVisible();
+    await expect(modal).not.toHaveAttribute('aria-busy', 'true');
+    await expect.poll(() => new URL(page.url()).pathname).toBe(target);
+    await page.goBack();
+    await expect(modal).toHaveCount(0);
+    await expectRoute(page, wiki, wiki.routes[0], 'zh');
+  });
+});

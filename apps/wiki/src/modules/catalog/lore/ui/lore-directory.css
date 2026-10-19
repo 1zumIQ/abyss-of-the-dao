@@ -4,12 +4,7 @@
   overflow: auto;
 }
 
-.c-lore-directory--mobile {
-  display: none;
-}
-
 .c-lore-directory__heading,
-.c-lore-directory__mobile-summary,
 .c-lore-directory__category-link,
 .c-lore-entry-card__header {
   display: flex;
@@ -28,8 +23,7 @@
   font-weight: 700;
 }
 
-.c-lore-directory__heading small,
-.c-lore-directory__mobile-summary small {
+.c-lore-directory__heading small {
   color: var(--text-muted);
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -57,7 +51,7 @@
 .c-lore-directory__home-link,
 .c-lore-directory__category-link {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.625rem 0.75rem;
 }
@@ -96,14 +90,12 @@
   margin-top: 0.375rem;
 }
 
-.c-lore-directory__entries summary,
-.c-lore-directory__mobile-summary {
+.c-lore-directory__entries summary {
   cursor: pointer;
   list-style: none;
 }
 
-.c-lore-directory__entries summary::-webkit-details-marker,
-.c-lore-directory__mobile-summary::-webkit-details-marker {
+.c-lore-directory__entries summary::-webkit-details-marker {
   display: none;
 }
 
@@ -141,7 +133,7 @@
 .c-lore-directory__empty {
   margin: 0;
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-sm);
   padding: 0.75rem;
   color: var(--text-muted);
   font-size: 0.875rem;
@@ -162,7 +154,7 @@
 .c-lore-category-card,
 .c-lore-entry-card {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-card-md);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.875rem 1rem;
 }
@@ -254,12 +246,12 @@
   }
 }
 
-/* 折叠菜单内的设定目录导航 */
+/* Lore directory navigation inside the collapsible menu. */
 .c-lore-mobile-menu .c-lore-directory__nav {
   gap: 0.75rem;
 }
 
-/* Sheet 内的词条展开行:加大触达区并加开合箭头 */
+/* Entry disclosure rows use a larger touch target and disclosure arrows. */
 .c-lore-mobile-menu .c-lore-directory__entries summary {
   display: flex;
   align-items: center;

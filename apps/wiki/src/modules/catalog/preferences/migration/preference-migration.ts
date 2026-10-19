@@ -113,12 +113,12 @@ function toBase64Url(base64: string): string {
 function fromBase64Url(code: string): MigrationResult<string> {
   const trimmed = code.trim();
   if (!trimmed || !BASE64URL_PATTERN.test(trimmed)) {
-    return fail('迁移码格式无效。');
+    return fail("Invalid migration code format.");
   }
 
   const remainder = trimmed.length % 4;
   if (remainder === 1) {
-    return fail('迁移码格式无效。');
+    return fail("Invalid migration code format.");
   }
 
   const padding = remainder === 0 ? '' : '='.repeat(4 - remainder);
@@ -140,7 +140,7 @@ function uniqueStrings(values: string[]): string[] {
 
 export function validateMigrationFavorites(value: unknown, options: { filterInvalidTypes?: boolean } = {}): MigrationResult<string[]> {
   if (!Array.isArray(value)) {
-    return fail('迁移数据中的收藏格式无效。');
+    return fail("Invalid favorites in migration data.");
   }
 
   const favorites: string[] = [];
@@ -148,11 +148,11 @@ export function validateMigrationFavorites(value: unknown, options: { filterInva
   for (const item of value) {
     if (typeof item !== 'string') {
       if (options.filterInvalidTypes) continue;
-      return fail('迁移数据中的收藏格式无效。');
+      return fail("Invalid favorites in migration data.");
     }
 
     if (!item || item.length > MIGRATION_MAX_FAVORITE_NAME_LENGTH) {
-      return fail('收藏名称超出迁移限制。');
+      return fail("A favorite name exceeds the migration limit.");
     }
 
     favorites.push(item);
@@ -161,7 +161,7 @@ export function validateMigrationFavorites(value: unknown, options: { filterInva
   const uniqueFavorites = uniqueStrings(favorites);
 
   if (uniqueFavorites.length > MIGRATION_MAX_FAVORITES) {
-    return fail('收藏数量超出迁移限制。');
+    return fail("The number of favorites exceeds the migration limit.");
   }
 
   return ok(uniqueFavorites);
@@ -252,17 +252,17 @@ export function encodeMigrationPayload(payload: MigrationPayload): MigrationResu
   try {
     json = migrationPayloadCodec.encodeJson(payload);
   } catch {
-    return fail('迁移数据内容无效。');
+    return fail("Invalid migration data.");
   }
   const bytes = getTextEncoder().encode(json);
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
-    return fail('迁移数据过大，无法生成迁移码。');
+    return fail("Migration data is too large to create a migration code.");
   }
 
   const code = toBase64Url(bytesToBase64(bytes));
   if (code.length > MIGRATION_MAX_CODE_LENGTH) {
-    return fail('迁移码过长，无法继续。');
+    return fail("The migration code is too long to continue.");
   }
 
   return ok(code);
@@ -271,7 +271,7 @@ export function encodeMigrationPayload(payload: MigrationPayload): MigrationResu
 export function decodeMigrationCode(code: string): MigrationResult<MigrationPayload> {
   const trimmed = code.trim();
   if (trimmed.length > MIGRATION_MAX_CODE_LENGTH) {
-    return fail('迁移码过长。');
+    return fail("The migration code is too long.");
   }
 
   const base64 = fromBase64Url(trimmed);
@@ -281,18 +281,18 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
   try {
     bytes = base64ToBytes(base64.value);
   } catch {
-    return fail('迁移码格式无效。');
+    return fail("Invalid migration code format.");
   }
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
-    return fail('迁移数据过大。');
+    return fail("Migration data is too large.");
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(getTextDecoder().decode(bytes));
   } catch {
-    return fail('迁移码内容无效。');
+    return fail("Invalid migration code content.");
   }
 
   const version = z.object({ schemaVersion: z.number() }).safeParse(parsed);
@@ -301,11 +301,11 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
     && version.data.schemaVersion !== 1
     && version.data.schemaVersion !== MIGRATION_SCHEMA_VERSION
   ) {
-    return fail('迁移码版本不受支持。');
+    return fail("Migration code version is not supported.");
   }
 
   const decoded = migrationPayloadCodec.safeDecode(parsed);
-  return decoded.success ? ok(decoded.data.data) : fail('迁移码内容无效。');
+  return decoded.success ? ok(decoded.data.data) : fail("Invalid migration code content.");
 }
 
 export function buildMigrationCode(input: {
@@ -328,7 +328,7 @@ export function isConfiguredLegacyOrigin(currentOrigin: string, configuredLegacy
 export function buildMigrationImportUrl(canonicalOrigin: string, code: string): MigrationResult<string> {
   const normalizedOrigin = normalizeOrigin(canonicalOrigin);
   if (!normalizedOrigin) {
-    return fail('尚未配置新域名，无法跳转。');
+    return fail("The new domain has not been configured. Navigation is unavailable.");
   }
 
   return ok(`${normalizedOrigin}/migrate#import=${code}`);

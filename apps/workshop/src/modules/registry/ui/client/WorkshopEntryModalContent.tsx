@@ -1,5 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import dynamic from 'next/dynamic';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
@@ -34,14 +37,15 @@ type WorkshopModalImage = WorkshopModalSourceImage & Readonly<{
 }>;
 
 function WorkshopDetailAction({ detailHref }: { detailHref: string }) {
+  const t = useTranslations(registryMessages);
   return (
     <a
       className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action`}
       href={detailHref}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="在 Workshop 查看此版本（在新窗口打开）"
-      title="在 Workshop 查看此版本"
+      aria-label={t("view_this_version_in_workshop_opens_in_a_new_window")}
+      title={t("view_this_version_in_workshop")}
     >
       <ExternalLink aria-hidden="true" />
     </a>
@@ -72,6 +76,8 @@ export function WorkshopEntryModalContent({
   renderHeaderMeta,
   renderSummaryMeta,
 }: WorkshopEntryModalContentProps) {
+  const { locale } = useLocale();
+  const t = useTranslations(registryMessages);
   const data = useMemo(
     () => workshopModalAssetCodecV4.decode(asset).data,
     [asset],
@@ -84,10 +90,10 @@ export function WorkshopEntryModalContent({
   ), [data.document.images]);
   const imageGroups = useMemo(() => (
     data.entryType === 'character'
-      ? projectCharacterModalImageGroups(images)
-      : projectDefaultModalImageGroups(images)
-  ), [data.entryType, images]);
-  const entryTypeLabel = data.entryType === 'character' ? '角色' : '世界书';
+      ? projectCharacterModalImageGroups(images, locale)
+      : projectDefaultModalImageGroups(images, locale)
+  ), [data.entryType, images, locale]);
+  const entryTypeLabel = data.entryType === 'character' ? t("character") : t("worldbook");
   const displayName = data.document.displayName;
 
   return (
@@ -117,7 +123,7 @@ export function WorkshopEntryModalContent({
           <span
             className="c-workshop-modal__image-fallback"
             role="img"
-            aria-label={`${displayName} 图片不可用`}
+            aria-label={t("value_image_unavailable", { value1: displayName })}
           >
             {displayName.slice(0, 2)}
           </span>
@@ -138,8 +144,8 @@ export function WorkshopEntryModalContent({
                   <button
                     type="button"
                     className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action`}
-                    aria-label="展开词条正文"
-                    title="展开词条正文"
+                    aria-label={t("expand_entry_content")}
+                    title={t("expand_entry_content")}
                     onClick={revealContent}
                   >
                     <ArrowRight aria-hidden="true" />
@@ -162,7 +168,7 @@ export function WorkshopEntryModalContent({
           fragmentIdPrefix={`workshop-modal-${data.entryId}-`}
         />
       ) : (
-        <p className="c-workshop-modal__empty" role="status">此词条暂无正文。</p>
+        <p className="c-workshop-modal__empty" role="status">{t("this_entry_has_no_content")}</p>
       )}
       {renderBodySupplement?.(data)}
     </ModalEntryLayout>

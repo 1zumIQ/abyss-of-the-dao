@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { DirectoryFilters } from './DirectoryFilters';
 
@@ -16,6 +19,23 @@ function defaultQuery() {
 }
 
 describe('DirectoryFilters', () => {
+  afterEach(() => { act(() => setClientLocale('en')); });
+
+  it('localizes type and topic labels while preserving filter identifiers', () => {
+    const setQuery = vi.fn();
+    const setType = vi.fn();
+    const setTag = vi.fn();
+    act(() => setClientLocale('zh'));
+    render(<LocaleProvider>
+      <DirectoryFilters query={defaultQuery()} setQuery={setQuery} setTag={setTag} setType={setType} />
+    </LocaleProvider>);
+    fireEvent.click(screen.getByRole('radio', { name: '社区 MOD' }));
+    fireEvent.click(screen.getByRole('radio', { name: '剧情' }));
+    expect(setType).toHaveBeenCalledWith('mod');
+    expect(setTag).toHaveBeenCalledWith('story');
+    expect(setQuery).not.toHaveBeenCalled();
+  });
+
   it('selects types and topics through the owning page state', () => {
     const setQuery = vi.fn();
     const setType = vi.fn();
@@ -29,8 +49,8 @@ describe('DirectoryFilters', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('radio', { name: '社区 MOD' }));
-    fireEvent.click(screen.getByRole('radio', { name: '剧情' }));
+    fireEvent.click(screen.getByRole('radio', { name: "Community MOD" }));
+    fireEvent.click(screen.getByRole('radio', { name: "Story" }));
 
     expect(setType).toHaveBeenCalledWith('mod');
     expect(setTag).toHaveBeenCalledWith('story');
@@ -44,7 +64,7 @@ describe('DirectoryFilters', () => {
       <DirectoryFilters
         query={{
           ...defaultQuery(),
-          query: '角色卡',
+          query: "Character card",
           type: 'mod',
           tag: 'character',
         }}
@@ -54,7 +74,7 @@ describe('DirectoryFilters', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    fireEvent.click(screen.getByRole('button', { name: "Clear filters" }));
 
     expect(setQuery).toHaveBeenCalledWith(null);
     expect(setType).toHaveBeenCalledWith('all');

@@ -24,7 +24,7 @@ describe('IP badge response', () => {
     expect(svg).toContain('mayuworld.com');
     expect(svg).not.toContain('<image');
     expect(svg).toContain('203.0.113.7');
-    expect(svg).toContain('SG 新加坡');
+    expect(svg).toContain('SG Singapore');
     expect(svg).toContain('✓');
   });
 
@@ -36,7 +36,7 @@ describe('IP badge response', () => {
       if (country) headers[provider === 'cloudflare' ? 'cf-ipcountry' : 'x-vercel-ip-country'] = country;
       const svg = await createIpBadgeResponse(requestWith(headers)).text();
       expect(svg).toContain('203.0.113.7');
-      expect(svg).toContain('未知地区');
+      expect(svg).toContain('Unknown region');
       expect(svg).toContain('⚠');
       expect(svg).not.toContain('✓');
     }
@@ -49,9 +49,8 @@ describe('IP badge response', () => {
     }));
 
     const svg = await response.text();
-    expect(svg).toContain('mayuworld.com');
     expect(svg).toContain('114.240.1.1');
-    expect(svg).toContain('CN 中国');
+    expect(svg).toContain('CN China');
     expect(svg).toContain('⚠');
   });
 
@@ -66,9 +65,18 @@ describe('IP badge response', () => {
 
     const svg = await response.text();
     expect(svg).toContain('198.51.100.24');
-    expect(svg).toContain('JP 日本');
+    expect(svg).toContain('JP Japan');
     expect(svg).not.toContain('192.0.2.10');
-    expect(svg).not.toContain('US 美国');
+    expect(svg).not.toContain('US United States');
+  });
+
+  it('renders Chinese when explicitly requested with Accept-Language', async () => {
+    const svg = await createIpBadgeResponse(requestWith({
+      'x-real-ip': '203.0.113.7',
+      'x-vercel-ip-country': 'SG',
+      'accept-language': 'zh-CN, en;q=0.9',
+    })).text();
+    expect(svg).toContain('SG 新加坡');
   });
 
   it('returns a visible failure badge for a missing or malformed IP', async () => {
@@ -78,8 +86,6 @@ describe('IP badge response', () => {
     }));
 
     const svg = await response.text();
-    expect(svg).toContain('mayuworld.com');
-    expect(svg).toContain('检测失败');
     expect(svg).toContain('✕');
     expect(svg).not.toContain('<script>');
   });

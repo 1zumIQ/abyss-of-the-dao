@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import { startEntryLayoutFixture } from '../apps/workshop/tooling/browser-fixtures/entry-layout/server';
 import type { StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
@@ -10,16 +10,40 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+// Kept literal: the Playwright config compiles this file with E2E resolution,
+// which does not map Workshop source aliases used by read-models.ts. The
+// expression mirrors the reported LingPlace pattern and relies on Annex B
+// syntax, so it uses `g` rather than `gu` flags.
+const regexFixtureScriptName = '玲月灵 · 地点';
+const regexFixtureExpression = String.raw`/\[LingPlace\](?:(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::))*).*$/g`;
+const regexFixtureReplacement = String.raw`$1\n地点：玲月灵`;
+const editedRegexSuffix = '地点';
+
+function compilePattern(pattern: string): RegExp {
+  const closingSlash = pattern.lastIndexOf('/');
+  return new RegExp(pattern.slice(1, closingSlash), pattern.slice(closingSlash + 1));
+}
+
+async function openRegexFixture(context: BrowserContext) {
+  const regexFixture = await startEntryLayoutFixture('long-regex');
+  const page = await context.newPage();
+  await page.goto(`${regexFixture.origin}/workshop/drafts/layout/entries`);
+  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Script name', { exact: true })).toHaveValue(regexFixtureScriptName);
+  await page.evaluate(() => document.fonts.ready);
+  return { page, close: regexFixture.close, origin: regexFixture.origin };
+}
+
 async function openWorkspace(page: Page, listOnly = false) {
   await page.goto(`${fixture.origin}/workshop/drafts/layout/entries${listOnly ? '?list' : ''}`);
-  await expect(page.getByRole('heading', { name: '内容条目', exact: true })).toBeVisible();
-  if (!listOnly) await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue('条目 1');
+  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
+  if (!listOnly) await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 1');
   await page.evaluate(() => document.fonts.ready);
 }
 
 function entryButton(page: Page, number: number) {
-  return page.getByRole('region', { name: '世界书与角色顺序', exact: true })
-    .getByRole('button', { name: `世界书 条目 ${number}`, exact: true });
+  return page.getByRole('region', { name: "Worldbook and character order", exact: true })
+    .getByRole('button', { name: `Worldbook 条目 ${number}`, exact: true });
 }
 
 async function scrollEntryListToEnd(page: Page) {
@@ -117,13 +141,13 @@ async function inspectFinalEntryGeometry(page: Page) {
     }
     return { button: rect(element), pane, clips, texts, outerScrollY: scrollY, viewportHeight: innerHeight };
   });
-  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: '世界书 条目 36', exact: true }) }).boundingBox();
-  const controls = await Promise.all(['拖动排序 条目 36', '上移 条目 36', '下移 条目 36'].map(async (name) => ({
+  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Worldbook 条目 36', exact: true }) }).boundingBox();
+  const controls = await Promise.all(["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down'].map(async (name) => ({
     name,
     bounds: await page.getByRole('button', { name, exact: true }).boundingBox(),
   })));
-  const header = await page.getByRole('banner', { name: '工坊导航', exact: true }).boundingBox();
-  const title = await page.getByRole('heading', { name: '内容条目', exact: true }).boundingBox();
+  const header = await page.getByRole('banner', { name: 'Workshop navigation', exact: true }).boundingBox();
+  const title = await page.getByRole('heading', { name: 'Content entries', exact: true }).boundingBox();
   return { ...detail, row, controls, header, title };
 }
 
@@ -131,7 +155,7 @@ async function expectFinalEntryVisible(page: Page) {
   const last = entryButton(page, 36);
   await waitForStableEntryGeometry(last);
   await expectFullyReachable(last);
-  for (const name of ['拖动排序 条目 36', '上移 条目 36', '下移 条目 36']) {
+  for (const name of ["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down']) {
     await expectFullyReachable(page.getByRole('button', { name, exact: true }));
   }
   const geometry = await inspectFinalEntryGeometry(page);
@@ -158,9 +182,9 @@ async function interceptEntryReads(page: Page) {
 }
 
 async function expectHeaderAlignment(page: Page) {
-  const workspace = page.getByRole('region', { name: '内容条目', exact: true });
-  const title = page.getByRole('heading', { name: '内容条目', exact: true });
-  const action = page.getByRole('button', { name: '导入 Tavern JSON', exact: true });
+  const workspace = page.getByRole('region', { name: 'Content entries', exact: true });
+  const title = page.getByRole('heading', { name: 'Content entries', exact: true });
+  const action = page.getByRole('button', { name: "Import Tavern JSON", exact: true });
   const [workspaceBox, titleBox, actionBox] = await Promise.all([
     workspace.boundingBox(), title.boundingBox(), action.boundingBox(),
   ]);
@@ -175,9 +199,9 @@ test('entry header keeps the import action at the right edge and centered with t
   await openWorkspace(page);
   await expectHeaderAlignment(page);
   await page.screenshot({ path: test.info().outputPath('desktop-header.png') });
-  await page.getByRole('button', { name: '批量选择', exact: true }).click();
-  await expect(page.getByRole('button', { name: '导入 Tavern JSON', exact: true })).toBeHidden();
-  await page.getByRole('button', { name: '退出批量选择', exact: true }).click();
+  await page.getByRole('button', { name: "Bulk selection", exact: true }).click();
+  await expect(page.getByRole('button', { name: "Import Tavern JSON", exact: true })).toBeHidden();
+  await page.getByRole('button', { name: "Exit bulk selection", exact: true }).click();
   await expectHeaderAlignment(page);
 });
 
@@ -190,11 +214,11 @@ test('the final entry remains reachable with long details, loading skeletons, sc
     await expectFinalEntryVisible(page);
     await page.screenshot({ path: test.info().outputPath(index === 0 ? 'desktop-initial.png' : 'desktop-sticky.png') });
     await entryButton(page, number).click();
-    await expect(page.getByRole('status').filter({ hasText: '正在读取条目…' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
     await finishRead();
-    await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue(`条目 ${number}`);
+    await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue(`条目 ${number}`);
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
   }
@@ -208,6 +232,154 @@ test('the final entry remains reachable with long details, loading skeletons, sc
   await page.screenshot({ path: test.info().outputPath('desktop-short.png') });
 });
 
+test.describe('long regex expressions', () => {
+  test('the match expression stays inside its field and scrolls to both ends', async ({ context }) => {
+    const { page, close } = await openRegexFixture(context);
+    try {
+      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
+      const expression = page.getByRole('textbox', { name: 'Match expression', exact: true });
+      const field = article.getByRole('group').filter({ has: expression });
+
+      for (const viewport of [
+        { width: 1600, height: 900, label: 'desktop' },
+        { width: 1440, height: 900, label: 'laptop' },
+        { width: 1024, height: 900, label: 'compact' },
+        { width: 390, height: 700, label: 'narrow' },
+      ]) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await waitForStableEntryGeometry(article);
+        const layout = await field.evaluate((element) => {
+          const viewportRect = { left: 0, right: innerWidth };
+          const fieldRect = element.getBoundingClientRect();
+          const panel = element.closest('article')!.getBoundingClientRect();
+          return {
+            field: { left: fieldRect.left, right: fieldRect.right },
+            panel: { left: panel.left, right: panel.right },
+            viewport: viewportRect,
+          };
+        });
+        // The workshop shell clips horizontal overflow at narrow widths, so
+        // document scrollWidth is not a reliable containment oracle. Compare
+        // the field and panel bounds directly instead.
+        expect(layout.field.left, `${viewport.label}: field starts inside the panel`).toBeGreaterThanOrEqual(layout.panel.left - 1);
+        expect(layout.field.right, `${viewport.label}: field ends inside the panel`).toBeLessThanOrEqual(layout.panel.right + 1);
+        expect(layout.panel.right, `${viewport.label}: panel stays inside the viewport`).toBeLessThanOrEqual(layout.viewport.right + 1);
+
+        await expression.click();
+        await page.keyboard.press('ControlOrMeta+End');
+        const end = await expression.evaluate(async (element) => {
+          const scroller = (() => {
+            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
+            }
+            return null;
+          })();
+          // CodeMirror measures the caret after the keydown handler requests
+          // scrollIntoView, so wait for the resulting frame before reading it.
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const selection = document.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          const caret = range?.getBoundingClientRect() ?? null;
+          return {
+            caretRight: caret?.right ?? null,
+            viewportRight: scroller?.getBoundingClientRect().right ?? null,
+            scrollLeft: scroller?.scrollLeft ?? null,
+            scrollWidth: scroller?.scrollWidth ?? null,
+            clientWidth: scroller?.clientWidth ?? null,
+          };
+        });
+        expect(end.caretRight, `${viewport.label}: the end caret is laid out`).not.toBeNull();
+        expect(end.viewportRight, `${viewport.label}: the editor keeps an internal horizontal scroller`).not.toBeNull();
+        expect(end.scrollLeft, `${viewport.label}: the editor scrolls toward the end`).toBeGreaterThan(0);
+        expect(end.scrollWidth!, `${viewport.label}: the expression overflows the editor internally`).toBeGreaterThan(end.clientWidth!);
+        expect(end.caretRight!, `${viewport.label}: the end caret stays within the visible editor`).toBeLessThanOrEqual(end.viewportRight! + 1);
+
+        await page.keyboard.press('ControlOrMeta+Home');
+        const start = await expression.evaluate(async (element) => {
+          const scroller = (() => {
+            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
+            }
+            return null;
+          })();
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const selection = document.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          const caret = range?.getBoundingClientRect() ?? null;
+          return {
+            caretLeft: caret?.left ?? null,
+            caretRight: caret?.right ?? null,
+            viewportLeft: scroller?.getBoundingClientRect().left ?? null,
+            scrollLeft: scroller?.scrollLeft ?? null,
+          };
+        });
+        expect(start.caretLeft, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
+        expect(start.caretRight, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
+        expect(start.scrollLeft, `${viewport.label}: the editor scrolls back toward the beginning`)
+          .toBeLessThan(end.scrollLeft!);
+        expect(start.viewportLeft, `${viewport.label}: the beginning caret stays within the visible editor`).not.toBeNull();
+        expect(start.caretLeft!, `${viewport.label}: the beginning caret is not clipped`)
+          .toBeGreaterThanOrEqual(start.viewportLeft! - 1);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  test('copying and editing preserve the exact expression bytes', async ({ context }) => {
+    const { page, close, origin } = await openRegexFixture(context);
+    try {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
+      const expression = article.getByRole('textbox', { name: 'Match expression', exact: true });
+
+      await expression.click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('ControlOrMeta+C');
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(regexFixtureExpression);
+      // The reported pattern uses Annex B syntax, valid with `g` flags.
+      expect(() => compilePattern(regexFixtureExpression)).not.toThrow();
+
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(editedRegexSuffix);
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('ControlOrMeta+C');
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
+
+      await page.route('**/workshop/api/drafts/*/entries/*', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.abort();
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({
+            schemaVersion: 1,
+            data: { draftId: '019f7920-0000-7000-8000-000000000001', revision: 2, changed: true, payloadBytes: 1 },
+          }),
+        });
+      });
+      const saved = page.waitForRequest((request) => (
+        request.method() === 'PUT' && /\/workshop\/api\/drafts\/[^/]+\/entries\/[^/]+$/u.test(request.url())
+      ));
+      await page.getByRole('button', { name: 'Save changes now', exact: true }).click();
+      const body = (await (await saved).postDataJSON()) as {
+        schemaVersion: number;
+        data: { entry: { type: string; content: { findRegex: string; replaceString: string } } };
+      };
+      expect(body.schemaVersion).toBe(1);
+      expect(body.data.entry.type).toBe('regex');
+      expect(body.data.entry.content.findRegex).toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
+      expect(body.data.entry.content.replaceString).toBe(regexFixtureReplacement);
+    } finally {
+      await close();
+    }
+  });
+});
+
 test('narrow screens can reach the final entry and return from its detail to the list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await openWorkspace(page, true);
@@ -217,13 +389,13 @@ test('narrow screens can reach the final entry and return from its detail to the
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();
-  await expect(page.getByRole('status').filter({ hasText: '正在读取条目…' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
   await finishRead();
-  await expect(page.getByLabel('世界书名称', { exact: true })).toHaveValue('条目 36');
+  await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 36');
   await expect(last).toBeHidden();
   await page.screenshot({ path: test.info().outputPath('mobile-detail.png') });
-  await page.getByRole('button', { name: '返回', exact: true }).click();
+  await page.getByRole('button', { name: "Back", exact: true }).click();
   await last.scrollIntoViewIfNeeded();
   await expectFullyReachable(last);
-  await expect(page.getByLabel('世界书名称', { exact: true })).toBeHidden();
+  await expect(page.getByLabel("Worldbook name", { exact: true })).toBeHidden();
 });

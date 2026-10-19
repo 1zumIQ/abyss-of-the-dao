@@ -1,20 +1,30 @@
 # Isolated real Tavern acceptance
 
-This suite runs a SillyTavern 1.18.0 server and the checked-in
-JS-Slash-Runner distribution. It does not replace `window.SillyTavern`,
-`TavernHelper`, `Mvu`, `fetch`, message writes, or worldbook writes. Playwright is
-an automatic test runner here; it is distinct from a separate CUA visual review.
+This suite runs a SillyTavern 1.19.0 server and the local
+`third-party/JS-Slash-Runner` distribution (currently 4.11.3). It does not replace
+`window.SillyTavern`, `TavernHelper`, `Mvu`, `fetch`, message writes, or worldbook
+writes. Playwright is an automatic test runner here; it is distinct from a
+separate CUA visual review.
 
-Use commands from `apps/scripts`. Supply an existing, matching SillyTavern 1.18.0
-`node_modules` installation. Only dependencies are linked; no existing Tavern
-configuration, users, chats, cards, secrets, backups, or extensions are copied.
-When this checkout does not contain `third-party/SillyTavern`, set
-`OPENING_TAVERN_SOURCE` to a local SillyTavern 1.18.0 source checkout. The fixture
-copies only program files and default settings from it and verifies its version.
+Use commands from `apps/scripts`. Supply a local SillyTavern 1.19.0 source
+checkout and matching dependencies installed from that checkout's native
+`package-lock.json`. The fixture checks the exact source version, the dependency
+installation's owning package version, and the presence of every source dependency.
+Only dependencies are linked; no existing Tavern configuration, users, chats,
+cards, secrets, backups, or extensions are copied. The fixture copies only
+program files and default settings from `OPENING_TAVERN_SOURCE`, which defaults
+to `third-party/SillyTavern` in this checkout.
+
+Create a fresh temporary dependency installation by copying only the package
+manifest and lockfile; do not copy an existing `node_modules` or Tavern data:
 
 ```sh
-OPENING_TAVERN_SOURCE=/absolute/path/to/SillyTavern \
-OPENING_TAVERN_NODE_MODULES=/absolute/path/to/SillyTavern/node_modules \
+TAVERN_SOURCE=/absolute/path/to/SillyTavern
+TAVERN_DEPS_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/daoyuan-opening-dependencies-XXXXXX")"
+cp "$TAVERN_SOURCE/package.json" "$TAVERN_SOURCE/package-lock.json" "$TAVERN_DEPS_ROOT/"
+(cd "$TAVERN_DEPS_ROOT" && npm ci --ignore-scripts)
+OPENING_TAVERN_SOURCE="$TAVERN_SOURCE" \
+OPENING_TAVERN_NODE_MODULES="$TAVERN_DEPS_ROOT/node_modules" \
   ./node_modules/.bin/tsx e2e/character-creator/serve-fixture.ts
 ```
 
@@ -107,3 +117,31 @@ The timed-metadata case adds a sticky entry to the isolated primary worldbook an
 starts a generated opening through the real UI. Native World Info scanning must
 update `chat_metadata.timedWorldInfo`, and that update must survive alongside the
 committed first turn. It does not mock generation or the metadata update itself.
+
+For the authentication-return journey, restart only the signed-directory fixture
+with `--auth`, then run `auth-playwright.config.ts` against the same isolated
+Tavern manifest. This mode mounts the production `WorkshopConsumerPreview` for
+the Preview environment. Its browser auth facade, session subscription and opening
+bridge run unchanged; the directory API still applies the real access policy.
+The fixture issues encrypted local sessions and signals the public session
+BroadcastChannel from a separate same-origin return page. It does not perform
+Discord OAuth or contact a remote access provider.
+
+```sh
+# From apps/workshop, replace the existing signed-directory fixture process:
+NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
+  tooling/testing/opening-directory-browser-fixture.ts --auth
+
+# From apps/scripts, in another terminal:
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+  ./node_modules/.bin/playwright test \
+  -c e2e/character-creator/auth-playwright.config.ts --max-failures=1
+```
+
+Each supported card version must progress from unauthenticated to denied to
+allowed while preserving the same creator iframe, editor step, search and draft
+values. The test verifies that denied states never read the signed directory,
+the eventual result comes from the current bridge handshake, and further preset
+selection adds no directory reads. Session broadcasts update the consumer preview
+in place; the standalone fixture adapts only Next router refresh to a document
+reload if a login result requests one.

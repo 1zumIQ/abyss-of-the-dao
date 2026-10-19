@@ -12,7 +12,7 @@ import {
 
 import {
   MaterializedReleaseDocumentReadError,
-  loadMaterializedReleaseDocumentProjection,
+  loadVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentByteFetcher,
 } from './materialized-release-document';
 import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
@@ -172,14 +172,14 @@ async function fixture(input: Readonly<{
   } as const;
 }
 
-describe('materialized ReleaseDocument SSR projection', () => {
-  it('verifies the immutable bytes and projects bounded public sections', async () => {
+describe('verified materialized ReleaseDocument reads', () => {
+  it('loads the exact verified document and its Index identities', async () => {
     const current = await fixture();
     const fetchBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>(async () => (
       current.bytes
     ));
 
-    const projection = await loadMaterializedReleaseDocumentProjection(
+    const verified = await loadVerifiedMaterializedReleaseDocument(
       current.snapshot,
       packageId,
       version,
@@ -190,83 +190,36 @@ describe('materialized ReleaseDocument SSR projection', () => {
       cache: 'force-cache',
       expectedByteLength: current.bytes.byteLength,
     });
-    expect(projection.readme).toMatchObject({
-      packageId,
-      version,
-      preview: releaseDocument.readme,
-      previewTruncated: false,
+    expect(verified.document).toMatchObject({
+      package: { id: packageId, version },
+      readme: releaseDocument.readme,
     });
-    expect(projection.entries.entries).toEqual([{
-      entryId,
-      kind: 'regex',
-      ordinal: 0,
-      defaultEnabled: true,
-    }]);
-    expect(projection.assets.assets).toEqual([expect.objectContaining({
-      assetId,
-      mimeType: 'image/webp',
-      url: `${contentBaseUrl}${releaseDocument.assets[assetId]!.pathname}`,
-    })]);
-    expect(projection.readme.allowedImageUrls).toEqual([
-      `${contentBaseUrl}${releaseDocument.assets[assetId]!.pathname}`,
-    ]);
-    expect(projection.relations).toMatchObject({
-      availability: 'available',
-      dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
-      completeArtifactUrl: expect.stringContaining('/artifact'),
-    });
+    expect(verified.workshopPackage.packageId).toBe(packageId);
+    expect(verified.release).toMatchObject({ version, availability: 'available' });
   });
 
-  it('keeps a yanked document readable while structurally withholding install links', async () => {
+  it('keeps the verified document readable for a yanked release', async () => {
     const current = await fixture({ releaseAvailability: 'yanked' });
-    const projection = await loadMaterializedReleaseDocumentProjection(
+    const verified = await loadVerifiedMaterializedReleaseDocument(
       current.snapshot,
       packageId,
       version,
       async () => current.bytes,
     );
 
-    expect(projection.relations).toMatchObject({ availability: 'yanked' });
-    expect('completeArtifactUrl' in projection.relations).toBe(false);
+    expect(verified.release.availability).toBe('yanked');
+    expect(verified.document.readme).toBe(releaseDocument.readme);
   });
 
-  it('bounds entry inventory before it becomes an RSC projection', async () => {
-    const entryIds = Array.from({ length: 81 }, (_, index) => (
-      `entry_018f0000-0000-7000-8000-${String(index + 10).padStart(12, '0')}`
-    ));
-    const entries = Object.fromEntries(entryIds.map((currentEntryId) => [
-      currentEntryId,
-      releaseDocument.entries[entryId],
-    ]));
-    const document = releaseDocumentWireSchemaV1.parse({
-      ...releaseDocument,
-      entries,
-      ordering: {
-        ...releaseDocument.ordering,
-        regexOrder: entryIds,
-      },
-    });
-    const current = await fixture({ document });
+  it.each(['Index metadata', 'document identity'] as const)('rejects %s that disagrees with the indexed release', async (difference) => {
+    const current = await fixture(difference === 'Index metadata'
+      ? { releaseSummary: 'Hostile mutable summary' }
+      : { document: releaseDocumentWireSchemaV1.parse({
+          ...releaseDocument,
+          package: { ...releaseDocument.package, version: '2.0.0' },
+        }) });
 
-    const projection = await loadMaterializedReleaseDocumentProjection(
-      current.snapshot,
-      packageId,
-      version,
-      async () => current.bytes,
-    );
-
-    expect(projection.entries).toMatchObject({
-      totalCount: 81,
-      truncated: true,
-    });
-    expect(projection.entries.entries).toHaveLength(80);
-    expect(projection.entries.entries.at(-1)?.entryId).toBe(entryIds[79]);
-  });
-
-  it('fails closed when verified bytes disagree with duplicated Index facts', async () => {
-    const current = await fixture({ releaseSummary: 'Hostile mutable summary' });
-
-    await expect(loadMaterializedReleaseDocumentProjection(
+    await expect(loadVerifiedMaterializedReleaseDocument(
       current.snapshot,
       packageId,
       version,
@@ -274,15 +227,18 @@ describe('materialized ReleaseDocument SSR projection', () => {
     )).rejects.toEqual(new MaterializedReleaseDocumentReadError());
   });
 
-  it('maps malformed bytes to one public-safe read failure', async () => {
+  it('maps malformed and same-length tampered bytes to one public-safe read failure', async () => {
     const current = await fixture();
-
-    await expect(loadMaterializedReleaseDocumentProjection(
-      current.snapshot,
-      packageId,
-      version,
-      async () => new TextEncoder().encode('{"schemaVersion":1}'),
-    )).rejects.toEqual(new MaterializedReleaseDocumentReadError());
+    const tampered = Uint8Array.from(current.bytes);
+    tampered[tampered.byteLength - 1] ^= 1;
+    for (const bytes of [new TextEncoder().encode('{"schemaVersion":1}'), tampered]) {
+      await expect(loadVerifiedMaterializedReleaseDocument(
+        current.snapshot,
+        packageId,
+        version,
+        async () => bytes,
+      )).rejects.toEqual(new MaterializedReleaseDocumentReadError());
+    }
   });
 
   it('treats withdrawn and missing packages as absent before any object read', async () => {
@@ -303,13 +259,13 @@ describe('materialized ReleaseDocument SSR projection', () => {
     });
     const fetchBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>();
 
-    await expect(loadMaterializedReleaseDocumentProjection(
+    await expect(loadVerifiedMaterializedReleaseDocument(
       { ...current.snapshot, index: withdrawnIndex },
       packageId,
       version,
       fetchBytes,
     )).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
-    await expect(loadMaterializedReleaseDocumentProjection(
+    await expect(loadVerifiedMaterializedReleaseDocument(
       current.snapshot,
       `mod:${publisherId}.missing`,
       version,

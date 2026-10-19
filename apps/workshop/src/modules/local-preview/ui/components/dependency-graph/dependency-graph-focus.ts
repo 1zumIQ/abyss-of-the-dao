@@ -3,7 +3,7 @@ import type {
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
-/** 诊断 overlay 驱动的高亮引用:冲突结论存在显式最小冲突集时收窄到该集合。 */
+/** Diagnostic highlighting narrows to the explicit minimal conflict set when available. */
 export function overlayHighlightReferences(
   graph: LocalPreviewGraphViewModelV1,
   overlay: LocalPreviewDiagnosticOverlayViewModelV1,
@@ -40,8 +40,8 @@ export type DependencyGraphNeighborhood = Readonly<{
 }>;
 
 /**
- * 一阶邻域聚焦:节点聚焦取与其直接相连的所有边与对端节点;边聚焦取该边与
- * 两个端点。画布借此在悬停/选中共享依赖时高亮"谁依赖它",其余元素降噪。
+ * Focus a node's immediate edges and neighbors, or an edge and both endpoints. Highlight who depends on shared
+ * content while dimming unrelated elements.
  */
 export function focusNeighborhood(
   focus: DependencyGraphFocus,

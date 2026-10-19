@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ShareButton } from './ShareButton';
 import { Button } from '@daoyuan/ui/button';
-import { ToastProvider, useToast } from '@/shared/ui';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import { SharingClientProvider } from '@/modules/catalog/sharing/client';
 
 const mockCreateShareAction = vi.fn();
@@ -54,12 +54,12 @@ describe('ShareButton', () => {
 
     renderShareButton(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
 
-    await user.click(screen.getByRole('button', { name: '分享' }));
-    await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '秘密内容');
-    await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
+    await user.click(screen.getByRole('button', { name: "Share" }));
+    await user.type(screen.getByPlaceholderText("Add a custom message (optional)…"), '秘密内容');
+    await user.click(screen.getByRole('button', { name: "Share to Discord and copy link" }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - 《道渊》WIKI](https://example.test/share/abc123xyz)'));
-    expect(screen.getByRole('status')).toHaveTextContent('已经复制链接到剪切板');
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)'));
+    expect(screen.getByText("Link copied to clipboard")).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',
       version: 'v50',
@@ -89,17 +89,17 @@ describe('ShareButton', () => {
         characterName="林若悠"
         fragment={'## 角色信息\n- 功法/能力：空明幻体'}
         version="v49"
-        triggerLabel="分享选中设定片段"
-        dialogTitle="分享 林若悠 的设定片段"
+        triggerLabel="Share selected lore"
+        dialogTitle="Share a lore excerpt from 林若悠"
       />
     );
 
-    await user.click(screen.getByRole('button', { name: '分享选中设定片段' }));
-    expect(screen.getByLabelText('选中的设定片段')).toHaveTextContent('功法/能力：空明幻体');
-    await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '这段很关键');
-    await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
+    await user.click(screen.getByRole('button', { name: "Share selected lore" }));
+    expect(screen.getByLabelText("Selected lore excerpt")).toHaveTextContent('功法/能力：空明幻体');
+    await user.type(screen.getByPlaceholderText("Add a custom message (optional)…"), '这段很关键');
+    await user.click(screen.getByRole('button', { name: "Share to Discord and copy link" }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 的角色设定片段 - 《道渊》WIKI](https://example.test/share/frag123xyz)'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 character lore excerpt - Daoyuan WIKI](https://example.test/share/frag123xyz)'));
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '林若悠',
       version: 'v49',

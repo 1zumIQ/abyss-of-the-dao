@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   verifiedAuthSessionSchema,
   createDiscordPublicAvatarUrl,
@@ -99,6 +100,7 @@ export function createWorkshopIdentityLookup(
   return Object.freeze({
     session,
     lookup: Object.freeze({
+      discordAccountId: session.principal.subject,
       candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
       identitySnapshot: session.identitySnapshot,
       publicAvatarUrl: createDiscordPublicAvatarUrl(session.principal.subject, session.identitySnapshot.avatarHash),
@@ -136,20 +138,28 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
-      const session = await readWorkshopVerifiedSession(request, environment);
+      const session = await runFailurePhase(
+        'identity_session', () => readWorkshopVerifiedSession(request, environment),
+      );
       if (!session) return null;
       return identity.readActor(
         session,
-        readWorkshopIdentityCompositionConfig(environment),
+        runFailurePhaseSync(
+          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+        ),
       );
     },
 
     async withReadOnlyActor(request, callback, environment = process.env) {
-      const session = await readWorkshopVerifiedSession(request, environment);
+      const session = await runFailurePhase(
+        'identity_session', () => readWorkshopVerifiedSession(request, environment),
+      );
       if (!session) return null;
       return identity.withReadOnlyActor(
         session,
-        readWorkshopIdentityCompositionConfig(environment),
+        runFailurePhaseSync(
+          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+        ),
         callback,
       );
     },

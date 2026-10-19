@@ -25,37 +25,37 @@ for (const transport of ['cookie', 'dpop'] as const) {
         // embeds plus denied probe writes prove automatic DPoP selection.
         await page.goto(`${transport === 'cookie' ? fixture.authOrigin : fixture.hostOrigin}/host`);
         const app = page.frameLocator('iframe[title="Wiki login"]');
-        await expect(app.getByRole('heading', { name: 'Workshop 认证验收' })).toBeVisible();
-        const entryButton = entry === 'settings' ? '打开设置' : entry === 'inline' ? '显示页面登录' : '下载内容';
+        await expect(app.getByRole('heading', { name: 'Workshop authentication acceptance' })).toBeVisible();
+        const entryButton = entry === 'settings' ? 'Open settings' : entry === 'inline' ? 'Show inline sign-in' : 'Download content';
         await app.getByRole('button', { name: entryButton, exact: true }).click();
-        await app.getByRole('checkbox', { name: '我已阅读并同意', exact: true }).check();
-        await app.getByRole('button', { name: '使用 Discord 登录', exact: true }).click();
-        await expect(app.getByRole('button', { name: '继续 Discord 登录', exact: true })).toBeVisible();
+        await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
+        await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
+        await expect(app.getByRole('button', { name: 'Continue Discord sign-in', exact: true })).toBeVisible();
         // Cancel prepared login before navigation. Reusing the same entry must
         // require fresh consent and must not let the old attempt open a window.
         if (entry === 'inline') {
-          await app.getByRole('button', { name: '取消登录', exact: true }).click();
+          await app.getByRole('button', { name: "Cancel sign-in", exact: true }).click();
         } else {
-          await app.getByRole('button', { name: '关闭', exact: true }).click();
+          await app.getByRole('button', { name: 'Close', exact: true }).click();
           await app.getByRole('button', { name: entryButton, exact: true }).click();
         }
-        await expect(app.getByRole('checkbox', { name: '我已阅读并同意', exact: true })).not.toBeChecked();
+        await expect(app.getByRole('checkbox', { name: /I have read and agree to/u })).not.toBeChecked();
         expect(context.pages()).toHaveLength(1);
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(0);
-        await app.getByRole('checkbox', { name: '我已阅读并同意', exact: true }).check();
-        await app.getByRole('button', { name: '使用 Discord 登录', exact: true }).click();
+        await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
+        await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
         const opened = context.waitForEvent('page');
-        await app.getByRole('button', { name: '继续 Discord 登录', exact: true }).click();
+        await app.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();
         const popup = await opened;
         await expect(popup).toHaveTitle('Discord provider fixture');
-        await popup.getByRole('link', { name: '授权 Discord', exact: true }).click();
+        await popup.getByRole('link', { name: 'Authorize Discord', exact: true }).click();
         if (entry === 'settings') {
-          await expect(app.getByRole('button', { name: '退出登录', exact: true })).toBeVisible();
-          await app.getByRole('button', { name: '关闭', exact: true }).click();
+          await expect(app.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+          await app.getByRole('button', { name: 'Close', exact: true }).click();
         }
-        await expect(app.getByRole('status', { name: '共享认证状态' })).toHaveText(transport === 'cookie' ? 'Cookie 已连接' : 'DPoP 已连接');
-        if (entry !== 'download') await app.getByRole('button', { name: '下载内容', exact: true }).click();
-        await expect(app.getByRole('status', { name: '下载结果' })).toHaveText('资源响应：204');
+        await expect(app.getByRole('status', { name: 'Shared authentication state' })).toHaveText(transport === 'cookie' ? 'Cookie connected' : 'DPoP connected');
+        if (entry !== 'download') await app.getByRole('button', { name: 'Download content', exact: true }).click();
+        await expect(app.getByRole('status', { name: 'Download result' })).toHaveText('Resource response: 204');
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start'))
           .toEqual([expect.objectContaining({ method: 'GET' })]);
         expect(fixture.evidence.some((event) => event.path === '/api/auth/dpop/attempt')).toBe(transport === 'dpop');
@@ -70,17 +70,17 @@ for (const transport of ['cookie', 'dpop'] as const) {
           expect(resource.cookie).not.toBe('');
         }
         await page.reload();
-        await expect(app.getByRole('status', { name: '共享认证状态' })).toHaveText(transport === 'cookie' ? 'Cookie 已连接' : 'DPoP 已连接');
-        await app.getByRole('button', { name: '下载内容', exact: true }).click();
-        await expect(app.getByRole('status', { name: '下载结果' })).toHaveText('资源响应：204');
-        await app.getByRole('button', { name: '打开设置', exact: true }).click();
-        await app.getByRole('button', { name: '退出登录', exact: true }).click();
-        await expect(app.getByRole('button', { name: '使用 Discord 登录', exact: true })).toBeVisible();
-        await app.getByRole('button', { name: '关闭', exact: true }).click();
-        await expect(app.getByRole('status', { name: '共享认证状态' })).toHaveText('未连接');
+        await expect(app.getByRole('status', { name: 'Shared authentication state' })).toHaveText(transport === 'cookie' ? 'Cookie connected' : 'DPoP connected');
+        await app.getByRole('button', { name: 'Download content', exact: true }).click();
+        await expect(app.getByRole('status', { name: 'Download result' })).toHaveText('Resource response: 204');
+        await app.getByRole('button', { name: 'Open settings', exact: true }).click();
+        await app.getByRole('button', { name: 'Sign out', exact: true }).click();
+        await expect(app.getByRole('button', { name: "Sign in with Discord", exact: true })).toBeVisible();
+        await app.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(app.getByRole('status', { name: 'Shared authentication state' })).toHaveText('Not connected');
         const resourceCount = fixture.evidence.filter((event) => event.path.endsWith('/artifact')).length;
-        await app.getByRole('button', { name: '下载内容', exact: true }).click();
-        await expect(app.getByRole('dialog').getByRole('button', { name: '使用 Discord 登录', exact: true })).toBeVisible();
+        await app.getByRole('button', { name: 'Download content', exact: true }).click();
+        await expect(app.getByRole('dialog').getByRole('button', { name: "Sign in with Discord", exact: true })).toBeVisible();
         expect(fixture.evidence.filter((event) => event.path.endsWith('/artifact'))).toHaveLength(resourceCount);
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(1);
         expect(pageErrors).toEqual([]);

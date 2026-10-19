@@ -323,9 +323,11 @@ describe('publishScriptAssets', () => {
   it('rejects an unknown local manifest version before uploading any object', async () => {
     const outputRoot = makePackageRoot();
     const uploadObject = vi.fn(async () => undefined);
+    const manifestPath = path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'manifest.json');
+    const manifest = decodeScriptReleaseManifestJson(fs.readFileSync(manifestPath, 'utf8'));
     fs.writeFileSync(
-      path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'manifest.json'),
-      JSON.stringify({ schemaVersion: 99, data: {} }),
+      manifestPath,
+      JSON.stringify({ ...manifest, schemaVersion: 99 }),
     );
 
     await expect(publishScriptAssets({
@@ -335,7 +337,7 @@ describe('publishScriptAssets', () => {
       gitSha: 'a1b2c3d4',
       getGitStatus: async () => '',
       uploadObject,
-    })).rejects.toThrow();
+    })).rejects.toThrow('schemaVersion: 99');
 
     expect(uploadObject).not.toHaveBeenCalled();
   });

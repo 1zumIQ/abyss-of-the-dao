@@ -1,3 +1,7 @@
+'use client';
+
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { memo, type CSSProperties, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
@@ -35,7 +39,7 @@ export type CharacterCardRouteTarget = {
 
 interface CharacterCardProps {
   transitionName?: string;
-  /** 首屏揭示的错落延迟,由栅格按卡片序号给出;窗口之外没有任何效果。 */
+  /** Initial reveal delay derived from the grid index; inactive outside the reveal window. */
   revealDelay?: string;
   character: GalleryCharacter;
   version: VersionKey;
@@ -64,7 +68,7 @@ const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
 
 type CharacterCardStyle = CSSProperties & { '--reveal-delay'?: string };
 
-/** 两条栅格编排:View Transition 的具名目标与首屏揭示的错落延迟。 */
+/** Grid coordinates own named view-transition targets and staggered reveal delays. */
 function cardStyle(transitionName?: string, revealDelay?: string): CharacterCardStyle | undefined {
   if (!transitionName && !revealDelay) return undefined;
 
@@ -89,10 +93,11 @@ function CharacterCardComponent({
   deferImage = false,
   imageLoading = 'lazy',
 }: CharacterCardProps) {
+  const t = useTranslations(messages);
   const routeTarget = providedRouteTarget ?? getRouteTarget?.(character);
   const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);
   const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
-  const affiliation = character.affiliation || '宗门/势力未知';
+  const affiliation = character.affiliation || t('unknownAffiliation');
   const summary = character.cardSummary;
   const canonicalHref = characterPath(version, character.name) as import('next').Route;
   const href = routeTarget?.href ?? canonicalHref;
@@ -106,7 +111,7 @@ function CharacterCardComponent({
         prefetch={false}
         onIntent={() => onRouteIntent?.(resolvedRouteTarget)}
         className="c-character-card__open-btn"
-        aria-label={`查看 ${character.name} 详情`}
+        aria-label={t('viewCharacterDetails', { p0: character.name })}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 

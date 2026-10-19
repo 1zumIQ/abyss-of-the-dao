@@ -1,3 +1,8 @@
+'use client';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import type { ComponentProps } from 'react';
 import {
   Markdown,
@@ -15,6 +20,7 @@ function isExternalLink(href: string | undefined): boolean {
 type SafeLinkProps = ComponentProps<'a'> & { node?: unknown };
 
 function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
+  const t = useTranslations(registryMessages);
   const external = isExternalLink(href);
   return (
     <a
@@ -23,7 +29,7 @@ function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
       {children}
-      {external ? <span className="sr-only">（在新窗口打开）</span> : null}
+      {external ? <span className="sr-only">{t("opens_in_a_new_window")}</span> : null}
     </a>
   );
 }
@@ -32,9 +38,10 @@ function OmittedImage({
   alt,
   fallback,
 }: ComponentProps<'img'> & { fallback: string }) {
+  const t = useTranslations(registryMessages);
   return (
     <span className="c-pub-markdown-image-note" role="note">
-      {alt ? `图片：${alt}` : fallback}
+      {alt ? t("image_value", { value1: alt }) : fallback}
     </span>
   );
 }
@@ -133,7 +140,7 @@ function normalizeFragmentUrl(url: string, prefix: string): string | undefined {
   }
 }
 
-/** 为标题分配带前缀的稳定 id,并把文内 # 片段链接改写过去。 */
+/** Assign stable prefixed heading IDs and rewrite local fragment links to them. */
 function createRemarkFragmentIds(fragmentIdPrefix: string) {
   return () => {
     return (tree: unknown) => {
@@ -226,25 +233,27 @@ function remarkLimitMarkdownNodes() {
 export interface SafeMarkdownProps {
   source: string;
   allowedImageUrls: readonly string[];
-  /** 可选的上下文布局类名;元素排版始终由共享 Markdown 层拥有。 */
+  /** Optional contextual layout class; shared Markdown owns element typography. */
   className?: string;
-  /** 设置后为标题生成带前缀的锚点 id 并改写文内片段链接。 */
+  /** Generate prefixed heading anchors and rewrite local fragments when specified. */
   fragmentIdPrefix?: string;
-  /** 无 alt 的被隐藏图片的占位文案。 */
+  /** Placeholder for a hidden image without alt text. */
   hiddenImageLabel?: string;
 }
 
 /**
- * 不信任 Markdown 的安全渲染: GFM + 标题降级 + 外链新窗口 +
- * 图片严格白名单(仅不可变 https 对象 URL) + AST 节点上限,跳过原始 HTML。
+ * Render untrusted Markdown with GFM, downgraded headings, external links in new windows, an immutable HTTPS
+ * image allowlist, and an AST node cap. Skip raw HTML.
  */
 export function SafeMarkdown({
   allowedImageUrls,
   className,
   fragmentIdPrefix,
-  hiddenImageLabel = '图片已隐藏',
+  hiddenImageLabel: suppliedHiddenImageLabel,
   source,
 }: SafeMarkdownProps) {
+  const t = useTranslations(registryMessages);
+  const hiddenImageLabel = suppliedHiddenImageLabel ?? t("image_hidden");
   const allowedImageUrlSet = new Set(
     allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
   );

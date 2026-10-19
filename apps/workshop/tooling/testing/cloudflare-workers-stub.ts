@@ -4,6 +4,11 @@ import type {
 } from 'cloudflare:workers';
 
 export const env = {} as Cloudflare.Env;
+export const tracing = {
+  enterSpan<T>(_name: string, callback: (span: { setStatus(status: { code: 'error' }): void }) => T): T {
+    return callback({ setStatus() {} });
+  },
+};
 
 /**
  * Node-test replacement for the Cloudflare Workflow base class.

@@ -1,9 +1,11 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
 
-import { isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
+
+import { getAuthMessage, isBrowserAuthLoginPending, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
-  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
@@ -14,7 +16,6 @@ import {
   SettingsToggleRow,
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
-import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { ShieldAlert } from 'lucide-react';
 import {
@@ -31,9 +32,7 @@ import {
   subscribeWorkshopErrorReportingPreference,
   writeWorkshopErrorReportingPreference,
 } from '@/platform/observability/client/error-reporting-preference';
-import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 
-import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -44,13 +43,13 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   onOpenChange(open: boolean): void;
   returnTo: string;
   consumerPolicyId?: ConsumerPolicyId;
-  initialError?: string;
+  initialErrorKey?: AuthMessageKey;
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
 }>;
 
 function WorkshopErrorReportingSettings() {
-  const titleId = useId();
+  const translateCopy = useTranslations(messages);
   const privacyId = useId();
   const scopeId = useId();
   const [preference, setPreference] = useState(() => ({
@@ -69,58 +68,43 @@ function WorkshopErrorReportingSettings() {
   }, []);
 
   return (
-    <div aria-labelledby={titleId}>
-      <div className="c-settings-dialog__section-heading">
-        <div className="c-settings-dialog__section-title">
-          <p className="c-settings-dialog__eyebrow">隐私偏好</p>
-          <div className="c-settings-dialog__section-title-row">
-            <h2 id={titleId}>诊断信息</h2>
-          </div>
-        </div>
-      </div>
-      <div className="c-settings-account c-settings-account--disconnected">
-        <p>
-          开启后，你的浏览器会自动向道渊 WIKI/工坊发送诊断信息，帮助排查工坊和已连接酒馆中的问题。
-        </p>
-        <SettingsToggleRow
-          label="自动发送诊断信息"
-          description="默认关闭，关闭后不再发送新的诊断信息。"
-          aria-describedby={`${privacyId} ${scopeId}`}
-          checked={preference.enabled}
-          disabled={!reportingAvailable && !preference.enabled}
-          onCheckedChange={(enabled) => {
-            if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
-              loadWorkshopBrowserObservability(
-                process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-                process.env.NEXT_PUBLIC_SENTRY_DSN,
-              );
-            }
-            setPreference(readWorkshopErrorReportingPreference());
-          }}
+    <div className="c-settings-rows">
+      <p>{translateCopy("workshoperrorreportingsettings.whenEnabledYourBrowserAutomaticallySendsDiagnosticsToDaoyuan")}</p>
+      <SettingsToggleRow
+        label={translateCopy("workshoperrorreportingsettings.automaticallySendDiagnostics")}
+        description={translateCopy("workshoperrorreportingsettings.offByDefaultTurningThisOffStopsNewDiagnostics")}
+        aria-describedby={`${privacyId} ${scopeId}`}
+        checked={preference.enabled}
+        disabled={!reportingAvailable && !preference.enabled}
+        onCheckedChange={(enabled) => {
+          writeWorkshopErrorReportingPreference(enabled);
+          setPreference(readWorkshopErrorReportingPreference());
+        }}
+      />
+      <AccountPrivacyDisclosure id={privacyId}>
+        {translateCopy("workshoperrorreportingsettings.diagnosticsIncludeErrorDetailsLocationsAndRuntimeWarningsThey")}
+      </AccountPrivacyDisclosure>
+      <p id={scopeId}>
+        {translateCopy("workshoperrorreportingsettings.thisChoiceIsSavedInThisBrowserCheckIt")}
+      </p>
+      {!reportingAvailable ? (
+        <FeedbackStatus
+          className="justify-start"
+          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
+          tone="info"
+          summary={translateCopy("workshoperrorreportingsettings.diagnosticReportingIsUnavailable")}
+          message={translateCopy("workshoperrorreportingsettings.diagnosticsCannotBeSentRightNowYouCanContinue")}
         />
-        <AccountPrivacyDisclosure id={privacyId}>
-          诊断信息包括错误详情、出错位置和运行警告，可能带有角色、世界书或正则规则等私人内容。
-        </AccountPrivacyDisclosure>
-        <p id={scopeId}>
-          选择保存在当前浏览器中。换设备、浏览器或酒馆后，请检查此设置。网站自身的运行故障仍可能由道渊 WIKI/工坊记录。
-        </p>
-        {!reportingAvailable ? (
-          <FeedbackStatus
-            label="诊断信息"
-            tone="info"
-            summary="诊断信息发送不可用"
-            message="目前无法发送诊断信息，你仍可正常使用工坊。"
-          />
-        ) : null}
-        {!preference.storageAvailable ? (
-          <FeedbackStatus
-            label="诊断信息"
-            tone="error"
-            summary="设置未保存，本页已停止发送"
-            message="无法保存设置，当前页面已停止发送诊断信息。请重试；重新打开工坊时，请检查开关状态。"
-          />
-        ) : null}
-      </div>
+      ) : null}
+      {!preference.storageAvailable ? (
+        <FeedbackStatus
+          className="justify-start"
+          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
+          tone="error"
+          summary={translateCopy("workshoperrorreportingsettings.settingNotSavedReportingStoppedOnThisPage")}
+          message={translateCopy("workshoperrorreportingsettings.theSettingCouldNotBeSavedThisPageHas")}
+        />
+      ) : null}
     </div>
   );
 }
@@ -130,12 +114,14 @@ export function WorkshopAccountSettingsDialog({
   onOpenChange,
   returnTo,
   consumerPolicyId,
-  initialError,
+  initialErrorKey,
   onConsumerAuthorized,
   onCloseAutoFocus,
 }: WorkshopAccountSettingsDialogProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const { facade, snapshot } = useWorkshopBrowserAuth();
-  const [error, setError] = useState<string | undefined>(initialError);
+  const [error, setError] = useState<AuthMessageKey | undefined>(initialErrorKey);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
@@ -169,10 +155,10 @@ export function WorkshopAccountSettingsDialog({
           completeConsumer();
           return;
         case 'failure':
-          setError(result.presentation.message);
+          setError(result.presentation.messageKey);
           return;
         case 'user-cancelled':
-          setError(result.presentation.message);
+          setError(result.presentation.messageKey);
           return;
         case 'redirected':
           return;
@@ -199,7 +185,7 @@ export function WorkshopAccountSettingsDialog({
         return;
       }
       if (result.kind === 'failure') {
-        setError(result.presentation.message);
+        setError(result.presentation.messageKey);
       }
     });
     return () => {
@@ -220,7 +206,7 @@ export function WorkshopAccountSettingsDialog({
     const result = await facade.logout();
     setLogoutFailed(result.kind === 'failure');
     if (result.kind === 'failure') {
-      setError(result.presentation.message);
+      setError(result.presentation.messageKey);
     }
     setLogoutPending(false);
   }
@@ -234,11 +220,12 @@ export function WorkshopAccountSettingsDialog({
     <AccountSettingsDialog
       sections={[{
         id: 'error-reporting',
-        label: '诊断信息',
+        label: translateCopy("workshoperrorreportingsettings.diagnostics"),
         icon: <ShieldAlert aria-hidden="true" />,
+        eyebrow: translateCopy("workshoperrorreportingsettings.privacyPreferences"),
+        title: translateCopy("workshoperrorreportingsettings.diagnostics"),
         content: <WorkshopErrorReportingSettings />,
       }]}
-      classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) cancelOwnLogin();
@@ -247,36 +234,31 @@ export function WorkshopAccountSettingsDialog({
       onCloseAutoFocus={onCloseAutoFocus}
       providerLabel="Discord"
       loading={snapshot.status === 'unknown' || snapshot.status === 'loading'}
-      legalDocument={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+      legalDocument={getDaoyuanWikiLegalDocument(locale)}
       legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
       account={session ? {
         identityKey: session.sessionKey,
         avatarUrl: session.profile.avatarUrl,
-        avatarAlt: `${session.profile.displayName} 的 Discord 头像`,
+        avatarAlt: translateCopy("workshopaccountsettingsdialog.discordAvatarFor", { value1: String(session.profile.displayName) }),
         displayName: session.profile.displayName,
         secondaryLabel: `@${session.profile.username}`,
       } : undefined}
       connected={hasDownloadAuthorization}
       disconnectedDescription={consumerPolicyId
-        ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
-        : '登录 Discord 后即可下载并应用 Workshop 内容。创建 MOD、编辑草稿时会继续验证登录。'}
-      privacyDescription={`${DAOYUAN_DISCORD_LOGIN_DISCLOSURE} 发布作品后，Discord 昵称和头像会公开展示；头像由 Discord CDN 提供，地址包含你的 Discord 用户 ID。`}
-      error={error}
-      errorAction={logoutFailed && !session && !hasDownloadAuthorization ? (
-        <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
-          重试退出登录
-        </Button>
-      ) : undefined}
-      notice={snapshot.flow.notice}
+        ? translateCopy("workshopaccountsettingsdialog.signInWithDiscordAgainToDownloadAndApply")
+        : translateCopy("workshopaccountsettingsdialog.signInWithDiscordToDownloadAndApplyWorkshop")}
+      privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd")}
+      error={error ? getAuthMessage(error, locale) : undefined}
+      notice={snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined}
       loginPending={isBrowserAuthLoginPending(snapshot.flow)}
       loginContinuation={snapshot.flow.continuation ? {
         label: snapshot.flow.continuation === 'authorize'
-          ? '继续 Discord 登录'
-          : '已完成授权，继续',
+          ? translateCopy("workshopaccountsettingsdialog.continueDiscordSignIn")
+          : translateCopy("workshopaccountsettingsdialog.authorizationCompleteContinue"),
         onContinue: () => facade.continueLogin(),
       } : undefined}
       logoutPending={logoutPending}
-      logoutLabel={logoutFailed ? '重试退出登录' : undefined}
+      logoutFailed={logoutFailed}
       onLogin={() => {
         setError(undefined);
         setLogoutFailed(false);

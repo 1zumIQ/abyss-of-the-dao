@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { Redis, type RedisConfigNodejs } from '@upstash/redis';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import type { RedisRestConfig } from '@/platform/redis';
 import type { RedisExpiry } from '../contracts/redis-string-store';
 import { createRedisOperationDeadline } from '../operation-deadline';
@@ -46,24 +47,24 @@ export function createUpstashRedisStoreFromClient(
 ): RedisStore {
   return {
     get(key: string) {
-      return runOperation(() => redis.get<unknown>(key));
+      return runFailurePhase('wiki.redis.get', () => runOperation(() => redis.get<unknown>(key)));
     },
     async setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
       const options = toUpstashSetOptions(expiry);
-      const result = await runOperation(() => redis.set(key, value, options));
+      const result = await runFailurePhase('wiki.redis.set', () => runOperation(() => redis.set(key, value, options)));
       return result === 'OK';
     },
     getAndDelete(key: string) {
-      return runOperation(() => redis.getdel<unknown>(key));
+      return runFailurePhase('wiki.redis.getdel', () => runOperation(() => redis.getdel<unknown>(key)));
     },
     hmget(key: string, ...fields: string[]) {
-      return runOperation(() => redis.hmget<Record<string, unknown>>(key, ...fields));
+      return runFailurePhase('wiki.redis.hmget', () => runOperation(() => redis.hmget<Record<string, unknown>>(key, ...fields)));
     },
     createScript(source) {
       const executor = createRedisScriptExecutor(redis, source);
       return {
         execute(keys, args) {
-          return runOperation(() => executor.execute(keys, args));
+          return runFailurePhase('wiki.redis.script', () => runOperation(() => executor.execute(keys, args)));
         },
       };
     },
@@ -99,10 +100,10 @@ export async function probeUpstashRedisReadinessFromClient(
   redis: UpstashRedisReadinessClient,
   runOperation: RunRedisOperation = (operation) => operation(),
 ): Promise<void> {
-  const response = await runOperation(() => redis.ping());
-  if (response !== 'PONG') {
-    throw new Error('Redis readiness response is invalid');
-  }
+  await runFailurePhase('wiki.redis.ping', async () => {
+    const response = await runOperation(() => redis.ping());
+    if (response !== 'PONG') throw new Error('Redis readiness response is invalid');
+  });
 }
 
 export async function probeUpstashRedisReadiness(

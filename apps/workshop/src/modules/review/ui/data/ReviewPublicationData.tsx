@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import {
   shouldWithdrawWorkshopData,
@@ -18,6 +21,7 @@ import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 export function ReviewPublicationData({
   releasePublicationId,
 }: Readonly<{ releasePublicationId: string }>) {
+  const translateCopy = useTranslations(messages);
   const {
     data,
     error,
@@ -37,10 +41,10 @@ export function ReviewPublicationData({
   return (
     <ReviewPage
       busy={isLoading}
-      lead="批准后会生成独立的发布任务；这里展示它的执行进度与历史。"
+      lead={translateCopy("reviewpublicationdata.approvalCreatesASeparatePublicationTaskViewItsProgress")}
       title={data
-        ? `发布记录 ${data.packageId}@${data.version}`
-        : '发布记录'}
+        ? translateCopy("reviewpublicationdata.publicationRecord", { value1: String(data.packageId), value2: String(data.version) })
+        : translateCopy("publicationRecord2")}
     >
       {data ? (
         <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
@@ -50,18 +54,16 @@ export function ReviewPublicationData({
                 disabled={Boolean(error)}
                 key={data.attempts.at(-1)?.attemptId ?? 'unattempted'}
                 releasePublicationId={data.releasePublicationId}
-                targetLabel={`${data.packageId}@${
-                  data.version
-                }（发布 ${data.releasePublicationId}）`}
+                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
               />
             ) : null}
           </PublicationStatus>
         </ReviewStaleData>
       ) : (
         <StatePanel
-          eyebrow="发布记录"
-          title="正在读取发布状态…"
-          description="正在加载发布状态与执行记录。"
+          eyebrow={translateCopy("publicationRecord2")}
+          title={translateCopy("reviewpublicationdata.loadingPublicationStatus")}
+          description={translateCopy("reviewpublicationdata.loadingPublicationStatusAndExecutionRecords")}
         />
       )}
     </ReviewPage>

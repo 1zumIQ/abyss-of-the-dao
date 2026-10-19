@@ -59,7 +59,7 @@ function Harness() {
   const [value, setValue] = useState<string | null>(betaId);
   return (
     <EntryImagePicker
-      ariaLabel="实体图片"
+      ariaLabel="Entity images"
       assets={assets}
       disabled={false}
       id="entity-image"
@@ -72,10 +72,10 @@ function Harness() {
 describe('EntryImagePicker accessibility', () => {
   it('uses roving listbox focus, arrows/Home/End, and typeahead', async () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
-    const clear = within(dialog).getByRole('option', { name: '不使用图片' });
+    const dialog = await screen.findByRole('dialog', { name: "Select image" });
+    const clear = within(dialog).getByRole('option', { name: "No image" });
     const alpha = within(dialog).getByRole('option', { name: /Alpha/u });
     const beta = within(dialog).getByRole('option', { name: /Beta/u });
     await waitFor(() => expect(beta).toHaveFocus());
@@ -92,17 +92,17 @@ describe('EntryImagePicker accessibility', () => {
 
   it('restores the opener after either choosing an option or closing', async () => {
     render(<Harness />);
-    const trigger = screen.getByRole('button', { name: '实体图片' });
+    const trigger = screen.getByRole('button', { name: 'Entity images' });
 
     fireEvent.click(trigger);
-    let dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    let dialog = await screen.findByRole('dialog', { name: "Select image" });
     fireEvent.click(within(dialog).getByRole('option', { name: /Alpha/u }));
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(trigger).toHaveTextContent('Alpha');
 
     fireEvent.click(trigger);
-    dialog = await screen.findByRole('dialog', { name: '选择图片' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    dialog = await screen.findByRole('dialog', { name: "Select image" });
+    fireEvent.click(within(dialog).getByRole('button', { name: "Close" }));
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
@@ -112,7 +112,7 @@ describe('EntryImagePicker accessibility', () => {
     const onQuickUpload = vi.fn(() => pending.promise);
     const { unmount } = render(
       <EntryImagePicker
-        ariaLabel="实体图片"
+        ariaLabel="Entity images"
         assets={assets}
         disabled={false}
         id="entity-image"
@@ -122,19 +122,19 @@ describe('EntryImagePicker accessibility', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
+    const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
 
     await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(
       file,
       expect.any(Function),
     ));
-    expect(within(dialog).queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: "Close" })).not.toBeInTheDocument();
     for (const option of within(dialog).getAllByRole('option')) {
       expect(option).toBeDisabled();
     }
@@ -156,7 +156,7 @@ describe('EntryImagePicker accessibility', () => {
     render(
       <StrictMode>
         <EntryImagePicker
-          ariaLabel="实体图片"
+          ariaLabel="Entity images"
           assets={assets}
           disabled={false}
           id="entity-image"
@@ -167,23 +167,23 @@ describe('EntryImagePicker accessibility', () => {
       </StrictMode>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
+    const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
-    expect(screen.queryByRole('dialog', { name: '选择图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: "Select image" })).not.toBeInTheDocument();
   });
 
   it('reports failures and unlocks the picker after Strict Mode effect replay', async () => {
     render(
       <StrictMode>
         <EntryImagePicker
-          ariaLabel="实体图片"
+          ariaLabel="Entity images"
           assets={assets}
           disabled={false}
           id="entity-image"
@@ -194,16 +194,16 @@ describe('EntryImagePicker accessibility', () => {
       </StrictMode>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
+    const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
 
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: '关闭' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: "Close" })).toBeEnabled();
     for (const option of within(dialog).getAllByRole('option')) {
       expect(option).toBeEnabled();
     }
@@ -214,7 +214,7 @@ describe('EntryImagePicker accessibility', () => {
     const onQuickUpload = vi.fn(() => Promise.resolve(alphaId));
     render(
       <EntryImagePicker
-        ariaLabel="实体图片"
+        ariaLabel="Entity images"
         assets={assets}
         disabled={false}
         id="entity-image"
@@ -225,7 +225,7 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: '实体图片' }), {
+    fireEvent.drop(screen.getByRole('button', { name: 'Entity images' }), {
       dataTransfer: { files: [file] },
     });
 
@@ -241,7 +241,7 @@ describe('EntryImagePicker accessibility', () => {
     const onChange = vi.fn();
     render(
       <EntryImagePicker
-        ariaLabel="实体图片"
+        ariaLabel="Entity images"
         assets={assets}
         disabled={false}
         id="entity-image"
@@ -252,7 +252,7 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: '实体图片' }), {
+    fireEvent.drop(screen.getByRole('button', { name: 'Entity images' }), {
       dataTransfer: { files: [file] },
     });
 

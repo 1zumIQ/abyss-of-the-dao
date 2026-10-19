@@ -14,6 +14,10 @@
   gap: 0.625rem;
 }
 
+.c-directory__main .c-directory-order {
+  width: 100%;
+}
+
 .c-workshop-main:has(> .c-directory) {
   display: flex;
   flex-direction: column;
@@ -387,6 +391,12 @@
   --scope-control-sub-gap: 0.25rem;
   --scope-control-sub-font-size: 0.625rem;
   --scope-control-sub-icon: 0.8125rem;
+  /* Position within the list-controls entrance; the sort capsule sets its own. */
+  --app-entrance-segment-index: 0;
+  --app-entrance-segment-delay: calc(
+    var(--app-entrance-controls-cascade-delay, 0ms)
+    + var(--app-entrance-controls-cascade-step, 0ms) * var(--app-entrance-segment-index)
+  );
 
   position: relative;
   isolation: isolate;
@@ -1189,7 +1199,7 @@
 .c-directory-sort { margin-inline-start: auto; }
 
 @media (width > 40rem) {
-  /* 宽度由 --sort-control-count 推导,增减排序项不需要再改尺寸。 */
+  /* Sort-control width derives from item count, so adding or removing options needs no size edits. */
   .c-icon-segment.c-directory-sort--desktop {
     --sort-control-height: 2.25rem;
     max-width: 100%;

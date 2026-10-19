@@ -1,8 +1,5 @@
-# Local runtime configuration copied into Codex-managed worktrees.
-# Keep this narrow: gitignored local runtime state only (Vercel project
-# links, local dev env, per-target Cloudflare env files). Never add build
-# output or generated channels. setup-worktree.sh falls back to the primary
-# checkout for any entry that the worktree machinery did not copy.
+# Gitignored local configuration copied into Codex-managed worktrees.
+# List files explicitly; setup-worktree.sh also uses these paths for fallback copies.
 apps/wiki/.env.local
 apps/wiki/.env.cloudflare.preview
 apps/wiki/.env.cloudflare.production
@@ -11,6 +8,18 @@ apps/workshop/.env.local
 apps/workshop/.env.cloudflare.development
 apps/workshop/.env.cloudflare.preview
 apps/workshop/.env.cloudflare.production
+apps/workshop/.env.database.preview
+apps/workshop/.env.database.production
+apps/workshop/.env.database.production.candidate
+apps/workshop/.env.database.production.bootstrap
+apps/workshop/.env.database.production.runtime
+.certs/workshop/production/server-ca.pem
+.certs/workshop/production/server-ca.hyperdrive.pem
+.certs/workshop/production/client-ca.crt
+.certs/workshop/production/hyperdrive-client.crt
+.certs/workshop/production/hyperdrive-client.key
+.certs/workshop/production/ops-client.crt
+.certs/workshop/production/ops-client.key
 apps/workshop/.vercel/project.json
 apps/scripts/.env.local
 apps/scripts/.env.production.local

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
@@ -46,6 +49,7 @@ export function ModerationReasonDialog({
   targetLabel: string;
   title: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const reasonDescriptionId = `${reasonId}-description`;
   const reasonErrorId = `${reasonId}-error`;
 
@@ -53,7 +57,7 @@ export function ModerationReasonDialog({
     <WorkshopModal open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent>
         <WorkshopOverlayHeader>
-          <WorkshopModalTitle>{title}</WorkshopModalTitle>
+          <WorkshopModalTitle className="wrap-anywhere">{title}</WorkshopModalTitle>
           <WorkshopModalDescription>{description}</WorkshopModalDescription>
         </WorkshopOverlayHeader>
         <form
@@ -93,8 +97,7 @@ export function ModerationReasonDialog({
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild>
               <Button disabled={pending} type="button" variant="outline">
-                取消
-              </Button>
+                {translateCopy("moderationreasondialog.cancel")}</Button>
             </WorkshopModalClose>
             <Button
               aria-label={`${confirmLabel} ${targetLabel}`}

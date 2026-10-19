@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import type { Mode } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
@@ -10,16 +11,24 @@ import PresetField from './PresetField.vue';
 import { modeDescriptions, modeLabels } from './fields';
 defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance', value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
-const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性别',max:512}, {key:'race',label:'种族',max:512}, {key:'identity',label:'身份',max:8192} ] as const;
+const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {key:'gender',get label() { return ccText('Gender'); },max:512}, {key:'race',get label() { return ccText('Race'); },max:512}, {key:'identity',get label() { return ccText('Identity'); },max:8192} ] as const;
 </script>
 
 <template>
   <div class="cc-mode">
-    <span class="cc-mode__label">模式 <HelpHint label="开局模式">{{ modeLabels.simple }}：{{ modeDescriptions.simple }} {{ modeLabels.normal }}：{{ modeDescriptions.normal }} {{ modeLabels.hard }}：{{ modeDescriptions.hard }}</HelpHint></span>
+    <span class="cc-mode__label">
+      {{ ccText('Mode') }}
+      <HelpHint :label="ccText('Opening mode')">
+        <template
+          v-for="(label, mode, index) in modeLabels"
+          :key="mode"
+        ><br v-if="index">{{ ccText('{mode}: {description}', { mode: label, description: modeDescriptions[mode] }) }}</template>
+      </HelpHint>
+    </span>
     <div
       class="cc-segmented"
       role="group"
-      aria-label="开局模式"
+      :aria-label="ccText('Opening mode')"
     >
       <button
         v-for="(label, mode) in modeLabels"
@@ -64,7 +73,7 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       >
     </PresetField>
     <PresetField
-      label="境界"
+      :label="ccText('Realm')"
       input-id="cc-realm"
       :disabled="disabled"
       @preset="emit('field', 'protagonist.realm')"
@@ -94,7 +103,7 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
     </PresetField>
     <PresetField
       v-if="draft.mode === 'simple'"
-      label="灵根"
+      :label="ccText('Spirit root')"
       input-id="cc-spiritRoot"
       :disabled="disabled"
       @preset="emit('field', 'protagonist.spiritRoot')"
@@ -113,9 +122,9 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       class="cc-field cc-field--full"
     >
       <div class="cc-field__heading">
-        <span>灵根</span>
+        <span>{{ ccText('Spirit root') }}</span>
         <PresetButton
-          label="选择灵根预设"
+          :label="ccText('Select spirit root preset')"
           icon-only
           :disabled="disabled"
           @click="emit('field', 'protagonist.spiritRoot')"
@@ -132,7 +141,7 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
     </div>
     <PresetField
       class="cc-field--full"
-      label="容貌描述"
+      :label="ccText('Appearance description')"
       input-id="cc-appearance"
       :disabled="disabled"
       @preset="emit('field', 'protagonist.appearance')"
@@ -149,7 +158,13 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
     </PresetField>
   </div>
   <datalist id="cc-genders">
-    <option value="女" />
-    <option value="男" />
+    <option
+      value="女"
+      :label="ccText('Female')"
+    />
+    <option
+      value="男"
+      :label="ccText('Male')"
+    />
   </datalist>
 </template>

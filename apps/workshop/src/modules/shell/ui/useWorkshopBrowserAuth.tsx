@@ -3,6 +3,7 @@
 import {
   createBrowserAuthFacade,
   type BrowserAuthFacade,
+  type AuthMessageKey,
   type BrowserAuthSnapshot,
 } from '@daoyuan/auth/browser';
 import {
@@ -42,7 +43,7 @@ export type WorkshopAuthDialogState =
       kind: 'consumer';
       consumerPolicyId: ConsumerPolicyId;
       returnTo: string;
-      initialError?: string;
+      initialErrorKey?: AuthMessageKey;
     }>;
 
 export type WorkshopBrowserAuthContextValue = Readonly<{
@@ -169,7 +170,7 @@ export function WorkshopBrowserAuthProvider({
         consumerPolicyId,
         returnTo,
         ...(outcome.kind === 'failure'
-          ? { initialError: outcome.presentation.message }
+          ? { initialErrorKey: outcome.presentation.messageKey }
           : {}),
       });
     }).catch(() => {

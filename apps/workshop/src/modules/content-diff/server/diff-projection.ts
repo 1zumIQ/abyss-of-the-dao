@@ -75,7 +75,7 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
 });
 
 function projectRelations(
-  relations: SubmissionContentDataV2['dependencies'],
+  relations: Readonly<Record<string, string>>,
   relation: 'dependency' | 'conflict',
 ) {
   return Object.entries(relations)
@@ -88,35 +88,46 @@ function projectRelations(
     }));
 }
 
-/**
- * Builds a read-only, identity-stable projection shared by author and reviewer
- * diff views. The owner has already decoded submission content; this pure
- * projection sorts newly created collections and never changes source data.
- */
-export function projectSubmissionForReviewDiff(
-  input: SubmissionContentDataV2,
-): ReviewDiffProjectionV1 {
-  const submission = input;
-  const orderedEntryIds = [
-    ...submission.ordering.worldbookOrder,
-    ...submission.ordering.regexOrder,
-  ];
-  const regexIds = new Set(submission.ordering.regexOrder);
+/** Structural content shared by immutable submissions and authoring Drafts. */
+export type ReviewDiffContentSource = Readonly<{
+  dependencies: Readonly<Record<string, string>>;
+  conflicts: Readonly<Record<string, string>>;
+  entries: Readonly<Record<string, Readonly<{
+    type: ReviewDiffEntryProjectionV1['type'];
+    content: ReviewDiffEntryProjectionV1['content'];
+  }>>>;
+  assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
+  readme: string | null;
+  styles: Readonly<Record<string, string>>;
+  openingPresets: ReviewDiffProjectionV1['openingPresets'];
+  ordering: Readonly<{
+    worldbookOrder: readonly string[];
+    regexOrder: readonly string[];
+    styleOrder: readonly string[];
+    openingPresetOrder: readonly string[];
+  }>;
+}>;
 
+/**
+ * Projects every content collection except package identity into the
+ * identity-stable diff order. Ordering that references missing content throws.
+ */
+export function projectContentForReviewDiff(
+  content: ReviewDiffContentSource,
+): Omit<ReviewDiffProjectionV1, 'package'> {
+  const regexIds = new Set(content.ordering.regexOrder);
   return {
-    package: {
-      ...submission.package,
-      summary: submission.summary,
-      tags: submission.tags,
-    },
     relations: [
-      ...projectRelations(submission.dependencies, 'dependency'),
-      ...projectRelations(submission.conflicts, 'conflict'),
+      ...projectRelations(content.dependencies, 'dependency'),
+      ...projectRelations(content.conflicts, 'conflict'),
     ],
-    entries: orderedEntryIds.map((entryId, order) => {
-      const entry = submission.entries[entryId];
+    entries: [
+      ...content.ordering.worldbookOrder,
+      ...content.ordering.regexOrder,
+    ].map((entryId, order) => {
+      const entry = content.entries[entryId];
       if (!entry) {
-        throw new TypeError(`Submission ordering references missing entry ${entryId}`);
+        throw new TypeError(`Content ordering references missing entry ${entryId}`);
       }
       return {
         entryId,
@@ -126,7 +137,7 @@ export function projectSubmissionForReviewDiff(
         order,
       };
     }),
-    assets: Object.entries(submission.assets)
+    assets: Object.entries(content.assets)
       .sort(([left], [right]) => compareBinaryText(left, right))
       .map(([assetId, asset]) => ({
         assetId,
@@ -134,16 +145,34 @@ export function projectSubmissionForReviewDiff(
         path: asset.path,
         blobId: asset.blobId,
       })),
-    readme: submission.readme,
-    styles: submission.ordering.styleOrder.map((path, order) => {
-      const content = submission.styles[path];
-      if (content === undefined) {
-        throw new TypeError(`Submission ordering references missing style ${path}`);
+    readme: content.readme,
+    styles: content.ordering.styleOrder.map((path, order) => {
+      const style = content.styles[path];
+      if (style === undefined) {
+        throw new TypeError(`Content ordering references missing style ${path}`);
       }
-      return { path, content, order };
+      return { path, content: style, order };
     }),
-    openingPresets: submission.openingPresets,
-    openingPresetOrder: submission.ordering.openingPresetOrder,
+    openingPresets: content.openingPresets,
+    openingPresetOrder: [...content.ordering.openingPresetOrder],
+  };
+}
+
+/**
+ * Builds a read-only, identity-stable projection shared by author and reviewer
+ * diff views. The owner has already decoded submission content; this pure
+ * projection sorts newly created collections and never changes source data.
+ */
+export function projectSubmissionForReviewDiff(
+  submission: SubmissionContentDataV2,
+): ReviewDiffProjectionV1 {
+  return {
+    package: {
+      ...submission.package,
+      summary: submission.summary,
+      tags: submission.tags,
+    },
+    ...projectContentForReviewDiff(submission),
   };
 }
 

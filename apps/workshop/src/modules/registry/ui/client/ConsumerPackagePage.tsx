@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useMemo } from 'react';
 
 import type {
@@ -14,6 +17,7 @@ import {
   ConsumerReleaseView,
 } from './ConsumerReleaseView';
 import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
+import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 
 export function ConsumerPackagePage({
@@ -25,6 +29,7 @@ export function ConsumerPackagePage({
   initialProjection: unknown | null;
   packageId: string;
 }>) {
+  const t = useTranslations(registryMessages);
   const {
     ExactReleaseAction,
     RegistryStatus,
@@ -40,6 +45,7 @@ export function ConsumerPackagePage({
     routeKey: `package:${packageId}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
+  const cover = usePackageCover(packageId);
   const page = pinned.projection;
   if (page === null) {
     return (
@@ -55,7 +61,7 @@ export function ConsumerPackagePage({
   const release = page.detail.latestRelease;
   const back = {
     fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
-    label: '返回目录',
+    label: t("back_to_directory"),
   } as const;
   const actions = release === null ? (
     <UnavailablePackageAction
@@ -84,6 +90,7 @@ export function ConsumerPackagePage({
       </div>
       {release === null ? (
         <ConsumerPackageWithoutInstallableReleaseView
+          cover={cover}
           actions={actions}
           back={back}
           downloadCount={downloadCount}
@@ -94,6 +101,7 @@ export function ConsumerPackagePage({
         />
       ) : (
         <ConsumerReleaseView
+          cover={cover}
           actions={actions}
           back={back}
           downloadCount={downloadCount}

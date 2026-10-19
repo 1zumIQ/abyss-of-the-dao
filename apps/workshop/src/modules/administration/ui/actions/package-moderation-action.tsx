@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
@@ -51,6 +54,8 @@ export function PackageModerationAction({
   packageId: string;
   packageRecordId: string;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const pendingSubmission = useRef(false);
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
   const [open, setOpen] = useState(false);
@@ -78,7 +83,7 @@ export function PackageModerationAction({
     const form = event.currentTarget;
     const rawReason = new FormData(form).get('reason');
     if (typeof rawReason !== 'string') {
-      setError('请填写操作原因。');
+      setError(translateCopy("packagemoderationaction.enterAReasonForThisAction"));
       return;
     }
 
@@ -86,7 +91,7 @@ export function PackageModerationAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      setError('内容状态修改失败，请检查原因后重试。');
+      setError(translateCopy("packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"));
       return;
     }
     const fingerprint = JSON.stringify({
@@ -116,7 +121,7 @@ export function PackageModerationAction({
       });
       const response = await sendWorkshopMutation({
         ...mutation,
-        operationLabel: action === 'soft-delete' ? '内容下架操作' : '内容恢复操作',
+        operationLabel: action === 'soft-delete' ? translateCopy("packagemoderationaction.contentRemoval") : translateCopy("packagemoderationaction.contentRestoration"),
         responseSchema: workshopPackageModerationHttpResponseCodec.decodedSchema,
       });
       assertModerationMutationOutcome({
@@ -135,13 +140,13 @@ export function PackageModerationAction({
       setOpen(false);
       const refreshed = await refreshWorkshopProjection(onReadModelChanged);
       setNotice(refreshed
-        ? { message: '状态已登记，公开目录待同步。', tone: 'success' }
+        ? { message: translateCopy("packagemoderationaction.statusRegisteredPublicDirectorySyncPending"), tone: 'success' }
         : {
-            message: '状态已登记，但最新管理数据读取失败。请重新读取后确认同步状态。',
+            message: translateCopy("packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot"),
             tone: 'error',
           });
     } catch (mutationError) {
-      const conflict = administrationConflictPresentation(mutationError);
+      const conflict = administrationConflictPresentation(mutationError, locale);
       const outcomeMismatch = mutationError instanceof WorkshopMutationError
         && mutationError.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH;
       if (!(mutationError instanceof WorkshopMutationError && mutationError.outcomeUnknown)) {
@@ -160,7 +165,7 @@ export function PackageModerationAction({
       } else {
         setError(presentWorkshopMutationFailure(
           mutationError,
-          '内容状态修改失败，请检查原因后重试。',
+          translateCopy("packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"),
         ));
       }
     } finally {
@@ -172,29 +177,31 @@ export function PackageModerationAction({
   return (
     <>
       <Button
-        aria-label={`${action === 'soft-delete' ? '下架' : '恢复'} ${packageId}`}
+        aria-label={`${action === 'soft-delete' ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore")} ${packageId}`}
         disabled={disabled}
         onClick={() => changeOpen(true)}
         type="button"
         variant={action === 'soft-delete' ? 'destructive' : 'outline'}
       >
-        {action === 'soft-delete' ? '下架…' : '恢复…'}
+        {action === 'soft-delete' ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore")}
       </Button>
       <ModerationReasonDialog
-        confirmLabel={action === 'soft-delete' ? '确认下架' : '确认恢复'}
+        confirmLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.confirmUnlisting") : translateCopy("packagemoderationaction.confirmRestoration")}
         confirmVariant={action === 'soft-delete' ? 'destructive' : 'default'}
-        description="此操作只会修改内容包是否公开，不会删除任何版本或文件。公开目录会随后同步，操作原因会保存在记录中。"
+        description={translateCopy("packagemoderationaction.thisActionChangesOnlyWhetherThePackageIsPublic")}
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
         open={!disabled && open}
         pending={pending}
-        pendingLabel="正在提交…"
-        reasonDescription="提交时会核对页面读取时的内容状态；如果状态已被其他人改变，页面会刷新后请你重新确认。"
+        pendingLabel={translateCopy("packagemoderationaction.submitting")}
+        reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
-        reasonLabel={action === 'soft-delete' ? '下架原因' : '恢复原因'}
+        reasonLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}
         targetLabel={packageId}
-        title={action === 'soft-delete' ? '下架内容包' : '恢复内容包'}
+        title={action === 'soft-delete'
+          ? translateCopy("packagemoderationaction.unlistPackage", { value1: packageId })
+          : translateCopy("packagemoderationaction.restorePackage", { value1: packageId })}
       />
       <ModerationActionNotice notice={notice} />
     </>

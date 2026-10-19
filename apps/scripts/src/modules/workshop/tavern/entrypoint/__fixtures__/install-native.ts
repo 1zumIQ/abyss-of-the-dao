@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import {
   decodeWorkshopTavernSnapshotBytes, projectWorkshopTavernRegexObservableV1,
-  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, workshopTavernApplyPlanSchemaV1,
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, workshopTavernApplyPlanSchemaV1, workshopTavernFrameMessageDataSchemaV1,
   workshopTavernReleaseIdentitySchemaV1, type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
@@ -35,7 +35,7 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
   const events: WorkshopTavernHostMessage[] = [];
   const send = async (message: Record<string, unknown>) => {
     const current: WorkshopTavernHostMessage[] = [];
-    await controller.handle({ source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: 'install_acceptance_channel', sessionNonce: 'install_acceptance_session', actionId: `install_action_${++action}`, ...message }, event => { events.push(event); current.push(event); });
+    await controller.handle(workshopTavernFrameMessageDataSchemaV1.parse({ source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: 'install_acceptance_channel', sessionNonce: 'install_acceptance_session', actionId: `install_action_${++action}`, ...message }), event => { events.push(event); current.push(event); });
     const terminal = current.at(-1);
     if (!terminal) throw new Error('Controller did not return a terminal event');
     return terminal;

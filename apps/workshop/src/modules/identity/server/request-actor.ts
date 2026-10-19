@@ -4,6 +4,7 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@/modules/identity/domain';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
@@ -52,17 +53,23 @@ export function createWorkshopRequestIdentity<Transaction>(
     ...readOnlyIdentity,
 
     async withExistingActor(request, callback, environment = process.env) {
-      const session = await readWorkshopVerifiedSession(request, environment);
+      const session = await runFailurePhase(
+        'identity_session', () => readWorkshopVerifiedSession(request, environment),
+      );
       if (!session) return null;
       return identityService.withExistingActor(
         session,
-        readWorkshopIdentityCompositionConfig(environment),
+        runFailurePhaseSync(
+          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+        ),
         callback,
       );
     },
 
     async withMutationActor(request, mutation, environment = process.env) {
-      const session = await readWorkshopVerifiedSession(request, environment);
+      const session = await runFailurePhase(
+        'identity_session', () => readWorkshopVerifiedSession(request, environment),
+      );
       if (!session) {
         throw new WorkshopIdentityError(
           'AUTHENTICATION_REQUIRED',
@@ -71,7 +78,9 @@ export function createWorkshopRequestIdentity<Transaction>(
       }
       return identityService.withMutationActor(
         session,
-        readWorkshopIdentityCompositionConfig(environment),
+        runFailurePhaseSync(
+          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+        ),
         mutation,
       );
     },

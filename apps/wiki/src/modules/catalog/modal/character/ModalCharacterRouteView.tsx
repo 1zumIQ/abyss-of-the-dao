@@ -1,6 +1,8 @@
 'use client';
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
@@ -57,6 +59,7 @@ function ModalCharacterAssetPendingState({
   surface: ModalSurfaceName;
   version: VersionKey;
 }) {
+  const t = useTranslations(messages);
   const canonicalPath = characterPath(version, name) as import('next').Route;
   const { routeAdapter } = resolveModalSurface(surface);
   const {
@@ -90,11 +93,9 @@ function ModalCharacterAssetPendingState({
     >
       <div className="c-character-modal__content c-scroll-region">
         <div className="c-state-view c-state-view--error" role="alert">
-          <h2>人物详情加载失败</h2>
-          <p>静态人物数据暂时不可用，请重新加载。</p>
-          <Button type="button" onClick={onRetry}>
-            重新加载人物详情
-          </Button>
+          <h2>{t('characterDetailsFailed')}</h2>
+          <PillButton type="button" onClick={onRetry}>
+            {t('reloadCharacterDetails')}</PillButton>
         </div>
       </div>
     </ModalFrame>

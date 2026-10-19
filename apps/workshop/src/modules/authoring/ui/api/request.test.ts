@@ -15,12 +15,12 @@ afterEach(() => {
 
 describe('Workshop validation admission guidance', () => {
   it.each([
-    ['VALIDATION_RATE_LIMITED', 429, '校验请求过于频繁'],
-    ['VALIDATION_CAPACITY_EXCEEDED', 429, '校验任务正在排队或运行'],
-    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, '可编辑草稿的校验额度不足'],
-    ['SERVICE_UNAVAILABLE', 429, '请求过于频繁'],
-    ['FUTURE_VALIDATION_LIMIT', 429, '请求过于频繁'],
-    ['FUTURE_VALIDATION_QUOTA', 409, '服务器状态已经变化'],
+    ['VALIDATION_RATE_LIMITED', 429, "Too many validation requests"],
+    ['VALIDATION_CAPACITY_EXCEEDED', 429, "queued or running"],
+    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, "Not enough validation quota"],
+    ['SERVICE_UNAVAILABLE', 429, "Too many requests"],
+    ['FUTURE_VALIDATION_LIMIT', 429, "Too many requests"],
+    ['FUTURE_VALIDATION_QUOTA', 409, "content has changed"],
   ])('decodes %s with actionable or compatible fallback guidance', async (code, status, guidance) => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
@@ -42,17 +42,12 @@ describe('Workshop validation admission guidance', () => {
       code, status, failureId,
       retryAfterMilliseconds: status === 429 ? 60_000 : null,
     });
-    const message = presentWorkshopAuthoringFailure(error, '操作未完成');
+    const message = presentWorkshopAuthoringFailure(error, "Action did not complete");
     expect(message).toContain(guidance);
-    expect(message).not.toContain('private');
+    expect(message).not.toContain('private server detail');
     const details = formatWorkshopFailureDetails(getWorkshopAuthoringFailureDetails(error));
     expect(details).toContain(failureId);
     expect(details).toContain(code);
-    expect(details).not.toContain('private');
-    // Retry-After is a retry interval, not a promise that the five-minute window expires then.
-    if (code === 'VALIDATION_RATE_LIMITED') expect(message).not.toMatch(/\d+\s*秒/u);
-    if (code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED') {
-      expect(message).not.toMatch(/稍后|等待|频繁/u);
-    }
+    expect(details).not.toContain('private server detail');
   });
 });

@@ -74,7 +74,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
 
     expect(response.data.results).toContainEqual(expect.objectContaining({
       kind: 'lore',
-      title: '境界',
+      title: "境界",
       version: 'v53',
       category: '境界体系',
       canonicalPath:

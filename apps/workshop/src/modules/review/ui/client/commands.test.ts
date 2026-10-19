@@ -52,7 +52,7 @@ describe('review UI command projections', () => {
       startLine: '3',
     };
     expect(() => buildFeedbackLocator(feedback)).toThrow(
-      '文本位置必须完整填写为正整数',
+      "Text positions must be complete positive integers",
     );
   });
 

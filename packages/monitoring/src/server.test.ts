@@ -10,6 +10,7 @@ import {
 } from '@daoyuan/monitoring/server';
 
 const secret = Buffer.alloc(32, 7).toString('base64url');
+const cdnHeaders = Object.freeze({ 'Vercel-CDN-Cache-Control': 'no-store' });
 
 function productionEnvironment(
   overrides: MonitoringEnvironment = {},
@@ -35,12 +36,14 @@ function readinessRequest(
 describe('healthz handler', () => {
   it('reports only configured process liveness with stable no-store headers', () => {
     const enabled = createHealthzHandler({
+      cdnHeaders,
       component: 'wiki-runtime',
       zone: 'wiki',
       environment: () => ({ ENABLED: 'true' }),
       isEnabled: (environment) => environment.ENABLED === 'true',
     });
     const disabled = createHealthzHandler({
+      cdnHeaders,
       component: 'workshop-runtime',
       zone: 'workshop',
       environment: () => ({ ENABLED: 'false' }),
@@ -56,15 +59,19 @@ describe('healthz handler', () => {
     expect(disabled().status).toBe(404);
   });
 
-  it('uses the selected delivery CDN cache header', () => {
+  it('emits only the delivery-supplied CDN headers without overriding shared headers', () => {
     const response = createHealthzHandler({
-      cdn: 'cloudflare',
+      cdnHeaders: {
+        'Cloudflare-CDN-Cache-Control': 'no-store',
+        'Cache-Control': 'public, max-age=60',
+      },
       component: 'wiki-runtime',
       zone: 'wiki',
     })();
 
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.has('vercel-cdn-cache-control')).toBe(false);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });
 
@@ -81,6 +88,7 @@ describe('Production readiness handler', () => {
   ) => {
     const probe = vi.fn(async () => undefined);
     const handler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'community',
       zone: 'wiki',
       environment: () => environment,
@@ -96,6 +104,7 @@ describe('Production readiness handler', () => {
   it('rejects missing and incorrect Bearer credentials before probing', async () => {
     const probe = vi.fn(async () => undefined);
     const handler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'community',
       zone: 'wiki',
       environment: productionEnvironment,
@@ -114,6 +123,7 @@ describe('Production readiness handler', () => {
   it('rejects query parameters without invoking the probe', async () => {
     const probe = vi.fn(async () => undefined);
     const handler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'community',
       zone: 'wiki',
       environment: productionEnvironment,
@@ -131,6 +141,7 @@ describe('Production readiness handler', () => {
     const environment = productionEnvironment();
     const probe = vi.fn(async () => undefined);
     const handler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'workshop-registry',
       zone: 'workshop',
       environment: () => environment,
@@ -144,6 +155,7 @@ describe('Production readiness handler', () => {
     expect(probe).not.toHaveBeenCalled();
 
     const enabledHandler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'workshop-registry',
       zone: 'workshop',
       environment: () => ({ ...environment, ENABLED: 'true' }),
@@ -164,6 +176,7 @@ describe('Production readiness handler', () => {
       throw new Error('diagnostic reporter failed');
     });
     const handler = createProductionReadinessHandler({
+      cdnHeaders,
       component: 'workshop-downloads',
       zone: 'workshop',
       environment: productionEnvironment,

@@ -1,4 +1,6 @@
 'use client';
+import { messages } from '../messages';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
@@ -40,16 +42,17 @@ type LoreModalShellProps = {
 };
 
 function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
+  const t = useTranslations(messages);
   return (
     <dl className="c-info-grid c-lore-info-grid c-lore-modal__info-grid">
       <div>
-        <dt>词条编号</dt>
+        <dt>{t('entryId')}</dt>
         <dd>#{entry.id}</dd>
       </div>
       <div className="c-info-grid__alias">
-        <dt>关键词</dt>
+        <dt>{t('keywords')}</dt>
         <dd>
-          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '暂无资料'} />
+          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : t('noInformation')} />
         </dd>
       </div>
     </dl>
@@ -63,13 +66,14 @@ function LoreModalBackButton({
   children: ReactNode;
   onClick: () => void;
 }) {
+  const t = useTranslations(messages);
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-      aria-label="返回上一项"
+      aria-label={t('returnToPreviousItem')}
       onClick={onClick}
     >
       {children}
@@ -85,6 +89,8 @@ export function LoreModalShell({
   surface,
   routeAdapter: routeAdapterOverride,
 }: LoreModalShellProps) {
+  const { locale } = useLocale();
+  const t = useTranslations(messages);
   const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -108,8 +114,8 @@ export function LoreModalShell({
     [characterLinks, version],
   );
   const imageGroups = useMemo(
-    () => projectDefaultModalImageGroups(entry.images),
-    [entry.images],
+    () => projectDefaultModalImageGroups(entry.images, locale),
+    [entry.images, locale],
   );
   const media = useMemo<ModalEntryMedia<ManagedImage> | undefined>(() => {
     const imageGroup = imageGroups[0];
@@ -177,7 +183,7 @@ export function LoreModalShell({
                 <h2 className="c-lore-modal__title">
                   <SearchHighlightedText text={entry.title} />
                 </h2>
-                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
+                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label={t('entryProperties')}>
                   <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
                   <Badge variant="outline">
                     <SearchHighlightedText text={entry.category} />
@@ -194,8 +200,8 @@ export function LoreModalShell({
                   <button
                     type="button"
                     className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
-                    aria-label="展开词条正文"
-                    title="展开词条正文"
+                    aria-label={t('expandEntryContent')}
+                    title={t('expandEntryContent')}
                     onClick={revealContent}
                   >
                     <ArrowRight aria-hidden="true" />

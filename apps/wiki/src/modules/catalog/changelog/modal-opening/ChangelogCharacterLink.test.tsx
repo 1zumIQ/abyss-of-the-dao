@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ThumbnailImage } from '@/platform/image/client';
 import {
   ModalInteractionProvider,
-  resetPrefetchedRoutes,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -87,7 +86,7 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
           href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           portrait={changelogPortrait}
-          label="正在打开 林若悠 详情"
+          targetName="林若悠"
         >
           {children}
         </ChangelogCharacterLink>
@@ -105,7 +104,6 @@ describe('ChangelogCharacterLink', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
-    resetPrefetchedRoutes();
     document.head.innerHTML = '';
   });
 
@@ -114,18 +112,16 @@ describe('ChangelogCharacterLink', () => {
 
     const link = screen.getByRole('link', { name: '林若悠' });
 
-    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(link);
 
-    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full', onInvalidate: expect.any(Function) },
+      { kind: 'full' },
     );
 
-    expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(0);
+    expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(0);
   });
 
   it('opens through the route modal coordinator without starting a redundant click-time prefetch', () => {
@@ -138,16 +134,14 @@ describe('ChangelogCharacterLink', () => {
       { scroll: false },
     );
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Opening 林若悠 details" })).toBeInTheDocument();
     expect(JSON.parse(screen.getByLabelText('modal interaction').textContent ?? '{}')).toEqual({
       closeStrategy: 'history-first',
       hasResolveRoute: true,
     });
-    expect(document.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
-      'src',
-      changelogPortrait.url,
-    );
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' }))
+    expect(within(screen.getByRole('dialog')).getAllByAltText('').map((image) => image.getAttribute('src')))
+      .toContain(changelogPortrait.url);
+    expect(screen.getByRole('dialog', { name: "Opening 林若悠 details" }))
       .toHaveAttribute('aria-busy', 'true');
   });
 
@@ -172,9 +166,9 @@ describe('ChangelogCharacterLink', () => {
 
     fireEvent.click(screen.getByRole('link', { name: '林若悠' }));
 
-    const modalThumbnail = document.querySelector<HTMLImageElement>(
-      '.c-character-modal__media--opening [data-image-layer="thumbnail"]',
-    );
+    const modalThumbnail = within(screen.getByRole('dialog')).getAllByAltText('').find((image) => (
+      image.getAttribute('src') === decodedThumbnailUrl
+    ));
     expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
   });
 });

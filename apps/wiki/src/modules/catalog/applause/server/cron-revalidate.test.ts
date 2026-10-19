@@ -31,8 +31,8 @@ describe('weekly applause cron revalidation', () => {
 
     expect(count).toBe(2);
     expect(revalidatePathMock).toHaveBeenCalledTimes(2);
-    expect(revalidatePathMock).toHaveBeenCalledWith('/(route-modal)/[version]/(gallery)', 'page');
-    expect(revalidatePathMock).toHaveBeenCalledWith('/(route-modal)/applause/rankings', 'layout');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/[locale]/(route-modal)/[version]/(gallery)', 'page');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/[locale]/(route-modal)/applause/rankings', 'layout');
   });
 
   it('guards the cron route with the deployment token, failing closed when unconfigured', () => {

@@ -1,4 +1,4 @@
-import { createBrowserAuthFacade, isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
+import { createBrowserAuthFacade, getAuthMessage, isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
 
 // Deliberately use the default browser ports: form navigation, Storage Access,
 // result messages, grant bootstrap, and session reads all execute in the browser.
@@ -21,11 +21,11 @@ function render() {
   logout.hidden = snapshot.status !== 'authenticated';
   continuation.hidden = !snapshot.flow.continuation;
   continuation.textContent = snapshot.flow.continuation === 'authorize'
-    ? '继续 Discord 登录'
-    : '已完成授权，继续';
+    ? 'Continue Discord sign-in'
+    : 'Authorization complete; continue';
   status.textContent = snapshot.status === 'authenticated'
-    ? `已登录：${snapshot.session?.profile.displayName}`
-    : snapshot.flow.notice ?? '尚未登录';
+    ? `Signed in: ${snapshot.session?.profile.displayName}`
+    : snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey) : 'Not signed in';
 }
 
 consent.addEventListener('change', render);
@@ -45,7 +45,7 @@ logout.addEventListener('click', () => {
   logoutResult.textContent = '';
   void auth.logout().then((result) => {
     logoutResult.textContent = result.kind === 'success'
-      ? '退出成功' : `退出失败：${result.presentation.message}`;
+      ? 'Signed out' : `Sign-out failed: ${getAuthMessage(result.presentation.messageKey)}`;
     render();
   });
 });

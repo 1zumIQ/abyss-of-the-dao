@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/catalog/modal/messages';
+
 import {
   useCallback,
   useId,
@@ -94,6 +97,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
   contentClassName,
   summaryClassName,
 }: ModalEntryLayoutProps<Image>) {
+  const t = useTranslations(modalMessages);
   const scrollCueId = useId();
   const isPortrait = Boolean(media && media.placement !== 'top');
   const [activeImage, setActiveImage] = useState(() => (
@@ -138,7 +142,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
       ref={cueRef}
       type="button"
       className="c-modal-entry__scroll-cue c-modal-cover__scroll-cue"
-      aria-label="阅读正文"
+      aria-label={t('readBody')}
       onClick={collapse}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">

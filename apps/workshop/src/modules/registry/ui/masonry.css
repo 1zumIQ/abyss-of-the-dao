@@ -3,7 +3,7 @@
   column-gap: 0.75rem;
 }
 
-/* 骨架瓦片网格复用同一套列宽变量,保证与真实瀑布流布局对齐。 */
+/* Skeleton tiles reuse masonry column variables to align with the real layout. */
 .c-directory-masonry,
 .c-directory-order__tiles {
   --directory-card-min: 15;
@@ -47,10 +47,11 @@
   }
 }
 
-/* ---- 随机序初始加载:骨架遮罩与揭示 ----
-   服务端 HTML 里网格 hidden、骨架替代绘制,时间序不会出现在任何 painted 帧;
-   顺序就绪的揭示窗口内卡片错落上浮、骨架淡出、进度发丝线走满。骨架瓦片复用
-   .c-directory-masonry__initial 的栅格几何,与真实卡片布局对齐。 */
+/*
+ * In-page order waits use a skeleton and reveal; document loads keep it behind the full-site preloader. The hidden
+ * server grid never paints chronological order; ready cards rise in staggered motion while the skeleton fades.
+ * Skeleton geometry matches initial masonry.
+ */
 .c-directory-order {
   display: grid;
 }
@@ -61,11 +62,6 @@
 
 .c-directory-order__skeleton {
   min-width: 0;
-}
-
-/* 进度线的轨道、行进与走满来自 @daoyuan/ui/reveal.css,这里只给目录的间距。 */
-.c-directory-order__progress {
-  margin-block-end: var(--space-4);
 }
 
 .c-directory-order__tiles {
@@ -84,7 +80,7 @@
   aspect-ratio: 2 / 3;
 }
 
-/* 错落的媒体比例让骨架瓦片预演真实瀑布流的节奏。 */
+/* Vary skeleton media ratios to preview the masonry rhythm. */
 .c-directory-order__tile:nth-child(3n + 2) .c-directory-order__tile-media {
   aspect-ratio: 4 / 3;
 }
@@ -101,11 +97,11 @@
   width: 55%;
 }
 
-/* ---- 揭示窗口 ----
-   时长由容器内联注入的自定义属性提供(唯一来源见 @daoyuan/ui/reveal),这里只负责
-   遮罩自身的退场与选择器:进度线走满、关键帧与状态类由 reveal.css 提供。上浮放在
-   卡片根而不是 masonry 定位包装上,避免与 translate 定位冲突;backwards 让延迟帧
-   保持不可见,动画结束后立即释放卡片自己的悬停 transform。 */
+/*
+ * Reveal duration comes from the shared reveal owner through inline custom properties. This module owns mask
+ * exit and selectors. Animate card roots instead of positioning wrappers to avoid transform conflicts; backwards
+ * fill hides delayed frames, and completed animation releases hover transforms.
+ */
 .c-reveal-completing .c-directory-order__skeleton {
   pointer-events: none;
   animation: c-directory-order-skeleton-out var(--reveal-skeleton-exit-ms) var(--ease-standard) var(--reveal-skeleton-delay-ms) forwards;
@@ -126,10 +122,27 @@
   animation-delay: var(--reveal-delay, 0ms);
 }
 
+/*
+ * During the site entrance the skeleton was never visible behind the preloader, so it must not fade over the
+ * entering grid. Cards tilt up in the shared entrance wave whether or not this load needed an order reveal: a hard
+ * load usually mounts the grid already arranged.
+ */
+:root[data-app-entrance="entering"] .c-directory-order__skeleton {
+  visibility: hidden;
+}
+
+:root[data-app-entrance="entering"] .c-directory-masonry__item > *,
+:root[data-app-entrance="entering"] .c-directory-masonry__initial-item > * {
+  animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
+  animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-reveal-completing .c-directory-order__skeleton,
   .c-reveal-completing .c-directory-masonry__item > *,
-  .c-reveal-completing .c-directory-masonry__initial-item > * {
+  .c-reveal-completing .c-directory-masonry__initial-item > *,
+  :root[data-app-entrance="entering"] .c-directory-masonry__item > *,
+  :root[data-app-entrance="entering"] .c-directory-masonry__initial-item > * {
     animation: none;
   }
 }

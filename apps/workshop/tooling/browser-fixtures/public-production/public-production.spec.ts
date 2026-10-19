@@ -52,10 +52,17 @@ function captureBrowserErrors(
   return errors;
 }
 
-async function routeFixtureRegistryIndex(
+async function routePublicClientFixtures(
   page: Page,
   origin: string,
 ): Promise<void> {
+  // Wiki owns the primary session endpoint and is absent from this isolated
+  // Workshop fixture. Exercise the same missing-primary fallback on both runtimes.
+  await page.route(`${origin}/api/auth/session`, (route) => route.fulfill({
+    body: '',
+    headers: { 'cache-control': 'no-store' },
+    status: 404,
+  }));
   const fixturePath = process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE];
   if (!fixturePath) {
     throw new Error('Public production Registry fixture is unavailable');
@@ -126,11 +133,10 @@ async function expectDirectoryCardsSeparated(
   expectedGap?: number,
 ): Promise<number> {
   const cards = page
-    .getByRole('region', { name: '公开内容' })
+    .getByRole('region', { name: "Public content" })
     .getByRole('article');
-  // 目录的加载揭示让卡片带错落上浮动画(reveal window 内的 transform),而
-  // getBoundingClientRect 会把这段位移算进间距;网格揭示完成、卡片回到静止布局
-  // 之后再测量,否则测到的是动画中间帧。动画结束后这里一次命中。
+  // Card reveal transforms affect bounding rectangles. Measure spacing only
+  // after the grid reveal settles, rather than during an intermediate frame.
   await expect.poll(async () => cards.evaluateAll((elements) => (
     elements.length > 0
     && elements.every((card) => card.getBoundingClientRect().height > 0)
@@ -174,25 +180,25 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   });
   const hero = page.locator('header').filter({ has: title });
   const packageId = page.getByText(
-    `作品编号：${FIXTURE_PACKAGE_ID}`,
+    `Package ID:${FIXTURE_PACKAGE_ID}`,
     { exact: true },
   );
-  const size = page.getByText(/^体积/u);
-  const downloadCount = page.getByLabel(/下载量/u);
-  const actions = page.getByRole('group', { name: '此版本的安装方案' });
+  const size = page.getByText(/^Size/u);
+  const downloadCount = page.getByLabel(/Download count/u);
+  const actions = page.getByRole('group', { name: "Installation plan for this version" });
   const actionStatus = page.getByRole('status').filter({
-    hasText: /未安装/u,
+    hasText: /Not installed/u,
   });
-  const contentComposition = page.getByRole('navigation', {
-    name: '内容构成',
+  const contentComposition = hero.getByRole('navigation', {
+    name: "Content breakdown",
   });
   const releaseContent = page.getByRole('status', {
-    name: '正在读取版本内容',
+    name: "Loading release content",
   });
 
   // Desktop back navigation is projected into the topbar after hydration.
   // Without JavaScript, the server-rendered Wiki link remains available.
-  const wikiNavigation = page.getByRole('link', { name: '返回道渊 WIKI' });
+  const wikiNavigation = page.getByRole('link', { name: "Return to DaoYuan Wiki" });
   await expect(wikiNavigation).toBeVisible();
   await expect(wikiNavigation).toHaveAttribute('href', '/');
   await expect(hero).toBeVisible();
@@ -229,11 +235,10 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     && first.y + first.height > second.y
   );
   expect(overlaps(titleBox!, actionsBox!)).toBe(false);
-  expect(contentCompositionBox!.y).toBeGreaterThanOrEqual(
-    heroBox!.y + heroBox!.height,
-  );
+  expect(overlaps(titleBox!, contentCompositionBox!)).toBe(false);
+  expect(overlaps(actionsBox!, contentCompositionBox!)).toBe(false);
   expect(releaseContentBox!.y).toBeGreaterThanOrEqual(
-    contentCompositionBox!.y + contentCompositionBox!.height,
+    heroBox!.y + heroBox!.height,
   );
 }
 
@@ -247,56 +252,57 @@ test('the client preview surface is responsive and keyboard operable', async ({
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   const sessionResponses = Promise.all(SESSION_PATHNAMES.map(
     (pathname) => page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.origin === origin && url.pathname === pathname;
     }),
   ));
+  const previewWorker = page.waitForEvent('worker');
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
   expect((await sessionResponses).map((sessionResponse) => (
     sessionResponse.status()
   ))).toEqual([404, 200]);
-  await expect(page).toHaveTitle(/配置/u);
+  await expect(page).toHaveTitle(/Configuration/u);
   await expectHealthyViewport(page);
   const configurationHeading = page.getByRole('heading', {
     level: 1,
-    name: /配置/u,
+    name: /Configuration/u,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
+  // This page starts its preview session on mount, independently of the shell.
+  await previewWorker;
 
-  // 抽屉打开后页面其余部分对无障碍树 inert(模态语义),移动端初始表面
-  // 的触控目标需在开抽屉前检查。
+  // The modal drawer makes the remaining page inert. Check initial mobile
+  // touch targets before opening it.
   if (testInfo.project.name.startsWith('mobile-')) {
     const fileAction = page.getByRole('button', {
-      name: '选择 JSON 文件',
+      name: "Select JSON file",
       exact: true,
     });
     await expect(fileAction).toHaveCount(1);
     await expect(fileAction).toBeVisible();
     await expectMinimumTouchTarget(
       page.getByRole('button', {
-        name: '打开筛选与设置菜单',
+        name: "Open filters and settings",
         exact: true,
       }),
     );
   } else {
-    await expect(page.getByText('选择 JSON 文件', { exact: true }))
+    await expect(page.getByText("Select JSON file", { exact: true }))
       .toBeVisible();
   }
 
-  // 「检查与调整」已收拢为底部抽屉:诊断卡与其展开/收起切换位于抽屉内。
-  await page.getByRole('button', { name: '打开检查与调整', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: '检查与调整' }),
-  ).toBeVisible();
-
-  const expand = page.getByRole('button', { name: '展开', exact: true });
+  // The empty configuration has no diagnostic details; exercise the drawer controls.
+  const expand = page.getByRole('button', {
+    name: "Open checks and adjustments", exact: true, includeHidden: true,
+  });
   await expect(expand).toHaveCount(1);
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expand.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
@@ -305,8 +311,11 @@ test('the client preview surface is responsive and keyboard operable', async ({
     element.matches(':focus-visible')
   ))).toBe(true);
   await expand.click();
-  const collapse = page.getByRole('button', { name: '收起', exact: true });
-  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  const drawer = page.getByRole('dialog', { name: "Checks and adjustments", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('status')).toContainText(/select one to check/iu);
+  await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
 
   if (testInfo.project.name.startsWith('mobile-')) {
     await expectMinimumTouchTarget(collapse);
@@ -322,6 +331,10 @@ test('the client preview surface is responsive and keyboard operable', async ({
   }
 
   await saveScreenshot(page, testInfo.project.name);
+  await collapse.click();
+  await expect(drawer).toBeHidden();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(expand).toBeFocused();
   expect(browserErrors).toEqual([]);
 });
 
@@ -335,52 +348,57 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   await routeEmptyDownloadCounts(page);
 
   const response = await page.goto('/workshop?sort=downloads');
 
   expect(response?.status()).toBe(200);
-  await expect(page.getByText('13 项目录结果已加载', { exact: true })).toBeAttached();
   await expect(
-    page.getByRole('region', { name: '公开内容', exact: true }).getByRole('article').first(),
+    page.getByRole('region', { name: "Public content", exact: true }).getByRole('article').first(),
   ).toBeVisible();
-  // 水合帧必须与 ISR 壳(骨架 + 隐藏网格)一致:任何结构性失配都会以 console error 暴露。
+  // Hydration must match the ISR shell with its skeleton and hidden grid; structural mismatch produces a console error.
   expect(browserErrors).toEqual([]);
 });
 
 test('the mobile directory keeps variable-height cards separated while scrolling', async ({
   page,
+  browserName,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile-320-config');
+  test.skip(!['mobile-320-config', 'mobile-webkit-directory'].includes(testInfo.project.name));
   const baseURL = testInfo.project.use.baseURL;
   if (typeof baseURL !== 'string') {
     throw new TypeError('Public production base URL is unavailable');
   }
   const origin = new URL(baseURL).origin;
   const browserErrors = captureBrowserErrors(page, origin);
-  await routeFixtureRegistryIndex(page, origin);
+  await routePublicClientFixtures(page, origin);
   await routeEmptyDownloadCounts(page);
 
   const response = await page.goto('/workshop');
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/公开目录/u);
-  await expect(page.getByText('13 项目录结果已加载', { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/Public directory/u);
+  await expect(
+    page.getByRole('region', { name: "Public content", exact: true }).getByRole('article').first(),
+  ).toBeVisible();
   await expectHealthyViewport(page);
   const expectedGap = await expectDirectoryCardsSeparated(page);
+  const scroll = (deltaY: number) => browserName === 'webkit'
+    ? page.evaluate((y) => window.scrollBy(0, y), deltaY)
+    : page.mouse.wheel(0, deltaY);
 
   for (let sample = 0; sample < 8; sample += 1) {
-    await page.mouse.wheel(0, 200);
+    await scroll(200);
     await page.waitForTimeout(100);
     await expectDirectoryCardsSeparated(page, expectedGap);
   }
   await expect.poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(900);
-  await saveScreenshot(page, 'mobile-320-variable-height-directory');
+  await saveScreenshot(page, `${testInfo.project.name}-variable-height-directory`);
 
   for (let sample = 0; sample < 8; sample += 1) {
-    await page.mouse.wheel(0, -200);
+    await scroll(-200);
     await page.waitForTimeout(100);
     await expectDirectoryCardsSeparated(page, expectedGap);
   }
@@ -399,16 +417,18 @@ test('the no-JavaScript public path defers directory filters to client state and
   );
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/公开目录/u);
-  // 目录筛选/搜索在客户端 URL 状态(nuqs)中解析;无 JS 时服务端只渲染
-  // 检查态,目录内容由客户端在启用 JavaScript 后接管。
+  await expect(page).toHaveTitle(/Public directory/u);
+  // Client URL state owns directory search/filters. Without JavaScript the
+  // server renders the directory skeleton; the client takes over when enabled.
   await expect(
-    page.getByRole('status').filter({ hasText: '正在查找公开内容' }),
+    page.getByRole('status').filter({ hasText: "Arranging directory content" }),
   ).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Finding public content" }))
+    .toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expectHealthyViewport(page);
 
-  // 无 JS 的公开导航仍走真实 HTTP 页面:包详情页由服务端渲染。
+  // Public navigation without JavaScript still loads the server-rendered package detail over HTTP.
   if (testInfo.project.name === 'desktop-public-no-javascript') {
     await page.setViewportSize({ width: 1_030, height: 1_078 });
   }

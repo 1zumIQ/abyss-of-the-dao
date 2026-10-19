@@ -1,5 +1,12 @@
 'use client';
 
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
+
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
@@ -19,27 +26,13 @@ import {
   DashboardCreateTopbarAction,
 } from './DashboardCreateAction';
 import { PlusIcon } from './DashboardIcons';
-import {
-  DashboardOverview,
-  DASHBOARD_STAT_ITEMS,
-  type DashboardStatFilter,
-} from './DashboardOverview';
-import {
-  DashboardFilterMenu,
-  SORT_COPY,
-  TYPE_COPY,
-  type DashboardSort,
-  type DashboardStageFilter,
-  type DashboardTypeFilter,
-} from './DashboardFilterMenu';
-import {
-  DASHBOARD_STAGE_COPY,
-  DASHBOARD_STAGE_OPTIONS,
-} from './DashboardStatusProgress';
+import { getDashboardStatItems, DashboardOverview, type DashboardStatFilter } from './DashboardOverview';
+import { getSortCopy, getTypeCopy, DashboardFilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './DashboardFilterMenu';
+import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './DashboardStatusProgress';
 import { DashboardPackageRow } from './DashboardPackageRow';
 import { createModPath } from '../routes';
 
-// 与数据面契约一致，只轮询校验、提交落库、批准交接与发布中的瞬态阶段。
+// Poll only transient validation, submission persistence, approval handoff, and publication stages, matching the read model.
 const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set([
   'validating',
   'approved',
@@ -74,17 +67,19 @@ export interface AuthoringDashboardProps {
 }
 
 export function AuthoringDashboard({ dashboard, actionsDisabled = false }: AuthoringDashboardProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const [activeStat, setActiveStat] = useState<DashboardStatFilter | null>(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
 
-  const statFilter = DASHBOARD_STAT_ITEMS.find((item) => item.key === activeStat) ?? null;
+  const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
   const visiblePackages = useMemo(() => {
     const query = search.normalize('NFC').trim().toLowerCase();
     let rows = dashboard.packages;
-    // 已移除的包默认隐藏，仅当状态筛选明确选择「已移除」时单独列出。
+    // Hide removed packages by default; show them only when the Removed filter is selected.
     if (stageFilter === 'removed') {
       rows = rows.filter((item) => item.stage === 'removed');
     } else {
@@ -129,18 +124,18 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   return (
     <div className="c-dashboard l-container l-stack" data-workshop-surface="workspace">
       <MobileShellChrome
-        title="创作中心"
+        title={translateCopy("authoringdashboard.creationCenter")}
         leadingActions={(
           <DashboardCreateTopbarAction {...dashboard.permissions} disabled={actionsDisabled} />
         )}
         search={hasPackages ? {
-          label: '搜索作品',
+          label: translateCopy("authoringdashboard.searchWorks"),
           value: search,
           onValueChange: setSearch,
-          placeholder: '搜索作品名称、作品ID或作品编号',
+          placeholder: translateCopy("authoringdashboard.searchWorkNamesPackageIdsOrPackageIdentifiers"),
         } : undefined}
         menu={hasPackages ? {
-          label: '作品筛选、排序与设置',
+          label: translateCopy("authoringdashboard.workFiltersSortingAndSettings"),
           badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
           items: buildDashboardMenuItems({
             onClearFilters: () => {
@@ -153,15 +148,14 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
             sort,
             stage: stageFilter,
             type: typeFilter,
-          }),
+          }, locale),
         } : undefined}
       />
       <header className="c-page-head c-page-head--landing c-page-head--mobile-hidden c-dashboard__page-head">
         <div className="c-page-head__copy">
-          <h1 className="c-page-head__title">创作中心</h1>
+          <h1 className="c-page-head__title">{translateCopy("authoringdashboard.creationCenter")}</h1>
           <p className="c-page-head__description">
-            管理你的 MOD 与 DLC：编辑草稿、跟踪审核进度、发布新版本。
-          </p>
+            {translateCopy("authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}</p>
         </div>
         <div className="c-page-head__actions">
           <DashboardCreateAction {...dashboard.permissions} disabled={actionsDisabled} />
@@ -175,39 +169,36 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       />
 
       {!hasPackages ? (
-        <section className="c-dashboard-workspace" aria-label="作品列表">
+        <section className="c-dashboard-workspace" aria-label={translateCopy("authoringdashboard.works")}>
           <div className="c-empty">
-            <p className="c-empty__title">还没有作品</p>
+            <p className="c-empty__title">{translateCopy("authoringdashboard.noWorksYet")}</p>
             <p className="c-empty__description">
-              创建的 MOD 或 DLC 会显示在这里，你可以随时编辑草稿并提交审核。
-            </p>
+              {translateCopy("authoringdashboard.yourModsAndDlcWillAppearHereEditDrafts")}</p>
             <div className="c-empty__action">
               {dashboard.permissions.canCreateMod ? (
                 <Button asChild>
                   <WorkshopNavigationLink href={createModPath}>
-                    创建第一个 MOD
-                    <PlusIcon data-icon="inline-end" />
+                    {translateCopy("authoringdashboard.createYourFirstMod")}<PlusIcon data-icon="inline-end" />
                   </WorkshopNavigationLink>
                 </Button>
               ) : null}
               <Button asChild variant="outline">
-                <WorkshopNavigationLink href="/workshop">
-                  浏览公开目录
-                </WorkshopNavigationLink>
+                <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
+                  {translateCopy("authoringdashboard.browsePublicDirectory")}</WorkshopNavigationLink>
               </Button>
             </div>
           </div>
         </section>
       ) : (
-        <section className="c-dashboard-workspace" aria-label="作品列表">
+        <section className="c-dashboard-workspace" aria-label={translateCopy("authoringdashboard.works")}>
           <div className="c-toolbar c-dashboard-toolbar">
             <InputGroup className="c-dashboard-search">
               <InputGroupInput
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder="搜索作品名称、作品ID或作品编号"
-                aria-label="搜索作品"
+                placeholder={translateCopy("authoringdashboard.searchWorkNamesPackageIdsOrPackageIdentifiers")}
+                aria-label={translateCopy("authoringdashboard.searchWorks")}
               />
               <InputGroupAddon align="inline-end">
                 <DashboardFilterMenu
@@ -229,33 +220,30 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
             <div className="c-empty">
               {hasActiveFilter ? (
                 <>
-                  <p className="c-empty__title">没有符合条件的作品</p>
+                  <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
                   <p className="c-empty__description">
-                    调整搜索或筛选条件试试，也可以一键清除全部条件。
-                  </p>
+                    {translateCopy("authoringdashboard.adjustYourSearchOrFiltersOrClearAllConditions")}</p>
                   <div className="c-empty__action">
                     <Button type="button" variant="outline" onClick={clearFilters}>
-                      清除筛选
-                    </Button>
+                      {translateCopy("authoringdashboard.clearFilters")}</Button>
                   </div>
                 </>
               ) : (
                 <>
-                  <p className="c-empty__title">没有可见的作品</p>
+                  <p className="c-empty__title">{translateCopy("authoringdashboard.noVisibleWorks")}</p>
                   <p className="c-empty__description">
-                    你的作品均已被移除。在状态筛选中选择「已移除」可以查看它们。
-                  </p>
+                    {translateCopy("authoringdashboard.allYourWorksHaveBeenRemovedSelectRemovedIn")}</p>
                 </>
               )}
             </div>
           ) : (
             <div className="c-dashboard-table">
               <div className="c-dashboard-table__head" aria-hidden="true">
-                <span>作品名称 / 作品编号</span>
-                <span>当前状态</span>
-                <span>正式版本</span>
-                <span>更新时间</span>
-                <span>操作</span>
+                <span>{translateCopy("authoringdashboard.workNamePackageIdentifier")}</span>
+                <span>{translateCopy("authoringdashboard.currentStatus")}</span>
+                <span>{translateCopy("authoringdashboard.publishedVersion")}</span>
+                <span>{translateCopy("authoringdashboard.updated")}</span>
+                <span>{translateCopy("authoringdashboard.actions")}</span>
               </div>
               {visiblePackages.map((item) => (
                 <DashboardPackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
@@ -282,7 +270,7 @@ function selectedTrailing(selected: boolean) {
   return selected ? <Check aria-hidden="true" /> : undefined;
 }
 
-/** 移动端折叠菜单条目:与桌面 DashboardFilterMenu 共享同一套文案与选项契约。 */
+/** Mobile collapsed-menu items share copy and option contracts with the desktop DashboardFilterMenu. */
 function buildDashboardMenuItems({
   onClearFilters,
   onSortChange,
@@ -291,38 +279,38 @@ function buildDashboardMenuItems({
   sort,
   stage,
   type,
-}: DashboardMenuItemsOptions): readonly MobileShellMenuItem[] {
+}: DashboardMenuItemsOptions, locale: Locale = DEFAULT_LOCALE): readonly MobileShellMenuItem[] {
   const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
 
   return [
-    { kind: 'label', key: 'type-label', label: '作品类型' },
+    { kind: 'label', key: 'type-label', label: translate(messages, locale, "dashboardfiltermenu.packageType") },
     ...(['all', 'mod', 'dlc'] as const).map((value): MobileShellMenuItem => ({
       kind: 'action',
       key: `type-${value}`,
-      label: TYPE_COPY[value],
+      label: getTypeCopy(locale)[value],
       trailing: selectedTrailing(type === value),
       onSelect: () => onTypeChange(value),
     })),
-    { kind: 'label', key: 'stage-label', label: '发布状态' },
+    { kind: 'label', key: 'stage-label', label: translate(messages, locale, "dashboardfiltermenu.publicationStatus") },
     {
       kind: 'action',
       key: 'stage-all',
-      label: '全部状态',
+      label: translate(messages, locale, "dashboardfiltermenu.allStatuses"),
       trailing: selectedTrailing(stage === 'all'),
       onSelect: () => onStageChange('all'),
     },
     ...DASHBOARD_STAGE_OPTIONS.map((value): MobileShellMenuItem => ({
       kind: 'action',
       key: `stage-${value}`,
-      label: DASHBOARD_STAGE_COPY[value],
+      label: getDashboardStageCopy(locale)[value],
       trailing: selectedTrailing(stage === value),
       onSelect: () => onStageChange(value),
     })),
-    { kind: 'label', key: 'sort-label', label: '排序方式' },
+    { kind: 'label', key: 'sort-label', label: translate(messages, locale, "dashboardfiltermenu.sortBy") },
     ...(['updated', 'name'] as const).map((value): MobileShellMenuItem => ({
       kind: 'action',
       key: `sort-${value}`,
-      label: SORT_COPY[value],
+      label: getSortCopy(locale)[value],
       trailing: selectedTrailing(sort === value),
       onSelect: () => onSortChange(value),
     })),
@@ -330,7 +318,7 @@ function buildDashboardMenuItems({
     {
       kind: 'action',
       key: 'reset-filters',
-      label: '重置条件',
+      label: translate(messages, locale, "dashboardfiltermenu.resetConditions"),
       icon: RotateCcw,
       disabled: activeFilterCount === 0,
       onSelect: onClearFilters,

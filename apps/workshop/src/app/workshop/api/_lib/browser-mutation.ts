@@ -1,8 +1,14 @@
 import 'server-only';
 
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
-
-export const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
+import {
+  reportWorkshopHttpFailure,
+  type WorkshopFailureSubsystem,
+} from '@/platform/observability';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import {
+  resolveWorkshopPublicSiteOrigin,
+} from '@/platform/runtime-environment';
 
 export type WorkshopBrowserMutationGuardResult =
   | Readonly<{ ok: true }>
@@ -11,14 +17,58 @@ export type WorkshopBrowserMutationGuardResult =
     reason: 'CONFIGURATION_INVALID' | 'ORIGIN_FORBIDDEN' | 'FETCH_SITE_FORBIDDEN';
   }>;
 
-function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+/** Report the fixed configuration failure without exposing origin or session values. */
+export function reportWorkshopBrowserMutationConfigurationFailure(
+  request: Request,
+  response: Response,
+  subsystem: WorkshopFailureSubsystem,
+  operation: string,
+): Response {
+  return reportWorkshopHttpFailure(
+    reportWorkshopFailure,
+    new Error('Workshop browser mutation configuration is invalid'),
+    subsystem,
+    operation,
+    {
+      response,
+      status: response.status,
+      code: 'SERVICE_UNAVAILABLE',
+      errorProjection: {
+        kind: 'WorkshopBrowserMutationConfigurationError',
+        code: 'WORKSHOP_BROWSER_MUTATION_CONFIGURATION_INVALID',
+        phase: 'mutation_boundary',
+        classification: 'configuration',
+      },
+    },
+    request,
+  );
 }
 
-const WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS = new Set([
-  'http://127.0.0.1:3001',
-  'http://localhost:3001',
-]);
+const WORKSHOP_DEVELOPMENT_BASE_PORT = 3001;
+const MAXIMUM_TCP_PORT = 65_535;
+
+/**
+ * Derive the Workshop direct origins from the active development port offset.
+ * A malformed offset fails closed rather than falling back to the base port.
+ */
+function workshopDevelopmentDirectOrigins(
+  environment: Readonly<Record<string, string | undefined>>,
+): ReadonlySet<string> {
+  const raw = environment.DAOYUAN_DEV_PORT_OFFSET;
+  const offset = raw === undefined || raw === '' ? 0 : Number(raw);
+  if (
+    !Number.isInteger(offset)
+    || offset < 0
+    || offset > MAXIMUM_TCP_PORT - WORKSHOP_DEVELOPMENT_BASE_PORT
+  ) {
+    return new Set();
+  }
+  const port = WORKSHOP_DEVELOPMENT_BASE_PORT + offset;
+  return new Set([
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+  ]);
+}
 
 function isAllowedWorkshopDirectOrigin(
   request: Request,
@@ -30,7 +80,7 @@ function isAllowedWorkshopDirectOrigin(
   if (request.headers.get('origin') !== requestOrigin) return false;
 
   if (runtime.environment === 'development') {
-    return WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS.has(requestOrigin);
+    return workshopDevelopmentDirectOrigins(environment).has(requestOrigin);
   }
   if (runtime.environment !== 'preview') return false;
 
@@ -38,31 +88,6 @@ function isAllowedWorkshopDirectOrigin(
   return url.protocol === 'https:'
     && url.username === ''
     && url.password === '';
-}
-
-export function resolveWorkshopPublicSiteOrigin(
-  environment: Readonly<Record<string, string | undefined>>,
-): string | null {
-  const rawOrigin = environment[WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE];
-  if (!rawOrigin || rawOrigin !== rawOrigin.trim()) return null;
-
-  try {
-    const parsed = new URL(rawOrigin);
-    if (
-      parsed.origin !== rawOrigin
-      || parsed.username !== ''
-      || parsed.password !== ''
-      || (
-        parsed.protocol !== 'https:'
-        && !(parsed.protocol === 'http:' && isLoopback(parsed.hostname))
-      )
-    ) {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
 }
 
 /**

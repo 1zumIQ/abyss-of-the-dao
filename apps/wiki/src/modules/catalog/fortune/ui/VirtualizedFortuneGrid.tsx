@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
@@ -6,6 +8,7 @@ import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { chunkRows, readCssLength } from '@/shared/ui/grid-metrics';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {
@@ -26,36 +29,6 @@ const DEFAULT_GRID_GAP_REM = 0.5;
 const DEFAULT_ROW_HEIGHT_REM = 2.75;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function getRootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
-}
-
-function parseCssLength(value: string, fallbackPx: number): number {
-  const trimmed = value.trim();
-  if (!trimmed) return fallbackPx;
-  if (trimmed.endsWith('rem')) return (Number.parseFloat(trimmed) || 0) * getRootFontSize() || fallbackPx;
-  if (trimmed.endsWith('px')) return Number.parseFloat(trimmed) || fallbackPx;
-  const numeric = Number.parseFloat(trimmed);
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : fallbackPx;
-}
-
-function readCssLength(style: CSSStyleDeclaration, property: string, fallbackRem: number): number {
-  return parseCssLength(style.getPropertyValue(property), fallbackRem * getRootFontSize());
-}
-
-function chunkFortunes(
-  fortunes: FortuneSummaryRecord[],
-  columns: number,
-): FortuneSummaryRecord[][] {
-  const rows: FortuneSummaryRecord[][] = [];
-  const safeColumns = Math.max(1, columns);
-  for (let index = 0; index < fortunes.length; index += safeColumns) {
-    rows.push(fortunes.slice(index, index + safeColumns));
-  }
-  return rows;
-}
 
 function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
   return (
@@ -100,6 +73,7 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
 }
 
 export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryRecord[] }) {
+  const t = useTranslations(messages);
   const { selectedFortuneId, selectFortune } = useFortunePage();
   const gridRef = useRef<HTMLElement | null>(null);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
@@ -128,7 +102,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
     };
   }, [fortunes.length]);
 
-  const rows = useMemo(() => chunkFortunes(fortunes, metrics.columns), [fortunes, metrics.columns]);
+  const rows = useMemo(() => chunkRows(fortunes, metrics.columns), [fortunes, metrics.columns]);
   const shouldVirtualize = fortunes.length > VIRTUALIZATION_THRESHOLD;
   const {
     isActive: isVirtualizing,
@@ -172,7 +146,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
       <section
         ref={gridRef}
         className="c-fortune-virtual-grid c-fortune-virtual-grid--static"
-        aria-label="气运列表"
+        aria-label={t('fortuneList')}
         style={gridStyle}
       >
         {staticFortunes.map((fortune) => (
@@ -191,7 +165,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
   const virtualRows = rowVirtualizer.getVirtualItems();
 
   return (
-    <section ref={gridRef} className="c-fortune-virtual-grid" aria-label="气运列表" style={gridStyle}>
+    <section ref={gridRef} className="c-fortune-virtual-grid" aria-label={t('fortuneList')} style={gridStyle}>
       <div className="c-fortune-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
         {virtualRows.map((virtualRow) => {
           const row = rows[virtualRow.index] ?? [];

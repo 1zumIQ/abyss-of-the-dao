@@ -283,13 +283,11 @@ async function buildScopeArtifacts(
     decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
     validateDocuments: (value) => validateCatalogSearchDocumentClosure(
       scope,
-      value.map((document) => catalogSearchDocumentSchema.parse(document)),
+      value,
       expectedKeys,
     ),
   });
-  const restoredDocuments = z.array(catalogSearchDocumentSchema)
-    .parse(restored.documents);
-  if (canonicalizeJson(restoredDocuments) !== canonicalizeJson(documents)) {
+  if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
     throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
   }
   const orama = payload(rawSnapshot);

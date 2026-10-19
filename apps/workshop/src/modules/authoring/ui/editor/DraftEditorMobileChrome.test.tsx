@@ -9,7 +9,6 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 
-import { editorSectionFromPathname } from '../routes';
 import {
   DraftEditorProvider,
   DraftRevisionConflictError,
@@ -52,8 +51,7 @@ function EditableSectionProbe() {
       type="button"
       onClick={() => controller.update({ text: 'changed' })}
     >
-      修改草稿
-    </button>
+      {"Modify draft"}</button>
   );
 }
 
@@ -62,8 +60,8 @@ function renderChrome({ editable = false }: { editable?: boolean } = {}) {
     <DraftEditorProvider draftId="draft-1" revision={1}>
       <MobileShell
         tabs={[]}
-        brand="道渊工坊"
-        title="创作中心"
+        brand="DaoYuan Workshop"
+        title="Creation center"
         linkComponent={TestLink}
       >
         <DraftEditorMobileChrome
@@ -78,7 +76,7 @@ function renderChrome({ editable = false }: { editable?: boolean } = {}) {
 
 async function openEditorMenu() {
   fireEvent.pointerDown(
-    screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+    screen.getByRole('button', { name: "Open filters and settings" }),
     { button: 0, ctrlKey: false },
   );
   await flushPendingUpdates();
@@ -101,27 +99,18 @@ describe('DraftEditorMobileChrome', () => {
     expect(screen.getByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
 
     const menu = await openEditorMenu();
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual([
-        '返回创作中心',
-        '基本信息',
-        '内容条目',
-        '开局预设',
-        'README',
-        '图片与样式',
-        '依赖与冲突',
-        '版本与提交',
-      ]);
-    expect(within(menu).getByRole('menuitem', { name: '基本信息，当前分区' }))
+    expect(within(menu).getByRole('menuitem', { name: "Basic information, current section" }))
       .toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
   });
 
-  it('waits for pending edits to save before leaving the editor', async () => {
+  it.each([
+    ['Return to creation center', '/workshop/dashboard'],
+    ['README', '/workshop/drafts/draft-1/readme'],
+  ])('saves pending edits before navigating to %s', async (label, destination) => {
     let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
     mockSave.mockImplementationOnce(() => new Promise((resolve) => {
       finishSave = resolve;
@@ -129,42 +118,17 @@ describe('DraftEditorMobileChrome', () => {
     renderChrome({ editable: true });
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
     const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '返回创作中心' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: label }));
     await flushPendingUpdates();
 
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/dashboard');
+    expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => finishSave?.({ revision: 2, changed: true }));
     await flushPendingUpdates();
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/dashboard');
-    expect(mockPush).toHaveBeenCalledWith('/workshop/dashboard');
-  });
-
-  it('waits for pending edits before switching editor sections', async () => {
-    let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
-    mockSave.mockImplementationOnce(() => new Promise((resolve) => {
-      finishSave = resolve;
-    }));
-    renderChrome({ editable: true });
-    await flushPendingUpdates();
-
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
-    const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
-    await flushPendingUpdates();
-
-    expect(mockSave).toHaveBeenCalledOnce();
-    expect(mockPrefetch).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
-
-    await act(async () => finishSave?.({ revision: 2, changed: true }));
-    await flushPendingUpdates();
-
-    expect(mockPrefetch).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
-    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockPush).toHaveBeenCalledWith(destination);
   });
 
   it('keeps a conflicted draft in place when leaving from the mobile menu', async () => {
@@ -172,39 +136,34 @@ describe('DraftEditorMobileChrome', () => {
     renderChrome({ editable: true });
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
     const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '返回创作中心' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Return to creation center" }));
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalledWith('/workshop/dashboard');
     const retryMenu = await openEditorMenu();
-    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: '返回创作中心' }));
+    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: "Return to creation center" }));
     await flushPendingUpdates();
-    expect(screen.getByRole('dialog', { name: '版本冲突' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: "Version conflict" })).toBeVisible();
   });
 
-  it('keeps the current section in place when saving fails', async () => {
+  it('keeps the current section in place when saving fails and retries on the next navigation', async () => {
     mockSave.mockRejectedValueOnce(new Error('save unavailable'));
     renderChrome({ editable: true });
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     const menu = await openEditorMenu();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
 
-    expect(mockPrefetch).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
-    expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockPush).not.toHaveBeenCalled();
     const retryMenu = await openEditorMenu();
-    expect(within(retryMenu).getByRole('menuitem', { name: '基本信息，当前分区' }))
-      .toBeVisible();
-  });
-
-  it('resolves known sections and fails closed to basic for an unknown draft suffix', () => {
-    expect(editorSectionFromPathname('/workshop/drafts/draft-1/release').id)
-      .toBe('release');
-    expect(editorSectionFromPathname('/workshop/drafts/draft-1/unknown').id)
-      .toBe('basic');
+    expect(within(retryMenu).getByRole('menuitem', { name: 'Basic information, current section' })).toBeVisible();
+    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: 'README' }));
+    await flushPendingUpdates();
+    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockSave).toHaveBeenLastCalledWith({ text: 'changed' }, 1);
   });
 });

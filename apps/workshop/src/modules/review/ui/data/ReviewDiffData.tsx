@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
@@ -10,6 +13,7 @@ import type {
 } from '@/modules/review/domain';
 import {
   shouldWithdrawWorkshopData,
+  WorkshopDataError,
 } from '@/modules/client-data';
 import {
   ReviewDiffCompact,
@@ -17,7 +21,6 @@ import {
 import {
   ReviewDiffSummary,
 } from '@/modules/review/ui/display/ReviewDiffSummary';
-import { ReviewErrorView } from '@/modules/review/ui/client/review-error-view';
 import {
   ReviewDataFailure,
 } from '@/modules/review/ui/client/review-data-failure';
@@ -39,10 +42,7 @@ function metadataMatches(
     );
 }
 
-/**
- * 版本差异:默认仅摘要,展开后按需拉取完整差异,以与作者端
- * VersionSubmissionWorkspace 相同的 tab 化紧凑组件渲染。
- */
+/** Version diffs show summaries by default and load complete diffs on expansion using the same compact tabs as VersionSubmissionWorkspace. */
 export function ReviewDiffData({
   metadata,
   submissionId,
@@ -50,6 +50,7 @@ export function ReviewDiffData({
   metadata: ReviewDiffMetadataTransportV1;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const [requested, setRequested] = useState(false);
   const state = useReviewSubmissionDiff(submissionId, requested);
 
@@ -59,8 +60,7 @@ export function ReviewDiffData({
         action={(
           <Button onClick={() => setRequested(true)} type="button" variant="outline">
             <Maximize2 aria-hidden="true" data-icon="inline-start" />
-            查看完整差异
-          </Button>
+            {translateCopy("reviewdiffdata.viewCompleteDiff")}</Button>
         )}
         diff={metadata}
       />
@@ -82,8 +82,8 @@ export function ReviewDiffData({
       <WorkshopStaleData
         active={Boolean(state.error)}
         error={state.error}
-        description="完整差异刷新失败，当前显示上次成功读取的只读结果。"
-        legend="过期审核差异；交互已暂停"
+        description={translateCopy("reviewdiffdata.theCompleteDiffCouldNotBeRefreshedShowingThe")}
+        legend={translateCopy("reviewdiffdata.outdatedReviewDiffInteractionPaused")}
         onRetry={state.mutate}
       >
         <section
@@ -92,7 +92,7 @@ export function ReviewDiffData({
           id="review-section-diff"
         >
           <div className="c-panel__head c-review-section__head">
-            <h2 className="c-panel__title" id="review-diff-title">版本差异</h2>
+            <h2 className="c-panel__title" id="review-diff-title">{translateCopy("reviewdiffdata.versionDiff")}</h2>
           </div>
           <div className="c-panel__body c-review-section__body">
             <ReviewDiffCompact diff={state.data} />
@@ -106,8 +106,17 @@ export function ReviewDiffData({
     return (
       <>
         <ReviewDiffSummary diff={metadata} />
-        <ReviewErrorView
-          reset={() => { void state.mutate(); }}
+        <ReviewDataFailure
+          fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
+          contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
+          error={state.error ?? new WorkshopDataError(
+            'decode',
+            'The complete diff does not match the review summary.',
+            null,
+            'REVIEW_DATA_INTEGRITY_FAILED',
+          )}
+          onRetry={state.mutate}
+          returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
         />
       </>
     );
@@ -118,8 +127,7 @@ export function ReviewDiffData({
       action={(
         <Button disabled type="button" variant="outline">
           <LoadingIcon data-icon="inline-start" />
-          读取中
-        </Button>
+          {translateCopy("reviewdiffdata.loading")}</Button>
       )}
       diff={metadata}
     />

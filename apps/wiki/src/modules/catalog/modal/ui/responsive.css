@@ -47,10 +47,6 @@
     padding-right: 0;
   }
 
-  .c-character-modal__header-actions {
-    display: none;
-  }
-
   .c-character-modal__mobile-action-menu {
     position: static;
     z-index: auto;

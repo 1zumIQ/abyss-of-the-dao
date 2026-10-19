@@ -84,9 +84,8 @@ const sources: ExportSource[] = [
     idPrefix: 'ui',
     importPrefix: '@daoyuan/ui',
     runtimeKind: (key, target) => {
-      if (key === './markdown') return 'browser-safe';
-      // 这个入口自带 React hook(useGridReorderFlip),按路径判成 browser-safe 会与
-      // "browser-safe 不得 import react" 冲突;它只被客户端组件使用。
+      if (key === './markdown' || key === './messages') return 'browser-safe';
+      // The reflow entry exposes a React hook and belongs to the client runtime.
       if (key === './live-grid-reflow') return 'client';
       if (target.includes('/src/components/')) return 'client';
       if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
@@ -95,16 +94,27 @@ const sources: ExportSource[] = [
     idMap: {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
+      './drawer.css': 'ui.drawer-styles',
       './legal-consent.css': 'ui.legal-consent-styles',
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
+      './toast.css': 'ui.toast-styles',
       './topbar.css': 'ui.topbar-styles',
       './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
       './reveal.css': 'ui.reveal-styles',
+      './app-entrance.css': 'ui.app-entrance-styles',
       './skeleton.css': 'ui.skeleton-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
     },
+    grouping: 'file',
+  },
+  {
+    name: 'i18n',
+    packageJsonPath: 'packages/i18n/package.json',
+    idPrefix: 'i18n',
+    importPrefix: '@daoyuan/i18n',
+    runtimeKind: (key) => key === './react' ? 'client' : key === './middleware' ? 'server' : 'browser-safe',
     grouping: 'file',
   },
   {
@@ -140,6 +150,14 @@ const sources: ExportSource[] = [
     grouping: 'file',
   },
   {
+    name: 'notifications',
+    packageJsonPath: 'packages/notifications/package.json',
+    idPrefix: 'notifications',
+    importPrefix: '@daoyuan/notifications',
+    runtimeKind: (key) => key.startsWith('./ui/') ? 'client' : 'browser-safe',
+    grouping: 'directory',
+  },
+  {
     name: 'auth',
     packageJsonPath: 'packages/auth/package.json',
     idPrefix: 'shared-auth',
@@ -159,7 +177,7 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/monitoring/package.json',
     idPrefix: 'monitoring',
     importPrefix: '@daoyuan/monitoring',
-    runtimeKind: 'server',
+    runtimeKind: (key) => key === './sentry' ? 'browser-safe' : 'server',
     grouping: 'file',
   },
   {

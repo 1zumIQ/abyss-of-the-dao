@@ -25,7 +25,6 @@ import {
 } from '@/modules/authoring/domain/section-mutations';
 import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import {
-  hasWorkshopCapability,
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
@@ -46,17 +45,6 @@ export type WorkshopClock = () => Date;
 
 const RELATIONS_SLICE = [{ kind: 'relations', itemKey: '' }] as const satisfies
   readonly AuthoringDraftSliceAddressV2[];
-
-function requirePackageAuthoringCapability(actor: WorkshopActor): void {
-  if (
-    hasWorkshopCapability(actor, 'edit_owned_mod')
-    || hasWorkshopCapability(actor, 'manage_dlc')
-  ) {
-    return;
-  }
-  // Preserve the identity domain's stable banned/forbidden error mapping.
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-}
 
 export type WorkshopAuthoringService<Transaction> = Readonly<{
   createNextVersionDraft: (
@@ -128,7 +116,8 @@ export function createWorkshopAuthoringService<Transaction>(
   }
   return Object.freeze({
     async createNextVersionDraft(actor, transaction, command) {
-      requirePackageAuthoringCapability(actor);
+      // Admins hold every capability, so DLC managers also pass this gate.
+      requireWorkshopCapability(actor, 'edit_owned_mod');
       const created = unwrapWorkshopAuthoringPersistenceResult(
         await persistence.createNextVersionDraft(
           transaction,

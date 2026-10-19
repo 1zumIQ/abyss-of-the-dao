@@ -314,12 +314,16 @@ describe('external Auth host bridge', () => {
     dispatchFrameMessage({} as Window, message(startUrl()));
     dispatchFrameMessage(frameWindow, message(startUrl()), 'https://evil.example');
     dispatchFrameMessage(frameWindow, message(startUrl(), 'b'.repeat(32)));
-    dispatchFrameMessage(frameWindow, message('https://evil.example/api/auth/discord/start'));
+    dispatchFrameMessage(frameWindow, message(startUrl().replace(APP_ORIGIN, 'https://evil.example')));
     dispatchFrameMessage(frameWindow, message(`${startUrl()}&extra=1`));
     dispatchFrameMessage(frameWindow, message(startUrl({ mode: 'popup' })));
     dispatchFrameMessage(frameWindow, message(startUrl({ returnTo: '/v52' })));
 
     expect(navigator.openExternalAuth).not.toHaveBeenCalled();
+
+    const href = startUrl();
+    dispatchFrameMessage(frameWindow, message(href));
+    expect(navigator.openExternalAuth).toHaveBeenCalledExactlyOnceWith(href);
     bridge.dispose();
   });
 });

@@ -23,7 +23,10 @@ import {
   compileDymodContent,
   type CompileDymodContentInput,
 } from './content-compiler';
-import { requireSignedCompiledDymodContent } from './signed-output-closure';
+import {
+  DymodSignedOutputClosureError,
+  requireSignedCompiledDymodContent,
+} from './signed-output-closure';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
@@ -392,7 +395,7 @@ describe('dymod content compiler', () => {
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V2,
       tampered,
-    )).toThrow('Compiled Dymod content differs from the signed manifest');
+    )).toThrow(DymodSignedOutputClosureError);
   });
 
   it('enforces the canonical image entity name before and after compilation', () => {

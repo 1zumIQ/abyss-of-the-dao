@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import {
   listReviewQueueQuerySchemaV1,
@@ -37,7 +40,8 @@ export function ReviewQueueData({
 function ReviewQueueDataPage({
   query,
 }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
-  // 待审核提交的游标在地址栏(深链可回放);发布任务是活动队列,页码只留在内存。
+  const translateCopy = useTranslations(messages);
+  // Pending review cursors live in the URL for deep links. Publication tasks are a live queue with pagination kept in memory.
   const queuePages = useCursorPages({
     initial: { queue: query.data.cursor },
     hrefFor: (cursors) => reviewQueuePagePath({
@@ -50,15 +54,16 @@ function ReviewQueueDataPage({
   }>({
     initial: { operations: null },
   });
+  const queueQuery = {
+    schemaVersion: query.schemaVersion,
+    data: { ...query.data, cursor: queuePages.cursors.queue },
+  };
   const {
     data,
     error,
     isLoading,
     mutate,
-  } = useReviewQueue({
-    schemaVersion: query.schemaVersion,
-    data: { ...query.data, cursor: queuePages.cursors.queue },
-  });
+  } = useReviewQueue(queueQuery);
   const operationsQuery = {
     packageType: query.data.packageType,
     cursor: operationsPages.cursors.operations,
@@ -66,6 +71,7 @@ function ReviewQueueDataPage({
   } as const;
   const operations = useReviewPublicationOperations(operationsQuery);
   const operationsNextCursor = operations.data?.nextCursor ?? null;
+  const returnTo = reviewQueuePagePath(queueQuery);
 
   const withdrawal = [error, operations.error].find(
     (candidate) => candidate && shouldWithdrawWorkshopData(candidate),
@@ -74,18 +80,15 @@ function ReviewQueueDataPage({
     return <ReviewDataFailure
       error={withdrawal}
       onRetry={() => Promise.all([mutate(), operations.mutate()])}
-      returnTo={reviewQueuePagePath({
-        schemaVersion: query.schemaVersion,
-        data: { ...query.data, cursor: queuePages.cursors.queue },
-      })}
+      returnTo={returnTo}
     />;
   }
 
   return (
     <ReviewPage
       busy={isLoading || operations.isLoading}
-      lead="核对作者提交的内容与校验报告，批准后会作为独立任务发布。"
-      title="审核队列"
+      lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
+      title={translateCopy("reviewqueuedatapage.reviewQueue")}
     >
       {data ? (
         <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
@@ -98,13 +101,22 @@ function ReviewQueueDataPage({
             queue={data}
           />
         </ReviewStaleData>
+      ) : error ? (
+        <ReviewDataFailure
+          error={error}
+          fallbackTitle={translateCopy("reviewqueuedatapage.pendingSubmissionsCouldNotBeLoaded")}
+          contextDescription={operations.data
+            ? translateCopy("reviewqueuedatapage.publicationTasksRemainAvailableReloadTheReviewQueueLater")
+            : undefined}
+          onRetry={mutate}
+          returnTo={returnTo}
+          scopeLabel={translateCopy("reviewqueuedatapage.reviewQueue")}
+        />
       ) : (
         <StatePanel
-          eyebrow="审核队列"
-          title={error ? '暂时无法读取待审核提交' : '正在读取待审核提交…'}
-          description={error
-            ? '发布任务仍可查看；待审核队列可稍后重新读取。'
-            : '正在加载当前筛选下的审核队列。'}
+          eyebrow={translateCopy("reviewqueuedatapage.reviewQueue")}
+          title={translateCopy("reviewqueuedatapage.loadingPendingSubmissions")}
+          description={translateCopy("reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters")}
         />
       )}
       {operations.data ? (
@@ -132,13 +144,22 @@ function ReviewQueueDataPage({
             ) : null}
           />
         </ReviewStaleData>
+      ) : operations.error ? (
+        <ReviewDataFailure
+          error={operations.error}
+          fallbackTitle={translateCopy("reviewqueuedatapage.publicationTasksCouldNotBeLoaded")}
+          contextDescription={data
+            ? translateCopy("reviewqueuedatapage.pendingSubmissionsRemainAvailableReloadPublicationTasksLater")
+            : undefined}
+          onRetry={operations.mutate}
+          returnTo={returnTo}
+          scopeLabel={translateCopy("reviewqueuedatapage.publicationTaskList")}
+        />
       ) : (
         <StatePanel
-          eyebrow="发布任务"
-          title={operations.error ? '暂时无法读取发布任务' : '正在读取发布任务…'}
-          description={operations.error
-            ? '待审核提交仍可查看；发布任务可稍后重新读取。'
-            : '正在加载需要审核者关注的发布状态。'}
+          eyebrow={translateCopy("reviewqueuedatapage.publicationTasks")}
+          title={translateCopy("reviewqueuedatapage.loadingPublicationTasks")}
+          description={translateCopy("reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention")}
         />
       )}
     </ReviewPage>

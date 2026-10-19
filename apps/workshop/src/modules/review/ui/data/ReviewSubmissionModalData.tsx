@@ -1,5 +1,4 @@
 'use client';
-
 import { useMemo } from 'react';
 
 import type {
@@ -28,10 +27,7 @@ export function isModalTarget(
       || query.kind === 'style');
 }
 
-/**
- * 模态取数所有者:条目原文 / 预设详情 / 样式原文按目标懒加载并缓存,
- * 图片尺寸复用图片分区的 SWR 缓存;模态本体保持纯展示。
- */
+/** Modal data ownership lazily loads and caches entry source, preset details, and style source by target. Image dimensions reuse the asset SWR cache. The modal only renders. */
 export function ReviewSubmissionModalData({
   onClose,
   submissionId,

@@ -1,4 +1,9 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { CircleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 
@@ -7,8 +12,9 @@ export function RankingsBoardUnavailable({
   title,
 }: {
   titleId: string;
-  title: string;
+  title: ReactNode;
 }) {
+  const t = useTranslations(messages);
   return (
     <CatalogResultsState
       as="section"
@@ -17,7 +23,7 @@ export function RankingsBoardUnavailable({
       ariaLive="polite"
       titleId={titleId}
       title={title}
-      description="榜单数据暂不可用，请稍后再试。"
+      description={t('rankingsDataUnavailable')}
       icon={<CircleAlert />}
     />
   );

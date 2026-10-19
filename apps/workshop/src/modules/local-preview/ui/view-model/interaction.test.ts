@@ -75,7 +75,7 @@ function graph(
       ownerId: PACKAGE_ID,
       packageType: 'dlc',
       componentRole: null,
-      title: '交互测试包',
+      label: { kind: 'named', name: '交互测试包' },
       required: false,
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
@@ -92,8 +92,7 @@ function graph(
       blocked: availability === 'withdrawn',
       diagnosticCodes: [],
       statusTokens: ['actual', 'proposed'],
-      statusLabels: ['已安装'],
-      accessibleText: '交互测试包，已安装',
+      statusLabels: ['installed'],
     }],
     edges: [],
     unresolvedRelations: [],
@@ -113,7 +112,11 @@ function graph(
       conflictNodes: 0,
       blockedNodes: availability === 'withdrawn' ? 1 : 0,
       unresolvedRelations: 0,
-      accessibleText: '依赖图共 1 个节点',
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }
@@ -251,7 +254,7 @@ function componentGraph(
       componentRole: ownerId === 'daoyuan.ordinary_component'
         ? 'ordinary'
         : 'role-pool',
-      title: 'Workshop 角色池注入',
+      label: { kind: 'named', name: "Workshop Character Pool Injection" },
       canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,
@@ -266,8 +269,7 @@ function componentGraph(
       change: runtimeStatus.actual === runtimeStatus.proposed
         ? 'preserved'
         : 'settings-changed',
-      statusLabels: ['已调整'],
-      accessibleText: 'Workshop 角色池注入，已调整',
+      statusLabels: ['adjusted'],
     }],
   };
 }
@@ -289,9 +291,10 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.notice).toBe(
-      '交互测试包为自动安装，但是当前没有其它内容依赖 交互测试包',
-    );
+    expect(projection.nodes[0]?.notice).toEqual({
+      unusedAutomaticPackage: true,
+      openingPresetCount: 0,
+    });
   });
 
   it('does not warn while another proposed package still depends on it', () => {
@@ -323,8 +326,7 @@ describe('local preview interaction projection', () => {
         satisfaction: { actual: 'absent', proposed: 'satisfied' },
         verification: 'verified',
         attention: 'none',
-        statusLabels: ['新增依赖'],
-        accessibleText: 'consumer 依赖交互测试包',
+        statusLabels: ['dependency-added'],
       }],
     };
     const projection = createLocalPreviewInteractionProjectionV1({
@@ -337,9 +339,33 @@ describe('local preview interaction projection', () => {
     expect(projection.nodes[0]?.notice).toBeNull();
   });
 
-  it('projects bounded switch and content capabilities without raw bodies', () => {
+  it('projects bounded switch and content capabilities without locator diagnostics', () => {
+    const baseline = actual();
+    const privateLocatorName = 'private-locator-canary';
+    const actualWithLocator: LocalPreviewActualStateV1 = {
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => ({
+          ...entry,
+          diagnostics: [{
+            code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+            effect: 'warning',
+            subjects: [{
+              kind: 'entry-locator',
+              entryId: entry.entryId,
+              sourceType: 'worldbook',
+              expected: { sourceId: 7, sourceName: privateLocatorName },
+              candidates: [{ sourceIndex: 12, sourceId: 7, sourceName: privateLocatorName }],
+            }],
+          }],
+        })),
+      })),
+    };
+    const state = createLocalPreviewProposalStateV1(actualWithLocator);
+    expect(JSON.stringify(state)).toContain(privateLocatorName);
     const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(actual()),
+      state,
       graph: graph(),
       packageContent: new Map([[
         `${PACKAGE_ID}\u0000${VERSION}`,
@@ -369,9 +395,7 @@ describe('local preview interaction projection', () => {
         },
       }],
     });
-    expect(JSON.stringify(projection)).not.toContain('sourceIndex');
-    expect(JSON.stringify(projection)).not.toContain('raw');
-    expect(JSON.stringify(projection)).not.toContain('locator');
+    expect(JSON.stringify(projection)).not.toContain(privateLocatorName);
   });
 
   it('falls back to a null title when the inventory label is missing or empty', () => {
@@ -536,7 +560,6 @@ describe('local preview interaction projection', () => {
           nextStatus: 'exact',
           changedFromInstalled: true,
         },
-        accessibleText: expect.stringContaining('调整后与原版一致'),
       }],
     });
   });
@@ -629,7 +652,6 @@ describe('local preview interaction projection', () => {
           nextStatus: 'unverified',
           changedFromInstalled: false,
         },
-        accessibleText: expect.stringContaining('内容无法确认'),
       }],
     });
   });

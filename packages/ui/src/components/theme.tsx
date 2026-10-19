@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import { Moon, Sun } from 'lucide-react';
 import {
   ThemeProvider as NextThemesProvider,
@@ -15,11 +18,7 @@ export type ThemeMode = 'dark' | 'light';
 export const THEME_STORAGE_KEY = 'daoyuan-theme';
 export const THEME_MODES = ['dark', 'light'] as const satisfies readonly ThemeMode[];
 
-/**
- * 站点主题 Provider。暗色为默认主题(与历史行为完全一致,无 JS 时也呈现暗色);
- * 亮色为可选增强。通过 <html data-theme="dark|light"> 驱动,
- * CSS 侧以 `:root[data-theme='light']` 覆盖亮色设计令牌。
- */
+/** Site theme provider. Dark remains the default, including without JavaScript; light is optional. Drives <html data-theme="dark|light">, with :root[data-theme='light'] overriding CSS design tokens. */
 export function ThemeProvider({
   children,
   ...props
@@ -40,7 +39,7 @@ export function ThemeProvider({
 }
 
 export function useThemeMode(): {
-  /** 当前生效主题;服务端渲染与挂载前一律回退为 'dark'。 */
+  /** Effective theme; server rendering and pre-mount state fall back to dark. */
   mode: ThemeMode;
   mounted: boolean;
   setMode: (mode: ThemeMode) => void;
@@ -62,16 +61,14 @@ export function useThemeMode(): {
   };
 }
 
-/**
- * 明暗主题切换按钮。图标由 `data-theme` 经 CSS 直接驱动,
- * 无需等待客户端挂载,避免水合不一致与图标闪烁。
- */
+/** Light/dark theme toggle. CSS drives the icon directly from data-theme without waiting for client mount, avoiding hydration mismatch and icon flicker. */
 export function ThemeToggle({
   className,
   variant = 'ghost',
   size = 'icon-sm',
   ...props
 }: Omit<React.ComponentProps<typeof Button>, 'aria-label' | 'children' | 'onClick' | 'title'>) {
+  const t = useTranslations(uiMessages);
   const { toggleMode } = useThemeMode();
 
   return (
@@ -80,8 +77,8 @@ export function ThemeToggle({
       variant={variant}
       size={size}
       className={cn('c-theme-toggle', className)}
-      aria-label="切换亮色与暗色主题"
-      title="切换主题"
+      aria-label={t('themeToggle')}
+      title={t('themeTitle')}
       onClick={toggleMode}
       {...props}
     >

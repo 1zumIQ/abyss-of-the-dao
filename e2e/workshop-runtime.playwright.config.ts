@@ -3,7 +3,11 @@ import { defineConfig, devices } from '@playwright/test';
 /** Built Scripts bundles and a local Tavern boundary; no zone server or CDN. */
 export default defineConfig({
   testDir: './cross-zone',
-  testMatch: ['workshop-runtime-upgrade.acceptance.ts', 'workshop-tavern-viewport.acceptance.ts'],
+  testMatch: [
+    'workshop-runtime-upgrade.acceptance.ts',
+    'workshop-tavern-viewport.acceptance.ts',
+    'workshop-tavern-connection.acceptance.ts',
+  ],
   outputDir: '/tmp/daoyuan-playwright-workshop-runtime-results',
   timeout: 30_000,
   expect: { timeout: 5_000 },

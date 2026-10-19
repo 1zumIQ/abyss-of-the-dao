@@ -17,7 +17,7 @@ test.describe('Workshop administration browser boundary', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/workshop');
     const administrationLink = page.getByRole('link', {
-      name: '管理中心',
+      name: "Administration",
       exact: true,
     });
     await expect(administrationLink).toHaveAttribute('target', '_blank');

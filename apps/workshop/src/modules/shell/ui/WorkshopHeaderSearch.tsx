@@ -1,14 +1,20 @@
 'use client';
 
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
+
 import { Suspense, useRef, useState, type FormEventHandler } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 import Form from 'next/form';
 import type { Route } from 'next';
 import { X } from 'lucide-react';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
-import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
+import { getDirectorySearchModes, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
 
-function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', searchMode, onSearchModeChange, onClearFilters }: Readonly<{
+function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute('/workshop'), searchMode, onSearchModeChange, onClearFilters }: Readonly<{
   searchMode?: DirectorySearchMode;
   onSearchModeChange?(mode: DirectorySearchMode): void;
   action?: Route;
@@ -16,23 +22,25 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', sea
   type?: string | null;
   tag?: string | null;
   onSubmit?: FormEventHandler<HTMLFormElement>;
-  /** 存在 tag/query 筛选时显示,点击一并清空(仅目录页接线)。 */
+  /** Visible for tag/query filters; clears both when selected. Wired only on directory pages. */
   onClearFilters?: () => void;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const [localMode, setLocalMode] = useState<DirectorySearchMode>('brief');
   const mode = searchMode ?? localMode;
   const inputRef = useRef<HTMLInputElement>(null);
   const hasFilters = tag != null || value !== '';
   return (
     <Form action={action} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
-      <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={DIRECTORY_SEARCH_MODES} />
+      <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={getDirectorySearchModes(locale)} />
       <input key={value} ref={inputRef} type="search" name="query" maxLength={256}
-        aria-label="搜索公开内容" placeholder={mode === 'brief' ? '搜索标题、简介或作者' : '搜索标题、简介、作者及条目'} defaultValue={value} />
+        aria-label={translateCopy("searchform.searchPublicContent")} placeholder={mode === 'brief' ? translateCopy("searchform.searchTitlesDescriptionsOrAuthors") : translateCopy("searchform.searchTitlesDescriptionsAuthorsAndEntries")} defaultValue={value} />
       {onClearFilters && hasFilters ? (
-        <button type="button" className="c-topbar__search-clear" aria-label="清空筛选" title="清空筛选"
+        <button type="button" className="c-topbar__search-clear" aria-label={translateCopy("searchform.clearFilters")} title={translateCopy("searchform.clearFilters")}
           onClick={() => {
             onClearFilters();
-            // key 变化会重挂载输入框,rAF 落在新节点上,焦点留在搜索栏里。
+            // A key change remounts the input. requestAnimationFrame focuses the new node so focus stays in search.
             requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
           }}>
           <X aria-hidden="true" />
@@ -66,7 +74,7 @@ function DirectorySearch({ action }: { action: Route }) {
   );
 }
 
-export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: Route }) {
+export function WorkshopHeaderSearch({ directory, action = publicPageRoute('/workshop') }: { directory: boolean; action?: Route }) {
   return directory
     ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;

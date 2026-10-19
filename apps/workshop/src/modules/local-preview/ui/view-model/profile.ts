@@ -97,9 +97,13 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   diagnosticDetails: 12,
 } as const satisfies Readonly<Record<LocalPreviewViewModelProfileNameV1, number>>);
 
-export const localPreviewViewModelTextMaxLengthV1 = 2_048;
-export const localPreviewResolutionExplanationMaxLengthV1 = 280;
-export const localPreviewDiagnosticDetailMaxLengthV1 = 768;
+/** Bounds each Registry name, version and range quoted in a resolution explanation. */
+export const localPreviewResolutionExplanationNameMaxLengthV1 = 56;
+export const localPreviewResolutionExplanationFactMaxLengthV1 = 40;
+/** Facts listed in one explanation line before the rest is only counted. */
+export const localPreviewResolutionExplanationListLimitV1 = 3;
+/** Bounds each host value quoted in a diagnostic detail line. */
+export const localPreviewDiagnosticDetailValueMaxLengthV1 = 160;
 
 export class LocalPreviewViewModelProfileError extends Error {
   readonly code = 'LOCAL_PREVIEW_VIEW_MODEL_PROFILE_EXCEEDED' as const;

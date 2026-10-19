@@ -42,6 +42,7 @@ describe('external embed Auth request parsing', () => {
   it('rejects bare, compressed, oversized, malformed, and future payloads', async () => {
     await expect(parseExternalAuthAttemptCreateRequest(jsonRequest({
       returnTo: '/embed/applause',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     }))).resolves.toBeNull();
     await expect(parseExternalAuthAttemptCreateRequest(jsonRequest(
       encodeExternalAuthAttemptCreateRequest({
@@ -67,7 +68,10 @@ describe('external embed Auth request parsing', () => {
     ))).resolves.toBeNull();
     await expect(parseExternalAuthAttemptCreateRequest(jsonRequest({
       schemaVersion: 99,
-      data: { returnTo: '/embed/applause' },
+      data: {
+        returnTo: '/embed/applause',
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      },
     }))).resolves.toBeNull();
   });
 });

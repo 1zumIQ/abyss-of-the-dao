@@ -585,7 +585,6 @@ describe('Drizzle Workshop validation persistence', () => {
           status: 'failed',
           failure: {
             code: 'workflow_start_failed',
-            message: 'Validation Workflow could not start',
             retryable: true,
           },
         },

@@ -133,12 +133,12 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   });
 
   await page.goto('/v52');
-  await expect(page.getByRole('heading', { name: /人物小全/ })).toBeVisible();
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
+  await expect(page.getByRole('heading', { name: /character catalog/ })).toBeVisible();
+  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('searchbox', { name: "Search characters" }).fill(targetName);
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) });
   await expect(card).toBeVisible();
-  const applause = card.getByRole('button', { name: `为 ${targetName} 点赞` });
+  const applause = card.getByRole('button', { name: `Applaud ${targetName}` });
 
   await applause.click();
   await expect(applause).toHaveAttribute('aria-expanded', 'true');
@@ -166,11 +166,11 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   await expect.poll(() => postedDelta).toBe(3);
 
   await page.reload();
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
+  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('searchbox', { name: "Search characters" }).fill(targetName);
   const refreshedButton = page
     .getByRole('article').filter({ has: page.getByRole('heading', { name: targetName, exact: true }) })
-    .getByRole('button', { name: `为 ${targetName} 点赞` });
+    .getByRole('button', { name: `Applaud ${targetName}` });
   await refreshedButton.click();
   await expect.poll(() => quotaRequests).toBe(1);
   await expect(refreshedButton).toHaveAttribute('aria-expanded', 'true');

@@ -14,6 +14,7 @@ import {
 } from '@/modules/authoring/domain/section-mutations';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
 
@@ -51,22 +52,26 @@ export function createWorkshopAuthoringHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const parsed = await readAuthoringCommand(
-      request,
-      'POST',
-      createNextVersionDraftBodySchemaV1,
-      dependencies.environment,
-    );
-    if (!parsed.ok) return parsed.response;
-    const parameters = await readAuthoringParameters(params, packageParametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    const command = assembleAuthoringCommand(
-      createNextVersionDraftCommandSchemaV1,
-      parsed.command,
-      parameters,
-    );
     try {
-      const result = await dependencies.getRequestService().createNextVersionDraft(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
+        request,
+        'POST',
+        createNextVersionDraftBodySchemaV1,
+        dependencies.environment,
+        'create_next_version',
+      ));
+      if (!parsed.ok) return parsed.response;
+      const parameters = await readAuthoringParameters(params, packageParametersSchema);
+      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+        createNextVersionDraftCommandSchemaV1,
+        parsed.command,
+        parameters,
+      ));
+      const service = runFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.createNextVersionDraft(
         request,
         command,
         dependencies.environment,
@@ -90,22 +95,26 @@ export function createWorkshopAuthoringHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const parsed = await readAuthoringCommand(
-      request,
-      'DELETE',
-      deleteUnpublishedPackageBodySchemaV1,
-      dependencies.environment,
-    );
-    if (!parsed.ok) return parsed.response;
-    const parameters = await readAuthoringParameters(params, packageParametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    const command = assembleAuthoringCommand(
-      deleteUnpublishedPackageCommandSchemaV1,
-      parsed.command,
-      parameters,
-    );
     try {
-      const result = await dependencies.getRequestService().deleteUnpublishedPackage(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
+        request,
+        'DELETE',
+        deleteUnpublishedPackageBodySchemaV1,
+        dependencies.environment,
+        'delete_unpublished_package',
+      ));
+      if (!parsed.ok) return parsed.response;
+      const parameters = await readAuthoringParameters(params, packageParametersSchema);
+      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+        deleteUnpublishedPackageCommandSchemaV1,
+        parsed.command,
+        parameters,
+      ));
+      const service = runFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.deleteUnpublishedPackage(
         request,
         command,
         dependencies.environment,
@@ -129,22 +138,26 @@ export function createWorkshopAuthoringHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const parsed = await readAuthoringCommand(
-      request,
-      'PUT',
-      updateDraftRelationsBodySchemaV1,
-      dependencies.environment,
-    );
-    if (!parsed.ok) return parsed.response;
-    const parameters = await readAuthoringParameters(params, draftParametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    const command = assembleAuthoringCommand(
-      updateDraftRelationsCommandSchemaV1,
-      parsed.command,
-      parameters,
-    );
     try {
-      const result = await dependencies.getRequestService().updateRelations(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
+        request,
+        'PUT',
+        updateDraftRelationsBodySchemaV1,
+        dependencies.environment,
+        'updateRelations',
+      ));
+      if (!parsed.ok) return parsed.response;
+      const parameters = await readAuthoringParameters(params, draftParametersSchema);
+      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+        updateDraftRelationsCommandSchemaV1,
+        parsed.command,
+        parameters,
+      ));
+      const service = runFailurePhaseSync(
+        'runtime_initialization', () => dependencies.getRequestService(),
+      );
+      const result = await service.updateRelations(
         request,
         command,
         dependencies.environment,

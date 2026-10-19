@@ -15,12 +15,14 @@ import {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   authIdentitySnapshotSchema,
   deriveDiscordPublicDisplayName,
+  discordSubjectSchema,
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 
 import {
   discordSubjectKeySchema,
@@ -32,6 +34,7 @@ import type {
   WorkshopReadOnlyProfileOutcome,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
+import { runProfileTransaction } from './profile-transaction';
 
 export type WorkshopActorProfileRow = Readonly<{
   profileId: string;
@@ -40,6 +43,7 @@ export type WorkshopActorProfileRow = Readonly<{
 }>;
 
 export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
+  discordAccountId: string | null;
   discordSubjectKey: string;
   lastKnownUsername: string;
   lastKnownDisplayName: string;
@@ -54,6 +58,7 @@ export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
 }>;
 
 export type ValidatedWorkshopProfileLookup = Readonly<{
+  discordAccountId: string;
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   activeDiscordSubjectKey: string;
   identitySnapshot: AuthIdentitySnapshot;
@@ -101,6 +106,7 @@ export function validateWorkshopProfileLookup(
   }
   const identitySnapshot = authIdentitySnapshotSchema.parse(lookup.identitySnapshot);
   return Object.freeze({
+    discordAccountId: discordSubjectSchema.parse(lookup.discordAccountId),
     candidates: Object.freeze(candidates),
     activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
     identitySnapshot,
@@ -111,13 +117,14 @@ export function validateWorkshopProfileLookup(
   });
 }
 
-export function queryWorkshopMatchingProfiles(
+function queryWorkshopMatchingProfiles(
   transaction: WorkshopDatabaseTransaction,
-  candidates: readonly DerivedDiscordSubjectKeyCandidate[],
+  condition: SQL,
 ) {
   return transaction
     .select({
       profileId: workshopPublisherProfiles.profileId,
+      discordAccountId: workshopPublisherProfiles.discordAccountId,
       discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
       publisherId: workshopPublisherProfiles.publisherId,
       status: workshopPublisherProfiles.status,
@@ -133,11 +140,45 @@ export function queryWorkshopMatchingProfiles(
       lastSeenAt: workshopPublisherProfiles.lastSeenAt,
     })
     .from(workshopPublisherProfiles)
-    .where(inArray(
-      workshopPublisherProfiles.discordSubjectKey,
-      candidates.map((candidate) => candidate.discordSubjectKey),
-    ))
+    .where(condition)
     .orderBy(asc(workshopPublisherProfiles.profileId));
+}
+
+export async function findWorkshopMatchingProfile(
+  transaction: WorkshopDatabaseTransaction,
+  lookup: ValidatedWorkshopProfileLookup,
+  lock = false,
+): Promise<WorkshopProfileRow | null> {
+  const accountQuery = queryWorkshopMatchingProfiles(
+    transaction,
+    eq(workshopPublisherProfiles.discordAccountId, lookup.discordAccountId),
+  );
+  const [accountProfile] = await (lock ? accountQuery.for('update') : accountQuery);
+  if (accountProfile) return accountProfile;
+
+  const fallbackQuery = queryWorkshopMatchingProfiles(
+    transaction,
+    inArray(
+      workshopPublisherProfiles.discordSubjectKey,
+      lookup.candidates.map((candidate) => candidate.discordSubjectKey),
+    ),
+  );
+  const matches = await (lock ? fallbackQuery.for('update') : fallbackQuery);
+  if (matches.length > 1) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Multiple Workshop profiles match the verified Discord identity',
+    );
+  }
+  const profile = matches[0];
+  if (!profile) return null;
+  if (profile.discordAccountId !== null && profile.discordAccountId !== lookup.discordAccountId) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'The Workshop profile belongs to another Discord account',
+    );
+  }
+  return profile;
 }
 
 export async function readWorkshopCurrentActor(
@@ -165,17 +206,7 @@ export async function resolveWorkshopReadOnlyProfile(
   transaction: WorkshopDatabaseTransaction,
   lookup: ValidatedWorkshopProfileLookup,
 ): Promise<WorkshopReadOnlyProfileResolution | null> {
-  const matches: readonly WorkshopProfileRow[] = await queryWorkshopMatchingProfiles(
-    transaction,
-    lookup.candidates,
-  );
-  if (matches.length > 1) {
-    throw new WorkshopIdentityError(
-      'IDENTITY_CONFLICT',
-      'Multiple Workshop profiles match the verified Discord identity',
-    );
-  }
-  const profile = matches[0];
+  const profile = await findWorkshopMatchingProfile(transaction, lookup);
   if (!profile) return null;
   return Object.freeze({
     actor: await readWorkshopCurrentActor(transaction, profile),
@@ -188,8 +219,11 @@ export function createDrizzleReadOnlyProfilePersistence(
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async findProfile(rawLookup) {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
-      const resolution = await execute((database) => database.transaction(
+      const lookup = runFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
+      const resolution = await execute((database) => runProfileTransaction(
+        database,
         (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
         {
           isolationLevel: 'repeatable read',
@@ -205,14 +239,19 @@ export function createDrizzleReadOnlyProfilePersistence(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
-      const lookup = validateWorkshopProfileLookup(rawLookup);
-      const outcome = await execute((database) => database.transaction(
+      const lookup = runFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+      );
+      const outcome = await execute((database) => runProfileTransaction(
+        database,
         async (transaction) => {
           const resolution = await resolveWorkshopReadOnlyProfile(transaction, lookup);
           if (!resolution) return null;
           return Object.freeze({
             resolution: Object.freeze({ actor: resolution.actor }),
-            result: await callback(resolution.actor, transaction),
+            result: await runFailurePhase(
+              'profile_callback', () => callback(resolution.actor, transaction),
+            ),
           });
         },
         {

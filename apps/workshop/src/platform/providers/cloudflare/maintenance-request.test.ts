@@ -84,16 +84,17 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
   });
 
   it('replaces dispatch failures with the bounded maintenance error', async () => {
+    const privateDetail = 'private internal dispatch failure';
     const error = await refreshWorkshopConsumerPages(
       async () => {
-        throw new Error('private internal dispatch failure');
+        throw new Error(privateDetail);
       },
       environment('preview'),
     ).then(() => null, failure => failure);
     expect(error).toEqual(expect.objectContaining({
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
-      message: 'Workshop Cloudflare maintenance request failed',
     }));
+    expect(String(error)).not.toContain(privateDetail);
     expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
       kind: 'WorkshopCloudflareMaintenanceRequestError',
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',

@@ -10,27 +10,30 @@ import {
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { localPreviewOwnershipReasonsV1 } from './diagnostic-subjects';
+import {
+  localPreviewGraphEdgeStatusLabelsV1,
+  localPreviewGraphNodeStatusLabelsV1,
+  type LocalPreviewGraphViewModelV1,
+} from './graph';
 import { availablePackageUpdateVersion } from './package-update';
 import {
-  localPreviewResolutionExplanationMaxLengthV1,
-  localPreviewDiagnosticDetailMaxLengthV1,
+  localPreviewDiagnosticDetailValueMaxLengthV1,
+  localPreviewResolutionExplanationFactMaxLengthV1,
+  localPreviewResolutionExplanationListLimitV1,
+  localPreviewResolutionExplanationNameMaxLengthV1,
   localPreviewReportableProfileNamesV1,
   localPreviewViewModelProfileV1,
-  localPreviewViewModelTextMaxLengthV1,
 } from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+import { localPreviewViewModelNodeLabelSchemaV1 } from './shared';
 
 const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
 const VIEW_MODEL_OWNER_ID_MAX_LENGTH = 512;
-const VIEW_MODEL_LABEL_MAX_LENGTH = 512;
 const VIEW_MODEL_STATUS_LABELS_MAX = 12;
 
 const viewModelIdSchema = z.string().min(1).max(VIEW_MODEL_ID_MAX_LENGTH);
 const ownerIdSchema = z.string().min(1).max(VIEW_MODEL_OWNER_ID_MAX_LENGTH);
-const viewModelTextSchema = z.string().max(localPreviewViewModelTextMaxLengthV1);
-const nonEmptyViewModelTextSchema = viewModelTextSchema.min(1);
-const viewModelLabelSchema = z.string().min(1).max(VIEW_MODEL_LABEL_MAX_LENGTH);
 const safeCountSchema = z.number().int().nonnegative().safe();
 const optionalBooleanSchema = z.boolean().nullable();
 const versionSchema = z.string()
@@ -161,7 +164,7 @@ const graphNodeSchema = z.object({
   ownerId: ownerIdSchema,
   packageType: z.enum(['dlc', 'mod']).nullable(),
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   required: z.boolean(),
   canChangeMembership: z.boolean(),
   membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),
@@ -191,12 +194,20 @@ const graphNodeSchema = z.object({
       addUniqueTextIssues(tokens, context, [], 'Node status tokens must be unique');
     }),
   statusLabels: boundedArray(
-    viewModelLabelSchema,
+    z.enum(localPreviewGraphNodeStatusLabelsV1),
     VIEW_MODEL_STATUS_LABELS_MAX,
     'Node status labels',
-  ),
-  accessibleText: nonEmptyViewModelTextSchema,
+  ).superRefine((labels, context) => {
+    addUniqueTextIssues(labels, context, [], 'Node status labels must be unique');
+  }),
 }).superRefine((node, context) => {
+  if (node.statusLabels.includes('update-available') !== (node.availableUpdateVersion !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['statusLabels'],
+      message: 'The update label must accompany exactly the available update version',
+    });
+  }
   if (node.availableUpdateVersion !== null && (
     node.kind !== 'package'
     || availablePackageUpdateVersion({
@@ -315,11 +326,10 @@ const graphEdgeSchema = z.object({
   verification: z.enum(['verified', 'core-unverified']),
   attention: graphAttentionSchema,
   statusLabels: boundedArray(
-    viewModelLabelSchema,
+    z.enum(localPreviewGraphEdgeStatusLabelsV1),
     VIEW_MODEL_STATUS_LABELS_MAX,
     'Edge status labels',
   ),
-  accessibleText: nonEmptyViewModelTextSchema,
 });
 
 const graphUnresolvedRelationSchema = z.object({
@@ -336,7 +346,6 @@ const graphUnresolvedRelationSchema = z.object({
   change: graphEdgeChangeSchema,
   verification: z.enum(['verified', 'core-unverified']),
   attention: graphAttentionSchema,
-  accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((relation, context) => {
   if (relation.targetNodeId !== `${relation.targetKind}:${relation.targetOwnerId}`) {
     context.addIssue({
@@ -357,11 +366,10 @@ const graphUnresolvedRelationSchema = z.object({
 const graphComponentChoiceSchema = z.object({
   nodeId: viewModelIdSchema,
   ownerId: ownerIdSchema,
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   version: versionSchema,
   action: z.enum(['activate', 'switch-role-pool']),
   actionable: z.boolean(),
-  accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((component, context) => {
   if (component.nodeId !== `component:${component.ownerId}`) {
     context.addIssue({
@@ -408,7 +416,12 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     conflictNodes: safeCountSchema,
     blockedNodes: safeCountSchema,
     unresolvedRelations: safeCountSchema,
-    accessibleText: nonEmptyViewModelTextSchema,
+    // Not derivable from the nodes alone, and absent from earlier projections.
+    componentsToActivate: safeCountSchema.default(0),
+    rolePoolSwitches: safeCountSchema.default(0),
+    packagesToInstall: safeCountSchema.default(0),
+    componentsToDeactivate: safeCountSchema.default(0),
+    packagesToUninstall: safeCountSchema.default(0),
   }),
 }).superRefine((graph, context) => {
   const nodeIds = new Set(graph.nodes.map(({ nodeId }) => nodeId));
@@ -554,11 +567,9 @@ const diffEntryItemSchema = z.object({
   afterDefaultEnabled: optionalBooleanSchema,
   contentChangedFromInstalled: z.boolean().default(false),
   componentReplacement: z.boolean().default(false),
-  accessibleText: nonEmptyViewModelTextSchema,
 });
 const diffEntryGroupSchema = z.object({
   groupId: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
-  label: viewModelLabelSchema,
   items: boundedArray(
     diffEntryItemSchema,
     localPreviewViewModelProfileV1.diffEntryItems,
@@ -579,7 +590,7 @@ const diffNodeItemSchema = z.object({
   nodeId: viewModelIdSchema,
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
-  title: viewModelLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
   beforeVersion: versionSchema.nullable(),
   afterVersion: versionSchema.nullable(),
@@ -592,8 +603,22 @@ const diffNodeItemSchema = z.object({
   componentReplacement: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
   entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
-  statusLabel: viewModelLabelSchema,
-  accessibleText: nonEmptyViewModelTextSchema,
+  status: z.union([
+    z.object({
+      kind: z.literal('switch'),
+      from: localPreviewViewModelNodeLabelSchemaV1,
+    }),
+    z.object({
+      kind: z.enum([
+        'added',
+        'removed',
+        'version-changed',
+        'runtime-changed',
+        'ownership-changed',
+        'entries-adjusted',
+      ]),
+    }),
+  ]),
 }).superRefine((item, context) => {
   if (item.nodeId !== `${item.kind}:${item.ownerId}`) {
     context.addIssue({
@@ -611,7 +636,6 @@ const diffNodeItemSchema = z.object({
 });
 const diffNodeGroupSchema = z.object({
   groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
-  label: viewModelLabelSchema,
   items: boundedArray(
     diffNodeItemSchema,
     localPreviewViewModelProfileV1.diffNodeItems,
@@ -636,7 +660,6 @@ export const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
     changedNodes: safeCountSchema,
     changedEntries: safeCountSchema,
     unchangedNodes: safeCountSchema,
-    accessibleText: nonEmptyViewModelTextSchema,
   }),
 }).superRefine((diff, context) => {
   const nodeItems = diff.groups.flatMap(({ items }) => items);
@@ -694,13 +717,148 @@ const referencedUnresolvedIdsSchema = boundedArray(
   'Referenced unresolved relation IDs',
 );
 
+const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
+const diagnosticDetailSourceTypeSchema = z.enum(['worldbook', 'regex']);
+const diagnosticDetailSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('ownership'),
+    worldbookName: diagnosticDetailValueSchema,
+    nameTruncated: z.boolean(),
+    bound: z.boolean(),
+    bindingCount: safeCountSchema,
+    validBindingCount: safeCountSchema,
+    ledgerCount: safeCountSchema,
+    validLedgerCount: safeCountSchema,
+    reasons: boundedArray(
+      z.enum(localPreviewOwnershipReasonsV1),
+      localPreviewOwnershipReasonsV1.length,
+      'Ownership reasons',
+    ),
+  }),
+  z.object({
+    kind: z.literal('locator'),
+    sourceType: diagnosticDetailSourceTypeSchema,
+    name: diagnosticDetailValueSchema.nullable(),
+    position: safeCountSchema,
+    id: diagnosticDetailValueSchema.nullable(),
+  }),
+  z.object({
+    kind: z.literal('locator-expected'),
+    sourceType: diagnosticDetailSourceTypeSchema,
+    name: diagnosticDetailValueSchema,
+    id: diagnosticDetailValueSchema,
+    candidateCount: safeCountSchema,
+  }),
+  z.object({
+    kind: z.literal('locator-candidate'),
+    expectedName: diagnosticDetailValueSchema,
+    position: safeCountSchema,
+    name: diagnosticDetailValueSchema.nullable(),
+    id: diagnosticDetailValueSchema.nullable(),
+    idMatches: z.boolean(),
+    nameMatches: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('extension'),
+    id: diagnosticDetailValueSchema,
+    version: diagnosticDetailValueSchema.nullable(),
+    versionRange: diagnosticDetailValueSchema,
+  }),
+  z.object({
+    kind: z.literal('regex-conflict'),
+    characterName: diagnosticDetailValueSchema,
+    scope: z.enum(['global', 'preset']),
+    externalName: diagnosticDetailValueSchema,
+    id: diagnosticDetailValueSchema,
+  }),
+  z.object({
+    kind: z.literal('runtime'),
+    version: diagnosticDetailValueSchema,
+    versionRange: diagnosticDetailValueSchema,
+  }),
+]);
+
+const explanationNameSchema = z.string()
+  .min(1)
+  .max(localPreviewResolutionExplanationNameMaxLengthV1);
+const explanationFactSchema = z.string()
+  .min(1)
+  .max(localPreviewResolutionExplanationFactMaxLengthV1);
+const explanationNodeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('named'), name: explanationNameSchema }),
+  z.object({
+    kind: z.literal('unrecognized'),
+    subject: z.enum(['withdrawn-package', 'package', 'component']),
+  }),
+]);
+const explanationListSchema = z.object({
+  items: boundedArray(
+    explanationFactSchema,
+    localPreviewResolutionExplanationListLimitV1,
+    'Explanation facts',
+  ),
+  total: safeCountSchema,
+}).superRefine((list, context) => {
+  if (list.total < list.items.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['total'],
+      message: 'An explanation list cannot count fewer facts than it shows',
+    });
+  }
+});
+const diagnosticExplanationSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('locked'),
+    node: explanationNodeSchema,
+    version: explanationFactSchema.nullable(),
+  }),
+  z.object({
+    kind: z.literal('required'),
+    node: explanationNodeSchema,
+    versions: explanationListSchema,
+  }),
+  z.object({
+    kind: z.literal('dependency'),
+    source: explanationNodeSchema,
+    sourceVersions: explanationListSchema,
+    target: explanationNodeSchema,
+    ranges: explanationListSchema,
+    targetRemoved: z.boolean(),
+    matchingVersions: explanationListSchema,
+  }),
+  z.object({
+    kind: z.literal('conflict'),
+    source: explanationNodeSchema,
+    sourceVersion: explanationFactSchema,
+    target: explanationNodeSchema,
+    targetVersions: explanationListSchema,
+    range: explanationFactSchema,
+  }),
+  z.object({
+    kind: z.literal('no-versions'),
+    node: explanationNodeSchema,
+    lockedVersion: explanationFactSchema.nullable(),
+    removed: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('cycle'),
+    nodes: boundedArray(
+      explanationNodeSchema,
+      localPreviewResolutionExplanationListLimitV1,
+      'Explanation cycle nodes',
+    ),
+    total: safeCountSchema,
+  }),
+  z.object({ kind: z.literal('hidden'), count: safeCountSchema }),
+]);
+
 const diagnosticOverlayItemSchema = z.object({
   code: verdictDiagnosticCodeSchema,
   severity: z.enum(['warning', 'blocked']),
-  title: viewModelLabelSchema,
-  description: nonEmptyViewModelTextSchema,
+  titleVariant: z.enum(['id-name-mismatch', 'multiple-candidates']).optional(),
   details: boundedArray(
-    z.string().min(1).max(localPreviewDiagnosticDetailMaxLengthV1),
+    diagnosticDetailSchema,
     localPreviewViewModelProfileV1.diagnosticDetails,
     'Diagnostic details',
   ).default([]),
@@ -709,18 +867,17 @@ const diagnosticOverlayItemSchema = z.object({
   edgeIds: referencedEdgeIdsSchema,
   unresolvedRelationIds: referencedUnresolvedIdsSchema,
   explanations: boundedArray(
-    z.string().min(1).max(localPreviewResolutionExplanationMaxLengthV1),
+    diagnosticExplanationSchema,
     localPreviewViewModelProfileV1.diagnosticExplanations,
     'Diagnostic explanations',
   ).superRefine((explanations, context) => {
     addUniqueTextIssues(
-      explanations,
+      explanations.map((explanation) => JSON.stringify(explanation)),
       context,
       [],
       'Diagnostic explanations must be unique',
     );
   }),
-  accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((item, context) => {
   const expectsExplanations = item.code === 'DEPENDENCY_UNSATISFIABLE';
   if (expectsExplanations !== (item.explanations.length > 0)) {
@@ -734,8 +891,6 @@ const diagnosticOverlayItemSchema = z.object({
 
 export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
   state: z.enum(['clear', 'checking', 'no-verdict', 'warning', 'blocked', 'conflict']),
-  title: viewModelLabelSchema,
-  description: nonEmptyViewModelTextSchema,
   ariaLive: z.literal('polite'),
   items: boundedArray(
     diagnosticOverlayItemSchema,
@@ -751,7 +906,6 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
   highlightedNodeIds: referencedNodeIdsSchema,
   highlightedEdgeIds: referencedEdgeIdsSchema,
   highlightedUnresolvedRelationIds: referencedUnresolvedIdsSchema,
-  accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((overlay, context) => {
   addUniqueTextIssues(
     overlay.items.map(({ code }) => code),
@@ -944,11 +1098,10 @@ export type LocalPreviewProfileViolationV1 = z.infer<
  * observability: a client derives its water level from these numbers without
  * carrying its own copy of the closure budget or its dimension names.
  *
- * The default keeps shipped v1/v2 projection bytes decodable: the versioned
- * codec re-validates every historical message with this current schema, so a
- * required key would reject released workers outright. Constructed projections
- * still carry the counters because the inferred output type keeps them
- * required; only the decoded input treats absence as null.
+ * The counters are optional observability facts. Projections built without a
+ * hydrated release closure decode absence as null, while constructed output
+ * always includes the field. The dedicated preview channel accepts only its
+ * current protocol version.
  */
 const localPreviewClosureUsageSchemaV1 = z.strictObject({
   releases: safeCountSchema,
@@ -1140,7 +1293,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
       const matchingFields: readonly (readonly [PropertyKey, unknown, unknown])[] = [
         ['kind', item.kind, graphNode.kind],
         ['ownerId', item.ownerId, graphNode.ownerId],
-        ['title', item.title, graphNode.title],
         ['beforeVersion', item.beforeVersion, graphNode.versions.actual],
         ['afterVersion', item.afterVersion, graphNode.versions.proposed],
         ['beforeRuntimeStatus', item.beforeRuntimeStatus, graphNode.runtimeStatus.actual],

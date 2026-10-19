@@ -1,10 +1,4 @@
-/* ==========================================================================
-   Wiki 移动端 iOS 框架(≤45rem)
-   - 启用共享 mobile-shell(顶栏 + 底部分段标签栏 + iOS 局部 popover 菜单)
-   - 桌面 sticky 头(c-header)与画廊页头操作区在移动端让位于新 chrome
-   - 页面级大标题由顶栏 h1 统一呈现,移动端不重复渲染页内标题
-   - 内容区去卡片化,与顶栏融合为连续滚动的页面;桌面端不受影响
-   ========================================================================== */
+/* Wiki mobile shell at 45rem and below: shared top bar, segmented bottom navigation, and local menus. The mobile h1 owns the page title; content becomes a continuous reading surface. */
 
 @media (max-width: 45rem) {
   :root {
@@ -39,12 +33,12 @@
     box-shadow: none;
   }
 
-  /* 桌面 sticky 头让位于移动端顶栏(对话框均 portal 到 body,不受影响) */
+  /* The desktop sticky header yields to the mobile top bar; dialogs portal to body. */
   .c-header {
     display: none;
   }
 
-  /* 画廊:搜索迁移到顶栏,筛选/版本迁移到筛选 Sheet,排序/开关在折叠菜单 */
+  /* Gallery search lives in the top bar; the sheet owns filters and versions, and the menu owns sorting and toggles. */
   .c-page-header__version-control {
     display: none;
   }
@@ -53,22 +47,24 @@
     display: none;
   }
 
-  /* 顶栏 h1 是移动端页面标题,不重复渲染原卡片中的标题副本 */
+  /* The top bar h1 owns the mobile title; hide the duplicate card title. */
   .c-page-header,
   .c-lore-page__reader .c-character-detail__hero,
   .c-fortune-page .c-character-detail__hero,
-  .c-changelog-page .c-character-detail__hero {
+  .c-changelog-page .c-character-detail__hero,
+  .c-rankings-page .c-character-detail__hero {
     display: none;
   }
 
-  /* 隐藏标题后多余的装饰分隔线 */
+  /* Hide decorative separators left over after removing the title. */
   .c-lore-page__reader .c-character-detail__hero + .c-character-detail__separator,
   .c-fortune-page .c-character-detail__hero + .c-character-detail__separator,
-  .c-changelog-page .c-character-detail__hero + .c-character-detail__separator {
+  .c-changelog-page .c-character-detail__hero + .c-character-detail__separator,
+  .c-rankings-page .c-character-detail__hero + .c-character-detail__separator {
     display: none;
   }
 
-  /* 主内容避让固定顶栏与浮动标签栏 */
+  /* Leave room for the fixed top bar and floating tab bar. */
   .l-app-shell {
     padding-block-start: calc(
       var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
@@ -84,9 +80,9 @@
     );
   }
 
-  /* ---- 内容区去卡片化:与顶栏融合为连续页面 ---- */
+  /* Continuous content surface beneath the top bar. */
 
-  /* Gallery 有独立移动端布局;原卡片型内容页使用一致的阅读留白 */
+  /* Gallery owns its mobile layout; card-based pages share consistent reading spacing. */
   .c-character-detail {
     box-sizing: border-box;
     width: min(100%, 36rem);
@@ -101,7 +97,7 @@
     box-shadow: none;
   }
 
-  /* 金铜包角 */
+  /* Brass corner decorations. */
   .c-character-detail__reader-panel::after,
   .c-character-detail__portrait-panel::after {
     content: none;
@@ -111,7 +107,7 @@
     min-height: auto;
   }
 
-  /* 设定分类/词条卡片 → 纯分节,卡片间以细分隔线相连(iOS 列表感) */
+  /* Lore cards become separated sections with thin dividers. */
   .c-lore-category-grid,
   .c-lore-entry-list {
     gap: 0;
@@ -131,7 +127,7 @@
   }
 
 
-  /* 属性网格(角色/词条)→ iOS 式连续列表:去小卡片,细分隔线 */
+  /* Character and lore properties form a continuous list with thin dividers. */
   .c-character-detail__reader-panel .c-info-grid,
   .c-lore-info-grid {
     grid-template-columns: 1fr;
@@ -158,13 +154,19 @@
   }
 }
 
-/* 页面级目录 Sheet(lore/fortune 折叠菜单项打开;gallery 用既有 c-filter-sheet) */
+/* Page directory sheet for lore and fortunes; gallery keeps its existing filter sheet. */
 .c-mobile-sheet {
   gap: 0;
   max-block-size: min(78dvh, 38rem);
   padding-block-end: env(safe-area-inset-bottom, 0rem);
   border-start-start-radius: 1.25rem;
   border-start-end-radius: 1.25rem;
+}
+
+.c-mobile-sheet .c-mobile-sheet__header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
 }
 
 .c-mobile-sheet__body {

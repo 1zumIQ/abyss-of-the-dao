@@ -63,6 +63,9 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
 } as const);
 
 export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 60_000;
+// Document/bridge startup is independent of the bounded handshake round trip.
+export const WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS = 20_000;
+export const WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS = 5_000;
 
 const safeTokenSchema = z.string()
   .min(8)
@@ -77,6 +80,17 @@ const actionIdSchema = safeTokenSchema;
  * actions allocate their own action IDs only after that three-message closure.
  */
 const connectionAttemptIdSchema = actionIdSchema;
+
+// Portless discovery is independent of the shipped business-message lineages.
+// Older hosts ignore it and continue sending unsolicited ready offers.
+export const workshopTavernConnectionRequestCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
+    type: z.literal('request-connection'),
+  }),
+});
+
 const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
   'Expected a lowercase UUIDv4',

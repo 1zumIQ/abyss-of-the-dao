@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import CcIcon from './CcIcon.vue';
 defineProps<{ title: string }>();
@@ -26,7 +27,7 @@ onBeforeUnmount(() => { dialog.value?.close(); trigger?.focus(); });
       <button
         type="button"
         class="cc-icon-button"
-        aria-label="关闭"
+        :aria-label="ccText('Close')"
         @click="emit('close')"
       >
         <CcIcon name="close" />

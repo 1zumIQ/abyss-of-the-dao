@@ -131,7 +131,7 @@ async function installStatusFrame(
         data-daoyuan-applause
         data-local-mode
       ><\/script>
-      <daoyuan-applause character-id="${config.characterId}">点赞</daoyuan-applause>
+      <daoyuan-applause character-id="${config.characterId}">Applaud</daoyuan-applause>
     `;
   }, { appOrigin, bundleUrl, characterId });
 }

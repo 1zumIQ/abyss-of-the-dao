@@ -36,11 +36,11 @@ describe('WikiMainNavigationLink', () => {
         className="custom-link"
         aria-current="page"
       >
-        设定集
+        Lore
       </WikiMainNavigationLink>,
     );
 
-    const link = screen.getByRole('link', { name: '设定集' });
+    const link = screen.getByRole('link', { name: "Lore" });
     expect(link).toHaveAttribute('href', '/v52/lore');
 
     expect(link).toHaveAttribute('aria-current', 'page');
@@ -52,11 +52,11 @@ describe('WikiMainNavigationLink', () => {
 
     render(
       <WikiMainNavigationLink href="/v52/fortunes">
-        气运库
+        Fortune library
       </WikiMainNavigationLink>,
     );
 
-    const link = screen.getByRole('link', { name: '气运库' });
+    const link = screen.getByRole('link', { name: "Fortune library" });
 
     expect(link).not.toHaveAttribute('aria-current');
     expect(link).toHaveAttribute('aria-busy', 'true');

@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import {
@@ -19,6 +22,8 @@ beforeAll(async () => {
   await import('@/modules/registry/ui/SafeMarkdown');
 });
 
+afterEach(() => { act(() => setClientLocale('en')); });
+
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
@@ -27,12 +32,12 @@ const galleryImageUrl = 'https://workshop-content.example/entry-cover.webp';
 
 function worldbookEntity() {
   return workshopDymodWorldbookEntitySchemaV1.parse({
-    displayName: '完整世界书',
+    displayName: "Complete worldbook",
     worldbook: {
       id: 11,
       keys: ['道源', 'Tavern'],
       secondary_keys: ['次要范围'],
-      comment: '写入前的补充说明',
+      comment: "Help for 写入前的补充",
       content: [
         '## 设定正文',
         '',
@@ -146,7 +151,7 @@ function renderModal(
   }>> = {},
 ) {
   return render(
-    <ConsumerReleaseEntryModal
+    <LocaleProvider><ConsumerReleaseEntryModal
       detail={detail}
       detailOffsetCount={1}
       entryLabel={overrides.entryLabel}
@@ -154,17 +159,17 @@ function renderModal(
       onClose={overrides.onClose ?? vi.fn()}
       onPrevious={vi.fn()}
       onNext={vi.fn()}
-    />,
+    /></LocaleProvider>,
   );
 }
 
 describe('ConsumerReleaseEntryModal', () => {
   it('renders worldbook content as Markdown with only allowlisted images', async () => {
-    // 无条目图片时模态无媒体位,正文直接可见;Markdown 内联图片仍受白名单约束。
+    // Without entry images, omit modal media and show content directly; inline images retain the allowlist.
     const entity = { ...worldbookEntity(), images: [] };
     renderModal(modalDetail(entity));
 
-    expect(screen.getByRole('dialog', { name: '完整世界书' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Complete worldbook" })).toBeInTheDocument();
     expect(
       await screen.findByRole('heading', { name: '设定正文' }),
     ).toBeInTheDocument();
@@ -173,34 +178,30 @@ describe('ConsumerReleaseEntryModal', () => {
       .toHaveAttribute('src', bodyImageUrl);
     expect(screen.queryByRole('img', { name: '外部图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('图片：外部图')).toBeInTheDocument();
   });
 
   it('shows primary keywords directly and folds secondary settings', async () => {
     renderModal(modalDetail());
 
-    expect(await screen.findByRole('heading', { name: '完整世界书' }))
+    expect(await screen.findByRole('heading', { name: "Complete worldbook" }))
       .toBeInTheDocument();
-    expect(screen.getByText('启用')).toBeInTheDocument();
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
     expect(screen.getByText('道源')).toBeInTheDocument();
 
-    const settings = screen.getByText('详细设置').closest('details');
-    expect(settings).not.toBeNull();
-    expect(within(settings as HTMLElement).getByText('次要范围'))
-      .toBeInTheDocument();
-    expect(within(settings as HTMLElement).getByText('60%'))
-      .toBeInTheDocument();
+    fireEvent.click(screen.getByText("Detailed settings"));
+    expect(screen.getByText('次要范围')).toBeVisible();
+    expect(screen.getByText('60%')).toBeVisible();
   });
 
   it('presents entry images through the shared modal media', async () => {
     renderModal(modalDetail());
 
-    const dialog = screen.getByRole('dialog', { name: '完整世界书' });
+    const dialog = screen.getByRole('dialog', { name: "Complete worldbook" });
     expect(await within(dialog).findByRole('img', { name: '主设立绘' }))
       .toHaveAttribute('src', galleryImageUrl);
 
-    const indexSwitch = within(dialog).getByRole('group', { name: '切换图片' });
-    fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 2 张图片' }));
+    const indexSwitch = within(dialog).getByRole('group', { name: 'Switch image' });
+    fireEvent.click(within(indexSwitch).getByRole('button', { name: "image 2" }));
     expect(within(dialog).getByRole('img', { name: '夜景' }))
       .toHaveAttribute('src', 'https://workshop-content.example/entry-alt.webp');
   });
@@ -228,15 +229,12 @@ describe('ConsumerReleaseEntryModal', () => {
       .toBeInTheDocument();
     expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
 
-    expect(screen.getByText('启用')).toBeInTheDocument();
-    expect(screen.getByText('仅 Markdown')).toBeInTheDocument();
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
+    expect(screen.getByText("Markdown only")).toBeInTheDocument();
 
-    const settings = screen.getByText('详细设置').closest('details');
-    expect(settings).not.toBeNull();
-    expect(within(settings as HTMLElement).getByText(/用户输入/))
-      .toBeInTheDocument();
-    expect(within(settings as HTMLElement).getByText('0 ~ 9'))
-      .toBeInTheDocument();
+    fireEvent.click(screen.getByText("Detailed settings"));
+    expect(screen.getByText(/User input/)).toBeVisible();
+    expect(screen.getByText('0 ~ 9')).toBeVisible();
   });
 
   it('falls back to the paged source view for oversized entries', () => {
@@ -251,11 +249,11 @@ describe('ConsumerReleaseEntryModal', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: '超长条目' });
-    expect(within(dialog).getByText(/条目原文/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Entry source/)).toBeInTheDocument();
     expect(within(dialog).getByText(/"displayName"/)).toBeInTheDocument();
-    expect(within(dialog).queryByRole('heading', { name: '完整世界书' }))
+    expect(within(dialog).queryByRole('heading', { name: "Complete worldbook" }))
       .not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: '下一段' }))
+    expect(within(dialog).getByRole('button', { name: "Next section" }))
       .toBeInTheDocument();
   });
 
@@ -267,11 +265,36 @@ describe('ConsumerReleaseEntryModal', () => {
       .toBeInTheDocument();
   });
 
+  it.each([
+    ['en', 'Normal mode'],
+    ['zh', '普通模式'],
+  ] as const)('localizes the opening mode in the %s preview', (locale, modeLabel) => {
+    act(() => setClientLocale(locale));
+    renderModal({
+      presentation: 'opening-preset', packageId, version, entryId,
+      preset: {
+        displayName: 'Moonlit start',
+        scope: 'complete',
+        values: {
+          mode: 'normal',
+          protagonist: {
+            name: 'Traveler', identity: 'A wandering cultivator',
+            techniques: [], fortunes: [],
+          },
+          companions: [],
+          opening: { kind: 'generated', scene: 'A moonlit mountain path.' },
+        },
+      },
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Moonlit start' })).toHaveTextContent(modeLabel);
+  });
+
   it('requests close from the chrome close button and Escape', () => {
     const onClose = vi.fn();
     renderModal(modalDetail(), { onClose });
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(document, { key: 'Escape' });

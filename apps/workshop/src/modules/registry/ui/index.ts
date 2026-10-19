@@ -1,3 +1,5 @@
+'use client';
+
 export * from './DirectoryFilters';
 export * from './PackageTypeBadge';
 export * from './PublisherProfile';

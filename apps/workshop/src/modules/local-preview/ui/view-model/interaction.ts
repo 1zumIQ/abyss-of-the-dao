@@ -17,13 +17,12 @@ import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewEnabledLabel,
   localPreviewViewModelNodeId,
+  localPreviewViewModelNodeLabelSchemaV1,
 } from './shared';
 
 const interactionOwnerIdSchema = z.string().min(1).max(512);
 const interactionNodeIdSchema = z.string().min(1).max(1_536);
-const interactionLabelSchema = z.string().min(1).max(512);
 const interactionEntryKindSchema = z.enum([
   'worldbook',
   'character',
@@ -41,7 +40,7 @@ const interactionContentStatusSchema = z.enum([
 
 export const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
-  /** 展示标题(来自 PackageRelease 原始条目的 comment/scriptName);不可用时为 null。 */
+  /** Display title from the original PackageRelease comment or scriptName, or null if unavailable. */
   title: z.string().min(1).max(512).nullable(),
   kind: interactionEntryKindSchema,
   enabled: z.object({
@@ -58,14 +57,13 @@ export const localPreviewInteractionEntrySchemaV1 = z.object({
     detailAvailable: z.boolean(),
     canRestoreOriginal: z.boolean(),
   }),
-  accessibleText: z.string().min(1).max(2_048),
 }).readonly();
 
 export const localPreviewInteractionNodeSchemaV1 = z.object({
   nodeId: interactionNodeIdSchema,
   kind: z.enum(['component', 'package']),
   ownerId: interactionOwnerIdSchema,
-  title: interactionLabelSchema,
+  label: localPreviewViewModelNodeLabelSchemaV1,
   packageType: z.enum(['dlc', 'mod']).nullable(),
   versions: z.object({
     installed: z.string().min(1).max(64).nullable(),
@@ -88,7 +86,10 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   canResetSwitchDefaults: z.boolean(),
   canRestoreAllOriginal: z.boolean(),
   contentStatus: interactionContentStatusSchema,
-  notice: z.string().min(1).max(2_048).nullable(),
+  notice: z.object({
+    unusedAutomaticPackage: z.boolean(),
+    openingPresetCount: z.number().int().nonnegative().safe(),
+  }).nullable(),
   entries: z.array(localPreviewInteractionEntrySchemaV1)
     .max(localPreviewViewModelProfileV1.diffEntryItems)
     .readonly(),
@@ -259,29 +260,6 @@ function publicContentStatus(
   return status === 'modified-package-content' ? 'modified' : status;
 }
 
-function accessibleContentStatus(
-  status: LocalPreviewInteractionEntryV1['content']['installedStatus'],
-): string {
-  if (status === 'exact') return '与原版一致';
-  if (status === 'modified') return '有本地修改';
-  if (status === 'unverified-withdrawn') return '已撤回，无法确认';
-  if (status === 'pending-verification') return '检查中';
-  if (status === 'not-applicable') return '状态可用';
-  return '无法确认';
-}
-
-function accessibleContentFact(
-  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
-  nextStatus: LocalPreviewInteractionEntryV1['content']['nextStatus'],
-): string {
-  if (installedStatus === nextStatus) {
-    return `内容${accessibleContentStatus(nextStatus)}`;
-  }
-  return `内容${accessibleContentStatus(installedStatus)}，调整后${
-    accessibleContentStatus(nextStatus)
-  }`;
-}
-
 function nodeEntries(
   input: LocalPreviewInteractionProjectionInputV1,
   node: LocalPreviewGraphViewModelV1['nodes'][number],
@@ -310,7 +288,7 @@ function nodeEntries(
     ...actualEntries.keys(),
     ...proposedEntries.keys(),
   ])].sort(compareViewModelText);
-  // 展示标题优先使用当前版本清单；仅有调整后版本时退回该版本清单。
+  // Prefer the current version inventory's title; use the proposed inventory only when no current version exists.
   const titleByEntryId = new Map<string, string>();
   if (node.kind === 'component') {
     for (const entryId of entryIds) {
@@ -384,11 +362,6 @@ function nodeEntries(
         detailAvailable,
         canRestoreOriginal,
       },
-      accessibleText: `${entryId}，当前${
-        localPreviewEnabledLabel(installedEnabled)
-      }，调整后${localPreviewEnabledLabel(nextEnabled)}，${
-        accessibleContentFact(installedStatus, nextStatus)
-      }`,
     };
   }));
 }
@@ -405,22 +378,27 @@ function nodeContentStatus(
   return 'not-applicable';
 }
 
-function automaticOrphanNotice(
+function nodeNotice(
   input: LocalPreviewInteractionProjectionInputV1,
   graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
-): string | null {
-  if (graphNode.kind !== 'package' || !graphNode.membership.proposed) return null;
-  const proposed = input.state.packages.find(({ id }) => id === graphNode.ownerId);
-  if (proposed?.installationOwnership !== 'automatic') return null;
-  const hasDependent = input.graph.edges.some((edge) => (
-    edge.kind === 'dependency'
-    && edge.targetNodeId === graphNode.nodeId
-    && edge.sourceNodeId !== graphNode.nodeId
-    && edge.declarations.proposed.length > 0
-  ));
-  return hasDependent
-    ? null
-    : `${graphNode.title}为自动安装，但是当前没有其它内容依赖 ${graphNode.title}`;
+): LocalPreviewInteractionNodeV1['notice'] {
+  if (graphNode.kind !== 'package') return null;
+  const unusedAutomaticPackage = graphNode.membership.proposed
+    && input.state.packages.find(({ id }) => id === graphNode.ownerId)?.installationOwnership === 'automatic'
+    && !input.graph.edges.some((edge) => (
+      edge.kind === 'dependency'
+      && edge.targetNodeId === graphNode.nodeId
+      && edge.sourceNodeId !== graphNode.nodeId
+      && edge.declarations.proposed.length > 0
+    ));
+  const pkg = input.registryIndex?.current.packages.find(({ packageId }) => packageId === graphNode.ownerId);
+  const version = graphNode.versions.proposed ?? graphNode.versions.actual;
+  const openingPresetCount = pkg?.availability === 'available'
+    ? pkg.releases.find((release) => release.version === version)?.counts.openingPresets ?? 0
+    : 0;
+  return unusedAutomaticPackage || openingPresetCount > 0
+    ? { unusedAutomaticPackage, openingPresetCount }
+    : null;
 }
 
 /**
@@ -448,7 +426,7 @@ export function createLocalPreviewInteractionProjectionV1(
       nodeId: localPreviewViewModelNodeId(graphNode.kind, graphNode.ownerId),
       kind: graphNode.kind,
       ownerId: graphNode.ownerId,
-      title: graphNode.title,
+      label: graphNode.label,
       packageType: graphNode.packageType,
       versions: {
         installed: graphNode.versions.actual,
@@ -477,14 +455,7 @@ export function createLocalPreviewInteractionProjectionV1(
         content.canRestoreOriginal
       )),
       contentStatus: nodeContentStatus(entries),
-      notice: [automaticOrphanNotice(input, graphNode), (() => {
-        if (graphNode.kind !== 'package') return null;
-        const pkg = input.registryIndex?.current.packages.find(pkg => pkg.packageId === graphNode.ownerId);
-        if (pkg?.availability !== 'available') return null;
-        const version = graphNode.versions.proposed ?? graphNode.versions.actual;
-        const count = pkg.releases.find(release => release.version === version)?.counts.openingPresets ?? 0;
-        return count > 0 ? `含 ${count} 份开局预设，可在开局界面选用` : null;
-      })()].filter(Boolean).join('；') || null,
+      notice: nodeNotice(input, graphNode),
       entries,
     };
   });

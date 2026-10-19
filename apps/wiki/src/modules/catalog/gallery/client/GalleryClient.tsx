@@ -1,10 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { messages } from './messages';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
+import { useTranslations } from '@daoyuan/i18n/react';
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
+import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
-import { NuqsAdapter as BrowserQueryAdapter } from 'nuqs/adapters/react';
 import {
   ArrowUpRight,
   Users,
@@ -17,25 +22,26 @@ import {
   Store,
   Trophy,
 } from 'lucide-react';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import { useHydrated } from '@/shared/ui/useHydrated';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@daoyuan/ui/drawer';
 import {
   FavoritesOnlyButton,
   FilterPanel,
@@ -88,13 +94,36 @@ export interface GalleryClientProps {
   initialShareToastMessage?: string;
 }
 
+/**
+ * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
+ * inside it is the same element and is neither rendered nor measured again.
+ */
+function GalleryPageRoot({
+  pending,
+  filterPanelCollapsed,
+  children,
+}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; children: ReactNode }>) {
+  const revealPhase = useRevealPhase(pending);
+
+  if (pending) {
+    return <GalleryLoadingState />;
+  }
+
+  return (
+    <main
+      className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
+      style={REVEAL_TIMINGS}
+    >
+      {children}
+    </main>
+  );
+}
+
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <BrowserQueryAdapter>
-      <ApplauseCoreBoundary>
-        <GalleryClientContent {...props} />
-      </ApplauseCoreBoundary>
-    </BrowserQueryAdapter>
+    <ApplauseCoreBoundary>
+      <GalleryClientContent {...props} />
+    </ApplauseCoreBoundary>
   );
 }
 
@@ -104,6 +133,11 @@ function GalleryClientContent({
   rankingsHref,
   initialShareToastMessage,
 }: GalleryClientProps) {
+  const t = useTranslations(messages);
+  const searchModes = [
+    { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
+    { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
+  ] as const;
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
@@ -115,7 +149,7 @@ function GalleryClientContent({
   } = useGalleryClient();
   const { showToast } = useToast();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const [fromHome, setFromHome] = useQueryState('fromHome');
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
@@ -249,56 +283,46 @@ function GalleryClientContent({
   const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
-    ? '正在加载人物搜索数据'
+    ? t('loadingCharacterSearch')
     : searchProgress === 'updating'
-      ? '人物搜索结果更新中'
+      ? t('updatingCharacterResults')
       : searchIndexState.status === 'error'
-        ? '搜索暂不可用'
+        ? t('searchUnavailable')
         : undefined;
   const hasResultsState = searchIndexState.status === 'error'
     || candidates.length === 0;
-  // 门控:水合帧与 ?fromHome 深链要等偏好就绪后才能渲染真实页面。门控打开的那一帧
-  // 就是首屏揭示(卡片错落上浮),窗口结束后不再回放。
+  // Hydration and fromHome deep links wait for preferences before showing the page.
+  // The first ready frame plays the staggered reveal once per window.
   const galleryPending = !hydrated
     || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version));
-  const revealPhase = useRevealPhase(galleryPending);
-
-  if (!hydrated) {
-    return <GalleryLoadingState />;
-  }
-
-  if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
-    return <GalleryLoadingState />;
-  }
+  // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
+  useAppEntranceReadiness({ ready: !galleryPending });
 
   return (
-    <main
-      className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
-      style={REVEAL_TIMINGS}
-    >
-      <PageScrollProgress label="人物列表浏览进度" />
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
+      <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
-        title="人物小全"
+        title={t('characterCatalog')}
         search={{
-          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={GALLERY_SEARCH_MODES} />,
-          label: '搜索人物',
+          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
+          label: t('searchCharacters'),
           value: query,
           onValueChange: setQuery,
           onIntent: preloadSearchIndex,
-          placeholder: searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…',
-          resetLabel: '重置条件',
+          placeholder: searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder'),
+          resetLabel: t('resetConditions'),
           onReset: resetFilters,
         }}
         menu={{
-          label: '人物筛选、排序与设置',
+          label: t('characterFiltersSettings'),
           badgeCount: activeFilterCount,
           items: [
             {
               kind: 'custom',
               key: 'quick-toggles',
               content: (
-                <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
+                <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label={t('characterQuickOptions')}>
                   <PortraitVariantButton
                     id="mobile-menu-portrait-default"
                     active={portraitPreferences.female}
@@ -315,7 +339,7 @@ function GalleryClientContent({
                     id="mobile-menu-favorites-only"
                     favoritesOnly={favoritesOnly}
                     onFavoritesOnlyChange={setFavoritesOnly}
-                    label="只看收藏"
+                    label={t('favoritesOnly')}
                   />
                 </div>
               ),
@@ -335,7 +359,7 @@ function GalleryClientContent({
             {
               kind: 'action',
               key: 'rankings',
-              label: '排行榜',
+              label: t('rankings'),
               icon: Trophy,
               onSelect: () => router.push(rankingsHref),
             },
@@ -346,8 +370,8 @@ function GalleryClientContent({
               content: (
                 <MobileShellFilterMenuActions
                   activeFilterCount={activeFilterCount}
-                  ariaLabel="人物筛选操作"
-                  resetLabel="重置条件"
+                  ariaLabel={t('characterFilterActions')}
+                  resetLabel={t('resetConditions')}
                   resetDisabled={!canResetFilters}
                   onOpenFilters={() => setFilterSheetOpen(true)}
                   onResetFilters={resetFilters}
@@ -357,14 +381,14 @@ function GalleryClientContent({
             {
               kind: 'submenu',
               key: 'version',
-              label: '版本',
-              ariaLabel: `版本 ${VERSION_LABELS[version]}`,
+              label: t('version'),
+              ariaLabel: t('versionLabel', { p0: VERSION_LABELS[version] }),
               icon: ImageIcon,
               trailing: VERSION_LABELS[version],
               items: VERSION_SELECTOR_ORDER.map((item) => ({
                 key: item,
                 label: VERSION_LABELS[item],
-                ariaLabel: `版本 ${VERSION_LABELS[item]}`,
+                ariaLabel: t('versionLabel', { p0: VERSION_LABELS[item] }),
                 checked: item === version,
                 onSelect: () => changeVersion(item),
               })),
@@ -372,16 +396,16 @@ function GalleryClientContent({
           ],
         }}
       />
-      <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label="人物筛选">
-          <SheetHeader>
-            <SheetTitle>人物筛选</SheetTitle>
-            <SheetDescription>
+      <Drawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+        <DrawerContent showCloseButton={false} className="c-filter-sheet" aria-label={t('characterFilters')}>
+          <DrawerHeader className="c-filter-sheet__header">
+            <DrawerTitle>{t('characterFilters')}</DrawerTitle>
+            <DrawerDescription>
               {searchStatusLabel
-                ?? `当前显示 ${candidates.length} / ${data.characters.length} 位人物`}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="c-filter-sheet__body c-scroll-region">
+                ?? t('visibleCharacterCount', { p0: candidates.length, p1: data.characters.length })}
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
             <GalleryFilterControls
               genders={genders}
               onGendersChange={setGenders}
@@ -397,40 +421,41 @@ function GalleryClientContent({
             canReset={canResetFilters}
             onReset={resetFilters}
           />
-        </SheetContent>
-      </Sheet>
-      <header className="c-gallery-topbar">
-        <Topbar>
-          <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? '展开人物筛选栏' : '收起人物筛选栏'}
+        </DrawerContent>
+      </Drawer>
+      <header className="c-gallery-topbar c-app-entrance__topbar">
+        <Topbar className="c-app-entrance__cascade">
+          <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}
             aria-controls="gallery-filter-panel" aria-expanded={!isFilterPanelCollapsed}
             onClick={() => changeSidebar((collapsed) => !collapsed)}>
             <Menu aria-hidden="true" />
           </button>
-          <a className="c-topbar__brand" href="/">道渊 <em>WIKI</em></a>
-          <TopbarMenu label="人物列表">
-            <nav aria-label="道渊 WIKI 主导航">
-              <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />人物列表</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={resolveLoreIndexPath(version)}><BookOpen aria-hidden="true" />设定集</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={resolveFortuneIndexPath(version)}><Sparkles aria-hidden="true" />气运库</WikiMainNavigationLink>
-              <WikiMainNavigationLink href="/changelog"><History aria-hidden="true" />更新日志</WikiMainNavigationLink>
+          <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
+          <TopbarMenu label={t('characterList')}>
+            <nav aria-label={t('wikiMainNavigation')}>
+              <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={resolveLoreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={resolveFortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
             </nav>
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
           <div className="c-topbar__search" role="search">
-            <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={GALLERY_SEARCH_MODES} />
-            <input id="character-search" type="search" aria-label="搜索人物" value={query}
+            <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />
+            <input id="character-search" type="search" aria-label={t('searchCharacters')} value={query}
               onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…'} />
+              placeholder={searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder')} />
           </div>
           <div className="c-topbar__actions">
-            <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label="排行榜"><Trophy aria-hidden="true" /></WikiMainNavigationLink>
+            <NotificationBell className="c-topbar__icon" />
+            <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
             <ThemeToggle />
-            <button type="button" className="c-topbar__icon" aria-label="设置" onClick={openSettings}><Settings aria-hidden="true" /></button>
-            <a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" /><span>工坊</span><ArrowUpRight aria-hidden="true" /></a>
+            <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
+            <a href="/workshop" className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
           </div>
         </Topbar>
       </header>
-      <h1 className="c-gallery-title sr-only">《道渊》人物小全</h1>
+      <h1 className="c-gallery-title sr-only">{t('daoyuanCharacterCatalog')}</h1>
 
       <div className="l-content-layout">
         <FilterPanel
@@ -465,7 +490,7 @@ function GalleryClientContent({
         />
 
         <div
-          className={`l-results-panel${hasResultsState ? ' l-results-panel--empty' : ''}`}
+          className={`l-results-panel c-app-entrance__main${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
           {searchIndexState.status === 'error' ? (
             <GalleryResultsState
@@ -496,6 +521,6 @@ function GalleryClientContent({
           )}
         </div>
       </div>
-    </main>
+    </GalleryPageRoot>
   );
 }

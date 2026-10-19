@@ -310,8 +310,8 @@ describe('DraftWebMcpProvider', () => {
       await expect(activeTools.get('daoyuan.workshop.manage_opening_presets')!.execute({ action: 'create', expectedRevision: 3, value: preset }))
         .resolves.toMatchObject({ ok: true, data: { revision: 4 } });
     });
-    expect(screen.getByRole('textbox', { name: '预设名称' })).toHaveValue('失忆的小琳狐');
-    expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('小琳狐');
+    expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('失忆的小琳狐');
+    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('小琳狐');
     expect(Object.values(persisted.openingPresets)).toEqual([preset]);
     await expect(activeTools.get('daoyuan.workshop.inspect_draft')!.execute({ view: 'opening_preset', entryId: persisted.openingPresetOrder[0] }))
       .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: preset } });
@@ -565,23 +565,16 @@ describe('DraftWebMcpProvider', () => {
       );
     });
 
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_opening_presets')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_assets')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.validate_draft')).toBe(false);
-    });
     expect(submitDraftMock).toHaveBeenCalledWith(currentEditor.draft.draftId, 3);
     expect(releaseLoad).toHaveBeenCalledOnce();
-    expect([...activeTools.keys()]).toEqual([
+    await waitFor(() => expect([...activeTools.keys()]).toEqual([
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.search_registry_targets',
       'daoyuan.workshop.manage_dependencies',
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
-    ]);
+    ]));
   });
 
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {
@@ -598,7 +591,7 @@ describe('DraftWebMcpProvider', () => {
     registerSection(coordinator, 'basic', {
       version: '1.0.0',
       displayName: '冻结草稿',
-      summary: '只读',
+      summary: "Read-only",
       tags: ['story'],
     });
 

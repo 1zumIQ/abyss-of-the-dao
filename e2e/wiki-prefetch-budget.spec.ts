@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/periods';
+import { createRscRequestUrl } from '../apps/wiki/node_modules/vinext/dist/server/app-rsc-cache-busting.js';
 
 type RscRequest = {
   pathname: string;
@@ -8,6 +9,7 @@ type RscRequest = {
   mountedSlots: string | null;
   prefetch: string | null;
   segmentPrefetch: string | null;
+  renderMode: string | null;
 };
 
 const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
@@ -24,6 +26,7 @@ function captureRscRequests(page: Page): RscRequest[] {
       mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
       prefetch: headers['next-router-prefetch'] ?? null,
       segmentPrefetch: headers['next-router-segment-prefetch'] ?? null,
+      renderMode: headers['x-vinext-rsc-render-mode'] ?? null,
     });
   });
   return requests;
@@ -42,52 +45,159 @@ function captureDocumentRequests(page: Page): string[] {
 test.describe('production Wiki prefetch budget', () => {
   test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
 
-  test('mobile intent prefetches one complete target without reviving the previous route', async ({ page }) => {
+  test('mobile intent reuses full content and a shared loading shell', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.mouse.move(8, 100);
     const requests = captureRscRequests(page);
 
     await page.goto('/v53/lore');
-    await expect(page.getByRole('main', { name: '设定集' })).toBeVisible();
+    await expect(page.getByRole('main', { name: "Lore" })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+    })).toBeEnabled();
+    // Observe the hydrated shell before exercising intent prefetch.
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
-    await tabBar.getByRole('link', { name: '变更' }).tap();
+    const tabBar = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    await tabBar.getByRole('link', { name: 'Changelog' }).tap();
     await expect(page).toHaveURL('/changelog');
-    await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+    await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
     await page.waitForTimeout(500);
     requests.splice(0);
 
-    const target = tabBar.getByRole('link', { name: '气运' });
+    const target = tabBar.getByRole('link', { name: 'Fortunes' });
     const targetPath = await target.getAttribute('href');
     expect(targetPath).toMatch(/^\/v\d+\/fortunes$/u);
     const targetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
-      return url.pathname === targetPath && url.searchParams.has('_rsc');
+      return url.pathname === targetPath && url.searchParams.has('_rsc')
+        && !response.request().headers()['x-vinext-rsc-render-mode'];
+    });
+    const targetShellResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === targetPath && url.searchParams.has('_rsc')
+        && response.request().headers()['x-vinext-rsc-render-mode'] === 'prefetch-loading-shell';
     });
     await target.hover();
-    expect((await targetResponse).status()).toBe(200);
+    const response = await targetResponse;
+    expect(response.status()).toBe(200);
+    expect(await response.finished()).toBeNull();
+    const shell = await targetShellResponse;
+    expect(shell.status()).toBe(200);
+    expect(await shell.finished()).toBeNull();
 
-    expect(requests).toEqual([
+    expect(requests).toHaveLength(2);
+    expect(requests).toEqual(expect.arrayContaining([
       expect.objectContaining({
         pathname: targetPath,
         prefetch: null,
         segmentPrefetch: null,
+        renderMode: null,
+        interceptionContext: null,
+        mountedSlots: null,
       }),
-    ]);
+      expect.objectContaining({
+        pathname: targetPath,
+        prefetch: '1',
+        segmentPrefetch: '1',
+        renderMode: 'prefetch-loading-shell',
+        interceptionContext: null,
+        mountedSlots: null,
+      }),
+    ]));
 
     await target.click();
     await expect(page).toHaveURL(targetPath!);
-    await expect(page.getByRole('main', { name: '气运库' })).toBeVisible();
-    await page.waitForTimeout(500);
+    await expect(page.getByRole('main', { name: 'Fortune library' })).toBeVisible();
 
-    expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(1);
+    expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(2);
     expect(requests.filter(({ pathname }) => pathname === '/changelog')).toEqual([]);
     expect(new Set(requests.map(({ pathname }) => pathname))).toEqual(
       new Set([targetPath]),
     );
+  });
+
+  test('only an open Gallery modal contributes mounted-slot request context', async ({ page }) => {
+    const requests = captureRscRequests(page);
+    const character = encodeURIComponent('林若悠');
+    await page.goto(`/v51?q=${character}`);
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+    })).toBeEnabled();
+    await page.getByRole('link', { name: 'View 林若悠 details', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '林若悠', exact: true });
+    await expect(dialog).toBeVisible();
+    expect(requests.filter(({ pathname }) => pathname === `/v51/characters/${character}`))
+      .toContainEqual(expect.objectContaining({ mountedSlots: null, interceptionContext: expect.any(String) }));
+
+    await dialog.getByRole('combobox', { name: 'Detail version' }).click();
+    await page.getByRole('option', { name: '5.0', exact: true }).click();
+    await expect(page).toHaveURL(`/v50/characters/${character}`);
+    await expect(dialog).toBeVisible();
+    expect(requests.filter(({ pathname }) => pathname === `/v50/characters/${character}`))
+      .toContainEqual(expect.objectContaining({ mountedSlots: expect.stringContaining('slot:modal:') }));
+
+    await dialog.getByRole('button', { name: 'Close details' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`/v51?q=${character}`);
+    requests.splice(0);
+    const tabBar = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    await tabBar.getByRole('link', { name: 'Changelog' }).tap();
+    await expect(page).toHaveURL('/changelog');
+    await expect(page.getByRole('main', { name: 'Changelog' })).toBeVisible();
+    const changelogRequests = requests.filter(({ pathname }) => pathname === '/changelog');
+    expect(changelogRequests.length).toBeGreaterThan(0);
+    for (const request of changelogRequests) {
+      expect(request.mountedSlots).toBeNull();
+      expect(request.interceptionContext).toBeNull();
+    }
+  });
+
+  test('a prefetched Fortune shell cannot replace an unresolved Lore route', async ({ page }) => {
+    await page.goto('/v53');
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+    })).toBeEnabled();
+    const sourceCharacter = page.getByRole('link')
+      .and(page.locator('a[href^="/v53/characters/"]')).first();
+    await expect(sourceCharacter).toBeVisible();
+    const tabs = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    const fortunes = tabs.getByRole('link', { name: 'Fortunes', exact: true });
+    const fortunePath = await fortunes.getAttribute('href');
+    const shell = page.waitForResponse(response => new URL(response.url()).pathname === fortunePath
+      && response.request().headers()['x-vinext-rsc-render-mode'] === 'prefetch-loading-shell');
+    const full = page.waitForResponse(response => new URL(response.url()).pathname === fortunePath
+      && new URL(response.url()).searchParams.has('_rsc')
+      && !response.request().headers()['x-vinext-rsc-render-mode']);
+    await fortunes.hover();
+    expect(await (await shell).finished()).toBeNull();
+    expect(await (await full).finished()).toBeNull();
+
+    const lore = tabs.getByRole('link', { name: 'Lore', exact: true });
+    const lorePath = await lore.getAttribute('href');
+    let release!: () => void;
+    const responseHeld = new Promise<void>((resolve) => { release = resolve; });
+    let heldRequests = 0;
+    await page.route(url => url.pathname === lorePath && url.searchParams.has('_rsc'), async route => {
+      heldRequests += 1;
+      await responseHeld;
+      await route.continue();
+    });
+    try {
+      await lore.click({ noWaitAfter: true });
+      await expect.poll(() => heldRequests).toBeGreaterThan(0);
+      await page.evaluate(() => new Promise<void>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }));
+      await expect(sourceCharacter).toBeVisible();
+      await expect(page.getByRole('main', { name: 'Fortune library' })).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(lorePath!);
+    await expect(page.getByRole('main', { name: 'Lore', exact: true })).toBeVisible();
   });
 
   test('rankings stay idle and Gallery links to the concrete latest week', async ({ page }) => {
@@ -97,14 +207,17 @@ test.describe('production Wiki prefetch budget', () => {
     const latestWeekId = getPreviousBeijingWeekId(new Date());
 
     await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
-    await expect(page.getByRole('heading', { name: '排行榜' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Rankings", level: 1 })).toBeVisible();
+    // Rankings registers this mobile back link from an effect, including on desktop.
+    await expect(page.getByRole('banner', { includeHidden: true })
+      .getByRole('link', { includeHidden: true }).and(page.locator('a[href^="/v"]'))).toBeAttached();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
     await page.goto('/v53');
-    await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
-    await expect(page.getByRole('link', { name: '排行榜' })).toHaveAttribute(
+    await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
+    await expect(page.getByRole('link', { name: "Rankings" })).toHaveAttribute(
       'href',
       `/applause/rankings/weekly/${latestWeekId}`,
     );
@@ -118,12 +231,13 @@ test.describe('production Wiki prefetch budget', () => {
 
     await page.goto('/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/102-%E5%8C%96%E7%A5%9E%E6%9C%9F?q=%E6%9C%9F');
     await expect(page.getByRole('heading', { name: '化神期' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
     await page.waitForTimeout(1_500);
 
     expect(rscRequests).toEqual([]);
     documentRequests.splice(0);
 
-    const directory = page.getByRole('navigation', { name: '设定目录' });
+    const directory = page.getByRole('navigation', { name: "Lore directory" });
     const target = directory.getByRole('link', { name: '炼虚期' });
     await target.hover();
     await page.waitForTimeout(300);
@@ -156,6 +270,33 @@ test.describe('production Wiki prefetch budget', () => {
     expect(documentRequests).toEqual([]);
     expect(rscRequests).toHaveLength(1);
   });
+
+  for (const pathname of ['/v53/lore', '/v53/fortunes']) {
+    test(`${pathname} shares rewritten loading shells with source state intact`, async ({ request }) => {
+      const headers = new Headers({
+        Accept: 'text/x-component', RSC: '1', Cookie: 'daoyuan.locale=en',
+        'Next-Router-Prefetch': '1', 'Next-Router-Segment-Prefetch': '1',
+        'X-Vinext-Rsc-Render-Mode': 'prefetch-loading-shell',
+        'Next-Router-State-Tree': encodeURIComponent(JSON.stringify(['v53', {}])),
+        'Next-Url': '/v53', 'X-Vinext-Rsc-State-Fingerprint': 'gallery-source-state',
+      });
+      const url = await createRscRequestUrl(pathname, headers);
+      const readShell = () => request.get(url, { headers: Object.fromEntries(headers) });
+      const first = await readShell();
+      expect(first.status()).toBe(200);
+      const body = await first.body();
+      await expect.poll(async () => (await readShell()).headers()['x-vinext-cache']).toBe('HIT');
+      const hit = await readShell();
+      expect(await hit.body()).toEqual(body);
+
+      // A shell must never satisfy a complete-navigation lookup.
+      const navigation = await request.get(await createRscRequestUrl(pathname, new Headers({ RSC: '1' })), {
+        headers: { RSC: '1', Cookie: 'daoyuan.locale=en' },
+      });
+      expect(navigation.status()).toBe(200);
+      expect(await navigation.body()).not.toEqual(body);
+    });
+  }
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
     const readCanonical = () => request.get('/v53/lore?_rsc=budget-canonical', { headers: { RSC: '1' } });

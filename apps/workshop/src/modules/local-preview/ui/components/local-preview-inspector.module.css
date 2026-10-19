@@ -1,11 +1,10 @@
-/* ==========================================================================
-   节点检查器:头部消息、条目卡、卡内内容差异展开面板与分页。
-   ========================================================================== */
+/* Node inspector: status messages, entry cards, inline content diffs, and pagination. */
 
 .nodeInspector {
   composes: c-scroll-region from global;
   container: node-inspector / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow-y: visible;
   overscroll-behavior-y: auto;
@@ -36,9 +35,65 @@
   min-height: clamp(10rem, 24dvh, 16rem);
   flex: 1;
   place-content: center;
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius-lg);
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  color: var(--text-muted);
   text-align: center;
+}
+
+.nodeInspector__empty h3 {
+  max-inline-size: 16rem;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+.nodeInspector [data-slot="badge"] {
+  border-radius: var(--radius-full);
+}
+
+/* A selected item without entries fills its column with a quiet note instead of bare space. */
+.nodeInspector[data-empty-entries] {
+  display: flex;
+  flex-direction: column;
+}
+
+.nodeInspector[data-empty-entries] > .nodeInspector__entries:empty {
+  display: none;
+}
+
+.nodeInspector__noEntries {
+  display: grid;
+  min-height: 8rem;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 0.0625rem dashed var(--line);
+  border-radius: 0.875rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.nodeInspector__noEntries svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  stroke-width: 1.5;
+}
+
+.nodeInspector__emptyIcon {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  padding: 0.5625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: var(--panel-soft);
+  stroke-width: 1.5;
 }
 
 .nodeInspector__empty h3,
@@ -72,20 +127,22 @@
   line-height: 1.55;
 }
 
-/* 状态消息行:始终保留一行空间,消息出现不引起布局跳动。 */
+/* Reserve one message row so feedback does not shift the layout. */
 .nodeInspector__messageSlot {
   min-height: 1.25rem;
 }
 
-/* 页大小上调后卡片与行距保持自然高度;余量仅作列底留白
-   (--node-inspector-pad-bottom,由 useEntryPageSize 注入)。 */
+/*
+ * Keep natural card heights and spacing after capacity increases. Remaining space becomes bottom padding
+ * injected by useEntryPageSize.
+ */
 .nodeInspector__entries {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--space-3);
 }
 
-/* ---- 条目卡 ---- */
+/* Entry cards. */
 
 .nodeInspectorEntry {
   display: grid;
@@ -94,8 +151,7 @@
   gap: 0.45rem;
   padding: 0.65rem 0.75rem;
   border: 0.0625rem solid var(--line);
-  border-inline-start-width: 0.1875rem;
-  border-radius: var(--radius-md);
+  border-radius: 0.875rem;
   background: var(--panel-raised);
   transition:
     border-color 160ms ease,
@@ -103,12 +159,8 @@
     box-shadow 160ms ease;
 }
 
-.nodeInspectorEntry[data-enabled="true"] {
-  border-inline-start-color: color-mix(in srgb, var(--success) 64%, var(--line));
-}
-
 .nodeInspectorEntry[data-enabled="false"] {
-  border-inline-start-color: color-mix(in srgb, var(--error) 72%, var(--line));
+  border-color: color-mix(in srgb, var(--error) 30%, var(--line));
 }
 
 .nodeInspectorEntry[data-state="changed"] {
@@ -148,9 +200,9 @@
 }
 
 .nodeInspectorEntry__kind {
-  height: 1rem;
-  padding-inline: 0.35rem;
-  border-radius: var(--radius-sm);
+  height: 1.125rem;
+  padding-inline: 0.4375rem;
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   font-size: 0.625rem;
   font-weight: 650;
@@ -222,7 +274,7 @@
   color: var(--text-faint);
 }
 
-/* 底部合并行:左侧变化事实,右侧(右下角)紧凑动作组。 */
+/* Combined footer: change facts on the left and compact actions on the right. */
 .nodeInspectorEntry__foot {
   flex-wrap: wrap;
   align-items: center;
@@ -298,7 +350,7 @@
   transform: rotate(180deg);
 }
 
-/* 展开动效:挂载时淡入下滑;收起即卸载。reduced-motion 由全局兜底。 */
+/* Fade and slide in on mount; unmount on collapse. Global reduced-motion rules apply. */
 .nodeInspectorEntry__expander {
   animation: node-inspector-entry-expand 180ms ease-out;
 }
@@ -315,14 +367,14 @@
   }
 }
 
-/* ---- 条目内容差异面板(卡内联展开) ---- */
+/* Inline entry content diff. */
 
 .entryDetail {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: 0.875rem;
   background: var(--panel-soft);
 }
 
@@ -358,7 +410,7 @@
 
 .entryDetail__skeleton span {
   height: 0.75rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   background: linear-gradient(
     90deg,
     var(--muted) 25%,
@@ -429,7 +481,7 @@
   font-weight: 650;
 }
 
-/* 版本窗格:并排等宽;窄屏纵向堆叠(见文件末尾媒体查询)。 */
+/* Equal-width version panes sit side by side and stack on narrow screens. */
 .entryField__panes {
   display: flex;
   align-items: stretch;
@@ -494,7 +546,7 @@
   margin: 0;
   overflow: auto;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: 0.625rem;
   color: var(--text);
   background: var(--bg);
   font-family: var(--font-mono);

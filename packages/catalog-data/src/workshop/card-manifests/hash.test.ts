@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { cardManifestCodec } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
@@ -12,9 +13,8 @@ describe('CardManifest content hash', () => {
     const canonical = canonicalizeCardManifest(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
     const hash = await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
-    expect(canonical.startsWith('{"data":')).toBe(true);
-    expect(canonical.endsWith(',"schemaVersion":1}')).toBe(true);
-    expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(JSON.parse(canonical)).toEqual(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    expect(hash).toBe(`sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`);
     await expect(computeCardManifestHash(JSON.parse(canonical) as unknown)).resolves.toBe(hash);
   });
 

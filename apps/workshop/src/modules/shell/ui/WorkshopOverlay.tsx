@@ -1,5 +1,4 @@
 'use client';
-
 import {
   Dialog,
   DialogClose,
@@ -7,6 +6,10 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
+import {
+  Drawer,
+  DrawerContent,
+} from '@daoyuan/ui/drawer';
 import {
   Sheet,
   SheetClose,
@@ -25,7 +28,7 @@ const WORKSHOP_OVERLAY_CHROME_CLASSES = {
   title: 'c-workshop-overlay__title',
 } as const;
 
-export const WORKSHOP_MODAL_CHROME_CLASSES = {
+const WORKSHOP_MODAL_CHROME_CLASSES = {
   ...WORKSHOP_OVERLAY_CHROME_CLASSES,
   content: 'c-workshop-overlay__surface c-workshop-overlay__surface--modal',
 } as const;
@@ -55,7 +58,6 @@ export function WorkshopModalContent({
 }
 
 export type WorkshopDrawerContentProps = Omit<ComponentProps<typeof SheetContent>, 'side'> & {
-  side?: 'right' | 'bottom';
   size?: 'compact' | 'default';
 };
 
@@ -63,7 +65,6 @@ export function WorkshopDrawerContent({
   className,
   closeButtonClassName,
   overlayClassName,
-  side = 'right',
   size = 'default',
   ...props
 }: WorkshopDrawerContentProps) {
@@ -79,7 +80,29 @@ export function WorkshopDrawerContent({
         closeButtonClassName,
       )}
       overlayClassName={cn(WORKSHOP_OVERLAY_CHROME_CLASSES.overlay, overlayClassName)}
-      side={side}
+      side="right"
+      {...props}
+    />
+  );
+}
+
+export type WorkshopBottomDrawerContentProps = ComponentProps<typeof DrawerContent>;
+
+/** Bottom drawer on the shared vaul primitive; motion and drag are owned by `@daoyuan/ui/drawer`. */
+export function WorkshopBottomDrawerContent({
+  className,
+  closeButtonClassName,
+  overlayClassName,
+  ...props
+}: WorkshopBottomDrawerContentProps) {
+  return (
+    <DrawerContent
+      className={cn('c-workshop-overlay__surface c-workshop-overlay__surface--sheet', className)}
+      closeButtonClassName={cn(
+        WORKSHOP_OVERLAY_CHROME_CLASSES.closeButton,
+        closeButtonClassName,
+      )}
+      overlayClassName={cn(WORKSHOP_OVERLAY_CHROME_CLASSES.overlay, overlayClassName)}
       {...props}
     />
   );
@@ -147,7 +170,7 @@ export function WorkshopDrawerDescription({
 }
 
 export function WorkshopOverlayBody({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('c-workshop-overlay__body c-scroll-region', className)} {...props} />;
+  return <div className={cn('c-workshop-overlay__body c-scroll-region', className)} data-vaul-no-drag {...props} />;
 }
 
 export function WorkshopOverlayFooter({ className, ...props }: ComponentProps<'div'>) {
@@ -157,6 +180,7 @@ export function WorkshopOverlayFooter({ className, ...props }: ComponentProps<'d
 export {
   Dialog as WorkshopModal,
   DialogClose as WorkshopModalClose,
+  Drawer as WorkshopBottomDrawer,
   Sheet as WorkshopDrawer,
   SheetClose as WorkshopDrawerClose,
   SheetTrigger as WorkshopDrawerTrigger,

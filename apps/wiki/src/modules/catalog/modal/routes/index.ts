@@ -1,6 +1,3 @@
-import type {
-  ModalRoutePrefetchTarget,
-} from '@/modules/catalog/modal/contracts';
 import { isRootModalSlotPath } from './canonical-modal-route';
 import {
   cleanModalRoutePath,
@@ -19,15 +16,14 @@ export {
   type CanonicalModalRoute,
 } from './canonical-modal-route';
 
-export function resolveModalRoutePrefetchTarget(path: string): ModalRoutePrefetchTarget {
+export function resolveModalRoutePrefetchHref(path: string): import('next').Route {
   const { pathname, search } = parseModalRoutePath(path);
   if (isRootModalSlotPath(pathname)) {
     // Source adapters own background query policy. Once they produce a hidden
     // modal href, Modal only strips display hash state before RSC prefetching.
-    const href = `${pathname}${search ? `?${search}` : ''}` as import('next').Route;
-    return { href, dedupeKey: href };
+    return `${pathname}${search ? `?${search}` : ''}` as import('next').Route;
   }
-  return { href: pathname as import('next').Route, dedupeKey: pathname };
+  return pathname as import('next').Route;
 }
 
 function currentCleanModalPath(): string {

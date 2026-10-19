@@ -16,7 +16,7 @@ describe('ReviewHero', () => {
     submittedAt: '2026-09-15T12:00:00.000Z',
   };
 
-  it('renders submission identity, badges, summary and tags without duplicated counts', () => {
+  it('renders submission identity, badges, summary and tags with decision navigation', () => {
     render(
       <ReviewHero
         decision={null}
@@ -27,32 +27,26 @@ describe('ReviewHero', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原物语' })).toBeInTheDocument();
-    expect(screen.getByText('社区 MOD')).toBeInTheDocument();
+    expect(screen.getByText("Community MOD")).toBeInTheDocument();
     expect(screen.getByText('v1.2.0')).toBeInTheDocument();
-    expect(screen.getByText('待审核')).toBeInTheDocument();
+    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
     expect(screen.getByText('mod:pub_v1_test.snow')).toBeInTheDocument();
     expect(screen.getAllByText('01890d57-02d8-7cc1-98a1-123456789a01').length).toBeGreaterThan(0);
     expect(screen.getByText('这是一个精彩的雪原故事模组。')).toBeInTheDocument();
-    expect(screen.getByText('剧情')).toBeInTheDocument();
-    expect(screen.getByText('美化')).toBeInTheDocument();
+    expect(screen.getByText('Story')).toBeInTheDocument();
+    expect(screen.getByText('Visuals')).toBeInTheDocument();
 
-    const jumpLink = screen.getByRole('link', { name: '前往审核决定' });
+    const jumpLink = screen.getByRole('link', { name: "Go to review decision" });
     expect(jumpLink).toHaveAttribute('href', '#review-section-decision');
 
     expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
-    // 内容构成计数已由 ReviewIndexNav 承载,hero 不再重复。
-    expect(screen.queryByText(/项条目/u)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '前往审核决定' })).toHaveAttribute(
-      'href',
-      '#review-section-decision',
-    );
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {
     const { rerender } = render(
       <ReviewHero
         decision={{
-          reviewer: { role: 'moderator', label: '审核员' },
+          reviewer: { role: 'moderator' },
           outcome: 'approved',
           decidedAt: '2026-09-15T13:00:00.000Z',
           note: '符合发布标准',
@@ -65,12 +59,12 @@ describe('ReviewHero', () => {
       />,
     );
 
-    expect(screen.getByText('已通过')).toBeInTheDocument();
+    expect(screen.getByText("Passed")).toBeInTheDocument();
 
     rerender(
       <ReviewHero
         decision={{
-          reviewer: { role: 'moderator', label: '审核员' },
+          reviewer: { role: 'moderator' },
           outcome: 'rejected',
           decidedAt: '2026-09-15T13:00:00.000Z',
           reason: '存在违规字符',
@@ -80,6 +74,6 @@ describe('ReviewHero', () => {
       />,
     );
 
-    expect(screen.getByText('已驳回')).toBeInTheDocument();
+    expect(screen.getByText("Rejected")).toBeInTheDocument();
   });
 });

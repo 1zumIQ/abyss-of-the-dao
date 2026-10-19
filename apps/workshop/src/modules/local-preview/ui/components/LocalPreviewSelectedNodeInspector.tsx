@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
+
 import { useEffect, useState } from 'react';
 
 import {
@@ -69,6 +72,7 @@ export function LocalPreviewSelectedNodeInspector({
   loadEntryContentDetail,
   setPackageIntent,
 }: LocalPreviewSelectedNodeInspectorProps) {
+  const t = useTranslations(localPreviewExplorerMessages);
   const selectedGraphNode = graph.nodes.find(({ nodeId }) => (
     nodeId === selectedNodeId
   )) ?? null;
@@ -138,15 +142,15 @@ export function LocalPreviewSelectedNodeInspector({
   if (visibleState.status === 'loading') {
     return (
       <section className={styles.nodeInspector} role="status">
-        <h3>正在读取详情</h3>
+        <h3>{t("loading_details")}</h3>
       </section>
     );
   }
   if (visibleState.status === 'failed') {
     return (
       <section className={styles.nodeInspector} role="alert">
-        <h3>暂时无法读取详情</h3>
-        <p>请重新选择后再试。</p>
+        <h3>{t("details_temporarily_unavailable")}</h3>
+        <p>{t("select_it_again_and_retry")}</p>
       </section>
     );
   }

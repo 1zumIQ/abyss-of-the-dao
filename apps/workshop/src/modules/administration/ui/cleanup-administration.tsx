@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReactNode } from 'react';
@@ -18,36 +22,18 @@ type CleanupItem = Omit<
 > | Omit<WorkshopPrivateObjectCleanupItemV1, 'privateObjectId'>
   | Omit<WorkshopPublicationCleanupItemV1, 'cleanupBatchId'>;
 
-const uploadStateLabels = Object.freeze({
-  reserved: '等待上传',
-  processing: '处理中',
-  ready: '已就绪',
-  attached: '已关联',
-  failed: '失败',
-  expired: '已过期',
-} satisfies Readonly<Record<string, string>>);
 
-const privateObjectStateLabels = Object.freeze({
-  planned: '等待写入',
-  active: '等待回收',
-  pending_delete: '等待删除',
-  deleted: '已删除',
-} satisfies Readonly<Record<string, string>>);
 
-const publicationStateLabels = Object.freeze({
-  waiting_for_workflows: '等待发布流程结束',
-  pending: '等待清理',
-  running: '清理中',
-  failed: '清理失败',
-  succeeded: '已完成',
-} satisfies Readonly<Record<string, string>>);
 
-function formatDelay(milliseconds: number): string {
+
+
+
+function formatDelay(milliseconds: number, locale: Locale = DEFAULT_LOCALE): string {
   const hours = Math.max(1, Math.floor(milliseconds / (60 * 60 * 1_000)));
-  if (hours < 24) return `${hours} 小时`;
+  if (hours < 24) return translate(messages, locale, "formatdelay.hours", { value1: String(hours) });
   const days = Math.floor(hours / 24);
   const remainingHours = hours % 24;
-  return remainingHours === 0 ? `${days} 天` : `${days} 天 ${remainingHours} 小时`;
+  return remainingHours === 0 ? translate(messages, locale, "formatdelay.days", { value1: String(days) }) : translate(messages, locale, "formatdelay.daysHours", { value1: String(days), value2: String(remainingHours) });
 }
 
 function CleanupRow({
@@ -63,48 +49,50 @@ function CleanupRow({
   pathname: string;
   stateLabels: Readonly<Record<string, string>>;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
     <div className="c-rowlist__row">
       <div className="c-admin-row__main">
         <div className="c-admin-row__title">
           <h3 className="c-admin-row__name">{item.title}</h3>
           <Badge variant={item.scheduling ? 'secondary' : 'destructive'}>
-            {item.scheduling ? '正在安排' : '需要处理'}
+            {item.scheduling ? translateCopy("cleanupreprocessaction.scheduling") : translateCopy("cleanuprow.actionRequired")}
           </Badge>
         </div>
         <p className="c-admin-row__id">
-          {item.publisherLabel ? `发布者 ${item.publisherLabel}` : '平台内容或发布者信息已不可用'}
+          {item.publisherLabel ? translateCopy("cleanuprow.publisher", { value1: String(item.publisherLabel) }) : translateCopy("cleanuprow.platformContentOrPublisherInformationIsUnavailable")}
         </p>
         <dl className="c-admin-facts">
           <div className="c-admin-facts__item">
-            <dt>当前状态</dt>
-            <dd>{stateLabels[item.state] ?? '待核查'}</dd>
+            <dt>{translateCopy("cleanuprow.currentStatus")}</dt>
+            <dd>{stateLabels[item.state] ?? translateCopy("cleanuprow.needsInvestigation")}</dd>
           </div>
           <div className="c-admin-facts__item">
-            <dt>计划处理</dt>
-            <dd>{formatAdministrationDateTime(item.plannedAt)}</dd>
+            <dt>{translateCopy("cleanuprow.scheduled")}</dt>
+            <dd>{formatAdministrationDateTime(item.plannedAt, locale)}</dd>
           </div>
           <div className="c-admin-facts__item">
-            <dt>已延迟</dt>
-            <dd>{formatDelay(item.overdueMilliseconds)}</dd>
+            <dt>{translateCopy("cleanuprow.delayed")}</dt>
+            <dd>{formatDelay(item.overdueMilliseconds, locale)}</dd>
           </div>
           {'attemptCount' in item ? (
             <>
               <div className="c-admin-facts__item">
-                <dt>最近尝试</dt>
+                <dt>{translateCopy("cleanuprow.latestAttempt")}</dt>
                 <dd>
                   {item.latestAttemptAt
-                    ? formatAdministrationDateTime(item.latestAttemptAt)
-                    : '尚无尝试记录'}
+                    ? formatAdministrationDateTime(item.latestAttemptAt, locale)
+                    : translateCopy("cleanuprow.noAttemptsRecorded")}
                 </dd>
               </div>
               <div className="c-admin-facts__item">
-                <dt>尝试次数</dt>
+                <dt>{translateCopy("cleanuprow.attemptCount")}</dt>
                 <dd>{item.attemptCount}</dd>
               </div>
               <div className="c-admin-facts__item">
-                <dt>最近失败</dt>
-                <dd>{item.failureSummary ?? '没有可展示的失败摘要'}</dd>
+                <dt>{translateCopy("cleanuprow.latestFailure")}</dt>
+                <dd>{item.failureSummary ?? translateCopy("cleanuprow.noFailureSummaryAvailable")}</dd>
               </div>
             </>
           ) : null}
@@ -150,11 +138,10 @@ function CleanupSection({
     <section aria-label={title} className="l-stack">
       <div className="l-stack l-stack--sm">
         <h2>{title}</h2>
-        <p className="c-muted">{description}</p>
+        {items.length > 0 ? <p className="c-muted">{description}</p> : null}
       </div>
       {items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">当前没有异常任务</p>
           <p className="c-empty__description">{emptyDescription}</p>
         </div>
       ) : (
@@ -187,11 +174,20 @@ export function UploadCleanupSection({
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const uploadStateLabels = Object.freeze({
+  reserved: translateCopy("uploadstatelabels.awaitingUpload"),
+  processing: translateCopy("uploadstatelabels.processing"),
+  ready: translateCopy("uploadstatelabels.ready"),
+  attached: translateCopy("uploadstatelabels.linked"),
+  failed: translateCopy("uploadstatelabels.failed"),
+  expired: translateCopy("uploadstatelabels.expired"),
+} satisfies Readonly<Record<string, string>>);
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示已超过服务端截止时间，且没有有效处理租约的短期上传。"
-      emptyDescription="短期上传均已结算，或尚未到服务端截止时间。"
+      description={translateCopy("uploadcleanupsection.showsOnlyTemporaryUploadsPastTheServerDeadlineWith")}
+      emptyDescription={translateCopy("uploadcleanupsection.temporaryUploadsHaveSettledOrHaveNotReachedTheir")}
       items={items}
       onReadModelChanged={onReadModelChanged}
       pager={pager}
@@ -202,7 +198,7 @@ export function UploadCleanupSection({
       )}
       resourceKey={(item) => (item as WorkshopUploadCleanupItemV1).uploadIntentId}
       stateLabels={uploadStateLabels}
-      title="上传过期清理"
+      title={translateCopy("uploadcleanupsection.expiredUploadCleanup")}
     />
   );
 }
@@ -218,11 +214,18 @@ export function PrivateObjectCleanupSection({
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const privateObjectStateLabels = Object.freeze({
+  planned: translateCopy("privateobjectstatelabels.awaitingWrite"),
+  active: translateCopy("privateobjectstatelabels.awaitingReclamation"),
+  pending_delete: translateCopy("privateobjectstatelabels.awaitingDeletion"),
+  deleted: translateCopy("privateobjectstatelabels.deleted"),
+} satisfies Readonly<Record<string, string>>);
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示已到回收或重试时间，且当前没有任务在运行的私有资源。"
-      emptyDescription="私有资源回收均已完成，或正在正常等待或重试。"
+      description={translateCopy("privateobjectcleanupsection.showsOnlyPrivateAssetsDueForReclamationOrRetry")}
+      emptyDescription={translateCopy("privateobjectcleanupsection.privateAssetReclamationHasCompletedOrIsWaitingOr")}
       items={items}
       onReadModelChanged={onReadModelChanged}
       pager={pager}
@@ -235,7 +238,7 @@ export function PrivateObjectCleanupSection({
         (item as WorkshopPrivateObjectCleanupItemV1).privateObjectId
       )}
       stateLabels={privateObjectStateLabels}
-      title="私有资源回收"
+      title={translateCopy("privateobjectcleanupsection.privateAssetReclamation")}
     />
   );
 }
@@ -251,11 +254,19 @@ export function PublicationCleanupSection({
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const publicationStateLabels = Object.freeze({
+  waiting_for_workflows: translateCopy("publicationstatelabels.awaitingPublicationWorkflowCompletion"),
+  pending: translateCopy("publicationstatelabels.awaitingCleanup"),
+  running: translateCopy("publicationstatelabels.cleaningUp"),
+  failed: translateCopy("publicationstatelabels.cleanupFailed"),
+  succeeded: translateCopy("publicationstatelabels.completed"),
+} satisfies Readonly<Record<string, string>>);
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未推进，且当前没有任务在运行的发布资源清理。"
-      emptyDescription="发布资源清理均已完成，或正在正常等待或重试。"
+      description={translateCopy("publicationcleanupsection.showsOnlyPublicationAssetCleanupStalledForOverTwo")}
+      emptyDescription={translateCopy("publicationcleanupsection.publicationAssetCleanupHasCompletedOrIsWaitingOr")}
       items={items}
       onReadModelChanged={onReadModelChanged}
       pager={pager}
@@ -268,7 +279,7 @@ export function PublicationCleanupSection({
         (item as WorkshopPublicationCleanupItemV1).cleanupBatchId
       )}
       stateLabels={publicationStateLabels}
-      title="发布资源清理"
+      title={translateCopy("publicationcleanupsection.publicationAssetCleanup")}
     />
   );
 }

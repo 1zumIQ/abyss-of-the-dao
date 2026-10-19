@@ -2,7 +2,7 @@ sandbox_mode = "danger-full-access"
 
 model_verbosity = "high"
 [agents]
-max_concurrent_threads_per_session = 6
+max_concurrent_threads_per_session = 10
 
 [features]
 goals = true

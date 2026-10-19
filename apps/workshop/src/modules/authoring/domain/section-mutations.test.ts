@@ -12,6 +12,8 @@ import {
   reorderDraftStyles,
   updateDraftBasic,
   updateDraftBasicCommandSchemaV1,
+  updateDraftOpeningPresets,
+  updateDraftOpeningPresetsCommandSchemaV2,
   updateDraftReadme,
   updateDraftRelations,
   updateDraftRelationsCommandSchemaV1,
@@ -19,6 +21,15 @@ import {
 } from './section-mutations';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+const otherPresetId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
+const openingPresets = {
+  [presetId]: {
+    displayName: 'Snow',
+    scope: 'partial' as const,
+    values: { protagonist: { name: 'Snow' } },
+  },
+};
 
 describe('Draft section mutation contracts', () => {
   it('strips additive V1 fields and rejects future command versions', () => {
@@ -76,6 +87,48 @@ describe('Draft section mutation contracts', () => {
       entries: {},
       assets: {},
     });
+  });
+
+  it('updates opening presets with the V2 command while preserving other Draft sections', () => {
+    const command = {
+      schemaVersion: 2,
+      data: { draftId, expectedRevision: 3, openingPresets, openingPresetOrder: [presetId] },
+    };
+    const parsed = updateDraftOpeningPresetsCommandSchemaV2.parse({
+      ...command,
+      additiveEnvelopeField: true,
+      data: { ...command.data, additiveDataField: true },
+    });
+    expect(parsed).toEqual(command);
+    expect(updateDraftOpeningPresetsCommandSchemaV2.safeParse({
+      ...command,
+      schemaVersion: 3,
+    }).success).toBe(false);
+
+    const draft = createDraftStyle(
+      updateDraftReadme(createBlankAuthoringDraft('Snow'), '# README\n'),
+      'assets/theme.css',
+      ':root { color: white; }',
+    );
+    expect(updateDraftOpeningPresets(draft, parsed.data)).toEqual({
+      ...draft,
+      openingPresets,
+      ordering: { ...draft.ordering, openingPresetOrder: [presetId] },
+    });
+    expect(draft.openingPresets).toEqual({});
+    expect(draft.ordering.openingPresetOrder).toEqual([]);
+  });
+
+  it.each([
+    { openingPresetOrder: [] },
+    { openingPresetOrder: [presetId, presetId] },
+    { openingPresetOrder: [otherPresetId] },
+    { openingPresetOrder: [presetId, otherPresetId] },
+  ])('rejects a preset order that does not exactly cover the collection: $openingPresetOrder', ({ openingPresetOrder }) => {
+    expect(updateDraftOpeningPresetsCommandSchemaV2.safeParse({
+      schemaVersion: 2,
+      data: { draftId, expectedRevision: 3, openingPresets, openingPresetOrder },
+    }).success).toBe(false);
   });
 
   it('enforces the same 120-character title and summary contract on direct saves', () => {

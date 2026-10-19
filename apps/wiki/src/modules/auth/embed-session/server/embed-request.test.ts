@@ -19,14 +19,25 @@ describe('Auth embed bootstrap request parser', () => {
     }))).resolves.toEqual({ ok: true, grant: 'opaque_grant' });
   });
 
+  it('enforces the byte budget even for an otherwise valid JSON envelope', async () => {
+    const body = JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'opaque_grant' }));
+    const parseBody = (value: string) => parseEmbedBootstrapRequest(new Request('https://example.test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: value,
+    }));
+
+    await expect(parseBody(body.padEnd(1024))).resolves.toEqual({ ok: true, grant: 'opaque_grant' });
+    await expect(parseBody(body.padEnd(1025))).resolves.toEqual({ ok: false });
+  });
+
   it.each([
     '',
     JSON.stringify({}),
     JSON.stringify({ grant: 1 }),
     JSON.stringify({ schemaVersion: 99, data: { grant: 'value' } }),
     '{',
-    'x'.repeat(1025),
-  ])('rejects malformed or oversized input', async (body) => {
+  ])('rejects malformed or unsupported input', async (body) => {
     await expect(parseEmbedBootstrapRequest(new Request('https://example.test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

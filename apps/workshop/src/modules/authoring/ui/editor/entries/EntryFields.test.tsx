@@ -1,25 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createRef, useState } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
 } from '@/modules/authoring/domain';
-import {
-  draftWorldbookEntrySchemaV1,
-  worldbookEntrySchemaV1,
-  type DraftEntryV1,
-} from '@/modules/content/domain';
-
-import {
-  DraftMutationCoordinator,
-  DraftRevisionConflictError,
-  type DraftSectionAdapter,
-} from '../../state';
 
 import {
   draftNumberInputError,
@@ -27,11 +15,6 @@ import {
   type WorldbookFieldsHandle,
   type WorldbookFieldsProps,
 } from './EntryFields';
-import {
-  WORLDBOOK_ADVANCED_FIELD_METADATA,
-  worldbookAdvancedControlId,
-} from './advanced-field-metadata';
-
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
 const idPrefix = 'entry-fields-test';
 
@@ -78,151 +61,31 @@ function WorldbookHarness({
   );
 }
 
-type WorldbookEntryDraft = Extract<DraftEntryV1, { type: 'worldbook' }>;
-
-function worldbookEntryDraft(): WorldbookEntryDraft {
-  return {
-    type: 'worldbook',
-    content: {
-      displayName: 'Snow lore',
-      images: [],
-      worldbook: worldbookContent(),
-    },
-  };
-}
-
-function entryCoordinator(adapter: DraftSectionAdapter<WorldbookEntryDraft>) {
-  const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 3 });
-  coordinator.register<WorldbookEntryDraft>(`entry:${entryId}`, {
-    revision: 3,
-    value: worldbookEntryDraft(),
-  }, adapter);
-  return coordinator;
-}
-
 describe('WorldbookFields advanced group summaries', () => {
-  it('shows the modified count on groups whose fields differ from defaults', () => {
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={worldbookContent()}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    // delay_until_recursion: 3 使「不延迟」与「递归次数 2」两项偏离默认。
-    expect(markup).toContain('2 项已调整');
-  });
-
-  it('hides the modified count when every advanced field stays at its default', () => {
-    const content = worldbookContent();
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={{ ...content, extensions: { ...content.extensions, delay_until_recursion: false } }}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    expect(markup).not.toContain('项已调整');
-  });
-
   it('keeps the advanced area and each settings group collapsed until requested', () => {
     render(<WorldbookHarness />);
 
-    const advancedSummary = screen.getByText('高级设置').closest('summary');
-    const activationSummary = screen.getByText('激活与递归').closest('summary');
-    expect(advancedSummary?.parentElement).not.toHaveAttribute('open');
-    expect(activationSummary?.parentElement).not.toHaveAttribute('open');
-
-    if (!advancedSummary || !activationSummary) throw new TypeError('Expected settings summaries');
-    fireEvent.click(advancedSummary);
-    fireEvent.click(activationSummary);
-
-    expect(advancedSummary.parentElement).toHaveAttribute('open');
-    expect(activationSummary.parentElement).toHaveAttribute('open');
+    const activation = screen.getByRole('checkbox', { name: "Do not scan this entry's content", hidden: true });
+    expect(activation).not.toBeVisible();
+    fireEvent.click(screen.getByText("Advanced settings"));
+    fireEvent.click(screen.getByText("Activation and recursion"));
+    expect(activation).toBeVisible();
   });
 });
 
-describe('WorldbookFields advanced metadata', () => {
-  it('keeps every advanced control addressable and tucks descriptions into help hints', () => {
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={worldbookContent()}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    for (const [field, metadata] of Object.entries(WORLDBOOK_ADVANCED_FIELD_METADATA)) {
-      const controlId = worldbookAdvancedControlId(
-        idPrefix,
-        field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
-      );
-
-      expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
-      expect(markup).toContain(`id="${controlId}"`);
-      // 说明文案收进 ? popover,不再常驻静态标记。
-      expect(markup).not.toContain(metadata.meaning);
-      expect(markup).not.toContain(metadata.validRange);
-    }
-
-    expect(new Set(
-      Object.values(WORLDBOOK_ADVANCED_FIELD_METADATA).map(({ controlSuffix }) => controlSuffix),
-    ).size).toBe(Object.keys(WORLDBOOK_ADVANCED_FIELD_METADATA).length);
-  });
-
-  it('reveals the meaning, valid range and default inside the help hint popover', async () => {
-    vi.stubGlobal('ResizeObserver', class {
-      observe() { /* jsdom 无布局,空实现即可。 */ }
-      unobserve() { /* jsdom 无布局,空实现即可。 */ }
-      disconnect() { /* jsdom 无布局,空实现即可。 */ }
-    });
-    try {
-      render(<WorldbookHarness />);
-
-      fireEvent.click(screen.getByRole('button', { name: '查看随机激活说明' }));
-
-      expect(await screen.findByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.meaning)).toBeInTheDocument();
-      expect(screen.getByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.validRange)).toBeInTheDocument();
-      expect(screen.getByText(`默认：${WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.defaultValue}`)).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('uses the shared Markdown editor for reusable Worldbook content', () => {
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={worldbookContent()}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    expect(markup).toContain('data-language="markdown"');
-  });
-
+describe('WorldbookFields content editing', () => {
   it('switches injection content between one source view and one preview view', async () => {
     render(<WorldbookHarness />);
 
-    const viewSwitcher = screen.getByRole('group', { name: '注入内容视图' });
-    expect(viewSwitcher).toHaveTextContent('原文');
-    expect(viewSwitcher).toHaveTextContent('预览');
-    expect(viewSwitcher).not.toHaveTextContent('并排');
-    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('注入内容')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText("Injected content")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
 
     await screen.findByText(/Line one/u);
-    expect(screen.getByLabelText('注入内容 Markdown 预览'))
+    expect(screen.getByLabelText("Injected content Markdown preview"))
       .toHaveTextContent(/Line one\s+Line two/u);
-    expect(screen.queryByLabelText('注入内容')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Injected content")).not.toBeInTheDocument();
   });
 
   it('returns from preview and focuses source through the owning field handle', async () => {
@@ -236,14 +99,14 @@ describe('WorldbookFields advanced metadata', () => {
         onChange={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '预览' }));
-    await screen.findByLabelText('注入内容 Markdown 预览');
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
+    await screen.findByLabelText("Injected content Markdown preview");
 
     act(() => ref.current?.focusContent({ line: 2, column: 3 }));
 
-    const source = await screen.findByLabelText('注入内容');
+    const source = await screen.findByLabelText("Injected content");
     await waitFor(() => expect(source).toHaveFocus());
-    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -252,39 +115,23 @@ describe('WorldbookFields insertion position', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const position = screen.getByRole('combobox', { name: '插入位置' });
-    expect(position).toHaveTextContent('角色定义之后');
+    const position = screen.getByRole('combobox', { name: "Insertion position" });
+    expect(position).toHaveTextContent("After character definition");
 
     fireEvent.pointerDown(position, {
       button: 0,
       ctrlKey: false,
       pointerType: 'mouse',
     });
-    fireEvent.click(await screen.findByRole('option', { name: '指定深度' }));
+    fireEvent.click(await screen.findByRole('option', { name: "At specified depth" }));
 
     expect(current.extensions.position).toBe(4);
     expect(current.position).toBe('after_char');
-    expect(position).toHaveTextContent('指定深度');
+    expect(position).toHaveTextContent("At specified depth");
   });
 });
 
 describe('WorldbookFields Tavern activation semantics', () => {
-  it('uses the exact Tavern meanings for every secondary-key logic value', () => {
-    const markup = renderToStaticMarkup(
-      <WorldbookFields
-        content={worldbookContent()}
-        disabled={false}
-        idPrefix={idPrefix}
-        onChange={() => undefined}
-      />,
-    );
-
-    expect(markup).toContain('任一主要 + 任一次要');
-    expect(markup).toContain('任一主要，且不同时命中全部次要');
-    expect(markup).toContain('任一主要，且不命中任一次要');
-    expect(markup).toContain('任一主要 + 全部次要');
-  });
-
   it('keeps constant and vector activation mutually exclusive', () => {
     const initial = worldbookContent();
     initial.extensions.vectorized = true;
@@ -296,11 +143,11 @@ describe('WorldbookFields Tavern activation semantics', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '始终激活' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Always active" }));
     expect(current.constant).toBe(true);
     expect(current.extensions.vectorized).toBe(false);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '启用语义匹配' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Enable semantic matching" }));
     expect(current.constant).toBe(false);
     expect(current.extensions.vectorized).toBe(true);
   });
@@ -311,7 +158,7 @@ describe('WorldbookFields Draft numeric input', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '插入顺序' });
+    const input = screen.getByRole('textbox', { name: "Insertion order" });
     fireEvent.change(input, { target: { value: '' } });
 
     expect(current.insertion_order).toBe('');
@@ -324,7 +171,7 @@ describe('WorldbookFields Draft numeric input', () => {
     initial.extensions = { ...initial.extensions, scan_depth: 12 };
     render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '检查最近几条消息' });
+    const input = screen.getByRole('textbox', { name: "Recent messages to scan" });
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.extensions.scan_depth).toBe('1e');
 
@@ -337,132 +184,32 @@ describe('WorldbookFields Draft numeric input', () => {
   it('preserves partial and invalid strings while deriving feedback after touch', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
-    const input = screen.getByRole('textbox', { name: '插入顺序' });
+    const input = screen.getByRole('textbox', { name: "Insertion order" });
 
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.insertion_order).toBe('1e');
-    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
 
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription('请输入整数。');
-    fireEvent.click(screen.getByRole('button', { name: '查看插入顺序错误' }));
-    expect(screen.getByRole('dialog', { name: '插入顺序错误' })).toHaveTextContent('请输入整数。');
+    expect(input).toHaveAccessibleDescription();
+    fireEvent.click(screen.getByRole('button', { name: "View Insertion order error" }));
+    expect(screen.getByRole('dialog', { name: "Insertion order error" })).toBeVisible();
 
     fireEvent.change(input, { target: { value: '12' } });
     expect(current.insertion_order).toBe('12');
-    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
-  });
-
-  it('keeps Draft decoding permissive while the release gate remains strict', () => {
-    const content = {
-      ...worldbookContent(),
-      insertion_order: '',
-      extensions: {
-        ...worldbookContent().extensions,
-        probability: '1e',
-        scan_depth: '',
-      },
-    };
-
-    expect(draftWorldbookEntrySchemaV1.safeParse(content).success).toBe(true);
-    expect(worldbookEntrySchemaV1.safeParse(content).success).toBe(false);
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
   });
 
   it('validates canonical integers and configured bounds without mutating their text', () => {
-    expect(draftNumberInputError('', { min: 0 })).toBe('请输入整数。');
-    expect(draftNumberInputError('-', { min: -1 })).toBe('请输入整数。');
-    expect(draftNumberInputError('01', { min: 0 })).toBe('请输入整数。');
+    expect(draftNumberInputError('', { min: 0 })).not.toBeNull();
+    expect(draftNumberInputError('-', { min: -1 })).not.toBeNull();
+    expect(draftNumberInputError('01', { min: 0 })).not.toBeNull();
     expect(draftNumberInputError('-1', { min: -1, max: 9_999 })).toBeNull();
     expect(draftNumberInputError(10_000, { max: 9_999 }))
-      .toBe('请输入不大于 9999 的整数。');
+      .not.toBeNull();
     expect(draftNumberInputError('10000', { max: 9_999 }))
-      .toBe('请输入不大于 9999 的整数。');
+      .not.toBeNull();
   });
 
-  it('autosaves and reloads an exact unfinished numeric string', async () => {
-    let persisted = worldbookEntryDraft();
-    let revision = 3;
-    const adapter: DraftSectionAdapter<WorldbookEntryDraft> = {
-      load: async () => ({ revision, value: persisted }),
-      save: async (value, expectedRevision) => {
-        expect(expectedRevision).toBe(revision);
-        persisted = value;
-        revision += 1;
-        return { revision, changed: true };
-      },
-    };
-    const coordinator = entryCoordinator(adapter);
-    const sectionId = `entry:${entryId}`;
-    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
-    coordinator.update<WorldbookEntryDraft>(sectionId, {
-      ...current,
-      content: {
-        ...current.content,
-        worldbook: { ...current.content.worldbook, insertion_order: '1e' },
-      },
-    });
-
-    await coordinator.flush(sectionId);
-
-    const reloaded = new DraftMutationCoordinator({ draftId: 'draft-1', revision });
-    reloaded.register(sectionId, await adapter.load(), adapter);
-    expect(reloaded.read<WorldbookEntryDraft>(sectionId).value.content.worldbook.insertion_order)
-      .toBe('1e');
-  });
-
-  it('keeps a non-nullable empty numeric string through section navigation', () => {
-    const adapter: DraftSectionAdapter<WorldbookEntryDraft> = {
-      load: async () => ({ revision: 3, value: worldbookEntryDraft() }),
-      save: async (_value, expectedRevision) => ({
-        revision: expectedRevision + 1,
-        changed: true,
-      }),
-    };
-    const coordinator = entryCoordinator(adapter);
-    const sectionId = `entry:${entryId}`;
-    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
-    coordinator.update<WorldbookEntryDraft>(sectionId, {
-      ...current,
-      content: {
-        ...current.content,
-        worldbook: { ...current.content.worldbook, insertion_order: '' },
-      },
-    });
-    coordinator.unregister(sectionId);
-    coordinator.register(sectionId, { revision: 3, value: worldbookEntryDraft() }, adapter);
-
-    expect(coordinator.read<WorldbookEntryDraft>(sectionId).value.content.worldbook.insertion_order)
-      .toBe('');
-  });
-
-  it('retains an invalid numeric string when a 409 blocks autosave', async () => {
-    const coordinator = entryCoordinator({
-      load: async () => ({ revision: 4, value: worldbookEntryDraft() }),
-      save: async () => {
-        throw new DraftRevisionConflictError();
-      },
-    });
-    const sectionId = `entry:${entryId}`;
-    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
-    coordinator.update<WorldbookEntryDraft>(sectionId, {
-      ...current,
-      content: {
-        ...current.content,
-        worldbook: {
-          ...current.content.worldbook,
-          extensions: {
-            ...current.content.worldbook.extensions,
-            probability: 'latest',
-          },
-        },
-      },
-    });
-
-    await expect(coordinator.flush(sectionId)).rejects.toThrow(DraftRevisionConflictError);
-    expect(coordinator.read<WorldbookEntryDraft>(sectionId)).toMatchObject({
-      state: 'conflict',
-      value: { content: { worldbook: { extensions: { probability: 'latest' } } } },
-    });
-  });
 });

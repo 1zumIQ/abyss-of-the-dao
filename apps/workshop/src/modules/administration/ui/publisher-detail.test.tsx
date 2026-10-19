@@ -101,12 +101,12 @@ describe('PublisherDetail package governance', () => {
   it('offers one package mutation for multiple releases and submits their common token', async () => {
     render(<PublisherDetail {...props()} />);
 
-    expect(screen.getAllByRole('button', { name: `下架 ${packageId}` })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: `下架 ${packageId}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: '下架原因' }), {
+    expect(screen.getAllByRole('button', { name: `Unlist ${packageId}` })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: `Unlist ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Unlisting reason" }), {
       target: { value: 'Policy violation' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `确认下架 ${packageId}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${packageId}` }));
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
     const [url, request] = fetchMutation.mock.calls[0]!;
@@ -121,11 +121,12 @@ describe('PublisherDetail package governance', () => {
   });
 
   it('fails closed instead of selecting the first inconsistent package token', () => {
-    expect(() => PublisherDetail(props(releaseHistory({
+    const invalidProps = props(releaseHistory({
       availabilityRevision: 10,
       availabilityUpdatedAt: '2026-07-21T00:00:00.000Z',
       updatedAt: '2026-07-21T00:00:00.000Z',
-    })))).toThrow(
+    }));
+    expect(() => render(<PublisherDetail {...invalidProps} />)).toThrow(
       /inconsistent.*availability tokens/u,
     );
   });
@@ -155,7 +156,7 @@ describe('PublisherDetail package governance', () => {
       }],
     })} />);
 
-    expect(screen.getByText('操作者：CLI 运维')).toBeInTheDocument();
-    expect(screen.getByText('操作者：系统引导')).toBeInTheDocument();
+    expect(screen.getByText("Operator:CLI operations")).toBeInTheDocument();
+    expect(screen.getByText("Operator:System bootstrap")).toBeInTheDocument();
   });
 });

@@ -12,8 +12,8 @@ import '@/modules/registry/ui/registry.css';
 import './fixture.css';
 
 /**
- * 固定规模与延迟:用例断言的是这些取值下的行为,不做参数化。计数端点延迟取
- * 移动端冷启动量级——既真实,也让"阻断期间看得到加载动画"这一段可稳定断言。
+ * Fixed scale and delay make the tested behavior reproducible. Count latency
+ * models a mobile cold start so the loading animation remains observable.
  */
 const TOTAL_ITEMS = 120;
 const fixtureParams = new URLSearchParams(window.location.search);
@@ -52,8 +52,7 @@ function App() {
     [subset],
   );
 
-  // 采样从点击处理函数里开始:它在 React 的根监听器之前运行,因此整段重排
-  // (渲染、布局、动画)都落在采样窗口内。
+  // Capture begins before React root handling, including render, layout and animation.
   const changeSort = useCallback((next: PublicDirectorySort) => {
     beginSample(`sort-${next}`);
     setSort(next);
@@ -79,7 +78,7 @@ function App() {
           sort={sort}
           onSortChange={changeSort}
           layout="gallery"
-          title="目录内容"
+          title="Directory content"
           titleId="fixture-directory-title"
         />
       </Profiler>

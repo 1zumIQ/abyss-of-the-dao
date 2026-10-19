@@ -1,5 +1,4 @@
 'use client';
-
 import {
   deletedDraftAssetSchemaV1,
   renamedDraftAssetSchemaV1,

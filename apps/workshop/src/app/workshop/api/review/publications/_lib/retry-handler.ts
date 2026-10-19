@@ -4,7 +4,10 @@ import { z } from 'zod';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
@@ -57,11 +60,11 @@ export async function workshopPublicationRetryHttpHandler(
   }
   const boundary = evaluateWorkshopBrowserMutation(request, process.env);
   if (!boundary.ok) {
-    return workshopPublicationHttpError(
-      boundary.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'FORBIDDEN',
-    );
+    return boundary.reason === 'CONFIGURATION_INVALID'
+      ? reportWorkshopBrowserMutationConfigurationFailure(
+        request, workshopPublicationHttpError('SERVICE_UNAVAILABLE'), 'publication', 'retry_publication',
+      )
+      : workshopPublicationHttpError('FORBIDDEN');
   }
   const parameters = await readPublicationParameters(params);
   if (!parameters) return workshopPublicationHttpError('NOT_FOUND');

@@ -46,12 +46,6 @@ export type AuthoringValidationResult = Readonly<{
   validation: AuthoringValidationView;
 }>;
 
-export function validationViewFromEditor(
-  validation: WorkshopAuthoringValidationReadModelV1 | null,
-): AuthoringValidationView | null {
-  return validation;
-}
-
 export function authoringValidationFromRun(
   run: WorkshopAuthorValidationRunTransportV1,
 ): AuthoringValidationResult {

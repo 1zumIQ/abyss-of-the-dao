@@ -8,7 +8,7 @@ import { SafeMarkdown } from '@/modules/registry/ui/SafeMarkdown';
 afterEach(cleanup);
 
 const previews = {
-  authoring: (source: string) => <AuthoringMarkdownPreview assets={[]} value={source} label="预览" className="preview" emptyClassName="empty" emptyMessage="空" />,
+  authoring: (source: string) => <AuthoringMarkdownPreview assets={[]} value={source} label="Preview" className="preview" emptyClassName="empty" emptyMessage="空" />,
   published: (source: string) => <SafeMarkdown source={source} allowedImageUrls={[]} />,
 };
 
@@ -18,8 +18,7 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
     expect(screen.getByRole('heading', { name: '妞妞寻友' })).toBeInTheDocument();
     expect(screen.getByRole('list')).toHaveTextContent('收集线索');
     expect(screen.getByText('继续调查')).toBeInTheDocument();
-    expect(screen.getAllByText('EJS 模板代码')).toHaveLength(4);
-    expect(screen.getAllByText('酒馆模板指令')).toHaveLength(2);
+    expect(screen.getByText("<% const step = getvar('目标'); %>")).toBeInTheDocument();
   });
 
   it('keeps pipes and Markdown punctuation inside inline expressions out of table layout', () => {
@@ -33,9 +32,8 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
 
   it('preserves fenced and inline code examples exactly', () => {
     const example = '<% const example = `value`; %>';
-    const { container } = render(preview(`\`\`\`ejs\n${example}\n\`\`\`\n\n\`@@private\` and \`${example.replaceAll('`', '')}\``));
-    expect(container.querySelector('pre')).toHaveTextContent(example);
-    expect(screen.queryByText('酒馆模板指令')).not.toBeInTheDocument();
+    render(preview(`\`\`\`ejs\n${example}\n\`\`\`\n\n\`@@private\` and \`${example.replaceAll('`', '')}\``));
+    expect(screen.getByText(example, { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText('@@private', { selector: 'code' })).toBeInTheDocument();
   });
 
@@ -68,7 +66,7 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
     expect(container.textContent).toContain('<%= portraitName %>');
     expect(container.textContent).toContain('<%= otherName %>');
     expect(container.textContent).not.toContain('DAOYUANTEMPLATE');
-    expect(container.querySelector('a[href]')).toBeNull();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });

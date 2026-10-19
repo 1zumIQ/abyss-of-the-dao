@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText, CreatorError } from '../i18n';
 import { ref, watch } from 'vue';
 import { companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
 import PresetField from './PresetField.vue';
@@ -13,7 +14,7 @@ watch(() => [props.item, props.kind] as const, () => {
 }, { immediate: true });
 function selectField(field: string) {
   emit('field', field, (value) => {
-    if (typeof value !== 'string') throw new Error('这个预设不能填入文字字段。');
+    if (typeof value !== 'string') throw new CreatorError('This preset cannot fill a text field.');
     fields.value[field] = value;
   });
 }
@@ -25,7 +26,7 @@ function submit() {
     if (fields.value.proficiency?.trim()) input.proficiency = Number(fields.value.proficiency); else delete input.proficiency;
   }
   const result = schema.safeParse(input);
-  if (!result.success) { error.value = !fields.value.name?.trim() ? '请先填写名称。' : '请检查各字段长度；熟练度须为 0–100。'; return; }
+  if (!result.success) { error.value = !fields.value.name?.trim() ? ccText('Enter a name first.') : ccText('Check field lengths. Proficiency must be between 0 and 100.'); return; }
   emit('save', result.data);
 }
 </script>
@@ -71,7 +72,7 @@ function submit() {
       class="cc-form-grid"
     >
       <label class="cc-field cc-field--full">
-        <span>{{ kind === 'technique' ? '功法名称' : '气运名称' }}<span class="cc-required">必填</span>
+        <span>{{ kind === 'technique' ? ccText('Technique name') : ccText('Fortune name') }}<span class="cc-required">{{ ccText('Required') }}</span>
         </span>
         <input
           v-model="fields.name"
@@ -80,7 +81,7 @@ function submit() {
         >
       </label>
       <label class="cc-field cc-field--full">
-        <span>{{ kind === 'technique' ? '功法说明' : '气运效果' }}</span>
+        <span>{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</span>
         <textarea
           v-model="fields.description"
           maxlength="8192"
@@ -90,7 +91,7 @@ function submit() {
       </label>
       <template v-if="kind === 'technique'">
         <label class="cc-field">
-          <span>类型</span>
+          <span>{{ ccText('Type') }}</span>
           <input
             v-model="fields.type"
             maxlength="512"
@@ -98,7 +99,7 @@ function submit() {
           >
         </label>
         <label class="cc-field">
-          <span>功法境界</span>
+          <span>{{ ccText('Technique realm') }}</span>
           <input
             v-model="fields.realm"
             maxlength="512"
@@ -106,7 +107,7 @@ function submit() {
           >
         </label>
         <label class="cc-field">
-          <span>熟练度（%）</span>
+          <span>{{ ccText('Proficiency (%)') }}</span>
           <input
             :value="fields.proficiency"
             type="number"
@@ -132,14 +133,14 @@ function submit() {
         class="cc-button cc-button--primary"
         :disabled="disabled"
       >
-        {{ item ? '保存修改' : '添加' }}
+        {{ item ? ccText('Save changes') : ccText('Add') }}
       </button>
       <button
         type="button"
         class="cc-button cc-button--quiet"
         @click="emit('cancel')"
       >
-        取消
+        {{ ccText('Cancel') }}
       </button>
     </div>
   </form>

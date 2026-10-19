@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
+
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
@@ -22,6 +25,7 @@ import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
+import { presentDraftSaveMessage } from '../../failures';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
@@ -32,7 +36,7 @@ import { entryFieldIdForPointer, focusEditorElement, focusTextPosition } from '.
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import { RegexFields, WorldbookFields, type WorldbookFieldsHandle } from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
-import { ENTRY_TYPE_COPY as TYPE_COPY } from './EntryOrderGroup';
+import { getEntryTypeCopy } from './EntryOrderGroup';
 
 export interface EntryEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
@@ -64,6 +68,8 @@ export function EntryEditor({
   textPosition,
   variant = 'full',
 }: EntryEditorProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
   const adapter = useMemo(() => ({
     load: async () => {
@@ -114,7 +120,7 @@ export function EntryEditor({
     pointer: 'pointer' in issue.locator ? issue.locator.pointer ?? '' : '',
     severity: issue.severity,
   }));
-  const localIssues = localEntryIssues(entry)
+  const localIssues = localEntryIssues(entry, locale)
     .map((issue) => ({
       ...issue,
       fieldId: entryFieldIdForPointer(entry, idPrefix, issue.pointer),
@@ -157,6 +163,7 @@ export function EntryEditor({
       // structural mutation cannot invalidate an unsaved ordering document.
       await coordinator.flush('entries');
       await controller.structural(
+        'delete_draft_entry',
         (expectedRevision) => deleteEntry({ draftId: initial.draftId, entryId: initial.entryId, expectedRevision }),
         ['entries'],
       );
@@ -175,6 +182,7 @@ export function EntryEditor({
     try {
       await coordinator.flush('entries');
       await controller.structural(
+        'convert_draft_entry',
         (expectedRevision) => convertEntry({
           draftId: initial.draftId,
           entryId: initial.entryId,
@@ -210,12 +218,12 @@ export function EntryEditor({
               <h3 id="entry-editor-title" tabIndex={-1} title={entryLabel}>
                 {entryLabel}
               </h3>
-              <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
+              <Badge variant="outline">{getEntryTypeCopy(locale)[entry.type]}</Badge>
             </div>
-            <p className="c-entries-editor__id">条目 ID <code className="c-mono">{initial.entryId}</code></p>
+            <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{initial.entryId}</code></p>
           </div>
           <div className="c-entries-editor__actions">
-            <FeedbackHint label="条目保存" message={controller.snapshot.message} />
+            <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
             {entry.type === 'worldbook' ? (
               <Button
                 type="button"
@@ -224,7 +232,7 @@ export function EntryEditor({
                 disabled={!editable || pending !== null}
                 onClick={() => void convert('character').catch(() => undefined)}
               >
-                {pending === 'convert' ? '正在转换…' : '转换为角色'}
+                {pending === 'convert' ? translateCopy("entryeditor.converting") : translateCopy("entryeditor.convertToCharacter")}
               </Button>
             ) : null}
             {entry.type === 'character' ? (
@@ -240,11 +248,11 @@ export function EntryEditor({
                 ) : (
                   <BookOpen aria-hidden="true" data-icon="inline-start" />
                 )}
-                {pending === 'convert' ? '转换中' : '转为世界书'}
+                {pending === 'convert' ? translateCopy("converting2") : translateCopy("entryeditor.convertToWorldbook")}
               </Button>
             ) : null}
             {entry.type === 'regex' ? (
-              <p className="c-entries-editor__note">Regex 条目不能转换为其他类型。</p>
+              <p className="c-entries-editor__note">{translateCopy("entryeditor.regexEntriesCannotBeConvertedToOtherTypes")}</p>
             ) : null}
             <Button
               ref={deleteButtonRef}
@@ -254,14 +262,13 @@ export function EntryEditor({
               disabled={!editable || pending !== null}
               onClick={() => setDeleteOpen(true)}
             >
-              删除条目
-            </Button>
+              {translateCopy("entryeditor.deleteEntry")}</Button>
           </div>
         </header>
       ) : (
         <div className="c-entries-editor__title-row">
-          <h3 id="entry-editor-title">角色内容</h3>
-          <FeedbackHint label="角色内容保存" message={controller.snapshot.message} />
+          <h3 id="entry-editor-title">{translateCopy("entryeditor.characterContent")}</h3>
+          <FeedbackHint label={translateCopy("entryeditor.characterContentSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
         </div>
       )}
 
@@ -270,8 +277,8 @@ export function EntryEditor({
           role="status"
           title={
             hasErrors
-              ? (authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段')
-              : '条目提醒'
+              ? (authoritativeIssues.length > 0 ? translateCopy("entryeditor.currentEntryIssues") : translateCopy("entryeditor.fieldsToFix"))
+              : translateCopy("entryeditor.entryNotices")
           }
           tone={hasErrors ? 'error' : 'warning'}
           action={!hasErrors && onCloseAllRecursion ? (
@@ -281,7 +288,7 @@ export function EntryEditor({
               disabled={!editable || closeAllRecursionPending}
               onClick={onCloseAllRecursion}
             >
-              {closeAllRecursionPending ? '正在关闭…' : '关闭所有条目递归'}
+              {closeAllRecursionPending ? translateCopy("entryeditor.closing") : translateCopy("entryeditor.disableRecursionForAllEntries")}
             </Button>
           ) : undefined}
         >
@@ -303,16 +310,14 @@ export function EntryEditor({
                     className="c-entries-issues__fix"
                     onClick={() => controller.update(withEntryRecursionDisabled(entry))}
                   >
-                    关闭递归
-                  </button>
+                    {translateCopy("entryeditor.disableRecursion")}</button>
                 ) : null}
               </li>
             ))}
           </ul>
           {hasErrors ? (
             <p className="c-entries-issues__help">
-              修正后，请在「版本与提交」重新校验。
-            </p>
+              {translateCopy("entryeditor.afterFixingIssuesValidateAgainInVersionsAndSubmission")}</p>
           ) : null}
         </WorkshopNotice>
       ) : null}
@@ -335,13 +340,11 @@ export function EntryEditor({
           <Field>
             <div className="c-entries-field-label-row">
               <FieldLabel htmlFor={`${idPrefix}-display-name`}>
-                {entry.type === 'character' ? '角色名称' : '世界书名称'}
+                {entry.type === 'character' ? translateCopy("entryeditor.characterName") : translateCopy("entryeditor.worldbookName")}
               </FieldLabel>
               {entry.type === 'character' ? (
-                <WorkshopHelpHint label="角色名称" size="compact">
-                  请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
-                  名称编辑完成后会默认加入主要关键词并去重。
-                </WorkshopHelpHint>
+                <WorkshopHelpHint label={translateCopy("entryeditor.characterName")} size="compact">
+                  {translateCopy("entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr")}</WorkshopHelpHint>
               ) : null}
             </div>
             <Input
@@ -370,8 +373,8 @@ export function EntryEditor({
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
-                <h4 id={`entry-${initial.entryId}-worldbook`}>{variant === 'single_character' ? '角色设定' : '世界书正文'}</h4>
-                <WorkshopHelpHint label={variant === 'single_character' ? '角色设定' : '世界书正文'} size="compact">{variant === 'single_character' ? '写下角色的身份、性格、经历和其他设定。' : '这些内容按世界书规则参与关键词匹配并注入对话。'}</WorkshopHelpHint>
+                <h4 id={`entry-${initial.entryId}-worldbook`}>{variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")}</h4>
+                <WorkshopHelpHint label={variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")} size="compact">{variant === 'single_character' ? translateCopy("entryeditor.describeTheCharacterSIdentityPersonalityHistoryAndOther") : translateCopy("entryeditor.thisContentMatchesKeywordsAndIsInjectedIntoConversations")}</WorkshopHelpHint>
               </div>
             </div>
             <WorldbookFields
@@ -389,7 +392,7 @@ export function EntryEditor({
 
       {variant === 'full' ? (
         <details className="c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
-          <summary>查看条目数据（只读）</summary>
+          <summary>{translateCopy("entryeditor.viewEntryDataReadOnly")}</summary>
           {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
         </details>
       ) : null}
@@ -403,9 +406,9 @@ export function EntryEditor({
             deleteButtonRef.current.focus({ preventScroll: true });
           }
         }}
-        title="删除条目？"
-        description="删除后当前草稿不再包含此条目；已发布的历史版本不会改变。"
-        confirmLabel="删除条目"
+        title={translateCopy("deleteEntry2")}
+        description={translateCopy("entryeditor.theEntryWillBeRemovedFromTheCurrentDraft")}
+        confirmLabel={translateCopy("entryeditor.deleteEntry")}
         destructive
         busy={pending === 'delete'}
         onConfirm={() => void removeEntry().catch(() => undefined)}

@@ -1,6 +1,7 @@
 'use client';
-
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from '../messages';
 
 import {
   DraftMutationObservationError,
@@ -8,7 +9,7 @@ import {
   DraftRevisionConflictError,
   DraftMutationRequestError,
   getWorkshopAuthoringFailureDetails,
-  presentWorkshopAuthoringFailure as presentDraftMutationFailure,
+  type DraftSaveMessage,
 } from '../failures';
 
 export {
@@ -18,6 +19,8 @@ export {
   DraftMutationRequestError,
   presentWorkshopAuthoringFailure as presentDraftMutationFailure,
 } from '../failures';
+
+type DraftMessageKey = keyof typeof messages.en;
 
 export type DraftSaveState =
   | 'clean'
@@ -52,15 +55,36 @@ export type DraftStructuralMutationResult = Readonly<{
 
 export type DraftDirtyOrigin = 'human' | 'agent';
 
+export type DraftStructuralOperation =
+  | 'validate_draft'
+  | 'submit_draft'
+  | 'attach_image'
+  | 'rename_draft_asset'
+  | 'delete_draft_asset'
+  | 'delete_draft_cover'
+  | 'create_draft_entry'
+  | 'import_draft_entries'
+  | 'convert_draft_entry'
+  | 'reorder_draft_entries'
+  | 'delete_draft_entry'
+  | 'delete_draft_entries'
+  | 'disable_draft_entry_recursion'
+  | 'create_draft_style'
+  | 'delete_draft_style'
+  | 'save_draft_relations'
+  | 'save_opening_presets';
+
+export type DraftDiagnosticOperation = DraftStructuralOperation | 'draft_save';
+
 export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   value: Value;
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
-  message: string | null;
+  message: DraftSaveMessage | null;
   code?: string | null;
   failureId?: string | null;
-  operation?: string | null;
+  operation?: DraftDiagnosticOperation | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -83,6 +107,7 @@ export type DraftAgentReplaceAndFlushResult = Readonly<{
 
 export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResult> = Readonly<{
   sectionId: string;
+  operation: DraftStructuralOperation;
   expectedRevision: number;
   mutate: (expectedRevision: number) => Promise<Result>;
   reloadSectionIds: readonly string[];
@@ -106,12 +131,23 @@ type MutableSection = {
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
-  message: string | null;
+  message: DraftSaveMessage | null;
   code?: string | null;
   failureId?: string | null;
-  operation?: string | null;
+  operation?: DraftDiagnosticOperation | null;
   dirtyOrigin?: DraftDirtyOrigin;
 };
+
+/** Clears the visible failure diagnostics, optionally naming the operation in flight. */
+function resetDiagnostics(
+  section: MutableSection,
+  operation: DraftDiagnosticOperation | null = null,
+): void {
+  section.message = null;
+  section.code = null;
+  section.failureId = null;
+  section.operation = operation;
+}
 
 function defaultEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -187,10 +223,7 @@ export class DraftMutationCoordinator {
       if (current.generation === current.savedGeneration && read.revision >= this.#revision) {
         current.value = read.value;
         current.state = 'clean';
-        current.message = null;
-        current.code = null;
-        current.failureId = null;
-        current.operation = null;
+        resetDiagnostics(current);
         delete current.dirtyOrigin;
         this.#revision = read.revision;
       }
@@ -211,7 +244,7 @@ export class DraftMutationCoordinator {
     if (stale) {
       // A prefetched page or an independent shell read can be newer than
       // this section. Never pair old content with the newer write revision.
-      this.#block(sectionId, '这项内容来自较旧的草稿版本，请重新载入最新草稿。');
+      this.#block(sectionId, 'draftsave.olderDraft');
     } else {
       this.#publish();
     }
@@ -235,14 +268,12 @@ export class DraftMutationCoordinator {
     section.value = value;
     section.generation += 1;
     section.dirtyOrigin = 'human';
-    section.state = this.#blocked ? 'conflict' : 'dirty';
-    section.message = this.#blocked
-      ? '检测到版本冲突；已保留本页输入，重新载入前不会继续保存。'
-      : null;
-    if (!this.#blocked) {
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+    if (this.#blocked) {
+      section.state = 'conflict';
+      section.message = { messageKey: 'draftsave.reloadRequired' };
+    } else {
+      section.state = 'dirty';
+      resetDiagnostics(section);
     }
     this.#publish();
   }
@@ -273,9 +304,7 @@ export class DraftMutationCoordinator {
       section.generation += 1;
       section.dirtyOrigin = 'agent';
       section.state = 'dirty';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
+      resetDiagnostics(section);
       this.#publish();
       await this.#flushNow(input.sectionId);
 
@@ -303,48 +332,18 @@ export class DraftMutationCoordinator {
     return flushing;
   }
 
-  async reconcile<Value>(sectionId: string): Promise<DraftSectionRead<Value>> {
-    return this.#enqueue(async () => {
-      const section = this.#requireSection(sectionId);
-      if (this.#blocked) throw new DraftRevisionConflictError();
-      section.state = 'reconciling';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
-      this.#activeSection = sectionId;
-      this.#publish();
-      try {
-        const loaded = await section.adapter.load();
-        if (loaded.revision < this.#revision) {
-          return this.#conflict(sectionId, '服务器返回了较旧的草稿版本');
-        }
-        this.#revision = loaded.revision;
-        if (section.generation === section.savedGeneration) {
-          section.value = loaded.value;
-        }
-        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
-        this.#publish();
-        return loaded as DraftSectionRead<Value>;
-      } finally {
-        this.#activeSection = null;
-        this.#publish();
-      }
-    });
-  }
-
   async structural(
     sectionId: string,
+    operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds: readonly string[] = [sectionId],
-    operation?: string,
   ): Promise<void> {
     await this.flush(sectionId);
     await this.#enqueue(() => this.#structuralNow(
       sectionId,
       mutate,
       reloadSectionIds,
-      operation ?? null,
+      operation,
     ));
   }
 
@@ -376,7 +375,7 @@ export class DraftMutationCoordinator {
         input.sectionId,
         input.mutate,
         input.reloadSectionIds,
-        null,
+        input.operation,
       );
       if (execution.reloadFailed) throw new DraftStructuralReloadError();
       return execution.result;
@@ -400,10 +399,7 @@ export class DraftMutationCoordinator {
       const sentGeneration = section.generation;
       const sentValue = section.value;
       section.state = 'saving';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section, 'draft_save');
       this.#activeSection = sectionId;
       this.#publish();
 
@@ -415,7 +411,7 @@ export class DraftMutationCoordinator {
       } catch (error) {
         Object.assign(section, getWorkshopAuthoringFailureDetails(error));
         if (error instanceof DraftRevisionConflictError) {
-          return this.#conflict(sectionId, presentDraftMutationFailure(error));
+          return this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
         }
         if (error instanceof DraftMutationRequestError && error.uncertain) {
           const matched = await this.#reconcileUncertain(
@@ -427,7 +423,7 @@ export class DraftMutationCoordinator {
           return;
         }
         section.state = 'error';
-        section.message = presentDraftMutationFailure(error);
+        section.message = { error };
         this.#publish();
         throw error;
       } finally {
@@ -435,14 +431,11 @@ export class DraftMutationCoordinator {
       }
     }
 
-    // 没有待保存内容时，flush 不代表重试失败过的操作；保留 error 状态，
-    // 避免普通“重新保存”把仍待恢复的失败伪装成已保存。
+    // With no pending changes, flush does not retry a failed operation; preserve its error state.
+    // An ordinary save retry must not present an unresolved operation failure as saved.
     if (section.state !== 'error') {
       section.state = 'clean';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       delete section.dirtyOrigin;
     }
     this.#publish();
@@ -455,31 +448,28 @@ export class DraftMutationCoordinator {
   ): Promise<boolean> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = '正在确认服务器是否已经保存…';
+    section.message = { messageKey: 'draftsave.confirmingSave' };
     this.#publish();
     try {
       const loaded = await section.adapter.load();
       if (loaded.revision < this.#revision) {
-        this.#conflict(sectionId, '无法确认最近一次保存结果');
+        this.#conflict(sectionId, 'draftsave.saveUnconfirmed');
         return false;
       }
       const equal = section.adapter.equal ?? defaultEqual;
       if (!equal(loaded.value, sentValue)) {
-        this.#conflict(sectionId, '服务器内容与刚才发送的版本不一致');
+        this.#conflict(sectionId, 'draftsave.contentChanged');
         return false;
       }
       this.#revision = loaded.revision;
       section.savedGeneration = sentGeneration;
       if (section.generation === sentGeneration) delete section.dirtyOrigin;
       section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       this.#publish();
       return true;
-    } catch (error) {
-      this.#conflict(sectionId, `无法确认最近一次保存结果：${presentDraftMutationFailure(error)}`);
+    } catch {
+      this.#conflict(sectionId, 'draftsave.saveUnconfirmed');
       return false;
     }
   }
@@ -491,7 +481,7 @@ export class DraftMutationCoordinator {
   ): Promise<void> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
-    section.message = '正在确认服务器是否执行了这项操作…';
+    section.message = { messageKey: 'draftsave.confirmingAction' };
     this.#publish();
     try {
       const loaded = await section.adapter.load();
@@ -506,20 +496,17 @@ export class DraftMutationCoordinator {
         this.#publish();
         return;
       }
-      this.#conflict(sectionId, '无法确认这项操作是否已经执行；请重新载入最新草稿');
+      this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
     } catch (reconcileError) {
       if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
-      this.#conflict(
-        sectionId,
-        `无法确认这项操作是否已经执行：${presentDraftMutationFailure(reconcileError)}`,
-      );
+      this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
     }
   }
 
   #acceptRevision(revision: number, sectionId: string): void {
     if (!Number.isSafeInteger(revision) || revision < this.#revision) {
-      this.#conflict(sectionId, '服务器返回了无效的草稿 revision');
-      throw new DraftRevisionConflictError('服务器返回了无效的草稿 revision');
+      this.#conflict(sectionId, 'draftsave.latestDraftUnconfirmed');
+      throw new DraftRevisionConflictError("The server returned an invalid draft revision");
     }
     this.#revision = revision;
     this.#publish();
@@ -540,15 +527,12 @@ export class DraftMutationCoordinator {
     sectionId: string,
     mutate: (expectedRevision: number) => Promise<Result>,
     reloadSectionIds: readonly string[],
-    operation: string | null,
+    operation: DraftStructuralOperation,
   ): Promise<DraftStructuralExecution<Result>> {
     if (this.#blocked) throw new DraftRevisionConflictError();
     const section = this.#requireSection(sectionId);
     section.state = 'saving';
-    section.message = null;
-    section.code = null;
-    section.failureId = null;
-    section.operation = operation;
+    resetDiagnostics(section, operation);
     this.#activeSection = sectionId;
     this.#publish();
 
@@ -575,30 +559,22 @@ export class DraftMutationCoordinator {
             : 'dirty';
         } catch (reloadError) {
           Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
+          reloadSection.operation = operation;
           // The mutation revision has already been accepted. Even an invalid
           // refresh revision cannot undo that acknowledgement.
-          this.#block(
-            reloadId,
-            `操作已经完成，但无法刷新本地内容：${presentDraftMutationFailure(
-              reloadError,
-              '未能读取最新草稿，请稍后重新读取；若仍失败，请复制诊断信息反馈问题。',
-            )}`,
-          );
+          this.#block(reloadId, 'failure.reloadAfterCommit');
           return { result, reloadFailed: true };
         }
       }
       section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
       if (section.state === 'clean') delete section.dirtyOrigin;
-      section.message = null;
-      section.code = null;
-      section.failureId = null;
-      section.operation = null;
+      resetDiagnostics(section);
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
       Object.assign(section, getWorkshopAuthoringFailureDetails(error));
       if (error instanceof DraftRevisionConflictError) {
-        this.#conflict(sectionId, presentDraftMutationFailure(error));
+        this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
       }
       if (error instanceof DraftMutationRequestError && error.uncertain) {
         await this.#reconcileUncertainStructural(
@@ -609,7 +585,7 @@ export class DraftMutationCoordinator {
       }
       section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
       if (section.state === 'error') delete section.dirtyOrigin;
-      section.message = presentDraftMutationFailure(error);
+      section.message = { error };
       this.#publish();
       throw error;
     } finally {
@@ -618,22 +594,17 @@ export class DraftMutationCoordinator {
     }
   }
 
-  #conflict(sectionId: string, message: string): never {
-    this.#block(sectionId, message);
-    throw new DraftRevisionConflictError(message, this.#requireSection(sectionId).failureId);
+  #conflict(sectionId: string, messageKey: DraftMessageKey): never {
+    this.#block(sectionId, messageKey);
+    throw new DraftRevisionConflictError(translate(messages, 'en', messageKey), this.#requireSection(sectionId).failureId);
   }
 
-  #block(sectionId: string, message: string): void {
+  #block(sectionId: string, messageKey: DraftMessageKey): void {
     this.#blocked = true;
     for (const [id, section] of this.#sections) {
       section.state = 'conflict';
-      if (id !== sectionId) {
-        section.code = null;
-        section.failureId = null;
-      }
-      section.message = id === sectionId
-        ? message
-        : '另一项操作需要重新载入；所有自动保存已停止。';
+      if (id !== sectionId) resetDiagnostics(section);
+      section.message = { messageKey: id === sectionId ? messageKey : 'draftsave.autosavePaused' };
     }
     this.#publish();
   }

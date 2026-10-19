@@ -15,6 +15,7 @@ type TurboConfig = Readonly<{
     dependsOn?: readonly string[];
     env?: readonly string[];
     inputs?: readonly string[];
+    outputs?: readonly string[];
     passThroughEnv?: readonly string[];
   }>>>;
 }>;
@@ -47,12 +48,14 @@ const unitTestPackages = [
   'packages/catalog-data/package.json',
   'packages/cloudflare-waf/package.json',
   'packages/monitoring/package.json',
+  'packages/notifications/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
   'tooling/verification/package.json',
 ].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
 const appTurbo = {
+  catalogData: readJson<TurboConfig>('packages/catalog-data/turbo.json'),
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
@@ -74,6 +77,23 @@ describe('monorepo operational safety', () => {
     expect(catalogDataPackage.scripts?.['build:data']).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
     expect(catalogDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
     expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
+  });
+
+  it('shares non-mutating Catalog freshness validation with builds and checks', () => {
+    expect(catalogDataPackage.scripts?.build).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
+    expect(catalogDataPackage.scripts?.build).toContain('build-data.integration.test.ts');
+    expect(catalogDataPackage.scripts?.['test:unit'])
+      .toContain('--exclude src/build/build-data.integration.test.ts');
+    expect(appTurbo.catalogData.tasks?.build).toMatchObject({
+      dependsOn: [],
+      outputs: [],
+      passThroughEnv: [],
+      inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
+    });
+    expect(appTurbo.catalogData.tasks?.['test:unit']?.dependsOn)
+      .toEqual(expect.arrayContaining(['^typecheck', 'build']));
+    expect(turbo.tasks?.['build:script']?.dependsOn).toContain('^build');
+    expect(turbo.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
   });
 
   it('defaults to Cloudflare and selects one consistent build provider', () => {
@@ -436,13 +456,18 @@ describe('monorepo operational safety', () => {
       'test:e2e:navigation',
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
-      'verify:http-semantics',
+      'verify:vercel:optional',
     ]) {
       expect(verify).toContain(required);
     }
     expect(audit).toContain('--prod');
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
+    expect(verify).not.toContain('pnpm build:vercel');
+    const vercel = rootPackage.scripts?.['verify:vercel'] ?? '';
+    expect(vercel).toContain('pnpm build:vercel');
+    expect(vercel).toContain('verify:route-runtime-boundaries --assume-fresh');
+    expect(vercel).toContain('verify:next-build-budgets --assume-fresh');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
   });

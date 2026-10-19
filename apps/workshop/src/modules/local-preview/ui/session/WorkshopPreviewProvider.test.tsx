@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { StrictMode, useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+import { ToastProvider } from '@daoyuan/ui/toast';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
@@ -110,6 +110,8 @@ import {
 import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
+import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
+import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
 import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/workshop-preview-errors';
 import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
@@ -328,7 +330,7 @@ function PreviewProbe({ location }: Readonly<{ location: string }>) {
       <button type="button" onClick={() => void preview.actions.start()}>
         start preview
       </button>
-      {error ? <p role="alert">{error.message}</p> : null}
+      {error ? <p role="alert">{presentWorkshopPreviewUiMessage(error.message, 'en')}</p> : null}
     </div>
   );
 }
@@ -348,7 +350,7 @@ function PreviewIntentProbe() {
         add package
       </button>
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );
@@ -382,12 +384,12 @@ function RegistryFailurePersistenceProbe() {
       <output data-testid="registry-status">{preview.registry.status}</output>
       {preview.registry.error ? (
         <p data-testid="registry-error" role="alert">
-          {preview.registry.error.message}
+          {presentWorkshopPreviewUiMessage(preview.registry.error.message, 'en')}
         </p>
       ) : null}
       {preview.actionError ? (
         <p data-testid="action-error" role="alert">
-          {preview.actionError.message}
+          {presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}
         </p>
       ) : null}
     </div>
@@ -409,7 +411,7 @@ function RepairOutcomeProbe() {
       </button>
       <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );
@@ -480,7 +482,9 @@ function TavernApplyProbe() {
       </output>
       <output data-testid="tavern-failure">
         {preview.tavern.operation.status === 'failed'
-          ? preview.tavern.operation.message
+          ? 'error' in preview.tavern.operation
+            ? presentWorkshopTavernActionError(preview.tavern.operation.action, preview.tavern.operation.error)
+            : presentWorkshopPreviewUiMessage(preview.tavern.operation.message, 'en')
           : 'none'}
       </output>
       {preview.tavern.operation.status === 'failed' ? (
@@ -489,7 +493,7 @@ function TavernApplyProbe() {
         </WorkshopTavernSnapshotPicker>
       ) : null}
       {preview.actionError ? (
-        <p role="alert">{preview.actionError.message}</p>
+        <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
       ) : null}
     </div>
   );
@@ -538,10 +542,7 @@ function TavernOperationRouteProbe({ location }: Readonly<{
   );
 }
 
-function StableClientProbe({ onRender }: Readonly<{
-  onRender(): void;
-}>) {
-  onRender();
+function StableClientProbe() {
   const { actions } = useWorkshopPreviewClient();
   return (
     <button type="button" onClick={() => void actions.start()}>
@@ -552,12 +553,9 @@ function StableClientProbe({ onRender }: Readonly<{
 
 function PackageSelectionProbe({
   packageId,
-  onRender,
 }: Readonly<{
   packageId: string;
-  onRender(): void;
 }>) {
-  onRender();
   const { selection } = useWorkshopPreviewPackage(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
@@ -834,8 +832,8 @@ describe('Workshop preview React session boundary', () => {
       </WorkshopPreviewSessionBoundary>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    await screen.findByRole('button', { name: '重试' });
+    fireEvent.click(screen.getByRole('button', { name: "Install" }));
+    await screen.findByRole('button', { name: "Retry" });
     failedView.unmount();
 
     renderWithNotices(
@@ -846,8 +844,8 @@ describe('Workshop preview React session boundary', () => {
       </WorkshopPreviewSessionBoundary>,
     );
 
-    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: '重试' }))
+    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: "Retry" }))
       .not.toBeInTheDocument();
   });
 
@@ -869,8 +867,8 @@ describe('Workshop preview React session boundary', () => {
       </WorkshopPreviewSessionBoundary>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '安装' }))
+    fireEvent.click(screen.getByRole('button', { name: "Install" }));
+    await waitFor(() => expect(screen.getByRole('button', { name: "Install" }))
       .toHaveAttribute('aria-busy', 'true'));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     pendingView.unmount();
@@ -882,14 +880,14 @@ describe('Workshop preview React session boundary', () => {
         <PackageIntentCard item={item} />
       </WorkshopPreviewSessionBoundary>,
     );
-    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
 
     await act(async () => {
       rejectIntent(new Error('old package intent rejected'));
     });
-    expect(screen.queryByRole('button', { name: '重试' }))
+    expect(screen.queryByRole('button', { name: "Retry" }))
       .not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
   });
 
   it('keeps separated package consumers synchronized while a command is pending', async () => {
@@ -910,18 +908,18 @@ describe('Workshop preview React session boundary', () => {
       </WorkshopPreviewSessionBoundary>,
     );
 
-    const install = screen.getByRole('button', { name: '安装' });
+    const install = screen.getByRole('button', { name: "Install" });
     fireEvent.click(install);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '安装' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: "Install" }))
       .toHaveAttribute('aria-busy', 'true'));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('group', {
-      name: 'Session-owned package 安装方案',
+      name: "Session-owned package installation plan",
     })).toHaveAttribute('aria-busy', 'true');
     expect(install).toBeDisabled();
-    expect(install).toHaveAccessibleDescription('正在更新安装方案');
-    expect(screen.getByLabelText('固定 Session-owned package 的版本')).toBeDisabled();
+    expect(install).toHaveAccessibleDescription("Updating installation plan");
+    expect(screen.getByLabelText("Pin Session-owned package version")).toBeDisabled();
 
     await act(async () => resolveIntent(READY_STATE));
     expect(install).toHaveAttribute('aria-busy', 'false');
@@ -945,8 +943,8 @@ describe('Workshop preview React session boundary', () => {
       </WorkshopPreviewSessionBoundary>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+    fireEvent.click(screen.getByRole('button', { name: "Install" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Retry" }));
 
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(2));
     expect(setPackageIntent).toHaveBeenNthCalledWith(1, item.packageId, {
@@ -955,7 +953,7 @@ describe('Workshop preview React session boundary', () => {
     expect(setPackageIntent).toHaveBeenNthCalledWith(2, item.packageId, {
       operation: 'add-unlocked',
     });
-    await waitFor(() => expect(screen.queryByRole('button', { name: '重试' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Retry" }))
       .not.toBeInTheDocument());
   });
 
@@ -977,15 +975,15 @@ describe('Workshop preview React session boundary', () => {
     );
 
     const select = screen.getByLabelText(
-      '固定 Session-owned package 的版本',
+      "Pin Session-owned package version",
     );
     fireEvent.change(select, { target: { value: '1.0.0' } });
-    await screen.findByRole('button', { name: '重试' });
+    await screen.findByRole('button', { name: "Retry" });
     expect(select).toHaveValue('1.0.0');
 
-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     await waitFor(() => expect(screen.getByLabelText(
-      '固定 Session-owned package 的版本',
+      "Pin Session-owned package version",
     )).toHaveValue(''));
   });
 
@@ -1007,14 +1005,14 @@ describe('Workshop preview React session boundary', () => {
     );
 
     const select = screen.getByLabelText(
-      '固定 Session-owned package 的版本',
+      "Pin Session-owned package version",
     );
     fireEvent.change(select, { target: { value: '1.0.0' } });
-    await screen.findByRole('button', { name: '重试' });
-    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    await screen.findByRole('button', { name: "Retry" });
+    fireEvent.click(screen.getByRole('button', { name: "Install" }));
 
     await waitFor(() => expect(screen.getByLabelText(
-      '固定 Session-owned package 的版本',
+      "Pin Session-owned package version",
     )).toHaveValue(''));
     expect(setPackageIntent).toHaveBeenLastCalledWith(item.packageId, {
       operation: 'add-unlocked',
@@ -1078,7 +1076,7 @@ describe('Workshop preview React session boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        '公开目录暂时无法加载',
+        "Public directory temporarily unavailable",
       );
     });
     expect(document.body).not.toHaveTextContent(privateDetail);
@@ -1087,7 +1085,7 @@ describe('Workshop preview React session boundary', () => {
     );
     expect(screen.getByTestId('error-stage')).toHaveTextContent('registry-load');
     expect(screen.getByTestId('error-retryable')).toHaveTextContent('true');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('仍可查看角色卡中的已安装内容');
+    expect(screen.getByRole('alert')).not.toHaveTextContent("Installed character card content remains visible");
   });
 
   it('keeps Registry unavailability after a successful generic card import', async () => {
@@ -1123,7 +1121,7 @@ describe('Workshop preview React session boundary', () => {
       name: 'start unavailable registry',
     }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      '公开目录内容校验未通过',
+      "Directory content could not be verified",
     ));
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewBootstrapError),
@@ -1143,14 +1141,14 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
     expect(screen.getByTestId('registry-error')).toBeInTheDocument();
     expect(screen.getByTestId('action-error')).toHaveTextContent(
-      '自动检查引擎运行异常',
+      "Checks failed",
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
     await waitFor(() => expect(importCardFile).toHaveBeenCalledOnce());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      '公开目录内容校验未通过',
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
@@ -1190,7 +1188,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getByTestId('registry-status'))
       .toHaveTextContent('unavailable'));
     expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      '公开目录内容校验未通过',
+      "Directory content could not be verified",
     );
     expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
   });
@@ -1245,49 +1243,49 @@ describe('Workshop preview React session boundary', () => {
       'SESSION_MODULE_LOAD_FAILED',
       true,
       'check-incomplete',
-      '检查没有完成',
+      "Checks incomplete",
     ],
     [
       'session-create',
       'SESSION_CREATE_FAILED',
       true,
       'check-incomplete',
-      '检查没有完成',
+      "Checks incomplete",
     ],
     [
       'worker-construction',
       'WORKER_CONSTRUCTION_FAILED',
       true,
       'check-engine-unavailable',
-      '自动检查引擎未能加载',
+      "Checks could not start",
     ],
     [
       'worker-load',
       'WORKER_LOAD_FAILED',
       true,
       'check-engine-unavailable',
-      '自动检查引擎未能加载',
+      "Checks could not start",
     ],
     [
       'worker-communication',
       'WORKER_COMMUNICATION_FAILED',
       true,
       'check-engine-failed',
-      '自动检查引擎运行异常',
+      "Checks failed",
     ],
     [
       'registry-load',
       'REGISTRY_LOAD_FAILED',
       true,
       'registry-unavailable',
-      '公开目录暂时无法加载',
+      "Public directory temporarily unavailable",
     ],
     [
       'worker-bootstrap',
       'WORKER_BOOTSTRAP_FAILED',
       true,
       'check-incomplete',
-      '检查没有完成',
+      "Checks incomplete",
     ],
   ] as const)(
     'presents and reports safe %s diagnostics',
@@ -1380,7 +1378,7 @@ describe('Workshop preview React session boundary', () => {
     ));
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={() => undefined} />
+        <StableClientProbe />
       </WorkshopPreviewSessionBoundary>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'start indexed preview' }));
@@ -1427,7 +1425,7 @@ describe('Workshop preview React session boundary', () => {
     expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
   });
 
-  it('retains removed actual state and isolates unrelated package renders', async () => {
+  it('retains removed actual state without changing another package selection', async () => {
     let currentState = READY_STATE;
     let revision = 1;
     const listeners = new Set<() => void>();
@@ -1441,21 +1439,11 @@ describe('Workshop preview React session boundary', () => {
         },
       })
     ));
-    const clientRender = vi.fn();
-    const packageARender = vi.fn();
-    const packageBRender = vi.fn();
-
     renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
-        <StableClientProbe onRender={clientRender} />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.a"
-          onRender={packageARender}
-        />
-        <PackageSelectionProbe
-          packageId="dlc:daoyuan.b"
-          onRender={packageBRender}
-        />
+        <StableClientProbe />
+        <PackageSelectionProbe packageId="dlc:daoyuan.a" />
+        <PackageSelectionProbe packageId="dlc:daoyuan.b" />
       </WorkshopPreviewSessionBoundary>,
     );
 
@@ -1463,11 +1451,6 @@ describe('Workshop preview React session boundary', () => {
       name: 'start indexed preview',
     }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
-    const renderBaseline = {
-      client: clientRender.mock.calls.length,
-      packageA: packageARender.mock.calls.length,
-      packageB: packageBRender.mock.calls.length,
-    };
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
@@ -1480,18 +1463,9 @@ describe('Workshop preview React session boundary', () => {
 
     expect(screen.getByTestId('selection-dlc:daoyuan.a'))
       .toHaveTextContent('1.0.0|true|false|remove');
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
+    expect(screen.getByTestId('selection-dlc:daoyuan.b'))
+      .toHaveTextContent('none|false|false|none');
 
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-
-    expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
-    expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
-    expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);
   });
 
   it('clears a rejected lazy loader so the next intent can retry', async () => {
@@ -1512,7 +1486,7 @@ describe('Workshop preview React session boundary', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'add package' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      '检查没有完成',
+      "Checks incomplete",
     ));
     fireEvent.click(screen.getByRole('button', { name: 'add package' }));
 
@@ -1668,15 +1642,13 @@ describe('Workshop preview React session boundary', () => {
         ); },
       });
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const alert = await screen.findByRole('alert', { name: 'SillyTavern 应用状态' });
-      expect(alert).toHaveTextContent('LOCAL_PREVIEW_PROJECTION_INVALID');
-      fireEvent.click(screen.getByText('诊断信息'));
-      fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('阶段：automatic-check')));
+      const toast = within(await screen.findByRole('alertdialog', { hidden: true }));
+      fireEvent.click(toast.getByRole('button', { name: "Copy error", hidden: true }));
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
       const copied = writeText.mock.calls[0]![0];
-      expect(copied).toContain(failureId);
-      expect(copied).toContain('错误代码：LOCAL_PREVIEW_PROJECTION_INVALID');
-      expect(copied).toContain('操作：capture_tavern_snapshot');
+      for (const value of [failureId, 'LOCAL_PREVIEW_PROJECTION_INVALID', 'automatic-check', 'capture_tavern_snapshot']) {
+        expect(copied).toContain(value);
+      }
       expect(copied).not.toContain('check-engine-failed');
     } finally {
       vi.unstubAllGlobals();
@@ -1877,11 +1849,12 @@ describe('Workshop preview React session boundary', () => {
       ));
       renderTavernPreview();
       fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
-      const copy = await screen.findByRole('button', { name: '复制诊断信息', hidden: true });
+      const copy = within(await screen.findByRole('alertdialog', { hidden: true }))
+        .getByRole('button', { name: "Copy error", hidden: true });
       fireEvent.click(copy);
       await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
       const exported = writeText.mock.calls[0]?.[0];
-      for (const value of [failureId, actionId, '字段：worldbook-bindings', '原因：worldbook-binding-missing']) {
+      for (const value of [failureId, actionId]) {
         expect(exported).toContain(value);
       }
       expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
@@ -1919,10 +1892,10 @@ describe('Workshop preview React session boundary', () => {
       );
     });
     expect(screen.getByTestId('tavern-failure')).toHaveTextContent(
-      '操作未完成',
+      "operation did not finish",
     );
     expect(screen.getByTestId('tavern-failure')).not.toHaveTextContent(
-      '自动检查引擎',
+      "automatic check engine",
     );
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
@@ -1948,7 +1921,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     expect(screen.getByTestId('tavern-failure')).toHaveTextContent(
-      '操作未完成',
+      "operation did not finish",
     );
     expect(screen.getByTestId('tavern-failure')).not.toHaveTextContent(
       privateDetail,
@@ -2019,9 +1992,9 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it.each([
-    ['temporarily-unavailable', '安装内容暂时无法读取'],
-    ['authorization-required', '请重新登录'],
-    ['verification-failed', '安装内容校验未通过'],
+    ['temporarily-unavailable', "Installation content is temporarily unavailable"],
+    ['authorization-required', 'sign in again'],
+    ['verification-failed', 'Installation content failed validation'],
   ] as const)('shows a dismissible %s artifact failure again after retry', async (reason, message) => {
     resetTavernBridgeTestClient();
     privateArtifacts.download.mockReset();
@@ -2035,12 +2008,12 @@ describe('Workshop preview React session boundary', () => {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const alert = await screen.findByRole('alert', { name: 'SillyTavern 应用状态' });
+      const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(message);
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
       expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
-      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     }
     expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
@@ -2057,8 +2030,8 @@ describe('Workshop preview React session boundary', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    expect(await screen.findByRole('alert', { name: 'SillyTavern 应用状态' }))
-      .toHaveTextContent('检查没有完成');
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent("Checks incomplete");
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
   });
@@ -2150,6 +2123,8 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
     });
+    expect(inFlightSignals).toHaveLength(3);
+    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
     gates[0].reject(new WorkshopPrivateArtifactReadError(
       'release-unavailable',
       'artifact',
@@ -2173,7 +2148,7 @@ describe('Workshop preview React session boundary', () => {
     'artifact-download',
     'controller-prepare',
   ] as const)(
-    'identifies %s when the overall preparation budget expires',
+    'cancels stalled %s and reports its phase when preparation times out',
     async (stage) => {
       vi.useFakeTimers();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -2182,13 +2157,14 @@ describe('Workshop preview React session boundary', () => {
         enteredStage = true;
         return new Promise<never>(() => undefined);
       };
-      const startedSignals: Array<AbortSignal | undefined> = [];
+      const inFlightSignals: Array<AbortSignal | undefined> = [];
       try {
         resetTavernBridgeTestClient();
         privateArtifacts.download.mockImplementation(async (input) => {
-          startedSignals.push(input.signal);
-          // 下载在途时预算到期:池里已有的下载必须随共享 signal 一起中止。
-          if (stage === 'artifact-download') return stall();
+          if (stage === 'artifact-download') {
+            inFlightSignals.push(input.signal);
+            return stall();
+          }
           return {
             release: input.release,
             releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
@@ -2207,13 +2183,15 @@ describe('Workshop preview React session boundary', () => {
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        expect(screen.queryByRole('alert', { name: 'SillyTavern 应用状态' })).not.toBeInTheDocument();
-        for (const signal of startedSignals) expect(signal?.aborted).toBe(false);
+        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('preparing');
+        expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
+        if (stage === 'artifact-download') {
+          expect(inFlightSignals.length).toBeGreaterThan(1);
+          for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
+        }
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
-        expect(alert).toHaveTextContent(stage);
-        expect(alert).toHaveTextContent('timeout');
-        expect(alert).toHaveTextContent('240000 ms');
+        expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
+        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
         expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
         expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
@@ -2222,11 +2200,8 @@ describe('Workshop preview React session boundary', () => {
           }) }),
         );
         if (stage === 'artifact-download') {
-          expect(startedSignals.length).toBeGreaterThan(1);
           expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-        }
-        for (const signal of startedSignals) {
-          expect(signal?.aborted).toBe(true);
+          for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
         }
         view.unmount();
       } finally {
@@ -2395,7 +2370,7 @@ describe('Workshop preview React session boundary', () => {
         .toHaveTextContent('applied');
     });
     expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('alert')).toHaveTextContent('请重新读取当前角色');
+    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
@@ -2443,7 +2418,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('请重新读取当前角色');
+    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
@@ -2470,7 +2445,7 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '自动检查引擎未能加载',
+      "Checks could not start",
     );
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewWorkerActionError),

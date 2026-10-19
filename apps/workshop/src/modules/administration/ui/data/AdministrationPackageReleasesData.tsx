@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import { useSWRConfig } from 'swr';
 
@@ -30,6 +33,7 @@ export function AdministrationPackageReleasesData({
   packageRecordId: string;
   query: ListWorkshopPackageReleaseGovernanceQueryV1;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const pages = useCursorPages({
     initial: { releases: query.cursor },
@@ -47,9 +51,9 @@ export function AdministrationPackageReleasesData({
 
   return (
     <AdministrationPage
-      lead="单独设置各个正式版本是否公开。版本文件不会被修改，状态变化会记录并同步到公开目录。"
+      lead={translateCopy("administrationpackagereleasesdata.setVisibilityForEachPublishedVersionVersionFilesStay")}
       section="packages"
-      title="版本管理"
+      title={translateCopy("administrationpackagereleasesdata.versionManagement")}
     >
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
@@ -87,8 +91,8 @@ export function AdministrationPackageReleasesData({
         />
       ) : (
         <AdministrationDataLoading
-          title="正在读取正式版本…"
-          description="正在加载版本状态与发布时间。"
+          title={translateCopy("administrationpackagereleasesdata.loadingPublishedVersions")}
+          description={translateCopy("administrationpackagereleasesdata.loadingVersionStatusAndPublicationTimes")}
         />
       )}
     </AdministrationPage>

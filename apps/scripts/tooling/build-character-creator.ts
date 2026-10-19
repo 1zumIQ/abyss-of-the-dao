@@ -58,27 +58,27 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
   const payload = encodeInlinePayload(`${javascript}\n${boot}`);
   const styles = encodeInlinePayload(css);
   return `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>重塑仙缘${debug ? ' · 本地演示' : ''}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>Reshape Your Fate${debug ? ' · Local demo' : ''}</title>
 <style>html,body{margin:0;padding:0;color:var(--foreground)}</style>
 ${debug ? '<script src="./vue.runtime.global.prod.js"></script><script src="./zod.global.js"></script>' : ''}</head><body>
-<div id="daoyuan-character-creator" role="region" aria-label="重塑仙缘">正在载入开局创建器…</div>
+<div id="daoyuan-character-creator" role="region" aria-label="Reshape Your Fate">Loading the opening creator…</div>
 <script>(function(){
 var root=document.getElementById('daoyuan-character-creator');
 var runtime=globalThis.Vue;
 if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
-root.textContent='重塑仙缘需要酒馆助手提供 Vue 3.5 或更新的 Vue 3 runtime。请更新酒馆助手并检查内置第三方库是否加载完成。';return;}
+root.textContent='The character creator requires Vue 3.5 or newer from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
 var zod=globalThis.z;
 if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
-root.textContent='重塑仙缘需要酒馆助手提供 zod v4 校验库。请更新酒馆助手并检查内置第三方库是否加载完成。';return;}
+root.textContent='The character creator requires Zod v4 from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value),function(c){return c.charCodeAt(0);}));}
 try{var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
 var script=document.createElement('script');script.textContent=decode('${payload}');document.body.appendChild(script);
-}catch(error){root.textContent='创建器未能加载。请检查酒馆助手版本后重新打开，当前聊天未提交开局。';}
+}catch(error){root.textContent='The creator could not load. Check your Tavern Helper version and reopen it. No opening was submitted to this chat.';}
 })();</script></body></html>`;
 }
 
 function productionBoot(): string {
-  return `void ${CHARACTER_CREATOR_GLOBAL}.bootstrapCharacterCreator(window).catch(function(error){var root=document.getElementById('daoyuan-character-creator');if(root){root.replaceChildren();var message=document.createElement('p');message.style.cssText='padding:1.5rem;font:1rem/1.8 sans-serif';message.textContent=error&&error.name==='ZodError'?'酒馆助手提供的接口不完整。请更新酒馆助手，确认角色卡版本后重新打开。':error instanceof Error?error.message:'未能连接酒馆助手，请更新后重新打开创建器。';root.appendChild(message);}});`;
+  return `void ${CHARACTER_CREATOR_GLOBAL}.bootstrapCharacterCreator(window).catch(function(error){var root=document.getElementById('daoyuan-character-creator');if(root){root.replaceChildren();var message=document.createElement('p');message.style.cssText='padding:1.5rem;font:1rem/1.8 sans-serif';message.textContent=error&&error.name==='ZodError'?'Tavern Helper provided an incomplete API. Update it, verify the character card version, and reopen the creator.':error instanceof Error?error.message:'Could not connect to Tavern Helper. Update it and reopen the creator.';root.appendChild(message);}});`;
 }
 
 function debugBoot(workshopOrigin: string): string {
@@ -91,20 +91,20 @@ function debugBoot(workshopOrigin: string): string {
     { source: 2, entryId: 'entry_00000000-0000-7000-8000-000000000003', displayName: '草木初醒', scope: 'complete', values: { mode: 'simple', protagonist: { name: '碧萝', race: '灵族', identity: '山林来客' }, opening: { kind: 'generated', scene: '你在一场春雨中醒来，群山第一次有了声音。' } } },
   ];
   const directory = openingDirectorySchemaV1.parse({ schemaVersion: 1, data: {
-    sources: ['青丘开局合集', '凡间修行录', '灵境拾遗'].map((name, index) => ({ packageId: `mod:pub_v1_00000000000000000000000000000000.local_demo_${index + 1}`, version: '1.0.0', displayName: `本地演示 · ${name}` })),
+    sources: ['青丘开局合集', '凡间修行录', '灵境拾遗'].map((name, index) => ({ packageId: `mod:pub_v1_00000000000000000000000000000000.local_demo_${index + 1}`, version: '1.0.0', displayName: `Local demo · ${name}` })),
     presets, atoms: { protagonist: [0, 1, 2], 'protagonist.name': [0, 1, 2], 'protagonist.race': [0, 1, 2], 'protagonist.identity': [0, 1, 2], 'protagonist.gender': [0], 'protagonist.realm': [0], 'protagonist.spiritRoot': [0], 'protagonist.appearance': [0], opening: [0, 1, 2] },
   } });
   return `(function(){
 var values=${JSON.stringify(values)};var directory=${JSON.stringify(directory)};
 var state={status:'ready',directory:directory,error:null};
-var unavailable=function(){return Promise.reject(new Error('本地演示不连接酒馆，不能开始游戏。'));};
+var unavailable=function(){return Promise.reject(new Error('The local demo does not connect to Tavern and cannot start a game.'));};
 var host={target:null,initialDraft:{values:values,step:0,pending:null},initialError:null,
 saveDraft:function(){},start:unavailable,resume:unavailable,retryWithNewWorldbook:unavailable,
 pending:function(){return null;},rawDraft:function(){return null;},rawLegacyPresets:function(){return null;},resetDraft:function(){},reloadDraft:function(){return null;},
 legacyPresets:function(){return {presets:[],warning:null};},subscribe:function(){return function(){};},dispose:function(){}};
 var client={getSnapshot:function(){return state;},subscribe:function(){return function(){};},mountAccess:function(){return function(){};},load:function(){return Promise.resolve(directory);},refresh:function(){return Promise.resolve(directory);},dispose:function(){}};
 ${CHARACTER_CREATOR_GLOBAL}.mountCharacterCreator(document.getElementById('daoyuan-character-creator'),{host:host,directoryClient:client,workshopOrigin:${JSON.stringify(workshopOrigin)}});
-var note=document.querySelector('.cc-global-note');if(note)note.textContent='本地演示 · 示例预设只用于界面检查，不代表已发布 MOD；开始游戏已禁用。';
+var note=document.querySelector('.cc-global-note');if(note)note.textContent='Local demo · Sample presets are for UI checks and do not represent published MODs. Starting a game is disabled.';
 })();`;
 }
 
@@ -206,7 +206,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   if (!css.trim()) throw new Error('Character creator stylesheet was not emitted');
   const html = createCharacterCreatorHtml(javascript, css, productionBoot());
   const regex = characterCreatorRegexSchema.parse({
-    id: CHARACTER_CREATOR_REGEX_ID, scriptName: '重塑仙缘 · Workshop 开局创建器',
+    id: CHARACTER_CREATOR_REGEX_ID, scriptName: 'Reshape Your Fate · Workshop opening creator',
     findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${html}\n\`\`\``, trimStrings: [], placement: [2],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
   });
@@ -223,7 +223,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   await fs.writeFile(regexPath, `${JSON.stringify(regex, null, 2)}\n`);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.iife.js'), javascript);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.css'), css);
-  await fs.writeFile(guidancePath, `# 重塑仙缘创建器本地产物\n\n此目录由当前源码生成，尚未发布、签名或取得 Workshop MOD 身份。\n\n- Regex 文件：character-creator.regex.json；在 Workshop 作者表单中按普通 Regex JSON 导入。\n- Regex ID：${CHARACTER_CREATOR_REGEX_ID}，区别于原版创建器；不修改源卡或已发布 CardManifest。\n- 依赖建议：组件 daoyuan.worldbook.core.mvu，精确范围 ${OPENING_CORE_VERSIONS.join(' || ')}。\n- 冲突建议：组件 daoyuan.character_creator；通过现有组件替换与安装预览处理。\n- Workshop 读取 origin：${workshopOrigin}。\n- 执行要求：消息 iframe 中酒馆助手提供 Vue 3.5+ 的 Vue 3 runtime、内置 zod（v4，暴露为 \`z\` 全局）及 Tavern API。\n- Regex 内 HTML、CSS 和编译后 IIFE 全部内联；Base64 保留脚本结束标签、Markdown 围栏、Tavern 宏及替换分组的字面值，无运行时模板编译或远程创建器代码。\n- debug.html 只使用本地复制的 Vue runtime、zod 全局垫片与明确示例，不能写入 Tavern 或开始游戏。\n\n构建不发布 CDN，不创建 MOD 包身份或签名；安装和发布使用既有 Workshop 流程。\n`);
+  await fs.writeFile(guidancePath, `# Character creator local artifacts\n\nGenerated from current source. These artifacts are not published, signed, or assigned a Workshop MOD identity.\n\n- Regex file: character-creator.regex.json. Import it as ordinary Regex JSON in the Workshop author form.\n- Regex ID: ${CHARACTER_CREATOR_REGEX_ID}. It differs from the original creator and does not modify the source card or published CardManifest.\n- Suggested dependency: daoyuan.worldbook.core.mvu, exact range ${OPENING_CORE_VERSIONS.join(' || ')}.\n- Suggested conflict: daoyuan.character_creator. Use existing component replacement and installation preview.\n- Workshop read origin: ${workshopOrigin}.\n- Host requirements: Tavern Helper provides Vue 3.5+, Zod v4 through the \`z\` global, and Tavern APIs in the message iframe.\n- HTML, CSS, and compiled IIFE are inline. Base64 preserves script end tags, Markdown fences, Tavern macros, and replacement groups. There is no runtime template compiler or remote creator code.\n- debug.html uses local Vue runtime, a Zod global shim, and explicit samples. It cannot write to Tavern or start a game.\n- English is the default interface language; the creator supports English and Chinese through its language selector. Game content, legacy storage identities, and MVU field names retain their original language.\n\nBuilds do not publish CDN assets or create MOD identities/signatures. Install and publish through the existing Workshop workflow.\n`);
   if (debugHtmlPath && debugHtml && runtimePath && zodPath && vueRuntime && zodShim) {
     await fs.writeFile(debugHtmlPath, debugHtml);
     await fs.writeFile(runtimePath, vueRuntime);

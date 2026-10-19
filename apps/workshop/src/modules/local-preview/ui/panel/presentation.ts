@@ -1,51 +1,76 @@
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
+
 import {
-  localPreviewAnalysisPresentationV1,
+  localPreviewOverlayCopyStateV1,
+  type LocalPreviewOverlayToneV1,
 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { LocalPreviewGraphHeaderStatId } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
+
+type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
 
 export type WorkshopPreviewState = WorkshopPreviewContextValue['state'];
 
 export type WorkshopPreviewSessionStatus = Readonly<{
   label: string;
   detail: string;
+  tone: LocalPreviewOverlayToneV1;
 }>;
 
+/**
+ * Stable identity of a session statistic. The renderer owns the vocabulary because it owns the id-to-glyph
+ * table, and module boundaries only allow panel -> components; this alias keeps call sites readable. Translated
+ * labels may change freely without changing the icon; `label` is for display and accessible naming only.
+ */
+export type WorkshopPreviewHeaderStatId = LocalPreviewGraphHeaderStatId;
+
 export type WorkshopPreviewHeaderStat = Readonly<{
+  id: WorkshopPreviewHeaderStatId;
   label: string;
   value: string;
+  /** Character card and core identify the session; the four counters report its state. */
+  emphasis: 'identity' | 'count';
 }>;
 
 export function workshopPreviewSessionStatus(
   state: WorkshopPreviewState,
+  t: MessageTranslator = englishTranslation,
 ): WorkshopPreviewSessionStatus {
   if (state.analysis.status === 'verdict') {
+    const { overlay, graph } = state.projection;
+    const copy = localPreviewOverlayCopyStateV1(overlay, graph.verdict);
     return {
       label: state.analysis.verdict === 'invalid'
-        ? '需要处理'
-        : '检查通过',
+        ? t("action_required")
+        : t("checks_passed"),
       detail: state.analysis.verdict === 'valid-with-warnings'
-        ? state.projection.overlay.title
-        : state.projection.overlay.description,
+        ? t(`overlay.${copy}.title`, { count: overlay.items.length })
+        : t(`overlay.${copy}.description`),
+      tone: state.analysis.verdict === 'invalid'
+        ? 'danger'
+        : state.analysis.verdict === 'valid-with-warnings' ? 'warning' : 'success',
     };
   }
-  const presentation = localPreviewAnalysisPresentationV1[
-    state.analysis.reason
-  ];
   return {
-    label: presentation.title,
-    detail: presentation.description,
+    label: t(`overlay.${state.analysis.reason}.title`),
+    detail: t(`overlay.${state.analysis.reason}.description`),
+    tone: 'neutral',
   };
 }
 
-export function workshopPreviewCardStatus(state: WorkshopPreviewState): string {
-  if (!state.card) return '尚未选择';
-  if (state.card.status === 'exact') return '已读取';
-  if (state.card.status === 'unsupported-card') return '暂不支持完整检查';
-  return '已读取角色卡';
+export function workshopPreviewCardStatus(state: WorkshopPreviewState, t: MessageTranslator = englishTranslation): string {
+  if (!state.card) return t("not_selected");
+  if (state.card.status === 'exact') return t("loaded");
+  if (state.card.status === 'unsupported-card') return t("full_checks_are_not_supported_yet");
+  return t("character_card_loaded");
 }
 
 export function workshopPreviewHeaderStats(
   state: WorkshopPreviewState,
+  t: MessageTranslator = englishTranslation,
 ): readonly WorkshopPreviewHeaderStat[] {
   let installed = 0;
   let adjustments = 0;
@@ -58,15 +83,22 @@ export function workshopPreviewHeaderStats(
     if (selection.intent?.operation === 'remove') removed += 1;
   }
   return Object.freeze([
-    { label: '角色卡', value: workshopPreviewCardStatus(state) },
     {
-      label: '核心',
-      value: state.card?.coreVersion ? `v${state.card.coreVersion}` : '待确认',
+      id: 'character-card',
+      label: t("character_card"),
+      value: workshopPreviewCardStatus(state, t),
+      emphasis: 'identity',
     },
-    { label: '已安装', value: String(installed) },
-    { label: '调整', value: String(adjustments) },
-    { label: '锁定', value: String(locked) },
-    { label: '移除', value: String(removed) },
+    {
+      id: 'core',
+      label: t("core"),
+      value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
+      emphasis: 'identity',
+    },
+    { id: 'installed', label: t("installed"), value: String(installed), emphasis: 'count' },
+    { id: 'adjustments', label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
+    { id: 'locked', label: t("locked"), value: String(locked), emphasis: 'count' },
+    { id: 'remove', label: t("remove"), value: String(removed), emphasis: 'count' },
   ]);
 }
 

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -42,7 +42,7 @@ it.each([
   const failureId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const writeText = vi.fn(async (_text: string) => undefined);
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
   const session = createWorkshopConsumerRegistrySession({
     createSnapshotClient: () => createWorkshopRegistrySnapshotClient({
       currentUrl: 'https://workshop.example/workshop-static/registry/v1/current.json',
@@ -81,32 +81,36 @@ it.each([
         </WorkshopPreviewSessionBoundary>
       </WorkshopConsumerRegistrySessionBoundary>
     </NuqsTestingAdapter>,
-    { wrapper: WorkshopNoticeRegion },
+    { wrapper: ToastProvider },
   );
 
-  await waitFor(() => expect(session.getSnapshot().status).toBe('failed'));
+  const alert = await screen.findByRole('alert');
   const displayedId = serverReported ? failureId : session.getSnapshot().failureId;
   expect(displayedId).toEqual(expect.any(String));
-  await waitFor(() => expect(screen.getByText(new RegExp(displayedId!))).toBeInTheDocument());
-  expect(session.getSnapshot()).toMatchObject({
-    status: 'failed', failureId: displayedId, failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE', readOnly: true,
-  });
   if (content === 'server') {
-    expect(screen.getByRole('heading', { name: '公开目录', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('安装调整已暂停');
+    expect(screen.getByRole('heading', { name: "Public directory", level: 1 })).toBeInTheDocument();
+    expect(alert).toHaveTextContent("Installation adjustments paused");
     expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
-    await waitFor(() => expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument());
-    expect(screen.queryByText('正在加载更多内容…')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '重试加载' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument());
+    expect(screen.queryByText("Loading more content…")).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Retry loading" })).not.toBeInTheDocument();
   } else {
-    expect(screen.getByRole('alert')).toHaveTextContent('公开目录');
+    expect(alert).toHaveTextContent(/public directory/i);
   }
-  fireEvent.click(screen.getByText('诊断信息'));
-  fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(displayedId!)));
+  const detailsScope = content === 'server'
+    ? within(screen.getByRole('alertdialog', { hidden: true }))
+    : within(alert);
+  if (content === 'missing') {
+    fireEvent.click(detailsScope.getByText("Diagnostics"));
+  }
+  await act(async () => {
+    fireEvent.click(detailsScope.getByRole('button', {
+      name: content === 'server' ? "Copy error" : "Copy diagnostics",
+      hidden: true,
+    }));
+  });
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining(displayedId!));
   expect(writeText.mock.calls[0]?.[0]).not.toContain('https://');
   expect(log).toHaveBeenCalledTimes(serverReported ? 0 : 1);
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });

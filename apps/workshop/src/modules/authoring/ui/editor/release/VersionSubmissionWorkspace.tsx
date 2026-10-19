@@ -1,4 +1,8 @@
 'use client';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/release/messages';
+
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
@@ -41,6 +45,7 @@ import {
   useDraftCoordinatorSelector,
   useDraftEditorLifecycle,
   useDraftSection,
+  type DraftDiagnosticOperation,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -62,20 +67,12 @@ import {
 } from '../authoring-validation-state';
 import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
 
-const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 
-const WORKFLOW_STATUS_COPY: Readonly<Record<
-  WorkshopAuthoringEditorReadModelV1['stage'],
-  string
->> = {
-  draft: '草稿',
-  awaiting_review: '等待审核',
-  rejected: '已驳回',
-  approved: '已批准',
-  publishing: '正在发布',
-  publish_failed: '发布失败',
-  published: '已发布',
-};
+
+
+
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
@@ -95,20 +92,20 @@ function releaseWorkflowValue(editor: WorkshopAuthoringEditorReadModelV1): Relea
 
 function validationStatus(
   validation: AuthoringValidationView | null,
-  currentRevision: number,
+  currentRevision: number, locale: Locale = DEFAULT_LOCALE,
 ) {
-  if (!validation) return '尚未校验';
-  if (validation.status === 'queued') return '已排队';
-  if (validation.status === 'running') return '正在执行';
-  if (validation.status === 'failed') return '校验中断';
+  if (!validation) return translate(messages, locale, "validationstatus.notValidated");
+  if (validation.status === 'queued') return translate(messages, locale, "validationstatus.queued");
+  if (validation.status === 'running') return translate(messages, locale, "validationstatus.running");
+  if (validation.status === 'failed') return translate(messages, locale, "validationstatus.validationInterrupted");
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
-      ? '提交时校验通过'
-      : '提交时校验未通过';
+      ? translate(messages, locale, "validationstatus.passedValidationAtSubmission")
+      : translate(messages, locale, "validationstatus.failedValidationAtSubmission");
   }
   return isAuthoringValidationStale(validation, currentRevision)
-    ? '报告已过期'
-    : validation.summary.gate === 'passed' ? '校验通过' : '校验未通过';
+    ? translate(messages, locale, "validationstatus.reportExpired")
+    : validation.summary.gate === 'passed' ? translate(messages, locale, "validationstatus.validationPassed") : translate(messages, locale, "validationstatus.validationFailed");
 }
 
 function canSubmitValidation(
@@ -122,41 +119,41 @@ function canSubmitValidation(
 
 function submissionReadinessDescription(
   validation: AuthoringValidationView | null,
-  currentRevision: number,
+  currentRevision: number, locale: Locale = DEFAULT_LOCALE,
 ): string {
-  if (!validation) return '请先校验，通过后即可提交审核。';
+  if (!validation) return translate(messages, locale, "submissionreadinessdescription.validateFirstAfterItPassesSubmitForReview");
   if (validation.status === 'queued' || validation.status === 'running') {
-    return '校验中，请稍候。';
+    return translate(messages, locale, "submissionreadinessdescription.validationIsRunningPleaseWait");
   }
   if (validation.status === 'failed') {
-    return '校验未完成，请重新校验。';
+    return translate(messages, locale, "submissionreadinessdescription.validationDidNotCompleteRunItAgain");
   }
   if (validation.purpose === 'submission_evidence') {
-    return '已提交审核。';
+    return translate(messages, locale, "submissionreadinessdescription.submittedForReview");
   }
   if (isAuthoringValidationStale(validation, currentRevision)) {
-    return '内容已修改，请重新校验。';
+    return translate(messages, locale, "submissionreadinessdescription.contentChangedValidateAgain");
   }
   if (validation.summary.gate !== 'passed') {
-    return '请修复下方问题后重新校验。';
+    return translate(messages, locale, "submissionreadinessdescription.fixTheIssuesBelowAndValidateAgain");
   }
   return validation.canSubmit
-    ? '校验通过，可以提交审核。'
-    : '请重新校验后再提交。';
+    ? translate(messages, locale, "submissionreadinessdescription.validationPassedReadyToSubmitForReview")
+    : translate(messages, locale, "submissionreadinessdescription.validateAgainBeforeSubmitting");
 }
 
-function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string | null {
+function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: Locale = DEFAULT_LOCALE): string | null {
   if (editor.publication?.status === 'succeeded') return null;
   if (editor.publication?.status === 'failed') {
-    return '发布失败，审核结果已保留。请联系审核员重试发布。';
+    return translate(messages, locale, "releasedescription.publicationFailedTheReviewDecisionWasKeptContactA");
   }
   if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return null;
-  if (editor.rejection) return '此版本未通过审核，请按反馈创建新草稿。';
-  if (editor.submission) return '已提交审核，审核期间无法编辑。';
+  if (editor.rejection) return translate(messages, locale, "releasedescription.thisVersionWasRejectedCreateANewDraftUsing");
+  if (editor.submission) return translate(messages, locale, "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview");
   return null;
 }
 
-/* ---- 发布流水线(校验 → 审核 → 发布) ---- */
+/* Publication pipeline: validation → review → publication. */
 export type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
 
 export interface ReleasePipelineStep {
@@ -175,11 +172,11 @@ export interface ReleasePipelineInput {
   readonly publication: WorkshopAuthoringEditorReadModelV1['publication'];
 }
 
-function validationStep(input: ReleasePipelineInput): ReleasePipelineStep {
+function validationStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
   const { validation, currentRevision } = input;
   const base = {
     id: 'validation',
-    label: '校验',
+    label: translate(messages, locale, "validationstep.validate"),
     detail: null,
     timestamp: null,
   } as const;
@@ -202,38 +199,38 @@ function validationStep(input: ReleasePipelineInput): ReleasePipelineStep {
     : { ...base, state: 'failed' };
 }
 
-function reviewStep(input: ReleasePipelineInput): ReleasePipelineStep {
-  const base = { id: 'review', label: '审核', timestamp: null } as const;
-  if (input.rejection) return { ...base, state: 'failed', detail: '已驳回，请按反馈修订' };
+function reviewStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
+  const base = { id: 'review', label: translate(messages, locale, "reviewstep.review"), timestamp: null } as const;
+  if (input.rejection) return { ...base, state: 'failed', detail: translate(messages, locale, "reviewstep.rejectedReviseUsingTheFeedback") };
   if (input.publication) {
-    return { ...base, state: 'done', detail: '审核已通过', timestamp: input.publication.createdAt };
+    return { ...base, state: 'done', detail: translate(messages, locale, "reviewstep.reviewApproved"), timestamp: input.publication.createdAt };
   }
   if (input.submission) {
-    return { ...base, state: 'current', detail: '提交于', timestamp: input.submission.submittedAt };
+    return { ...base, state: 'current', detail: translate(messages, locale, "reviewstep.submittedAt"), timestamp: input.submission.submittedAt };
   }
-  return { ...base, state: 'pending', detail: '等待提交' };
+  return { ...base, state: 'pending', detail: translate(messages, locale, "reviewstep.awaitingSubmission") };
 }
 
-function publishStep(input: ReleasePipelineInput): ReleasePipelineStep {
-  const base = { id: 'publish', label: '发布', timestamp: null } as const;
+function publishStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
+  const base = { id: 'publish', label: translate(messages, locale, "publishstep.publish"), timestamp: null } as const;
   const { publication } = input;
-  if (!publication) return { ...base, state: 'pending', detail: '尚未开始' };
+  if (!publication) return { ...base, state: 'pending', detail: translate(messages, locale, "publishstep.notStarted") };
   if (publication.status === 'pending' || publication.status === 'running') {
-    return { ...base, state: 'current', detail: '发布进行中', timestamp: publication.updatedAt };
+    return { ...base, state: 'current', detail: translate(messages, locale, "publishstep.publicationInProgress"), timestamp: publication.updatedAt };
   }
   if (publication.status === 'failed') {
-    return { ...base, state: 'failed', detail: '发布失败', timestamp: publication.updatedAt };
+    return { ...base, state: 'failed', detail: translate(messages, locale, "workflowStatusCopy.publicationFailed"), timestamp: publication.updatedAt };
   }
-  return { ...base, state: 'done', detail: '已发布', timestamp: publication.updatedAt };
+  return { ...base, state: 'done', detail: translate(messages, locale, "statusCopy.published"), timestamp: publication.updatedAt };
 }
 
 export function releasePipelineSteps(
-  input: ReleasePipelineInput,
+  input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE,
 ): readonly ReleasePipelineStep[] {
-  return [validationStep(input), reviewStep(input), publishStep(input)];
+  return [validationStep(input, locale), reviewStep(input, locale), publishStep(input, locale)];
 }
 
-/* 映射到 dashboard 流水线阶段;草稿校验进行中时按「正在校验」展示。 */
+/* Map to dashboard pipeline stages; show Validating while draft validation runs. */
 function releaseDashboardStage(
   stage: WorkshopAuthoringEditorReadModelV1['stage'],
   validation: AuthoringValidationView | null,
@@ -244,11 +241,16 @@ function releaseDashboardStage(
   return stage;
 }
 
-/** 校验/提交等发布操作的结果通知,展示在 controls 预留消息槽中。 */
-type ReleaseNotice = Partial<WorkshopAuthoringFailureDetails> & Readonly<{
-  tone: 'error' | 'success';
-  text: string;
-}>;
+/** Validation and submission outcomes appear in the reserved controls notice slot. */
+type ReleaseNotice = Readonly<{
+  text: FailureMessage;
+} & (
+  | { tone: 'success' }
+  | (Partial<WorkshopAuthoringFailureDetails> & {
+      tone: 'error';
+      operation: DraftDiagnosticOperation | 'delete_unpublished_package' | 'create_next_version';
+    })
+)>;
 
 interface ReleaseCardProps {
   title: string;
@@ -269,6 +271,13 @@ function ReleaseCard({
   className,
   children,
 }: ReleaseCardProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const noticeMessage = notice === null || notice === undefined
+    ? undefined
+    : 'messageKey' in notice.text
+      ? translateCopy(notice.text.messageKey)
+      : presentWorkshopAuthoringFailure(notice.text.error, translateCopy(notice.text.fallbackKey), locale);
   const rootClassName = [
     'c-panel c-release-card',
     danger ? 'c-release-card--danger' : null,
@@ -286,12 +295,12 @@ function ReleaseCard({
           <div className="c-release-card__feedback-anchor">
             <FeedbackStatus
               className="c-release-card__feedback"
-              label="发布操作"
-              message={notice?.text}
+              label={translateCopy("releasecard.publicationActions")}
+              message={noticeMessage}
               tone={notice?.tone ?? 'error'}
             >
               {notice?.tone === 'error' ? (
-                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
+                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation={notice.operation} />
               ) : null}
             </FeedbackStatus>
           </div>
@@ -334,6 +343,21 @@ export interface VersionSubmissionWorkspaceProps {
 export function VersionSubmissionWorkspace({
   editor: routeEditor,
 }: VersionSubmissionWorkspaceProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const SEVERITY_COPY = { error: translateCopy("severityCopy.error"), warning: translateCopy("severityCopy.warning"), info: translateCopy("severityCopy.notice") } as const;
+  const WORKFLOW_STATUS_COPY: Readonly<Record<
+  WorkshopAuthoringEditorReadModelV1['stage'],
+  string
+>> = {
+  draft: translateCopy("statusCopy.draft"),
+  awaiting_review: translateCopy("statusCopy.awaitingReview"),
+  rejected: translateCopy("statusCopy.rejected"),
+  approved: translateCopy("statusCopy.approved"),
+  publishing: translateCopy("statusCopy.publishing"),
+  publish_failed: translateCopy("workflowStatusCopy.publicationFailed"),
+  published: translateCopy("statusCopy.published"),
+};
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
@@ -382,11 +406,25 @@ export function VersionSubmissionWorkspace({
     }
   }
 
+  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft') {
+    const failure = getWorkshopAuthoringFailureDetails(error);
+    const snapshot = releaseController.snapshot;
+    const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
+      && failure.failureId === snapshot.failureId;
+    return {
+      ...failure,
+      code: matchesFailure ? snapshot.code ?? failure.code : failure.code,
+      operation: matchesFailure
+        ? snapshot.operation ?? operation
+        : operation,
+    };
+  }
+
   async function validate() {
     setPending('validation');
     setNotice(null);
     try {
-      await releaseController.structural(async (expectedRevision) => {
+      await releaseController.structural('validate_draft', async (expectedRevision) => {
         const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
         validationState.replaceValidationRun(nextRun);
         return { revision: nextRun.revision };
@@ -395,8 +433,8 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
-        text: presentWorkshopAuthoringFailure(error, '无法启动完整校验'),
+        ...releaseFailureDetails(error, 'validate_draft'),
+        text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
       });
     } finally {
       setPending(null);
@@ -407,18 +445,18 @@ export function VersionSubmissionWorkspace({
     setPending('submit');
     setNotice(null);
     try {
-      await releaseController.structural(async (expectedRevision) => {
+      await releaseController.structural('submit_draft', async (expectedRevision) => {
         const outcome = await submitDraft(editor.draft.draftId, expectedRevision);
         validationState.replaceValidationRun(outcome.validation);
         if (
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
         ) {
-          setNotice({ tone: 'error', text: '检查服务暂时未能完成校验，本次未提交审核。请稍后重新校验。', code: outcome.validation.failure.code });
+          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code, operation: 'submit_draft' });
         }
         if (outcome.outcome === 'submitted') {
           applySubmittedDraft(outcome);
-          setNotice({ tone: 'success', text: '已提交审核，审核期间无法编辑。' });
+          setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
         }
         return { revision: outcome.validation.revision };
       });
@@ -426,8 +464,8 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
-        text: presentWorkshopAuthoringFailure(error, '无法提交审核'),
+        ...releaseFailureDetails(error, 'submit_draft'),
+        text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
       });
     } finally {
       setPending(null);
@@ -445,7 +483,8 @@ export function VersionSubmissionWorkspace({
       setNotice({
         tone: 'error',
         ...getWorkshopAuthoringFailureDetails(error),
-        text: presentWorkshopAuthoringFailure(error, '无法删除作品'),
+        operation: 'delete_unpublished_package',
+        text: { error, fallbackKey: "versionsubmissionworkspace.theWorkCouldNotBeDeleted" },
       });
       setPending(null);
       setDeleteDialogOpen(false);
@@ -467,7 +506,8 @@ export function VersionSubmissionWorkspace({
       setNotice({
         tone: 'error',
         ...getWorkshopAuthoringFailureDetails(error),
-        text: presentWorkshopAuthoringFailure(error, '无法打开编辑器'),
+        operation: 'create_next_version',
+        text: { error, fallbackKey: "versionsubmissionworkspace.theEditorCouldNotBeOpened" },
       });
     } finally {
       setPending(null);
@@ -496,9 +536,9 @@ export function VersionSubmissionWorkspace({
     submission: editor.submission,
     rejection: editor.rejection,
     publication: editor.publication,
-  });
+  }, locale);
   const lastStep = steps[steps.length - 1];
-  const releaseNote = releaseDescription(editor);
+  const releaseNote = releaseDescription(editor, locale);
   const pipelineDetail = steps.find(
     (step) => (
       step.detail !== null
@@ -510,10 +550,9 @@ export function VersionSubmissionWorkspace({
     <div className="c-release">
       <header className="c-release__head">
         <div className="c-release__head-title">
-          <h2 id="release-title">版本与提交</h2>
-          <WorkshopHelpHint label="版本与提交">
-            校验通过后可提交审核，审核期间无法编辑。版本差异只显示改动摘要，完整内容请在对应编辑区查看。
-          </WorkshopHelpHint>
+          <h2 id="release-title">{translateCopy("versionsubmissionworkspace.versionsAndSubmission")}</h2>
+          <WorkshopHelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
+            {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</WorkshopHelpHint>
         </div>
         {releaseNote ? (
           <div className="c-release__head-meta">
@@ -526,7 +565,7 @@ export function VersionSubmissionWorkspace({
         <ReleaseCard
           badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
           className="c-release-pipeline"
-          title="发布进度"
+          title={translateCopy("versionsubmissionworkspace.publicationProgress")}
           titleId="release-pipeline-title"
         >
           <div className="c-panel__body c-release-pipeline__body">
@@ -542,9 +581,9 @@ export function VersionSubmissionWorkspace({
                       {' '}
                       <time
                         dateTime={pipelineDetail.timestamp}
-                        title={formatAbsoluteTime(pipelineDetail.timestamp)}
+                        title={formatAbsoluteTime(pipelineDetail.timestamp, locale)}
                       >
-                        {formatRelativeTime(pipelineDetail.timestamp)}
+                        {formatRelativeTime(pipelineDetail.timestamp, undefined, locale)}
                       </time>
                     </>
                   ) : null}
@@ -558,31 +597,31 @@ export function VersionSubmissionWorkspace({
             </div>
             <dl className="c-release-facts">
               <div className="c-release-facts__row">
-                <dt>草稿内容</dt>
+                <dt>{translateCopy("versionsubmissionworkspace.draftContent")}</dt>
                 <dd>
                   <span className="c-release-facts__meta">
-                    {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
+                    {translateCopy("versionsubmissionworkspace.contentCounts", { value1: String(editor.contentSummary.entryCount), value2: String(editor.contentSummary.assetCount), value3: String(editor.contentSummary.styleCount) })}
                   </span>
                 </dd>
               </div>
               <div className="c-release-facts__row">
-                <dt>对比版本</dt>
+                <dt>{translateCopy("versionsubmissionworkspace.comparisonVersion")}</dt>
                 <dd>
-                  <strong>{editor.baseRelease?.version ?? '首次发布'}</strong>
+                  <strong>{editor.baseRelease?.version ?? translateCopy("versionsubmissionworkspace.firstPublication")}</strong>
                 </dd>
               </div>
               <div className="c-release-facts__row">
-                <dt>最新正式版本</dt>
+                <dt>{translateCopy("versionsubmissionworkspace.latestPublishedVersion")}</dt>
                 <dd>
-                  <strong>{editor.latestRelease?.version ?? '尚未发布'}</strong>
+                  <strong>{editor.latestRelease?.version ?? translateCopy("versionsubmissionworkspace.notPublished")}</strong>
                   {editor.latestRelease ? (
                     <span className="c-release-facts__meta">
-                      发布于{' '}
+                      {translateCopy("versionsubmissionworkspace.publishedAt")}{' '}
                       <time
                         dateTime={editor.latestRelease.publishedAt}
-                        title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
+                        title={formatAbsoluteTime(editor.latestRelease.publishedAt, locale)}
                       >
-                        {formatRelativeTime(editor.latestRelease.publishedAt)}
+                        {formatRelativeTime(editor.latestRelease.publishedAt, undefined, locale)}
                       </time>
                     </span>
                   ) : null}
@@ -596,8 +635,8 @@ export function VersionSubmissionWorkspace({
           {editor.rejection ? (
             <section aria-labelledby="release-rejection-title" className="c-release-rejection">
               <div className="c-release-rejection__head">
-                <Badge variant="destructive">人工审核</Badge>
-                <h3 className="c-release-rejection__title" id="release-rejection-title">驳回反馈</h3>
+                <Badge variant="destructive">{translateCopy("issuerow.manualReview")}</Badge>
+                <h3 className="c-release-rejection__title" id="release-rejection-title">{translateCopy("versionsubmissionworkspace.rejectionFeedback")}</h3>
               </div>
               <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
               {editor.rejection.feedback.length > 0 ? (
@@ -611,7 +650,7 @@ export function VersionSubmissionWorkspace({
                       <p className="c-release-rejection__message">{feedback.message}</p>
                       <div className="c-release-rejection__meta">
                         <WorkshopNavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
-                          前往{locatorLinkLabel(feedback.locator)}
+                          {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(feedback.locator, locale) })}
                         </WorkshopNavigationLink>
                       </div>
                     </li>
@@ -624,12 +663,12 @@ export function VersionSubmissionWorkspace({
           <ReleaseCard
             badge={(
               <Badge variant={submitReady ? 'default' : 'outline'}>
-                {validationStatus(validationState.validation, currentRevision)}
+                {validationStatus(validationState.validation, currentRevision, locale)}
               </Badge>
             )}
             className="c-release-validation"
             notice={notice}
-            title="完整校验"
+            title={translateCopy("versionsubmissionworkspace.fullValidation")}
             titleId="release-validation-title"
           >
             <ReleaseActionRow
@@ -638,47 +677,47 @@ export function VersionSubmissionWorkspace({
                   <Button
                     className="c-action-button"
                     aria-busy={pending === 'validation' || validationRunning}
-                    title={pending === 'validation' || validationRunning ? '正在校验…' : undefined}
+                    title={pending === 'validation' || validationRunning ? translateCopy("versionsubmissionworkspace.validating") : undefined}
                     disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
                     onClick={() => void validate()}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    <span>{validationState.validation?.status === 'queued' ? '重试启动' : '开始校验'}</span>
+                    <span>{validationState.validation?.status === 'queued' ? translateCopy("versionsubmissionworkspace.retryStart") : translateCopy("versionsubmissionworkspace.startValidation")}</span>
                     {pending === 'validation' || validationRunning ? <LoadingIcon className="c-action-button__pending" /> : null}
                   </Button>
                   <Button
                     className="c-action-button"
                     aria-busy={pending === 'submit'}
-                    title={pending === 'submit' ? '正在提交…' : undefined}
+                    title={pending === 'submit' ? translateCopy("versionsubmissionworkspace.submitting") : undefined}
                     disabled={!editor.permissions.canSubmit || submissionLocked || !submitReady}
                     onClick={() => void submit()}
                     size="sm"
                     type="button"
                   >
-                    <span>提交审核</span>
+                    <span>{translateCopy("versionsubmissionworkspace.submitForReview")}</span>
                     {pending === 'submit' ? <LoadingIcon className="c-action-button__pending" /> : null}
                   </Button>
                 </>
               )}
               description={submissionReadinessDescription(
                 validationState.validation,
-                currentRevision,
+                currentRevision, locale,
               )}
             />
             {showValidationDetails ? (
               <div className="c-panel__body c-release-validation__body">
                 {pollFailure ? (
                   <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
-                    <span>连续多次无法刷新校验状态：{pollFailure}</span>
+                    <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
+                    <WorkshopFailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
                     <button
                       className="c-release-validation__retry"
                       onClick={validationState.retryPoll}
                       type="button"
                     >
-                      重试
-                    </button>
+                      {translateCopy("commonrelationshortcut.retry")}</button>
                   </div>
                 ) : null}
                 {showFindingsSection ? (
@@ -697,13 +736,13 @@ export function VersionSubmissionWorkspace({
                               </Badge>
                             </div>
                             <p className="c-ed-issues__message">
-                              {validationFindingMessage(finding)}
+                              {validationFindingMessage(finding, locale)}
                             </p>
                             <WorkshopNavigationLink
                               className="c-ed-issues__link"
                               href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                             >
-                              前往{locatorLinkLabel(finding.locator)}
+                              {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(finding.locator, locale) })}
                             </WorkshopNavigationLink>
                           </li>
                         ))}
@@ -730,7 +769,7 @@ export function VersionSubmissionWorkspace({
         {showPackageActions ? (
           <div className="c-release__aside">
             {editor.permissions.canCreateNextVersion ? (
-              <ReleaseCard title="作品操作" titleId="release-package-actions-title">
+              <ReleaseCard title={translateCopy("versionsubmissionworkspace.workActions")} titleId="release-package-actions-title">
                 <div className="c-release-card__list">
                   <ReleaseActionRow
                     actions={(
@@ -741,22 +780,22 @@ export function VersionSubmissionWorkspace({
                         type="button"
                         variant="outline"
                       >
-                        {pending === 'next' ? '正在打开…' : '编辑'}
+                        {pending === 'next' ? translateCopy("versionsubmissionworkspace.opening") : translateCopy("versionsubmissionworkspace.edit")}
                       </Button>
                     )}
-                    description="基于最新发布版本创建草稿。"
-                    title="编辑作品"
+                    description={translateCopy("versionsubmissionworkspace.createADraftFromTheLatestPublishedVersion")}
+                    title={translateCopy("versionsubmissionworkspace.editWork")}
                   />
                 </div>
               </ReleaseCard>
             ) : null}
             {editor.permissions.canDeletePackage ? (
-              <ReleaseCard danger title="危险操作" titleId="release-danger-title">
+              <ReleaseCard danger title={translateCopy("versionsubmissionworkspace.dangerousActions")} titleId="release-danger-title">
                 <div className="c-release-card__list">
                   <ReleaseActionRow
                     actions={(
                       <Button
-                        aria-label="删除作品"
+                        aria-label={translateCopy("versionsubmissionworkspace.deleteWork")}
                         disabled={pending !== null}
                         onClick={() => setDeleteDialogOpen(true)}
                         size="sm"
@@ -764,11 +803,10 @@ export function VersionSubmissionWorkspace({
                         variant="destructive"
                       >
                         <Trash2 aria-hidden="true" data-icon="inline-start" />
-                        删除作品
-                      </Button>
+                        {translateCopy("versionsubmissionworkspace.deleteWork")}</Button>
                     )}
-                    description="删除后无法恢复。"
-                    title="删除作品"
+                    description={translateCopy("versionsubmissionworkspace.deletionCannotBeUndone")}
+                    title={translateCopy("versionsubmissionworkspace.deleteWork")}
                   />
                 </div>
               </ReleaseCard>
@@ -778,27 +816,26 @@ export function VersionSubmissionWorkspace({
 
         <ReleaseCard
           className="c-release-diff"
-          title="版本差异"
+          title={translateCopy("versionsubmissionworkspace.versionDiff")}
           titleId="release-diff-title"
         >
           <div className="c-panel__body c-release-diff__body">
             <div className="c-release-diff__content">
               {!projectionSafe ? (
                 <p className="c-ed-note">
-                  保存后即可查看最新差异。
-                </p>
+                  {translateCopy("versionsubmissionworkspace.saveToViewTheLatestDiff")}</p>
               ) : diffState.data ? (
                 <ReviewDiffCompact diff={diffState.data.diff} />
               ) : diffState.isLoading ? (
-                <p className="c-ed-note">正在生成版本差异…</p>
+                <p className="c-ed-note">{translateCopy("versionsubmissionworkspace.generatingVersionDiff")}</p>
               ) : (
                 <p className="c-ed-note c-ed-note--warning">
                   {diffState.error instanceof WorkshopDataError
                     && (diffState.error.status === 404 || diffState.error.status === 422)
-                    ? '暂时无法生成差异，请检查草稿内容。'
+                    ? translateCopy("versionsubmissionworkspace.theDiffCouldNotBeGeneratedCheckTheDraft")
                     : presentWorkshopAuthoringFailure(
                         diffState.error,
-                        '暂时无法生成版本差异。',
+                        translateCopy("versionsubmissionworkspace.theVersionDiffCouldNotBeGenerated"), locale,
                       )}
                 </p>
               )}
@@ -809,13 +846,13 @@ export function VersionSubmissionWorkspace({
 
       <ConfirmDialog
         busy={pending === 'delete'}
-        confirmLabel={pending === 'delete' ? '正在删除…' : '永久删除'}
-        description="仅可删除从未发布的内容；删除后无法恢复。"
+        confirmLabel={pending === 'delete' ? translateCopy("styleeditor.deleting") : translateCopy("versionsubmissionworkspace.permanentlyDelete")}
+        description={translateCopy("versionsubmissionworkspace.onlyContentThatHasNeverBeenPublishedCanBe")}
         destructive
         onConfirm={() => void removePackage()}
         onOpenChange={setDeleteDialogOpen}
         open={deleteDialogOpen}
-        title="删除作品"
+        title={translateCopy("versionsubmissionworkspace.deleteWork")}
       />
     </div>
   );

@@ -25,17 +25,17 @@ describe('CollapsibleText', () => {
     try {
       render(<CollapsibleText text="一段会根据真实排版决定是否折叠的文本" collapsedLines={2} />);
 
-      expect(screen.queryByRole('button', { name: '展开' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Expand" })).not.toBeInTheDocument();
 
       measuredHeight = 48;
       fireEvent(window, new Event('resize'));
 
-      const expandButton = screen.getByRole('button', { name: '展开' });
+      const expandButton = screen.getByRole('button', { name: "Expand" });
       expect(expandButton).toHaveAttribute('aria-expanded', 'false');
 
       fireEvent.click(expandButton);
 
-      expect(screen.getByRole('button', { name: '收起' })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: "Collapse" })).toHaveAttribute('aria-expanded', 'true');
     } finally {
       scrollHeight.mockRestore();
       getComputedStyle.mockRestore();

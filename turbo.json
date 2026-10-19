@@ -72,9 +72,10 @@
       "outputs": ["generated/**"]
     },
     "build:script": {
-      "dependsOn": ["^build", "build:data"],
+      "dependsOn": ["^build"],
       "env": [
         "CI",
+        "DAOYUAN_SENTRY_SOURCE_MAPS",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "VERCEL_ENV",
@@ -86,14 +87,19 @@
         "NEXT_PUBLIC_SITE_URL",
         "VERCEL_BRANCH_URL"
       ],
-      "outputs": ["public/scripts/*/latest/**"]
+      "outputs": ["public/scripts/*/latest/**", ".sentry-sourcemaps/**"]
     },
     "dev:cloudflare": {
       "cache": false,
       "passThroughEnv": [
+        "DAOYUAN_DEV_PORT_OFFSET",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "DAOYUAN_WIKI_PORT",
+        "DAOYUAN_WORKSHOP_PORT",
+        "DAOYUAN_SCRIPTS_PORT",
+        "DAOYUAN_CHECK_IP_PORT",
         "DAOYUAN_AUTH_ORIGIN",
         "DAOYUAN_AUTH_SESSION_SECRET",
         "DAOYUAN_PRODUCTION_READINESS_SECRET",
@@ -131,9 +137,14 @@
     "dev:vercel": {
       "cache": false,
       "passThroughEnv": [
+        "DAOYUAN_DEV_PORT_OFFSET",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "DAOYUAN_WIKI_PORT",
+        "DAOYUAN_WORKSHOP_PORT",
+        "DAOYUAN_SCRIPTS_PORT",
+        "DAOYUAN_CHECK_IP_PORT",
         "DAOYUAN_AUTH_ORIGIN",
         "DAOYUAN_AUTH_SESSION_SECRET",
         "DAOYUAN_PRODUCTION_READINESS_SECRET",

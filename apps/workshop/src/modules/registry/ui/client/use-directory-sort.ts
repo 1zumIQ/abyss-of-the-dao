@@ -10,8 +10,8 @@ import {
 } from '@/modules/registry/domain/directory-sort';
 
 /**
- * 目录展示顺序的唯一入口。seed 在 hydration 阶段尚不可用,此时保持 Registry
- * 顺序渲染与服务端一致的 HTML,挂载后再落到本次 document 的稳定随机组合。
+ * One owner determines directory order. Before hydration the seed is unavailable and Registry ordering matches
+ * SSR; afterward use the document's stable random seed.
  */
 export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
   items: readonly Item[],
@@ -27,9 +27,8 @@ export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
 }
 
 /**
- * 展示顺序是否尚未就绪:document seed 就绪前(服务端与 hydration 阶段)无法给
- * 出最终随机顺序,界面应当呈现加载态而不是一版注定被替换的顺序。判定必须与
- * 排序词无关:ISR 壳对排序无感知,水合帧只有同样输出骨架才不会失配。
+ * Until the document seed is ready, render a loading state instead of an intermediate order. This decision must
+ * be independent of sort choice so hydration matches the sort-neutral ISR shell.
  */
 export function useDirectoryOrderPending(): boolean {
   const seed = useDocumentShuffleSeed();

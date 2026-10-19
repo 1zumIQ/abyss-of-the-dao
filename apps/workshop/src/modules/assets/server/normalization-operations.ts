@@ -8,16 +8,12 @@ import {
   WorkshopImageError,
   isAuthenticWorkshopImageError,
   normalizedImageUploadSchemaV1,
+  sameNormalizedPrivateImageMetadata,
   type NormalizeImageUploadCommandV1,
   type NormalizedImageUploadV1,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
-import {
-  requireWorkshopCapability,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,
@@ -33,6 +29,7 @@ import type {
 } from './image-normalizer-contract';
 import {
   deferCommittedCleanupOutbox,
+  runCommittedImageMutation,
   unwrapImagePersistenceResult as unwrap,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
@@ -105,20 +102,6 @@ function requireNormalizationComputeTimeout(timeoutMs: number): number {
     );
   }
   return timeoutMs;
-}
-
-function sameNormalizedMetadata(
-  left: NormalizedPrivateImageMetadataV1,
-  right: NormalizedPrivateImageMetadataV1,
-): boolean {
-  return left.normalizerVersion === right.normalizerVersion
-    && left.blobId === right.blobId
-    && left.sha256 === right.sha256
-    && left.mimeType === right.mimeType
-    && left.width === right.width
-    && left.height === right.height
-    && left.byteLength === right.byteLength
-    && left.blurDataURL === right.blurDataURL;
 }
 
 function normalizedResponse(
@@ -195,21 +178,6 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     rawNormalizationComputeTimeoutMs,
   );
 
-  async function withMutation<Result>(
-    request: Request,
-    environment: Readonly<Record<string, string | undefined>> | undefined,
-    mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
-  ): Promise<Result> {
-    const outcome = await requestIdentity.withMutationActor(
-      request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await mutation(actor, transaction),
-      ),
-      environment,
-    );
-    return outcome.result;
-  }
-
   async function putNormalizedImage(
     claim: NormalizeImageClaim,
     normalized: NormalizedWorkshopImage,
@@ -234,7 +202,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         plannedAt: now(),
       })
     )));
-    if (!sameNormalizedMetadata(planned.metadata, normalized.metadata)) {
+    if (!sameNormalizedPrivateImageMetadata(planned.metadata, normalized.metadata)) {
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The persisted image plan differs from the normalized bytes',
@@ -296,11 +264,11 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     command: NormalizeImageUploadCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<void> {
-    const rejected = await withMutation(
+    const rejected = await runCommittedImageMutation(
+      requestIdentity,
       request,
       environment,
       async (actor, transaction) => {
-        requireWorkshopCapability(actor, 'edit_owned_mod');
         return unwrap(await persistence.rejectNormalization(transaction, {
           actor,
           environment: blobPlatform.environment,
@@ -315,8 +283,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
 
   return Object.freeze({
     async authorizeNormalization(request, command, environment) {
-      return withMutation(request, environment, async (actor, transaction) => {
-        requireWorkshopCapability(actor, 'edit_owned_mod');
+      return runCommittedImageMutation(requestIdentity, request, environment, async (actor, transaction) => {
         return unwrap(await persistence.authorizeNormalization(transaction, {
           actor,
           environment: blobPlatform.environment,
@@ -345,8 +312,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       const claimedAt = now();
       let claim: NormalizeImageClaim;
       try {
-        claim = await withMutation(request, environment, async (actor, transaction) => {
-          requireWorkshopCapability(actor, 'edit_owned_mod');
+        claim = await runCommittedImageMutation(requestIdentity, request, environment, async (actor, transaction) => {
           return unwrap(await persistence.claimNormalization(transaction, {
             actor,
             environment: blobPlatform.environment,

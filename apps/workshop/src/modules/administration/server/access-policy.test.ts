@@ -3,7 +3,7 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { requireCardManifestAdministrationAccess } from './access-policy';
+import { requireCardManifestAdministrationAccess, requireNotificationAdministrationAccess } from './access-policy';
 
 const SESSION_SECRET = Buffer.alloc(32, 7).toString('base64');
 const environment = Object.freeze({
@@ -34,6 +34,28 @@ async function primarySessionRequest(): Promise<Request> {
 }
 
 describe('Workshop administration access policy', () => {
+  it('requires a primary session before looking up notification administration authority', async () => {
+    const requestIdentity = { readActor: vi.fn(async () => null) };
+    await expect(requireNotificationAdministrationAccess(new Request('https://example.com/workshop/api/admin/notifications'), requestIdentity, environment)).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    expect(requestIdentity.readActor).not.toHaveBeenCalled();
+  });
+
+  it('uses the current actor to authorize an active notification administrator', async () => {
+    const request = await primarySessionRequest();
+    const requestIdentity = { readActor: vi.fn(async () => ({
+      profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
+      publisherId: `pub_v1_${'a'.repeat(32)}`,
+      roles: ['admin'] as ('admin' | 'moderator')[],
+      status: 'active' as const,
+    })) };
+
+    await expect(requireNotificationAdministrationAccess(
+      request,
+      requestIdentity,
+      environment,
+    )).resolves.toBeUndefined();
+    expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
+  });
   it('treats an authenticated account without a Workshop profile as forbidden', async () => {
     const request = await primarySessionRequest();
     const requestIdentity = { readActor: vi.fn(async () => null) };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
@@ -78,7 +78,7 @@ describe('StandaloneCharacterPage', () => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
-    expect(screen.getByRole('switch', { name: '使用女版立绘' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: "Use female portrait" })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('uses the global female portrait default when no portrait query is present', async () => {
@@ -102,9 +102,9 @@ describe('StandaloneCharacterPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
     });
-    expect(screen.getByRole('switch', { name: '使用女版立绘' }))
+    expect(screen.getByRole('switch', { name: "Use female portrait" }))
       .toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('switch', { name: '使用特殊立绘' }))
+    expect(screen.getByRole('switch', { name: "Use special portrait" }))
       .toHaveAttribute('aria-checked', 'true');
   });
 
@@ -127,13 +127,12 @@ describe('StandaloneCharacterPage', () => {
 
     await screen.findByRole('img', { name: '韩立' });
 
-    const actions = document.querySelector<HTMLElement>('.c-character-detail__hero-actions');
-    if (!actions) throw new Error('Expected standalone hero actions');
-    const applause = within(actions).getByRole('button', { name: '为 韩立 点赞' });
-    const stats = within(actions).getByRole('button', { name: /查看 韩立 的热度统计/ });
-    const share = within(actions).getByRole('button', { name: '分享' });
-
-    expect(stats.nextElementSibling).toBe(applause);
-    expect(applause.nextElementSibling).toBe(share);
+    const applause = screen.getByRole('button', { name: 'Applaud 韩立' });
+    const stats = screen.getByRole('button', { name: /View popularity statistics for 韩立/ });
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(stats.compareDocumentPosition(applause) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(applause.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
   });
 });

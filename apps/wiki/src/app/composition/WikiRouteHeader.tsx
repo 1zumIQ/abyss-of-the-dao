@@ -1,8 +1,14 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
+
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowUpRight, BookOpen, History, Menu, Search, Sparkles, Store, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -18,10 +24,11 @@ import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { useAuth } from '@/modules/auth/client/AuthProvider';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
-  section: 'character' | 'lore' | 'fortune' | 'changelog';
+  section: 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
   children?: ReactNode;
 };
 
@@ -31,33 +38,41 @@ type BreadcrumbEntry = {
 };
 
 export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
-  const pathname = usePathname();
+  const t = useTranslations(chromeMessages);
+  const { openSettings } = useAuth();
+  const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
-  const breadcrumbs = buildBreadcrumbs(version, section, pathname ?? '');
+  const breadcrumbs = buildBreadcrumbs(version, section, pathname, t);
   const mainNavigationItems = [
     {
       icon: Users,
       section: 'character',
-      label: '人物列表',
+      label: t('characters'),
       href: versionPath(version),
     },
     {
       icon: BookOpen,
       section: 'lore',
-      label: '设定集',
+      label: t('lore'),
       href: loreIndexPath(version),
     },
     {
       icon: Sparkles,
       section: 'fortune',
-      label: '气运库',
+      label: t('fortunes'),
       href: fortuneIndexPath(version),
+    },
+    {
+      icon: Trophy,
+      section: 'rankings',
+      label: t('rankings'),
+      href: '/applause/rankings',
     },
     {
       icon: History,
       section: 'changelog',
-      label: 'Changelog',
+      label: t('changelog'),
       href: '/changelog',
     },
   ] as const satisfies readonly {
@@ -72,12 +87,12 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
     <header className={section === 'character' ? 'c-header' : 'c-header c-header--catalog'}>
 
       <Topbar>
-        {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? '展开目录侧栏' : '收起目录侧栏'}
+        {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
-        <a href="/" className="c-topbar__brand">道渊 <em>WIKI</em></a>
+        <a href="/" className="c-topbar__brand">{t('daoyuan')} <em>WIKI</em></a>
         <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
-          <nav aria-label="道渊 WIKI 主导航">
+          <nav aria-label={t('wikiNavigation')}>
             {mainNavigationItems.map((item) => (
               <WikiMainNavigationLink key={item.section} href={item.href as Route}
                 aria-current={section === item.section ? 'page' : undefined}>
@@ -88,11 +103,18 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
         </TopbarMenu>
         <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
           <Search aria-hidden="true" />
-          <input type="search" name="q" aria-label="搜索人物" placeholder="搜索人物、别名、宗门或设定" />
+          <input type="search" name="q" aria-label={t('searchCharacters')} placeholder={t('searchPlaceholder')} />
         </Form>
-        <div className="c-topbar__actions"><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" /><span>工坊</span><ArrowUpRight aria-hidden="true" /></a></div>
+        <div className="c-topbar__actions">
+          <NotificationBell className="c-topbar__icon" />
+          <ThemeToggle />
+          <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
+            <Settings aria-hidden="true" />
+          </button>
+          <a href="/workshop" className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+        </div>
       </Topbar>
-      {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
+      {!hasSidebar && section !== 'changelog' && section !== 'rankings' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">
           <Breadcrumb>
             <BreadcrumbList>
@@ -129,38 +151,38 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
   );
 }
 
-function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['section'], pathname: string): BreadcrumbEntry[] {
-  if (section === 'changelog') {
-    return [{ label: '更新日志' }];
+function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['section'], pathname: string, t: ReturnType<typeof useTranslations<keyof typeof chromeMessages.en>>): BreadcrumbEntry[] {
+  if (section === 'changelog' || section === 'rankings') {
+    return [{ label: t(section) }];
   }
 
   if (section === 'character') {
     const name = currentCharacterName(pathname);
     return [
-      { label: '角色', href: versionPath(version) },
+      { label: t('characters'), href: versionPath(version) },
       { label: name || VERSION_LABELS[version] },
     ];
   }
 
   if (section === 'fortune') {
-    return [{ label: '气运库' }];
+    return [{ label: t('fortunes') }];
   }
 
   const loreRoute = currentLoreRoute(pathname);
   if (!loreRoute.category) {
-    return [{ label: '设定集' }];
+    return [{ label: t('lore') }];
   }
 
   const categoryHref = `/${version}/lore/${encodeURIComponent(loreRoute.category)}`;
   if (!loreRoute.entryTitle) {
     return [
-      { label: '设定集', href: loreIndexPath(version) },
+      { label: t('lore'), href: loreIndexPath(version) },
       { label: loreRoute.category },
     ];
   }
 
   return [
-    { label: '设定集', href: loreIndexPath(version) },
+    { label: t('lore'), href: loreIndexPath(version) },
     { label: loreRoute.category, href: categoryHref },
     { label: loreRoute.entryTitle },
   ];

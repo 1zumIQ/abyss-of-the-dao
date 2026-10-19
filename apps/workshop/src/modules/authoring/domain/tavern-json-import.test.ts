@@ -117,7 +117,6 @@ describe('parseTavernJsonImport', () => {
       severity: 'warning',
       code: 'compatibility-conversion',
       path: '/entries/51/comment',
-      message: expect.stringContaining('条目名称'),
     }));
   });
 
@@ -279,12 +278,11 @@ describe('parseTavernJsonImport', () => {
       },
     }), { mode: 'append', existingEntries: [] });
     expect(incompatible.canImport).toBe(false);
-    expect(incompatible.issues).toContainEqual({
+    expect(incompatible.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/8/key',
-      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
-    });
+    }));
 
     const incompatibleStrategy = parseTavernJsonImport(JSON.stringify({
       entries: {
@@ -300,12 +298,11 @@ describe('parseTavernJsonImport', () => {
       },
     }), { mode: 'append', existingEntries: [] });
     expect(incompatibleStrategy.canImport).toBe(false);
-    expect(incompatibleStrategy.issues).toContainEqual({
+    expect(incompatibleStrategy.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/entries/9/vectorized',
-      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
-    });
+    }));
 
     const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174000',
@@ -320,12 +317,11 @@ describe('parseTavernJsonImport', () => {
     }), { mode: 'append', existingEntries: [] });
     expect(incompatibleRegex.canImport).toBe(false);
     expect(incompatibleRegex.entries).toEqual([]);
-    expect(incompatibleRegex.issues).toContainEqual({
+    expect(incompatibleRegex.issues).toContainEqual(expect.objectContaining({
       severity: 'error',
       code: 'installation-incompatible',
       path: '/trimStrings',
-      message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
-    });
+    }));
   });
 
   it('keeps publication failures as source-located warnings before installability checks', () => {
@@ -367,7 +363,7 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'json-syntax',
     }));
-    expect(malformed.issues[0]?.message).toContain('第 2 行');
+    expect(malformed.issues[0]?.message).toContain('line 2');
 
     const unsupported = parseTavernJsonImport('{"hello":"world"}', {
       mode: 'append',
@@ -455,7 +451,6 @@ describe('parseTavernJsonImport', () => {
     expect(preview.issues).toContainEqual(expect.objectContaining({
       severity: 'warning',
       code: 'resource-limit',
-      message: expect.stringContaining('另有'),
     }));
     expect(preview.issues.every(({ path }) => path.length <= 300)).toBe(true);
   });

@@ -1,6 +1,7 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,16 @@ import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-
 const registryStub = () => ({
   value: '{}',
   source: 'fixture',
+});
+
+vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/cli/sentry')>(),
+  uploadSentrySourceMaps: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.stubEnv('SENTRY_AUTH_TOKEN', 'sentry-test-token');
+  vi.mocked(uploadSentrySourceMaps).mockReset().mockResolvedValue();
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -270,8 +281,37 @@ describe('releaseScriptAssets', () => {
     expect(calls[1][1]).toEqual({
       [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: 'trust-root',
       [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: 'https://browser@example.ingest.sentry.io/2',
+      [SENTRY_SOURCE_MAPS_ENV]: 'true',
     });
     expect(calls[2][1]).toBeUndefined();
     expect(logs.join('\n')).toContain('trust root: apps/scripts/.env.preview.local');
+  });
+
+  it('stops before CDN publication when the source-map upload fails', async () => {
+    vi.mocked(uploadSentrySourceMaps).mockRejectedValueOnce(new Error('Upload failed'));
+    const commands: string[] = [];
+    await expect(releaseScriptAssets({
+      argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+      getGitSha: async () => 'a1b2c3d4',
+      readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
+      runPnpm: async args => { commands.push(args[0]!); },
+      log: () => undefined,
+    })).rejects.toThrow('Upload failed');
+    expect(commands).toEqual(['build:data', 'build:script']);
+  });
+
+  it('requires upload credentials before starting a Sentry-enabled release', async () => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', '');
+    const runPnpm = vi.fn();
+    await expect(releaseScriptAssets({
+      argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+      getGitSha: async () => 'a1b2c3d4',
+      readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
+      runPnpm,
+      log: () => undefined,
+    })).rejects.toThrow('SENTRY_AUTH_TOKEN is required');
+    expect(runPnpm).not.toHaveBeenCalled();
   });
 });

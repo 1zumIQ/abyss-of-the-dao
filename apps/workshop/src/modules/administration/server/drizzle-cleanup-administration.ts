@@ -245,7 +245,7 @@ type UploadIssueRow = Readonly<{
 function projectUploadIssue(row: UploadIssueRow, now: Date): WorkshopUploadCleanupItemV1 {
   return workshopUploadCleanupItemSchemaV1.parse({
     uploadIntentId: row.uploadIntentId,
-    title: row.packageId ? `${row.packageId} 的图片上传` : '未关联内容包的图片上传',
+    title: row.packageId ? `Image upload for ${row.packageId}` : 'Image upload without a linked package',
     packageLabel: row.packageId,
     publisherLabel: row.publisherLabel,
     state: row.state,
@@ -273,7 +273,7 @@ function projectPrivateObjectIssue(
 ): WorkshopPrivateObjectCleanupItemV1 {
   return workshopPrivateObjectCleanupItemSchemaV1.parse({
     privateObjectId: row.privateObjectId,
-    title: row.packageId ? `${row.packageId} 的私有资源` : '未关联内容包的私有资源',
+    title: row.packageId ? `Private resource for ${row.packageId}` : 'Private resource without a linked package',
     packageLabel: row.packageId,
     publisherLabel: row.publisherLabel,
     state: row.state,
@@ -324,7 +324,7 @@ function projectPublicationIssue(
   );
   return workshopPublicationCleanupItemSchemaV1.parse({
     cleanupBatchId: row.cleanupBatchId,
-    title: row.packageId ? `${row.packageId} 的发布资源` : '已移除内容包的发布资源',
+    title: row.packageId ? `Published resource for ${row.packageId}` : 'Published resource for a removed package',
     packageLabel: row.packageId,
     publisherLabel: row.publisherLabel,
     state: row.state,

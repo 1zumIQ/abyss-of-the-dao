@@ -18,22 +18,22 @@ describe('WorkshopHelpHint', () => {
 
   it('keeps help on demand and supports keyboard dismissal', async () => {
     render(
-      <WorkshopHelpHint label="版本号">
-        使用不带前缀的三段版本号。
+      <WorkshopHelpHint label="Version">
+        Use a three-part version number without a prefix.
       </WorkshopHelpHint>,
     );
 
-    const trigger = screen.getByRole('button', { name: '查看版本号说明' });
-    expect(screen.queryByText('使用不带前缀的三段版本号。'))
+    const trigger = screen.getByRole('button', { name: 'View help for Version' });
+    expect(screen.queryByText('Use a three-part version number without a prefix.'))
       .not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    expect(await screen.findByRole('dialog', { name: '版本号说明' }))
-      .toHaveTextContent('使用不带前缀的三段版本号。');
+    expect(await screen.findByRole('dialog', { name: 'Help for Version' }))
+      .toHaveTextContent('Use a three-part version number without a prefix.');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => {
-      expect(screen.queryByText('使用不带前缀的三段版本号。'))
+      expect(screen.queryByText('Use a three-part version number without a prefix.'))
         .not.toBeInTheDocument();
     });
   });

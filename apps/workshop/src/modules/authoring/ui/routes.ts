@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { messages } from './messages';
+
 import type { Route } from 'next';
 
 import {
@@ -23,29 +26,53 @@ export type DraftEditorSectionDescriptor = Readonly<{
 
 /** Canonical editor sections in sidebar order, grouped for navigation. */
 export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
-  { id: 'basic', label: '基本信息', group: '内容' },
-  { id: 'entries', label: '内容条目', group: '内容' },
-  { id: 'opening-presets', label: '开局预设', group: '内容' },
-  { id: 'readme', label: 'README', group: '内容' },
-  { id: 'assets', label: '图片与样式', group: '资源' },
-  { id: 'relations', label: '依赖与冲突', group: '发布' },
-  { id: 'release', label: '版本与提交', group: '发布' },
+  { id: 'basic', label: "Basic information", group: "Content" },
+  { id: 'entries', label: "Content entries", group: "Content" },
+  { id: 'opening-presets', label: "Opening presets", group: "Content" },
+  { id: 'readme', label: 'README', group: "Content" },
+  { id: 'assets', label: "Images and styles", group: "Assets" },
+  { id: 'relations', label: "Dependencies and conflicts", group: "Publish" },
+  { id: 'release', label: "Versions and submission", group: "Publish" },
 ];
 
 export const EDITOR_SECTION_GROUPS: readonly Readonly<{
   label: string;
   sections: readonly DraftEditorSectionDescriptor[];
-}>[] = ['内容', '资源', '发布'].map((label) => ({
+}>[] = ["Content", "Assets", "Publish"].map((label) => ({
   label,
   sections: EDITOR_SECTIONS.filter((section) => section.group === label),
 }));
 
 export const CHARACTER_EDITOR_SECTION_GROUPS: typeof EDITOR_SECTION_GROUPS = [
-  { label: '创作', sections: [
-    { id: 'basic', label: '角色内容', group: '创作', statusSections: ['basic', 'entries', 'assets'] },
-    { id: 'release', label: '版本与提交', group: '创作' },
+  { label: "Create", sections: [
+    { id: 'basic', label: "Character content", group: "Create", statusSections: ['basic', 'entries', 'assets'] },
+    { id: 'release', label: "Versions and submission", group: "Create" },
   ] },
 ];
+
+export function getEditorSections(locale: Locale = DEFAULT_LOCALE): readonly DraftEditorSectionDescriptor[] {
+  return EDITOR_SECTIONS.map((section) => ({
+    ...section,
+    label: translate(messages, locale, `route.${section.id}`),
+    group: translate(messages, locale, section.group === 'Content' ? 'group.content' : section.group === 'Assets' ? 'group.assets' : 'group.publish'),
+  }));
+}
+
+export function getEditorSectionGroups(locale: Locale = DEFAULT_LOCALE, mode: 'full' | 'single_character' = 'full'): typeof EDITOR_SECTION_GROUPS {
+  if (mode === 'single_character') {
+    const group = translate(messages, locale, 'group.create');
+    return [{ label: group, sections: CHARACTER_EDITOR_SECTION_GROUPS[0]!.sections.map((section) => ({
+      ...section,
+      label: translate(messages, locale, section.id === 'basic' ? 'route.character' : `route.${section.id}`),
+      group,
+    })) }];
+  }
+  const sections = getEditorSections(locale);
+  return ['group.content', 'group.assets', 'group.publish'].map((key) => {
+    const label = translate(messages, locale, key as 'group.content' | 'group.assets' | 'group.publish');
+    return { label, sections: sections.filter((section) => section.group === label) };
+  });
+}
 
 export function draftEditorPath(draftId: string, section: DraftEditorSection): Route {
   return workshopDraftEditorPath(draftId, section) as Route;
@@ -57,7 +84,8 @@ export function editorSectionFromPathname(pathname: string): DraftEditorSectionD
   return EDITOR_SECTIONS.find(({ id }) => id === routeSection) ?? EDITOR_SECTIONS[0]!;
 }
 
-function pointerSegments(pointer: string | undefined): readonly string[] {
+/** Decodes RFC 6901 pointer segments; an absent pointer has no segments. */
+export function pointerSegments(pointer: string | undefined): readonly string[] {
   if (!pointer) return [];
   return pointer.slice(1).split('/').map((segment) => (
     segment.replaceAll('~1', '/').replaceAll('~0', '~')

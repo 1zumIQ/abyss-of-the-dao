@@ -21,7 +21,7 @@
   gap: 0.75rem;
   padding: 1.25rem;
   border-color: var(--auth-prompt-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-card-lg);
   background: var(--auth-prompt-surface);
   box-shadow: 0 1.25rem 2.5rem var(--auth-prompt-shadow);
   text-align: left;
@@ -41,7 +41,7 @@
   right: 0.625rem;
   width: 2rem;
   height: 2rem;
-  border-radius: 0.5rem;
+  border-radius: 62.4375rem;
 }
 
 .c-auth-dialog__content--prompt .c-dialog__close:hover {
@@ -69,34 +69,79 @@
 }
 
 .c-settings-account__quota {
-  padding: 0.875rem 0;
-  border-block: 0.0625rem solid color-mix(in srgb, var(--gold) 28%, transparent);
+  display: grid;
+  gap: 0.625rem;
 }
 
-.c-settings-account__quota > div {
+.c-settings-account__quota-summary {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.c-settings-account__quota span {
-  color: var(--text-muted);
-  font-size: 0.82rem;
+.c-settings-account__quota-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
-.c-settings-account__quota strong {
+.c-settings-account__quota-reset {
+  display: inline-flex;
+  height: 1.125rem;
+  align-items: center;
+  padding: 0 0.4375rem;
+  border: 0.0625rem solid var(--border);
+  border-radius: 999rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-settings-account__quota-value {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-settings-account__quota-value strong {
   color: var(--gold-bright);
   font-family: var(--font-serif);
-  font-size: 1.8rem;
-  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
-.c-settings-account__quota p {
-  margin: 0.35rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+.c-settings-account__quota[data-state='exhausted'] .c-settings-account__quota-value strong {
+  color: var(--red);
+}
+
+.c-settings-account__quota-track {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999rem;
+  background: var(--muted);
+}
+
+.c-settings-account__quota-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width 300ms ease-out;
+}
+
+.c-settings-account__quota[data-state='exhausted'] .c-settings-account__quota-fill {
+  background: var(--red);
 }
 
 .c-auth-disclosure {
@@ -107,7 +152,7 @@
   padding: 0.75rem 0.875rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
   border-left: 0.125rem solid color-mix(in srgb, var(--jade) 68%, transparent);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-sm);
   background: var(--panel-soft);
   text-align: left;
 }
@@ -131,7 +176,7 @@
   padding: 0.625rem 0.75rem;
   border-color: var(--auth-prompt-border);
   border-left: 0.125rem solid color-mix(in srgb, var(--gold) 68%, transparent);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-card-sm);
   background: color-mix(in srgb, var(--gold) 4%, transparent);
 }
 
@@ -151,7 +196,7 @@
   gap: 0.625rem;
   appearance: none;
   border: 0.0625rem solid transparent;
-  border-radius: 0.375rem;
+  border-radius: 62.4375rem;
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
@@ -193,7 +238,7 @@
 .c-auth-dialog__content--prompt .c-auth-button--discord {
   min-height: 2.5rem;
   border-color: var(--auth-prompt-accent);
-  border-radius: 0.5rem;
+  border-radius: 62.4375rem;
   background: var(--auth-prompt-accent);
   color: var(--auth-prompt-accent-ink);
   font-size: 0.8125rem;
@@ -208,18 +253,6 @@
 .c-auth-button--discord svg:last-child {
   margin-left: auto;
   opacity: 0.72;
-}
-
-.c-auth-button--secondary {
-  justify-self: start;
-  border-color: var(--button-border);
-  background: var(--panel-soft);
-  color: var(--text-muted);
-}
-
-.c-auth-button--secondary:hover {
-  background: var(--panel-strong);
-  color: var(--text);
 }
 
 .c-auth-prompt__icon {
@@ -246,46 +279,22 @@
   width: 100%;
 }
 
-.c-auth-loading {
-  display: flex;
-  min-height: 10rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.625rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.c-auth-loading svg {
-  width: 1rem;
-  height: 1rem;
-  animation: c-auth-spin 900ms linear infinite;
-}
-
-@keyframes c-auth-spin {
-  to { transform: rotate(1turn); }
-}
-
 @media (max-width: 45rem) {
   .c-auth-dialog__content--prompt {
     width: min(calc(100vw - 2rem), 22rem);
     max-height: min(calc(100dvh - 2rem), 36rem);
     padding: 1.125rem;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-auth-loading svg {
-    animation: none;
-  }
-
-  .c-auth-button {
+  .c-auth-button,
+  .c-settings-account__quota-fill {
     transition: none;
   }
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* ---- Light theme(data-theme="light") ---- */
 [data-theme='light'] .c-auth-dialog__content--prompt {
   --auth-prompt-shadow: color-mix(in srgb, var(--shadow-color) 18%, transparent);
 }

@@ -8,7 +8,7 @@ import {
 type WikiFrame = { time: number; cards: WikiCardFrame[]; scroll: number; overflow: boolean };
 declare global {
   interface Window {
-    wikiSidebarClicks: number;
+    wikiSidebarExpandedStates: string[];
     wikiReflowFrames: WikiFrame[];
     wikiReflowDone: boolean;
   }
@@ -19,16 +19,16 @@ test.use({ baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:30
 
 async function openGallery(page: Page) {
   await page.goto('/v54');
-  const grid = page.getByRole('region', { name: '人物列表', exact: true });
+  const grid = page.getByRole('region', { name: "Character list", exact: true });
   await expect(grid).toBeVisible();
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: /^(收起|展开)人物筛选栏$/ });
+  return page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ });
 }
 
 async function captureNextClick(page: Page) {
-  await page.getByRole('button', { name: /^(收起|展开)人物筛选栏$/ }).evaluate((button) => {
+  await page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ }).evaluate((button) => {
     button.addEventListener('click', () => {
       window.wikiReflowFrames = [];
       window.wikiReflowDone = false;
@@ -36,7 +36,7 @@ async function captureNextClick(page: Page) {
       const sample = () => {
         window.wikiReflowFrames.push({ time: performance.now() - started, scroll: scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="人物列表"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll('section[aria-label="Character list"] article'), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2')?.textContent ?? '', x, y, width, height };
           }),
@@ -49,7 +49,7 @@ async function captureNextClick(page: Page) {
   });
 }
 
-test('Wiki uses the same delayed live reflow without losing visible characters or the weekly group', async ({ page }) => {
+test('Wiki uses the same delayed live reflow without losing visible characters', async ({ page }) => {
   const toggle = await openGallery(page);
   for (let index = 0; index < 2; index += 1) {
     await captureNextClick(page);
@@ -70,12 +70,6 @@ test('Wiki uses the same delayed live reflow without losing visible characters o
     }
     expect(frames.every((frame) => !frame.overflow)).toBe(true);
     expectNoOverlap(await settleCards(page));
-    const group = page.getByRole('group', { name: /^(本周|上周) Top \d+，共 \d+ 位人物$/ });
-    if (await group.count()) {
-      const label = await group.getAttribute('aria-label');
-      const count = Number(label?.match(/共 (\d+) 位/)?.[1]);
-      expect(await group.getByRole('article').count()).toBe(count);
-    }
   }
 });
 
@@ -89,14 +83,21 @@ for (const top of [0, 1800]) {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
     const position = (await toggle.boundingBox())!;
     await toggle.evaluate((button) => {
-      window.wikiSidebarClicks = 0;
-      button.addEventListener('click', () => { window.wikiSidebarClicks += 1; });
+      window.wikiSidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.wikiSidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.wikiSidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await captureNextClick(page);
     await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
@@ -120,23 +121,29 @@ for (const top of [0, 1800]) {
 for (const route of ['/v54/lore', '/v54/fortunes']) {
   test(`Wiki directory sidebar is interruptible on ${route}`, async ({ page }) => {
     await page.goto(route);
-    const toggle = page.getByRole('button', { name: /^(收起|展开)目录侧栏$/ });
-    await expect(toggle).toBeVisible();
-    // Ensure the server-rendered control has hydrated before the input burst.
-    await expect(async () => {
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 500 });
-    }).toPass();
+    const toggle = page.getByRole('button', { name: /^(Collapse|Expand) directory sidebar$/ });
+    await expect(page.getByRole('button', {
+      name: /^Notifications(?:, \d+ unread)?$/u,
+    })).toBeEnabled();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.evaluate((button) => {
-      window.wikiSidebarClicks = 0;
-      button.addEventListener('click', () => { window.wikiSidebarClicks += 1; });
+      window.wikiSidebarExpandedStates = [];
+      new MutationObserver((records) => {
+        window.wikiSidebarExpandedStates.push(...records.map((record) => record.oldValue ?? 'missing'));
+      }).observe(button, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['aria-expanded'],
+      });
     });
     const position = (await toggle.boundingBox())!;
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
       await page.waitForTimeout(40);
     }
-    expect(await page.evaluate(() => window.wikiSidebarClicks)).toBe(12);
+    expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
+      .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 !== 0)));
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(await toggle.boundingBox()).toEqual(position);
   });

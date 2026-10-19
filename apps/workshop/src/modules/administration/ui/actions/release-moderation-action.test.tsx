@@ -76,14 +76,14 @@ function renderAction() {
 }
 
 function openAndFill(reason = 'Security review') {
-  fireEvent.click(screen.getByRole('button', { name: `撤下 ${targetLabel}` }));
-  const textarea = screen.getByRole('textbox', { name: '撤下原因' });
+  fireEvent.click(screen.getByRole('button', { name: `Withdraw ${targetLabel}` }));
+  const textarea = screen.getByRole('textbox', { name: "Withdrawal reason" });
   fireEvent.change(textarea, { target: { value: reason } });
   return textarea;
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole('button', { name: `确认撤下 ${targetLabel}` }));
+  fireEvent.click(screen.getByRole('button', { name: `Confirm withdrawal ${targetLabel}` }));
 }
 
 beforeEach(() => {
@@ -100,11 +100,13 @@ describe('ReleaseModerationAction', () => {
       .mockResolvedValueOnce(releaseOutcome());
     renderAction();
     openAndFill();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Withdraw ${targetLabel}`);
+    expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}` })).toBeVisible();
 
     submit();
     await screen.findByText('结果未知');
     submit();
-    await screen.findByText('版本状态已保存，公开目录稍后同步。');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
@@ -139,7 +141,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('版本状态已变化，请读取最新状态后重新确认。');
+    await screen.findByText("The version state changed. Load the latest state and confirm again.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 
@@ -155,14 +157,14 @@ describe('ReleaseModerationAction', () => {
         version="1.2.3"
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: `恢复 ${targetLabel}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: '恢复原因' }), {
+    fireEvent.click(screen.getByRole('button', { name: `Restore ${targetLabel}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
       target: { value: 'Appeal accepted' },
     });
     fireEvent.click(screen.getByRole('button', {
-      name: `确认恢复 ${targetLabel}`,
+      name: `Confirm restoration ${targetLabel}`,
     }));
-    await screen.findByText('版本状态已保存，公开目录稍后同步。');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -188,12 +190,12 @@ describe('ReleaseModerationAction', () => {
     }));
     renderAction();
     const textarea = openAndFill('  Cafe\u0301\r\nreview  ');
-    const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
+    const button = screen.getByRole('button', { name: `Confirm withdrawal ${targetLabel}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /不会删除.*版本.*文件/u,
+      /files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/确认.*版本状态/u);
+    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -213,7 +215,7 @@ describe('ReleaseModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      '版本状态已保存，但最新管理数据读取失败。请重新读取后确认同步状态。',
+      "Version status saved. Refresh to check the latest result.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -226,13 +228,13 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
+    await screen.findByText("The returned state differs from the current request. Reloading the state.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 
     openAndFill();
     submit();
-    await screen.findByText('版本状态已保存，公开目录稍后同步。');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

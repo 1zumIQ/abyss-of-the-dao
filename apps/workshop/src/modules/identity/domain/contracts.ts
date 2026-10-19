@@ -39,6 +39,7 @@ export const workshopCapabilitySchema = z.enum([
   'manage_dlc',
   'manage_roles',
   'manage_cleanup',
+  'manage_notifications',
 ]);
 
 export const workshopIdentityErrorCodeSchema = z.enum([

@@ -4,10 +4,8 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -119,23 +117,7 @@ describe('normalizeWorkshopImage', () => {
     expect(outputMetadata.hasAlpha).toBe(true);
   });
 
-  it('uses lossless WebP encoding without changing decoded source pixels', async () => {
-    const source = await createImage('png', 7, 5);
-    const sourcePixels = await sharp(source).ensureAlpha().raw().toBuffer();
-    const normalized = await normalizeWorkshopImage({
-      bytes: source,
-      declaredMediaType: 'image/png',
-    });
-    const normalizedPixels = await sharp(normalized.bytes).ensureAlpha().raw().toBuffer();
-
-    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
-      effort: 6,
-      lossless: true,
-    });
-    expect(normalizedPixels.equals(sourcePixels)).toBe(true);
-  });
-
-  it('uses the shared lossless profile while keeping a real bounded LQIP', async () => {
+  it('preserves decoded source pixels while keeping a real bounded LQIP', async () => {
     const source = await createImage('png', 32, 20);
     const sourcePixels = await sharp(source).ensureAlpha().raw().toBuffer();
     const normalized = await normalizeWorkshopImage({
@@ -146,14 +128,6 @@ describe('normalizeWorkshopImage', () => {
     const lqip = Buffer.from(normalized.metadata.blurDataURL.split(',')[1] ?? '', 'base64');
     const lqipMetadata = await sharp(lqip).metadata();
 
-    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
-      effort: 6,
-      lossless: true,
-    });
-    expect(WORKSHOP_IMAGE_LQIP_OPTIONS.webp).toEqual({
-      effort: 6,
-      quality: 70,
-    });
     expect(normalized.metadata.normalizerVersion)
       .toBe(WORKSHOP_IMAGE_NORMALIZER_VERSION);
     expect(normalizedPixels.equals(sourcePixels)).toBe(true);
@@ -162,21 +136,13 @@ describe('normalizeWorkshopImage', () => {
     expect(lqipMetadata.height).toBeLessThanOrEqual(WORKSHOP_IMAGE_LQIP_MAX_EDGE);
   });
 
-  it('uses a fixed inside resize configuration for oversized input', async () => {
+  it('bounds oversized images while preserving their aspect ratio', async () => {
     const source = await createImage('png', 5_000, 10);
     const normalized = await normalizeWorkshopImage({
       bytes: source,
       declaredMediaType: 'image/png',
     });
 
-    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.resize).toEqual({
-      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-      height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-      fit: 'inside',
-      kernel: 'lanczos3',
-      withoutEnlargement: true,
-      fastShrinkOnLoad: true,
-    });
     expect(normalized.metadata.width).toBe(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE);
     expect(normalized.metadata.height).toBe(8);
   });

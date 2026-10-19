@@ -19,7 +19,6 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: [],
 };
-const admin: WorkshopActor = { ...actor, roles: ['admin'] };
 const transaction = Object.freeze({ kind: 'transaction' });
 
 function persistenceWith(
@@ -81,14 +80,23 @@ function persistenceWith(
 }
 
 describe('Workshop authoring service', () => {
-  it('creates a next-version Draft from a server-selected release lineage', async () => {
+  it.each([
+    { packageType: 'MOD', currentActor: actor, packageId: `mod:${publisherId}.snow` },
+    {
+      packageType: 'DLC',
+      currentActor: { ...actor, roles: ['admin'] } satisfies WorkshopActor,
+      packageId: 'dlc:daoyuan.snow',
+    },
+  ])('creates a $packageType next-version Draft from a server-selected release lineage', async ({
+    currentActor, packageId,
+  }) => {
     const createNextVersionDraft = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
     >(async (_transaction, record) => ({
       ok: true,
       value: {
         packageRecordId: record.packageRecordId,
-        packageId: `mod:${actor.publisherId}.snow`,
+        packageId,
         workItemId: record.workItemId,
         draftId: record.draftId,
         revision: 0,
@@ -104,56 +112,24 @@ describe('Workshop authoring service', () => {
       generateId,
     );
 
-    await expect(service.createNextVersionDraft(actor, transaction, {
+    await expect(service.createNextVersionDraft(currentActor, transaction, {
       schemaVersion: 1,
       data: { clientRequestId, packageRecordId: ids[0] },
     })).resolves.toMatchObject({
       packageRecordId: ids[0],
+      packageId,
       workItemId: ids[1],
       draftId: ids[2],
       baseVersion: '1.2.3',
     });
     expect(createNextVersionDraft).toHaveBeenCalledWith(transaction, {
-      actor,
+      actor: currentActor,
       packageRecordId: ids[0],
       clientRequestId,
       creationCommandHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
       workItemId: ids[1],
       draftId: ids[2],
     });
-  });
-
-  it('allows current admins through the DLC next-version capability gate', async () => {
-    const createNextVersionDraft = vi.fn<
-      WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
-    >(async (_transaction, record) => ({
-      ok: true,
-      value: {
-        packageRecordId: record.packageRecordId,
-        packageId: 'dlc:daoyuan.snow',
-        workItemId: record.workItemId,
-        draftId: record.draftId,
-        revision: 0,
-        baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
-        baseVersion: '1.2.3',
-      },
-    }));
-    const generateId = vi.fn<() => string>()
-      .mockReturnValueOnce(ids[1])
-      .mockReturnValueOnce(ids[2]);
-    const service = createWorkshopAuthoringService(
-      persistenceWith({ createNextVersionDraft }),
-      generateId,
-    );
-
-    await expect(service.createNextVersionDraft(admin, transaction, {
-      schemaVersion: 1,
-      data: { clientRequestId, packageRecordId: ids[0] },
-    })).resolves.toMatchObject({ packageId: 'dlc:daoyuan.snow' });
-    expect(createNextVersionDraft).toHaveBeenCalledWith(
-      transaction,
-      expect.objectContaining({ actor: admin }),
-    );
   });
 
   it('prepares a durable cleanup handoff identity before hard-deleting a package', async () => {

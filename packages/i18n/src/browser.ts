@@ -1,0 +1,49 @@
+import { DEFAULT_LOCALE, parseLocale, type Locale } from '@daoyuan/i18n/core';
+
+import { readLocaleCookie, serializeLocaleCookie } from './cookie';
+
+const LOCALE_CHANGE_EVENT = 'daoyuan:locale-change';
+let pageLocale: Locale | null = null;
+
+function getBrowserLocale(): Locale {
+  for (const language of [...window.navigator.languages, window.navigator.language]) {
+    const locale = parseLocale(language.split('-')[0]?.toLowerCase());
+    if (locale) return locale;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** Request-rendered pages reuse their server choice instead of detecting it again. */
+export function getClientLocale(initialLocale?: Locale): Locale {
+  if (typeof window === 'undefined') return initialLocale ?? DEFAULT_LOCALE;
+  if (pageLocale) return pageLocale;
+  try {
+    const cookieLocale = readLocaleCookie(document.cookie);
+    if (cookieLocale) return cookieLocale;
+  } catch {
+    // Standalone embeds may not have access to cookies.
+  }
+  return initialLocale ?? getBrowserLocale();
+}
+
+/** Save an explicit choice; blocked cookies leave it available for this page. */
+export function setClientLocale(locale: Locale): boolean {
+  if (typeof window === 'undefined') return false;
+  pageLocale = locale;
+  let persisted = false;
+  try {
+    document.cookie = serializeLocaleCookie(locale, window.location.protocol === 'https:');
+    persisted = readLocaleCookie(document.cookie) === locale;
+    if (persisted) pageLocale = null;
+  } catch {
+    // Standalone embeds can still select a language without cookie access.
+  }
+  window.dispatchEvent(new Event(LOCALE_CHANGE_EVENT));
+  return persisted;
+}
+
+export function subscribeClientLocale(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(LOCALE_CHANGE_EVENT, listener);
+  return () => window.removeEventListener(LOCALE_CHANGE_EVENT, listener);
+}

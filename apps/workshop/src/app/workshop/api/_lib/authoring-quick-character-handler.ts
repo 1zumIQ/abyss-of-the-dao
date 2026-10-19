@@ -23,7 +23,7 @@ export function createWorkshopQuickCharacterHttpHandler(dependencies: Readonly<{
 }>) {
   return async function createCharacter(request: Request): Promise<Response> {
     const parsed = await readAuthoringCommand(
-      request, 'POST', createQuickCharacterCommandSchemaV1, dependencies.environment,
+      request, 'POST', createQuickCharacterCommandSchemaV1, dependencies.environment, 'create_mod',
     );
     if (!parsed.ok) return parsed.response;
     try {

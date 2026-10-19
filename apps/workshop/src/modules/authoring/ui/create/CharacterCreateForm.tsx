@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
@@ -16,11 +19,21 @@ import { presentWorkshopAuthoringFailure } from '../api/request';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
 export function CharacterCreateForm() {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const [name, setName] = useState('');
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
   const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const result = quickCharacterNameSchema.safeParse(name.trim());
@@ -40,7 +53,7 @@ export function CharacterCreateForm() {
         (clientRequestId) => createWorkshopCharacter({ clientRequestId, characterName: result.data }),
       );
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建角色草稿，请稍后重试。'));
+      setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
       setFailure(getWorkshopAuthoringFailureDetails(error));
     } finally {
       setPending(false);
@@ -52,12 +65,12 @@ export function CharacterCreateForm() {
       <FieldGroup>
         <Field data-invalid={invalid}>
           <div className="flex items-center gap-2">
-            <FieldLabel htmlFor="quick-character-name">角色名称</FieldLabel>
-            <WorkshopHelpHint label="角色作品标题" size="compact">
-              {result.success ? `作品标题：${quickCharacterTitle(result.data)}` : '作品标题会根据角色名称自动生成，之后可以修改。'}
+            <FieldLabel htmlFor="quick-character-name">{translateCopy("charactercreateform.characterName")}</FieldLabel>
+            <WorkshopHelpHint label={translateCopy("charactercreateform.characterWorkTitle")} size="compact">
+              {result.success ? translateCopy("charactercreateform.workTitle", { value1: String(quickCharacterTitle(result.data)) }) : translateCopy("charactercreateform.theWorkTitleIsGeneratedFromTheCharacterName")}
             </WorkshopHelpHint>
           </div>
-          <InputFeedback label="角色名称" message={invalid ? '请输入有效的角色姓名，不使用冒号或下划线，名称不要过长。' : null} descriptionId="quick-character-name-error">
+          <InputFeedback label={translateCopy("charactercreateform.characterName")} message={invalid ? translateCopy("charactercreateform.enterAValidCharacterNameWithoutColonsOrUnderscores") : null} descriptionId="quick-character-name-error">
             <InputGroupInput
               id="quick-character-name"
               value={name}
@@ -67,19 +80,19 @@ export function CharacterCreateForm() {
               maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
               aria-invalid={invalid}
               aria-describedby={invalid ? 'quick-character-name-error' : undefined}
-              placeholder="填写角色姓名"
+              placeholder={translateCopy("charactercreateform.enterACharacterName")}
               onBlur={() => setTouched(true)}
               onChange={(event) => setName(event.currentTarget.value)}
             />
           </InputFeedback>
-          <FieldDescription>直接填写姓名，不使用冒号或下划线。之后可以继续修改。</FieldDescription>
+          <FieldDescription>{translateCopy("charactercreateform.enterTheNameDirectlyWithoutColonsOrUnderscoresYou")}</FieldDescription>
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
-        <p>接下来填写角色内容、简介和图片，完成后提交审核。</p>
+        <p>{translateCopy("charactercreateform.nextAddCharacterContentADescriptionAndImagesThen")}</p>
         <div className="c-package-create-form__actions">
-          <Button type="submit" size="lg" disabled={pending}>{pending ? '正在创建…' : '开始创作'}</Button>
-          <FeedbackHint label="角色创建" message={message}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
+          <Button type="submit" size="lg" disabled={pending}>{pending ? translateCopy("charactercreateform.creating") : translateCopy("charactercreateform.startCreating")}</Button>
+          <FeedbackHint label={translateCopy("charactercreateform.characterCreation")} message={renderedMessage}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

@@ -242,7 +242,8 @@ function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftDataV2): number {
     if (entry.type === 'regex') return [];
     return [entry.content.worldbook.id];
   });
-  return ids.length === 0 ? 0 : Math.max(...ids) + 1;
+  const nextId = ids.length === 0 ? 0 : Math.max(...ids) + 1;
+  return Number.isSafeInteger(nextId) ? nextId : nextAvailableWorldbookLocalId(new Set(ids));
 }
 
 function nextAvailableWorldbookLocalId(usedIds: ReadonlySet<number>): number {

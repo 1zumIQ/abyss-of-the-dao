@@ -60,6 +60,26 @@ export default createNextEslintConfig(
       react: { version: "19.2" },
     },
   },
+  {
+    files: ["apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ["./apps/wiki/tsconfig.cloudflare.json"],
+      },
+    },
+  },
+  {
+    files: ["packages/monitoring/src/tracing/cloudflare.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ["./packages/monitoring/tsconfig.cloudflare.json"],
+      },
+    },
+  },
   ...vue.configs['flat/recommended'].map((configuration) => ({
     ...configuration,
     files: ['apps/scripts/src/modules/character-creator/**/*.vue'],

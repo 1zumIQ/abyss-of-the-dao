@@ -1,5 +1,4 @@
 'use client';
-
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
@@ -50,29 +49,29 @@ const manageEntriesInputSchema = z.union([
     action: z.literal('import'),
     expectedRevision: expectedDraftRevisionSchema,
     mode: tavernJsonImportModeSchemaV1.describe(
-      'append 追加条目；replace 先移除草稿中的全部现有条目，再导入新条目。',
+      "append adds entries; replace removes all existing draft entries before importing new entries.",
     ),
-    tavernJson: z.string().describe('要导入的完整 Tavern 世界书或正则 JSON 文本。'),
+    tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text to import."),
   }),
   z.strictObject({
     action: z.literal('convert'),
     expectedRevision: expectedDraftRevisionSchema,
-    entryId: entryIdSchema.describe('要转换的条目 ID，可从 inspect_draft（view=entries）获取。'),
+    entryId: entryIdSchema.describe("ID of the entry to convert, available from inspect_draft (view=entries)."),
     targetType: z.enum(['worldbook', 'character'])
-      .describe('转换后的条目类型；只支持世界书与人物条目互转。'),
+      .describe("Target entry type. Conversion is supported between worldbook and character entries only."),
   }),
   z.strictObject({
     action: z.literal('reorder'),
     expectedRevision: expectedDraftRevisionSchema,
     worldbookOrder: z.array(entryIdSchema)
-      .describe('按目标顺序列出全部 worldbook 和 character 条目的 entryId，每个恰好一次。'),
+      .describe("All worldbook and character entryIds in the desired order, each exactly once."),
     regexOrder: z.array(entryIdSchema)
-      .describe('按目标顺序列出全部 regex 条目的 entryId，每个恰好一次。'),
+      .describe("All regex entryIds in the desired order, each exactly once."),
   }),
   z.strictObject({
     action: z.literal('delete'),
     expectedRevision: expectedDraftRevisionSchema,
-    entryId: entryIdSchema.describe('要删除的条目 ID，可从 inspect_draft（view=entries）获取。'),
+    entryId: entryIdSchema.describe("ID of the entry to delete, available from inspect_draft (view=entries)."),
   }),
 ]);
 
@@ -86,6 +85,7 @@ async function manageEntries(
     case 'create': {
       const result = await structural(
         runtime,
+        'create_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.createEntry({
           draftId: runtime.draftId,
@@ -115,7 +115,7 @@ async function manageEntries(
       if (!preview.canImport) {
         throw new WorkshopWebMcpError(
           'INVALID_TAVERN_IMPORT',
-          '无法导入这份 Tavern JSON，请根据返回的问题列表检查内容。',
+          "This Tavern JSON could not be imported. Check the returned issue list.",
           {
             format: preview.format,
             counts: preview.counts,
@@ -126,6 +126,7 @@ async function manageEntries(
       throwIfAborted(signal);
       const result = await structural(
         runtime,
+        'import_draft_entries',
         input.expectedRevision,
         (expectedRevision) => runtime.api.importEntries({
           draftId: runtime.draftId,
@@ -149,6 +150,7 @@ async function manageEntries(
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
       const result = await structural(
         runtime,
+        'convert_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.convertEntry({
           draftId: runtime.draftId,
@@ -170,6 +172,7 @@ async function manageEntries(
     case 'reorder': {
       const result = await structural(
         runtime,
+        'reorder_draft_entries',
         input.expectedRevision,
         (expectedRevision) => runtime.api.reorderEntries({
           draftId: runtime.draftId,
@@ -190,6 +193,7 @@ async function manageEntries(
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
       const result = await structural(
         runtime,
+        'delete_draft_entry',
         input.expectedRevision,
         (expectedRevision) => runtime.api.deleteEntry({
           draftId: runtime.draftId,
@@ -214,12 +218,12 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
   if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_entries',
-    title: '管理草稿条目',
-    description: '创建、导入、转换、排序或删除草稿条目。开始创作前先阅读 read_authoring_guide。覆盖导入会替换全部现有条目，删除会移除所选条目及其内容。执行前会先保存用户尚未保存的编辑。',
+    title: "Manage draft entries",
+    description: "Create, import, convert, reorder, or delete draft entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
     inputSchema: manageEntriesInputSchema,
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(
-      '无法完成草稿条目操作。',
+      "The draft entry action could not be completed.",
       () => manageEntries(runtime, input, executeSignal(invocation)),
     ),
   });

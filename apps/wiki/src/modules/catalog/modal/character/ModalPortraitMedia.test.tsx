@@ -87,8 +87,8 @@ describe('Wiki portrait media integration', () => {
   it('exposes only the latest portrait during rapid selection', () => {
     renderPortraitMedia();
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
 
     expect(screen.getByRole('img', { name: '第三张' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: '第一张' })).not.toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('Wiki portrait media integration', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
     renderPortraitMedia();
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
 
     expect(screen.getByRole('img', { name: '第二张' })).toHaveAttribute(
       'src',
@@ -111,8 +111,8 @@ describe('Wiki portrait media integration', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
     renderPortraitMedia();
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
-    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
+    fireEvent.click(screen.getByRole('button', { name: "Previous image" }));
     fireEvent.error(screen.getByRole('img', { name: '第一张' }));
 
     expect(screen.getByText('立绘不可用')).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe('Wiki portrait media integration', () => {
     act(() => vi.runOnlyPendingTimers());
     warmImages.mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
     act(() => vi.runOnlyPendingTimers());
     expect(warmImages).not.toHaveBeenCalled();
 

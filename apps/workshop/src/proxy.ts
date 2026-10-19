@@ -1,10 +1,46 @@
+import { localeMiddleware } from '@daoyuan/i18n/middleware';
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { NextRequest, NextResponse } from 'next/server';
+
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 
-export const proxy = createWorkshopAccessProxy();
+function isWorkshopPage(pathname: string): boolean {
+  return (pathname === '/workshop' || pathname.startsWith('/workshop/'))
+    && pathname !== '/workshop/api'
+    && !pathname.startsWith('/workshop/api/')
+    && pathname !== '/workshop/authoring-guide.md'
+    && pathname !== '/workshop/mvu-fields.md';
+}
+
+export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProxy()) {
+  return async function workshopLocaleProxy(request: NextRequest): Promise<NextResponse> {
+    const publicUrl = request.nextUrl.clone();
+    publicUrl.pathname = publicPathname(publicUrl.pathname, '/workshop');
+    const internalAlias = publicUrl.pathname !== request.nextUrl.pathname;
+    const publicRequest = internalAlias ? new NextRequest(publicUrl, request) : request;
+    const access = await accessProxy(publicRequest);
+    const rewrite = access.headers.get('x-middleware-rewrite');
+    if (!rewrite && access.headers.get('x-middleware-next') !== '1') return access;
+    if (!isWorkshopPage(publicUrl.pathname)) return access;
+
+    const destination = rewrite && !internalAlias ? new NextRequest(new URL(rewrite), request) : request;
+    const localized = localeMiddleware(destination, '/workshop');
+    for (const [name, value] of access.headers) {
+      if (name === 'vary') localized.headers.append(name, value);
+      else if (name !== 'x-middleware-next' && name !== 'x-middleware-rewrite') localized.headers.set(name, value);
+    }
+    return new NextResponse(localized.body, {
+      status: rewrite && !internalAlias ? access.status : localized.status,
+      headers: localized.headers,
+    });
+  };
+}
+
+export const proxy = createWorkshopLocaleProxy();
 
 export const config = {
-  // Public reads own zone/error policy; registered artifact reads enter Proxy
-  // for the zone check, then delegate authentication to their handler.
+  // PostgreSQL-free public reads own zone/error policy. Artifact reads enter
+  // Proxy for zone/Production flag checks, then retain handler authentication.
   // Keep literal, bounded groups: Next statically reads these and vinext validates
   // their regex safety. src/proxy.test.ts checks both engines and classification.
   matcher: [

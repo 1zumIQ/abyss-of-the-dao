@@ -18,16 +18,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
-
-vi.mock('@/platform/observability/client/loader', () => ({
-  loadWorkshopBrowserObservability: () => undefined,
-}));
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
 type StoredState = Extract<
@@ -180,7 +177,6 @@ function createSettingsFixture(
     },
     sessionBroadcast: { broadcast: () => undefined, subscribe },
     lifecycle: {
-      isEmbeddedContext: () => Boolean(options.startDisconnected),
       isVisible: () => true,
       subscribeVisible: subscribe,
     },
@@ -193,11 +189,13 @@ function createSettingsFixture(
   };
   const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports });
   const settings = (open: boolean) => (
-    <WorkshopBrowserAuthProvider createFacade={() => facade}>
-      {options.inline
-        ? <WorkshopLoginAction returnTo="/workshop/authoring" />
-        : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
-    </WorkshopBrowserAuthProvider>
+    <LocaleProvider>
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        {options.inline
+          ? <WorkshopLoginAction returnTo="/workshop/authoring" />
+          : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
+      </WorkshopBrowserAuthProvider>
+    </LocaleProvider>
   );
   const view = render(settings(true));
   if (options.startDisconnected) facade.setSurface('workshop-tavern-iframe');
@@ -215,6 +213,7 @@ function createSettingsFixture(
 describe('Workshop account settings consumer authorization', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
   });
@@ -228,17 +227,17 @@ describe('Workshop account settings consumer authorization', () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       startDisconnected: true, cookieRelay: true,
     });
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    const continuation = await screen.findByRole('button', { name: '继续 Discord 登录' });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    const continuation = await screen.findByRole('button', { name: "Continue Discord sign-in" });
     expect(fixture.navigatedUrls).toEqual([]);
     fireEvent.click(continuation);
 
     expect(await screen.findByText('道友')).toBeInTheDocument();
-    expect(screen.getByText('已连接')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
     expect(fixture.navigatedUrls).toHaveLength(1);
     const start = new URL(fixture.navigatedUrls[0]!);
     expect(start.origin).toBe(window.location.origin);
@@ -253,21 +252,21 @@ describe('Workshop account settings consumer authorization', () => {
       startDisconnected: true, inline,
     });
 
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    fireEvent.click(await screen.findByRole('button', { name: '继续 Discord 登录' }));
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
 
     if (inline) {
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已连接 Discord'));
-      expect(screen.getByRole('link', { name: '在浏览器中继续使用 Workshop' }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Continue in your browser'));
+      expect(screen.getByRole('link', { name: "Continue using Workshop in the browser" }))
         .toHaveAttribute('href', '/workshop/authoring');
     } else {
-      expect(await screen.findByText('已连接')).toBeInTheDocument();
+      expect(await screen.findByText("Connected")).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
     }
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
     expect(fixture.navigatedUrls).toHaveLength(1);
     expect(fixture.readStoredCredential()).not.toBeNull();
     expect(fixture.facade.getSnapshot().status).toBe('unauthenticated');
@@ -278,9 +277,9 @@ describe('Workshop account settings consumer authorization', () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       inline: true, nativeRecovery,
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('已连接 Discord');
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
-    const recovery = screen.getByRole('link', { name: '在浏览器中继续使用 Workshop' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Continue in your browser');
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
+    const recovery = screen.getByRole('link', { name: "Continue using Workshop in the browser" });
     expect(recovery).toHaveAttribute('href', '/workshop/authoring');
     expect(recovery).toHaveAttribute('target', '_blank');
     expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
@@ -293,20 +292,20 @@ describe('Workshop account settings consumer authorization', () => {
   it('restores one connected account without a profile and removes its persistent authorization on logout', async () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
 
-    await screen.findByText('已连接');
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
+    await screen.findByText("Connected");
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.queryByText('道友')).not.toBeInTheDocument();
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
 
-    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
 
     await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
     expect(fixture.facade.getSnapshot().consumerAuthorizations).toEqual([]);
-    expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
-    expect(screen.queryByText('已连接')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
   });
 
   it('shows a failed storage clear and lets the user retry removing the remaining credential', async () => {
@@ -314,46 +313,46 @@ describe('Workshop account settings consumer authorization', () => {
       clearStorageFails: true,
     });
     const storedCredential = fixture.readStoredCredential();
-    await screen.findByText('已连接');
+    await screen.findByText("Connected");
 
-    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/无法安全保存登录凭据/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/sign-in may still be active/);
     expect(fixture.readStoredCredential()).toBe(storedCredential);
-    expect(screen.queryByText('已连接')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '查看账户错误' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
     fixture.allowStorageClear();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重试退出登录' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Retry signing out" })); });
 
     await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '重试退出登录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Retry signing out" })).not.toBeInTheDocument();
   });
 
   it('does not present another consumer policy as Workshop download authorization', async () => {
     createSettingsFixture(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
 
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    expect(screen.queryByText('已连接')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
   });
 
   it.each([true, false])('offers re-login for expired authorization (expired on mount: %s)', async (expired) => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { expired });
     if (!expired) {
-      await screen.findByText('已连接');
+      await screen.findByText("Connected");
       fixture.setOpen(false);
       fixture.expireAuthorization();
       fixture.setOpen(true);
     }
 
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
-    expect(screen.queryByText('已连接')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeEnabled();
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
   });
 
@@ -361,31 +360,48 @@ describe('Workshop account settings consumer authorization', () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
 
     expect(await screen.findByText('道友')).toBeInTheDocument();
-    expect(screen.getByText('已连接')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
 
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
     expect(fixture.readStoredCredential()).toBeNull();
+  });
+
+  it('switches language from its own settings section and preserves the selected section', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+
+    await screen.findByRole('button', { name: 'Sign in with Discord' });
+    expect(screen.queryByRole('combobox', { name: 'Language' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+    expect(screen.getByRole('heading', { name: 'Language' })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Display language' }), { target: { value: 'zh' } });
+    });
+
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('combobox', { name: '显示语言' })).toHaveValue('zh');
+    fireEvent.click(screen.getByRole('button', { name: '账户' }));
+    expect(screen.getByRole('checkbox', { name: /我已阅读并同意\s*《协议与声明》/u })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: '《协议与声明》' })).toHaveAttribute('href', '/legal/disclaimer');
   });
 
   it('lets a signed-out user save and revisit their reporting choice', async () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
 
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
-    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
+    const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/向道渊 WIKI\/工坊发送诊断信息/)).toBeInTheDocument();
-    expect(screen.getByText(/私人内容/)).toBeInTheDocument();
-    expect(control).toHaveAccessibleDescription(/私人内容/);
+    expect(control).toHaveAccessibleDescription(/stack traces.*Tavern versions.*private content/);
 
     fireEvent.click(control);
     expect(control).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByRole('button', { name: '账户' }));
-    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
-    const reopened = screen.getByRole('switch', { name: '自动发送诊断信息' });
+    fireEvent.click(screen.getByRole('button', { name: "Account" }));
+    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
+    const reopened = screen.getByRole('switch', { name: "Automatically send diagnostics" });
     expect(reopened).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(reopened);
     expect(reopened).toHaveAttribute('aria-checked', 'false');
@@ -393,9 +409,9 @@ describe('Workshop account settings consumer authorization', () => {
 
   it('keeps reporting off and explains a storage failure', async () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
-    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
+    const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage blocked');
     });
@@ -403,16 +419,16 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(control);
 
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent(/设置未保存/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Setting could not be saved/);
   });
 
   it('lets users turn off a saved choice even when reporting is unavailable', async () => {
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
-    await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
-    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
+    const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
 
     expect(control).toHaveAttribute('aria-checked', 'true');
     expect(control).toBeEnabled();
@@ -430,9 +446,9 @@ describe('Workshop account settings consumer authorization', () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
 
     await screen.findByText('道友');
-    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
+    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
 
-    expect(screen.getByRole('switch', { name: '自动发送诊断信息' })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(/诊断信息发送不可用/);
+    expect(screen.getByRole('switch', { name: "Automatically send diagnostics" })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(/Reporting is unavailable/i);
   });
 });

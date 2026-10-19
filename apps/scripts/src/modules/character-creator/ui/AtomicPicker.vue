@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import { getOpeningAtomicValue, type AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { Mode } from '@daoyuan/catalog/opening/contracts';
@@ -25,18 +26,18 @@ const candidates = computed(() => {
     const source = directory.data.sources[preset.source]!;
     const value = getOpeningAtomicValue(directory, field, coordinate);
     const summary = summarizeValue(value);
-    const title = value && typeof value === 'object' && 'name' in value && typeof value.name === 'string' ? value.name : typeof value === 'string' ? (value.length > 80 ? preset.displayName : value) : props.field === 'opening' ? (value && typeof value === 'object' && 'kind' in value && value.kind === 'fixed' ? '固定开场' : '情景生成') : preset.displayName;
+    const title = value && typeof value === 'object' && 'name' in value && typeof value.name === 'string' ? value.name : typeof value === 'string' ? (value.length > 80 ? preset.displayName : value) : props.field === 'opening' ? (value && typeof value === 'object' && 'kind' in value && value.kind === 'fixed' ? ccText('Fixed opening') : ccText('Generated opening')) : preset.displayName;
     return { key: `${field}:${index}:${typeof coordinate === 'number' ? '' : coordinate.itemIndex}`, preset, source, value, title, summary };
   })).filter((candidate) => `${candidate.title} ${candidate.summary} ${candidate.preset.displayName} ${candidate.source.displayName}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
 });
 const adds = computed(() => ['protagonist.techniques', 'protagonist.fortunes', 'companions'].includes(props.field));
-const limitation = computed(() => props.mode === 'simple' ? '' : props.field === 'protagonist.spiritRoot' ? '当前模式的灵根须随机抽取，选用的灵根不会生效。' : props.field === 'protagonist.fortunes' ? '当前模式的气运只能通过原版抽取，添加的气运不会生效。' : props.field.startsWith('companion') || props.step === 2 ? '当前模式不能添加道侣，选用的内容不会生效。' : '');
+const limitation = computed(() => props.mode === 'simple' ? '' : props.field === 'protagonist.spiritRoot' ? ccText('This mode requires random spirit root rolls. Selected spirit root presets do not apply.') : props.field === 'protagonist.fortunes' ? ccText('This mode uses the original fortune rolls. Added fortunes do not apply.') : props.field.startsWith('companion') || props.step === 2 ? ccText('This mode does not allow companions. Selected companion content does not apply.') : '');
 </script>
 
 <template>
   <section
     class="cc-picker"
-    aria-label="字段预设目录"
+    :aria-label="ccText('Field preset directory')"
   >
     <p
       v-if="step === 2 && field !== 'companions'"
@@ -44,10 +45,10 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
     >
       <CcIcon name="edit" />
       <template v-if="targetName">
-        填入到：<strong>{{ targetName }}</strong>
+        {{ ccText('Apply to:') }}<strong>{{ targetName }}</strong>
       </template>
       <template v-else>
-        请先在道侣列表中选择一位
+        {{ ccText('Select a companion from the list first.') }}
       </template>
     </p>
     <label class="cc-search">
@@ -55,8 +56,8 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
       <input
         v-model="search"
         type="search"
-        :aria-label="`搜索${atomicLabels[field] ?? '预设'}`"
-        :placeholder="`搜索${atomicLabels[field] ?? '预设'}或来源…`"
+        :aria-label="ccText('Search {label}', { label: atomicLabels[field] ?? ccText('Presets') })"
+        :placeholder="ccText('Search {label} or sources…', { label: atomicLabels[field] ?? ccText('Presets') })"
       >
     </label>
     <DirectoryStatus
@@ -75,7 +76,7 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
       v-if="state.directory && !candidates.length"
       class="cc-picker__empty"
     >
-      {{ search ? '没有匹配的选项，换个关键词试试。' : '目录里还没有这类预设，可以直接手动填写。' }}
+      {{ search ? ccText('No matching options. Try another search.') : ccText('The directory has no presets of this type yet. Enter the values manually.') }}
     </p>
     <article
       v-for="candidate in candidates"
@@ -87,7 +88,7 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
         <div class="cc-candidate__title">
           <h2>{{ candidate.title }}</h2>
           <p class="cc-meta cc-candidate__origin">
-            <span class="cc-meta__label">出自</span>
+            <span class="cc-meta__label">{{ ccText('From') }}</span>
             <span class="cc-meta__value">{{ candidate.preset.displayName }}</span>
           </p>
         </div>
@@ -95,18 +96,18 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
           type="button"
           class="cc-button cc-button--primary"
           :disabled="disabled"
-          :aria-label="`${adds ? '添加' : '选用'}${candidate.title}，来自${candidate.source.displayName}的${candidate.preset.displayName}`"
+          :aria-label="ccText(adds ? 'Add {title}, from {source}’s {preset}' : 'Use {title}, from {source}’s {preset}', { title: candidate.title, source: candidate.source.displayName, preset: candidate.preset.displayName })"
           @click="emit('select', field, candidate.value)"
         >
           <CcIcon
             v-if="adds"
             name="plus"
-          />{{ adds ? '添加' : '选用' }}
+          />{{ adds ? ccText('Add') : ccText('Use') }}
         </button>
       </header>
       <div class="cc-candidate__source">
         <p class="cc-meta">
-          <span class="cc-meta__label">来源</span>
+          <span class="cc-meta__label">{{ ccText('Source') }}</span>
           <a
             :href="sourceUrl(candidate.source.packageId, candidate.source.version)"
             target="_blank"
@@ -126,14 +127,14 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
       </div>
     </article>
     <div class="cc-gallery__footer">
-      <span>共 {{ candidates.length }} 项</span>
+      <span>{{ ccText('Total:') }} {{ candidates.length }} {{ ccText('items') }}</span>
       <button
         type="button"
         class="cc-text-button"
         :disabled="state.status === 'loading'"
         @click="emit('refresh')"
       >
-        <CcIcon name="refresh" />刷新
+        <CcIcon name="refresh" />{{ ccText('Refresh') }}
       </button>
     </div>
   </section>

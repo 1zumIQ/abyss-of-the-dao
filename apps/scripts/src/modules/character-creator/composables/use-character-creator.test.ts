@@ -5,11 +5,13 @@ import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
 import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningChatDraft } from '../persistence/contracts';
+import { OpeningStorageError } from '../persistence/chat-draft';
+import type { CreatorMessage } from '../i18n';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];
 afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); vi.useRealTimers(); });
-function setup(initialDraft: OpeningChatDraft | null = null, initialError: string | null = null) {
+function setup(initialDraft: OpeningChatDraft | null = null, initialError: CreatorMessage | null = null) {
   let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
   const host: CharacterCreatorHost = {
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
@@ -50,9 +52,9 @@ describe('character creator draft actions', () => {
     vi.advanceTimersByTime(1);
     expect(host.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青', race: '狐族' }) }), 0);
     expect(state.saved.value).toBe(true);
-    vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new Error('存储空间不足'); });
+    vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.'); });
     state.edit((draft) => { draft.protagonist.name = '林玄'; });
-    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value).toContain('存储空间');
+    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value?.key).toBe('Browser storage is full. Export the draft before retrying.');
   });
 
   it('keeps the entire proposal untouched until all name conflicts are resolved', () => {
@@ -85,7 +87,7 @@ describe('character creator draft actions', () => {
     const original = createOpeningDraft(); original.protagonist.name = '已保存的人物';
     const { state, host, notify } = setup({ values: original, step: 1, pending: null });
     state.edit((draft) => { draft.protagonist.name = '本页编辑'; });
-    notify({ type: 'storage-conflict', message: '另一窗口有更新' });
+    notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
     vi.advanceTimersByTime(500); expect(host.saveDraft).not.toHaveBeenCalled();
     expect(state.draft.value.protagonist.name).toBe('本页编辑');
     state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');
@@ -94,7 +96,7 @@ describe('character creator draft actions', () => {
 
   it('does not overwrite unreadable persisted bytes and prevents an invalid start', async () => {
     vi.useFakeTimers();
-    const { state, host } = setup(null, '草稿来自较新版本');
+    const { state, host } = setup(null, { key: 'This draft is from a newer version. Update the creator. Its original content is preserved.' });
     state.edit((draft) => { draft.protagonist.name = '可导出的编辑'; });
     vi.advanceTimersByTime(500); await state.run('start');
     expect(host.saveDraft).not.toHaveBeenCalled(); expect(host.start).not.toHaveBeenCalled();

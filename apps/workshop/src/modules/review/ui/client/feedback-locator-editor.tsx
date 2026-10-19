@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import {
@@ -29,15 +32,7 @@ type FeedbackLocatorEditorProps = Readonly<{
   removeButtonRef: Ref<HTMLButtonElement>;
 }>;
 
-const areaLabels = Object.freeze({
-  package: '基本信息',
-  entries: '内容条目',
-  assets: '图片资源',
-  styles: 'CSS 文件',
-  relations: '依赖与冲突',
-  readme: 'README',
-  version: '版本与提交',
-} satisfies Record<FeedbackLocatorArea, string>);
+
 
 const textPositionAreas = new Set<FeedbackLocatorArea>([
   'entries',
@@ -60,6 +55,16 @@ export function FeedbackLocatorEditor({
   removeButtonLabel,
   removeButtonRef,
 }: FeedbackLocatorEditorProps) {
+  const translateCopy = useTranslations(messages);
+  const areaLabels = Object.freeze({
+  package: translateCopy("arealabels.basicInformation"),
+  entries: translateCopy("arealabels.contentEntries"),
+  assets: translateCopy("arealabels.imageAsset"),
+  styles: translateCopy("feedbacklocatoreditor.cssFile"),
+  relations: translateCopy("arealabels.dependenciesAndConflicts"),
+  readme: 'README',
+  version: translateCopy("arealabels.versionsAndSubmission"),
+} satisfies Record<FeedbackLocatorArea, string>);
   const prefix = `review-feedback-${feedback.key}`;
   const relationTargets = options.relations[feedback.relation];
   const selectableAreas = (Object.keys(areaLabels) as FeedbackLocatorArea[])
@@ -101,7 +106,7 @@ export function FeedbackLocatorEditor({
   return (
     <li className="c-review-feedback">
       <div className="c-review-feedback__head">
-        <h5 className="c-review-feedback__title">定位问题</h5>
+        <h5 className="c-review-feedback__title">{translateCopy("feedbacklocatoreditor.locationIssue")}</h5>
         <Button
           aria-label={removeButtonLabel}
           onClick={onRemove}
@@ -110,13 +115,12 @@ export function FeedbackLocatorEditor({
           type="button"
           variant="destructive"
         >
-          移除
-        </Button>
+          {translateCopy("feedbacklocatoreditor.remove")}</Button>
       </div>
 
       <div className="c-review-field-grid">
         <Field>
-          <FieldLabel htmlFor={`${prefix}-area`}>区域</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}-area`}>{translateCopy("feedbacklocatoreditor.area")}</FieldLabel>
           <NativeSelect
             className="c-review-full-width"
             id={`${prefix}-area`}
@@ -131,7 +135,7 @@ export function FeedbackLocatorEditor({
 
         {feedback.area === 'relations' ? (
           <Field>
-            <FieldLabel htmlFor={`${prefix}-relation`}>关系类型</FieldLabel>
+            <FieldLabel htmlFor={`${prefix}-relation`}>{translateCopy("feedbacklocatoreditor.relationType")}</FieldLabel>
             <NativeSelect
               className="c-review-full-width"
               id={`${prefix}-relation`}
@@ -145,10 +149,10 @@ export function FeedbackLocatorEditor({
               value={feedback.relation}
             >
               {options.relations.dependency.length > 0 ? (
-                <NativeSelectOption value="dependency">依赖</NativeSelectOption>
+                <NativeSelectOption value="dependency">{translateCopy("relationchangerow.dependency")}</NativeSelectOption>
               ) : null}
               {options.relations.conflict.length > 0 ? (
-                <NativeSelectOption value="conflict">冲突</NativeSelectOption>
+                <NativeSelectOption value="conflict">{translateCopy("relationchangerow.conflict")}</NativeSelectOption>
               ) : null}
             </NativeSelect>
           </Field>
@@ -157,7 +161,7 @@ export function FeedbackLocatorEditor({
 
       {feedback.area === 'entries' ? (
         <Field>
-          <FieldLabel htmlFor={`${prefix}-entry`}>条目</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}-entry`}>{translateCopy("reviewsubmissionmodal.entry")}</FieldLabel>
           <NativeSelect
             className="c-review-full-width"
             id={`${prefix}-entry`}
@@ -174,7 +178,7 @@ export function FeedbackLocatorEditor({
 
       {feedback.area === 'assets' ? (
         <Field>
-          <FieldLabel htmlFor={`${prefix}-asset`}>资源</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}-asset`}>{translateCopy("feedbacklocatoreditor.assets")}</FieldLabel>
           <NativeSelect
             className="c-review-full-width"
             id={`${prefix}-asset`}
@@ -191,7 +195,7 @@ export function FeedbackLocatorEditor({
 
       {feedback.area === 'relations' ? (
         <Field>
-          <FieldLabel htmlFor={`${prefix}-target`}>提交中的关系目标</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}-target`}>{translateCopy("feedbacklocatoreditor.submittedRelationTarget")}</FieldLabel>
           <NativeSelect
             className="c-review-full-width"
             id={`${prefix}-target`}
@@ -210,7 +214,7 @@ export function FeedbackLocatorEditor({
 
       {feedback.area === 'styles' ? (
         <Field>
-          <FieldLabel htmlFor={`${prefix}-style`}>CSS 文件</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}-style`}>{translateCopy("feedbacklocatoreditor.cssFile")}</FieldLabel>
           <NativeSelect
             className="c-review-full-width"
             id={`${prefix}-style`}
@@ -226,7 +230,7 @@ export function FeedbackLocatorEditor({
       ) : null}
 
       <Field>
-        <FieldLabel htmlFor={`${prefix}-message`}>问题说明</FieldLabel>
+        <FieldLabel htmlFor={`${prefix}-message`}>{translateCopy("feedbacklocatoreditor.issueDescription")}</FieldLabel>
         <Textarea
           id={`${prefix}-message`}
           maxLength={1_000}
@@ -238,11 +242,11 @@ export function FeedbackLocatorEditor({
 
       {hasPreciseLocation ? (
         <details className="c-review-details">
-          <summary>精确定位（可选）</summary>
+          <summary>{translateCopy("feedbacklocatoreditor.preciseLocationOptional")}</summary>
           <div className="c-review-details__body">
             {pointerAreas.has(feedback.area) ? (
               <Field>
-                <FieldLabel htmlFor={`${prefix}-pointer`}>字段路径</FieldLabel>
+                <FieldLabel htmlFor={`${prefix}-pointer`}>{translateCopy("feedbacklocatoreditor.fieldPath")}</FieldLabel>
                 <Input
                   className="c-mono"
                   id={`${prefix}-pointer`}
@@ -250,19 +254,19 @@ export function FeedbackLocatorEditor({
                   placeholder="/summary"
                   value={feedback.pointer}
                 />
-                <FieldDescription>使用 / 开头填写具体字段；留空表示整项内容。</FieldDescription>
+                <FieldDescription>{translateCopy("feedbacklocatoreditor.enterASpecificFieldStartingWithLeaveBlankFor")}</FieldDescription>
               </Field>
             ) : null}
 
             {textPositionAreas.has(feedback.area) ? (
               <fieldset>
-                <legend>文本位置（填写时四项必须完整）</legend>
+                <legend>{translateCopy("feedbacklocatoreditor.textPositionCompleteAllFourFields")}</legend>
                 <div className="c-review-field-grid">
                   {([
-                    ['startLine', '起始行'],
-                    ['startColumn', '起始列'],
-                    ['endLine', '结束行'],
-                    ['endColumn', '结束列'],
+                    ['startLine', translateCopy("feedbacklocatoreditor.startLine")],
+                    ['startColumn', translateCopy("feedbacklocatoreditor.startColumn")],
+                    ['endLine', translateCopy("feedbacklocatoreditor.endLine")],
+                    ['endColumn', translateCopy("feedbacklocatoreditor.endColumn")],
                   ] as const).map(([field, label]) => (
                     <Field key={field}>
                       <FieldLabel htmlFor={`${prefix}-${field}`}>{label}</FieldLabel>

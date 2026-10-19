@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import {
   DndContext,
@@ -19,9 +22,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useMemo, type ReactNode } from 'react';
 
-const SCREEN_READER_INSTRUCTIONS: ScreenReaderInstructions = {
-  draggable: '按空格键拾取项目，使用方向键移动，再按空格键放置；按 Escape 取消。',
-};
+
 
 export interface AccessibleSortableListProps {
   children: ReactNode;
@@ -38,6 +39,10 @@ export function AccessibleSortableList({
   items,
   onReorder,
 }: AccessibleSortableListProps) {
+  const translateCopy = useTranslations(messages);
+  const SCREEN_READER_INSTRUCTIONS: ScreenReaderInstructions = {
+  draggable: translateCopy("screenReaderInstructions.pressSpaceToPickUpAnItemUseThe"),
+};
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -45,16 +50,16 @@ export function AccessibleSortableList({
   const announcements = useMemo<Announcements>(() => {
     const label = (id: string | number) => getItemLabel(String(id));
     return {
-      onDragStart: ({ active }) => `已拾取 ${label(active.id)}。`,
+      onDragStart: ({ active }) => translateCopy("accessiblesortablelist.pickedUp", { value1: String(label(active.id)) }),
       onDragOver: ({ active, over }) => over
-        ? `${label(active.id)} 已移动到 ${label(over.id)} 的位置。`
-        : `${label(active.id)} 已离开可排序区域。`,
+        ? translateCopy("accessiblesortablelist.movedToThePositionOf", { value1: String(label(active.id)), value2: String(label(over.id)) })
+        : translateCopy("accessiblesortablelist.leftTheSortableArea", { value1: String(label(active.id)) }),
       onDragEnd: ({ active, over }) => over
-        ? `${label(active.id)} 已放置到 ${label(over.id)} 的位置。`
-        : `${label(active.id)} 的排序未改变。`,
-      onDragCancel: ({ active }) => `已取消移动 ${label(active.id)}。`,
+        ? translateCopy("accessiblesortablelist.droppedAtThePositionOf", { value1: String(label(active.id)), value2: String(label(over.id)) })
+        : translateCopy("accessiblesortablelist.theOrderOfHasNotChanged", { value1: String(label(active.id)) }),
+      onDragCancel: ({ active }) => translateCopy("accessiblesortablelist.cancelledMoving", { value1: String(label(active.id)) }),
     };
-  }, [getItemLabel]);
+  }, [getItemLabel, translateCopy]);
 
   return (
     <DndContext

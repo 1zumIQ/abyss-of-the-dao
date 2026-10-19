@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -99,7 +101,19 @@ describe('modal Catalog static asset materialization', () => {
     materializeModalAssetsManifest(manifest, first);
     materializeModalAssetsManifest(manifest, second);
 
-    expect(fs.readFileSync(first, 'utf8')).toBe(fs.readFileSync(second, 'utf8'));
-    expect(fs.readFileSync(first, 'utf8')).toContain('satisfies ModalAssetsManifest');
+    const source = fs.readFileSync(first, 'utf8');
+    expect(source).toBe(fs.readFileSync(second, 'utf8'));
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS },
+    });
+    const exported = { modalAssetsManifest: undefined as unknown };
+    runInNewContext(compiled.outputText, {
+      exports: exported,
+      require: (specifier: string) => {
+        if (specifier !== 'server-only') throw new Error(`Unexpected generated import: ${specifier}`);
+        return {};
+      },
+    });
+    expect(exported.modalAssetsManifest).toEqual(manifest);
   });
 });

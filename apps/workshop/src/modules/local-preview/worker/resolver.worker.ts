@@ -44,6 +44,7 @@ export function attachWorkshopResolverWorker(
           kind: 'error',
           requestId: request.requestId,
           stage: failure.stage,
+          exception: failure,
         }));
       },
     );

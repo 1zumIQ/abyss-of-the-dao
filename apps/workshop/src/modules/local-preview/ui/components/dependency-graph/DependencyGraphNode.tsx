@@ -1,3 +1,6 @@
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+
 import type { NodeProps } from '@xyflow/react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
@@ -13,6 +16,8 @@ import {
   Unlink,
 } from 'lucide-react';
 
+import { localPreviewGraphNodeAccessibleText } from '../graph-text';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import type { DependencyGraphFlowNode } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
@@ -22,7 +27,6 @@ const kindIcons = Object.freeze({
 });
 
 const kindTags = Object.freeze({
-  component: '组件',
   dlc: 'DLC',
   mod: 'MOD',
 });
@@ -35,13 +39,14 @@ const changeIcons = {
 } as const;
 
 /**
- * 紧凑节点:单行标题 + 单行元信息。attention/change/未解析依赖全部用
- * 图标与颜色编码,完整语义由 ariaLabel(视图模型 accessibleText)承载。
+ * Compact nodes show one title and one metadata line. Icons and colors express attention, changes, and
+ * unresolved dependencies; ariaLabel carries the complete accessible meaning.
  */
 export function DependencyGraphNode({
   data,
   selected,
 }: NodeProps<DependencyGraphFlowNode>) {
+  const t = useTranslations(localPreviewGraphMessages);
   const { viewModel, highlighted, unresolvedCount, dimmed } = data;
   const KindIcon = kindIcons[viewModel.kind];
   const ChangeIcon = viewModel.change === 'preserved'
@@ -59,7 +64,7 @@ export function DependencyGraphNode({
       data-highlighted={highlighted || undefined}
       data-has-action={data.conflictAction !== null || undefined}
       data-selected={selected || undefined}
-      title={viewModel.accessibleText}
+      title={localPreviewGraphNodeAccessibleText(viewModel, t)}
     >
       <span className={styles.dependencyGraphNode__body}>
         <span className={styles.dependencyGraphNode__head}>
@@ -70,13 +75,13 @@ export function DependencyGraphNode({
             data-tone={runtimeOk ? 'ok' : undefined}
           />
           <KindIcon aria-hidden className={styles.dependencyGraphNode__kind} size={13} />
-          <span className={styles.dependencyGraphNode__title}>{viewModel.title}</span>
+          <span className={styles.dependencyGraphNode__title}>{localPreviewNodeLabelText(viewModel.label, t)}</span>
         </span>
         <span className={styles.dependencyGraphNode__meta}>
           <span className={styles.dependencyGraphNode__tag}>
             {viewModel.kind === 'package' && viewModel.packageType
               ? kindTags[viewModel.packageType]
-              : kindTags.component}
+              : t("component")}
           </span>
           {ChangeIcon ? (
             <span className={styles.dependencyGraphNode__change} data-change={viewModel.change}>
@@ -96,14 +101,13 @@ export function DependencyGraphNode({
           ) : null}
           {viewModel.availableUpdateVersion ? (
             <span
-              aria-label={`可更新至 v${viewModel.availableUpdateVersion}`}
+              aria-label={t("update_available_vvalue", { value1: viewModel.availableUpdateVersion })}
               className={styles.dependencyGraphNode__update}
               role="img"
-              title={`可更新至 v${viewModel.availableUpdateVersion}`}
+              title={t("update_available_vvalue", { value1: viewModel.availableUpdateVersion })}
             >
               <ArrowUpCircle aria-hidden size={10} />
-              可更新
-            </span>
+              {t("update_available")}</span>
           ) : null}
         </span>
       </span>

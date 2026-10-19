@@ -16,8 +16,8 @@ import {
   useWorkshopConsumerRegistry,
 } from './WorkshopConsumerRegistryContext';
 
-import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+import { ToastProvider } from '@daoyuan/ui/toast';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 function Probe() {
   const registry = useWorkshopConsumerRegistry();
@@ -112,7 +112,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       'false',
     );
     expect(screen.queryByText(
-      '暂时无法检查更新，正在使用上次成功读取的内容',
+      /directory could not be updated/u,
     )).not.toBeInTheDocument();
 
     act(() => {
@@ -124,8 +124,8 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       });
       listeners.forEach((listener) => listener());
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('正在使用上次成功读取的内容');
-    expect(screen.getByText(/暂时无法检查公开目录更新/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
+    expect(screen.getByRole('alert')).toHaveTextContent(/directory could not be updated/);
 
     view.unmount();
     await act(async () => Promise.resolve());

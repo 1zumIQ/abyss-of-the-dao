@@ -1,16 +1,23 @@
 import {
   localPreviewVerdictDiagnosticEffectV1,
+  type LocalPreviewNoVerdictReason,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
 import type { LocalPreviewActualDiagnosticV1 } from '@/modules/local-preview/domain/actual-state';
 
-import { locatorDiagnosticTitle, presentLocalPreviewDiagnosticSubjects } from './diagnostic-subjects';
-import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 import {
-  localPreviewResolutionExplanationMaxLengthV1,
-  localPreviewViewModelTextMaxLengthV1,
-} from './profile';
+  locatorDiagnosticTitleVariant,
+  presentLocalPreviewDiagnosticSubjects,
+  type LocalPreviewDiagnosticDetailV1,
+  type LocalPreviewLocatorTitleVariantV1,
+} from './diagnostic-subjects';
+
+export type {
+  LocalPreviewDiagnosticDetailV1,
+  LocalPreviewLocatorTitleVariantV1,
+} from './diagnostic-subjects';
+import type { LocalPreviewResolutionExplanationV1 } from './resolution-explanations';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
@@ -22,21 +29,20 @@ export type LocalPreviewDiagnosticEvidenceV1 = Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds?: readonly string[];
-  explanations: readonly string[];
+  explanations: readonly LocalPreviewResolutionExplanationV1[];
 }>;
 
 export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
   code: LocalPreviewVerdictDiagnosticCode;
   severity: 'warning' | 'blocked';
-  title: string;
-  description: string;
+  /** Narrows the locator title; the UI translates every diagnostic from its code. */
+  titleVariant?: LocalPreviewLocatorTitleVariantV1;
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds: readonly string[];
-  explanations: readonly string[];
-  details?: readonly string[];
+  explanations: readonly LocalPreviewResolutionExplanationV1[];
+  details?: readonly LocalPreviewDiagnosticDetailV1[];
   omittedDetailCount?: number;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
@@ -47,8 +53,6 @@ export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
     | 'warning'
     | 'blocked'
     | 'conflict';
-  title: string;
-  description: string;
   ariaLive: 'polite';
   items: readonly LocalPreviewDiagnosticOverlayItemV1[];
   minimumConflict: Readonly<{
@@ -60,7 +64,6 @@ export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
   highlightedNodeIds: readonly string[];
   highlightedEdgeIds: readonly string[];
   highlightedUnresolvedRelationIds: readonly string[];
-  accessibleText: string;
 }>;
 
 /**
@@ -112,289 +115,69 @@ export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   minimumConflict?: LocalPreviewDiagnosticEvidenceV1 | null;
 }>;
 
-type DiagnosticPresentation = Readonly<{
-  category: LocalPreviewDiagnosticCategoryV1;
-  title: string;
-  description: string;
-}>;
-
-export const localPreviewDiagnosticCategoryLabelsV1 = {
-  content: '内容状态',
-  matching: '条目识别',
-  relation: '依赖关系',
-  environment: '运行环境',
-  coverage: '检查范围',
-} as const;
-
 export type LocalPreviewDiagnosticCategoryV1 =
-  keyof typeof localPreviewDiagnosticCategoryLabelsV1;
+  | 'content'
+  | 'matching'
+  | 'relation'
+  | 'environment'
+  | 'coverage';
 
-const componentSelectionRecovery = '请先备份当前 Tavern 数据，再从同一次正常的完整备份恢复角色（含 Regex）、主世界书、附加绑定设置及 Workshop 受管世界书，然后重新读取。仅重新导入角色卡无法修复此记录；没有可用备份时请保留现有数据并反馈问题。';
-
-export const localPreviewDiagnosticPresentationV1 = {
-  CARD_MANIFEST_NAME_MISMATCH: {
-    category: 'matching',
-    title: '无法确认角色卡类型',
-    description: '仍可查看内容，但暂时不能调整内置组件。',
-  },
-  CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
-    category: 'content',
-    title: '内置内容有改动',
-    description: '这些改动会保留，你可以继续调整。',
-  },
-  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
-    category: 'coverage',
-    title: '目录缺少 Tavern 内容指纹',
-    description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
-  },
-  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
-    category: 'matching',
-    title: '无法唯一定位条目',
-    description: '请根据下方 ID、名称和候选位置核对条目。主世界书要求 UID 唯一；角色 Regex 要求 UUID 唯一。名称变化不会改变条目身份。修正后重新读取，导入文件请重新选择文件。',
-  },
-  CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
-    category: 'matching',
-    title: '找不到对应条目',
-    description: '其他内容仍可继续检查。',
-  },
-  CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
-    category: 'matching',
-    title: '无法读取条目开关',
-    description: '请在 SillyTavern 中确认这一项。',
-  },
-  CARD_COMPONENT_SELECTION_INVALID: {
-    category: 'content',
-    title: '无法读取组件选择',
-    description: componentSelectionRecovery,
-  },
-  CARD_COMPONENT_SELECTED_UNAVAILABLE: {
-    category: 'content',
-    title: '已选组件无法安全定位',
-    description: '当前角色卡缺少这个组件的唯一可用条目，请先恢复角色卡内容。',
-  },
-  CARD_COMPONENT_SELECTION_RESET: {
-    category: 'content',
-    title: '已重置组件选择',
-    description: '旧角色卡的组件选择已清空，将按当前角色卡与扩展依赖从零检查。',
-  },
-  PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
-    category: 'content',
-    title: '找不到这个扩展版本',
-    description: '请刷新页面后重新选择角色卡。',
-  },
-  PACKAGE_RELEASE_ARTIFACT_MISMATCH: {
-    category: 'content',
-    title: '扩展内容与版本记录不一致',
-    description: '为避免选错版本，本次不会继续调整。',
-  },
-  PACKAGE_RELEASE_PACKAGE_CONTRADICTION: {
-    category: 'content',
-    title: '同一扩展出现多个版本',
-    description: '请检查角色卡中的重复版本信息。',
-  },
-  PACKAGE_RELEASE_ENTRY_CONTRADICTION: {
-    category: 'matching',
-    title: '条目归属不明确',
-    description: '无法确定这项内容属于哪个版本。',
-  },
-  PACKAGE_RELEASE_ENTRY_DUPLICATE: {
-    category: 'matching',
-    title: '发现重复条目',
-    description: '同一项内容在角色卡中出现了多次。',
-  },
-  PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: {
-    category: 'matching',
-    title: '条目与扩展记录不一致',
-    description: '这项内容的类型或来源无法确认。',
-  },
-  PACKAGE_RELEASE_DOCUMENT_MISSING: {
-    category: 'coverage',
-    title: '扩展内容尚未读取完成',
-    description: '请稍后重试。',
-  },
-  PACKAGE_RELEASE_ENTRY_MISSING: {
-    category: 'matching',
-    title: '扩展缺少内容',
-    description: '角色卡中没有找到这个版本应包含的全部条目。',
-  },
-  PACKAGE_RELEASE_ENTRY_UNEXPECTED: {
-    category: 'matching',
-    title: '扩展包含额外内容',
-    description: '角色卡中的条目与这个版本不一致。',
-  },
-  PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: {
-    category: 'matching',
-    title: '条目类型不一致',
-    description: '角色卡中的条目类型与这个版本不一致。',
-  },
-  PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: {
-    category: 'matching',
-    title: '无法读取条目开关',
-    description: '请在 SillyTavern 中确认后再调整。',
-  },
-  PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: {
-    category: 'coverage',
-    title: '无法确认已撤回的版本',
-    description: '这个版本不能加入新的调整。',
-  },
-  TAVERN_HOST_INCOMPATIBLE: {
-    category: 'environment',
-    title: '当前 Tavern 无法安全读取',
-    description: '请更新 Tavern 与所需插件后重新读取角色。',
-  },
-  TAVERN_INSTALLATION_DRIFT: {
-    category: 'content',
-    title: 'Workshop 安装内容已变化',
-    description: '本地条目与安装记录不一致；本次不会覆盖这些内容。',
-  },
-  TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
-    category: 'content',
-    title: 'Workshop 安装内容不完整',
-    description: '安装记录与当前状态不一致。请检查当前方案，确认后将按方案补齐缺失内容或绑定。',
-  },
-  TAVERN_ORPHAN_BINDING_MARKER: {
-    category: 'matching',
-    title: '发现未绑定的 Workshop 记录',
-    description: '发现带有当前角色安装记录的世界书，但它尚未绑定到角色。请查看诊断详情；只有确认可安全使用的安装才会在应用方案时补齐绑定。',
-  },
-  TAVERN_OWNERSHIP_AMBIGUOUS: {
-    category: 'matching',
-    title: '无法确认 Workshop 本地安装',
-    description: '无法确定哪些世界书可安全用于当前安装，本次不会写入酒馆。请查看详情中的世界书名称和原因；如无法处理，可携带这些诊断反馈问题。',
-  },
-  TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
-    category: 'coverage',
-    title: '主世界书读取不完整',
-    description: '无法形成完整预览；请在 Tavern 中检查当前角色后重试。',
-  },
-  TAVERN_RESOURCE_LIMIT_EXCEEDED: {
-    category: 'coverage',
-    title: '当前角色内容超出安全检查范围',
-    description: '本次不会继续解析或写入 Tavern。',
-  },
-  TAVERN_EXTENSION_MISSING: {
-    category: 'environment',
-    title: '缺少角色卡所需插件',
-    description: '请先在 SillyTavern 中安装角色卡声明的插件。',
-  },
-  TAVERN_EXTENSION_DISABLED: {
-    category: 'environment',
-    title: '角色卡所需插件未启用',
-    description: '请先在 SillyTavern 中启用对应插件。',
-  },
-  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
-    category: 'environment',
-    title: '插件版本不兼容',
-    description: '请更新或更换为角色卡支持的插件版本。',
-  },
-  TAVERN_RUNTIME_VERSION_UNVERIFIED: {
-    category: 'environment',
-    title: '无法确认 SillyTavern 版本',
-    description: '版本信息未读取完成，尚不能判断是否兼容。请检查 SillyTavern 与酒馆助手是否正常运行，重新打开 Workshop 后重新读取；持续失败时请反馈问题。',
-  },
-  TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
-    category: 'environment',
-    title: 'SillyTavern 版本不受支持',
-    description: '请更新到 Workshop 支持的 SillyTavern 版本后重试。',
-  },
-  TAVERN_REGEX_EXTENSION_DISABLED: {
-    category: 'environment',
-    title: '角色 Regex 当前不会运行',
-    description: '请先在 SillyTavern 中启用 Regex 扩展。',
-  },
-  TAVERN_CHARACTER_REGEX_NOT_ALLOWED: {
-    category: 'environment',
-    title: '当前角色尚未允许 Regex',
-    description: '请在 SillyTavern 中允许当前角色运行 Regex。',
-  },
-  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
-    category: 'environment',
-    title: 'Regex 标识发生冲突',
-    description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
-  },
-  TAVERN_COMPONENT_SELECTION_INVALID: {
-    category: 'environment',
-    title: '保存的组件选择无效',
-    description: componentSelectionRecovery,
-  },
-  DEPENDENCY_UNSATISFIABLE: {
-    category: 'relation',
-    title: '找不到兼容的版本组合',
-    description: '请更换版本、恢复需要的安装项或调整选择。',
-  },
-  DEPENDENCY_CONFLICT: {
-    category: 'relation',
-    title: '选择的内容存在冲突',
-    description: '请移除其中一项或更换版本。',
-  },
-  DEPENDENCY_CYCLE: {
-    category: 'relation',
-    title: '这些扩展互相依赖',
-    description: '无法确定加载顺序，请调整选择。',
-  },
-  HARD_EXCLUSION_REQUIRED: {
-    category: 'relation',
-    title: '已移除的内容仍被需要',
-    description: '请保留它，或移除依赖它的扩展。',
-  },
-  HARD_PIN_UNAVAILABLE: {
-    category: 'relation',
-    title: '锁定的版本不可用',
-    description: '请取消锁定或选择其他版本。',
-  },
-  RESOLUTION_RESULT_INVALID: {
-    category: 'coverage',
-    title: '无法自动检查这项调整',
-    description: '本次调整尚未应用，无法生成可用方案。请重新检查；持续失败时请反馈问题。',
-  },
-  DEPENDENCY_MISSING: {
-    category: 'relation',
-    title: '缺少必需内容',
-    description: '请先加入所需的扩展或组件。',
-  },
-  DEPENDENCY_RANGE_UNSATISFIED: {
-    category: 'relation',
-    title: '前置版本不兼容',
-    description: '请更换为符合要求的版本。',
-  },
-  DECLARED_CONFLICT: {
-    category: 'relation',
-    title: '启用的内容互相冲突',
-    description: '请查看图中标出的关系。',
-  },
-  CORE_INCOMPATIBLE: {
-    category: 'relation',
-    title: '与当前角色卡版本不兼容',
-    description: '请更换扩展版本，或升级角色卡。',
-  },
-  UNAVAILABLE_PACKAGE_RELEASE: {
-    category: 'content',
-    title: '选择中包含不可用版本',
-    description: '请移除已撤回或下架的版本。',
-  },
-  PREPARED_ENTRY_NOT_UNIQUE: {
-    category: 'matching',
-    title: '无法确定要调整的条目',
-    description: '请先处理重复或相似内容。',
-  },
-  MODIFIED_LOCAL_CONTENT: {
-    category: 'content',
-    title: '扩展内容有本地修改',
-    description: '这些修改会保留，可在调整差异中查看。',
-  },
-  SOFT_CONTENT_CONFLICT: {
-    category: 'relation',
-    title: '有些内容可能互相影响',
-    description: '可以继续使用，建议在 SillyTavern 中确认效果。',
-  },
-  EXTERNAL_SCOPE_UNVERIFIED: {
-    category: 'coverage',
-    title: '请在 SillyTavern 中确认效果',
-    description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
-  },
+export const localPreviewDiagnosticCategoriesV1 = {
+  CARD_MANIFEST_NAME_MISMATCH: 'matching',
+  CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'content',
+  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: 'coverage',
+  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'matching',
+  CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'matching',
+  CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'matching',
+  CARD_COMPONENT_SELECTION_INVALID: 'content',
+  CARD_COMPONENT_SELECTED_UNAVAILABLE: 'content',
+  CARD_COMPONENT_SELECTION_RESET: 'content',
+  PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'content',
+  PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'content',
+  PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'content',
+  PACKAGE_RELEASE_ENTRY_CONTRADICTION: 'matching',
+  PACKAGE_RELEASE_ENTRY_DUPLICATE: 'matching',
+  PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: 'matching',
+  PACKAGE_RELEASE_DOCUMENT_MISSING: 'coverage',
+  PACKAGE_RELEASE_ENTRY_MISSING: 'matching',
+  PACKAGE_RELEASE_ENTRY_UNEXPECTED: 'matching',
+  PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'matching',
+  PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'matching',
+  PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'coverage',
+  TAVERN_HOST_INCOMPATIBLE: 'environment',
+  TAVERN_INSTALLATION_DRIFT: 'content',
+  TAVERN_INSTALLATION_RECOVERY_REQUIRED: 'content',
+  TAVERN_ORPHAN_BINDING_MARKER: 'matching',
+  TAVERN_OWNERSHIP_AMBIGUOUS: 'matching',
+  TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: 'coverage',
+  TAVERN_RESOURCE_LIMIT_EXCEEDED: 'coverage',
+  TAVERN_EXTENSION_MISSING: 'environment',
+  TAVERN_EXTENSION_DISABLED: 'environment',
+  TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'environment',
+  TAVERN_RUNTIME_VERSION_UNVERIFIED: 'environment',
+  TAVERN_RUNTIME_VERSION_UNSUPPORTED: 'environment',
+  TAVERN_REGEX_EXTENSION_DISABLED: 'environment',
+  TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'environment',
+  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'environment',
+  TAVERN_COMPONENT_SELECTION_INVALID: 'environment',
+  DEPENDENCY_UNSATISFIABLE: 'relation',
+  DEPENDENCY_CONFLICT: 'relation',
+  DEPENDENCY_CYCLE: 'relation',
+  HARD_EXCLUSION_REQUIRED: 'relation',
+  HARD_PIN_UNAVAILABLE: 'relation',
+  RESOLUTION_RESULT_INVALID: 'coverage',
+  DEPENDENCY_MISSING: 'relation',
+  DEPENDENCY_RANGE_UNSATISFIED: 'relation',
+  DECLARED_CONFLICT: 'relation',
+  CORE_INCOMPATIBLE: 'relation',
+  UNAVAILABLE_PACKAGE_RELEASE: 'content',
+  PREPARED_ENTRY_NOT_UNIQUE: 'matching',
+  MODIFIED_LOCAL_CONTENT: 'content',
+  SOFT_CONTENT_CONFLICT: 'relation',
+  EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
-  DiagnosticPresentation
+  LocalPreviewDiagnosticCategoryV1
 >>;
 
 function validReferences(
@@ -521,29 +304,43 @@ function overlayState(
   return 'clear';
 }
 
-function overlayCopy(
+/** The state whose copy summarizes an overlay; the UI translates it. */
+export type LocalPreviewOverlayCopyStateV1 =
+  | Exclude<LocalPreviewDiagnosticOverlayViewModelV1['state'], 'checking' | 'no-verdict'>
+  | LocalPreviewNoVerdictReason;
+
+export function localPreviewOverlayCopyStateV1(
+  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'state'>,
   verdict: LocalPreviewVerdictResultV1,
-  state: LocalPreviewDiagnosticOverlayViewModelV1['state'],
-  diagnosticCount: number,
-): readonly [string, string] {
-  if (state === 'conflict') {
-    return ['发现冲突', '请处理下方标出的冲突。'];
-  }
-  if (verdict.status === 'no-verdict') {
-    const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
-    return [presentation.title, presentation.description];
-  }
-  if (state === 'blocked') return ['暂时无法继续', '请先处理下方问题。'];
-  if (state === 'warning') {
-    return [`${diagnosticCount} 项需留意`, '可以继续调整。'];
-  }
-  return ['检查完成', '没有发现问题。'];
+): LocalPreviewOverlayCopyStateV1 {
+  if (overlay.state === 'conflict') return 'conflict';
+  if (verdict.status === 'no-verdict') return verdict.reason;
+  if (overlay.state === 'blocked' || overlay.state === 'warning') return overlay.state;
+  return 'clear';
+}
+
+/** One tone vocabulary for the surfaces that color a verdict: drawer bar, dock badge. */
+export type LocalPreviewOverlayToneV1 = 'success' | 'warning' | 'danger' | 'neutral';
+
+/**
+ * The tone that belongs to the summary copy, so a recheck (which still shows the last stable findings) reads
+ * neutral beside its "checking" description instead of claiming their old severity.
+ */
+export function localPreviewOverlayToneV1(
+  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'state'>,
+  verdict: LocalPreviewVerdictResultV1,
+): LocalPreviewOverlayToneV1 {
+  const state = localPreviewOverlayCopyStateV1(overlay, verdict);
+  if (state === 'clear') return 'success';
+  if (state === 'blocked' || state === 'conflict') return 'danger';
+  if (state === 'warning') return 'warning';
+  return 'neutral';
 }
 
 function requireUnsatisfiableDependencyExplanations(
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   diagnosticEvidence: LocalPreviewDiagnosticEvidenceV1 | null | undefined,
-): readonly string[] {
+): readonly LocalPreviewResolutionExplanationV1[] {
   if (!diagnosticCodes.includes('DEPENDENCY_UNSATISFIABLE')) {
     return Object.freeze([]);
   }
@@ -558,26 +355,13 @@ function requireUnsatisfiableDependencyExplanations(
   }
   const seen = new Set<string>();
   for (const explanation of diagnosticEvidence.explanations) {
-    if (
-      typeof explanation !== 'string'
-      || explanation.length === 0
-      || explanation.length > localPreviewResolutionExplanationMaxLengthV1
-      || seen.has(explanation)
-    ) {
-      throw new TypeError(
-        'Unsatisfiable dependency explanations must be unique bounded text',
-      );
+    const key = JSON.stringify(explanation);
+    if (seen.has(key)) {
+      throw new TypeError('Unsatisfiable dependency explanations must be unique');
     }
-    seen.add(explanation);
+    seen.add(key);
   }
   return diagnosticEvidence.explanations;
-}
-
-function requireBoundedViewModelText(value: string): string {
-  if (value.length === 0 || value.length > localPreviewViewModelTextMaxLengthV1) {
-    throw new TypeError('Local preview view-model text exceeds its profile');
-  }
-  return value;
 }
 
 /** Creates a bounded overlay without inventing node ownership for global findings. */
@@ -608,11 +392,8 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     const subjects = (input.actualDiagnostics ?? [])
       .filter((diagnostic) => diagnostic.code === code)
       .flatMap((diagnostic) => diagnostic.subjects ?? []);
-    const presentation = {
-      ...localPreviewDiagnosticPresentationV1[code],
-      ...(code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
-        ? { title: locatorDiagnosticTitle(subjects) } : {}),
-    };
+    const titleVariant = code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
+      ? locatorDiagnosticTitleVariant(subjects) : null;
     const usesConflictEvidence = conflictEvidenceCodes.has(code);
     const explicitCodes = usesConflictEvidence
       ? conflictEvidenceCodes
@@ -629,21 +410,15 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
       ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
-    const explanationText = explanations.length > 0
-      ? `以下条件无法同时满足。${explanations.join('')}`
-      : '';
     return {
       code,
-      ...presentation,
+      ...(titleVariant ? { titleVariant } : {}),
       severity: localPreviewVerdictDiagnosticEffectV1(code) === 'warning'
         ? 'warning' as const
         : 'blocked' as const,
       ...references,
       explanations,
       ...presentLocalPreviewDiagnosticSubjects(subjects),
-      accessibleText: requireBoundedViewModelText(
-        `${presentation.title}。${explanationText}${presentation.description}`,
-      ),
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
@@ -655,7 +430,6 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     || conflictEvidenceCodes.has('DEPENDENCY_CONFLICT')
     || conflictEvidenceCodes.has('DECLARED_CONFLICT');
   const state = overlayState(input.verdict, hasConflict);
-  const [title, description] = overlayCopy(input.verdict, state, items.length);
   const minimumConflict = hasConflict
     ? {
         explicit: explicitConflict !== null,
@@ -667,21 +441,13 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
   const highlightedUnresolvedRelationIds = uniqueSortedViewModelText(items.flatMap(
     ({ unresolvedRelationIds }) => unresolvedRelationIds,
   ));
-  const resolutionExplanationText = items.find(({ code }) => (
-    code === 'DEPENDENCY_UNSATISFIABLE'
-  ))?.explanations.join('') ?? '';
   return freezeLocalPreviewViewModel({
     state,
-    title,
-    description,
     ariaLive: 'polite' as const,
     items,
     minimumConflict,
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-    accessibleText: requireBoundedViewModelText(
-      `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
-    ),
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

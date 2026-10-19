@@ -1,5 +1,7 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 
@@ -36,7 +38,7 @@ export function ConsumerNotFoundRecovery({
 }: Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
 }>) {
-  const pathname = usePathname() ?? '';
+  const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const segments = pathname.split('/').filter(Boolean);
   if (
     segments.length === 3

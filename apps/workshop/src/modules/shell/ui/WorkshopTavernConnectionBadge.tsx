@@ -1,5 +1,5 @@
 'use client';
-
+import { useLocale } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 
 export {
@@ -21,7 +21,8 @@ export function WorkshopTavernConnectionBadge({
 }: Readonly<{
   status: WorkshopTavernConnectionStatus;
 }>) {
-  const summary = workshopTavernConnectionLabel(status);
+  const { locale } = useLocale();
+  const summary = workshopTavernConnectionLabel(status, locale);
   if (!summary) return null;
   return (
     <Badge

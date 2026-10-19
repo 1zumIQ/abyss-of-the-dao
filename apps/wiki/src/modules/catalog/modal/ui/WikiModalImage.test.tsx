@@ -54,7 +54,7 @@ describe('Wiki modal image renderer', () => {
       <WikiModalPortraitPreviewImage
         request={{
           image,
-          className: 'preview-image',
+          className: '',
           loading: 'eager',
         }}
       />,
@@ -64,7 +64,6 @@ describe('Wiki modal image renderer', () => {
 
     fireEvent.load(renderedImage);
 
-    expect(renderedImage).toHaveClass('preview-image');
     await waitFor(() => {
       expect(decodedImageHandoffFor(image.url)).toBe(preview.resourceUrl);
     });

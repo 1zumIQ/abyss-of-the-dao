@@ -49,14 +49,14 @@ describe('preview diagnostics model', () => {
       environment: readPreviewDiagnosticsEnvironment(window, bubble),
     };
 
-    expect(concludePreviewDiagnostics(snapshot)).toEqual({
+    expect(concludePreviewDiagnostics(snapshot)).toMatchObject({
       severity: 'success',
-      message: 'runtime、词条索引和高亮均正常。',
+      message: expect.stringMatching(/\S/u),
     });
     expect(snapshot.environment.configHelperFound).toBe(true);
     expect(snapshot.environment.configHelperOverlap).toBe(false);
-    expect(formatPreviewDiagnosticsReport(snapshot)).toContain('实例 ID: dao-instance');
-    expect(formatPreviewDiagnosticsReport(snapshot)).toContain('道渊配置小助手: 已检测到');
+    expect(formatPreviewDiagnosticsReport(snapshot)).toContain('Instance ID: dao-instance');
+    expect(formatPreviewDiagnosticsReport(snapshot)).toContain('DaoYuan configuration helper: Detected');
   });
 
   it('prioritizes explicit loader failures over downstream DOM symptoms', () => {
@@ -67,37 +67,22 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics({ state, environment })).toEqual({
       severity: 'error',
-      message: 'loader 失败：Failed to load module',
+      message: 'loader failed: Failed to load module',
     });
   });
 
-  it('reports the AbortController timeout fallback when native timeout is missing', () => {
-    const timeoutDescriptor = Object.getOwnPropertyDescriptor(window.AbortSignal, 'timeout');
-    Object.defineProperty(window.AbortSignal, 'timeout', {
-      configurable: true,
-      value: undefined,
+  it('reports native index timeout support', () => {
+    const state = createPreviewDiagnosticsState();
+    const environment = readPreviewDiagnosticsEnvironment(window);
+    const report = formatPreviewDiagnosticsReport({ state, environment });
+
+    expect(environment.features).toMatchObject({
+      abortController: true,
+      abortSignalTimeout: true,
     });
-
-    try {
-      const state = createPreviewDiagnosticsState();
-      const environment = readPreviewDiagnosticsEnvironment(window);
-      const report = formatPreviewDiagnosticsReport({ state, environment });
-
-      expect(environment.features).toMatchObject({
-        abortController: true,
-        abortSignalTimeout: false,
-        abortTimeoutStrategy: 'abort-controller-fallback',
-      });
-      expect(report).toContain('AbortController: true');
-      expect(report).toContain('AbortSignal.timeout: false');
-      expect(report).toContain('索引超时策略: AbortController + setTimeout 兼容回退');
-    } finally {
-      if (timeoutDescriptor) {
-        Object.defineProperty(window.AbortSignal, 'timeout', timeoutDescriptor);
-      } else {
-        Reflect.deleteProperty(window.AbortSignal, 'timeout');
-      }
-    }
+    expect(report).toContain('AbortController: true');
+    expect(report).toContain('AbortSignal.timeout: true');
+    expect(report).toContain('Index timeout strategy: Native AbortSignal.timeout');
   });
 });
 

@@ -44,7 +44,6 @@ describe('character injection dependency rule', () => {
 
     expect(findings).toEqual([expect.objectContaining({
       code: 'character_injection_dependency_required',
-      message: expect.stringContaining('依赖与冲突'),
       locator: packageLocator('/dependencies'),
       relatedLocators: [],
     })]);

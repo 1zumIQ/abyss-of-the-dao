@@ -23,17 +23,17 @@ const controllerRequests: string[] = [];
 let releaseDelayedController: (() => void) | undefined;
 
 const currentRelease = 'browser-current-release';
-const recoveryFragment = '创意工坊';
+const recoveryFragment = 'Workshop';
 type BrowserRuntime = Readonly<{
   lifecycle: Readonly<{ registration: Readonly<{ releaseId: string }> }>;
 }>;
-const hostHtml = `<!doctype html><html lang="zh-CN"><head>
+const hostHtml = `<!doctype html><html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Workshop runtime upgrade Tavern fixture</title></head><body>
   <main id="chat">Tavern fixture chat</main>
   <textarea id="character_json_data" hidden></textarea>
   <button type="button" id="workshop-button">道渊工坊</button>
-  <button type="button" id="slash-command">运行 /dymod</button>
+  <button type="button" id="slash-command">Run /dymod</button>
 </body></html>`;
 
 test.beforeAll(async () => {
@@ -169,7 +169,7 @@ async function openTavern(page: Page): Promise<void> {
         const remove = () => { notice.remove(); options.onHidden?.(); };
         if (options.closeButton) {
           const close = document.createElement('button');
-          close.textContent = '关闭通知';
+          close.textContent = 'Dismiss notice';
           close.addEventListener('click', remove);
           notice.append(close);
         }
@@ -223,14 +223,14 @@ async function expectRecoveryFromBothActions(page: Page): Promise<void> {
   const notice = page.getByRole('alert').filter({ hasText: recoveryFragment });
   await expect(notice).toBeVisible();
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
-  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await page.getByRole('button', { name: 'Run /dymod' }).click();
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText(/刷新|检查/u);
-  await notice.getByRole('button', { name: '关闭通知' }).click();
+  await expect(notice).toContainText(/refresh|check/iu);
+  await notice.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(notice).toHaveCount(0);
-  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await page.getByRole('button', { name: 'Run /dymod' }).click();
   await expect(notice).toBeVisible();
-  await notice.getByRole('button', { name: '关闭通知' }).click();
+  await notice.getByRole('button', { name: 'Dismiss notice' }).click();
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
   await expect(notice).toBeVisible();
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -243,10 +243,10 @@ async function expectCurrentOpen(page: Page): Promise<void> {
       | BrowserRuntime | undefined;
     return runtime?.lifecycle?.registration?.releaseId;
   })).toBe(currentRelease);
-  for (const name of ['道渊工坊', '运行 /dymod']) {
+  for (const name of ['道渊工坊', 'Run /dymod']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    const frame = page.getByTitle('道渊工坊', { exact: true });
+    const frame = page.getByTitle('DaoYuan Workshop', { exact: true });
     await expect(frame).toHaveCount(1);
     const url = new URL(await frame.getAttribute('src') ?? 'about:blank');
     expect(`${url.origin}${url.pathname}`).toBe(`${origin}/workshop/configurations`);
@@ -335,7 +335,7 @@ for (const revision of historicalWorkshopRevisions) {
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
     await expectRecoveryFromBothActions(page);
-    await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
+    await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
     await page.clock.fastForward(6_000);
     await expect(page.getByRole('alert')).toContainText(recoveryFragment);
     await page.clock.resume();
@@ -459,7 +459,7 @@ test('destroying the initiating iframe during load gives the next runner bounded
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=1'), {
     newRunner: true,
   });
-  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await page.getByRole('button', { name: 'Run /dymod' }).click();
 
   // Use native browser time: installing a virtual clock before destroying the
   // first realm could keep its cancelled timers alive and conceal this defect.
@@ -480,12 +480,12 @@ test('destroying the initiating iframe during load gives the next runner bounded
   ));
   releaseDelayedController?.();
   await (await lateResponse).finished();
-  await page.getByRole('alert').getByRole('button', { name: '关闭通知' }).click();
+  await page.getByRole('alert').getByRole('button', { name: 'Dismiss notice' }).click();
   await destroyScriptRunners(page);
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=2'), {
     newRunner: true,
   });
-  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await page.getByRole('button', { name: 'Run /dymod' }).click();
   await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
     .toBeVisible({ timeout: 22_000 });
   await expectRecoveryFromBothActions(page);
@@ -500,7 +500,7 @@ test('a controller bundle with a different release is never published as current
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
   await expectRecoveryFromBothActions(page);
-  await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
+  await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);
   expect(controllerRequests).toHaveLength(1);

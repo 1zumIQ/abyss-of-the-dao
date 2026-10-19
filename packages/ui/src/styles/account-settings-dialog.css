@@ -1,5 +1,9 @@
 /* Shared, provider-neutral account settings presentation.
    Apps retain ownership of session loading and login/logout behavior. */
+.c-account-settings-dialog__content .c-dialog__close {
+  border-radius: 999rem;
+}
+
 .c-account-settings-dialog__content {
   --dialog-content-width: min(calc(100vw - 5vw), 48rem);
   --dialog-content-padding: 0;
@@ -9,6 +13,7 @@
   height: min(calc(100dvh - 2rem), 36rem);
   flex-direction: column;
   overflow: hidden;
+  border-radius: calc(var(--radius) + 0.5rem);
 }
 
 .c-settings-dialog__navigation-item:focus-visible,
@@ -19,8 +24,8 @@
 
 .c-settings-dialog__header {
   flex: none;
-  padding: 1.5rem 4rem 1.25rem 1.75rem;
-  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
+  padding: 1.25rem 4rem 1.25rem 1.75rem;
+  border-bottom: 0.0625rem solid var(--line);
   background: var(--panel-strong);
 }
 
@@ -35,11 +40,13 @@
 }
 
 .c-settings-dialog__navigation {
-  --settings-navigation-line: color-mix(in srgb, var(--gold) 18%, transparent);
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
   min-height: 0;
-  padding: 1.25rem 1rem;
+  padding: 1.75rem 1rem;
   overflow-y: auto;
-  border-right: 0.0625rem solid var(--settings-navigation-line);
+  border-right: 0.0625rem solid var(--line);
   background: var(--panel-soft);
 }
 
@@ -49,29 +56,29 @@
   align-items: center;
   gap: 0.625rem;
   appearance: none;
-  padding: 0.75rem;
+  padding: 0.5rem 0.875rem;
   border: 0.0625rem solid transparent;
-  border-radius: 0.375rem;
+  border-radius: 999rem;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
+  line-height: 1.25;
   text-align: left;
   transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
 }
 
 .c-settings-dialog__navigation-item:hover:not(.is-active) {
-  background: var(--panel);
+  background: var(--muted);
   color: var(--text);
 }
 
 .c-settings-dialog__navigation-item.is-active {
-  --settings-navigation-active-bg: var(--panel-strong);
-  border-color: color-mix(in srgb, var(--gold) 28%, transparent);
-  border-left-color: var(--gold);
-  background: var(--settings-navigation-active-bg);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
   color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .c-settings-dialog__navigation-item svg {
@@ -93,10 +100,6 @@
   margin-bottom: 1.5rem;
 }
 
-.c-settings-dialog__section-title {
-  min-width: 0;
-}
-
 .c-settings-dialog__section-title-row {
   display: flex;
   align-items: center;
@@ -104,24 +107,21 @@
   gap: 1rem;
 }
 
-.c-settings-dialog__section-heading h2 {
+.c-settings-dialog__section-title-row h2 {
+  min-width: 0;
   margin: 0.25rem 0 0;
   font-family: var(--font-serif);
   font-size: 1.25rem;
   font-weight: 600;
 }
 
-.c-settings-dialog__section-title-row h2 {
-  min-width: 0;
-  margin: 0;
-}
-
 .c-settings-dialog__eyebrow {
   margin: 0;
   color: var(--gold);
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
+  line-height: 1.5;
   text-transform: uppercase;
 }
 
@@ -133,8 +133,8 @@
 .c-settings-account--disconnected > p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
-  line-height: 1.75;
+  font-size: 0.8125rem;
+  line-height: 1.65;
 }
 
 .c-settings-account__identity {
@@ -142,18 +142,15 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.875rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 28%, transparent);
 }
 
 .c-settings-account__avatar-frame {
-  --settings-avatar-frame-border: color-mix(in srgb, var(--gold) 52%, transparent);
   display: grid;
   width: 3.5rem;
   height: 3.5rem;
   place-items: center;
   overflow: hidden;
-  border: 0.0625rem solid var(--settings-avatar-frame-border);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 36%, transparent);
   border-radius: 999rem;
   background: var(--panel-soft);
 }
@@ -198,7 +195,7 @@
   margin-top: 0.2rem;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -209,7 +206,7 @@
   align-items: center;
   gap: 0.35rem;
   color: var(--settings-status-color);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -226,7 +223,7 @@
   padding: 0.75rem 0.875rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
   border-left: 0.125rem solid color-mix(in srgb, var(--jade) 68%, transparent);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-sm);
   background: var(--panel-soft);
   text-align: left;
 }
@@ -241,24 +238,24 @@
 .c-settings-account__disclosure p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.65;
 }
 
 .c-settings-account__action {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
   appearance: none;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 1rem;
   border: 0.0625rem solid transparent;
-  border-radius: 0.375rem;
+  border-radius: 999rem;
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: none;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
@@ -305,13 +302,13 @@
 
 .c-settings-account__action--secondary {
   justify-self: start;
-  border-color: var(--button-border);
-  background: var(--panel-soft);
+  border-color: var(--border);
+  background: transparent;
   color: var(--text-muted);
 }
 
 .c-settings-account__action--secondary:hover {
-  background: var(--panel-strong);
+  background: var(--muted);
   color: var(--text);
 }
 
@@ -322,7 +319,7 @@
   justify-content: center;
   gap: 0.625rem;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.8125rem;
 }
 
 .c-settings-account__loading svg {
@@ -347,8 +344,8 @@
 
   .c-settings-dialog__navigation {
     display: flex;
-    gap: 0.25rem;
-    padding: 0 1.25rem;
+    gap: 0.375rem;
+    padding: 0.75rem 1.25rem;
     overflow-x: auto;
     overflow-y: hidden;
     border-right: 0;
@@ -358,25 +355,12 @@
   .c-settings-dialog__navigation-item {
     width: auto;
     flex: none;
-    padding: 0.875rem 0.75rem;
+    padding: 0.5rem 0.875rem;
     border: 0;
-    border-bottom: 0.125rem solid transparent;
-    border-radius: 0;
   }
 
   .c-settings-dialog__navigation-item:focus-visible {
     outline-offset: -0.1875rem;
-  }
-
-  .c-settings-dialog__navigation-item:hover:not(.is-active) {
-    background: transparent;
-    color: var(--text);
-  }
-
-  .c-settings-dialog__navigation-item.is-active {
-    border-color: transparent;
-    border-bottom-color: var(--gold);
-    background: transparent;
   }
 
   .c-settings-dialog__section {
@@ -394,6 +378,18 @@
   }
 }
 
+.c-settings-rows {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.c-settings-rows > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
 .c-settings-toggle {
   display: flex;
   align-items: center;
@@ -407,15 +403,55 @@
 
 .c-settings-toggle__label {
   display: block;
-  font-size: 0.9rem;
+  font-size: 0.9375rem;
   font-weight: 600;
+  line-height: 1.45;
 }
 
-.c-settings-toggle__description {
-  margin: 0.25rem 0 0;
+.c-settings-toggle__description,
+.c-settings-language__description {
+  display: block;
+  margin: 0.375rem 0 0;
   color: var(--text-muted);
-  font-size: 0.78rem;
-  line-height: 1.65;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.c-settings-language {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.c-settings-language__text {
+  min-width: 0;
+}
+
+/* Keep the language control on the same pill geometry as the Wiki top bar
+   version select: 38px tall, 13px/500, full radius. */
+.c-settings-language__select select {
+  height: 2.375rem;
+  padding: 0.375rem 2.25rem 0.375rem 0.875rem;
+  border-color: var(--border);
+  border-radius: 999rem;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.c-settings-language__select select:hover {
+  background: var(--muted);
+}
+
+.c-settings-language__select svg {
+  right: 0.875rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .c-settings-toggle__switch {

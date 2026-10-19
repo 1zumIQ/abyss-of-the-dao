@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
-  WorkshopTavernSnapshotLimitError,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
   projectWorkshopTavernRegexObservableV1,
@@ -158,6 +158,6 @@ describe('Tavern observation capacity', () => {
       new Uint8Array(64 * 1_024 * 1_024 + 1),
     )).toThrow();
     expect(() => encodeWorkshopTavernSnapshotBytesV5({ ...snapshot(), cardName: null } as never))
-      .not.toThrow(WorkshopTavernSnapshotLimitError);
+      .toThrowError(ZodError);
   }, 20_000);
 });

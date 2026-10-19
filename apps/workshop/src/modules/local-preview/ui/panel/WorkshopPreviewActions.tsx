@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { Button } from '@daoyuan/ui/button';
 import type { ReactNode } from 'react';
 import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
@@ -14,13 +17,13 @@ import styles from './workshop-preview-panel.module.css';
 export interface WorkshopPreviewActionsProps {
   preview: WorkshopPreviewContextValue;
   applyAction?: ReactNode;
-  /** 裸变体:去掉边框/背景/内边距,内联进页头等动作行。 */
+  /** Bare variant removes borders, background, and padding for inline header actions. */
   bare?: boolean;
   busy?: boolean;
   /**
-   * 「自动处理」结果的反馈通道:容器把它渲染进现有状态行(与常规内容
-   * 时分复用同一行),按钮行自身不展示消息,布局高度不受反馈影响。
-   */
+ * Render automatic resolution feedback in the existing status row, temporarily replacing ordinary content. The
+ * action row carries no message and feedback does not change layout height.
+ */
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
 }
 
@@ -31,6 +34,7 @@ export function WorkshopPreviewActions({
   busy = false,
   onRepairFeedback,
 }: WorkshopPreviewActionsProps) {
+  const t = useTranslations(localPreviewMessages);
   const { actions, state } = preview;
   const canRepair = state.projection.capabilities.repair;
 
@@ -42,7 +46,7 @@ export function WorkshopPreviewActions({
 
   return (
     <section
-      aria-label="预览操作"
+      aria-label={t("preview_actions")}
       className={styles.previewActions}
       data-variant={bare ? 'bare' : undefined}
     >
@@ -57,17 +61,16 @@ export function WorkshopPreviewActions({
             variant="outline"
           >
             <WandSparkles aria-hidden="true" data-icon="inline-start" />
-            自动处理
-          </Button>
+            {t("resolve_automatically")}</Button>
         ) : null}
         {state.undoDepth > 0 ? (
           <Button
-            aria-label={`撤销调整，可撤销 ${state.undoDepth} 次`}
+            aria-label={t("undo_adjustment_value_undo_steps_available", { value1: state.undoDepth })}
             className={styles.historyButton}
             disabled={mutationDisabled}
             onClick={() => void actions.undo()}
             size="icon"
-            title="撤销调整"
+            title={t("undo_adjustment")}
             type="button"
             variant="outline"
           >
@@ -79,12 +82,12 @@ export function WorkshopPreviewActions({
         ) : null}
         {state.undoDepth > 0 ? (
           <Button
-            aria-label={`重置全部调整，共 ${state.undoDepth} 次`}
+            aria-label={t("reset_all_adjustments_value_changes", { value1: state.undoDepth })}
             className={styles.historyButton}
             disabled={mutationDisabled}
             onClick={() => void actions.resetChanges()}
             size="icon"
-            title="重置全部调整"
+            title={t("reset_all_adjustments")}
             type="button"
             variant="outline"
           >

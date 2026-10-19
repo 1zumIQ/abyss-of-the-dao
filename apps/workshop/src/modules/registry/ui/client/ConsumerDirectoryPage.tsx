@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useCallback, useMemo } from 'react';
 
 import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
@@ -9,7 +12,7 @@ import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { Boxes } from 'lucide-react';
-import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
+import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
@@ -27,6 +30,18 @@ import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 
+function DirectoryBanner() {
+  const t = useTranslations(registryMessages);
+  return <div className="c-directory__banner c-app-entrance__lead"><Boxes aria-hidden="true" />
+    <div><h1>{t("public_directory")}</h1><p>{t("browse_official_dlc_and_community_mod_then_select_content_to_check_com")}</p></div>
+  </div>;
+}
+
+/** Prerendered directory shell shown until the URL-driven page renders on the client. */
+export function ConsumerDirectoryPageFallback() {
+  return <ConsumerDirectoryLayoutFallback banner={<DirectoryBanner />} />;
+}
+
 export function ConsumerDirectoryPage({
   actionSlots,
   initialProjection,
@@ -38,6 +53,7 @@ export function ConsumerDirectoryPage({
   installedPackageIds?: ReadonlySet<string>;
   isPackageUpdatable?: IsPackageUpdatable;
 }>) {
+  const t = useTranslations(registryMessages);
   const {
     DirectoryPackageAction,
     DirectoryPackageStatus,
@@ -70,10 +86,10 @@ export function ConsumerDirectoryPage({
     installedPackageIds,
     isPackageUpdatable,
   );
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
-  // 卡片是 memo 的:这两个渲染槽必须是稳定引用,否则任何一次页面渲染(集合续读、
-  // 计数到达、搜索状态翻转)都会重渲染整个网格。
+  // Memoized cards require stable render slots; otherwise collection reads,
+  // count arrival, and search-state changes rerender the entire grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction
       item={item}
@@ -95,9 +111,7 @@ export function ConsumerDirectoryPage({
         onScopeChange={onScopeChange}
         onInstalledScopeChange={onInstalledScopeChange}
       />}
-      banner={<div className="c-directory__banner"><Boxes aria-hidden="true" />
-        <div><h1>公开目录</h1><p>浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。</p></div>
-      </div>}>
+      banner={<DirectoryBanner />}>
       {result !== null ? <RegistryStatus
         failureCategory={pinned.failureCategory}
         failureId={pinned.failureId}
@@ -127,20 +141,20 @@ export function ConsumerDirectoryPage({
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
         />}
-        title={hasActiveFilters ? '筛选结果' : '目录内容'}
+        title={hasActiveFilters ? t("filtered_results") : t("directory_content")}
         titleId="workshop-directory-title"
         hasActiveFilters={hasActiveFilters && scope !== 'installed'}
         emptyTitle={scopeEmpty?.title}
         emptyDescription={scopeEmpty?.description}
-        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多内容…</p>
-          : collection.failed ? <div role="alert">其余内容暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
+        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_content")}</p>
+          : collection.failed ? <div role="alert">{t("remaining_content_temporarily_unavailable")}<button type="button" className="c-button c-button--outline" onClick={collection.retry}>{t("retry_loading")}</button></div>
           : null}
         renderAction={renderDirectoryAction}
         renderStatus={renderDirectoryStatus}
       />
       )}
       <span aria-atomic="true" aria-live="polite" className="sr-only">
-        {`${collection.items.length} 项目录结果已加载`}
+        {t("value_directory_results_loaded", { value1: collection.items.length })}
       </span>
     </ConsumerDirectoryLayout>
   );

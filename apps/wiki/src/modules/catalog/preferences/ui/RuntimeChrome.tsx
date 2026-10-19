@@ -1,10 +1,12 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
 import { usePathname } from 'next/navigation';
 import { DomainMigrationBanner } from './DomainMigrationBanner';
 
 export function RuntimeChrome() {
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
 
   if (isEmbedPath(pathname)) {
     return null;
@@ -13,6 +15,6 @@ export function RuntimeChrome() {
   return <DomainMigrationBanner />;
 }
 
-function isEmbedPath(pathname: string | null): boolean {
-  return pathname === '/embed' || Boolean(pathname?.startsWith('/embed/'));
+function isEmbedPath(pathname: string): boolean {
+  return pathname === '/embed' || pathname.startsWith('/embed/');
 }

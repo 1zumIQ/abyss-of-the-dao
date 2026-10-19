@@ -9,16 +9,12 @@ import {
   begunImageUploadSchemaV1,
   type BegunImageUploadV1,
 } from '@/modules/assets/domain';
-import {
-  requireWorkshopCapability,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
   deferCommittedCleanupOutbox,
+  runCommittedImageMutation,
   unwrapImagePersistenceResult,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
@@ -76,21 +72,6 @@ export function createWorkshopImageUploadOperations<Transaction>(
     now = () => new Date(),
   } = options;
 
-  async function withMutation<Result>(
-    request: Request,
-    environment: Readonly<Record<string, string | undefined>> | undefined,
-    mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
-  ): Promise<Result> {
-    const outcome = await requestIdentity.withMutationActor(
-      request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await mutation(actor, transaction),
-      ),
-      environment,
-    );
-    return outcome.result;
-  }
-
   return Object.freeze({
     async beginUpload(request, rawCommand, environment) {
       const command = beginImageUploadCommandCodec.decode(rawCommand);
@@ -110,11 +91,11 @@ export function createWorkshopImageUploadOperations<Transaction>(
         ),
         expiryOutboxId: generateId(),
       });
-      const persisted: PersistedUploadReservation = await withMutation(
+      const persisted: PersistedUploadReservation = await runCommittedImageMutation(
+        requestIdentity,
         request,
         environment,
         async (actor, transaction) => {
-          requireWorkshopCapability(actor, 'edit_owned_mod');
           return unwrapImagePersistenceResult(await persistence.beginUpload(transaction, {
             ...prepared,
             actor,

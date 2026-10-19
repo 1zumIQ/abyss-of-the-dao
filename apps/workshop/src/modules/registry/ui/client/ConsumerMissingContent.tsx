@@ -1,6 +1,13 @@
 'use client';
 
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
+
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import Link from 'next/link';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -9,6 +16,8 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
+import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
+import { INITIAL_VISIBLE_ITEMS } from './directory-grid-geometry';
 
 type ConsumerMissingContentProps = Readonly<{
   checking?: boolean;
@@ -26,24 +35,23 @@ type ConsumerMissingContentProps = Readonly<{
 );
 
 export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   const checking = props.checking ?? false;
+  // A missing or unavailable directory is a settled failure state; checking keeps the site preloader up.
+  useAppEntranceReadiness({ ready: false, failed: !checking });
   if (checking) {
     return (
-      <section
-        className="l-container c-empty c-pub-missing"
-        role="status"
-        aria-atomic="true"
-        aria-live="polite"
-      >
-        <h1 className="c-empty__title">正在查找公开内容</h1>
-        <p className="c-empty__description">正在查找这个内容。</p>
-      </section>
+      <div className="l-container c-directory-order">
+        <DirectoryOrderSkeleton exiting={false} itemCount={INITIAL_VISIBLE_ITEMS} />
+      </div>
     );
   }
 
   const unavailable = props.unavailable ?? false;
   const failure = presentWorkshopRegistryFailure(
     props.unavailable ? props.failureReason ?? null : null,
+    locale,
   );
   return (
     <section
@@ -52,12 +60,12 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
       aria-atomic={unavailable ? 'true' : undefined}
     >
       <h1 className="c-empty__title">
-        {unavailable ? failure.title : '没有找到这个公开内容'}
+        {unavailable ? failure.title : t("public_content_not_found")}
       </h1>
       <p className="c-empty__description">
         {unavailable
           ? failure.description
-          : '它可能尚未发布、已经撤回，或链接不完整。'}
+          : t("it_may_be_unpublished_withdrawn_or_linked_incompletely")}
       </p>
       {props.unavailable ? (
         <WorkshopFailureDetails
@@ -69,15 +77,14 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
       <div className="c-empty__action">
         {props.unavailable ? (
           <RefreshActionButton
-            label="重新加载公开目录"
+            label={t("reload_public_directory")}
             onClick={props.onRetry}
             presentation="label"
             variant="default"
           />
         ) : null}
-        <Link className="c-button c-button--outline" href="/workshop">
-          返回公开目录
-        </Link>
+        <Link className="c-button c-button--outline" href={publicPageRoute('/workshop')}>
+          {t("back_to_public_directory")}</Link>
       </div>
     </section>
   );

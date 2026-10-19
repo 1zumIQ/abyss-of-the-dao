@@ -203,6 +203,12 @@ describe('validation canonical identities and code registry', () => {
     const encodedContent = encodeSubmissionContent(projection.data);
     expect(sha256CanonicalJson(encodedContent.envelope).sha256)
       .toBe(encodedContent.contentHash);
+    const displayName = projection.data.package.displayName;
+    projection.data.package.displayName = 'Changed caller-owned display name';
+    expect(encodedContent.envelope.data.package.displayName).toBe(displayName);
+    expect(() => {
+      encodedContent.envelope.data.package.displayName = 'Cannot change signed content';
+    }).toThrow(TypeError);
   });
 
   it('preserves the active author selection and shares entry rule definitions', () => {

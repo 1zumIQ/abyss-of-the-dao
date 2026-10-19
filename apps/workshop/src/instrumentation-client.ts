@@ -3,4 +3,5 @@ import { loadWorkshopBrowserObservability } from '@/platform/observability/clien
 loadWorkshopBrowserObservability(
   process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
   process.env.NEXT_PUBLIC_SENTRY_DSN,
+  process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_ENVIRONMENT,
 );

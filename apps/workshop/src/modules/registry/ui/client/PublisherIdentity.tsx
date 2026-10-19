@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { PublisherAvatar } from './PublisherAvatar';
 import Link from 'next/link';
 
@@ -11,10 +14,7 @@ import type { PublicPublisherSummaryV1 } from '@/modules/registry/domain/contrac
 export interface PublisherIdentityProps {
   publisher: PublicPublisherSummaryV1 | null;
   linked?: boolean;
-  /**
-   * compact:仅头像与名称,用于卡片元信息等高密度位置;
-   * 默认完整形态附带 publisherId 副行。
-   */
+  /** Compact identity shows avatar and name for dense card metadata; the full variant also shows publisherId. */
   variant?: 'full' | 'compact';
 }
 
@@ -23,15 +23,16 @@ export function PublisherIdentity({
   linked = true,
   variant = 'full',
 }: PublisherIdentityProps) {
+  const t = useTranslations(registryMessages);
   const compact = variant === 'compact';
   const compactClass = compact ? ' c-pub-byline--compact' : '';
   if (!publisher) {
     return (
       <span className={`c-pub-byline c-pub-byline--official${compactClass}`}>
-        <span className="c-pub-byline__avatar" aria-hidden="true">道</span>
+        <span className="c-pub-byline__avatar" aria-hidden="true">{t("d")}</span>
         <span className="c-pub-byline__text">
-          <strong>道渊官方</strong>
-          {compact ? null : <small>官方发布</small>}
+          <strong>{t("daoyuan_official")}</strong>
+          {compact ? null : <small>{t("official_release")}</small>}
         </span>
       </span>
     );

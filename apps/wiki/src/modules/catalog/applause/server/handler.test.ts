@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createUpstashRedisStoreFromClient } from '@/platform/redis/server';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -56,13 +57,6 @@ function runtime(options: {
       id,
       id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
     ])),
-    readWeeklyRankingPair: async (ids) => ({
-      current: new Map(ids.map((id) => [
-        id,
-        id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
-      ])),
-      previous: new Map(ids.map((id) => [id, 0])),
-    }),
     readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
     readQuota: async () => QUOTA,
     apply: async (increments) => ({
@@ -324,7 +318,7 @@ describe('applause API handlers', () => {
       expect(response.status).toBe(401);
       await expect(response.json()).resolves.toEqual({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: { error: { code: 'UNAUTHORIZED', message: '请先使用 Discord 登录' } },
+        data: { error: { code: 'UNAUTHORIZED', message: "Sign in with Discord first" } },
       });
       expect(response.headers.get('RateLimit')).toBeNull();
     }
@@ -406,7 +400,7 @@ describe('applause API handlers', () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: { error: { code: 'FORBIDDEN', message: '请求来源不受支持' } },
+        data: { error: { code: 'FORBIDDEN', message: "Request origin is not supported" } },
       });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
@@ -577,7 +571,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 10,
         },
       },
@@ -608,7 +602,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 60,
         },
       },
@@ -631,7 +625,7 @@ describe('applause API handlers', () => {
       data: {
         error: {
           code: 'SERVICE_UNAVAILABLE',
-          message: '服务暂时不可用',
+          message: "Service is temporarily unavailable",
           retryAfterSeconds: 60,
         },
       },
@@ -643,8 +637,14 @@ describe('applause API handlers', () => {
   it('deduplicates repeated service failures without suppressing responses', async () => {
     const logs: ApplauseFailureLog[] = [];
     let nowMono = 0;
+    const redis = createUpstashRedisStoreFromClient({
+      hmget: async () => { throw new Error('private upstream detail'); },
+    } as never);
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => { throw new Error('private upstream detail'); },
+      getRuntimeServices: () => runtime({
+        rankingSnapshots: { readWeekly: async () => { await redis.hmget('private-key', 'count'); throw new Error('unreachable'); } },
+      }),
+      now: () => NOW,
       logFailure: (record) => logs.push(record),
       monotonicNow: () => nowMono,
     });
@@ -653,7 +653,9 @@ describe('applause API handlers', () => {
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ phase: 'wiki.redis.hmget', durationMs: expect.any(Number) });
     expect(JSON.stringify(logs)).not.toContain('private upstream detail');
+    expect(JSON.stringify(logs)).not.toContain('private-key');
 
     nowMono = 30_000;
     expect((await handlers.weeklyGet(request())).status).toBe(503);

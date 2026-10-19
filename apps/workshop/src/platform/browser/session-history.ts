@@ -1,8 +1,8 @@
 /**
- * Workshop 会话历史位置标记:layout 层安装的 history tracker 在
- * pushState/replaceState/popstate 时维护 history.state 上的 marker,
- * 供"返回上一页"类交互判断会话内是否确有前序条目(有则 router.back()
- * 恢复滚动与筛选状态,无则退化为常规 Link 导航)。纯函数,无运行时依赖。
+ * The layout history tracker records session positions in history.state during
+ * pushState, replaceState and popstate. Back actions use the marker to restore
+ * scroll and filters within the session, or fall back to ordinary navigation.
+ * These helpers are pure and have no runtime dependencies.
  */
 
 const SESSION_HISTORY_STATE_KEY = '__daoyuanWorkshopDraftHistory';

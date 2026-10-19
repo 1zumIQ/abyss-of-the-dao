@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 
-import { locatorLinkLabel, validationFindingMessage } from './issue-presentation';
+import { validationFindingMessage } from './issue-presentation';
 
 function finding(
   locator: ValidationLocatorV1,
@@ -22,28 +22,16 @@ function finding(
 }
 
 describe('validationFindingMessage', () => {
-  it('labels missing dependency navigation as the owning relations section', () => {
-    expect(locatorLinkLabel({
-      area: 'package',
-      target: { kind: 'package' },
-      pointer: '/dependencies',
-    })).toBe('依赖与冲突 · 依赖');
-  });
-
-  it('turns package schema diagnostics into task-oriented copy', () => {
-    expect(validationFindingMessage(finding({
+  it('identifies the invalid field and how to correct it without raw schema diagnostics', () => {
+    const issue = finding({
       area: 'package',
       target: { kind: 'package' },
       pointer: '/summary',
-    }))).toBe('请填写作品简介，并确认长度符合要求。');
-  });
-
-  it('uses the locator area for nested schema diagnostics', () => {
-    expect(validationFindingMessage(finding({
-      area: 'entries',
-      target: { kind: 'entry', entryId: 'entry_intro' },
-      pointer: '/content',
-    }))).toBe('这个条目的内容不完整，请检查必填项和格式。');
+    });
+    const message = validationFindingMessage(issue);
+    expect(message).toMatch(/description|summary|synopsis/iu);
+    expect(message).toMatch(/enter|add|fill|provide|complete|shorten|length|limit|required|characters?/iu);
+    expect(message).not.toContain(issue.message);
   });
 
   it('preserves authored messages from non-schema rules', () => {

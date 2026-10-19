@@ -41,7 +41,7 @@ describe('share landing resolution', () => {
       version: 'v49',
       shareId: 'frag123xyz',
       modalClosePath: `/${DEFAULT_VERSION_KEY}`,
-      title: '林若悠 的角色设定片段 - 《道渊》WIKI',
+      title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       ogImagePath: '/api/og?share=frag123xyz',
       shareLanding: {
@@ -66,8 +66,8 @@ describe('share landing resolution', () => {
       backgroundVersion: DEFAULT_VERSION_KEY,
       modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       toastMessage: SHARE_LANDING_EXPIRED_TOAST,
-      title: '分享已过期 - 《道渊》WIKI',
-      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
+      title: 'Share expired - Daoyuan WIKI',
+      description: "This share link has expired. Visit the Daoyuan WIKI home page.",
       ogImagePath: '/api/og?expired=1',
     });
   });
@@ -110,7 +110,7 @@ describe('share landing resolution', () => {
       backgroundVersion: DEFAULT_VERSION_KEY,
       version: 'v49',
       modalClosePath: `/${DEFAULT_VERSION_KEY}`,
-      title: '林若悠 的角色设定片段 - 《道渊》WIKI',
+      title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       shareLanding: {
         name: '林若悠',

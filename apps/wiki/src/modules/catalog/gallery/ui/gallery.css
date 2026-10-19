@@ -111,22 +111,7 @@
   margin-top: 0.5rem;
 }
 
-.c-page-header__action-menu {
-  position: relative;
-  z-index: var(--z-page-header-action-menu);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-}
-
-.c-icon-button.c-page-header__action-menu-trigger {
-  --icon-button-size: var(--page-header-action-size);
-  --icon-button-icon-size: var(--page-header-action-icon-size);
-}
-
-/* 头部控件组内的圆形按钮(theme/排行榜/菜单)统一视觉:
-   与 .c-icon-button 同一底色、描边与阴影。 */
+/* Circular theme, rankings, and menu controls reuse icon-button surfaces, borders, and shadows. */
 .c-page-header__version-control .c-theme-toggle {
   --icon-button-size: var(--page-header-action-size);
   --icon-button-icon-size: var(--page-header-action-icon-size);
@@ -154,25 +139,6 @@
   box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
-.c-page-header__action-drawer {
-  position: absolute;
-  z-index: var(--z-page-header-action-menu);
-  display: flex;
-  gap: 0.625rem;
-}
-
-.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {
-  right: calc(100% + 0.625rem);
-  top: 50%;
-  flex-direction: row;
-  transform-origin: center right;
-}
-
-.c-page-header__action-drawer[data-open="true"] .c-page-header__utility-link,
-.c-page-header__action-menu-trigger.is-open {
-  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
-}
-
 .c-filter-panel {
   --gallery-line-soft: rgba(194, 163, 91, 0.2);
   --filter-panel-search-bg: color-mix(in srgb, var(--panel-soft) 64%, transparent);
@@ -189,7 +155,7 @@
   max-height: none;
   overflow: hidden;
   border: 0.0625rem solid var(--line);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-lg);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 3.5%, transparent), transparent 6rem),
     var(--panel);
@@ -319,7 +285,7 @@
     max-width: 10rem;
     padding: 0.3125rem 0.5rem;
     border: 0.0625rem solid var(--line-strong);
-    border-radius: 0.375rem;
+    border-radius: var(--radius-card-sm);
     color: var(--text);
     background: var(--popover);
     box-shadow:
@@ -441,7 +407,7 @@
 .c-filter-panel__search {
   min-height: 2.625rem;
   border-color: color-mix(in srgb, var(--gold) 26%, transparent);
-  border-radius: 0.375rem;
+  border-radius: 62.4375rem;
   background: var(--filter-panel-search-bg);
 }
 
@@ -519,7 +485,7 @@
 
 .c-filter-panel__toolbar-meta [data-slot="badge"] {
   height: 1.375rem;
-  border-radius: 0.3125rem;
+  border-radius: 62.4375rem;
   border-color: rgba(211, 177, 99, 0.22);
 }
 
@@ -543,12 +509,6 @@
   gap: 0.5rem;
   flex: 1;
   justify-content: flex-end;
-}
-
-.c-filter-panel__toolbar-actions [data-slot="button"],
-.c-filter-panel__actions [data-slot="button"],
-.c-filter-sheet__footer [data-slot="button"] {
-  border-radius: 0.3125rem;
 }
 
 .c-filter-panel__mobile-filter-trigger {
@@ -588,7 +548,7 @@
   min-height: 2.5rem;
   padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
   border: 0.0625rem solid var(--line);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-sm);
   background: var(--filter-sheet-input-bg, var(--filter-panel-input-bg));
 }
 
@@ -605,8 +565,7 @@
 .c-image-version-control__heading svg,
 .c-filter-panel__scroll-top svg,
 .c-filter-panel__portrait-option svg,
-.c-filter-panel__favorites svg,
-.c-filter-panel__favorites-filter svg {
+.c-filter-panel__favorites svg {
   flex: none;
   width: 0.95rem;
   height: 0.95rem;
@@ -714,7 +673,7 @@
   --image-version-select-bg-hover: color-mix(in srgb, var(--panel-strong) 60%, transparent);
   min-width: 4.875rem;
   border-color: rgba(211, 177, 99, 0.28);
-  border-radius: 0.3125rem;
+  border-radius: 62.4375rem;
   color: var(--text);
   background: var(--image-version-select-bg);
 }
@@ -744,7 +703,7 @@
   gap: 0.625rem;
   padding: 0.75rem;
   border: 0.0625rem solid rgba(194, 163, 91, 0.2);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-sm);
   background: var(--filter-group-bg);
 }
 
@@ -792,8 +751,7 @@
   transform: rotate(180deg);
 }
 
-.c-filter-group__accordion-label,
-.c-filter-panel__favorites-filter>[data-slot="field-legend"] {
+.c-filter-group__accordion-label {
   display: flex;
   align-items: baseline;
   gap: 0.375rem;
@@ -964,7 +922,7 @@
   gap: 0.4375rem;
   padding: 0.3125rem 0.5rem;
   border: 0.0625rem solid var(--line);
-  border-radius: 0.3125rem;
+  border-radius: var(--radius-card-sm);
   background: var(--filter-option-bg);
   transition:
     border-color 140ms ease,
@@ -984,14 +942,12 @@
 }
 
 .c-filter-option [data-slot="checkbox"],
-.c-filter-panel__favorites [data-slot="checkbox"],
-.c-filter-panel__favorites-filter [data-slot="checkbox"] {
+.c-filter-panel__favorites [data-slot="checkbox"] {
   border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
 }
 
 .c-filter-option [data-slot="field-label"],
-.c-filter-panel__favorites [data-slot="field-label"],
-.c-filter-panel__favorites-filter [data-slot="field-label"] {
+.c-filter-panel__favorites [data-slot="field-label"] {
   width: auto;
   color: var(--text);
   font-size: 0.85rem;
@@ -999,19 +955,10 @@
   white-space: nowrap;
 }
 
-.c-filter-panel__favorites [data-slot="field-label"],
-.c-filter-panel__favorites-filter [data-slot="field-label"] {
+.c-filter-panel__favorites [data-slot="field-label"] {
   display: inline-flex;
   align-items: center;
   gap: 0.4375rem;
-}
-
-.c-filter-panel__favorites-filter {
-  min-height: 0;
-}
-
-.c-filter-panel__favorites-filter [data-slot="field"] {
-  align-items: center;
 }
 
 .c-filter-sheet {
@@ -1021,10 +968,18 @@
   max-height: min(88vh, 47.5rem);
   max-height: min(88dvh, 47.5rem);
   margin-inline: auto;
+  gap: 1rem;
   border-color: var(--line);
-  border-radius: 0.875rem 0.875rem 0 0;
+  border-radius: var(--radius-card-lg) var(--radius-card-lg) 0 0;
   background: var(--panel);
   color: var(--text);
+}
+
+/* Shared drawer headers lay out in a row; the filter title and description stack. */
+.c-filter-sheet__header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
 }
 
 .c-filter-sheet__body {
@@ -1163,7 +1118,7 @@
     calc(-1 * var(--featured-frame-outset-inline))
     0;
   border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 46%, transparent);
-  border-radius: calc(var(--radius) + 0.25rem);
+  border-radius: var(--radius-card-sm);
   box-shadow:
     inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 5.5%, transparent),
     0 0.75rem 2rem color-mix(in srgb, var(--shadow-color) 13%, transparent);
@@ -1217,7 +1172,7 @@
   position: relative;
   overflow: visible;
   border: 0.0625rem solid var(--border-content-card);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-md);
   background: var(--panel);
   box-shadow: var(--character-card-shadow, 0 0.625rem 1.75rem color-mix(in srgb, var(--shadow-color) 18%, transparent));
   transition: var(--content-card-transition);
@@ -1338,10 +1293,9 @@
   flex: 0 1 auto;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
-/* checked 复选框提亮:相对色提高明度与彩度的饱和亮金(与白混合只会调出浑浊卡其);
-   桌面面板与移动端筛选 sheet 共享 */
+/* Checked controls use relative colors for a saturated gold highlight shared by desktop and mobile filters. */
 [data-theme='light'] .c-filter-panel,
 [data-theme='light'] .c-filter-sheet {
   --primary: oklch(from var(--gold) calc(l + 0.2) calc(c * 1.18) h);
@@ -1353,8 +1307,7 @@
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
 }
 
-/* 亮色下 checked chip 改为不透明的浅金绢面:避免半透明金色
-   层层叠出浑浊土黄,配合更清晰的金色描边。 */
+/* Checked chips use an opaque light gold surface to avoid accumulating translucent layers, with a clear gold border. */
 [data-theme='light'] .c-filter-group {
   --filter-option-bg-checked: color-mix(in srgb, var(--gold-bright) 8%, var(--panel-strong));
 }

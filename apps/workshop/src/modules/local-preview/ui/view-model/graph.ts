@@ -21,11 +21,12 @@ import {
   localPreviewRuntimeStatusV1,
 } from '@/modules/local-preview/domain';
 
-import { localPreviewDiagnosticPresentationV1 } from './diagnostic-overlay';
+import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
-  localPreviewViewModelAccessibleNodeTitle,
+  localPreviewViewModelNodeLabel,
+  type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeKey,
   uniqueSortedViewModelText,
@@ -46,6 +47,61 @@ export const localPreviewGraphNodeStatusTokensV1 = [
 
 export type LocalPreviewGraphNodeStatusTokenV1 =
   typeof localPreviewGraphNodeStatusTokensV1[number];
+
+/**
+ * Locale-free ids for the status labels a node can carry; the UI owns the
+ * wording. `update-available` pairs with `availableUpdateVersion`.
+ */
+export const localPreviewGraphNodeStatusLabelsV1 = [
+  'switch-prepared',
+  'will-switch',
+  'runtime-enabled',
+  'runtime-mixed',
+  'runtime-disabled',
+  'runtime-unknown',
+  'role-pool-current',
+  'will-deactivate',
+  'will-uninstall',
+  'activation-prepared',
+  'installation-prepared',
+  'activated',
+  'installed',
+  'will-change-version',
+  'adjusted',
+  'version-locked',
+  'conflicting',
+  'action-required',
+  'warning-entry',
+  'warning-relation',
+  'warning-content',
+  'warning-environment',
+  'warning-coverage',
+  'warning-version',
+  'warning-unconfirmed',
+  'update-available',
+] as const;
+
+export type LocalPreviewGraphNodeStatusLabelV1 =
+  typeof localPreviewGraphNodeStatusLabelsV1[number];
+
+/** Locale-free ids for the status labels a relation edge can carry. */
+export const localPreviewGraphEdgeStatusLabelsV1 = [
+  'dependency-added',
+  'conflict-added',
+  'dependency-removed',
+  'conflict-removed',
+  'relation-changed',
+  'core-unverified',
+  'dependency-cycle',
+  'conflicting',
+  'action-required',
+  'relation-unconfirmed',
+  'dependency',
+  'conflict',
+] as const;
+
+export type LocalPreviewGraphEdgeStatusLabelV1 =
+  typeof localPreviewGraphEdgeStatusLabelsV1[number];
 
 export type LocalPreviewGraphNodeChangeV1 =
   | 'preserved'
@@ -78,7 +134,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   ownerId: string;
   packageType: 'dlc' | 'mod' | null;
   componentRole: 'ordinary' | 'role-pool' | null;
-  title: string;
+  label: LocalPreviewViewModelNodeLabelV1;
   required: boolean;
   canChangeMembership: boolean;
   membership: Readonly<{
@@ -107,8 +163,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   blocked: boolean;
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
   statusTokens: readonly LocalPreviewGraphNodeStatusTokenV1[];
-  statusLabels: readonly string[];
-  accessibleText: string;
+  statusLabels: readonly LocalPreviewGraphNodeStatusLabelV1[];
 }>;
 
 export type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
@@ -143,8 +198,7 @@ export type LocalPreviewGraphEdgeViewModelV1 = Readonly<{
   }>;
   verification: 'verified' | 'core-unverified';
   attention: LocalPreviewGraphAttentionV1;
-  statusLabels: readonly string[];
-  accessibleText: string;
+  statusLabels: readonly LocalPreviewGraphEdgeStatusLabelV1[];
 }>;
 
 export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
@@ -161,17 +215,15 @@ export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
   change: LocalPreviewGraphEdgeChangeV1;
   verification: 'verified' | 'core-unverified';
   attention: LocalPreviewGraphAttentionV1;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewGraphComponentChoiceV1 = Readonly<{
   nodeId: string;
   ownerId: string;
-  title: string;
+  label: LocalPreviewViewModelNodeLabelV1;
   version: string;
   action: 'activate' | 'switch-role-pool';
   actionable: boolean;
-  accessibleText: string;
 }>;
 
 export type LocalPreviewGraphViewModelV1 = Readonly<{
@@ -189,7 +241,11 @@ export type LocalPreviewGraphViewModelV1 = Readonly<{
     conflictNodes: number;
     blockedNodes: number;
     unresolvedRelations: number;
-    accessibleText: string;
+    componentsToActivate: number;
+    rolePoolSwitches: number;
+    packagesToInstall: number;
+    componentsToDeactivate: number;
+    packagesToUninstall: number;
   }>;
 }>;
 
@@ -323,11 +379,11 @@ function nodeChange(
     : 'preserved';
 }
 
-function nodeTitle(
+function nodeLabel(
   node: GraphSideNode,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): string {
-  return localPreviewViewModelAccessibleNodeTitle(
+): LocalPreviewViewModelNodeLabelV1 {
+  return localPreviewViewModelNodeLabel(
     node.kind,
     node.ownerId,
     node.version,
@@ -382,31 +438,18 @@ function componentChoices(
         componentRole: candidate.implementation == null ? 'ordinary' : 'role-pool',
         diagnostics: [],
       };
-      const title = nodeTitle(node, index);
+      const label = nodeLabel(node, index);
       const action = candidate.implementation == null
         ? 'activate' as const
         : 'switch-role-pool' as const;
       const actionable = candidate.addressable;
-      const stateLabel = action === 'activate' ? '未激活' : '其他方案';
-      let capabilityLabel: string;
-      if (action === 'activate') {
-        capabilityLabel = actionable ? '可以激活' : '当前无法激活';
-      } else {
-        capabilityLabel = actionable ? '可以切换' : '当前无法切换';
-      }
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,
-        title,
+        label,
         version: candidate.version,
         action,
         actionable,
-        accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
-          node.kind,
-          node.ownerId,
-          node.version,
-          index,
-        )}，版本 ${candidate.version}，${stateLabel}，${capabilityLabel}`,
       };
     });
 }
@@ -573,17 +616,17 @@ function edgeStatusLabels(
   attention: LocalPreviewGraphAttentionV1,
   verification: LocalPreviewGraphEdgeViewModelV1['verification'],
   dependencyCycle: boolean,
-): readonly string[] {
-  const labels: string[] = [];
-  if (change === 'added') labels.push(kind === 'dependency' ? '新增依赖' : '新增冲突声明');
-  if (change === 'removed') labels.push(kind === 'dependency' ? '移除依赖' : '移除冲突声明');
-  if (change === 'changed') labels.push('关系已调整');
-  if (verification === 'core-unverified') labels.push('角色卡关系待确认');
-  if (dependencyCycle) labels.push('依赖形成循环');
-  if (attention === 'conflict') labels.push('存在冲突');
-  if (attention === 'blocked') labels.push('需要处理');
-  if (attention === 'warning' && labels.length === 0) labels.push('关系待确认');
-  if (labels.length === 0) labels.push(kind === 'dependency' ? '依赖关系' : '冲突关系');
+): readonly LocalPreviewGraphEdgeStatusLabelV1[] {
+  const labels: LocalPreviewGraphEdgeStatusLabelV1[] = [];
+  if (change === 'added') labels.push(`${kind}-added`);
+  if (change === 'removed') labels.push(`${kind}-removed`);
+  if (change === 'changed') labels.push('relation-changed');
+  if (verification === 'core-unverified') labels.push('core-unverified');
+  if (dependencyCycle) labels.push('dependency-cycle');
+  if (attention === 'conflict') labels.push('conflicting');
+  if (attention === 'blocked') labels.push('action-required');
+  if (attention === 'warning' && labels.length === 0) labels.push('relation-unconfirmed');
+  if (labels.length === 0) labels.push(kind);
   return Object.freeze(labels);
 }
 
@@ -597,7 +640,6 @@ function buildEdges(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
   proposedCycleRelationKeys: ReadonlySet<string>,
-  accessibleTitleByNodeId: ReadonlyMap<string, string>,
 ): readonly LocalPreviewGraphEdgeViewModelV1[] {
   const accumulators = new Map<string, EdgeAccumulator>();
   addEdgeFacts(accumulators, actualFacts, 'actual');
@@ -643,7 +685,6 @@ function buildEdges(
         verification,
         attention,
         statusLabels: labels,
-        accessibleText: `${edge.kind === 'dependency' ? '依赖' : '冲突'}：${accessibleTitleByNodeId.get(edge.sourceNodeId) ?? '未识别的关系来源'} 与 ${accessibleTitleByNodeId.get(edge.targetNodeId) ?? '未识别的关系目标'}；${labels.join('；')}`,
       };
     });
 }
@@ -683,7 +724,6 @@ function unresolvedChange(
 function buildUnresolvedRelations(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
-  accessibleTitleByNodeId: ReadonlyMap<string, string>,
 ): readonly LocalPreviewGraphUnresolvedRelationV1[] {
   const accumulators = new Map<string, UnresolvedAccumulator>();
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
@@ -704,11 +744,6 @@ function buildUnresolvedRelations(
         : relation.proposed?.diagnosticCode === 'DEPENDENCY_MISSING'
           ? 'blocked' as const
           : 'none' as const;
-      const sourceTitle = accessibleTitleByNodeId.get(relation.declaredByNodeId)
-        ?? '未识别的关系来源';
-      const targetTitle = relation.kind === 'dependency'
-        ? '未识别的依赖目标'
-        : '未识别的冲突目标';
       return {
         relationId,
         kind: relation.kind,
@@ -726,7 +761,6 @@ function buildUnresolvedRelations(
         ),
         verification,
         attention,
-        accessibleText: `${sourceTitle} 的${relation.kind === 'dependency' ? '依赖' : '冲突'}关系指向${targetTitle}；${attention === 'blocked' ? '需要处理' : '关系待确认'}`,
       };
     });
 }
@@ -787,24 +821,17 @@ function strongestAttention(
 function nodeWarningLabel(
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   availability: LocalPreviewProposedPackageV1['availability'] | null,
-): string {
+): LocalPreviewGraphNodeStatusLabelV1 {
   const categories = new Set(diagnosticCodes.map(
-    (code) => localPreviewDiagnosticPresentationV1[code].category,
+    (code) => localPreviewDiagnosticCategoriesV1[code],
   ));
-  if (categories.has('matching')) return '条目待确认';
-  if (categories.has('relation')) return '关系需留意';
-  if (categories.has('content')) return '内容需留意';
-  if (categories.has('environment')) return '环境需留意';
-  if (categories.has('coverage')) return '检查范围有限';
-  if (availability === 'unresolved') return '版本待确认';
-  return '关系待确认';
-}
-
-function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
-  if (status === 'enabled') return '运行已启用';
-  if (status === 'mixed') return '部分条目启用';
-  if (status === 'disabled') return '运行已停用';
-  return '运行状态待确认';
+  if (categories.has('matching')) return 'warning-entry';
+  if (categories.has('relation')) return 'warning-relation';
+  if (categories.has('content')) return 'warning-content';
+  if (categories.has('environment')) return 'warning-environment';
+  if (categories.has('coverage')) return 'warning-coverage';
+  if (availability === 'unresolved') return 'warning-version';
+  return 'warning-unconfirmed';
 }
 
 function nodeStatusLabels(
@@ -817,32 +844,32 @@ function nodeStatusLabels(
   proposedRuntimeStatus: LocalPreviewRuntimeStatusV1 | null,
   hardPinned: boolean,
   attention: LocalPreviewGraphAttentionV1,
-  warningLabel: string,
-): readonly string[] {
-  const labels: string[] = [];
+  warningLabel: LocalPreviewGraphNodeStatusLabelV1,
+): LocalPreviewGraphNodeStatusLabelV1[] {
+  const labels: LocalPreviewGraphNodeStatusLabelV1[] = [];
   if (kind === 'component' && componentRole === 'role-pool') {
     if (componentReplacement || !actualPresent || !proposedPresent) {
-      labels.push(proposedPresent ? '准备切换' : '将切换');
+      labels.push(proposedPresent ? 'switch-prepared' : 'will-switch');
     } else if (proposedRuntimeStatus !== null) {
-      labels.push(runtimeStatusLabel(proposedRuntimeStatus), '当前角色池方案');
+      labels.push(`runtime-${proposedRuntimeStatus}`, 'role-pool-current');
     }
   } else if (!proposedPresent) {
-    labels.push(kind === 'component' ? '将停用' : '将卸载');
+    labels.push(kind === 'component' ? 'will-deactivate' : 'will-uninstall');
   } else if (!actualPresent) {
-    labels.push(kind === 'component' ? '准备激活' : '准备安装');
+    labels.push(kind === 'component' ? 'activation-prepared' : 'installation-prepared');
   } else if (proposedRuntimeStatus !== null) {
     labels.push(
-      runtimeStatusLabel(proposedRuntimeStatus),
-      kind === 'component' ? '已激活' : '已安装',
+      `runtime-${proposedRuntimeStatus}`,
+      kind === 'component' ? 'activated' : 'installed',
     );
   }
-  if (change === 'version-changed') labels.push('将更换版本');
-  if (change === 'settings-changed' && !labels.includes('已调整')) labels.push('已调整');
-  if (hardPinned) labels.push('版本已锁定');
-  if (attention === 'conflict') labels.push('存在冲突');
-  if (attention === 'blocked') labels.push('需要处理');
+  if (change === 'version-changed') labels.push('will-change-version');
+  if (change === 'settings-changed' && !labels.includes('adjusted')) labels.push('adjusted');
+  if (hardPinned) labels.push('version-locked');
+  if (attention === 'conflict') labels.push('conflicting');
+  if (attention === 'blocked') labels.push('action-required');
   if (attention === 'warning') labels.push(warningLabel);
-  return Object.freeze(labels);
+  return labels;
 }
 
 function nodeStatusTokens(
@@ -1002,20 +1029,6 @@ export function createLocalPreviewGraphViewModelV1(
     'graphRelationFactsPerSide',
     proposedFacts.length,
   );
-  const representativeByNodeId = new Map(
-    [...actualNodes].filter(([nodeId]) => visibleNodeIds.has(nodeId)),
-  );
-  for (const [nodeId, node] of proposedNodes) {
-    if (visibleNodeIds.has(nodeId)) representativeByNodeId.set(nodeId, node);
-  }
-  const accessibleTitleByNodeId = new Map([...representativeByNodeId].map(
-    ([nodeId, node]) => [nodeId, localPreviewViewModelAccessibleNodeTitle(
-      node.kind,
-      node.ownerId,
-      node.version,
-      input.registryIndex,
-    )] as const,
-  ));
   const cycleRelationKeys = relationAnalysis
     ? proposedCycleRelationKeys(relationAnalysis)
     : new Set<string>();
@@ -1023,12 +1036,10 @@ export function createLocalPreviewGraphViewModelV1(
     actualFacts,
     proposedFacts,
     cycleRelationKeys,
-    accessibleTitleByNodeId,
   );
   const unresolvedRelations = buildUnresolvedRelations(
     actualFacts,
     proposedFacts,
-    accessibleTitleByNodeId,
   );
   const relationCodesByNodeId = proposedRelationDiagnosticCodesByNodeId(
     proposedFacts,
@@ -1112,14 +1123,14 @@ export function createLocalPreviewGraphViewModelV1(
         proposedVersion: proposed?.version ?? null,
         latestAvailableVersion,
       });
-    if (availableUpdateVersion !== null) labels.push(`可更新至 v${availableUpdateVersion}`);
+    if (availableUpdateVersion !== null) labels.push('update-available');
     return {
       nodeId,
       kind: diff.kind,
       ownerId: diff.id,
       packageType: representative.packageType,
       componentRole: representative.componentRole,
-      title: nodeTitle(representative, input.registryIndex),
+      label: nodeLabel(representative, input.registryIndex),
       required: representative.required,
       canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
@@ -1153,12 +1164,6 @@ export function createLocalPreviewGraphViewModelV1(
         attention,
       ),
       statusLabels: labels,
-      accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
-        representative.kind,
-        representative.ownerId,
-        representative.version,
-        input.registryIndex,
-      )}，${labels.join('，')}`,
     };
     });
   const selectedComponentIds = new Set(
@@ -1201,7 +1206,11 @@ export function createLocalPreviewGraphViewModelV1(
     conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
     blockedNodes: nodes.filter(({ blocked }) => blocked).length,
     unresolvedRelations: unresolvedRelations.length,
-    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备激活组件 ${activatingComponents} 项，准备切换角色池方案 ${switchingRolePool} 项，准备安装扩展 ${installingPackages} 项，将停用组件 ${stoppingComponents} 项，将卸载扩展 ${uninstallingPackages} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
+    componentsToActivate: activatingComponents,
+    rolePoolSwitches: switchingRolePool,
+    packagesToInstall: installingPackages,
+    componentsToDeactivate: stoppingComponents,
+    packagesToUninstall: uninstallingPackages,
   };
   return freezeLocalPreviewViewModel({
     nodes,

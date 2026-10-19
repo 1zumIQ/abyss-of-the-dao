@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopAuthoringResolutionPreviewRequestService,
+  createWorkshopAuthoringResolutionPreviewRuntime,
 } from '@/modules/authoring/server/resolution-preview-runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
@@ -12,11 +12,16 @@ import {
 } from './authoring-resolution-preview-handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService:
+  ReturnType<typeof createWorkshopAuthoringResolutionPreviewRuntime> | undefined;
 
 export const workshopAuthoringResolutionPreviewHttpHandlers =
   createWorkshopAuthoringResolutionPreviewHttpHandlers({
-    getRequestService: () => getWorkshopAuthoringResolutionPreviewRequestService(
-      requestIdentity,
+    getRequestService: () => (
+      requestService ??= createWorkshopAuthoringResolutionPreviewRuntime(
+        requestIdentity,
+      )
     ),
     environment: process.env,
   });

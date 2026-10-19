@@ -19,8 +19,8 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV1,
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -165,7 +165,7 @@ function createFakeWorker() {
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
-  const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
+  const detailRequests: WorkshopLocalPreviewDetailRequest[] = [];
   const tavernApplyRequests: WorkshopTavernApplyWorkerRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
@@ -216,7 +216,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitDetail(response: WorkshopLocalPreviewDetailResponseV1): void {
+    emitDetail(response: WorkshopLocalPreviewDetailResponse): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopLocalPreviewDetailResponse(response),
       });
@@ -364,15 +364,17 @@ describe('Workshop preview client session', () => {
     expect(() => { checking.analysis.reason = 'checking'; }).toThrow(TypeError);
     const savedChecking = structuredClone(checking);
     const request = fake.requests.at(-1)!;
+    const exception = new Error('Original Worker failure');
     fake.emit({
       kind: 'error',
       sessionRevision: request.sessionRevision,
       actionId: request.actionId,
       failure: expired
         ? { category: 'lifecycle', code: 'SNAPSHOT_EXPIRED', stage: null }
-        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null, exception },
     });
     await expect(action).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    if (!expired) await expect(action).rejects.toMatchObject({ cause: exception });
     const failed = session.getSnapshot();
     expect(failed.analysis.reason).toBe(expired ? 'snapshot-expired' : 'check-incomplete');
     expect(failed.readOnly).toBe(expired);
@@ -754,7 +756,7 @@ describe('Workshop preview client session', () => {
           nodeId: `package:${packageId}`,
           kind: 'package',
           ownerId: packageId,
-          title: '本地详情',
+          label: { kind: 'named', name: '本地详情' },
           packageType: 'dlc',
           versions: { installed: '1.0.0', next: '1.0.0' },
           membership: { installed: true, next: true },
@@ -776,7 +778,7 @@ describe('Workshop preview client session', () => {
 
     await expect(detail).resolves.toMatchObject({
       ownerId: packageId,
-      title: '本地详情',
+      label: { kind: 'named', name: '本地详情' },
     });
   });
 

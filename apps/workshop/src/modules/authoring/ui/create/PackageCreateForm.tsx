@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import {
@@ -29,23 +32,36 @@ import {
 } from '../api/request';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
 export interface PackageCreateFormProps {
   type: 'mod' | 'dlc';
 }
 
 export function PackageCreateForm({ type }: PackageCreateFormProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const slugInput = useRef<HTMLInputElement>(null);
   const [displayName, setDisplayName] = useState('');
   const [slug, setSlug] = useState('');
-  const [slugConflict, setSlugConflict] = useState<string | null>(null);
+  const [hasSlugConflict, setSlugConflict] = useState(false);
+  const slugConflict = hasSlugConflict
+    ? translateCopy("packagecreateform.thisPackageIdIsAlreadyInUseChooseAnother")
+    : null;
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
   const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
   const slugResult = workshopPackageSlugSchema.safeParse(slug);
-  // 公开 ID 的形态与服务端创建语义一致:DLC 固定在官方命名空间，
-  // MOD 的发布者段由服务端在创建时生成，这里只预览形态。
+  // Public ID structure matches server creation: DLC uses the official namespace.
+  // The server creates the MOD publisher segment; this is only a format preview.
   const publicIdPreview = slugResult.success
     ? type === 'dlc'
       ? `dlc:daoyuan.${slugResult.data}`
@@ -56,9 +72,9 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
     event.preventDefault();
     setMessage(null);
     setFailure(null);
-    setSlugConflict(null);
+    setSlugConflict(false);
     if (!displayNameResult.success || !slugResult.success) {
-      setMessage('请先修正表单中的问题。');
+      setMessage({ messageKey: "packagecreateform.fixTheFormIssuesFirst" });
       return;
     }
     setPending(true);
@@ -84,13 +100,10 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         error instanceof WorkshopAuthoringApiError
         && error.code === 'PACKAGE_SLUG_CONFLICT'
       ) {
-        setSlugConflict('这个作品 ID 已被占用，请换一个后重试。');
+        setSlugConflict(true);
         slugInput.current?.focus();
       } else {
-        setMessage(presentWorkshopAuthoringFailure(
-          error,
-          '暂时无法创建，请稍后重试。',
-        ));
+        setMessage({ error, fallbackKey: "packagecreateform.creationIsTemporarilyUnavailableTryAgainLater" });
       }
     } finally {
       setPending(false);
@@ -98,10 +111,10 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   }
 
   const displayNameError = displayName.length > 0 && !displayNameResult.success
-    ? `显示名称不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。`
+    ? translateCopy("packagecreateform.theDisplayNameMustNotBeEmptyHaveLeading", { value1: String(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH) })
     : null;
   const slugError = slugConflict ?? (slug.length > 0 && !slugResult.success
-    ? '只用小写字母、数字和下划线，必须以字母开头。'
+    ? translateCopy("packagecreateform.useLowercaseLettersNumbersAndUnderscoresStartingWithA")
     : null);
 
   return (
@@ -110,12 +123,12 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         <span className="c-package-create-form__identity-mark">
           {type === 'dlc' ? 'DLC' : 'MOD'}
         </span>
-        <p>{type === 'dlc' ? '官方内容，由道渊团队发布。' : '社区作品，以你的发布者身份发布。'}</p>
+        <p>{type === 'dlc' ? translateCopy("packagecreateform.officialContentPublishedByTheDaoyuanTeam") : translateCopy("packagecreateform.communityContentPublishedUnderYourPublisherIdentity")}</p>
       </div>
       <FieldGroup>
         <Field data-invalid={displayName.length > 0 && !displayNameResult.success}>
-          <FieldLabel htmlFor="package-display-name">作品名称</FieldLabel>
-          <InputFeedback label="作品名称" message={displayNameError} descriptionId="package-display-name-error">
+          <FieldLabel htmlFor="package-display-name">{translateCopy("packagecreateform.workName")}</FieldLabel>
+          <InputFeedback label={translateCopy("packagecreateform.workName")} message={displayNameError} descriptionId="package-display-name-error">
             <InputGroupInput
               id="package-display-name"
               name="displayName"
@@ -125,23 +138,22 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               onChange={(event) => setDisplayName(event.currentTarget.value)}
               aria-invalid={displayName.length > 0 && !displayNameResult.success}
               aria-describedby={displayNameError ? 'package-display-name-error' : undefined}
-              placeholder={type === 'dlc' ? '例如：凛冬篇' : '例如：雪景增强'}
+              placeholder={type === 'dlc' ? translateCopy("packagecreateform.forExampleWinterChapter") : translateCopy("packagecreateform.forExampleSnowSceneryEnhancement")}
               maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
               required
             />
           </InputFeedback>
           <FieldDescription>
-            读者看到的标题，之后可以修改（最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 字符）。
-          </FieldDescription>
+            {translateCopy("packagecreateform.theTitleReadersSeeYouCanChangeItLater", { value1: String(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH) })}</FieldDescription>
         </Field>
         <Field data-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}>
           <div className="flex items-center gap-2">
-            <FieldLabel htmlFor="package-slug">作品ID</FieldLabel>
-            <WorkshopHelpHint label="作品编号" size="compact">
-              {publicIdPreview ? <>作品编号：<code className="c-mono">{publicIdPreview}</code></> : '填写有效的作品 ID 后可在这里查看编号格式。'}
+            <FieldLabel htmlFor="package-slug">{translateCopy("packagecreateform.packageId")}</FieldLabel>
+            <WorkshopHelpHint label={translateCopy("packagecreateform.packageIdentifier")} size="compact">
+              {publicIdPreview ? <>{translateCopy("packageIdentifier2")}<code className="c-mono">{publicIdPreview}</code></> : translateCopy("packagecreateform.enterAValidPackageIdToPreviewItsIdentifier")}
             </WorkshopHelpHint>
           </div>
-          <InputFeedback label="作品ID" message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}>
+          <InputFeedback label={translateCopy("packagecreateform.packageId")} message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}>
             <InputGroupInput
               ref={slugInput}
               id="package-slug"
@@ -153,7 +165,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               value={slug}
               onChange={(event) => {
                 setSlug(event.currentTarget.value.toLowerCase());
-                setSlugConflict(null);
+                setSlugConflict(false);
                 if (slugConflict) setFailure(null);
               }}
               aria-describedby={slugError ? 'package-slug-conflict' : undefined}
@@ -164,17 +176,15 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             />
           </InputFeedback>
           <FieldDescription>
-            只用小写字母、数字和下划线，必须以字母开头。创建后不可修改。
-          </FieldDescription>
+            {translateCopy("useLowercaseLettersNumbersAndUnderscoresStartingWithA2")}</FieldDescription>
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
-        <p>创建后会建立草稿并直接进入编辑器。</p>
         <div className="c-package-create-form__actions">
           <Button type="submit" size="lg" disabled={pending}>
-            {pending ? '正在创建…' : `创建${type === 'dlc' ? '官方 DLC' : ' MOD'}`}
+            {pending ? translateCopy("charactercreateform.creating") : translateCopy(type === 'dlc' ? 'packagecreateform.createOfficialDlc' : 'packagecreateform.createMod')}
           </Button>
-          <FeedbackHint label="作品创建" message={message}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
+          <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

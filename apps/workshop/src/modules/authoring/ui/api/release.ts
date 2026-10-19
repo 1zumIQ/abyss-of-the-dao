@@ -1,5 +1,4 @@
 'use client';
-
 import {
   workshopAuthoringDraftDiffTransportSchemaV1,
   type WorkshopAuthoringDraftDiffTransportV1,

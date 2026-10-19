@@ -1,11 +1,6 @@
-/* ==========================================================================
-   Workshop 共享原语层
-   所有区域(shell / registry / authoring / configuration / review / admin)
-   统一使用这里的布局与组件原语,避免各模块重复造状态页、eyebrow、卡片。
-   命名:.c-<原语>__<元素>--<变体>;布局辅助 .l-*
-   ========================================================================== */
+/* Workshop layout and component primitives are shared by shell, registry, authoring, configuration, review, and administration. BEM uses c-primitive and layout helpers use l-*. */
 
-/* ---- 跨模块提示条 ---- */
+/* Cross-module notices. */
 .c-workshop-notice {
   --workshop-notice-accent: var(--info);
   --workshop-notice-surface: var(--info-soft);
@@ -116,7 +111,7 @@
   }
 }
 
-/* ---- 布局容器 ---- */
+/* Layout containers. */
 .l-container {
   width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
   min-width: 0;
@@ -133,7 +128,7 @@
   gap: var(--space-6);
 }
 
-/* ---- @daoyuan/ui 在 Workshop 内的统一几何 ---- */
+/* Consistent @daoyuan/ui geometry within Workshop. */
 [data-slot="button"],
 [data-slot="input"],
 [data-slot="select-trigger"],
@@ -145,7 +140,7 @@
   border-radius: var(--radius-sm);
 }
 
-/* ---- 页面头(取代 PageIntro / 各处 eyebrow+serif 大标题的重复实现) ---- */
+/* Page header. */
 .c-page-head {
   display: flex;
   align-items: flex-end;
@@ -189,7 +184,7 @@
   gap: var(--space-3);
 }
 
-/* ---- 区块小标签(统一曾经的 6+ 份 eyebrow 复制) ---- */
+/* Shared section label. */
 .c-section-label {
   margin: 0;
   color: var(--text-faint);
@@ -198,15 +193,19 @@
   letter-spacing: 0.02em;
 }
 
-/* ---- 区块头(统一卡片/面板标题行:title / actions / meta 三槽) ---- */
+/* Section header has title, actions, and optional metadata slots. The metadata row only exists when supplied. */
 .c-section-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: "title actions";
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.c-section-head[data-meta] {
   grid-template-areas:
     "title actions"
     "meta meta";
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
 }
 
 .c-section-head__title {
@@ -235,9 +234,11 @@
   line-height: 1.3;
 }
 
+/* Compact headings sit beside a status pill, so they match its optical weight instead of sinking beneath it. */
 .c-section-head[data-compact="true"] .c-section-head__heading :is(h1, h2, h3, h4) {
-  font-size: var(--text-md);
-  letter-spacing: -0.01em;
+  font-size: var(--text-lg);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
 
 .c-section-head__description {
@@ -267,7 +268,7 @@
   min-width: 0;
 }
 
-/* ---- 面板 ---- */
+/* Panels. */
 .c-panel {
   min-width: 0;
   max-width: 100%;
@@ -311,7 +312,7 @@
   max-width: 100%;
 }
 
-/* ---- 事实列表(标签 + 值) ---- */
+/* Fact lists with labels and values. */
 .c-facts {
   display: grid;
   margin: 0;
@@ -339,7 +340,7 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 空态 / 状态页(收敛 StatePanel 与各模块自造状态页) ---- */
+/* Empty and status pages. */
 .c-empty {
   display: grid;
   justify-items: center;
@@ -386,7 +387,72 @@
   margin-top: var(--space-2);
 }
 
-/* ---- 统计卡 ---- */
+.c-workshop-access-state {
+  min-block-size: 100svh;
+}
+
+.c-empty__details {
+  min-inline-size: 0;
+  inline-size: min(30rem, 100%);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
+  border-block-start: 0.0625rem solid var(--line);
+  text-align: start;
+}
+
+.c-empty__illustration {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(4.5rem, 14vw, 5.5rem);
+  aspect-ratio: 1;
+  margin: 0 auto var(--space-3);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-empty__illustration > svg {
+  inline-size: 55%;
+  block-size: 55%;
+}
+
+.c-empty--illustrated .c-empty__title {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.c-empty--illustrated .c-empty__action {
+  inline-size: min(30rem, 100%);
+}
+
+.c-workshop-access-actions {
+  display: grid;
+  gap: var(--space-3);
+  inline-size: min(22rem, 100%);
+  margin-inline: auto;
+}
+
+.c-empty__action > :is(.c-button, [data-slot="button"]),
+.c-workshop-access-actions .c-button {
+  min-block-size: 2.75rem;
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-full);
+  font-weight: 600;
+}
+
+.c-empty__action > [data-variant="default"] {
+  background: color-mix(in srgb, var(--gold) 78%, var(--text));
+  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.c-empty__action > [data-variant="default"]:hover {
+  background: color-mix(in srgb, var(--gold) 68%, var(--text));
+}
+
+/* Statistic cards. */
 .c-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -430,7 +496,7 @@ button.c-stat:hover {
   font-size: var(--text-xs);
 }
 
-/* ---- 状态点徽章 ---- */
+/* Status dot badges. */
 .c-status {
   display: inline-flex;
   align-items: center;
@@ -454,7 +520,7 @@ button.c-stat:hover {
 .c-status--gold .c-status__dot { background: var(--gold-bright); }
 .c-status--muted .c-status__dot { background: var(--text-faint); }
 
-/* ---- 配额 / 用量条 ---- */
+/* Quota and usage meters. */
 .c-meter {
   display: grid;
   gap: var(--space-2);
@@ -530,7 +596,7 @@ button.c-stat:hover {
   }
 }
 
-/* ---- 工具条 ---- */
+/* Toolbars. */
 .c-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -542,7 +608,7 @@ button.c-stat:hover {
   flex: 1;
 }
 
-/* ---- 行式列表(Vercel 式) ---- */
+/* Row lists. */
 .c-rowlist {
   overflow: hidden;
   border: 0.0625rem solid var(--line);
@@ -569,7 +635,7 @@ button.c-stat:hover {
   background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
 }
 
-/* ---- 分段选择器(如 源文 / 预览) ---- */
+/* Segmented selection, such as source and preview. */
 .c-segmented {
   display: inline-flex;
   padding: 0.1875rem;
@@ -601,7 +667,7 @@ button.c-stat:hover {
   box-shadow: var(--shadow-sm);
 }
 
-/* ---- 流水线步骤点(草稿 → 审核 → 发布) ---- */
+/* Draft, review, and publication pipeline steps. */
 .c-steps {
   display: inline-flex;
   align-items: center;
@@ -631,7 +697,7 @@ button.c-stat:hover {
   box-shadow: none;
 }
 
-/* ---- 溢出菜单(details 实现,无需 JS 框架) ---- */
+/* Details-based overflow menus. */
 .c-menu {
   position: relative;
   display: inline-flex;
@@ -708,21 +774,16 @@ button.c-stat:hover {
   font-size: var(--text-xs);
 }
 
-/* ---- 骨架屏 ----
-   微光基类在 @daoyuan/ui/skeleton.css(wiki 与 workshop 共用一份);这里只留
-   使用方的尺寸类。 */
+/* Shared @daoyuan/ui/skeleton.css supplies shimmer for Wiki and Workshop; local classes define consumer dimensions only. */
 
-/* ---- 通用辅助 ---- */
+/* Shared helpers. */
 .c-mono {
   font-family: var(--font-mono);
   font-size: 0.92em;
   font-variant-numeric: tabular-nums;
 }
 
-/* ==========================================================================
-   原生控件(RSC / browser-safe 模块专用:@daoyuan/ui 组件均为 client entry,
-   server 与 browser-safe 模块不可引用;这里提供视觉对齐的原生元素样式)
-   ========================================================================== */
+/* Native controls for RSC and browser-safe modules align visually with client-only @daoyuan/ui controls. */
 .c-button {
   display: inline-flex;
   min-height: 2rem;
@@ -790,8 +851,8 @@ button.c-stat:hover {
   pointer-events: none;
 }
 
-/* ---- 列表分页 ---- */
-/* 说明文字居左,按钮组恒居右;管理区/审核(outline)在窄屏放大为整宽触控目标。 */
+/* List pagination. */
+/* Caption stays left and actions right. Administration/review outline actions become full-width mobile touch targets. */
 .c-list-pagination {
   display: flex;
   flex-wrap: wrap;
@@ -824,7 +885,7 @@ button.c-stat:hover {
   }
 }
 
-/* 保留按钮文字的布局与可访问名,加载动画覆盖其上,不挤动操作区。 */
+/* Keep button labels and accessible names in layout while the loading animation overlays them. */
 .c-action-button {
   position: relative;
 }
@@ -936,10 +997,9 @@ button.c-stat:hover {
   white-space: nowrap;
 }
 
-/* ---- 响应式:移动端(<40rem) ---- */
+/* Mobile below 40rem. */
 @media (max-width: 40rem) {
-  /* 触控最小尺寸只作用于常规/图标控件;xs、sm、icon-xs 紧凑按钮保留设计高度,
-     保证密集行内动作(开关、恢复、分页等)不被撑高。 */
+  /* Touch minimums apply to ordinary and icon controls. Compact xs, sm, and icon-xs buttons retain their designed heights for dense actions. */
   .c-button,
   .c-input,
   .c-select,
@@ -1012,42 +1072,115 @@ button.c-stat:hover {
   font-size: var(--text-sm);
 }
 
+.c-workshop-failure-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  inline-size: fit-content;
+  min-block-size: 2.75rem;
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-workshop-failure-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-workshop-failure-details > summary:hover {
+  color: var(--text);
+  background: var(--muted);
+}
+
+.c-workshop-failure-details__chevron {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  transition: rotate 160ms var(--ease-standard);
+}
+
+.c-workshop-failure-details[open] .c-workshop-failure-details__chevron {
+  rotate: 180deg;
+}
+
 .c-workshop-failure-details__text {
-  margin-block: var(--space-2);
+  margin-block: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-card-md);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
-.c-workshop-failure-details__result {
-  display: block;
-  margin-block-start: var(--space-1);
+.c-workshop-copy-button {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  gap: var(--space-2);
+  padding-inline: var(--space-5);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-full);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: normal;
 }
 
-/* Shared page notices are portalled out of panels and never reserve content space. */
-.c-workshop-notices {
-  position: fixed;
-  z-index: 45;
-  inset-block-start: calc(var(--workshop-feedback-header-bottom, var(--workshop-header-block-size, 4rem)) + var(--space-3));
-  inset-inline: 0;
+.c-workshop-failure-details > .c-workshop-copy-button {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  inline-size: min(13rem, 100%);
   margin-inline: auto;
-  width: min(30rem, calc(100% - 2 * var(--workshop-gutter)));
-  max-height: calc(100dvh - var(--workshop-feedback-header-bottom, 4rem) - 2 * var(--space-3));
-  overflow-y: auto;
-  pointer-events: none;
 }
 
-.c-workshop-notices > .c-workshop-notice {
-  flex: none;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  pointer-events: auto;
+.c-workshop-copy-button:hover {
+  border-color: var(--text-faint);
   background: var(--panel-raised);
-  box-shadow: var(--shadow-md);
+  color: var(--text);
 }
 
-.c-workshop-notices .c-workshop-notice__action {
-  grid-column: auto;
+.c-workshop-copy-button[data-state="copied"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.c-workshop-copy-button[data-state="failed"] {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.c-workshop-copy-failure {
+  display: block;
+  margin-block-start: var(--space-2);
+  color: var(--error);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .c-workshop-copy-button {
+    border-color: ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .c-workshop-copy-button[data-state="copied"] {
+    border-color: Highlight;
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .c-workshop-copy-button[data-state="failed"] {
+    border-color: LinkText;
+    color: LinkText;
+  }
 }

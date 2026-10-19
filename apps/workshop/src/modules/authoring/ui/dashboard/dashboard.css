@@ -1,10 +1,7 @@
-/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+/* Import @daoyuan/ui dialog styles without overriding them. */
 @import "@daoyuan/ui/dialog.css";
 
-/* ==========================================================================
-   作者创作中心:紧凑 overview rail + 单一行式工作区。
-   Dashboard 只覆盖自身的信息密度与列布局,基础控件仍复用共享原语。
-   ========================================================================== */
+/* Authoring dashboard: compact overview and one row-based workspace. Dashboard controls its own density and columns while reusing shared controls. */
 
 .c-dashboard {
   gap: var(--space-5);
@@ -86,7 +83,7 @@
   padding-block: var(--space-6);
 }
 
-/* ---- 概览与用量:一条摘要带,避免统计卡 + 用量卡重复占高 ---- */
+/* Overview and quota share one summary rail. */
 .c-dashboard-overview {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(21rem, 0.85fr);
@@ -177,8 +174,7 @@
 .c-dashboard-overview__usage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* 两个 meter 高度随内容不同(带明细时更高),顶部对齐保证头部与进度条对齐,
-     明细只在各自 meter 内向下延伸,不挤压兄弟组件。 */
+  /* Top-align meters with different content heights so headings and bars align. Details extend within their own meter without compressing siblings. */
   align-items: start;
   gap: var(--space-5);
   padding: var(--space-3) var(--space-4);
@@ -217,7 +213,7 @@
   font-size: 0.625rem;
 }
 
-/* ---- 单一作品工作区 ---- */
+/* Unified work list. */
 .c-dashboard-workspace {
   container: dashboard-workspace / inline-size;
   overflow: hidden;
@@ -237,8 +233,7 @@
   border-radius: 0;
 }
 
-/* 搜索框尺寸规则提升特异性:InputGroup 的 h-8/w-full 工具类编译在全局样式表中,
-   dashboard.css 作为嵌套布局样式注入在先,同特异性规则会被后者覆盖。 */
+/* Search sizing needs higher specificity than InputGroup h-8/w-full utilities because global utilities load after the nested dashboard stylesheet. */
 .c-toolbar .c-dashboard-search {
   height: 2.5rem;
   min-width: 0;
@@ -335,7 +330,7 @@
   gap: var(--space-1);
 }
 
-/* ---- 标题恒为单行:类型保持完整,作品名使用身份列的其余空间。 ---- */
+/* Keep titles on one line. Preserve the complete type label and give the work name the remaining identity-column width. */
 .c-dashboard-row__title {
   display: flex;
   min-width: 0;
@@ -453,7 +448,7 @@
   gap: var(--space-2);
 }
 
-/* ---- 视图配置器:筛选入口收进搜索栏内的幽灵图标按钮,低频筛选与排序收进同一紧凑弹层。 ---- */
+/* Compact filter and sorting controls share the search-bar popover. */
 .c-dashboard-filter-trigger {
   position: relative;
   display: inline-flex;
@@ -637,7 +632,7 @@
   background: var(--gold-bright);
 }
 
-/* ---- 驳回摘要 ---- */
+/* Rejection summary. */
 .c-dashboard-rejection {
   display: grid;
   grid-column: 1 / -1;
@@ -669,7 +664,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 作品操作菜单:Portal 避免被工作区裁切,碰撞检测负责贴边翻转 ---- */
+/* Work actions use a portal to avoid workspace clipping and collision detection to flip at edges. */
 .c-dashboard-menu-trigger {
   width: 2rem;
   aspect-ratio: 1;
@@ -764,7 +759,7 @@
   }
 }
 
-/* ---- 操作反馈文案 ---- */
+/* Action feedback. */
 .c-dashboard-message {
   flex: 1 1 100%;
   margin: 0;
@@ -776,14 +771,14 @@
   color: var(--error);
 }
 
-/* ---- 删除确认对话框 ---- */
+/* Deletion confirmation. */
 .c-dashboard-dialog__id {
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
 }
 
-/* ---- 骨架屏(loading.tsx) ---- */
+/* Loading skeleton. */
 .c-dashboard-skel {
   display: grid;
   width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
@@ -877,7 +872,7 @@
     display: none;
   }
 
-  /* ---- 空间不足时切换卡片布局:标题独占首行,时间/版本固定右上角。 ---- */
+  /* Use cards when space is limited. Title owns the first row; time and version stay at the top right. */
   .c-dashboard-row {
     grid-template-columns: 7rem minmax(0, 1fr);
     align-items: center;
@@ -956,7 +951,7 @@
   }
 }
 
-/* ---- 移动端(<40rem):摘要区重排,保持紧凑且不牺牲可读性。 ---- */
+/* Below 40rem, rearrange the summary while preserving density and readability. */
 @media (max-width: 40rem) {
   .c-dashboard {
     gap: var(--space-4);
@@ -1016,13 +1011,13 @@
     text-overflow: clip;
   }
 
-  /* 搜索/筛选迁移到移动端顶栏搜索按钮与折叠菜单 */
+  /* Search and filters move to the mobile top-bar button and collapsed menu. */
   div.c-dashboard-toolbar {
     display: none;
   }
 }
 
-/* 超窄屏改为 2 + 2 + 1,避免图标、标签与数值互相挤压。 */
+/* Very narrow screens use 2 + 2 + 1 columns to prevent icon, label, and value collisions. */
 @media (max-width: 22rem) {
   .c-dashboard-overview__stats,
   .c-dashboard-skel__stats {

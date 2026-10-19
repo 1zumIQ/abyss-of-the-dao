@@ -51,7 +51,7 @@ export const WORKSHOP_REQUIRED_FUNCTION_ROUTES: Readonly<
   '.well-known/workflow/v1/flow/route': 'orchestration',
   '.well-known/workflow/v1/step/route': 'orchestration',
   '.well-known/workflow/v1/webhook/[token]/route': 'orchestration',
-  'workshop/(consumer)/page': 'public',
+  'workshop/[locale]/(site)/(consumer)/page': 'public',
   'workshop/api/assets/upload-intents/[uploadIntentId]/normalize/route': 'asset',
   'workshop/api/drafts/[draftId]/submissions/route': 'orchestration',
   'workshop/api/drafts/[draftId]/validation-runs/route': 'orchestration',
@@ -124,23 +124,23 @@ export type WorkshopNextBuildReport = Readonly<{
 }>;
 
 const PRIVATE_AUTHORING_LIGHT_ROUTES = Object.freeze([
-  'workshop/(private)/create/dlc/page',
-  'workshop/(private)/create/page',
-  'workshop/(private)/dashboard/page',
+  'workshop/[locale]/(site)/(private)/create/dlc/page',
+  'workshop/[locale]/(site)/(private)/create/page',
+  'workshop/[locale]/(site)/(private)/dashboard/page',
 ] as const);
 
 const PRIVATE_AUTHORING_EDITOR_ROUTES = Object.freeze([
-  'workshop/(private)/drafts/[draftId]/assets/page',
-  'workshop/(private)/drafts/[draftId]/basic/page',
-  'workshop/(private)/drafts/[draftId]/entries/page',
-  'workshop/(private)/drafts/[draftId]/readme/page',
-  'workshop/(private)/drafts/[draftId]/relations/page',
-  'workshop/(private)/drafts/[draftId]/release/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/assets/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/basic/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/entries/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/readme/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/relations/page',
+  'workshop/[locale]/(site)/(private)/drafts/[draftId]/release/page',
 ] as const);
 
 const CONFIGURATIONS_ROUTE =
-  'workshop/(consumer)/configurations/page';
-const DIRECTORY_ROUTE = 'workshop/(consumer)/page';
+  'workshop/[locale]/(site)/(consumer)/configurations/page';
+const DIRECTORY_ROUTE = 'workshop/[locale]/(site)/(consumer)/page';
 
 const CONFIGURATION_FORBIDDEN_MARKERS = Object.freeze([
   {
@@ -340,7 +340,7 @@ function classifyFunction(
 ): FunctionTraceMeasurement['category'] {
   if (isLightweightFunction(route)) return 'lightweight';
   if (
-    route.startsWith('workshop/(consumer)/')
+    route.startsWith('workshop/[locale]/(site)/(consumer)/')
     || route.startsWith('workshop/api/registry/')
     || route.startsWith('workshop/api/readyz/')
   ) return 'public';
@@ -446,7 +446,7 @@ export function readWorkshopNextBuildReport(
   }
 
   const publicManifests = manifests.filter((manifest) => (
-    manifest.split(path.sep).join('/').includes('/workshop/(consumer)/')
+    manifest.split(path.sep).join('/').includes('/workshop/[locale]/(site)/(consumer)/')
     && path.basename(manifest) === 'page_client-reference-manifest.js'
   ));
   if (publicManifests.length === 0) {
@@ -492,7 +492,7 @@ export function readWorkshopNextBuildReport(
     'private editor',
   );
 
-  const rootLayoutEntry = '[project]/apps/workshop/src/app/workshop/layout';
+  const rootLayoutEntry = '[project]/apps/workshop/src/app/workshop/[locale]/(site)/layout';
   const rootLayoutManifest = publicManifests.find((manifest) => {
     const document = parseClientReferenceManifest(manifest);
     return rootLayoutEntry in document.entryJSFiles;

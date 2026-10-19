@@ -52,7 +52,6 @@ function DirtyOriginProbe({
     },
     update: () => undefined,
     flush,
-    reconcile: async () => ({ revision: 1, value: 'changed' }),
     structural: async () => undefined,
   };
   useAutosave(controller);
@@ -89,14 +88,14 @@ describe('useAutosave', () => {
     });
 
     expect(persisted).toEqual([]);
-    expect(screen.getByRole('button', { name: '立即保存更改' })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Save changes now" })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
 
     expect(persisted).toEqual(['latest']);
-    expect(screen.getByRole('status')).toHaveTextContent('已保存');
+    expect(screen.getByRole('status')).toHaveTextContent("Saved");
   });
 
   it('does not schedule Agent-origin dirty work', async () => {

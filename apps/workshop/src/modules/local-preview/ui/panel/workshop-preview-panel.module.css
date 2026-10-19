@@ -1,55 +1,175 @@
 .dock {
-  --preview-graph-block-size: clamp(16rem, 40dvh, 26rem);
-  position: fixed;
+  /* Expanded docks have a fixed size; the graph canvas fills whatever the toolbar leaves. */
+  --preview-graph-block-size: 100%;
+  --preview-page-clearance: 3rem;
+  container: preview-dock / inline-size;
+  position: sticky;
   z-index: 18;
-  inset-inline-end: var(--workshop-gutter);
   inset-block-end: var(--space-4);
   display: grid;
   min-width: 0;
+  flex-shrink: 0;
   grid-template-rows: auto minmax(0, 1fr);
   view-transition-name: workshop-preview-dock;
   width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
   max-height: calc(100dvh - var(--workshop-header-block-size) - 2 * var(--space-4));
+  margin-block-start: auto;
+  margin-inline: auto var(--workshop-gutter);
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--panel-raised) 94%, transparent);
+  border-radius: 1.375rem;
+  background: var(--panel);
   box-shadow: var(--shadow-lg);
-  -webkit-backdrop-filter: blur(0.875rem);
-  backdrop-filter: blur(0.875rem);
 }
 
 @media (width > 40rem) {
-  .dock {
-    border-color: var(--border-content-card);
-    box-shadow: var(--shadow-surface);
+  /* The dock's own height clears page content, including the sticky release sidebar. */
+  :global(.c-workshop-main):has(> .dock) {
+    display: flex;
+    flex-direction: column;
+    row-gap: var(--space-4);
+    padding-block-end: var(--space-4);
   }
 }
 
+/* Every dock control is a capsule; icon-only controls are circles. */
+.dock [data-slot="button"],
+.dock [data-slot="badge"],
+.dock :global(.c-button) {
+  border-radius: var(--radius-full);
+}
+
 .dock[data-expanded="true"] {
-  width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
-  height: min(calc(var(--preview-graph-block-size) + 15rem), calc(100dvh - var(--workshop-header-block-size) - 2 * var(--space-4)));
+  width: min(60rem, calc(100% - 2 * var(--workshop-gutter)));
+  height: clamp(30rem, 74dvh, 46rem);
+  /* Keep a readable page band above the dock while graph and details share its height. */
+  max-height: calc(100dvh - var(--workshop-header-block-size) - var(--space-4) - var(--preview-page-clearance));
 }
 
+@media (min-width: 64rem) {
+  .dock {
+    --preview-page-clearance: 6rem;
+  }
+}
+
+/*
+ * Head and body share one inset so the title, ledger and canvas start on the same edge. The head's bottom inset is
+ * smaller than its top: the divider should sit nearer the header content than the generous canvas breathing room.
+ */
 .dockHead {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4) 0.625rem;
 }
 
+/* Session verdict badge: a tone dot leads the label so pass, warning and failure read at a glance. */
+.dockStatus {
+  --dock-status-tone: var(--text-faint);
+  gap: 0.375rem;
+  border-color: color-mix(in srgb, var(--dock-status-tone) 34%, var(--line));
+  color: color-mix(in srgb, var(--dock-status-tone) 70%, var(--text));
+  background: color-mix(in srgb, var(--dock-status-tone) 9%, transparent);
+}
+
+.dockStatus::before {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--dock-status-tone);
+  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--dock-status-tone) 20%, transparent);
+  content: "";
+}
+
+.dockStatus[data-tone="success"] {
+  --dock-status-tone: var(--success);
+}
+
+.dockStatus[data-tone="warning"] {
+  --dock-status-tone: var(--warning);
+}
+
+.dockStatus[data-tone="danger"] {
+  --dock-status-tone: var(--error);
+}
+
+/* The body never scrolls: graph and details share its fixed height and float their own overlays. */
 .dockBody {
-  composes: c-scroll-region from global;
+  position: relative;
   display: grid;
-  grid-auto-rows: max-content;
   min-width: 0;
   min-height: 0;
-  align-content: start;
-  padding: var(--space-3);
-  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: var(--space-4);
+  overflow: hidden;
   gap: var(--space-3);
   border-top: 0.0625rem solid var(--line);
-  overscroll-behavior: contain;
 }
 
-/* 页头下的文件状态条:文件名状态 + 右侧提示,随 setup 槽渲染。 */
+.dockBody:has(> .explorerInspector) {
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
+}
+
+/* Selected-node details: a fixed-height column whose entries paginate to fit instead of extending the dock. */
+.explorerInspector {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel-soft);
+  animation: explorer-inspector-in 240ms var(--ease-standard) both;
+}
+
+/* The section pads itself, so the column height stays exactly the space its entry pagination measures. */
+.explorerInspector > section {
+  min-height: 0;
+  max-height: 100%;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-3) 0 var(--space-4);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+/* Natural height keeps entry pagination measurable; only an entry-less item stretches to fill the column. */
+.explorerInspector > section[data-empty-entries] {
+  flex: 1 1 auto;
+}
+
+.explorerInspector :global(.c-section-head__heading) > h2 {
+  font-size: var(--text-md);
+}
+
+@keyframes explorer-inspector-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+}
+
+/* Narrow docks stack the details beneath the graph, keeping the selection visible within the same height. */
+@container preview-dock (width < 54rem) {
+  .dockBody:has(> .explorerInspector) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.35fr) minmax(10rem, 1fr);
+  }
+
+  .explorerInspector {
+    animation-name: explorer-inspector-rise;
+  }
+}
+
+@keyframes explorer-inspector-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+/* File status row beneath the header: filename status and guidance, rendered through the setup slot. */
 .fileStrip {
   display: flex;
   min-width: 0;
@@ -60,15 +180,17 @@
   margin: 0;
 }
 
-/* 页头文件选择组:桌面端文件选择按钮 + 辅助说明提示。 */
+/* Header file-picker group: desktop trigger and help hint. */
 .filePickerDesktopGroup {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-/* 页头文件选择按钮:与 Tavern「读取当前角色」同组件同 variant(label
-   无原生 :disabled,禁用态与 pointer 光标在此补充)。 */
+/*
+ * Use the same variant as the Tavern character reader. Native labels have no disabled state, so this selector
+ * supplies disabled appearance and pointer behavior.
+ */
 .filePickerButton {
   cursor: pointer;
 }
@@ -78,7 +200,7 @@
   pointer-events: none;
 }
 
-/* label 自身不可聚焦,键盘焦点落在隐藏 input 上时给 label 画焦点环。 */
+/* The label itself is not focusable; show its focus ring when the hidden input has keyboard focus. */
 .filePickerButton:has(+ .fileInput:focus-visible) {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
@@ -125,12 +247,14 @@
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   background: var(--panel-soft);
 }
 
-/* 页头裸变体:与 picker 同排的内联按钮组,不保留条状 chrome;
-   `data-variant` 选择器优先级高于下方移动端 `.previewActions` 规则。 */
+/*
+ * Bare header actions sit beside the picker without a separate chrome strip. The data-variant selector takes
+ * precedence over the mobile previewActions rule below.
+ */
 .previewActions[data-variant="bare"] {
   flex-direction: row;
   align-items: center;
@@ -146,7 +270,7 @@
   gap: var(--space-2);
 }
 
-/* 历史操作使用统一 icon 按钮;逐步撤销额外显示剩余次数。 */
+/* History actions share icon buttons; undo also shows the remaining count. */
 .historyButton {
   position: relative;
 }
@@ -173,11 +297,11 @@
 
 .graphLoading {
   display: grid;
-  min-height: clamp(12rem, 28dvh, 18rem);
+  min-height: min(100%, clamp(12rem, 28dvh, 18rem));
   place-content: center;
   padding: var(--space-6);
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius-lg);
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
   color: var(--text-muted);
   background: var(--panel-soft);
   font-size: var(--text-sm);
@@ -204,10 +328,8 @@
 
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .dock {
-    background: var(--panel-raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+@media (prefers-reduced-motion: reduce) {
+  .explorerInspector {
+    animation: none;
   }
 }

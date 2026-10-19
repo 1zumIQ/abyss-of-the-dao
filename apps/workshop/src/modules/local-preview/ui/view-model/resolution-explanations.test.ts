@@ -9,8 +9,7 @@ import {
 } from '@/modules/local-preview/domain';
 
 import {
-  localPreviewViewModelAccessibleNodeTitle,
-  localPreviewViewModelNodeTitle,
+  localPreviewViewModelNodeLabel,
 } from './shared';
 import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
 
@@ -136,7 +135,7 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
 }
 
 describe('createLocalPreviewResolutionExplanationsV1', () => {
-  it('turns every current resolver reason into readable constraint facts', () => {
+  it('preserves every current resolver reason as locale-neutral constraint facts', () => {
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: reasons(),
       hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
@@ -145,13 +144,39 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: registryIndex(),
     });
 
-    expect(explanations).toEqual(expect.arrayContaining([
-      '“第一版角色扩展”已锁定为 v1.0.0，当前方案必须保留这个版本。',
-      '“第一版角色扩展” v1.0.0 需要“依赖扩展”满足 ^2.0.0，但“依赖扩展”已准备移除。',
-      '“第一版角色扩展” v1.0.0 与“依赖扩展” v2.0.0 冲突（范围 ^2.0.0），不能同时保留。',
-      '“依赖扩展”已准备移除，因此当前方案不会为它选择版本。',
-      '“第一版角色扩展”、“依赖扩展”、“角色池组件”形成循环依赖。',
-    ]));
+    expect(explanations).toEqual([{
+      kind: 'locked',
+      node: { kind: 'named', name: '第一版角色扩展' },
+      version: '1.0.0',
+    }, {
+      kind: 'dependency',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersions: { items: ['1.0.0'], total: 1 },
+      target: { kind: 'named', name: '依赖扩展' },
+      ranges: { items: ['^2.0.0'], total: 1 },
+      targetRemoved: true,
+      matchingVersions: { items: ['2.0.0'], total: 1 },
+    }, {
+      kind: 'conflict',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersion: '1.0.0',
+      target: { kind: 'named', name: '依赖扩展' },
+      targetVersions: { items: ['2.0.0'], total: 1 },
+      range: '^2.0.0',
+    }, {
+      kind: 'no-versions',
+      node: { kind: 'named', name: '依赖扩展' },
+      lockedVersion: null,
+      removed: true,
+    }, {
+      kind: 'cycle',
+      nodes: [
+        { kind: 'named', name: '第一版角色扩展' },
+        { kind: 'named', name: '依赖扩展' },
+        { kind: 'named', name: '角色池组件' },
+      ],
+      total: 3,
+    }]);
   });
 
   it('uses names from a hard pin or the reason version set instead of the latest release', () => {
@@ -184,17 +209,25 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: index,
     });
 
-    expect(pinned).toEqual([
-      '“第一版角色扩展”锁定的 v1.0.0 在当前依赖条件下不可用。',
-    ]);
-    expect(multiple).toEqual([
-      '“第一版角色扩展” v1.0.0、v2.0.0 需要“依赖扩展”满足 ^2.0.0；可匹配 v2.0.0，但它与当前其它选择无法同时满足。',
-    ]);
-    expect([...pinned, ...multiple].join('')).not.toContain('第三版角色扩展');
+    expect(pinned).toEqual([{
+      kind: 'no-versions',
+      node: { kind: 'named', name: '第一版角色扩展' },
+      lockedVersion: '1.0.0',
+      removed: false,
+    }]);
+    expect(multiple).toEqual([{
+      kind: 'dependency',
+      source: { kind: 'named', name: '第一版角色扩展' },
+      sourceVersions: { items: ['1.0.0', '2.0.0'], total: 2 },
+      target: { kind: 'named', name: '依赖扩展' },
+      ranges: { items: ['^2.0.0'], total: 1 },
+      targetRemoved: false,
+      matchingVersions: { items: ['2.0.0'], total: 1 },
+    }]);
   });
 
   it('keeps truncated Registry titles as well-formed Unicode', () => {
-    const boundaryTitle = `${'甲'.repeat(94)}😀后续名称`;
+    const boundaryTitle = `${'甲'.repeat(54)}😀后续名称`;
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
         schemaVersion: 1,
@@ -209,11 +242,19 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
 
     expect(explanations).toHaveLength(1);
-    expect(isWellFormedUnicode(explanations[0] ?? '')).toBe(true);
-    expect(explanations[0]).toMatch(/在当前依赖条件下不可用。$/u);
+    const explanation = explanations[0];
+    expect(explanation?.kind).toBe('no-versions');
+    if (explanation?.kind !== 'no-versions' || explanation.node.kind !== 'named') {
+      throw new Error('Expected a named unavailable-version explanation');
+    }
+    expect(explanation.node.name).not.toBe(boundaryTitle);
+    expect(explanation.node.name.length).toBeLessThanOrEqual(56);
+    expect(explanation.node.name).toContain('…');
+    expect(isWellFormedUnicode(explanation.node.name)).toBe(true);
+    expect(explanation.lockedVersion).toBe('1.0.0');
   });
 
-  it('preserves the decisive conclusion when legal facts fill the text budget', () => {
+  it('bounds long facts while preserving removal and conflict evidence', () => {
     const longRange = Array.from(
       { length: 16 },
       (_, index) => `>=1.0.${index}`,
@@ -238,37 +279,52 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       targetVersions: ['2.0.0', '2.0.1', '2.0.2'],
     });
 
-    const dependencyText = createLocalPreviewResolutionExplanationsV1({
+    const dependencyExplanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [dependency],
       hardPins: [],
       hardExclusions: [TARGET_ID],
       componentExclusions: [],
       registryIndex: index,
-    })[0] ?? '';
-    const conflictText = createLocalPreviewResolutionExplanationsV1({
+    });
+    const conflictExplanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [conflict],
       hardPins: [],
       hardExclusions: [],
       componentExclusions: [],
       registryIndex: index,
-    })[0] ?? '';
-
-    expect(dependencyText.length).toBeLessThanOrEqual(280);
-    expect(conflictText.length).toBeLessThanOrEqual(280);
-    expect(isWellFormedUnicode(dependencyText)).toBe(true);
-    expect(isWellFormedUnicode(conflictText)).toBe(true);
-    expect(dependencyText).toMatch(/已准备移除。$/u);
-    expect(conflictText).toMatch(/不能同时保留。$/u);
+    });
+    const dependencyExplanation = dependencyExplanations[0];
+    const conflictExplanation = conflictExplanations[0];
+    expect(dependencyExplanation?.kind).toBe('dependency');
+    expect(conflictExplanation?.kind).toBe('conflict');
+    if (dependencyExplanation?.kind !== 'dependency' || conflictExplanation?.kind !== 'conflict') {
+      throw new Error('Expected dependency and conflict explanations');
+    }
+    expect(dependencyExplanation.targetRemoved).toBe(true);
+    expect(dependencyExplanation.ranges.total).toBe(1);
+    expect(dependencyExplanation.ranges.items[0]).not.toBe(longRange);
+    expect(dependencyExplanation.ranges.items[0]).toContain('…');
+    expect(dependencyExplanation.ranges.items[0]?.length).toBeLessThanOrEqual(40);
+    expect(conflictExplanation.range).not.toBe(longRange);
+    expect(conflictExplanation.range).toContain('…');
+    expect(conflictExplanation.range.length).toBeLessThanOrEqual(40);
+    expect(dependencyExplanation.matchingVersions).toEqual({
+      items: ['2.0.0', '2.0.1', '2.0.2'], total: 3,
+    });
+    expect(conflictExplanation.sourceVersion).toBe('1.0.0');
+    expect(conflictExplanation.targetVersions).toEqual({
+      items: ['2.0.0', '2.0.1', '2.0.2'], total: 3,
+    });
   });
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
-    const manyReasons = Array.from({ length: 7 }, (_, index) => ({
+    const manyReasons = deepFreezeLocalPreviewValue(Array.from({ length: 7 }, (_, index) => ({
       schemaVersion: 1 as const,
       kind: 'presence' as const,
       nodeId: `dlc:daoyuan.missing_${index}`,
       requirement: 'hard-pin' as const,
       allowedVersions: [`1.0.${index}`],
-    }));
+    })));
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: manyReasons,
       hardPins: [],
@@ -279,10 +335,10 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(manyReasons).toHaveLength(7);
     expect(explanations).toHaveLength(6);
-    expect(explanations.at(-1)).toBe('另有 2 条依赖条件未展开。');
+    expect(explanations.at(-1)).toEqual({ kind: 'hidden', count: 2 });
   });
 
-  it('uses a readable fallback instead of leaking an unknown machine ID', () => {
+  it('identifies an unrecognized package without leaking its machine ID', () => {
     const unknownId = 'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown';
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
@@ -297,37 +353,46 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       registryIndex: registryIndex(),
     });
 
-    expect(explanations).toEqual([
-      '“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。',
-    ]);
-    expect(explanations[0]).not.toContain(unknownId);
+    expect(explanations).toEqual([{
+      kind: 'no-versions',
+      node: { kind: 'unrecognized', subject: 'package' },
+      lockedVersion: null,
+      removed: false,
+    }]);
+    expect(JSON.stringify(explanations)).not.toContain(unknownId);
   });
 });
 
-describe('localPreviewViewModelNodeTitle', () => {
+describe('localPreviewViewModelNodeLabel', () => {
   it('uses the latest pinned display name while a package or component version is pending', () => {
     const index = registryIndex();
 
-    expect(localPreviewViewModelNodeTitle('package', SOURCE_ID, null, index))
-      .toBe('第三版角色扩展');
-    expect(localPreviewViewModelNodeTitle('component', COMPONENT_ID, null, index))
-      .toBe('角色池组件');
+    expect(localPreviewViewModelNodeLabel('package', SOURCE_ID, null, index))
+      .toEqual({ kind: 'named', name: '第三版角色扩展' });
+    expect(localPreviewViewModelNodeLabel('component', COMPONENT_ID, null, index))
+      .toEqual({ kind: 'named', name: '角色池组件' });
+  });
+
+  it('preserves an authored name that equals its machine ID', () => {
+    const index = registryIndexWithTitles(SOURCE_ID, TARGET_ID);
+    expect(localPreviewViewModelNodeLabel('package', SOURCE_ID, '1.0.0', index))
+      .toEqual({ kind: 'named', name: SOURCE_ID });
   });
 
   it('distinguishes a withdrawn package from an unknown package', () => {
     const index = registryIndex();
 
-    expect(localPreviewViewModelAccessibleNodeTitle(
+    expect(localPreviewViewModelNodeLabel(
       'package',
       WITHDRAWN_ID,
       null,
       index,
-    )).toBe('已撤回的扩展');
-    expect(localPreviewViewModelAccessibleNodeTitle(
+    )).toEqual({ kind: 'unrecognized', subject: 'withdrawn-package' });
+    expect(localPreviewViewModelNodeLabel(
       'package',
       WITHDRAWN_ID,
       '1.0.0',
       index,
-    )).toBe('已撤回的扩展');
+    )).toEqual({ kind: 'unrecognized', subject: 'withdrawn-package' });
   });
 });

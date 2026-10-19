@@ -1,26 +1,25 @@
 'use client';
-
 import { cn } from '@daoyuan/ui/cn';
 import type { ReactNode } from 'react';
 
 export interface WorkshopSectionHeadProps {
-  /** 右上角操作区:计数 Badge、开关、按钮组等。 */
+  /** Top-right actions such as count badges, switches, and buttons. */
   actions?: ReactNode;
-  /** 操作区的无障碍名称(操作区不含文本上下文时提供)。 */
+  /** Accessible action-area name when the area has no text context. */
   actionsLabel?: string;
   className?: string;
-  /** 紧凑变体:较小标题与描述,用于 dock、文件选择等 chrome 场景。 */
+  /** Compact titles and descriptions for docks, file pickers, and similar chrome. */
   compact?: boolean;
-  /** 标题下的辅助说明。 */
+  /** Supporting text below the title. */
   description?: ReactNode;
   descriptionAriaLive?: 'assertive' | 'polite';
   descriptionClassName?: string;
   descriptionId?: string;
   headingId?: string;
-  /** 第二行(跨整宽)副信息槽:统计 pill 行、状态消息等。 */
+  /** Second-row metadata spans the complete width, such as statistics and status messages. */
   meta?: ReactNode;
   title: ReactNode;
-  /** 紧贴标题的行内辅助元素:kind/版本等 Badge。 */
+  /** Inline title accessory such as type or version badges. */
   titleExtras?: ReactNode;
 }
 
@@ -42,6 +41,7 @@ export function WorkshopSectionHead({
     <div
       className={cn('c-section-head', className)}
       data-compact={compact || undefined}
+      data-meta={meta ? '' : undefined}
     >
       <div className="c-section-head__title">
         <div className="c-section-head__heading">

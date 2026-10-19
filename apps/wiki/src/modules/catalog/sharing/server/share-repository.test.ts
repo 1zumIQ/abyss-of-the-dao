@@ -15,12 +15,12 @@ import type { RedisStringStore } from '@/platform/redis/server';
 
 describe('Redis share repository', () => {
   it('uses the stable share keyspace and atomic 30-day expiry capability', async () => {
-    const setIfAbsentWithExpiry = vi.fn(async () => true);
-    const get = vi.fn(async () => ({
-      schemaVersion: 1,
-      name: '林若悠',
-      createdAt: '2026-06-08T00:00:00.000Z',
-    }));
+    let stored: unknown;
+    const setIfAbsentWithExpiry = vi.fn<RedisStringStore['setIfAbsentWithExpiry']>(async (_key, value) => {
+      stored = value;
+      return true;
+    });
+    const get = vi.fn(async () => stored);
     const store = createRedisShareStore({
       get: get as unknown as RedisStringStore['get'],
       setIfAbsentWithExpiry,
@@ -32,10 +32,7 @@ describe('Redis share repository', () => {
     };
 
     await expect(store.create('abc123xyz', payload, 2_592_000)).resolves.toBe(true);
-    await expect(store.get('abc123xyz')).resolves.toEqual({
-      name: '林若悠',
-      createdAt: '2026-06-08T00:00:00.000Z',
-    });
+    await expect(store.get('abc123xyz')).resolves.toEqual(payload);
 
     expect(setIfAbsentWithExpiry).toHaveBeenCalledWith(
       'share:abc123xyz',

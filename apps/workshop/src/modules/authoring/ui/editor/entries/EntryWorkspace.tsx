@@ -1,4 +1,8 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import type { MessageParameters } from '@daoyuan/i18n/core';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
+
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
@@ -40,6 +44,7 @@ import {
   reorderEntries,
 } from '../../api/entries';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { presentDraftSaveMessage } from '../../failures';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -61,18 +66,18 @@ import {
 } from './TavernJsonImportDialog';
 
 
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
 type EntryType = DraftEntryV1['type'];
 
 
-/**
- * 把选中条目写入 ?entry= 深链(替换当前历史记录,不堆栈)。
- * history.replaceState 已被 Workshop history tracker 包装,直接调用与其标记机制兼容。
- */
+/** Write the selected entry to the ?entry= deep link by replacing history. Direct replaceState remains compatible with the Workshop history tracker's wrapper and markers. */
 function replaceEntryUrlParam(entryId: string | null): void {
   const url = new URL(window.location.href);
   if (entryId) url.searchParams.set('entry', entryId);
   else url.searchParams.delete('entry');
-  // 切换条目后,定位到旧条目字段的深链参数不再适用。
+  // After switching entries, deep-link focus parameters for the previous entry no longer apply.
   url.searchParams.delete('focus');
   url.searchParams.delete('line');
   url.searchParams.delete('column');
@@ -127,6 +132,8 @@ function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValu
 }
 
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const coordinator = useDraftCoordinator();
   const { assetController, uploadEntryImage } = useEntryImageUpload(assets);
   const listAdapter = useMemo(() => ({
@@ -156,8 +163,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [query, setQuery] = useState('');
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Readonly<{ kind: 'import' | 'delete' | 'recursion'; message: string }> | null>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const [notice, setNotice] = useState<Readonly<{
+    kind: 'import' | 'delete' | 'recursion';
+    messageKey: keyof typeof messages.en;
+    parameters?: MessageParameters;
+  }> | null>(null);
+  const renderedNotice = notice ? translateCopy(notice.messageKey, notice.parameters) : null;
   const [creating, setCreating] = useState(false);
   const [closingRecursion, setClosingRecursion] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -291,7 +308,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       if (requestSequence !== entryRequestSequence.current) return;
-      // 立即卸载旧条目内容,避免继续向旧条目击键。
+      // Unmount the previous entry immediately to prevent further edits to it.
       setSelected(null);
       setLoading(true);
       setMessage(null);
@@ -305,7 +322,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       }
     } catch (error) {
       if (requestSequence === entryRequestSequence.current) {
-        setMessage(presentWorkshopAuthoringFailure(error, '无法读取条目'));
+        setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded" });
       }
     } finally {
       if (requestSequence === entryRequestSequence.current) setLoading(false);
@@ -319,7 +336,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       let createdId = '';
-      await listController.structural(async (expectedRevision) => {
+      await listController.structural('create_draft_entry', async (expectedRevision) => {
         const created = await createEntry({
           draftId: initialList.draftId,
           expectedRevision,
@@ -332,7 +349,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setNewLabel('');
       if (createdId) await selectEntry(createdId);
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '无法创建条目'));
+      setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated" });
     } finally {
       setCreating(false);
     }
@@ -345,7 +362,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     setImporting(true);
     try {
       await flushSelected();
-      await listController.structural((expectedRevision) => importEntries({
+      await listController.structural('import_draft_entries', (expectedRevision) => importEntries({
         draftId: initialList.draftId,
         expectedRevision,
         mode: input.mode,
@@ -360,14 +377,14 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         replaceEntryUrlParam(null);
       }
       setImportOpen(false);
-      const successNotice = input.mode === 'replace'
-        ? `已覆盖并导入 ${input.entries.length} 个条目。`
-        : `已追加导入 ${input.entries.length} 个条目。`;
       setNotice({
         kind: 'import',
-        message: reloadFailed
-          ? '导入已提交，但条目列表刷新失败；请重新载入草稿后继续编辑。'
-          : successNotice,
+        messageKey: reloadFailed
+          ? "entryworkspace.theImportWasSubmittedButTheEntryListCould"
+          : input.mode === 'replace'
+            ? "entryworkspace.replacedAndImportedEntries"
+            : "entryworkspace.appendedImportedEntries",
+        parameters: { value1: input.entries.length },
       });
     } finally {
       setImporting(false);
@@ -420,10 +437,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setSelected(null);
       replaceEntryUrlParam(null);
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(
-        error,
-        '保存完成前无法返回列表',
-      ));
+      setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes" });
     }
   }
 
@@ -442,7 +456,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         document.getElementById('entry-select-all')?.focus({ preventScroll: true });
       });
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '保存完成前无法批量选择'));
+      setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries" });
     } finally {
       setBatchPending(null);
     }
@@ -473,7 +487,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     setMessage(null);
     setNotice(null);
     try {
-      await listController.structural((expectedRevision) => deleteEntries({
+      await listController.structural('delete_draft_entries', (expectedRevision) => deleteEntries({
         draftId: initialList.draftId,
         expectedRevision,
         entryIds,
@@ -483,12 +497,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setBatchSelection(null);
       setNotice({
         kind: 'delete',
-        message: reloadFailed
-          ? '删除已完成，但条目列表刷新失败；请重新载入草稿后继续编辑。'
-          : `已删除 ${entryIds.length} 个条目。`,
+        messageKey: reloadFailed
+          ? "entryworkspace.deletionCompletedButTheEntryListCouldNotBe"
+          : "entryworkspace.deletedEntries",
+        parameters: { value1: entryIds.length },
       });
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '无法删除所选条目'));
+      setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted" });
     } finally {
       setBatchDeleteOpen(false);
       setBatchPending(null);
@@ -503,15 +518,16 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       await listController.structural(
+        'disable_draft_entry_recursion',
         (expectedRevision) => disableEntryRecursion({
           draftId: initialList.draftId,
           expectedRevision,
         }),
         selected ? [`entry:${selected.entryId}`] : [],
       );
-      setNotice({ kind: 'recursion', message: '已关闭所有条目的递归激活。' });
+      setNotice({ kind: 'recursion', messageKey: "entryworkspace.recursiveActivationHasBeenDisabledForAllEntries" });
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '无法关闭条目递归'));
+      setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled" });
     } finally {
       setClosingRecursion(false);
     }
@@ -530,31 +546,31 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     replaceEntryUrlParam(null);
   }
 
-  const operationError = message ?? (entryListStale ? null : listController.snapshot.message);
+  const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
+  const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
   const newEntryPlaceholder = newType === 'character'
-    ? '例如：雪见'
+    ? translateCopy("entryworkspace.forExampleEvelyn")
     : newType === 'regex'
-      ? '例如：清理多余空行'
-      : '例如：北境传说';
+      ? translateCopy("entryworkspace.forExampleRemoveExtraBlankLines")
+      : translateCopy("entryworkspace.forExampleNorthernLegends");
 
   return (
     <section ref={workspaceRef} className="c-entries" aria-labelledby="entries-title">
       <header className="c-entries-head">
         <div className="c-entries-head__copy">
-          <h2 id="entries-title">内容条目</h2>
+          <h2 id="entries-title">{translateCopy("entryworkspace.contentEntries")}</h2>
           <Badge variant="outline">{entries.length}</Badge>
-          <WorkshopHelpHint label="内容条目">
-            管理世界书、角色与正则条目，拖拽调整顺序。
-          </WorkshopHelpHint>
+          <WorkshopHelpHint label={translateCopy("entryworkspace.contentEntries")}>
+            {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</WorkshopHelpHint>
         </div>
         <div className="c-entries-head__actions">
           <FeedbackStatus
             className="c-entries-head__feedback"
-            label={operationError ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
-            message={operationError ?? notice?.message ?? listController.snapshot.message}
+            label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
+            message={operationError ?? renderedNotice ?? saveMessage}
             tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
           />
           {!batchMode ? (
@@ -569,8 +585,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 setImportOpen(true);
               }}
             >
-              导入 Tavern JSON
-            </Button>
+              {translateCopy("entryworkspace.importTavernJson")}</Button>
           ) : null}
         </div>
       </header>
@@ -578,42 +593,42 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         <aside ref={browserRef} id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           {!batchMode ? (
             <div className="c-entries-browser__create">
-              <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
-                <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
+              <NativeSelect aria-label={translateCopy("entryworkspace.newEntryType")} value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
+                <NativeSelectOption value="worldbook">{translateCopy("entryworkspace.worldbook")}</NativeSelectOption><NativeSelectOption value="character">{translateCopy("entryworkspace.character")}</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
               </NativeSelect>
-              <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-              <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
+              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+              <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
             </div>
           ) : null}
           <div className="c-entries-browser__filters">
-            <Input value={query} placeholder="搜索条目" aria-label="搜索条目" disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
+            <Input value={query} placeholder={translateCopy("entryworkspace.searchEntries")} aria-label={translateCopy("entryworkspace.searchEntries")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
               setQuery(event.currentTarget.value);
               if (batchMode) setBatchSelection(new Set());
             }} />
-            <NativeSelect value={filter} aria-label="条目类型筛选" disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
+            <NativeSelect value={filter} aria-label={translateCopy("entryworkspace.filterEntryTypes")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
               setFilter(event.currentTarget.value as typeof filter);
               if (batchMode) setBatchSelection(new Set());
             }}>
-              <NativeSelectOption value="all">全部类型</NativeSelectOption><NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
+              <NativeSelectOption value="all">{translateCopy("entryworkspace.allTypes")}</NativeSelectOption><NativeSelectOption value="worldbook">{translateCopy("entryworkspace.worldbook")}</NativeSelectOption><NativeSelectOption value="character">{translateCopy("entryworkspace.character")}</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
           </div>
-          <div className="c-entries-batch" aria-label="条目批量操作">
+          <div className="c-entries-batch" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
             {batchMode ? (
               <>
                 <Field orientation="horizontal" className="c-entries-batch__select-all">
                   <Checkbox
                     id="entry-select-all"
-                    aria-label="全选当前结果"
+                    aria-label={translateCopy("entryworkspace.selectAllCurrentResults")}
                     checked={selectedBatchIds.length === 0 ? false : selectedBatchIds.length === visibleEntries.length ? true : 'indeterminate'}
                     disabled={batchDisabled || visibleEntries.length === 0}
                     onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
                   />
                   <FieldLabel htmlFor="entry-select-all">
-                    <span className="c-entries-batch__full-label">全选当前结果</span>
-                    <span className="c-entries-batch__compact-label">全选</span>
+                    <span className="c-entries-batch__full-label">{translateCopy("entryworkspace.selectAllCurrentResults")}</span>
+                    <span className="c-entries-batch__compact-label">{translateCopy("entryworkspace.selectAll")}</span>
                   </FieldLabel>
                 </Field>
-                <span className="c-entries-batch__count" role="status">已选 {selectedBatchIds.length} 项</span>
+                <span className="c-entries-batch__count" role="status">{translateCopy("entryworkspace.selected", { value1: String(selectedBatchIds.length) })}</span>
                 <div className="c-entries-batch__actions">
                   <Button
                     ref={batchDeleteButtonRef}
@@ -624,11 +639,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     onClick={() => setBatchDeleteOpen(true)}
                   >
                     <Trash2 aria-hidden="true" data-icon="inline-start" />
-                    删除所选（{selectedBatchIds.length}）
+                    {translateCopy("entryworkspace.deleteSelected", { value1: String(selectedBatchIds.length) })}
                   </Button>
-                  <Button size="sm" type="button" variant="ghost" aria-label="退出批量选择" disabled={batchPending !== null} onClick={exitBatchSelection}>
-                    <span className="c-entries-batch__full-label">退出批量选择</span>
-                    <span className="c-entries-batch__compact-label">退出</span>
+                  <Button size="sm" type="button" variant="ghost" aria-label={translateCopy("entryworkspace.exitBulkSelection")} disabled={batchPending !== null} onClick={exitBatchSelection}>
+                    <span className="c-entries-batch__full-label">{translateCopy("entryworkspace.exitBulkSelection")}</span>
+                    <span className="c-entries-batch__compact-label">{translateCopy("entryworkspace.exit")}</span>
                   </Button>
                 </div>
               </>
@@ -642,17 +657,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 onClick={() => void startBatchSelection()}
               >
                 <ListChecks aria-hidden="true" data-icon="inline-start" />
-                {batchPending === 'select' ? '正在保存…' : '批量选择'}
+                {batchPending === 'select' ? translateCopy("entryworkspace.saving") : translateCopy("entryworkspace.bulkSelection")}
               </Button>
             )}
           </div>
           <div id="entry-order-list" tabIndex={-1}>
-            {visibleEntries.length === 0 ? <p className="c-entries-browser__empty">没有匹配的条目。</p> : (
+            {visibleEntries.length === 0 ? <p className="c-entries-browser__empty">{translateCopy("entryworkspace.noMatchingEntries")}</p> : (
               <>
                 {batchMode ? (
-                  <p className="c-entries-hint">更改搜索或筛选会清空选择。</p>
+                  <p className="c-entries-hint">{translateCopy("entryworkspace.changingSearchOrFiltersClearsTheSelection")}</p>
                 ) : filterActive ? (
-                  <p className="c-entries-hint">筛选状态下排序作用于完整列表</p>
+                  <p className="c-entries-hint">{translateCopy("entryworkspace.sortingWhileFilteredAppliesToTheCompleteList")}</p>
                 ) : null}
                 <div className="c-entries-order-groups">
                   {visibleWorldbookEntries.length > 0 ? (
@@ -663,7 +678,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       entries={visibleWorldbookEntries}
                       selectedEntryId={selected?.entryId ?? null}
                       selection={batchSelection}
-                      title="世界书与角色顺序"
+                      title={translateCopy("entryworkspace.worldbookAndCharacterOrder")}
                       issueCountFor={issueCountFor}
                       onMove={moveEntry}
                       onReorder={moveEntryTo}
@@ -679,7 +694,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       entries={visibleRegexEntries}
                       selectedEntryId={selected?.entryId ?? null}
                       selection={batchSelection}
-                      title="Regex 顺序"
+                      title={translateCopy("entryworkspace.regexOrder")}
                       issueCountFor={issueCountFor}
                       onMove={moveEntry}
                       onReorder={moveEntryTo}
@@ -722,11 +737,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <span className="c-skeleton c-entries-skeleton__line" />
               <span className="c-skeleton c-entries-skeleton__line" />
               <span className="c-skeleton c-entries-skeleton__block" />
-              <span className="c-entries-sr">正在读取条目…</span>
+              <span className="c-entries-sr">{translateCopy("entryworkspace.loadingEntry")}</span>
             </div>
           ) : (
             <div className="c-empty">
-              <p className="c-empty__description">选择一个条目开始编辑。</p>
+              <p className="c-empty__description">{translateCopy("entryworkspace.selectAnEntryToStartEditing")}</p>
             </div>
           )}
         </div>
@@ -742,9 +757,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           if (target && !target.disabled) target.focus({ preventScroll: true });
           else document.getElementById('entry-browser')?.focus({ preventScroll: true });
         }}
-        title={`删除所选的 ${selectedBatchIds.length} 个条目？`}
-        description="删除后无法撤销，仅影响当前草稿；图片资源和已发布的历史版本会保留。"
-        confirmLabel={`删除 ${selectedBatchIds.length} 个条目`}
+        title={translateCopy("entryworkspace.deleteTheSelectedEntries", { value1: String(selectedBatchIds.length) })}
+        description={translateCopy("entryworkspace.deletionCannotBeUndoneAndOnlyAffectsTheCurrent")}
+        confirmLabel={translateCopy("entryworkspace.deleteEntries", { value1: String(selectedBatchIds.length) })}
         destructive
         busy={batchDisabled || selectedBatchIds.length === 0}
         onConfirm={() => void removeBatchEntries()}

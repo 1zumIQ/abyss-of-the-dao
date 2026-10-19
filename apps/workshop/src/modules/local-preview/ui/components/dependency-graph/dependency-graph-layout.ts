@@ -14,9 +14,10 @@ import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
+  LocalPreviewViewModelNodeLabelV1,
 } from '@/modules/local-preview/ui/view-model';
 
-/** 紧凑节点的画布几何尺寸(布局坐标,非移动布局尺寸)。 */
+/** Compact node geometry in canvas coordinates, independent of mobile layout sizing. */
 export const dependencyGraphNodeSize = Object.freeze({
   width: 188,
   height: 48,
@@ -63,10 +64,10 @@ export type DependencyGraphEdgeData = Record<string, unknown> & Readonly<{
   viewModel: LocalPreviewGraphEdgeViewModelV1;
   highlighted: boolean;
   dimmed: boolean;
-  /** ELK 正交路由折线(含起止点),画布坐标系。 */
+  /** ELK orthogonal route points, including endpoints, in canvas coordinates. */
   points: readonly DependencyGraphPoint[];
-  sourceTitle: string;
-  targetTitle: string;
+  sourceLabel: LocalPreviewViewModelNodeLabelV1 | undefined;
+  targetLabel: LocalPreviewViewModelNodeLabelV1 | undefined;
 }>;
 
 export type DependencyGraphFlowNode = Node<DependencyGraphNodeData, 'dependency-graph'> & {
@@ -88,7 +89,7 @@ const elkLayoutOptions = Object.freeze({
   'elk.layered.cycleBreaking.strategy': 'GREEDY',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-  // 输入顺序参与同层排序决断:按 id 排序后布局结果确定。
+  // Sort input IDs to make same-layer placement deterministic.
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
   'elk.spacing.nodeNode': '14',
   'elk.layered.spacing.nodeNodeBetweenLayers': '48',
@@ -137,7 +138,7 @@ function sectionPoints(edge: ElkExtendedEdge): readonly DependencyGraphPoint[] |
   })));
 }
 
-/** 边路由缺失时退化为源右侧到目标左侧的直线。 */
+/** Fall back to a straight source-right to target-left edge when no route exists. */
 function fallbackPoints(
   positions: ReadonlyMap<string, DependencyGraphPoint>,
   sourceNodeId: string,
@@ -159,10 +160,9 @@ function fallbackPoints(
 }
 
 /**
- * 一次确定性 ELK layered 布局:真实节点与真实边按 id 排序后输入,正交路由
- * 让高扇入共享依赖的连线汇入整齐通道。未解析关系不会成为合成节点。
- * 诊断高亮不属于几何,由调用方在布局结果上同步映射(见
- * dependency-graph-focus.ts),避免 overlay 变化触发重新布局。
+ * Run deterministic ELK layered layout over real nodes and edges sorted by ID. Orthogonal routing aligns high-
+ * fan-in dependencies; unresolved relations do not create synthetic nodes. Diagnostic highlighting is mapped
+ * afterward so overlay changes do not trigger layout.
  */
 export async function layoutDependencyGraph(
   graph: LocalPreviewGraphViewModelV1,
@@ -180,7 +180,7 @@ export async function layoutDependencyGraph(
       (unresolvedCountByNodeId.get(relation.declaredByNodeId) ?? 0) + 1,
     );
   }
-  const titleByNodeId = new Map(sortedNodes.map((node) => [node.nodeId, node.title]));
+  const labelByNodeId = new Map(sortedNodes.map((node) => [node.nodeId, node.label]));
 
   if (sortedNodes.length === 0) {
     return Object.freeze({ nodes: Object.freeze([]), edges: Object.freeze([]) });
@@ -247,7 +247,6 @@ export async function layoutDependencyGraph(
     deletable: false,
     focusable: true,
     ariaRole: 'group',
-    ariaLabel: viewModel.accessibleText,
     data: {
       viewModel,
       highlighted: false,
@@ -269,15 +268,14 @@ export async function layoutDependencyGraph(
     deletable: false,
     focusable: true,
     ariaRole: 'group',
-    ariaLabel: viewModel.accessibleText,
     interactionWidth: 16,
     data: {
       viewModel,
       highlighted: false,
       dimmed: false,
       points: routedPoints.get(viewModel.edgeId) ?? [],
-      sourceTitle: titleByNodeId.get(viewModel.sourceNodeId) ?? viewModel.sourceNodeId,
-      targetTitle: titleByNodeId.get(viewModel.targetNodeId) ?? viewModel.targetNodeId,
+      sourceLabel: labelByNodeId.get(viewModel.sourceNodeId),
+      targetLabel: labelByNodeId.get(viewModel.targetNodeId),
     },
   }));
 

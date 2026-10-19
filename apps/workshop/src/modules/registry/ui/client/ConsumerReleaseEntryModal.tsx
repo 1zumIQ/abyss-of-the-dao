@@ -1,5 +1,10 @@
 'use client';
 
+import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useMemo } from 'react';
 
 import {
@@ -12,17 +17,20 @@ import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import {
-  entryKindLabels,
+  entryKindLabelsForLocale,
   formatBytes,
-  regexPlacementLabels,
-  worldbookPositionLabels,
+  regexPlacementLabelsForLocale,
+  worldbookPositionLabelsForLocale,
 } from '@/modules/registry/domain/presentation';
-import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { openingModeLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
+
+type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
+const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
 type WorkshopEntryDocument = WorkshopModalAssetDataV4['document'];
 type RegexEntry = ReturnType<typeof regexEntrySchemaV1.parse>;
@@ -32,8 +40,8 @@ type ConsumerReleaseEntrySourcePageV1 = Extract<
 >;
 
 /**
- * 仅当详情首页即完整 JSON(无需分页)时按当前结构契约解析;
- * 分页或解析失败时回退到原文视图。
+ * Parse structured entry details only when the first page contains complete JSON. Pagination or parsing failures
+ * fall back to the source view.
  */
 function parseRegexDetail(
   detail: ConsumerReleaseEntrySourcePageV1,
@@ -52,10 +60,10 @@ function parseRegexDetail(
 
 function formatDepthRange(
   minDepth: RegexEntry['minDepth'],
-  maxDepth: RegexEntry['maxDepth'],
+  maxDepth: RegexEntry['maxDepth'], t: MessageTranslator = englishTranslation
 ): string {
-  const min = minDepth === null || minDepth < 0 ? '不限' : String(minDepth);
-  const max = maxDepth === null ? '不限' : String(maxDepth);
+  const min = minDepth === null || minDepth < 0 ? t("unlimited") : String(minDepth);
+  const max = maxDepth === null ? t("unlimited") : String(maxDepth);
   return `${min} ~ ${max}`;
 }
 
@@ -85,12 +93,13 @@ function EntryDetailSettings({
   children: React.ReactNode;
   entryId: string;
 }>) {
+  const t = useTranslations(registryMessages);
   return (
     <details className="c-pub-entry-detail__settings">
-      <summary>详细设置</summary>
+      <summary>{t("detailed_settings")}</summary>
       <dl className="c-facts">
         <div className="c-facts__row">
-          <dt>条目编号</dt>
+          <dt>{t("entry_id")}</dt>
           <dd><code>{entryId}</code></dd>
         </div>
         {children}
@@ -122,6 +131,7 @@ function WorkshopEntryHeaderMeta({
 }: Readonly<{
   entity: WorkshopEntryDocument;
 }>) {
+  const t = useTranslations(registryMessages);
   const { worldbook } = entity;
   const isRecursionSafe =
     worldbook.extensions.exclude_recursion === true &&
@@ -129,18 +139,18 @@ function WorkshopEntryHeaderMeta({
   return (
     <div className="c-pub-entry-modal__badges">
       <RegistryBadge tone={worldbook.enabled ? 'secondary' : 'outline'}>
-        {worldbook.enabled ? '启用' : '停用'}
+        {worldbook.enabled ? t("enable") : t("deactivate")}
       </RegistryBadge>
       {worldbook.constant ? (
-        <RegistryBadge tone="outline">常驻</RegistryBadge>
+        <RegistryBadge tone="outline">{t("constant")}</RegistryBadge>
       ) : null}
       {worldbook.selective ? (
-        <RegistryBadge tone="outline">选择性</RegistryBadge>
+        <RegistryBadge tone="outline">{t("selective")}</RegistryBadge>
       ) : null}
       {isRecursionSafe ? (
-        <RegistryBadge tone="outline">递归已禁用</RegistryBadge>
+        <RegistryBadge tone="outline">{t("recursion_disabled")}</RegistryBadge>
       ) : (
-        <RegistryBadge tone="default">开启递归激活</RegistryBadge>
+        <RegistryBadge tone="default">{t("enable_recursive_activation")}</RegistryBadge>
       )}
     </div>
   );
@@ -168,35 +178,37 @@ function WorkshopEntrySettings({
   entryId: string;
   entity: WorkshopEntryDocument;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   const { worldbook } = entity;
   return (
     <EntryDetailSettings entryId={entryId}>
-      <KeywordRow keywords={worldbook.secondary_keys} label="次要关键词" />
+      <KeywordRow keywords={worldbook.secondary_keys} label={t("secondary_keywords")} />
       {worldbook.comment === '' ? null : (
         <div className="c-facts__row">
-          <dt>备注</dt>
+          <dt>{t("comment")}</dt>
           <dd>{worldbook.comment}</dd>
         </div>
       )}
       <div className="c-facts__row">
-        <dt>插入位置</dt>
-        <dd>{worldbookPositionLabels[worldbook.extensions.position]}</dd>
+        <dt>{t("insertion_position")}</dt>
+        <dd>{worldbookPositionLabelsForLocale(locale)[worldbook.extensions.position]}</dd>
       </div>
       <div className="c-facts__row">
-        <dt>插入顺序</dt>
+        <dt>{t("insertion_order")}</dt>
         <dd>{worldbook.insertion_order}</dd>
       </div>
       <div className="c-facts__row">
-        <dt>排除递归扫描</dt>
-        <dd>{worldbook.extensions.exclude_recursion ? '开启' : '关闭'}</dd>
+        <dt>{t("exclude_recursive_scanning")}</dt>
+        <dd>{worldbook.extensions.exclude_recursion ? t("on") : t("off")}</dd>
       </div>
       <div className="c-facts__row">
-        <dt>阻止递归触发</dt>
-        <dd>{worldbook.extensions.prevent_recursion ? '开启' : '关闭'}</dd>
+        <dt>{t("prevent_recursive_triggers")}</dt>
+        <dd>{worldbook.extensions.prevent_recursion ? t("on") : t("off")}</dd>
       </div>
       {worldbook.extensions.useProbability ? (
         <div className="c-facts__row">
-          <dt>触发概率</dt>
+          <dt>{t("trigger_probability")}</dt>
           <dd>{worldbook.extensions.probability}%</dd>
         </div>
       ) : null}
@@ -211,30 +223,32 @@ function RegexEntryModalContent({
   detail: ConsumerReleaseEntryDetailPageV1;
   regex: RegexEntry;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   return (
     <div className="c-pub-entry-detail">
       <div className="c-pub-entry-detail__field">
-        <h2>查找正则</h2>
+        <h2>{t("find_regex")}</h2>
         <pre className="c-pub-content__source"><code>{regex.findRegex}</code></pre>
       </div>
       {regex.replaceString.length > 0 ? (
         <div className="c-pub-entry-detail__field">
-          <h2>替换为</h2>
+          <h2>{t("replace_with")}</h2>
           <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
         </div>
       ) : null}
       <EntryDetailSettings entryId={detail.entryId}>
         <div className="c-facts__row">
-          <dt>作用于</dt>
+          <dt>{t("applies_to")}</dt>
           <dd>
             {regex.placement
-              .map((placement) => regexPlacementLabels[placement] ?? String(placement))
+              .map((placement) => regexPlacementLabelsForLocale(locale)[placement] ?? String(placement))
               .join('、')}
           </dd>
         </div>
         <div className="c-facts__row">
-          <dt>深度范围</dt>
-          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth)}</dd>
+          <dt>{t("depth_range")}</dt>
+          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth, t)}</dd>
         </div>
       </EntryDetailSettings>
     </div>
@@ -244,7 +258,7 @@ function RegexEntryModalContent({
 export interface ConsumerReleaseEntryModalProps {
   detail: ConsumerReleaseEntryDetailPageV1;
   detailOffsetCount: number;
-  /** 条目清单行的展示名;分页原文回退时用于模态标题。 */
+  /** Entry inventory display name used as the modal title during source fallback. */
   entryLabel?: string;
   pending: boolean;
   onClose(): void;
@@ -253,8 +267,8 @@ export interface ConsumerReleaseEntryModalProps {
 }
 
 /**
- * 条目预览模态:服务端投影的 character/worldbook ModalAsset 直接进入
- * 共享媒体与 Markdown owner;Regex 保持结构化源码摘要,超长条目回退分页原文。
+ * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex uses
+ * structured source summaries; oversized entries fall back to paginated source.
  */
 export function ConsumerReleaseEntryModal({
   detail,
@@ -265,6 +279,8 @@ export function ConsumerReleaseEntryModal({
   onPrevious,
   pending,
 }: ConsumerReleaseEntryModalProps) {
+  const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   const parsedRegex = useMemo(() => (
     detail.presentation === 'source' ? parseRegexDetail(detail) : null
   ), [detail]);
@@ -279,9 +295,9 @@ export function ConsumerReleaseEntryModal({
         dialogClassName="c-workshop-modal"
         summaryClassName="c-workshop-modal__summary"
         summary={(
-          <EntryModalSummaryHead kindLabel="开局预设" title={preset.displayName}>
+          <EntryModalSummaryHead kindLabel={t("opening_presets")} title={preset.displayName}>
             <RegistryBadge tone="outline">
-              {preset.scope === 'complete' ? `完整开局 · ${OPENING_MODE_LABELS[preset.values.mode]}模式` : '局部组合'}
+              {preset.scope === 'complete' ? t("full_opening_value_mode", { value1: openingModeLabel(preset.values.mode, locale) }) : t("partial_combination")}
             </RegistryBadge>
           </EntryModalSummaryHead>
         )}
@@ -324,13 +340,13 @@ export function ConsumerReleaseEntryModal({
         summaryClassName="c-workshop-modal__summary"
         summary={(
           <EntryModalSummaryHead
-            kindLabel={entryKindLabels[detail.kind]}
+            kindLabel={entryKindLabelsForLocale(locale)[detail.kind]}
             title={fallbackTitle}
           />
         )}
       >
         <ConsumerReleaseTextFragment
-          caption={`条目原文，${formatBytes(detail.page.totalByteLength)}`}
+          caption={t("entry_source_value", { value1: formatBytes(detail.page.totalByteLength, locale) })}
           nextOffset={detail.page.nextOffset}
           pending={pending}
           previousAvailable={detailOffsetCount > 1}
@@ -352,21 +368,21 @@ export function ConsumerReleaseEntryModal({
       summaryClassName="c-workshop-modal__summary"
       summary={(
         <EntryModalSummaryHead
-          kindLabel={entryKindLabels.regex}
+          kindLabel={entryKindLabelsForLocale(locale).regex}
           title={regex.scriptName}
         >
           <div className="c-pub-entry-modal__badges">
             <RegistryBadge tone={regex.disabled ? 'outline' : 'secondary'}>
-              {regex.disabled ? '停用' : '启用'}
+              {regex.disabled ? t("deactivate") : t("enable")}
             </RegistryBadge>
             {regex.runOnEdit ? (
-              <RegistryBadge tone="outline">编辑时运行</RegistryBadge>
+              <RegistryBadge tone="outline">{t("run_on_edit")}</RegistryBadge>
             ) : null}
             {regex.markdownOnly ? (
-              <RegistryBadge tone="outline">仅 Markdown</RegistryBadge>
+              <RegistryBadge tone="outline">{t("markdown_only")}</RegistryBadge>
             ) : null}
             {regex.promptOnly ? (
-              <RegistryBadge tone="outline">仅提示词</RegistryBadge>
+              <RegistryBadge tone="outline">{t("prompt_only")}</RegistryBadge>
             ) : null}
           </div>
         </EntryModalSummaryHead>

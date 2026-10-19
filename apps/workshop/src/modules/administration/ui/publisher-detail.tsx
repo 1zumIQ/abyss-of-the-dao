@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReactNode } from 'react';
 
@@ -90,6 +93,8 @@ export function PublisherDetail({
     roles: ReactNode;
   }>;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const packageGroups = groupPackageReleases(releases.items);
 
   return (
@@ -104,33 +109,33 @@ export function PublisherDetail({
             </div>
             <div className="c-admin-badges">
               <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
-                {statusLabel(publisher.status)}
+                {statusLabel(publisher.status, locale)}
               </Badge>
               {publisher.roles.map((publisherRole) => (
-                <Badge key={publisherRole} variant="outline">{roleLabel(publisherRole)}</Badge>
+                <Badge key={publisherRole} variant="outline">{roleLabel(publisherRole, locale)}</Badge>
               ))}
             </div>
           </div>
           <dl className="c-admin-fact-grid">
             <div className="c-admin-fact-grid__item">
-              <dt>内容包</dt>
+              <dt>{translateCopy("package")}</dt>
               <dd>{publisher.packageCount}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>已发布包</dt>
+              <dt>{translateCopy("publishedPackages")}</dt>
               <dd>{publisher.publishedPackageCount}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>正式版本</dt>
+              <dt>{translateCopy("publishedVersion")}</dt>
               <dd>{publisher.releaseCount}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>建立于</dt>
-              <dd>{formatAdministrationDateTime(publisher.createdAt)}</dd>
+              <dt>{translateCopy("created")}</dt>
+              <dd>{formatAdministrationDateTime(publisher.createdAt, locale)}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>最近活动</dt>
-              <dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd>
+              <dt>{translateCopy("recentActivity")}</dt>
+              <dd>{formatAdministrationDateTime(publisher.lastSeenAt, locale)}</dd>
             </div>
           </dl>
         </div>
@@ -138,14 +143,10 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-security-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-security-title">账号与权限</h2>
-          <span className="c-panel__meta">封禁与角色变更</span>
+          <h2 className="c-panel__title" id="publisher-security-title">{translateCopy("accountAndPermissions")}</h2>
+          <span className="c-panel__meta">{translateCopy("bansAndRoleChanges")}</span>
         </div>
         <div className="c-panel__body l-stack">
-          <p className="c-admin-note">
-            每次操作都会核对当前账号状态与角色，状态已被他人改变时会要求刷新重试；
-            填写的原因会保存在操作记录中，不会在公开发布者页面展示。
-          </p>
           <PublisherSecurityActions
             disabled={actionsDisabled}
             onReadModelChanged={onReadModelChanged}
@@ -156,12 +157,12 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-package-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-package-title">已发布内容</h2>
-          <span className="c-panel__meta">按内容包分组的版本记录</span>
+          <h2 className="c-panel__title" id="publisher-package-title">{translateCopy("publishedContent")}</h2>
+          <span className="c-panel__meta">{translateCopy("versionRecordsGroupedByPackage")}</span>
         </div>
         <div className="c-panel__body l-stack">
           {packageGroups.length === 0 ? (
-            <EmptyHistory>该发布者尚无正式版本。</EmptyHistory>
+            <EmptyHistory>{translateCopy("thisPublisherHasNoPublishedVersions")}</EmptyHistory>
           ) : (
             <div className="c-rowlist">
               {packageGroups.map((group) => (
@@ -172,18 +173,18 @@ export function PublisherDetail({
                       <Badge
                         variant={group.availability === 'available' ? 'secondary' : 'destructive'}
                       >
-                        {group.availability === 'available' ? '可用' : '已下架'}
+                        {group.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
                       </Badge>
                     </div>
                     <dl className="c-admin-facts">
                       <div className="c-admin-facts__item">
-                        <dt>状态更新时间</dt>
-                        <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt)}</dd>
+                        <dt>{translateCopy("statusUpdated")}</dt>
+                        <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt, locale)}</dd>
                       </div>
                       {group.availability === 'withdrawn' ? (
                         <div className="c-admin-facts__item">
-                          <dt>下架时间</dt>
-                          <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt)}</dd>
+                          <dt>{translateCopy("unlistedAt")}</dt>
+                          <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt, locale)}</dd>
                         </div>
                       ) : null}
                     </dl>
@@ -195,7 +196,7 @@ export function PublisherDetail({
                         >
                           <span>v{release.version}</span>
                           <time dateTime={release.publishedAt}>
-                            {formatAdministrationDateTime(release.publishedAt)}
+                            {formatAdministrationDateTime(release.publishedAt, locale)}
                           </time>
                         </li>
                       ))}
@@ -222,25 +223,25 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-punishment-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-punishment-title">处罚历史</h2>
-          <span className="c-panel__meta">早期记录可能没有保存原因，但状态变化都会保留</span>
+          <h2 className="c-panel__title" id="publisher-punishment-title">{translateCopy("penaltyHistory")}</h2>
+          <span className="c-panel__meta">{translateCopy("earlyRecordsMayNotContainReasonsButAllStatus")}</span>
         </div>
         <div className="c-panel__body l-stack">
           {punishments.items.length === 0 ? (
-            <EmptyHistory>没有处罚记录。</EmptyHistory>
+            <EmptyHistory>{translateCopy("noPenaltyRecords")}</EmptyHistory>
           ) : (
             <ol className="c-admin-audit">
               {punishments.items.map((item) => (
                 <li className="c-admin-audit__item" key={item.eventId}>
                   <div className="c-admin-audit__head">
-                    <strong>{statusLabel(item.previousStatus)} → {statusLabel(item.nextStatus)}</strong>
+                    <strong>{statusLabel(item.previousStatus, locale)} → {statusLabel(item.nextStatus, locale)}</strong>
                     <time dateTime={item.occurredAt}>
-                      {formatAdministrationDateTime(item.occurredAt)}
+                      {formatAdministrationDateTime(item.occurredAt, locale)}
                     </time>
                   </div>
-                  <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
+                  <p className="c-admin-audit__reason">{item.reason ?? translateCopy("publisherdetail.noReasonSavedInHistoricalRecord")}</p>
                   <p className="c-admin-audit__actor c-mono">
-                    操作者：{item.actorPublisherId ?? '系统或已移除身份'}
+                    {translateCopy("operator")}{item.actorPublisherId ?? translateCopy("publisherdetail.systemOrRemovedIdentity")}
                   </p>
                 </li>
               ))}
@@ -252,12 +253,12 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-role-history-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-role-history-title">权限变更记录</h2>
-          <span className="c-panel__meta">授予、撤销与建号时的初始授予都保留独立记录</span>
+          <h2 className="c-panel__title" id="publisher-role-history-title">{translateCopy("permissionChangeHistory")}</h2>
+          <span className="c-panel__meta">{translateCopy("grantsRevocationsAndInitialGrantsAtAccountCreationHave")}</span>
         </div>
         <div className="c-panel__body l-stack">
           {roleHistory.items.length === 0 ? (
-            <EmptyHistory>没有角色记录。</EmptyHistory>
+            <EmptyHistory>{translateCopy("noRoleRecords")}</EmptyHistory>
           ) : (
             <ol className="c-admin-audit">
               {roleHistory.items.map((item) => (
@@ -265,21 +266,21 @@ export function PublisherDetail({
                   <div className="c-admin-audit__head">
                     <strong>
                       {item.action === 'bootstrap'
-                        ? `初始授予${roleLabel(item.role)}`
-                        : `${item.action === 'granted' ? '授予' : '撤销'}${roleLabel(item.role)}`}
+                        ? translateCopy("publisherdetail.initialGrantOf", { value1: String(roleLabel(item.role, locale)) })
+                        : `${item.action === 'granted' ? translateCopy("publisherdetail.grant") : translateCopy("publisherdetail.revoke")}${roleLabel(item.role, locale)}`}
                     </strong>
                     <time dateTime={item.occurredAt}>
-                      {formatAdministrationDateTime(item.occurredAt)}
+                      {formatAdministrationDateTime(item.occurredAt, locale)}
                     </time>
                   </div>
-                  <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
+                  <p className="c-admin-audit__reason">{item.reason ?? translateCopy("publisherdetail.noReasonSavedInHistoricalRecord")}</p>
                   <p className="c-admin-audit__actor c-mono">
-                    操作者：{item.actorPublisherId ?? (
+                    {translateCopy("operator")}{item.actorPublisherId ?? (
                       item.action === 'bootstrap'
-                        ? '系统引导'
+                        ? translateCopy("publisherdetail.systemBootstrap")
                         : item.reason === WORKSHOP_OPERATOR_ROLE_GRANT_REASON
-                          ? 'CLI 运维'
-                          : '系统或已移除身份'
+                          ? translateCopy("publisherdetail.cliOperations")
+                          : translateCopy("publisherdetail.systemOrRemovedIdentity")
                     )}
                   </p>
                 </li>

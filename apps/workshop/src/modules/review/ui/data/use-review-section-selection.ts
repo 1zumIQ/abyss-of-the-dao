@@ -1,5 +1,4 @@
 'use client';
-
 import { useCallback, useState } from 'react';
 
 import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
@@ -14,14 +13,7 @@ function selectionPath(
   return reviewSubmissionPagePath(submissionId, query);
 }
 
-/**
- * 区段选择的客户端所有者。初始值来自服务端解析的 searchParams(深链入口,
- * 非法参数已在服务端 notFound);之后由 ReviewSectionLink 拦截点击驱动,
- * SWR 按选择拉取区段——不再触发 RSC 导航。地址栏用 replaceState 同步
- * (沿用 EntryWorkspace 的既有模式:保留 history.state、不堆历史栈),
- * 与当前值等值的选择完全 no-op(只读页面不重复请求)。server prop 变化
- * (真实导航:定位锚点、前进/后退)时按值重同步。
- */
+/** Client section selection starts from server-parsed searchParams, with invalid parameters handled by notFound. ReviewSectionLink drives SWR reads without RSC navigation. replaceState preserves history.state and replaces the current URL. Equal selections are no-ops. Real server navigation resynchronizes changed props. */
 export function useReviewSectionSelection(
   submissionId: string,
   initialQuery: ReviewSectionSelection,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
 import {
@@ -9,6 +9,9 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
@@ -18,6 +21,7 @@ import { createWorkshopSectionMutationHttpHandlers } from './authoring-section-m
 
 const operations = vi.hoisted(() => ({
   updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
+  createEntry: vi.fn<typeof import('@/modules/authoring/server/section-mutations').createWorkshopDraftEntry>(),
   importEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').importWorkshopDraftEntries>(),
   deleteEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
   disableEntryRecursion: vi.fn<typeof import('@/modules/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
@@ -26,6 +30,7 @@ const operations = vi.hoisted(() => ({
 vi.mock('@/modules/authoring/server/section-mutations', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/authoring/server/section-mutations')>(),
   updateWorkshopDraftBasic: operations.updateBasic,
+  createWorkshopDraftEntry: operations.createEntry,
   importWorkshopDraftEntries: operations.importEntries,
   deleteWorkshopDraftEntries: operations.deleteEntries,
   disableWorkshopDraftEntryRecursion: operations.disableEntryRecursion,
@@ -71,10 +76,110 @@ const handlers = () => createWorkshopSectionMutationHttpHandlers({ requestIdenti
 const parameters = () => Promise.resolve({ draftId });
 
 beforeEach(() => {
-  for (const operation of Object.values(operations)) operation.mockReset().mockResolvedValue(saved);
+  operations.createEntry.mockReset().mockResolvedValue({ ...saved, entryId });
+  operations.updateBasic.mockReset().mockResolvedValue(saved);
+  operations.importEntries.mockReset().mockResolvedValue(saved);
+  operations.deleteEntries.mockReset().mockResolvedValue(saved);
+  operations.disableEntryRecursion.mockReset().mockResolvedValue(saved);
 });
 
+afterEach(() => installWorkshopFailureReporter(() => undefined));
+
 describe('Workshop section-mutation HTTP handlers', () => {
+  it('keeps the basic-save operation on an early configuration failure', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const identity = requestIdentity();
+    const mutation = vi.spyOn(identity, 'withMutationActor');
+    const handler = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: identity,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    });
+    const request = requestWith('PUT', '/basic', {});
+
+    const response = await handler.updateBasic(request, parameters());
+
+    expect(response.status).toBe(503);
+    expect(request.bodyUsed).toBe(false);
+    expect(mutation).not.toHaveBeenCalled();
+    expect(operations.updateBasic).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'updateBasic',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+  });
+
+  it.each(['updateBasic', 'createEntry'] as const)(
+    'reports an invalid %s response after commit without retrying the mutation',
+    async (operation) => {
+      const reports: SanitizedWorkshopFailure[] = [];
+      installWorkshopFailureReporter((error, context) => {
+        const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+        if (report) reports.push(report);
+        return report;
+      });
+      let committed = false;
+      if (operation === 'updateBasic') {
+        operations.updateBasic.mockImplementationOnce(async () => {
+          committed = true;
+          return { ...saved, revision: -1 };
+        });
+      } else {
+        operations.createEntry.mockImplementationOnce(async () => {
+          committed = true;
+          return { ...saved, revision: -1, entryId };
+        });
+      }
+      const response = operation === 'updateBasic'
+        ? await handlers().updateBasic(requestWith('PUT', '/basic', {
+          expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: [],
+        }), parameters())
+        : await handlers().createEntry(requestWith('POST', '/entries', {
+          expectedRevision: 3, type: 'worldbook', label: 'North',
+        }), parameters());
+
+      expect(committed).toBe(true);
+      expect(operations[operation]).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({
+        operation: operation === 'createEntry' ? 'create_entry' : 'updateBasic',
+        error: { phase: 'response_projection', classification: 'schema_validation' },
+      });
+      expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    },
+  );
+
+  it('classifies a persistence outage without exposing driver details', async () => {
+    let report: SanitizedWorkshopFailure | null = null;
+    installWorkshopFailureReporter((error, context) => {
+      report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      return report;
+    });
+    operations.deleteEntries.mockRejectedValueOnce(Object.assign(
+      new Error('secret database URL and SQL'), { code: '08006' },
+    ));
+
+    const response = await handlers().deleteEntries(
+      requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+    );
+
+    expect(response.status).toBe(503);
+    expect(report).toMatchObject({
+      operation: 'deleteEntries',
+      error: { phase: 'draft_persistence', classification: 'database_connection', code: '08006' },
+    });
+    expect(JSON.stringify(report)).not.toMatch(/secret|database URL|SQL/u);
+  });
   it.each([
     { operation: 'updateBasic', method: 'PUT', suffix: '/basic', data: { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] } },
     { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: parseTavernJsonImport(JSON.stringify({ entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } } }), { mode: 'append', existingEntries: [] }).entries } },

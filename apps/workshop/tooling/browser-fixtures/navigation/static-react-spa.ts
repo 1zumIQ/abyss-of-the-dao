@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'esbuild';
+import postcss from 'postcss';
 
 export type StaticReactSpa = Readonly<{
   origin: string;
@@ -16,11 +18,25 @@ function contentType(path: string): string {
   return 'text/javascript; charset=utf-8';
 }
 
+/** Compile the Workshop global stylesheet once so fixtures serve the same Tailwind output as the app. */
+export async function compileWorkshopStyles(stylesheet: URL): Promise<string> {
+  const source = await readFile(stylesheet, 'utf8');
+  return (await postcss([tailwindcss()]).process(source, { from: fileURLToPath(stylesheet) })).css;
+}
+
 export async function startStaticReactSpa({
   directory = new URL('.', import.meta.url),
   conditions,
   stylesheet,
-}: { directory?: URL; conditions?: string[]; stylesheet?: URL } = {}): Promise<StaticReactSpa> {
+  compiledStyles,
+  define,
+}: {
+  directory?: URL;
+  conditions?: string[];
+  stylesheet?: URL;
+  compiledStyles?: string;
+  define?: Readonly<Record<string, string>>;
+} = {}): Promise<StaticReactSpa> {
   const [buildResult, html] = await Promise.all([
     build({
       absWorkingDir: fileURLToPath(directory),
@@ -29,6 +45,7 @@ export async function startStaticReactSpa({
       define: {
         'process.env': '{}',
         'process.env.NODE_ENV': JSON.stringify('test'),
+        ...define,
       },
       entryNames: '[name]',
       entryPoints: { bundle: 'app.tsx', ...(stylesheet ? { styles: fileURLToPath(stylesheet) } : {}) },
@@ -36,6 +53,9 @@ export async function startStaticReactSpa({
       jsx: 'automatic',
       outdir: 'out',
       platform: 'browser',
+      publicPath: '/',
+      // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix.
+      loader: { '.min.js': 'file' },
       sourcemap: 'inline',
       target: 'es2022',
       write: false,
@@ -46,6 +66,7 @@ export async function startStaticReactSpa({
     `/${output.path.split('/').at(-1)}`,
     output.contents,
   ]));
+  if (compiledStyles !== undefined) assets.set('/styles.css', Buffer.from(compiledStyles));
   if (!assets.has('/bundle.js')) {
     throw new Error('React browser fixture did not produce bundle.js');
   }

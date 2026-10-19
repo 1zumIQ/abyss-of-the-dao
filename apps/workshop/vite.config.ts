@@ -1,15 +1,23 @@
 import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Plugin } from 'vite';
 import vinext from 'vinext';
 
+import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
+
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from './tooling/performance/static-chunk-closure';
+import { findStaticClosureModule, isBundledPackage } from '@daoyuan/verification/static-chunk-closure';
+import { workshopCloudflareClientBoundaries } from './tooling/performance/cloudflare-build-boundaries';
+import {
+  WORKSHOP_DEVELOPMENT_ASSET_BASE,
+  workshopDevelopmentBase,
+} from './tooling/environment/cloudflare-development-base';
 
 resolvePlatformProvider(
   process.env,
@@ -150,6 +158,12 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Node-native module: ${nodeNativeSharpModule}`,
           ].join('\n'));
         }
+        const vercelWorkflowModule = cleanModuleIds.find(moduleId => (
+          isBundledPackage(moduleId, 'workflow') || isBundledPackage(moduleId, '@workflow')
+        ));
+        if (vercelWorkflowModule !== undefined) {
+          throw new Error(`Cloudflare bundle contains Vercel Workflow: ${vercelWorkflowModule}`);
+        }
         if (!isCloudflareDevelopment) {
           const bundledDevelopmentModule = cleanModuleIds.find(
             (moduleId) => moduleId === cloudflareDevelopmentProviderRoot
@@ -166,7 +180,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
         );
         if (appBrowserEntry) {
           const optionalObservabilityModule = findStaticClosureModule(
-            output,
+            [output],
             (fileName) => {
               const importedOutput = bundle[fileName];
               return importedOutput?.type === 'chunk'
@@ -182,7 +196,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             ].join('\n'));
           }
           const localPreviewGraphDependency = findStaticClosureModule(
-            output,
+            [output],
             (fileName) => {
               const importedOutput = bundle[fileName];
               return importedOutput?.type === 'chunk'
@@ -217,7 +231,11 @@ function enforceCloudflareBundleBoundaries(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
+  // Development modules and HMR must stay inside the Workshop zone too.
+  // assetPrefix only names built assets; Vite's source URLs use base instead.
+  base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
   worker: {
     plugins: () => [enforceCloudflareBundleBoundaries()],
   },
@@ -231,18 +249,28 @@ export default defineConfig({
   },
   environments: {
     rsc: {
+      build: { sourcemap: true },
       resolve: {
         conditions: ['cloudflare', 'workerd', 'module'],
       },
+      // The server-side dep optimizer externalizes these packages' transitive
+      // deps into bare imports that pnpm's layout cannot resolve from the chunk
+      // location. Server environments load them from source instead; the client
+      // keeps the default pre-bundling (its CJS interop is required).
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
     },
     ssr: {
+      build: { sourcemap: true },
       resolve: {
         conditions: ['cloudflare', 'workerd', 'module'],
       },
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
     },
   },
   plugins: [
+    workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),
+    workshopCloudflareClientBoundaries(),
     enforceCloudflareBundleBoundaries(),
     vinext({
       cache: responseStoreAdapter({ mode: 'self-contained' }),
@@ -251,13 +279,31 @@ export default defineConfig({
       },
     }),
     cloudflare({
+      config: (config) => {
+        return {
+          ...(process.env.DAOYUAN_WORKSHOP_SENTRY_ENABLED
+            ? { vars: {
+                ...config.vars,
+                DAOYUAN_WORKSHOP_SENTRY_ENABLED: process.env.DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+                SENTRY_DSN: process.env.SENTRY_DSN ?? '',
+              } }
+            : {}),
+          ...(config.vars?.DAOYUAN_ENVIRONMENT === 'production'
+            ? { flagship: [{
+                binding: 'WORKSHOP_ACCESS_FLAGS',
+                app_id: resolveCloudflareFlagshipAppId('production', process.env),
+                remote: true,
+              }] }
+            : {}),
+        };
+      },
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
-      inspectorPort: 9232,
+      inspectorPort: developmentInspectorPort('workshop', process.env),
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],
       },
     }),
   ],
-});
+}));

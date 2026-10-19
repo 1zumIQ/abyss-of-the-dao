@@ -1,5 +1,4 @@
 'use client';
-
 import {
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
@@ -9,7 +8,7 @@ import {
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
   type ReviewDiffDataTransportV1,
-  type ReviewSubmissionDetailTransportV2,
+  type ReviewSubmissionDetailTransportV3,
   type ReviewSubmissionEntryRawTransportV1,
   type ReviewSubmissionSectionQueryV2,
   type ReviewSubmissionSectionTransportV2,
@@ -49,7 +48,7 @@ export async function getReviewQueue(
 export async function getReviewSubmission(
   submissionId: string,
   options: Readonly<{ includeInitialSections?: boolean }> = {},
-): Promise<ReviewSubmissionDetailTransportV2> {
+): Promise<ReviewSubmissionDetailTransportV3> {
   const pathname = reviewSubmissionApiPath(submissionId);
   if (options.includeInitialSections) {
     try {

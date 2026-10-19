@@ -116,7 +116,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('fails explicit invalid versions instead of falling back', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" version="v999">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" version="v999">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
 
     expect(element.dataset.state).toBe('error');
@@ -126,7 +126,7 @@ describe('daoyuan applause V2 web component', () => {
 
   it('owns pointer gestures before an ancestor card can handle them', () => {
     document.body.innerHTML = `
-      <button id="card"><${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}></button>
+      <button id="card"><${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}></button>
     `;
     const card = document.querySelector<HTMLButtonElement>('#card')!;
     const element = getElement();
@@ -142,7 +142,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('keeps the primary pointer as gesture owner when another touch starts', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const channelId = getChannelId(iframe);
@@ -177,7 +177,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('accepts touch pointerdown events that report button -1', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const channelId = getChannelId(iframe);
@@ -261,7 +261,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('validates the shared channel and mirrors state and surfaces to the active owner', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" aria-label="为 林若悠 点赞">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" aria-label="为 林若悠 Applaud">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const frameWindow = installFrameWindow(iframe);
@@ -276,9 +276,17 @@ describe('daoyuan applause V2 web component', () => {
     expect(gesture.type).toBe('gesture');
     expect(gesture.payload.target).toEqual({
       characterId: 2,
-      label: '为 林若悠 点赞',
+      label: '为 林若悠 Applaud',
       version: DEFAULT_VERSION_KEY,
     });
+
+    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
+      `${channelId}-other`,
+      gesture.ownerId,
+      gesture.revision,
+      { busy: true, disabled: false, holdState: 'active' },
+    ));
+    expect(element.hasAttribute('data-busy')).toBe(false);
 
     dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
       channelId,
@@ -303,7 +311,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('ignores messages for stale revisions after configuration changes', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const channelId = getChannelId(iframe);
@@ -327,7 +335,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('rejects a delayed auth close after a new applause interaction starts', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const channelId = getChannelId(iframe);
@@ -377,7 +385,7 @@ describe('daoyuan applause V2 web component', () => {
 
   it('reports a retryable shared ready timeout and rebuilds on retry', () => {
     vi.useFakeTimers();
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const firstFrame = getRuntimeFrame();
 
@@ -412,7 +420,9 @@ describe('daoyuan applause V2 web component', () => {
 
     try {
       runtime.register(owner);
+      runtime.register(contender);
       runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
+      expect(contender.hasAttribute('data-runtime-blocked')).toBe(true);
       ownerWindow = null;
 
       runtime.register(contender);
@@ -447,7 +457,7 @@ function fakeRuntimeElement(
       return revision;
     },
     getAnchor: () => ({ height: 1, left: 0, top: 0, width: 1 }),
-    getConfig: () => ({ characterId: 2, label: '点赞', version: DEFAULT_VERSION_KEY }),
+    getConfig: () => ({ characterId: 2, label: 'Applaud', version: DEFAULT_VERSION_KEY }),
     hasAttribute: (name: string) => attributes.has(name),
     isInteractionDisabled: () => false,
     receiveRuntimeMessage: () => undefined,

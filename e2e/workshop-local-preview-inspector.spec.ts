@@ -18,7 +18,7 @@ test('secondary text stays readable on Workshop surfaces in both themes', async 
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     for (const surface of ['bg', 'panel', 'panel-soft', 'panel-raised', 'panel-hover']) {
-      const sample = await readTextContrast(page.getByRole('group', { name: '辅助文字表面' }).getByText(`辅助提示 ${surface}`, { exact: true }));
+      const sample = await readTextContrast(page.getByRole('group', { name: 'Supporting text surfaces' }).getByText(`Supporting hint ${surface}`, { exact: true }));
       expect.soft(sample.ratio, `${theme} ${surface}: ${sample.color} on ${sample.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
     }
   }
@@ -29,15 +29,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.setViewportSize(viewport);
     await page.goto(fixture.origin);
     const inspector = page.getByRole('region', { name: '滚动测试包', exact: true });
-    await inspector.getByRole('button', { name: '查看内容变化' }).first().click();
-    await expect(inspector.getByRole('heading', { name: '正文', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: "View content changes" }).first().click();
+    await expect(inspector.getByRole('heading', { name: "Content", exact: true })).toBeVisible();
 
     const bounds = await inspector.boundingBox();
     if (!bounds) throw new Error('Inspector is unavailable');
     // Scroll over the inspector's outer edge, avoiding the text preview's own scrollbar.
     await page.mouse.move(bounds.x + bounds.width - 4, Math.min(bounds.y + 80, viewport.height - 20));
     await page.mouse.wheel(0, 2400);
-    const nextPage = inspector.getByRole('button', { name: '下一页', exact: true });
+    const nextPage = inspector.getByRole('button', { name: "Next page", exact: true });
     await expect(nextPage).toBeInViewport();
     if (viewport.width < 1024) {
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
@@ -46,6 +46,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     }
 
     await nextPage.click();
-    await expect(inspector.getByRole('button', { name: '上一页', exact: true })).toBeEnabled();
+    await expect(inspector.getByRole('button', { name: "Previous page", exact: true })).toBeEnabled();
   });
 }

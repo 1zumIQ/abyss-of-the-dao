@@ -18,6 +18,7 @@ import {
   WORKSHOP_AUTH_SESSION_PATH,
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
+  WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
   WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH,
   WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH,
@@ -29,8 +30,9 @@ import {
   type WorkshopAccessResult,
 } from '@/modules/access/server';
 
-const { config: PROXY_CONFIG } = await vi.importActual<{
+const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
   config: { matcher: readonly string[] };
+  createWorkshopLocaleProxy: typeof import('./proxy').createWorkshopLocaleProxy;
 }>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
 function workshopRequest(
@@ -65,8 +67,133 @@ function entryPathname(appRoot: string, filename: string): string {
     .replace(/\/(?:page|route)\.tsx?$/u, '')
     .split('/')
     .filter((segment) => !(segment.startsWith('(') && segment.endsWith(')')));
-  return `/${segments.map((segment) => decodeURIComponent(segment)).join('/')}`;
+  return `/${segments.filter((segment) => segment !== '[locale]').map((segment) => decodeURIComponent(segment)).join('/')}`;
 }
+
+describe('Workshop hidden locale routing', () => {
+  function localizedProxy(result: WorkshopAccessResult, enabled = 'true') {
+    const readAccess = vi.fn(async (_request: Request) => result);
+    return {
+      readAccess,
+      proxy: createWorkshopLocaleProxy(createWorkshopAccessProxy({
+        readAccess,
+        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: enabled },
+      })),
+    };
+  }
+
+  it.each([
+    ['/workshop', 'zh-CN, en;q=0.5', undefined, '/workshop/zh'],
+    ['/workshop/configurations?tab=local', 'zh', 'daoyuan.locale=en', '/workshop/en/configurations?tab=local'],
+    ['/workshop/packages/example/releases/1.0.0', 'fr', undefined, '/workshop/en/packages/example/releases/1.0.0'],
+    ['/workshop/embed/opening-presets', 'zh', undefined, '/workshop/zh/embed/opening-presets'],
+  ])('rewrites %s to the negotiated locale without an auth prerequisite', async (pathname, language, cookie, expected) => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const headers = new Headers({ 'Accept-Language': language });
+    if (cookie) headers.set('Cookie', cookie);
+
+    const response = await gate.proxy(workshopRequest(pathname, { headers }));
+
+    expect(getRewrittenUrl(response)).toBe(`https://daoyuan.example${expected}`);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('x-middleware-override-headers')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps the public auth boundary and every credential before localizing a rejected page', async () => {
+    const gate = localizedProxy({ kind: 'denied' });
+    const headers = {
+      Cookie: 'daoyuan.locale=zh; __Host-daoyuan-session=verified-session; other=value',
+      Authorization: 'DPoP client-credential',
+    };
+    const response = await gate.proxy(workshopRequest('/workshop/create?untrusted=1', { headers }));
+    const accessRequest = gate.readAccess.mock.calls[0]?.[0] as NextRequest | undefined;
+
+    expect(accessRequest?.nextUrl.pathname).toBe('/workshop/create');
+    expect(accessRequest?.headers.get('cookie')).toBe(headers.Cookie);
+    expect(accessRequest?.headers.get('authorization')).toBe(headers.Authorization);
+    const destination = new URL(getRewrittenUrl(response)!);
+    expect(destination.pathname).toBe('/workshop/zh/access-gate/denied');
+    expect(destination.searchParams.get('returnTo')).toBe('/workshop/create?untrusted=1');
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+    expect(response.headers.get('x-middleware-override-headers')).toBeNull();
+  });
+
+  it('localizes a rejected RSC page on a successful no-store transport', async () => {
+    const gate = localizedProxy({ kind: 'denied' });
+    const response = await gate.proxy(workshopRequest('/workshop/create?type=mod', {
+      headers: {
+        Accept: 'text/x-component',
+        'Accept-Language': 'zh',
+        RSC: '1',
+      },
+    }));
+    const destination = new URL(getRewrittenUrl(response)!);
+
+    expect(response.status).toBe(200);
+    expect(destination.pathname).toBe('/workshop/zh/access-gate/denied');
+    expect(destination.searchParams.get('returnTo')).toBe('/workshop/create?type=mod');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
+  it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
+    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag' } : { kind });
+    const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
+      headers: { Cookie: 'daoyuan.locale=en; __Host-daoyuan-session=session' },
+    }));
+    const accessRequest = gate.readAccess.mock.calls[0]?.[0] as NextRequest | undefined;
+
+    expect(accessRequest?.nextUrl.pathname).toBe('/workshop/create');
+    expect(accessRequest?.headers.get('cookie')).toContain('__Host-daoyuan-session=session');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/create?type=mod');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+  });
+
+  it('localizes an embed rejection while keeping the public return URL', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/embed/private?theme=dark', {
+      headers: { 'Accept-Language': 'zh' },
+    }));
+    const destination = new URL(getRewrittenUrl(response) ?? '');
+
+    expect(destination.pathname).toBe('/workshop/zh/embed/access-gate/unauthenticated');
+    expect(destination.searchParams.get('returnTo')).toBe('/workshop/embed/private?theme=dark');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('keeps disabled internal URLs terminal before a canonical redirect', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'development' }, 'false');
+    const response = await gate.proxy(workshopRequest('/workshop/zh/create'));
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('location')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { headers: { 'Accept-Language': 'zh' } }));
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('preserves terminal API rejections without rewriting to a locale page', async () => {
+    const gate = localizedProxy({ kind: 'unavailable', reason: 'flags' });
+    const response = await gate.proxy(workshopRequest('/workshop/api/authoring/dashboard'));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('60');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+});
 
 describe('Workshop access Proxy coverage', () => {
   it.each([
@@ -118,6 +245,7 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, 'GET', 'gate-display'],
     [WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, 'GET', 'gate-display'],
     [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
     [WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, 'GET', 'gate-display'],
@@ -156,6 +284,7 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
+    [WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
@@ -206,7 +335,7 @@ describe('Workshop access Proxy coverage', () => {
     [{ kind: 'denied' }, WORKSHOP_ACCESS_GATE_DENIED_PATH],
     [
       { kind: 'unavailable', reason: 'flags' },
-      WORKSHOP_ACCESS_GATE_PREPARING_PATH,
+      WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
     ],
   ] as const)('rewrites a rejected page without redirecting its URL', async (
     result,
@@ -217,16 +346,54 @@ describe('Workshop access Proxy coverage', () => {
       '/workshop/create?untrusted=1',
     ));
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(result.kind === 'unavailable' ? 503 : result.kind === 'denied' ? 403 : 401);
+    expect(response.headers.get('retry-after')).toBe(result.kind === 'unavailable' ? '60' : null);
     expect(isRewrite(response)).toBe(true);
     expect(new URL(getRewrittenUrl(response) ?? '').pathname).toBe(destination);
-    expect(new URL(getRewrittenUrl(response) ?? '').search).toBe('');
+    expect(new URL(getRewrittenUrl(response) ?? '').searchParams.get('returnTo')).toBe('/workshop/create?untrusted=1');
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
+  });
+
+  it.each([
+    [{ kind: 'unauthenticated' }, WORKSHOP_ACCESS_GATE_PREPARING_PATH, null],
+    [{ kind: 'denied' }, WORKSHOP_ACCESS_GATE_DENIED_PATH, null],
+    [
+      { kind: 'unavailable', reason: 'flags' },
+      WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
+      '60',
+    ],
+  ] as const)('keeps a rejected RSC page rewrite consumable by the current client', async (
+    result,
+    destination,
+    retryAfter,
+  ) => {
+    const gate = accessProxy(result);
+    const response = await gate.proxy(workshopRequest(
+      '/workshop/create?untrusted=1',
+      { headers: { Accept: 'text/x-component', RSC: '1' } },
+    ));
+
+    expect(response.status).toBe(200);
+    expect(isRewrite(response)).toBe(true);
+    expect(new URL(getRewrittenUrl(response) ?? '').pathname).toBe(destination);
+    expect(response.headers.get('retry-after')).toBe(retryAfter);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
+  it('uses the RSC media type that remains visible after Proxy strips Flight headers', async () => {
+    const gate = accessProxy({ kind: 'denied' });
+    const response = await gate.proxy(workshopRequest('/workshop/create', {
+      headers: { Accept: 'text/x-component' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it.each([
@@ -248,7 +415,8 @@ describe('Workshop access Proxy coverage', () => {
     const response = await gate.proxy(workshopRequest(returnTo));
     const rewritten = new URL(getRewrittenUrl(response) ?? '');
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(result.kind === 'unavailable' ? 503 : result.kind === 'denied' ? 403 : 401);
+    expect(response.headers.get('retry-after')).toBe(result.kind === 'unavailable' ? '60' : null);
     expect(isRewrite(response)).toBe(true);
     expect(rewritten.pathname).toBe(destination);
     expect(rewritten.searchParams.get('returnTo')).toBe(returnTo);
@@ -262,7 +430,7 @@ describe('Workshop access Proxy coverage', () => {
     [{ kind: 'unauthenticated' }, 401, null],
     [{ kind: 'denied' }, 403, null],
     [{ kind: 'unavailable', reason: 'flags' }, 503, '60'],
-  ] as const)('returns an empty %i user API response', async (
+  ] as const)('returns a structured user API rejection', async (
     result,
     status,
     retryAfter,
@@ -273,7 +441,11 @@ describe('Workshop access Proxy coverage', () => {
     ));
 
     expect(response.status).toBe(status);
-    expect(await response.text()).toBe('');
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: {
+      code: result.kind === 'unauthenticated' ? 'AUTHENTICATION_REQUIRED'
+        : result.kind === 'denied' ? 'WORKSHOP_ACCESS_DENIED' : 'WORKSHOP_ACCESS_UNAVAILABLE',
+      message: expect.any(String),
+    } });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
@@ -408,7 +580,35 @@ describe('Workshop access Proxy coverage', () => {
 describe('registered artifact consumer ingress', () => {
   const artifact = '/workshop/api/registry/packages/mod%3Apublisher.example/releases/1.2.3/artifact';
 
-  it.each(['GET', 'HEAD'])('delegates %s to the protected handler without a Cookie/flag prerequisite', async (method) => {
+  it('gates PostgreSQL consumers in Production while preserving Preview and PostgreSQL-free reads', async () => {
+    const databasePaths = [artifact, '/workshop/api/readyz/authoring',
+      '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry'];
+    for (const environment of ['production', 'preview'] as const) {
+      const readAccess = vi.fn(async () => ({ kind: 'denied' as const }));
+      const env = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', VERCEL_ENV: environment };
+      const proxy = createWorkshopAccessProxy({ readAccess, environment: env });
+      for (const pathname of databasePaths) {
+        expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
+        expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(true);
+        for (const method of ['GET', 'HEAD']) {
+          const response = await proxy(workshopRequest(pathname, { method }));
+          expect(response.status).toBe(environment === 'production' ? 403 : 200);
+          expect(response.headers.get('x-middleware-next')).toBe(environment === 'production' ? null : '1');
+        }
+      }
+      if (environment === 'production') {
+        expect(readAccess).toHaveBeenCalledWith(expect.any(Request), env, { allowAnonymous: true });
+      } else expect(readAccess).not.toHaveBeenCalled();
+      readAccess.mockClear();
+      for (const pathname of ['/workshop', '/workshop/packages/example', '/workshop/api/healthz',
+        '/workshop/api/registry/packages', '/workshop/api/registry/downloads/counts']) {
+        expect((await proxy(workshopRequest(pathname))).headers.get('x-middleware-next')).toBe('1');
+      }
+      expect(readAccess).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(['GET', 'HEAD'])('preserves local and Preview %s delegation to the protected handler', async (method) => {
     expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${artifact}` })).toBe(true);
     expect(matchesMiddleware(artifact, [...PROXY_CONFIG.matcher])).toBe(true);
     const gate = accessProxy({ kind: 'unauthenticated' });
@@ -426,6 +626,42 @@ describe('registered artifact consumer ingress', () => {
     }));
     expect(response.status).toBe(401);
     expect(response.headers.get('x-middleware-next')).toBeNull();
+  });
+});
+
+describe('Workflow HTTP callback admission', () => {
+  it('closes Production callbacks with retryable JSON without reading the body, while Preview keeps delegating', async () => {
+    for (const [environment, result] of [
+      ['production', { kind: 'denied' }],
+      ['production', { kind: 'unavailable', reason: 'flags' }],
+      ['production', { kind: 'allowed', source: 'access-flag' }],
+      ['preview', { kind: 'denied' }],
+    ] as const) {
+      const readAccess = vi.fn(async () => result);
+      const env = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', VERCEL_ENV: environment };
+      const proxy = createWorkshopLocaleProxy(createWorkshopAccessProxy({ readAccess, environment: env }));
+      const path = '/.well-known/workflow/v1/step';
+      expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${path}` })).toBe(true);
+      const request = workshopRequest(path, { method: 'POST', body: 'signed-workflow-payload' });
+      const response = await proxy(request);
+      expect(request.bodyUsed).toBe(false);
+      expect(await request.text()).toBe('signed-workflow-payload');
+      expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+      if (environment === 'production') {
+        expect(readAccess).toHaveBeenCalledWith(request, env, { allowAnonymous: true });
+        if (result.kind !== 'allowed') {
+          expect(response.status).toBe(503);
+          expect(response.headers.get('retry-after')).toBe('60');
+          expect(response.headers.get('cache-control')).toBe('private, no-store');
+          expect(response.headers.get('x-middleware-next')).toBeNull();
+          expect(await response.json()).toMatchObject({ schemaVersion: 1, data: {
+            code: result.kind === 'denied' ? 'WORKSHOP_ACCESS_DENIED' : 'WORKSHOP_ACCESS_UNAVAILABLE',
+          } });
+          continue;
+        }
+      } else expect(readAccess).not.toHaveBeenCalled();
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
   });
 });
 

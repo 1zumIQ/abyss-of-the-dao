@@ -1,5 +1,4 @@
 'use client';
-
 import { createdPackageDraftSchemaV1 } from '@/modules/authoring/domain/contracts';
 
 import { jsonRequest, requestData } from './request';

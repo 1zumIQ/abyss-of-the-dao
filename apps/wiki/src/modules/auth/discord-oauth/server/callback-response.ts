@@ -1,3 +1,5 @@
+import { SUPPORTED_LOCALES, translate, type Locale } from '@daoyuan/i18n/core';
+import { callbackMessages } from './callback-messages';
 import 'server-only';
 
 import {
@@ -24,8 +26,8 @@ type OAuthCallbackResult =
   | { ok: false; error: 'cancelled' | 'failed' };
 
 type CallbackView = {
-  title: string;
-  description: string;
+  title: keyof typeof callbackMessages.en;
+  description: keyof typeof callbackMessages.en;
   succeeded: boolean;
   showReturnAction?: boolean;
 };
@@ -114,7 +116,7 @@ function recoveryScript(
 function renderCallbackPage(view: CallbackView, script = '', status = view.succeeded ? 200 : 400): Response {
   if (view.showReturnAction) {
     script += `
-      document.querySelector('button').addEventListener('click', () => {
+      for (const button of document.querySelectorAll('button')) button.addEventListener('click', () => {
         try {
           if (window.opener && !window.opener.closed) window.opener.focus();
         } catch {}
@@ -123,24 +125,55 @@ function renderCallbackPage(view: CallbackView, script = '', status = view.succe
       });
     `;
   }
+  const languageCopy = Object.fromEntries(SUPPORTED_LOCALES.map((locale) => [locale, {
+    title: translate(callbackMessages, locale, view.title),
+    language: translate(callbackMessages, locale, 'language'),
+    english: translate(callbackMessages, locale, 'english'),
+    chinese: translate(callbackMessages, locale, 'chinese'),
+  }]));
+  script += `
+    const callbackCopy = ${safeJson(languageCopy)};
+    const languageSelect = document.querySelector('select');
+    function showCallbackLanguage(locale) {
+      const copy = callbackCopy[locale];
+      document.documentElement.lang = locale;
+      document.title = copy.title;
+      languageSelect.value = locale;
+      document.querySelector('label span').textContent = copy.language;
+      languageSelect.options[0].textContent = copy.english;
+      languageSelect.options[1].textContent = copy.chinese;
+      for (const panel of document.querySelectorAll('section')) panel.hidden = panel.lang !== locale;
+    }
+    let callbackLocale = 'en';
+    try {
+      if (window.opener && window.opener.document.documentElement.lang.split('-')[0] === 'zh') callbackLocale = 'zh';
+    } catch {
+      // Cross-origin and opener-free callbacks start in English and offer both languages.
+    }
+    showCallbackLanguage(callbackLocale);
+    languageSelect.addEventListener('change', () => showCallbackLanguage(languageSelect.value));
+  `;
+  const panel = (locale: Locale) => `<section lang="${locale}"${locale === 'en' ? '' : ' hidden'}><h1>${translate(callbackMessages, locale, view.title)}</h1><p>${translate(callbackMessages, locale, view.description)}</p>${view.showReturnAction ? `<button type="button">${translate(callbackMessages, locale, 'returnAction')}</button>` : ''}</section>`;
   const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${view.title}</title>
+  <title>${translate(callbackMessages, 'en', view.title)}</title>
   <style>
     :root{color-scheme:dark;background:#171410;color:#f1e6cf;font-family:system-ui,sans-serif}
     body{min-height:100dvh;margin:0;display:grid;place-items:center;padding:1.5rem;box-sizing:border-box}
     main{max-width:28rem;text-align:center;padding:2rem;border:0.0625rem solid #6f5a35;border-radius:1rem;background:#211c16}
     h1{font-size:1.25rem;margin:0 0 .75rem}p{font-size:.9375rem;line-height:1.7;margin:0;color:#c7b99f}
-    button{margin-top:1.25rem;padding:.65rem 1.1rem;border:0.0625rem solid #9d824d;border-radius:.5rem;background:#352b1c;color:inherit;font:inherit;cursor:pointer}
+    button{margin-top:1.25rem;padding:.65rem 1.1rem;border:0.0625rem solid #9d824d;border-radius:62.4375rem;background:#352b1c;color:inherit;font:inherit;cursor:pointer}
     button:focus-visible{outline:0.125rem solid #f1e6cf;outline-offset:.2rem}
+    label{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.25rem;font-size:.875rem}
+    select{border:0.0625rem solid #9d824d;border-radius:0.625rem;background:#352b1c;color:inherit;font:inherit;padding:.4rem .5rem}
   </style>
 </head>
 <body>
-  <main><h1>${view.title}</h1><p>${view.description}</p>${view.showReturnAction ? '<button type="button">返回原页面</button>' : ''}</main>
-  ${script ? `<script>${script}</script>` : ''}
+  <main>${panel('en')}${panel('zh')}<label><span>${translate(callbackMessages, 'en', 'language')}</span><select><option value="en">${translate(callbackMessages, 'en', 'english')}</option><option value="zh">${translate(callbackMessages, 'en', 'chinese')}</option></select></label></main>
+  <script>${script}</script>
 </body>
 </html>`;
   return new Response(html, {
@@ -148,9 +181,7 @@ function renderCallbackPage(view: CallbackView, script = '', status = view.succe
     headers: {
       ...AUTH_NO_STORE_HEADERS,
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': script
-        ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-        : "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
@@ -163,15 +194,13 @@ export function createOAuthCallbackResponse(
   state: OAuthState,
   result: OAuthCallbackResult,
 ): Response {
+  const title = result.ok ? 'connected' : result.error;
   if (state.mode === 'dpop') {
-    const title = result.ok
-      ? 'Discord 已连接'
-      : result.error === 'cancelled' ? '已取消登录' : '登录失败';
     const description = result.ok
-      ? '授权已完成，请返回原页面继续；当前页面可以关闭。'
+      ? 'completed'
       : result.error === 'cancelled'
-        ? '已取消 Discord 登录，请返回原页面重试。'
-        : '授权未能完成，请返回原页面重试。';
+        ? 'cancelledReturn'
+        : 'authorizationFailed';
     const script = `
       if (window.opener && !window.opener.closed) {
         window.setTimeout(() => window.close(), 150);
@@ -181,14 +210,11 @@ export function createOAuthCallbackResponse(
     return renderCallbackPage({ title, description, succeeded: result.ok }, script);
   }
   if (state.mode === 'external') {
-    const title = result.ok
-      ? 'Discord 已连接'
-      : result.error === 'cancelled' ? '已取消登录' : '登录失败';
     const description = result.ok
-      ? 'Discord 已连接，请返回原页面；当前页面可以关闭。'
+      ? 'connectedReturn'
       : result.error === 'cancelled'
-        ? '已取消 Discord 登录，请返回原页面重试。'
-        : '登录未能完成，请返回原页面稍后重新登录。';
+        ? 'cancelledReturn'
+        : 'failedLater';
     return renderCallbackPage({ title, description, succeeded: result.ok });
   }
   const message: AuthResultMessage = {
@@ -198,12 +224,11 @@ export function createOAuthCallbackResponse(
     ...result,
   };
   const encodedMessage = encodeAuthResultMessage(message);
-  const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '登录失败';
   const description = state.mode === 'popup'
     ? (result.ok
-      ? '授权已完成，请返回原页面继续；当前页面可以关闭。'
-      : '登录未完成，请返回原页面重试。')
-    : '正在返回原页面。';
+      ? 'completed'
+      : 'incomplete')
+    : 'returning';
   const script = state.mode === 'popup'
     ? popupScript(encodedMessage, config.authOrigin, {
       closeAfterOpenerPost: state.surface !== 'embed',
@@ -222,10 +247,10 @@ export function createOAuthCallbackResponse(
 
 export function createOAuthStartErrorResponse(status: 400 | 403 | 503): Response {
   return renderCallbackPage({
-    title: '无法开始 Discord 登录',
+    title: 'startFailed',
     description: status === 503
-      ? '登录服务暂时不可用，请返回原页面稍后重试。'
-      : '登录请求已失效或无法验证，请返回原页面重新确认协议与声明后重试。',
+      ? 'unavailable'
+      : 'invalidRequest',
     succeeded: false,
     showReturnAction: true,
   }, '', status);
@@ -238,8 +263,8 @@ export function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): 
     error: 'failed',
   };
   return renderCallbackPage({
-    title: '登录失败',
-    description: '认证状态已失效，请返回原页面重新登录。',
+    title: 'failed',
+    description: 'expiredState',
     succeeded: false,
     showReturnAction: true,
   }, recoveryScript(encodeAuthResultMessage(message), config.authOrigin));

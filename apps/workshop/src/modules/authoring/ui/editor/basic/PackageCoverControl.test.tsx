@@ -1,12 +1,15 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DraftSaveMessage } from '../../failures';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 
 import { PackageCoverControl } from './PackageCoverControl';
+import { DraftMutationRequestError } from '../../failures';
 
 const mockedApi = vi.hoisted(() => ({
   deleteCover: vi.fn(),
@@ -14,23 +17,10 @@ const mockedApi = vi.hoisted(() => ({
 }));
 const mockedController = vi.hoisted(() => ({
   structural: vi.fn(),
-  message: null as string | null,
+  message: null as DraftSaveMessage | null,
 }));
-const mockedImage = vi.hoisted(() => ({
-  props: null as Readonly<Record<string, unknown>> | null,
-}));
-
 vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
-}));
-vi.mock('../../api/asset-preview', () => ({
-  draftAssetPreviewPath: (target: {
-    draftId: string;
-    assetId: string;
-    contentVersion: string;
-  }) => (
-    `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
-  ),
 }));
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: mockedApi.uploadAndAttachImage,
@@ -38,37 +28,13 @@ vi.mock('../../api/image-upload', () => ({
 
 vi.mock('../use-draft-assets', () => ({
   useDraftAssets: (initial: WorkshopAuthoringAssetsReadModelV1) => ({
-    snapshot: {
-      value: initial.assets,
-      message: mockedController.message,
+    get snapshot() {
+      return { value: initial.assets, message: mockedController.message };
     },
     structural: mockedController.structural,
   }),
 }));
 
-vi.mock('#workshop/image-components', () => ({
-  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
-    mockedImage.props = props;
-    return <span data-testid="image" />;
-  },
-}));
-
-vi.mock('@daoyuan/ui/button', () => ({
-  Button: ({ children, ...props }: ComponentProps<'button'>) => (
-    <button {...props}>{children}</button>
-  ),
-}));
-
-vi.mock('../../components/confirm-dialog', () => ({
-  ConfirmDialog: ({
-    onConfirm,
-    open,
-  }: Readonly<{ onConfirm: () => void; open: boolean }>) => (
-    open
-      ? <button type="button" onClick={onConfirm}>确认移除封面</button>
-      : null
-  ),
-}));
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const assetId = 'asset_018f0000-0000-7000-8000-000000000002';
@@ -95,20 +61,22 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
 }
 
 function uploadCover() {
-  fireEvent.drop(screen.getByRole('button', { name: '选择封面图片' }), {
+  fireEvent.drop(screen.getByRole('button', { name: "Select cover image" }), {
     dataTransfer: {
       files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
     },
   });
-  fireEvent.click(screen.getByRole('button', { name: '上传' }));
+  fireEvent.click(screen.getByRole('button', { name: "Upload" }));
 }
 
 describe('PackageCoverControl', () => {
+  afterEach(() => { act(() => setClientLocale('en')); });
+
   beforeEach(() => {
-    mockedImage.props = null;
     mockedController.message = null;
     mockedController.structural.mockReset();
     mockedController.structural.mockImplementation(async (
+      _operation: string,
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => mutation(7));
     mockedApi.uploadAndAttachImage.mockReset();
@@ -123,12 +91,8 @@ describe('PackageCoverControl', () => {
   it('shows the shared quick upload inline and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
-    expect(screen.getByText('尚未设置作品封面')).toBeTruthy();
-    expect(screen.getByRole('region', { name: '上传作品封面' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '选择封面图片' })).toBeTruthy();
-    expect(screen.queryByText(/第一张作品图片/u)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '查看作品封面说明' }));
-    expect(await screen.findByText(/第一张作品图片/u)).toBeTruthy();
+    expect(screen.getByRole('region', { name: "Upload work cover" })).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Select cover image" })).toBeTruthy();
     uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -137,7 +101,7 @@ describe('PackageCoverControl', () => {
         expectedRevision: 7,
         operation: {
           kind: 'create',
-          label: 'Package 封面',
+          label: "Package cover",
           path: 'assets/cover.webp',
         },
       }),
@@ -145,43 +109,78 @@ describe('PackageCoverControl', () => {
     expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
-    expect(await screen.findByRole('status', { name: '作品封面操作' })).toHaveTextContent('封面已更新');
-    expect(screen.getByRole('button', { name: '查看作品封面操作反馈' })).toBeEnabled();
+    expect(await screen.findByRole('status', { name: "Work cover actions" })).toBeVisible();
+    expect(screen.getByRole('button', { name: "View Work cover actions feedback" })).toBeEnabled();
   });
 
-  it('keeps the completed upload explicit when refreshing the cover fails', async () => {
+  it('shows one localized committed-upload outcome when the draft refresh fails', async () => {
     mockedController.structural.mockImplementation(async (
+      _operation: string,
       mutation: (expectedRevision: number) => Promise<unknown>,
     ) => {
       await mutation(7);
-      mockedController.message = '封面列表刷新失败，请重新载入草稿。';
+      mockedController.message = { messageKey: 'failure.reloadAfterCommit' };
     });
-    render(<PackageCoverControl editable initial={assets(false)} />);
-
-    uploadCover();
+    act(() => setClientLocale('zh'));
+    render(<LocaleProvider><PackageCoverControl editable initial={assets(false)} /></LocaleProvider>);
+    fireEvent.drop(screen.getByRole('button', { name: '选择封面图片' }), {
+      dataTransfer: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
 
     const feedback = await screen.findByRole('alert', { name: '作品封面操作' });
-    expect(feedback).toHaveTextContent('封面已更新');
-    expect(feedback).toHaveTextContent('刷新失败');
-    expect(feedback).toHaveTextContent('重新载入');
-    expect(screen.getByRole('button', { name: '查看作品封面操作错误' })).toBeEnabled();
+    expect(feedback).toHaveTextContent(/封面已更新.*刷新失败.*重新加载草稿/);
+    expect(feedback).not.toHaveTextContent(/更改已生效|Changes applied/);
+  });
+
+  it('keeps the committed removal explicit without repeating the generic success message', async () => {
+    mockedController.structural.mockImplementation(async (
+      _operation: string,
+      mutation: (expectedRevision: number) => Promise<unknown>,
+    ) => {
+      await mutation(7);
+      mockedController.message = { messageKey: 'failure.reloadAfterCommit' };
+    });
+    render(<PackageCoverControl editable initial={assets(true)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
+
+    const feedback = await screen.findByRole('alert', { name: 'Work cover actions' });
+    expect(feedback).toHaveTextContent(/Cover removed.*refresh failed.*Reload/);
+    expect(feedback).not.toHaveTextContent(/Changes applied|Cover updated/);
+  });
+
+  it('does not claim the cover was updated when the upload outcome is unconfirmed', async () => {
+    mockedApi.uploadAndAttachImage.mockRejectedValue(new DraftMutationRequestError('private request detail', true));
+    render(<PackageCoverControl editable initial={assets(false)} />);
+    uploadCover();
+
+    expect(await screen.findByText(/could not confirm whether this completed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Cover updated|preview refresh failed|private request detail/)).not.toBeInTheDocument();
+  });
+
+  it('does not attribute a later uncertain action to a previous successful cover upload', async () => {
+    const initial = assets(false);
+    const view = render(<PackageCoverControl editable initial={initial} />);
+    uploadCover();
+    expect(await screen.findByRole('status', { name: 'Work cover actions' })).toBeVisible();
+
+    mockedController.message = { messageKey: 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState' };
+    view.rerender(<PackageCoverControl editable initial={initial} />);
+
+    const feedback = screen.getByRole('alert', { name: 'Work cover actions' });
+    expect(feedback).toHaveTextContent(/could not confirm/);
+    expect(feedback).not.toHaveTextContent(/Cover updated|preview refresh failed/);
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {
     render(<PackageCoverControl editable initial={assets(true)} />);
 
-    expect(screen.getByTestId('image')).toBeTruthy();
-    expect(mockedImage.props).toMatchObject({
-      source: {
-        url: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
-        width: 1_600,
-        height: 900,
-      },
-      alt: '',
-      fill: true,
-      sizes: '10rem',
-      unoptimized: true,
-    });
+    const image = screen.getByAltText('');
+    const expected = `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`;
+    expect(new URL(image.getAttribute('src')!, window.location.href).href)
+      .toBe(new URL(expected, window.location.href).href);
+    expect(image).not.toHaveAttribute('srcset');
 
     uploadCover();
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -193,8 +192,8 @@ describe('PackageCoverControl', () => {
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '移除' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认移除封面' }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove" }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove cover" }));
     await waitFor(() => expect(mockedApi.deleteCover).toHaveBeenCalledWith({
       draftId,
       assetId,

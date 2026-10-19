@@ -35,8 +35,8 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
@@ -222,7 +222,7 @@ type PendingAction =
   | PendingResolutionAction;
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
-  WorkshopLocalPreviewDetailResponseV1,
+  WorkshopLocalPreviewDetailResponse,
   { status: 'success' }
 >['result'];
 
@@ -462,12 +462,11 @@ export class WorkshopPreviewSession {
   };
 
   readonly #onWorkerError = (event: Event): void => {
+    const errorEvent = typeof ErrorEvent !== 'undefined' && event instanceof ErrorEvent
+      ? event : undefined;
     this.#endFromWorkerFailure(new WorkshopPreviewWorkerRuntimeError(
-      typeof ErrorEvent !== 'undefined'
-        && event instanceof ErrorEvent
-        && event.error !== null
-        ? 'worker-runtime'
-        : 'worker-load',
+      errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
+      errorEvent === undefined ? undefined : { cause: errorEvent.error ?? errorEvent.message },
     ));
   };
 
@@ -958,7 +957,7 @@ export class WorkshopPreviewSession {
       requestId,
       sessionRevision,
       ...expected,
-    } as WorkshopLocalPreviewDetailRequestV1);
+    } as WorkshopLocalPreviewDetailRequest);
     const onExternalAbort = (): void => {
       this.#cancelLocalPreviewDetail(requestId);
     };
@@ -1370,7 +1369,9 @@ export class WorkshopPreviewSession {
     }
     if (response.kind === 'error') {
       this.#setState(incompleteState(this.#state, response.failure));
-      pending.reject(new WorkshopPreviewWorkerActionError(response.failure));
+      pending.reject(new WorkshopPreviewWorkerActionError(response.failure, {
+        cause: response.failure.exception,
+      }));
       return;
     }
 

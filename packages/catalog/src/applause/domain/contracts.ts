@@ -52,7 +52,6 @@ export type ApplauseFeaturedTop =
 
 /** Catalog version values are deliberately opaque inside Applause. */
 export type ApplauseVersionKey = string;
-export type ApplauseFeaturedTopByVersion = Record<ApplauseVersionKey, ApplauseFeaturedTop>;
 
 export function isNonNegativeSafeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;

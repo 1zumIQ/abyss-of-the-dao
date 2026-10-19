@@ -1,6 +1,7 @@
 'use client';
 
 import type { Envelope, ErrorEvent, EventHint, Transport } from '@sentry/core';
+import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
 
 import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
 import { readWorkshopErrorReportingPreference } from './error-reporting-preference';
@@ -13,10 +14,11 @@ export function sanitizeConsentedWorkshopBrowserSentryEvent(
   hint: EventHint,
 ): ErrorEvent | null {
   try {
-    // Sentry adds hint attachments after beforeSend; clear them at this boundary.
-    hint.attachments = [];
     if (!readWorkshopErrorReportingPreference().enabled) return null;
-    const sanitized = sanitizeWorkshopSentryEvent(event, hint, { allowOriginalError: true });
+    const sanitized = sanitizeWorkshopSentryEvent({
+      ...event,
+      contexts: { ...event.contexts, client: readBrowserDiagnosticContext(window) },
+    }, hint);
     if (sanitized !== null) sanitizedEvents.add(sanitized);
     return sanitized;
   } catch {
@@ -35,7 +37,7 @@ export function guardWorkshopBrowserTransport(transport: Transport): Transport {
         && sanitizedEvents.delete(payload);
       if (
         !wasSanitized
-        || envelope[1].length !== 1
+        || envelope[1].slice(1).some(([header]) => header.type !== 'attachment')
         || item?.[0].type !== 'event'
         || !readWorkshopErrorReportingPreference().enabled
       ) return Promise.resolve({});

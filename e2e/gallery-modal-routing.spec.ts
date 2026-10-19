@@ -26,7 +26,7 @@ async function expectLocation(page: Page, pathname: string, search = '') {
 
 async function expandModalDetails(dialog: Locator) {
   // The cue belongs to the dialog through aria-owns, outside its DOM subtree.
-  await dialog.page().getByRole('button', { name: '展开详情', exact: true }).click();
+  await dialog.page().getByRole('button', { name: "Expand details", exact: true }).click();
 }
 
 async function expectModalRouteReady(
@@ -99,14 +99,14 @@ test('Gallery modal keeps background state across target routes and history', as
 
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
 
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  await page.getByRole('button', { name: "Search characters" }).click();
+  const search = page.getByRole('searchbox', { name: "Search characters" });
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
 
   await expect(search).toHaveValue(TARGET_NAME);
   await expect(card).toBeVisible();
 
-  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
   await expect(search).toHaveValue(TARGET_NAME);
@@ -115,13 +115,13 @@ test('Gallery modal keeps background state across target routes and history', as
     `/v51/characters/${TARGET_NAME}`,
   )).toBe(true);
 
-  await characterDialog.getByRole('combobox', { name: '详情版本' }).click();
+  await characterDialog.getByRole('combobox', { name: "Detail version" }).click();
   await page.getByRole('option', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(v49CharacterDialog);
   await expect(v49CharacterDialog
-    .getByRole('combobox', { name: '详情版本' })).toHaveText('4.9');
+    .getByRole('combobox', { name: "Detail version" })).toHaveText('4.9');
   await expect(search).toHaveValue(TARGET_NAME);
   await expect.poll(() => requestedModalRoute(
     requestedUrls,
@@ -147,25 +147,42 @@ test('Gallery modal keeps background state across target routes and history', as
     '炼气期',
     V49_CULTIVATION_LORE_PATH,
   );
-  await cultivationDialog.getByRole('button', { name: '返回上一项' }).click();
+  await cultivationDialog.getByRole('button', { name: "Return to the previous item" }).click();
   const restoredLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
 
   await restoredLoreDialog
-    .getByRole('button', { name: '关闭详情' })
+    .getByRole('button', { name: "Close details" })
     .click();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
   await expect(search).toHaveValue(TARGET_NAME);
 
-  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
   await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
 
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('combobox', { name: 'Version', exact: true }).click();
+  await page.getByRole('option', { name: '4.9', exact: true }).click();
+  await expectLocation(page, '/v49');
+  await expect(search).toHaveValue('');
+  await search.fill(TARGET_NAME);
+  await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
+  const changedBackgroundDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+  // The same target needs its new source context, even while the first prefetch is fresh.
+  const changedContextPrefetch = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === V49_LORE_PATH && url.searchParams.has('_rsc')
+      && response.request().headers()['x-vinext-interception-context'] === '/v49';
+  });
+  await changedBackgroundDialog.getByRole('link').and(page.locator(`[href="${V49_LORE_PATH}"]`)).hover();
+  expect((await changedContextPrefetch).status()).toBe(200);
+
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toBeVisible();
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   const oldHiddenRoute = await request.get(
@@ -182,18 +199,18 @@ test('Gallery modal keeps background state across target routes and history', as
 
 test('rapid double close returns to the Gallery background route once', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  await page.getByRole('button', { name: "Search characters" }).click();
+  const search = page.getByRole('searchbox', { name: "Search characters" });
   await search.fill(TARGET_NAME);
 
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
   await expect(card).toBeVisible();
-  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
 
   // A second close while the first close transition still keeps the modal
   // mounted must not navigate a second time past the Gallery background.
-  await characterDialog.getByRole('button', { name: '关闭详情' }).dblclick();
+  await characterDialog.getByRole('button', { name: "Close details" }).dblclick();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
@@ -201,13 +218,13 @@ test('rapid double close returns to the Gallery background route once', async ({
 
 test('linked modal history returns to the previous modal layer', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '搜索人物' }).click();
+  await page.getByRole('button', { name: "Search characters" }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` })
+    .getByRole('link', { name: `View ${TARGET_NAME} details` })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
-  await characterDialog.getByRole('combobox', { name: '详情版本' }).click();
+  await characterDialog.getByRole('combobox', { name: "Detail version" }).click();
   await page.getByRole('option', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
@@ -220,23 +237,23 @@ test('linked modal history returns to the previous modal layer', async ({ page }
   await page.goBack();
   const restoredCharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(restoredCharacterDialog);
-  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 
   await page.getByRole('dialog', { name: TARGET_NAME, exact: true })
     .getByRole('link', { name: '境界' })
     .click();
   const reopenedLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
-  await reopenedLoreDialog.getByRole('button', { name: '返回上一项' }).click();
+  await reopenedLoreDialog.getByRole('button', { name: "Return to the previous item" }).click();
 
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
-  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
 test('linked modal navigation retains the current modal until the target is ready', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '搜索人物' }).click();
+  await page.getByRole('button', { name: "Search characters" }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` })
+    .getByRole('link', { name: `View ${TARGET_NAME} details` })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
@@ -286,7 +303,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
 
   const [wikiPage] = await Promise.all([
     page.waitForEvent('popup'),
-    loreDialog.getByRole('link', { name: '在道渊 WIKI 中打开' }).click(),
+    loreDialog.getByRole('link', { name: "Open in Daoyuan WIKI" }).click(),
   ]);
   await expect.poll(() => new URL(wikiPage.url()).pathname).toBe(V49_LORE_PATH);
   await wikiPage.close();
@@ -299,7 +316,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
     '炼气期',
     `/embed${V49_CULTIVATION_LORE_PATH}`,
   );
-  await cultivationDialog.getByRole('button', { name: '返回上一项' }).click();
+  await cultivationDialog.getByRole('button', { name: "Return to the previous item" }).click();
   const restoredLoreDialog = await expectModalRouteReady(
     page,
     '境界',
@@ -323,7 +340,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
     }
     window.addEventListener('message', handleMessage);
   }));
-  await restoredLoreDialog.getByRole('button', { name: '关闭详情' }).click();
+  await restoredLoreDialog.getByRole('button', { name: "Close details" }).click();
   await expect(closeMessage).resolves.toMatchObject({
     schemaVersion: 2,
     data: { source: 'daoyuan-embed', type: 'close' },
@@ -332,14 +349,14 @@ test('embed linked history returns to the previous modal document', async ({ pag
   await page.goBack();
 
   await expectModalRouteReady(page, TARGET_NAME, `/embed${V49_CHARACTER_PATH}`);
-  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
 test('desktop lore route and embed surfaces keep body scrolling actionable', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '搜索人物' }).click();
+  await page.getByRole('button', { name: "Search characters" }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` })
+    .getByRole('link', { name: `View ${TARGET_NAME} details` })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
@@ -368,7 +385,7 @@ test('changelog linked history returns to the previous modal layer', async ({ pa
   await page.goBack();
 
   await expectModalRouteReady(page, TARGET_NAME, V50_CHARACTER_PATH);
-  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
 test('rankings character links open in the shared route modal', async ({ page }) => {

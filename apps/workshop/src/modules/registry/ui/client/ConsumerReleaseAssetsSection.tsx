@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useEffect, useRef } from 'react';
 
 import type { ConsumerReleaseAssetItemV1 } from '@/modules/registry/domain/release-document-presentation';
@@ -13,11 +16,12 @@ export function ConsumerReleaseAssetsSection({
   onEnsure,
   regionId,
 }: Readonly<{
-  /** 全集顺序槽位;null 表示对应页尚未读取。 */
+  /** Slot in full inventory order; null means its page has not loaded. */
   images: readonly (ConsumerReleaseAssetItemV1 | null)[];
   onEnsure(): void;
   regionId: string;
 }>) {
+  const t = useTranslations(registryMessages);
   const ensuredRef = useRef(false);
   useEffect(() => {
     if (ensuredRef.current) return;
@@ -32,8 +36,8 @@ export function ConsumerReleaseAssetsSection({
       aria-labelledby={`${regionId}-assets-title`}
     >
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-assets-title`}>图片资源</h2>
-        <span className="c-pub-showcase__count">共 {images.length} 项</span>
+        <h2 id={`${regionId}-assets-title`}>{t("image_assets")}</h2>
+        <span className="c-pub-showcase__count">{t("total")} {images.length} {t("items")}</span>
       </div>
       <ReleaseImageGallery
         images={images.map((asset): ReleaseGalleryImage | null => (asset === null

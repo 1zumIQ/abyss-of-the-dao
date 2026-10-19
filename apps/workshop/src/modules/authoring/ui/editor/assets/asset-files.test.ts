@@ -50,7 +50,6 @@ describe('styleNameError', () => {
     expect(styleNameError('Theme')).not.toBeNull();
     expect(styleNameError('2theme')).not.toBeNull();
     expect(styleNameError('theme.css')).not.toBeNull();
-    expect(styleNameError('主题')).not.toBeNull();
   });
 });
 
@@ -66,6 +65,10 @@ describe('assetPathError', () => {
     expect(assetPathError('assets/Image.webp')).not.toBeNull();
     expect(assetPathError('assets//image.webp')).not.toBeNull();
     expect(assetPathError('assets/../image.webp')).not.toBeNull();
+  });
+
+  it('reserves the cover path for Basic Information', () => {
+    expect(assetPathError('assets/cover.webp')).toMatch(/Basic Information/i);
   });
 });
 

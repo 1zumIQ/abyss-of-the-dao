@@ -1,7 +1,11 @@
+'use client';
+
+import { messages } from '../messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import type {
   ApplauseBoardLatestPeriods,
@@ -25,13 +29,13 @@ export type RankingsPeriodNavProps = {
   nextHref?: Route;
 };
 
-const SEGMENTS: readonly { kind: ApplauseBoardPeriodKind; label: string }[] = [
-  { kind: 'weekly', label: '周榜' },
-  { kind: 'monthly', label: '月榜' },
-  { kind: 'yearly', label: '年榜' },
+const KINDS: readonly { kind: ApplauseBoardPeriodKind; label: keyof typeof messages.en }[] = [
+  { kind: 'weekly', label: 'weeklyBoard' },
+  { kind: 'monthly', label: 'monthlyBoard' },
+  { kind: 'yearly', label: 'yearlyBoard' },
 ];
 
-function segmentHref(
+function kindHref(
   kind: ApplauseBoardPeriodKind,
   latest: RankingsPeriodLatest,
 ): Route | undefined {
@@ -41,6 +45,11 @@ function segmentHref(
     : undefined;
 }
 
+/**
+ * Board toolbar: a sliding segmented switch selects the board kind (each
+ * opens its latest period), and one stepper pairs the previous/next arrows
+ * with the archive picker so the same control works at every width.
+ */
 export function RankingsPeriodNav({
   active,
   latest,
@@ -49,90 +58,64 @@ export function RankingsPeriodNav({
   previousHref,
   nextHref,
 }: RankingsPeriodNavProps) {
+  const t = useTranslations(messages);
+  const activeIndex = KINDS.findIndex(({ kind }) => kind === active);
   return (
-    <nav className="c-rankings-board__period-nav" aria-label="榜单周期">
-      <div className="c-rankings-board__period-row">
-        <PeriodArrow
+    <nav className="c-rankings-board__toolbar" aria-label={t('rankingPeriods')}>
+      <div
+        className="c-rankings-board__kinds"
+        role="group"
+        aria-label={t('rankingTypes')}
+        style={{ '--rankings-kind-index': activeIndex } as CSSProperties}
+      >
+        {KINDS.map(({ kind, label }) => {
+          const href = kindHref(kind, latest);
+          if (!href) {
+            return (
+              <span key={kind} className="c-rankings-board__kind" aria-disabled="true">
+                {t(label)}
+              </span>
+            );
+          }
+          return (
+            <Link
+              key={kind}
+              href={href}
+              prefetch={false}
+              aria-current={kind === active ? 'page' : undefined}
+              className="c-rankings-board__kind"
+            >
+              {t(label)}
+            </Link>
+          );
+        })}
+      </div>
+      <div className="c-rankings-board__stepper">
+        <PeriodStep
           href={previousHref}
           direction="previous"
-          label="上一期"
+          label={t('previousPeriod')}
           icon={<ChevronLeft aria-hidden="true" />}
         />
-        <div className="c-rankings-board__period-segments" role="group">
-          {SEGMENTS.map(({ kind, label }) => {
-            const href = segmentHref(kind, latest);
-            if (!href) {
-              return (
-                <span
-                  key={kind}
-                  className="c-rankings-board__period-segment"
-                  aria-disabled="true"
-                >
-                  {label}
-                </span>
-              );
-            }
-            return (
-              <Link
-                key={kind}
-                href={href}
-                prefetch={false}
-                aria-current={kind === active ? 'page' : undefined}
-                className="c-rankings-board__period-segment"
-              >
-                {label}
-              </Link>
-            );
-          })}
-          <span className="c-rankings-board__period-segments-divider" aria-hidden="true" />
-          <RankingsPeriodPicker
-            initialKind={active}
-            periods={periods}
-            currentPeriodId={currentPeriodId}
-          />
-        </div>
-        <PeriodArrow
+        <RankingsPeriodPicker
+          kind={active}
+          periods={periods}
+          latestPeriodId={latest[active]}
+          currentPeriodId={currentPeriodId}
+        />
+        <PeriodStep
           href={nextHref}
           direction="next"
-          label="下一期"
+          label={t('nextPeriod')}
           icon={<ChevronRight aria-hidden="true" />}
         />
       </div>
-      {previousHref || nextHref ? (
-        <div className="c-rankings-board__period-siblings">
-          {previousHref ? (
-            <Link
-              href={previousHref}
-              prefetch={false}
-              className="c-rankings-board__period-sibling"
-              rel="prev"
-            >
-              <ChevronLeft aria-hidden="true" />
-              上一期
-            </Link>
-          ) : null}
-          {currentPeriodId ? (
-            <span className="c-rankings-board__period-current">{currentPeriodId}</span>
-          ) : null}
-          {nextHref ? (
-            <Link
-              href={nextHref}
-              prefetch={false}
-              className="c-rankings-board__period-sibling"
-              rel="next"
-            >
-              下一期
-              <ChevronRight aria-hidden="true" />
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </nav>
   );
 }
 
-/** Desktop-only round arrow flanking the segments; a dimmed placeholder keeps the row symmetric. */
-function PeriodArrow({
+/** Stepper arrow; an inert placeholder keeps the period label centered at either end. */
+function PeriodStep({
   href,
   direction,
   label,
@@ -143,15 +126,14 @@ function PeriodArrow({
   label: string;
   icon: ReactNode;
 }) {
-  const className = `c-rankings-board__period-arrow c-rankings-board__period-arrow--${direction}`;
   if (!href) {
-    return <span className={className} aria-hidden="true">{icon}</span>;
+    return <span className="c-rankings-board__step" aria-hidden="true">{icon}</span>;
   }
   return (
     <Link
       href={href}
       prefetch={false}
-      className={className}
+      className="c-rankings-board__step"
       rel={direction === 'previous' ? 'prev' : 'next'}
       aria-label={label}
       title={label}
