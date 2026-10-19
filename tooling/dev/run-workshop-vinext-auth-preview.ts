@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 import { developmentPort } from '@daoyuan/config/development-ports';
 
+import { wikiDevelopmentOrigins } from './development-origins';
+
 const HOST = '127.0.0.1';
 const WIKI_PORT = developmentPort('wiki', process.env);
 const WORKSHOP_PORT = developmentPort('workshop', process.env);
@@ -237,6 +239,7 @@ async function main(): Promise<void> {
         ['--filter', '@daoyuan/wiki', 'dev:cloudflare'],
         {
           ...process.env,
+          ...wikiDevelopmentOrigins(process.env),
           DAOYUAN_WIKI_PORT: String(WIKI_PORT),
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
           WORKSHOP_ZONE_ORIGIN: `http://${HOST}:${WORKSHOP_PORT}`,
