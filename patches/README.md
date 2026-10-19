@@ -13,7 +13,11 @@ WebKit directory regression passes.
 
 ## Vinext 1.1.0
 
-`vinext@1.1.0` retains thirteen repository-owned capabilities:
+The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
+records each capability's original problem, Git provenance, retained boundaries,
+cross-capability interactions, regression owners, and dated verification limits.
+
+`vinext@1.1.0` retains fourteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -34,9 +38,11 @@ WebKit directory regression passes.
 - Cache directly matched Route Handlers at their original encoded pathname. Keep encoded/literal
   aliases isolated in both ISR and Response Store without changing the URL visible to handlers;
   route/parameter mismatches, rewrites and interception safeguards still veto unsafe sharing.
-- Canonicalize complete, context-free RSC navigation after internal rewrites, including locale
-  routing. Keep raw-request matches, interceptions, mounted slots and loading-shell behavior
-  unchanged; the resolved locale remains part of the response identity.
+- Canonicalize context-free RSC navigation and loading-shell prefetch after internal rewrites,
+  including locale routing. Shells without a route-level loading boundary remain eligible for
+  normalization; complete-response admission still decides whether they can be stored. Keep
+  shell/full representations and resolved locales separate, and retain raw-request, interception,
+  mounted-slot and private-response safeguards.
 - Omit the dynamic `[locale]` value from client state keys, so a language `router.refresh()`
   reconciles the same page instead of remounting it. Route params and response cache
   identities keep the locale.
@@ -44,6 +50,16 @@ WebKit directory regression passes.
   Resolve rewritten targets from fresh prefetch metadata before reusing a skeleton,
   preventing hidden-locale URLs from borrowing another page's loader. Full prefetch
   consumption and direct dynamic-route template reuse retain their existing paths.
+- Exclude resolved empty modal/default slot content from mounted-slot request context, looking
+  through only React fragments and the framework's redirect/segment wrappers. Pending or rejected
+  Flight nodes, arbitrary client components and nonempty slots remain contextual. Preserve slot
+  payloads and navigation/history semantics; do not remove server-side mounted-slot cache vetoes.
+
+Response caching and optimistic loading have separate eligibility rules. A context-free shell
+may be stored without a route-level loading boundary. Storage eligibility alone does not create
+a `LoadingBoundary` marker or an optimistic loading template. A loading-shell template still
+needs that marker, the response's route identity and fresh resolved-target metadata before a
+rewritten navigation can use it. Empty-slot classification does not relax those checks.
 
 Wiki and Workshop set `htmlLimitedBots: /.*/`, so metadata always renders in `<head>`. Vinext
 streams body metadata as parser-inserted markup that React does not own, which leaves the
@@ -77,7 +93,7 @@ boundary. Regressions use the installed adapters and substitute only storage/ren
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 13 identifies this release's thirteen capabilities. Old framework/browser wire readers
+Schema 14 identifies this release's fourteen capabilities. Old framework/browser wire readers
 and application schema readers are unchanged.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
