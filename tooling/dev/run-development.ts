@@ -8,6 +8,8 @@ import {
   type DevelopmentZone,
 } from '@daoyuan/config/development-ports';
 
+import { wikiDevelopmentOrigins } from './development-origins';
+
 const root = resolve(import.meta.dirname, '../..');
 const zonePorts = {
   wiki: developmentPort('wiki', process.env),
@@ -53,15 +55,11 @@ function developmentEnvironment(
     WORKSHOP_ZONE_ORIGIN: developmentOrigin('workshop'),
     DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
     SCRIPTS_ZONE_ORIGIN: developmentOrigin('scripts'),
-    // The wiki environment file pins 3000; keep auth, canonical URLs, and the
-    // predev Scripts asset build on the same origins as the actual listeners
-    // when the ports are shifted.
+    ...wikiDevelopmentOrigins(process.env),
+    // Keep the predev Scripts asset build on the shifted local origins too.
     ...(offset === 0
       ? {}
       : {
-        DAOYUAN_AUTH_ORIGIN: siteOrigin,
-        NEXT_PUBLIC_SITE_URL: siteOrigin,
-        NEXT_PUBLIC_CANONICAL_ORIGIN: siteOrigin,
         NEXT_PUBLIC_SCRIPT_APP_ORIGIN: siteOrigin,
         NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN: developmentOrigin('scripts'),
       }),
@@ -97,10 +95,11 @@ async function removeDevelopmentArtifacts(): Promise<void> {
 function runDevelopmentServer(
   provider: DevelopmentProvider,
   environment: NodeJS.ProcessEnv,
+  arguments_: readonly string[],
 ): void {
   const child = spawn(
     resolve(root, 'node_modules/.bin/turbo'),
-    ['run', `dev:${provider}`],
+    ['run', `dev:${provider}`, ...arguments_],
     {
       cwd: root,
       env: environment,
@@ -130,8 +129,14 @@ function runDevelopmentServer(
 
 async function main(): Promise<void> {
   const arguments_ = process.argv.slice(2);
-  const provider = parseProvider(arguments_);
-  const clean = arguments_.includes('--clean');
+  const separator = arguments_.indexOf('--');
+  const launcherArguments = separator === -1 ? arguments_ : arguments_.slice(0, separator);
+  const provider = parseProvider(launcherArguments);
+  const clean = launcherArguments.includes('--clean');
+  const forwardedArguments = [
+    ...launcherArguments.filter((argument) => argument !== '--clean' && argument !== '--vercel'),
+    ...(separator === -1 ? [] : arguments_.slice(separator)),
+  ];
   // Resolve (and validate) the provider environment before any destructive
   // cleanup so an unsupported combination fails without killing ports or
   // deleting caches.
@@ -140,7 +145,7 @@ async function main(): Promise<void> {
     releaseZonePorts();
     await removeDevelopmentArtifacts();
   }
-  runDevelopmentServer(provider, environment);
+  runDevelopmentServer(provider, environment, forwardedArguments);
 }
 
 void main().catch((error: unknown) => {
