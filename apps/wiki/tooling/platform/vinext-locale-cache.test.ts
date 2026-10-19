@@ -63,14 +63,14 @@ vi.mock('next/cache', () => import('vinext/shims/cache'));
 
 type Store = Parameters<typeof createVinextResponseStoreHandler>[0];
 type Revalidator = NonNullable<NonNullable<Parameters<Store['put']>[2]>['revalidator']>;
-type Representation = 'html' | 'rsc' | 'rsc-prefetch';
+type Representation = 'html' | 'rsc' | 'rsc-prefetch' | 'rsc-loading-shell';
 const privatePath = '/legal/privacy';
 const rankingsPath = '/applause/rankings';
 const accepted = { backingStoreUpdated: true, edgePurgeAccepted: true };
 
 // Keep routing, middleware, cache admission, keying and replay in the installed
 // runtime. Only the final page body and remote storage are fixture boundaries.
-function fixture() {
+function fixture(canUseCanonicalLoadingShell = true) {
   const entries = new Map<string, { response: Response; revalidator?: Revalidator }>();
   const pending: Promise<unknown>[] = [];
   const context = { waitUntil(promise: Promise<unknown>) { pending.push(promise); }, passThroughOnException() {} };
@@ -95,6 +95,7 @@ function fixture() {
   const environment = {} as Parameters<typeof handler.fetch>[1];
   const publicRoute = {
     isDynamic: true, pattern: '/[locale]/v53', page: {},
+    canUseCanonicalLoadingShell,
     routeSegments: ['[locale]', '(route-modal)', '[version]', '(gallery)'],
   };
   const privateRoute = {
@@ -137,7 +138,8 @@ function fixture() {
         const isPrivate = props.canonicalPathname === privatePath;
         const route = isPrivate ? privateRoute : props.canonicalPathname === rankingsPath ? rankingsRoute : publicRoute;
         const session = isPrivate ? (await headers()).get('cookie') ?? 'anonymous' : '';
-        const body = new Response(`${props.params.locale}:${session || 'public'}`).body!;
+        const content = `${props.params.locale}:${session || 'public'}`;
+        const body = new Response(props.renderMode === 'prefetch-loading-shell' ? `${content}:shell` : content).body!;
         const policyOptions = {
           isDraftMode: false, isDynamicError: false, isForceDynamic: false, isForceStatic: false,
           isProduction: true, isStaticEligible: true, revalidateSeconds: 300,
@@ -172,13 +174,16 @@ function fixture() {
     const requestHeadersWithRepresentation = new Headers(requestHeaders);
     requestHeadersWithRepresentation.set('Accept', representation === 'html' ? 'text/html' : 'text/x-component');
     if (representation !== 'html') requestHeadersWithRepresentation.set('RSC', '1');
-    if (representation === 'rsc-prefetch') {
+    if (representation === 'rsc-prefetch' || representation === 'rsc-loading-shell') {
       requestHeadersWithRepresentation.set('Next-Router-Prefetch', '1');
       requestHeadersWithRepresentation.set('Next-Router-Segment-Prefetch', '1');
       requestHeadersWithRepresentation.set('Next-Router-State-Tree', encodeURIComponent(JSON.stringify(['v53', {}])));
       requestHeadersWithRepresentation.set('Next-Url', '/v53');
       requestHeadersWithRepresentation.set('X-Vinext-RSC-State-Fingerprint', 'visible-route-state');
       requestHeadersWithRepresentation.set('X-Vinext-Client-Reuse-Manifest', 'visible-client-elements');
+    }
+    if (representation === 'rsc-loading-shell') {
+      requestHeadersWithRepresentation.set('X-Vinext-Rsc-Render-Mode', 'prefetch-loading-shell');
     }
     const path = representation !== 'html'
       ? await createRscRequestUrl(pathname, requestHeadersWithRepresentation)
@@ -251,14 +256,36 @@ describe('hidden locale rewrite response caching', () => {
     expect(new Set(await replay())).toEqual(new Set(['en:public', 'zh:public']));
   });
 
-  it.each(['html', 'rsc'] as const)('retains session cookies and rejects private %s from storage', async representation => {
+  it.each([true, false])('shares rewritten loading shells with route loading eligibility %s', async hasLoadingBoundary => {
+    const { fetchPage, replay } = fixture(hasLoadingBoundary);
+    for (const locale of ['en', 'zh']) {
+      const requestHeaders = { Cookie: `daoyuan.locale=${locale}` };
+      const shell = await fetchPage('rsc-loading-shell', requestHeaders);
+      expect(shell.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+      expect(shell.body).toBe(`${locale}:public:shell`);
+      const hit = await fetchPage('rsc-loading-shell', requestHeaders);
+      expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+      expect(hit.body).toBe(shell.body);
+
+      const navigation = await fetchPage('rsc', requestHeaders);
+      expect(navigation.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+      expect(navigation.body).toBe(`${locale}:public`);
+      expect((await fetchPage('rsc', requestHeaders)).response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    }
+    expect(new Set(await replay())).toEqual(new Set([
+      'en:public:shell', 'zh:public:shell', 'en:public', 'zh:public',
+    ]));
+  });
+
+  it.each(['html', 'rsc', 'rsc-loading-shell'] as const)('retains session cookies and rejects private %s from storage', async representation => {
     const { fetchPage, entries } = fixture();
     const firstCookie = 'daoyuan.locale=zh; __Host-daoyuan-session=first';
     const secondCookie = 'daoyuan.locale=zh; __Host-daoyuan-session=second';
     const first = await fetchPage(representation, { Cookie: firstCookie }, privatePath);
     const second = await fetchPage(representation, { Cookie: secondCookie }, privatePath);
-    expect(first.body).toBe(`zh:${firstCookie}`);
-    expect(second.body).toBe(`zh:${secondCookie}`);
+    const suffix = representation === 'rsc-loading-shell' ? ':shell' : '';
+    expect(first.body).toBe(`zh:${firstCookie}${suffix}`);
+    expect(second.body).toBe(`zh:${secondCookie}${suffix}`);
     for (const { response } of [first, second]) {
       expect(response.headers.get('Cache-Control')).toMatch(/no-store|private/u);
       expect(response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
