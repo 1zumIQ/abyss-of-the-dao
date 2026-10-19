@@ -29,7 +29,14 @@ export async function startStaticReactSpa({
   conditions,
   stylesheet,
   compiledStyles,
-}: { directory?: URL; conditions?: string[]; stylesheet?: URL; compiledStyles?: string } = {}): Promise<StaticReactSpa> {
+  define,
+}: {
+  directory?: URL;
+  conditions?: string[];
+  stylesheet?: URL;
+  compiledStyles?: string;
+  define?: Readonly<Record<string, string>>;
+} = {}): Promise<StaticReactSpa> {
   const [buildResult, html] = await Promise.all([
     build({
       absWorkingDir: fileURLToPath(directory),
@@ -38,6 +45,7 @@ export async function startStaticReactSpa({
       define: {
         'process.env': '{}',
         'process.env.NODE_ENV': JSON.stringify('test'),
+        ...define,
       },
       entryNames: '[name]',
       entryPoints: { bundle: 'app.tsx', ...(stylesheet ? { styles: fileURLToPath(stylesheet) } : {}) },

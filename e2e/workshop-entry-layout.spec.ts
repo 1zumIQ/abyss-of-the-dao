@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import { startEntryLayoutFixture } from '../apps/workshop/tooling/browser-fixtures/entry-layout/server';
 import type { StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
@@ -9,6 +9,23 @@ test.beforeAll(async () => {
   fixture = await startEntryLayoutFixture();
 });
 test.afterAll(async () => { await fixture?.close(); });
+
+// Kept literal: the Playwright config compiles this file with E2E resolution,
+// which does not map Workshop source aliases used by read-models.ts.
+const regexFixtureScriptName = '玲月灵 · 地点';
+const regexFixtureExpression = String.raw`/\[LingPlace\](?:(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::))*).*$/gu`;
+const regexFixtureReplacement = String.raw`$1\n地点：玲月灵`;
+const editedRegexSuffix = '地点';
+
+async function openRegexFixture(context: BrowserContext) {
+  const regexFixture = await startEntryLayoutFixture('long-regex');
+  const page = await context.newPage();
+  await page.goto(`${regexFixture.origin}/workshop/drafts/layout/entries`);
+  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Script name', { exact: true })).toHaveValue(regexFixtureScriptName);
+  await page.evaluate(() => document.fonts.ready);
+  return { page, close: regexFixture.close, origin: regexFixture.origin };
+}
 
 async function openWorkspace(page: Page, listOnly = false) {
   await page.goto(`${fixture.origin}/workshop/drafts/layout/entries${listOnly ? '?list' : ''}`);
@@ -206,6 +223,137 @@ test('the final entry remains reachable with long details, loading skeletons, sc
   const geometry = await expectFinalEntryVisible(page);
   await test.info().attach('short-final-geometry', { body: JSON.stringify(geometry, null, 2), contentType: 'application/json' });
   await page.screenshot({ path: test.info().outputPath('desktop-short.png') });
+});
+
+test.describe('long regex expressions', () => {
+  test('the match expression stays inside its field and scrolls to both ends', async ({ context }) => {
+    const { page, close } = await openRegexFixture(context);
+    try {
+      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
+      const expression = page.getByRole('textbox', { name: 'Match expression', exact: true });
+      const field = article.getByRole('group').filter({ has: expression });
+
+      for (const viewport of [
+        { width: 1600, height: 900, label: 'desktop' },
+        { width: 1440, height: 900, label: 'laptop' },
+        { width: 1024, height: 900, label: 'compact' },
+        { width: 390, height: 700, label: 'narrow' },
+      ]) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await waitForStableEntryGeometry(article);
+        const layout = await field.evaluate((element) => {
+          const viewportRect = { left: 0, right: innerWidth };
+          const fieldRect = element.getBoundingClientRect();
+          const panel = element.closest('article')!.getBoundingClientRect();
+          return {
+            field: { left: fieldRect.left, right: fieldRect.right },
+            panel: { left: panel.left, right: panel.right },
+            viewport: viewportRect,
+          };
+        });
+        // The workshop shell clips horizontal overflow, so page scrollWidth
+        // stays at the viewport even when the editor is clipped. These bounds
+        // are the containment oracle instead.
+        expect(layout.field.left, `${viewport.label}: field starts inside the panel`).toBeGreaterThanOrEqual(layout.panel.left - 1);
+        expect(layout.field.right, `${viewport.label}: field ends inside the panel`).toBeLessThanOrEqual(layout.panel.right + 1);
+        expect(layout.panel.right, `${viewport.label}: panel stays inside the viewport`).toBeLessThanOrEqual(layout.viewport.right + 1);
+
+        await expression.click();
+        await page.keyboard.press('ControlOrMeta+End');
+        const end = await expression.evaluate(async (element) => {
+          const scroller = (() => {
+            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
+            }
+            return null;
+          })();
+          // CodeMirror measures the caret after the keydown handler requests
+          // scrollIntoView, so wait for the resulting frame before reading it.
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const selection = document.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          const caret = range?.getBoundingClientRect() ?? null;
+          return {
+            caretRight: caret?.right ?? null,
+            viewportRight: scroller?.getBoundingClientRect().right ?? null,
+            scrollLeft: scroller?.scrollLeft ?? null,
+            scrollWidth: scroller?.scrollWidth ?? null,
+            clientWidth: scroller?.clientWidth ?? null,
+          };
+        });
+        expect(end.caretRight, `${viewport.label}: the end caret is laid out`).not.toBeNull();
+        expect(end.viewportRight, `${viewport.label}: the editor keeps an internal horizontal scroller`).not.toBeNull();
+        expect(end.scrollLeft, `${viewport.label}: the editor scrolls toward the end`).toBeGreaterThan(0);
+        expect(end.scrollWidth!, `${viewport.label}: the expression overflows the editor internally`).toBeGreaterThan(end.clientWidth!);
+        expect(end.caretRight!, `${viewport.label}: the end caret stays within the visible editor`).toBeLessThanOrEqual(end.viewportRight! + 1);
+
+        await page.keyboard.press('ControlOrMeta+Home');
+        const start = await expression.evaluate(async () => {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const selection = document.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          const caret = range?.getBoundingClientRect() ?? null;
+          return { caretLeft: caret?.left ?? null, caretRight: caret?.right ?? null };
+        });
+        expect(start.caretLeft, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
+        expect(start.caretRight, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
+        expect(start.caretLeft!, `${viewport.label}: the beginning caret is not clipped`).toBeGreaterThanOrEqual(layout.field.left - 1);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  test('copying and editing preserve the exact expression bytes', async ({ context }) => {
+    const { page, close, origin } = await openRegexFixture(context);
+    try {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
+      const expression = article.getByRole('textbox', { name: 'Match expression', exact: true });
+
+      await expression.click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('ControlOrMeta+C');
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(regexFixtureExpression);
+
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(editedRegexSuffix);
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('ControlOrMeta+C');
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
+
+      await page.route('**/workshop/api/drafts/*/entries/*', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.abort();
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({
+            schemaVersion: 1,
+            data: { draftId: '019f7920-0000-7000-8000-000000000001', revision: 2, changed: true, payloadBytes: 1 },
+          }),
+        });
+      });
+      const saved = page.waitForRequest((request) => (
+        request.method() === 'PUT' && /\/workshop\/api\/drafts\/[^/]+\/entries\/[^/]+$/u.test(request.url())
+      ));
+      await page.getByRole('button', { name: 'Save changes now', exact: true }).click();
+      const body = (await (await saved).postDataJSON()) as {
+        schemaVersion: number;
+        data: { entry: { type: string; content: { findRegex: string; replaceString: string } } };
+      };
+      expect(body.schemaVersion).toBe(1);
+      expect(body.data.entry.type).toBe('regex');
+      expect(body.data.entry.content.findRegex).toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
+      expect(body.data.entry.content.replaceString).toBe(regexFixtureReplacement);
+    } finally {
+      await close();
+    }
+  });
 });
 
 test('narrow screens can reach the final entry and return from its detail to the list', async ({ page }) => {
