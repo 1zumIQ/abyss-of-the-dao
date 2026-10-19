@@ -15,9 +15,6 @@ import {
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
-import type {
-  WorkshopActor,
-} from '@/modules/identity/domain';
 import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
@@ -35,7 +32,6 @@ import {
   publicationAssetImageMetadata,
   type FrozenPublicationPlan,
   type PublicationBuildData,
-  type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailurePhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
@@ -100,18 +96,6 @@ export type WorkshopPublicationAdministrationService = Readonly<{
   listPublicationOperations(
     query: PublicationOperationsReadQuery,
   ): Promise<PublicationOperationsRead>;
-}>;
-
-export type WorkshopPublicationAdministrationMutationService<Transaction> = Readonly<{
-  registerManualRetry(record: Readonly<{
-    actor: WorkshopActor;
-    transaction: Transaction;
-    releasePublicationId: string;
-    clientRequestId: string;
-  }>): Promise<Readonly<{
-    changed: boolean;
-    preparation: PublicationWorkflowDispatchPreparation;
-  }>>;
 }>;
 
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{

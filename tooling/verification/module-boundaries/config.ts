@@ -2600,9 +2600,13 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/publication/server/request-orchestration-runtime.ts',
-        importPath:
-          '@/modules/publication/server/request-orchestration-runtime',
+          'apps/workshop/src/modules/publication/server/manual-retry.ts',
+        importPath: '@/modules/publication/server/manual-retry',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/server/workflow-start.ts',
+        importPath: '@/modules/publication/server/workflow-start',
       },
       {
         entryFile:
@@ -3180,12 +3184,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/review/server/publication-read-operations.ts',
         importPath:
           '@/modules/review/server/publication-read-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/publication-retry-operation.ts',
-        importPath:
-          '@/modules/review/server/publication-retry-operation',
       },
       {
         entryFile:
@@ -5467,6 +5465,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.server', to: 'workshop.dymod.server' },
   { from: 'workshop.publication.server', to: 'workshop.identity.domain' },
   { from: 'workshop.publication.server', to: 'workshop.identity.server' },
+  { from: 'workshop.publication.server', to: 'workshop.mutation-outcome' },
   { from: 'workshop.publication.server', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.server', to: 'workshop.observability' },
   { from: 'workshop.publication.server', to: 'workshop.registry.server' },

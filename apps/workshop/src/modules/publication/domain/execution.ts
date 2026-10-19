@@ -554,17 +554,6 @@ export const publicationWorkflowResultCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const publicationWorkflowDispatchPreparationSchema = z.discriminatedUnion(
-  'status',
-  [
-    z.strictObject({
-      status: z.literal('ready'),
-      input: publicationWorkflowInputDataSchemaV1,
-    }),
-    z.strictObject({ status: z.literal('terminal') }),
-  ],
-);
-
 export type PublicationWorkflowInputDataV1 = z.infer<
   typeof publicationWorkflowInputDataSchemaV1
 >;
@@ -687,9 +676,6 @@ export type PublicationWorkflowResultDataV1 = z.infer<
 >;
 export type PublicationWorkflowResultEnvelopeV1 = z.infer<
   typeof publicationWorkflowResultEnvelopeSchemaV1
->;
-export type PublicationWorkflowDispatchPreparation = z.infer<
-  typeof publicationWorkflowDispatchPreparationSchema
 >;
 
 export type PublicationWorkflowFence = PublicationExecutionFenceV1;
