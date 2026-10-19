@@ -83,7 +83,7 @@ export function createWorkshopDraftAssetHttpHandlers(
   function assertMutationBoundary(request: Request, operation: string): Response | null {
     return rejectWorkshopBrowserMutation(
       request, dependencies.environment, 'authoring', operation,
-      code => workshopDraftAssetError(code, code === 'FORBIDDEN' ? 403 : 503),
+      workshopDraftAssetError,
     );
   }
 
