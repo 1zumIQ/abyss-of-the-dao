@@ -13,7 +13,7 @@ WebKit directory regression passes.
 
 ## Vinext 1.1.0
 
-`vinext@1.1.0` retains twelve repository-owned capabilities:
+`vinext@1.1.0` retains thirteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -40,6 +40,10 @@ WebKit directory regression passes.
 - Omit the dynamic `[locale]` value from client state keys, so a language `router.refresh()`
   reconciles the same page instead of remounting it. Route params and response cache
   identities keep the locale.
+- Learn optimistic loading templates from the response's concrete route identity.
+  Resolve rewritten targets from fresh prefetch metadata before reusing a skeleton,
+  preventing hidden-locale URLs from borrowing another page's loader. Full prefetch
+  consumption and direct dynamic-route template reuse retain their existing paths.
 
 Wiki and Workshop set `htmlLimitedBots: /.*/`, so metadata always renders in `<head>`. Vinext
 streams body metadata as parser-inserted markup that React does not own, which leaves the
@@ -73,7 +77,7 @@ boundary. Regressions use the installed adapters and substitute only storage/ren
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 12 identifies this release's twelve capabilities. Old framework/browser wire readers
+Schema 13 identifies this release's thirteen capabilities. Old framework/browser wire readers
 and application schema readers are unchanged.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
