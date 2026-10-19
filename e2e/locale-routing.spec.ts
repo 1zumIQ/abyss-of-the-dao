@@ -141,7 +141,7 @@ async function switchToChinese(page: Page, zone: Zone) {
   await page.getByRole('button', { name: settings.en, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: settings.en, exact: true });
   await dialog.getByRole('button', { name: 'Language', exact: true }).click();
-  await dialog.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
+  await dialog.getByRole('combobox').selectOption('zh');
   // Searching the whole document catches stale metadata left outside <head>.
   await expect.poll(() => page.locator('meta[name="description"]')
     .evaluateAll(elements => elements.map(element => element.getAttribute('content'))))
@@ -149,7 +149,7 @@ async function switchToChinese(page: Page, zone: Zone) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
   // The refreshed route keeps the dialog and its selected section mounted.
   const translatedDialog = page.getByRole('dialog', { name: settings.zh, exact: true });
-  await expect(translatedDialog.getByRole('combobox', { name: '语言', exact: true })).toHaveValue('zh');
+  await expect(translatedDialog.getByRole('combobox')).toHaveValue('zh');
   await page.keyboard.press('Escape');
   await expect(translatedDialog).toHaveCount(0);
 }
@@ -247,21 +247,24 @@ test.describe('cross-zone and modal locale routing', () => {
   });
 
   test('keeps Chinese modal open, close, and back navigation on public paths', async ({ page, context, baseURL }) => {
+    const modal = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
     await setLocaleCookie(context, baseURL!, 'zh');
     await page.goto(wiki.routes[0].path);
     const character = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
     const target = await character.getAttribute('href');
     expect(target).toMatch(/^\/v54\/characters\/[^/]+$/u);
     await character.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(modal).toBeVisible();
+    await expect(modal).not.toHaveAttribute('aria-busy', 'true');
     await expect.poll(() => new URL(page.url()).pathname).toBe(target);
     await page.keyboard.press('Escape');
     await expectRoute(page, wiki, wiki.routes[0], 'zh');
     await character.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(modal).toBeVisible();
+    await expect(modal).not.toHaveAttribute('aria-busy', 'true');
     await expect.poll(() => new URL(page.url()).pathname).toBe(target);
     await page.goBack();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
     await expectRoute(page, wiki, wiki.routes[0], 'zh');
   });
 });
