@@ -14,13 +14,15 @@ import {
 } from '../navigation/static-react-spa';
 
 type FixtureReadModelsModule = Readonly<{
-  createEntryLayoutReadModels: () => Readonly<{
+  createEntryLayoutReadModels: (mode?: 'worldbook' | 'long-regex') => Readonly<{
     draftId: string;
     models: readonly Readonly<{ entryId: string }>[];
   }>;
 }>;
 
-export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
+export async function startEntryLayoutFixture(
+  mode: 'worldbook' | 'long-regex' = 'worldbook',
+): Promise<StaticReactSpa> {
   const directory = new URL('.', import.meta.url);
   const stylesheet = new URL('../../../src/app/globals.css', directory);
   const [compiledStyles, readModelsBuild] = await Promise.all([
@@ -47,7 +49,7 @@ export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
   try {
     await writeFile(bundlePath, readModelsCode);
     const readModelsModule = require(bundlePath) as FixtureReadModelsModule;
-    readModels = readModelsModule.createEntryLayoutReadModels();
+    readModels = readModelsModule.createEntryLayoutReadModels(mode);
   } finally {
     delete require.cache[bundlePath];
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -57,7 +59,12 @@ export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
     `/workshop/api/drafts/${draftId}/entries/${model.entryId}`,
     JSON.stringify({ schemaVersion: 1, data: model }),
   ]));
-  const spa = await startStaticReactSpa({ directory, conditions: ['cloudflare', 'style'], stylesheet });
+  const spa = await startStaticReactSpa({
+    directory,
+    conditions: ['cloudflare', 'style'],
+    stylesheet,
+    define: { __ENTRY_LAYOUT_FIXTURE_MODE__: JSON.stringify(mode) },
+  });
   const server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1');
