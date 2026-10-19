@@ -9,6 +9,7 @@ import {
   type PublicationWorkflowStepExecution,
 } from '@/modules/publication/domain';
 import { reportWorkshopFailure } from '@/platform/observability/server';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   classifyFailure(
@@ -49,7 +50,9 @@ export async function executePublicationWorkflowOperation<
   try {
     return Object.freeze({
       status: 'completed' as const,
-      value: options.valueSchema.parse(await options.operation()),
+      value: await traceOperation(`publication.${options.phase}`, async () => (
+        options.valueSchema.parse(await options.operation())
+      )),
     });
   } catch (error) {
     const classified = classifyPublicationWorkflowOperationFailure(

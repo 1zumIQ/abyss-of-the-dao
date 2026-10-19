@@ -1,7 +1,5 @@
 import 'server-only';
 
-export const WORKSHOP_CDN_PROVIDER = 'vercel' as const;
-
 export function createWorkshopProviderCacheHeaders(
   cdnCacheControl: string,
   cacheTag?: string,

@@ -4,7 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { recordWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopPackageCreateHttpHandlers } from './authoring-package-create-handlers';
@@ -100,7 +100,7 @@ describe('Workshop package-create HTTP handlers', () => {
       code: '23505',
       constraint: 'workshop_packages_mod_owner_slug_unique',
     });
-    recordWorkshopFailurePhase(error, 'profile_mutation', 12);
+    recordFailurePhase(error, 'profile_mutation', 12);
     const handlers = createWorkshopPackageCreateHttpHandlers({
       requestIdentity: requestIdentity(error),
       environment,

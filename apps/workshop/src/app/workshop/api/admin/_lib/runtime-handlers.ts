@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopPublisherAdministrationRequestService,
+  createWorkshopPublisherAdministrationRuntime,
 } from '@/modules/identity/server/publisher-administration-runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -16,11 +16,16 @@ import {
 } from './handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService:
+  ReturnType<typeof createWorkshopPublisherAdministrationRuntime> | undefined;
 
 export const workshopPublisherAdminHttpHandlers =
   createWorkshopPublisherAdminHttpHandlers({
-    getRequestService: () => getWorkshopPublisherAdministrationRequestService(
-      requestIdentity,
+    getRequestService: () => (
+      requestService ??= createWorkshopPublisherAdministrationRuntime(
+        requestIdentity,
+      )
     ),
     requirePrimarySession: requirePrimaryAdministrationSession,
     mutationBoundary: { evaluate: evaluateWorkshopBrowserMutation },

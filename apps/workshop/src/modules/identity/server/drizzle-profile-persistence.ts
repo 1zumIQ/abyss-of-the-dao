@@ -17,11 +17,7 @@ import {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-  transferWorkshopFailurePhase,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { and, eq, lte, or } from 'drizzle-orm';
 
 import {
@@ -100,7 +96,7 @@ function rethrowProfilePersistenceError(error: unknown): never {
       'IDENTITY_CONFLICT',
       'Workshop identity maintenance conflicts with another profile',
     );
-    transferWorkshopFailurePhase(error, mapped);
+    transferFailurePhase(error, mapped);
     throw mapped;
   }
   throw error;
@@ -391,7 +387,7 @@ export function createDrizzleProfilePersistence(
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
   return Object.freeze({
     async findProfile(rawLookup) {
-      const lookup = runWorkshopFailurePhaseSync(
+      const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
       );
       try {
@@ -404,13 +400,13 @@ export function createDrizzleProfilePersistence(
           },
         ));
         if (!resolution) return null;
-        const maintenance = await runWorkshopFailurePhase('profile_prepare', () => (
+        const maintenance = await runFailurePhase('profile_prepare', () => (
           maintainReadProfile(execute, lookup, resolution, publicProjectionProducer)
         ));
         if (!maintenance) return null;
         const { registryRequestId } = maintenance;
         if (registryRequestId !== null) {
-          runWorkshopFailurePhaseSync(
+          runFailurePhaseSync(
             'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
           );
         }
@@ -430,7 +426,7 @@ export function createDrizzleProfilePersistence(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopExistingProfileOutcome<Result> | null> {
-      const lookup = runWorkshopFailurePhaseSync(
+      const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
       );
       try {
@@ -441,7 +437,7 @@ export function createDrizzleProfilePersistence(
             if (!resolution) return null;
             return Object.freeze({
               resolution,
-              result: await runWorkshopFailurePhase(
+              result: await runFailurePhase(
                 'profile_callback', () => callback(resolution.actor, transaction),
               ),
             });
@@ -452,13 +448,13 @@ export function createDrizzleProfilePersistence(
           },
         ));
         if (!outcome) return null;
-        const maintenance = await runWorkshopFailurePhase('profile_prepare', () => (
+        const maintenance = await runFailurePhase('profile_prepare', () => (
           maintainReadProfile(execute, lookup, outcome.resolution, publicProjectionProducer)
         ));
         if (!maintenance) return null;
         const { registryRequestId } = maintenance;
         if (registryRequestId !== null) {
-          runWorkshopFailurePhaseSync(
+          runFailurePhaseSync(
             'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
           );
         }
@@ -476,10 +472,10 @@ export function createDrizzleProfilePersistence(
     },
 
     async withMutationProfile(rawInput, mutation) {
-      const lookup = runWorkshopFailurePhaseSync(
+      const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawInput),
       );
-      const creation = runWorkshopFailurePhaseSync(
+      const creation = runFailurePhaseSync(
         'profile_prepare', () => validateCreation(rawInput),
       );
       try {
@@ -546,7 +542,7 @@ export function createDrizzleProfilePersistence(
             }
             await assertProfileUsageExists(transaction, resolved.resolution.actor.profileId);
             const { resolution } = resolved;
-            const result = await runWorkshopFailurePhase(
+            const result = await runFailurePhase(
               'profile_mutation', async () => unwrapMutationDecision(
                 await mutation(resolution.actor, transaction),
               ),
@@ -560,7 +556,7 @@ export function createDrizzleProfilePersistence(
         ));
         const { registryRequestId } = outcome;
         if (registryRequestId !== null) {
-          runWorkshopFailurePhaseSync(
+          runFailurePhaseSync(
             'metadata_handoff', () => deferRegistryRequest?.(registryRequestId),
           );
         }
@@ -570,7 +566,7 @@ export function createDrizzleProfilePersistence(
         });
       } catch (error) {
         if (error instanceof WorkshopProfileMutationRollback) {
-          transferWorkshopFailurePhase(error, error.reason);
+          transferFailurePhase(error, error.reason);
           throw error.reason;
         }
         return rethrowProfilePersistenceError(error);

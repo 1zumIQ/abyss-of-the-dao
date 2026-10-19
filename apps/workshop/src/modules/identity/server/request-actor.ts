@@ -4,10 +4,7 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
@@ -56,13 +53,13 @@ export function createWorkshopRequestIdentity<Transaction>(
     ...readOnlyIdentity,
 
     async withExistingActor(request, callback, environment = process.env) {
-      const session = await runWorkshopFailurePhase(
+      const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );
       if (!session) return null;
       return identityService.withExistingActor(
         session,
-        runWorkshopFailurePhaseSync(
+        runFailurePhaseSync(
           'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
         ),
         callback,
@@ -70,7 +67,7 @@ export function createWorkshopRequestIdentity<Transaction>(
     },
 
     async withMutationActor(request, mutation, environment = process.env) {
-      const session = await runWorkshopFailurePhase(
+      const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );
       if (!session) {
@@ -81,7 +78,7 @@ export function createWorkshopRequestIdentity<Transaction>(
       }
       return identityService.withMutationActor(
         session,
-        runWorkshopFailurePhaseSync(
+        runFailurePhaseSync(
           'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
         ),
         mutation,

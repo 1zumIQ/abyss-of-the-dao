@@ -56,29 +56,64 @@ OTLP destination is configured. Platform sampling can still reduce retained
 events. Native request, CPU, duration and outcome metrics remain owned by
 Cloudflare; application code does not duplicate these counters.
 
-Tracing automatically covers handler, fetch, binding and RPC calls. Each Workshop
-failure log runs inside a child span named
-`workshop.failure: <subsystem>.<operation>`. This is a short diagnostic span; its
-duration is not the failed operation's duration. The observed operation duration,
-when available, is `workshop.failure.duration_ms`.
+Tracing automatically covers handler, fetch, binding and RPC calls. Wiki and
+Workshop use the same `@daoyuan/monitoring/tracing` entry for application operations.
+`traceOperation(name, operation)` accepts a fixed business name, waits until the
+promise settles and preserves its result or original rejection. Package-internal
+conditional imports select Cloudflare's native `tracing.enterSpan()` under the
+`workerd` condition. Vercel and Node tooling use the default implementation;
+selecting Cloudflare app adapters alone does not load Worker-only APIs into Node.
+Business modules do not import providers or native Span types.
+Rejected Cloudflare operations set span status to `error`; tracing does not log,
+classify exceptions, copy raw errors into attributes or install another SDK.
 
-Abbreviated attributes beginning with `.` below use the `workshop.failure` prefix.
+`@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
+diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
+transfer through an owner's error mapping. It preserves the originating error for
+application classifiers while exposing only phase/time through `readFailurePhase`.
+The synchronous helper records diagnostics without creating spans for small
+synchronous operations. Workshop retains its allowlisted error classification and
+safe report projection; those business rules are not part of the shared tracker.
 
-| Trace display fields | Attributes |
-| --- | --- |
-| Summary and severity | `workshop.failure.summary`, `workshop.failure.level` |
-| Correlation | `workshop.failure_id`, `workshop.action_id`, `workshop.request_id` |
-| Application context | `workshop.environment`, `workshop.boundary`, `workshop.subsystem`, `workshop.operation` |
-| Failure details | `workshop.failure.kind`, `.phase`, `.classification`, `.code`, `.reason`, `.field` |
-| Timing and recovery | `workshop.failure.duration_ms`, `.provider_status`, `.retryable` |
-| HTTP context | `workshop.failure.http_status`, `.http_code`, `.method`, `.route_type` |
+The operation names contain no request, package, draft, Redis key or asset IDs:
 
-Optional attributes are omitted when absent. Each log has its own span so a
-later failure cannot inherit an earlier failure's optional fields: Cloudflare
-ignores `undefined` attribute values rather than clearing them. Native HTTP/RPC
-span names and statuses stay owned by the platform. Attributes contain no raw
-exception, SQL, headers, request body or user identity. Trace failures neither
-suppress nor duplicate the diagnostic log or change application control flow.
+- Workshop keeps existing diagnostic phases such as `registry_read`,
+  `registry_current_read`, `registry_index_read`, `download_counts_snapshot`,
+  database, identity, draft, validation and submission phases.
+- Publication uses `publication.register_attempt`, `publication.publish_assets`,
+  `publication.build_artifact`, `publication.prepare_registry_publication` and
+  `publication.publish_registry_snapshot`. These wrap actual operation attempts;
+  durable waits, retry delays and replayed steps are outside the spans. They call
+  `traceOperation` directly without adding a failure-phase enum or classification.
+- Wiki traces its applause read/write operations as `wiki.applause.*` and records
+  Redis diagnostics as `wiki.redis.get`, `.getdel`, `.set`, `.hmget`, `.script` and
+  `.ping`. EVALSHA and its existing NOSCRIPT fallback remain one logical script
+  operation. Existing applause/readiness failure logs include phase/time when
+  present; their sampling, rate limiting and response contracts are unchanged.
+
+Platform fetch, R2, Hyperdrive and framework spans still own individual platform
+calls. The application spans identify business work across those calls.
+
+There is no separate `workshop.failure` span around console writes. Such a span
+measured logging time, not the failed operation. Failure IDs, safe classifications
+and the deepest failed phase's `error.durationMs` remain in the existing structured
+log. Correlate that log with operation spans using its invocation and trace IDs.
+
+### Interpreting missing or zero durations
+
+- Logs and Issues can exist without a persisted trace. Production trace sampling
+  is 10%; Preview is 100%. Head sampling happens before the outcome is known, so
+  adding a span cannot recover a previously unsampled failure. Invocation logs
+  still provide `wallTimeMs` and `cpuTimeMs` when the runtime records them.
+- Workers does not advance its observable clock until I/O occurs. Synchronous
+  computation and some platform operations can therefore report `0 ms`. Do not
+  add timers, dummy I/O or a minimum duration to fabricate timing precision.
+- An Issue's trail is a snapshot taken at the failure, not a completed waterfall.
+  An `ongoing` trail entry does not by itself prove a leaked span. CPU termination
+  can also prevent application cleanup from completing.
+- Native span duration and invocation wall/CPU time describe different scopes.
+  `error.durationMs` describes only the deepest annotated failed phase. None is a
+  substitute for the others.
 
 Workshop console records retain the existing strict `workshop.failure` format.
 Filter by its structured subsystem, operation, phase and failure ID. Warning-level

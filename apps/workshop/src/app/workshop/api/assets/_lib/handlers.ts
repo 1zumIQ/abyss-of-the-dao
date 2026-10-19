@@ -47,7 +47,7 @@ import {
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@/platform/observability';
 import { reportWorkshopHttpFailure } from '@/platform/observability';
-import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   WORKSHOP_ASSET_NO_STORE_HEADERS,
@@ -299,7 +299,7 @@ export function createWorkshopAssetUploadHttpHandlers(
     const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
     try {
-      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       const result = await operations.beginUpload(
         request,
         parsed.command,
@@ -344,7 +344,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
       WorkshopImageNormalizationOperations['authorizeNormalization']
     >>;
     try {
-      operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       admission = await operations.authorizeNormalization(
         request,
         command,
@@ -460,7 +460,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       { uploadIntentId },
     );
     try {
-      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       const result = await operations.attachImage(
         request,
         command,
@@ -492,7 +492,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       parameters,
     );
     try {
-      const operations = runWorkshopFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
+      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
       const result = await operations.cancelUpload(
         request,
         command,

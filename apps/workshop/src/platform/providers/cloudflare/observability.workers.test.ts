@@ -1,81 +1,78 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { sanitizedWorkshopFailureSchema } from '@/platform/observability';
 import { reportWorkshopFailure } from '@/platform/observability/server';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { registerWorkshopObservability } from './observability-server';
 
-type TraceRecord = { name: string; attributes: Record<string, string | number | boolean> };
-const traceState = vi.hoisted(() => ({ active: undefined as TraceRecord | undefined }));
+type TraceRecord = { name: string; ended: boolean; status?: { code: 'error' } };
+const traceState = vi.hoisted(() => ({ spans: [] as TraceRecord[] }));
 
 vi.mock('cloudflare:workers', () => ({
   env: { DAOYUAN_ENVIRONMENT: 'preview' },
   tracing: {
-    enterSpan<T>(name: string, callback: (span: {
-      setAttributes(values: Record<string, string | number | boolean | undefined>): void;
-    }) => T): T {
-      const previous = traceState.active;
-      const current: TraceRecord = { name, attributes: {} };
-      traceState.active = current;
-      try {
-        return callback({
-          setAttributes(values) {
-            // Match the platform: undefined is a no-op, not attribute removal.
-            for (const [key, value] of Object.entries(values)) {
-              if (value !== undefined) current.attributes[key] = value;
-            }
-          },
-        });
-      } finally {
-        traceState.active = previous;
-      }
+    enterSpan(name: string, callback: (span: {
+      setStatus(status: { code: 'error' }): void;
+    }) => Promise<unknown>): Promise<unknown> {
+      const span: TraceRecord = { name, ended: false };
+      traceState.spans.push(span);
+      return callback({ setStatus(status) { span.status = status; } })
+        .finally(() => { span.ended = true; });
     },
   },
 }));
 
+beforeAll(() => registerWorkshopObservability());
+beforeEach(() => { traceState.spans = []; });
 afterEach(() => vi.restoreAllMocks());
 
-describe('Cloudflare failure trace context', () => {
-  it('writes each unchanged diagnostic log inside its own span without stale optional fields', () => {
-    const logs: { failure: unknown; span: TraceRecord | undefined }[] = [];
-    const capture = (serialized: string) => {
-      logs.push({ failure: JSON.parse(serialized), span: traceState.active });
-    };
-    vi.spyOn(console, 'error').mockImplementation(capture);
-    vi.spyOn(console, 'warn').mockImplementation(capture);
-    registerWorkshopObservability();
+describe('Cloudflare operation spans', () => {
+  it.each([false, true])('waits for asynchronous work without logging or classifying it (failure: %s)', async (fail) => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warningLog = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let finish!: () => void;
+    const work = new Promise<void>(resolve => { finish = resolve; });
+    const error = new Error('owned by the caller');
+    const result = traceOperation('publication.build_artifact', async () => {
+      await work;
+      if (fail) throw error;
+      return 42;
+    });
 
-    reportWorkshopFailure(new Error('raw provider payload'), {
+    expect(traceState.spans).toEqual([{ name: 'publication.build_artifact', ended: false }]);
+    finish();
+    if (fail) {
+      await expect(result).rejects.toBe(error);
+      expect(readWorkshopFailurePhase(error)).not.toHaveProperty('phase');
+    } else await expect(result).resolves.toBe(42);
+    expect(traceState.spans).toEqual([{
+      name: 'publication.build_artifact', ended: true,
+      ...(fail ? { status: { code: 'error' } } : {}),
+    }]);
+    expect(errorLog).not.toHaveBeenCalled();
+    expect(warningLog).not.toHaveBeenCalled();
+  });
+
+  it('marks failed operations and preserves one safe owner log without creating a logging span', async () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = Object.assign(new Error('raw provider payload'), { code: 'ECONNRESET' });
+    await expect(runFailurePhase('registry_read', () => (
+      runFailurePhase('registry_current_read', async () => { throw error; })
+    ))).rejects.toBe(error);
+    reportWorkshopFailure(error, {
       boundary: 'http', subsystem: 'registry', operation: 'get_package_counts',
-      actionId: 'action_first', requestId: 'request_first',
-      method: 'GET', routeType: 'route', httpStatus: 503, httpCode: 'SERVICE_UNAVAILABLE', retryable: false,
-      errorProjection: { kind: 'RegistryFailure', code: 'UPSTREAM_UNAVAILABLE',
-        phase: 'registry_current_read', classification: 'provider_response', durationMs: 0, providerStatus: 504 },
-    });
-    reportWorkshopFailure(new Error('another raw payload'), {
-      level: 'warning', boundary: 'maintenance', subsystem: 'assets', operation: 'cleanup_asset',
     });
 
-    expect(logs).toHaveLength(2);
-    const first = sanitizedWorkshopFailureSchema.parse(logs[0]?.failure);
-    const second = sanitizedWorkshopFailureSchema.parse(logs[1]?.failure);
-    expect(logs[0]?.span).toMatchObject({
-      name: 'workshop.failure: registry.get_package_counts',
-      attributes: {
-        'workshop.failure_id': first.failureId,
-        'workshop.failure.summary': 'Workshop registry.get_package_counts: UPSTREAM_UNAVAILABLE',
-        'workshop.action_id': 'action_first', 'workshop.request_id': 'request_first',
-        'workshop.environment': 'preview', 'workshop.failure.http_status': 503,
-        'workshop.failure.duration_ms': 0, 'workshop.failure.retryable': false,
-      },
+    expect(traceState.spans).toEqual([
+      { name: 'registry_read', ended: true, status: { code: 'error' } },
+      { name: 'registry_current_read', ended: true, status: { code: 'error' } },
+    ]);
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0]![0])).toMatchObject({
+      operation: 'get_package_counts',
+      error: { phase: 'registry_current_read', code: 'ECONNRESET', durationMs: expect.any(Number) },
     });
-    expect(logs[1]?.span?.attributes).toMatchObject({
-      'workshop.failure_id': second.failureId, 'workshop.failure.level': 'warning',
-      'workshop.operation': 'cleanup_asset',
-    });
-    for (const key of ['workshop.action_id', 'workshop.request_id', 'workshop.failure.phase',
-      'workshop.failure.http_status', 'workshop.failure.duration_ms', 'workshop.failure.provider_status']) {
-      expect(logs[1]?.span?.attributes).not.toHaveProperty(key);
-    }
-    expect(JSON.stringify(logs)).not.toContain('raw');
+    expect(JSON.stringify([traceState.spans, output.mock.calls])).not.toContain('raw provider payload');
   });
 });

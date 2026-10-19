@@ -10,12 +10,22 @@ import {
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
-const capturedErrors = new WeakSet<object>();
-let remoteReporter: ((failure: SanitizedWorkshopFailure, error?: unknown) => void) | undefined;
+/**
+ * Remote destination installed only by the optional browser SDK bootstrap
+ * after user consent. Failures and capacity watermarks are separate facts; a
+ * watermark reuses the shipped `workshop.failure` record shape so existing
+ * remote grouping and tags stay stable, but it never carries an error.
+ */
+export type WorkshopClientRemoteReporter = Readonly<{
+  reportFailure(failure: SanitizedWorkshopFailure, error: unknown): void;
+  reportWatermark(watermark: SanitizedWorkshopFailure): void;
+}>;
 
-/** Installed only by the optional browser SDK bootstrap after user consent. */
+const capturedErrors = new WeakSet<object>();
+let remoteReporter: WorkshopClientRemoteReporter | undefined;
+
 export function setWorkshopClientRemoteReporter(
-  reporter: (failure: SanitizedWorkshopFailure, error?: unknown) => void,
+  reporter: WorkshopClientRemoteReporter,
 ): void {
   remoteReporter = reporter;
 }
@@ -64,7 +74,7 @@ export function reportWorkshopClientFailure(
       boundary: 'react',
     });
     if (failure === null) return localFailureId;
-    remoteReporter(failure, capturedError);
+    remoteReporter.reportFailure(failure, capturedError);
   } catch {
     // Error UI must remain usable when observability is unavailable.
   }
@@ -80,7 +90,7 @@ export function reportWorkshopClientWatermark(
   context: WorkshopClientWatermarkContext,
 ): void {
   try {
-    const failure = sanitizedWorkshopFailureSchema.safeParse({
+    const watermark = sanitizedWorkshopFailureSchema.safeParse({
       schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
       event: 'workshop.failure',
       failureId: createWorkshopFailureId(),
@@ -96,8 +106,8 @@ export function reportWorkshopClientWatermark(
         counters: context.counters,
       },
     });
-    if (!failure.success) return;
-    remoteReporter?.(failure.data);
+    if (!watermark.success) return;
+    remoteReporter?.reportWatermark(watermark.data);
   } catch {
     // A water level is diagnostics; it must never break the preview.
   }

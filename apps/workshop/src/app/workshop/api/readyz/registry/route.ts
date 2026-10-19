@@ -1,7 +1,7 @@
 import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
 
 import {
-  WORKSHOP_CDN_PROVIDER,
+  createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import {
   isWorkshopMonitoringEnabled,
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export const GET = createProductionReadinessHandler({
   component: 'workshop-registry',
   zone: 'workshop',
-  cdn: WORKSHOP_CDN_PROVIDER,
+  cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),
   isEnabled: isWorkshopMonitoringEnabled,
   probe: probeWorkshopRegistryReadiness,
   onProbeFailure: (error, request) => reportWorkshopFailure(error, {

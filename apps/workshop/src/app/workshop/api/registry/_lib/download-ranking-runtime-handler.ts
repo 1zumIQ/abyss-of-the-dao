@@ -8,8 +8,9 @@ import {
   readArtifactRedisConfig,
 } from '@/modules/registry/server/download-ranking-runtime';
 import {
-  createWorkshopDownloadRankingRuntimePlatform,
+  createWorkshopDownloadRankingRuntimeCache,
 } from '#workshop/provider/download-ranking-runtime';
+import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -17,7 +18,7 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { workshopRegistryHttpError } from './http';
@@ -30,13 +31,12 @@ function createRuntime(
     environment: target,
     redis: createUpstashArtifactRedisBoundary(readArtifactRedisConfig(environment)),
   });
-  const platform = createWorkshopDownloadRankingRuntimePlatform();
   const service = createDownloadRankingService({
     environment: target,
     loadRegistry: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     counts: authority.counts,
-    cache: platform.cache,
-    background: platform.background,
+    cache: createWorkshopDownloadRankingRuntimeCache(),
+    background: { schedule: deferWorkshopTask },
   });
   return createDownloadRankingHttpHandlers({ environment, service });
 }
@@ -44,7 +44,7 @@ function createRuntime(
 let runtime: ReturnType<typeof createRuntime> | undefined;
 
 function getRuntime() {
-  runtime ??= runWorkshopFailurePhaseSync('runtime_initialization', createRuntime);
+  runtime ??= runFailurePhaseSync('runtime_initialization', createRuntime);
   return runtime;
 }
 

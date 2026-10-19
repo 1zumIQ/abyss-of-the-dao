@@ -1,13 +1,13 @@
 import { createHealthzHandler } from '@daoyuan/monitoring/server';
 import {
-  WIKI_MONITORING_CACHE_OPTIONS,
+  createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createHealthzHandler({
-  ...WIKI_MONITORING_CACHE_OPTIONS,
+  cdnHeaders: createWikiProviderCacheHeaders('no-store'),
   component: 'wiki-runtime',
   zone: 'wiki',
 });

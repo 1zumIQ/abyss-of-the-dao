@@ -228,11 +228,11 @@ function resolvePackageImport(
   return null;
 }
 
-const providerConditions = { conditions: ['cloudflare'] } as const;
+const providerConditions = { conditions: ['cloudflare', 'workerd'] } as const;
 
 /**
- * Provider variant maps ({ cloudflare, default }) select the cloudflare
- * implementation, which is the file the registered boundary entries track.
+ * Follow the Cloudflare build conditions, including native workerd providers,
+ * so boundary checks inspect the deployed implementation.
  */
 function resolvePackageTargets(
   entries: PackageImports,

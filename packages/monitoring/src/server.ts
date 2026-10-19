@@ -13,12 +13,14 @@ export type MonitoringEnvironment =
 
 export type MonitoringZone = 'wiki' | 'workshop';
 
-export type MonitoringCdn = 'cloudflare' | 'vercel';
-
 export type MonitoringRouteOptions = Readonly<{
   component: string;
   zone: MonitoringZone;
-  cdn?: MonitoringCdn;
+  /**
+   * Delivery-specific CDN directives for a `no-store` response, produced by
+   * the consuming app's cache-header provider. Shared response headers win.
+   */
+  cdnHeaders: Readonly<Record<string, string>>;
   environment?: () => MonitoringEnvironment;
   isEnabled?: (environment: MonitoringEnvironment) => boolean;
 }>;
@@ -53,7 +55,7 @@ const RETRY_AFTER_SECONDS = '5';
 type ResolvedMonitoringRouteOptions = Readonly<{
   component: string;
   zone: MonitoringZone;
-  cdn: MonitoringCdn;
+  cdnHeaders: Readonly<Record<string, string>>;
   environment: () => MonitoringEnvironment;
   isEnabled: (environment: MonitoringEnvironment) => boolean;
 }>;
@@ -64,35 +66,30 @@ function resolveOptions(
   return Object.freeze({
     component: componentSchema.parse(options.component),
     zone: zoneSchema.parse(options.zone),
-    cdn: options.cdn ?? 'vercel',
+    cdnHeaders: Object.freeze({ ...options.cdnHeaders }),
     environment: options.environment ?? (() => process.env),
     isEnabled: options.isEnabled ?? (() => true),
   });
 }
 
 function responseHeaders(
-  options: Pick<ResolvedMonitoringRouteOptions, 'cdn' | 'component' | 'zone'>,
+  options: Pick<ResolvedMonitoringRouteOptions, 'cdnHeaders' | 'component' | 'zone'>,
 ): Headers {
-  const headers = new Headers({
+  const headers = new Headers(options.cdnHeaders);
+  for (const [name, value] of Object.entries({
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Daoyuan-Monitor-Component': options.component,
     'X-Daoyuan-Zone': options.zone,
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
-  });
-  headers.set(
-    options.cdn === 'cloudflare'
-      ? 'Cloudflare-CDN-Cache-Control'
-      : 'Vercel-CDN-Cache-Control',
-    'no-store',
-  );
+  })) headers.set(name, value);
   return headers;
 }
 
 function emptyResponse(
   status: number,
-  options: Pick<ResolvedMonitoringRouteOptions, 'cdn' | 'component' | 'zone'>,
+  options: Pick<ResolvedMonitoringRouteOptions, 'cdnHeaders' | 'component' | 'zone'>,
 ): Response {
   return new Response(null, {
     status,

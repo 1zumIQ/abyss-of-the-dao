@@ -20,11 +20,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@/modules/registry/domain/snapshot-verification';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-  transferWorkshopFailurePhase,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 export type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
@@ -231,7 +227,7 @@ export function createMaterializedRegistryReader(
 
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
     try {
-      const descriptorBytes = await runWorkshopFailurePhase(
+      const descriptorBytes = await runFailurePhase(
         'registry_current_read',
         readCurrentPointer,
       );
@@ -248,14 +244,14 @@ export function createMaterializedRegistryReader(
             stableCurrentBytes.byteLength === entry.descriptorBytes.byteLength
             && entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])
           ) {
-            runWorkshopFailurePhaseSync('registry_descriptor_verify', () => (
+            runFailurePhaseSync('registry_descriptor_verify', () => (
               assertDescriptorHasStarted(entry.snapshot.descriptor)
             ));
             return readCachedSnapshot(identity)!;
           }
         }
       }
-      const verifiedDescriptor = await runWorkshopFailurePhase(
+      const verifiedDescriptor = await runFailurePhase(
         'registry_descriptor_verify',
         () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes),
       );
@@ -267,7 +263,7 @@ export function createMaterializedRegistryReader(
       if (inflight) return await inflight;
 
       const pending = (async () => {
-        const indexUrl = await runWorkshopFailurePhase('registry_descriptor_verify', async () => {
+        const indexUrl = await runFailurePhase('registry_descriptor_verify', async () => {
           const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
           const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
           if (!rawPublicKey) throw new RegistrySnapshotSignatureVerificationError();
@@ -281,11 +277,11 @@ export function createMaterializedRegistryReader(
           return url;
         });
 
-        const indexBytes = await runWorkshopFailurePhase(
+        const indexBytes = await runFailurePhase(
           'registry_index_read',
           () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
         );
-        const verifiedIndex = await runWorkshopFailurePhase(
+        const verifiedIndex = await runFailurePhase(
           'registry_index_verify',
           () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
         );
@@ -311,7 +307,7 @@ export function createMaterializedRegistryReader(
       // Never expose provider URLs, response bodies, key IDs, or verifier detail
       // through the public read-model boundary.
       const mapped = new MaterializedRegistryReadError();
-      transferWorkshopFailurePhase(error, mapped);
+      transferFailurePhase(error, mapped);
       throw mapped;
     }
   };

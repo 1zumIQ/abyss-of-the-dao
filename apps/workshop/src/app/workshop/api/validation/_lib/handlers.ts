@@ -22,7 +22,7 @@ import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -133,11 +133,11 @@ export function createWorkshopValidationHttpHandlers(
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
     try {
-      const command = runWorkshopFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
+      const command = runFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
       }));
-      const service = runWorkshopFailurePhaseSync('runtime_initialization', () => (
+      const service = runFailurePhaseSync('runtime_initialization', () => (
         dependencies.getRequestService()
       ));
       const run = await service.validateDraft(
@@ -147,7 +147,7 @@ export function createWorkshopValidationHttpHandlers(
       );
       return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: runWorkshopFailurePhaseSync('response_projection', () => (
+        data: runFailurePhaseSync('response_projection', () => (
           projectWorkshopAuthorValidationRunTransport(run)
         )),
       }, {
@@ -195,11 +195,11 @@ export function createWorkshopValidationHttpHandlers(
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
     try {
-      const command = runWorkshopFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
+      const command = runFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
       }));
-      const service = runWorkshopFailurePhaseSync('runtime_initialization', () => (
+      const service = runFailurePhaseSync('runtime_initialization', () => (
         dependencies.getRequestService()
       ));
       const outcome = await service.submitDraft(
@@ -207,7 +207,7 @@ export function createWorkshopValidationHttpHandlers(
         command,
         dependencies.environment,
       );
-      return runWorkshopFailurePhaseSync('response_projection', () => (
+      return runFailurePhaseSync('response_projection', () => (
         workshopSubmitDraftHttpResponse(outcome)
       ));
     } catch (error) {

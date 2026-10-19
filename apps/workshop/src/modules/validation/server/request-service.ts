@@ -15,10 +15,7 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import type { WorkshopValidationService } from './service';
@@ -67,7 +64,7 @@ export function createWorkshopValidationRequestService<Transaction>(
     if (prepared.result.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
       try {
-        await runWorkshopFailurePhase('workflow_dispatch', () => (
+        await runFailurePhase('workflow_dispatch', () => (
           dispatcher.enqueueValidationRun(prepared.result.validationRunId)
         ));
       } catch (error) {
@@ -99,7 +96,7 @@ export function createWorkshopValidationRequestService<Transaction>(
     );
     for (const outboxId of mutation.result.cleanupOutboxIds) {
       try {
-        runWorkshopFailurePhaseSync('submission_cleanup', () => (
+        runFailurePhaseSync('submission_cleanup', () => (
           deferCleanupOutbox(outboxId, environment ?? process.env)
         ));
       } catch (error) {
@@ -143,7 +140,7 @@ export function createWorkshopValidationRequestService<Transaction>(
           'The Workshop validation run is no longer current',
         );
       }
-      const outcome = runWorkshopFailurePhaseSync('response_projection', () => {
+      const outcome = runFailurePhaseSync('response_projection', () => {
         if (run.status === 'failed') {
           return submitDraftOutcomeSchemaV1.parse({
             outcome: 'validation_failed',

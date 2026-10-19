@@ -5,6 +5,7 @@ packages:
   - tooling/*
 
 catalog:
+  '@cloudflare/workers-types': 5.20261019.1
   '@base-ui/react': ^1.9.0
   '@codemirror/lang-css': ^6.3.1
   '@codemirror/lang-markdown': ^6.5.1
@@ -211,6 +212,7 @@ minimumReleaseAgeExclude:
   - vinext@1.1.0
   - '@types/pg@8.21.0'
   - http-cache-semantics@4.3.0
+  - '@cloudflare/workers-types@5.20261019.1'
 
 patchedDependencies:
   '@vinext/cloudflare@1.1.0': patches/@vinext__cloudflare@1.1.0.patch

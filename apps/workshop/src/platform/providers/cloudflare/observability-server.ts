@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as Sentry from '@sentry/cloudflare';
 import type { CloudflareOptions } from '@sentry/cloudflare';
-import { env, tracing } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
 import {
@@ -88,39 +88,7 @@ export function registerWorkshopObservability(): void {
     env as unknown as Readonly<Record<string, string | undefined>>,
   );
   sentryEnabled = dsn !== null;
-  configureWorkshopServerObservability({
-    ...(dsn === null ? {} : { sentry: Sentry }),
-    withFailureContext: (failure, write) => tracing.enterSpan(
-      `workshop.failure: ${failure.subsystem}.${failure.operation}`,
-      (span) => {
-        span.setAttributes({
-          'workshop.failure.summary': `Workshop ${failure.subsystem}.${failure.operation}: ${failure.error.code ?? failure.httpCode ?? failure.error.kind}`,
-          'workshop.failure_id': failure.failureId,
-          'workshop.action_id': failure.actionId,
-          'workshop.request_id': failure.requestId,
-          'workshop.environment': failure.environment,
-          'workshop.failure.level': failure.level,
-          'workshop.boundary': failure.boundary,
-          'workshop.subsystem': failure.subsystem,
-          'workshop.operation': failure.operation,
-          'workshop.failure.kind': failure.error.kind,
-          'workshop.failure.phase': failure.error.phase,
-          'workshop.failure.classification': failure.error.classification,
-          'workshop.failure.code': failure.error.code,
-          'workshop.failure.reason': failure.error.reason,
-          'workshop.failure.field': failure.error.field,
-          'workshop.failure.duration_ms': failure.error.durationMs,
-          'workshop.failure.provider_status': failure.error.providerStatus,
-          'workshop.failure.retryable': failure.retryable ?? failure.error.retryable,
-          'workshop.failure.http_status': failure.httpStatus,
-          'workshop.failure.http_code': failure.httpCode,
-          'workshop.failure.method': failure.method,
-          'workshop.failure.route_type': failure.routeType,
-        });
-        write();
-      },
-    ),
-  });
+  configureWorkshopServerObservability(dsn === null ? {} : { sentry: Sentry });
 }
 
 export const onWorkshopRequestError: Instrumentation.onRequestError = (

@@ -63,10 +63,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
 
@@ -135,7 +132,7 @@ export function createWorkshopSectionMutationHttpHandlers(
     respond: (result: Result) => Response,
   ): Promise<Response> {
     try {
-      const parsed = await runWorkshopFailurePhase('request_decode', () => readAuthoringCommand(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
         options.method,
         options.bodySchema,
@@ -146,7 +143,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       if (!parsed.ok) return parsed.response;
       const parameters = await readAuthoringParameters(params, options.parametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         options.commandSchema,
         parsed.command,
         parameters as object,
@@ -154,7 +151,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       const outcome = await dependencies.requestIdentity.withMutationActor(
         request,
         async (actor, transaction) => commitWorkshopProfileMutation(
-          await runWorkshopFailurePhase('draft_persistence', () => options.invoke(
+          await runFailurePhase('draft_persistence', () => options.invoke(
             actor, transaction, command,
           )),
         ),

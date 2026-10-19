@@ -16,7 +16,7 @@ import { workshopPackages } from '@/platform/database/schema/packages';
 import { workshopPackageReleases } from '@/platform/database/schema/publication';
 import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   assertWorkshopBrowserJsonSize,
   WorkshopBrowserJsonResponseTooLargeError,
@@ -97,7 +97,7 @@ export async function loadAuthoringDraftProjection(
   context: LoadedAuthoringDraftContext,
   selection: AuthoringDraftReadSelection,
 ): Promise<AuthoringDraftReadProjection> {
-  return runWorkshopFailurePhase('draft_projection', async () => {
+  return runFailurePhase('draft_projection', async () => {
     try {
       const projections = await readAuthoringDraftProjections(
         transaction,

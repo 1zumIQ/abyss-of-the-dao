@@ -1,9 +1,9 @@
-import { scriptText } from '@/modules/catalog/embed/locale';
+import { scriptText } from '@/platform/embed/locale';
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
 } from '@daoyuan/catalog/applause/protocol';
-import { createEmbedRandomId } from '@/modules/catalog/embed';
+import { createEmbedRandomId } from '@/platform/embed';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
