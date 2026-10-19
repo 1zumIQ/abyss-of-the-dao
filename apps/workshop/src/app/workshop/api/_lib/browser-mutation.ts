@@ -134,14 +134,14 @@ export function rejectWorkshopBrowserMutation(
   environment: Readonly<Record<string, string | undefined>>,
   subsystem: WorkshopFailureSubsystem,
   operation: string,
-  errorResponse: (code: WorkshopBrowserMutationRejectionCode) => Response,
+  errorResponse: (code: WorkshopBrowserMutationRejectionCode, status: 403 | 503) => Response,
 ): Response | null {
   const result = evaluateWorkshopBrowserMutation(request, environment);
   if (result.ok) return null;
-  if (result.reason !== 'CONFIGURATION_INVALID') return errorResponse('FORBIDDEN');
+  if (result.reason !== 'CONFIGURATION_INVALID') return errorResponse('FORBIDDEN', 403);
   return reportWorkshopBrowserMutationConfigurationFailure(
     request,
-    errorResponse('SERVICE_UNAVAILABLE'),
+    errorResponse('SERVICE_UNAVAILABLE', 503),
     subsystem,
     operation,
   );
