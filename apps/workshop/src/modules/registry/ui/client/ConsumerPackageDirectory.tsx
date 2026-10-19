@@ -103,7 +103,7 @@ export function ConsumerPackageDirectory<
   // collection failures release a pending site preloader so their retry controls stay reachable.
   useAppEntranceReadiness({
     ready: items.length === 0 ? !emptyPending : !displayPending,
-    failed: items.length === 0 ? collectionFailed : countsAlert,
+    failed: collectionFailed || countsAlert,
   });
 
   const grid = (
