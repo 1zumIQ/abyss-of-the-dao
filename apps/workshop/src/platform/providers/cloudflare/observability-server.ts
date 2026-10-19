@@ -5,17 +5,18 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
-import type { WorkshopFailureContext } from '@/platform/observability';
 import {
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
+  sanitizeWorkshopSentryEvent,
+  WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+  type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
   configureWorkshopServerObservability,
+  installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@/platform/observability/server';
-import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server';
 import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
@@ -46,6 +47,8 @@ export function workshopCloudflareSentryOptions(
       }
     : {
         dsn,
+        environment: readWorkshopFailureEnvironment(candidate),
+        normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
         sendDefaultPii: false,
         sendClientReports: false,
         enableLogs: false,
@@ -116,18 +119,3 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     // Vinext error reporting must never alter the fallback response.
   }
 };
-
-export function reportWorkshopFailure(
-  error: unknown,
-  context: WorkshopFailureContext,
-  request?: Request,
-) {
-  return reportWorkshopServerFailure(
-    error,
-    'cloudflare-worker',
-    withProviderRequestId(context, request),
-    readWorkshopFailureEnvironment(
-      env as unknown as Readonly<Record<string, string | undefined>>,
-    ),
-  );
-}

@@ -1992,7 +1992,7 @@ export function installWorkshopTavernHost(
   }
 
   const runtime = createRuntime(registration, publicKeyRegistry);
-  configureWorkshopTavernSentryReporter(sentryDsn);
+  configureWorkshopTavernSentryReporter(sentryDsn, runtime.lifecycle.registration);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
   try {
     runtime.registerBridge(registration);

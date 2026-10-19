@@ -1,12 +1,15 @@
+import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import type * as SentryBrowser from '@sentry/browser';
 
-import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
+import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
 
 type SentryModule = typeof import('./daoyuan-workshop-sentry.js');
 type SentryClient = InstanceType<SentryModule['BrowserClient']>;
 type SentryEnvelope = Parameters<ReturnType<SentryModule['makeFetchTransport']>['send']>[0];
 
 let configuredDsn: string | null = null;
+let configuredEnvironment: 'production' | 'preview' = 'production';
+let configuredRelease: string | undefined;
 let mayUseControllerBridge = true;
 let consentEnabled = false;
 let consentEpoch = 0;
@@ -33,39 +36,26 @@ function removeOwnedBridge(): void {
   ownedBridge = null;
 }
 
-function validSentryDsn(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > 2_048) return false;
-  try {
-    const url = new URL(value);
-    const projectId = url.pathname.split('/').filter(Boolean).at(-1);
-    return url.protocol === 'https:'
-      && /^[A-Za-z0-9_]+$/u.test(url.username)
-      && url.password === ''
-      && url.search === ''
-      && url.hash === ''
-      && !value.includes('?')
-      && !value.includes('#')
-      && url.toString() === value
-      && projectId !== undefined
-      && /^\d+$/u.test(projectId);
-  } catch {
-    return false;
-  }
-}
-
 /** The controller bundle supplies this public, build-time value. */
-export function configureWorkshopTavernSentryReporter(dsn: unknown): void {
+export function configureWorkshopTavernSentryReporter(
+  dsn: unknown,
+  registration: Pick<WorkshopTavernRuntimeRegistration, 'channel' | 'releaseId'>,
+): void {
   mayUseControllerBridge = false;
   removeOwnedBridge();
-  const nextDsn = validSentryDsn(dsn) ? dsn : null;
+  const nextDsn = parseSentryDsn(dsn);
+  const environment = registration.channel === 'prod' ? 'production' : 'preview';
   consentEpoch += 1;
   consentEnabled = false;
-  if (nextDsn !== configuredDsn) {
+  if (nextDsn !== configuredDsn || environment !== configuredEnvironment
+    || registration.releaseId !== configuredRelease) {
     client = null;
     sdk = null;
     loading = null;
   }
   configuredDsn = nextDsn;
+  configuredEnvironment = environment;
+  configuredRelease = registration.releaseId;
   if (nextDsn !== null) {
     const bridge: ReporterBridge = (operation, error, actionId) => {
       if (consentEnabled) reportWorkshopTavernErrorToSentry(operation, error, actionId);
@@ -138,6 +128,8 @@ function sanitizeTavernEvent(
       timestamp: event.timestamp,
       platform: 'javascript',
       level: 'error',
+      environment: configuredEnvironment,
+      release: configuredRelease,
       exception: { values },
       tags: {
         ...(typeof operation === 'string' ? { 'workshop.operation': operation } : {}),
@@ -173,6 +165,8 @@ async function loadSentry(dsn: string): Promise<void> {
     if (!consentEnabled || configuredDsn !== dsn) return;
     const initialized = new imported.BrowserClient({
       dsn,
+      environment: configuredEnvironment,
+      release: configuredRelease,
       stackParser: imported.defaultStackParser,
       transport: (options) => {
         const transport = imported.makeFetchTransport(options);

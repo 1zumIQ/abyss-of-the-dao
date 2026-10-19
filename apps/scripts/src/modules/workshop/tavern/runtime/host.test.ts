@@ -501,7 +501,7 @@ afterEach(async () => {
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
-  sentryReporter.configureWorkshopTavernSentryReporter(null);
+  sentryReporter.configureWorkshopTavernSentryReporter(null, registration('release-1'));
   await sentryDelivery.client?.close(1_000);
   sentryDelivery.envelopes = [];
   sentryDelivery.client = null;
@@ -611,6 +611,9 @@ describe('Workshop Tavern parent host', () => {
     dispatchFrameMessage(frameWindow, message);
     reportObservedFailure('current connection');
     await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['current connection']));
+    expect(sentSentryEvent(sentryDelivery.envelopes[0]!)).toMatchObject({
+      environment: 'preview', release: 'release-1',
+    });
     dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
       ...message.data,
       enabled: false,

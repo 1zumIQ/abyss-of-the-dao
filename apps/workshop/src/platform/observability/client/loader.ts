@@ -8,6 +8,7 @@ let started = false;
 export function loadWorkshopBrowserObservability(
   deploymentEnabled: string | undefined,
   configuredDsn: string | undefined,
+  configuredEnvironment: string | undefined,
 ): void {
   if (deploymentEnabled !== 'true' || !configuredDsn || starting || started) return;
   starting = true;
@@ -23,7 +24,7 @@ export function loadWorkshopBrowserObservability(
             skippedForNoConsent = true;
             return;
           }
-          initialized = initializeWorkshopBrowserObservability(configuredDsn);
+          initialized = initializeWorkshopBrowserObservability(configuredDsn, configuredEnvironment);
         })
         .catch(() => {
           // Optional reporting must never affect Workshop behavior.

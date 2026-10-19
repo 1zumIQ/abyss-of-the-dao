@@ -14,6 +14,9 @@ import {
   workshopFailureFingerprint,
 } from './sanitizer';
 
+// Preserve the bounded failure cause chain and counters through SDK normalization.
+export const WORKSHOP_SENTRY_NORMALIZE_DEPTH = 8;
+
 const framePartPattern = /^[A-Za-z0-9._@+~-]{1,128}$/u;
 const functionNamePattern = /^[A-Za-z0-9_$.[\]<>:+~ -]{1,160}$/u;
 const operationalLabelPattern = /^[A-Za-z0-9_.:+-]{1,128}$/u;
@@ -209,7 +212,8 @@ export function sanitizeWorkshopSentryEvent(
       : undefined;
     const release = operationalLabel(event.release);
     const dist = operationalLabel(event.dist);
-    const environment = operationalLabel(event.environment);
+    const environment = safeFailure !== null && safeFailure.environment !== 'unknown'
+      ? safeFailure.environment : operationalLabel(event.environment);
     const sanitized: ErrorEvent = {
       type: undefined,
       ...(eventId === undefined ? {} : { event_id: eventId }),
@@ -222,7 +226,8 @@ export function sanitizeWorkshopSentryEvent(
       ...(exception === undefined ? {} : { exception }),
       ...(debugMeta === undefined ? {} : { debug_meta: debugMeta }),
       message: exception === undefined ? 'Workshop failure' : undefined,
-      fingerprint: workshopFailureFingerprint(safeFailure, projected),
+      ...(safeFailure === null
+        ? {} : { fingerprint: workshopFailureFingerprint(safeFailure) }),
       tags: {
         'workshop.failure_id': safeFailure?.failureId ?? 'framework-owned',
         'workshop.subsystem': safeFailure?.subsystem ?? 'framework',
@@ -249,5 +254,3 @@ export function sanitizeWorkshopSentryEvent(
     return null;
   }
 }
-
-export const dropWorkshopBreadcrumb = () => null;
