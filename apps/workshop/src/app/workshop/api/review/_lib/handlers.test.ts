@@ -54,7 +54,7 @@ vi.mock('@/modules/review/server/decision-operation', () => ({
   decideWorkshopReviewSubmission: mocks.decide,
 }));
 
-vi.mock('@/platform/providers/workflow-dispatch-runtime', () => ({
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
   getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
 }));
 

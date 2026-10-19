@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "customConditions": ["workerd"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/monitoring-tsconfig.cloudflare.tsbuildinfo"
+  },
+  "include": ["src/tracing/cloudflare.ts"],
+  "exclude": []
+}

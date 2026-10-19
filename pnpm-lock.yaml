@@ -15,6 +15,9 @@ catalogs:
     '@cloudflare/vite-plugin':
       specifier: 1.63.1
       version: 1.63.1
+    '@cloudflare/workers-types':
+      specifier: 5.20261019.1
+      version: 5.20261019.1
     '@codemirror/lang-css':
       specifier: ^6.3.1
       version: 6.3.1
@@ -543,7 +546,7 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))
+        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -588,7 +591,7 @@ importers:
         version: 5.0.1(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -712,7 +715,7 @@ importers:
         version: 3.3.11(typescript@5.9.3)
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
 
   apps/wiki:
     dependencies:
@@ -760,16 +763,16 @@ importers:
         version: 1.38.0
       '@vercel/analytics':
         specifier: 'catalog:'
-        version: 2.0.1(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))
+        version: 2.0.1(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))
       '@vercel/functions':
         specifier: 'catalog:'
         version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
       '@vercel/speed-insights':
         specifier: 'catalog:'
-        version: 2.0.0(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))
+        version: 2.0.0(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(8919b0c975228a2271090aa7355da1ee)
+        version: 1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(3bfff2eb4d30b02e64df7054b1430dce)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -790,7 +793,7 @@ importers:
         version: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
+        version: 2.8.9(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
       overlayscrollbars:
         specifier: 'catalog:'
         version: 2.16.0
@@ -842,7 +845,7 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))
+        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
@@ -941,7 +944,7 @@ importers:
         version: 56.2.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.4)(supports-color@8.1.1)
       vinext:
         specifier: 'catalog:'
-        version: 1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+        version: 1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
       vite:
         specifier: 'catalog:'
         version: 8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)
@@ -950,7 +953,7 @@ importers:
         version: 5.0.1(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
 
   apps/workshop:
     dependencies:
@@ -1037,7 +1040,7 @@ importers:
         version: 10.69.0
       '@sentry/cloudflare':
         specifier: 'catalog:'
-        version: 10.69.0(supports-color@8.1.1)(wrangler@4.149.0(@types/node@22.19.20))
+        version: 10.69.0(@cloudflare/workers-types@5.20261019.1)(supports-color@8.1.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.69.0
@@ -1061,7 +1064,7 @@ importers:
         version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(48bbe85d026ee744dafcd8bd7f368326)
+        version: 1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(a75022812e6b57b5dcfe105b8cee7d96)
       '@xyflow/react':
         specifier: 'catalog:'
         version: 12.11.2(patch_hash=ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1076,7 +1079,7 @@ importers:
         version: 9.0.0
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
       elkjs:
         specifier: 'catalog:'
         version: 0.12.0
@@ -1103,7 +1106,7 @@ importers:
         version: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
+        version: 2.8.9(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
       p-map:
         specifier: 'catalog:'
         version: 7.0.5
@@ -1167,7 +1170,7 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))
+        version: 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
@@ -1281,7 +1284,7 @@ importers:
         version: 5.0.1(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
 
   e2e:
     devDependencies:
@@ -1545,7 +1548,7 @@ importers:
         version: 5.0.1(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
 
   packages/cloudflare-waf:
     dependencies:
@@ -1673,6 +1676,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -2249,6 +2255,9 @@ packages:
   '@cloudflare/workers-response-store@1.1.0':
     resolution: {integrity: sha512-qQnh6eP7+cQmLntL8xii48lw6tdvJsr2Lnsk7ZLUyFdIGA6llrM0IskVxqzPshDJXS40iRHWBcgxNXmrOwSyeQ==}
     engines: {node: '>=22'}
+
+  '@cloudflare/workers-types@5.20261019.1':
+    resolution: {integrity: sha512-llvvy7WBVhK+OfykyBkG9A7OgsGvgwHSNyU40XGVkiy/xVFy0t/xflyhEBHT+U59yQECZQbmcZsJtqCNnLpIRg==}
 
   '@codemirror/autocomplete@6.20.3':
     resolution: {integrity: sha512-tlosUqb+3BbxCxZdu4tKeRghPFC+QM7q4X5YhKV2eCmPG+1r2F3f4AaSz5sCrFqUtX4Jh20VFTKecl16MgiV9g==}
@@ -11698,7 +11707,7 @@ snapshots:
 
   '@babel/compat-data@7.29.7': {}
 
-  '@babel/core@7.29.7':
+  '@babel/core@7.29.7(supports-color@8.1.1)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/generator': 7.29.7
@@ -11707,7 +11716,7 @@ snapshots:
       '@babel/helpers': 7.29.7
       '@babel/parser': 7.29.8
       '@babel/template': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.7(supports-color@8.1.1)
       '@babel/types': 7.29.7
       '@jridgewell/remapping': 2.3.5
       convert-source-map: 2.0.0
@@ -11738,17 +11747,17 @@ snapshots:
 
   '@babel/helper-module-imports@7.29.7':
     dependencies:
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.7(supports-color@8.1.1)
       '@babel/types': 7.29.8
     transitivePeerDependencies:
       - supports-color
 
   '@babel/helper-module-transforms@7.29.7(@babel/core@7.29.7)':
     dependencies:
-      '@babel/core': 7.29.7
+      '@babel/core': 7.29.7(supports-color@8.1.1)
       '@babel/helper-module-imports': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.7(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -11775,7 +11784,7 @@ snapshots:
       '@babel/parser': 7.29.8
       '@babel/types': 7.29.8
 
-  '@babel/traverse@7.29.7':
+  '@babel/traverse@7.29.7(supports-color@8.1.1)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/generator': 7.29.7
@@ -11860,14 +11869,14 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261006.1
 
-  '@cloudflare/vite-plugin@1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))':
+  '@cloudflare/vite-plugin@1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))':
     dependencies:
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261006.1)
       miniflare: 5.20261006.1-alpha(@types/node@22.19.20)
       unenv: 2.0.0-rc.24
       vite: 8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)
       workerd: 1.20261006.1
-      wrangler: 4.149.0(@types/node@22.19.20)
+      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
       ws: 8.21.0
     transitivePeerDependencies:
       - '@types/node'
@@ -11890,6 +11899,8 @@ snapshots:
     optional: true
 
   '@cloudflare/workers-response-store@1.1.0': {}
+
+  '@cloudflare/workers-types@5.20261019.1': {}
 
   '@codemirror/autocomplete@6.20.3':
     dependencies:
@@ -14392,7 +14403,7 @@ snapshots:
 
   '@sentry/bundler-plugin-core@5.3.0(encoding@0.1.13)':
     dependencies:
-      '@babel/core': 7.29.7
+      '@babel/core': 7.29.7(supports-color@8.1.1)
       '@sentry/babel-plugin-component-annotate': 5.3.0
       '@sentry/cli': 2.58.6(encoding@0.1.13)
       dotenv: 16.6.1
@@ -14405,7 +14416,7 @@ snapshots:
 
   '@sentry/bundler-plugins@10.70.0(encoding@0.1.13)(rollup@4.62.4)(webpack@5.109.1(@swc/core@1.15.3(@swc/helpers@0.5.23))(esbuild@0.28.1)(postcss@8.5.23))':
     dependencies:
-      '@babel/core': 7.29.7
+      '@babel/core': 7.29.7(supports-color@8.1.1)
       '@sentry/cli': 2.58.6(encoding@0.1.13)
       '@sentry/core': 10.70.0
       dotenv: 17.4.2
@@ -14503,14 +14514,15 @@ snapshots:
       '@sentry/cli-win32-i686': 3.8.0
       '@sentry/cli-win32-x64': 3.8.0
 
-  '@sentry/cloudflare@10.69.0(supports-color@8.1.1)(wrangler@4.149.0(@types/node@22.19.20))':
+  '@sentry/cloudflare@10.69.0(@cloudflare/workers-types@5.20261019.1)(supports-color@8.1.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@sentry/core': 10.69.0
       '@sentry/server-utils': 10.69.0(supports-color@8.1.1)
       magic-string: 0.30.21
     optionalDependencies:
-      wrangler: 4.149.0(@types/node@22.19.20)
+      '@cloudflare/workers-types': 5.20261019.1
+      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
     transitivePeerDependencies:
       - supports-color
 
@@ -15269,7 +15281,7 @@ snapshots:
     dependencies:
       uncrypto: 0.1.3
 
-  '@vercel/analytics@2.0.1(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))':
+  '@vercel/analytics@2.0.1(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))':
     optionalDependencies:
       next: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react: 19.2.8
@@ -15646,7 +15658,7 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  '@vercel/speed-insights@2.0.0(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))':
+  '@vercel/speed-insights@2.0.0(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(vue@3.5.42(typescript@5.9.3))':
     optionalDependencies:
       next: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react: 19.2.8
@@ -15665,19 +15677,19 @@ snapshots:
       json-schema-to-ts: 1.6.4
       ts-morph: 12.0.0
 
-  '@vinext/cloudflare@1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(48bbe85d026ee744dafcd8bd7f368326)':
+  '@vinext/cloudflare@1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(3bfff2eb4d30b02e64df7054b1430dce)':
+    dependencies:
+      '@cloudflare/workers-response-store': 1.1.0
+      vinext: 1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+    optionalDependencies:
+      '@cloudflare/vite-plugin': 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+
+  '@vinext/cloudflare@1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(a75022812e6b57b5dcfe105b8cee7d96)':
     dependencies:
       '@cloudflare/workers-response-store': 1.1.0
       vinext: 1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(@swc/core@1.15.3(@swc/helpers@0.5.23))(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(@swc/core@1.15.3(@swc/helpers@0.5.23))(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
     optionalDependencies:
-      '@cloudflare/vite-plugin': 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))
-
-  '@vinext/cloudflare@1.1.0(patch_hash=4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931)(8919b0c975228a2271090aa7355da1ee)':
-    dependencies:
-      '@cloudflare/workers-response-store': 1.1.0
-      vinext: 1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
-    optionalDependencies:
-      '@cloudflare/vite-plugin': 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@types/node@22.19.20))
+      '@cloudflare/vite-plugin': 1.63.1(@types/node@22.19.20)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
 
   '@vinext/types@1.0.1': {}
 
@@ -17150,8 +17162,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.22.4
 
-  drizzle-orm@0.45.2(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0):
+  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0):
     optionalDependencies:
+      '@cloudflare/workers-types': 5.20261019.1
       '@electric-sql/pglite': 0.5.4
       '@neondatabase/serverless': 1.1.0
       '@opentelemetry/api': 1.9.1
@@ -17545,7 +17558,7 @@ snapshots:
       eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.61.0(eslint@9.39.5(jiti@2.7.0))(supports-color@8.1.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-react: 7.37.5(eslint@9.39.5(jiti@2.7.0))
-      eslint-plugin-react-hooks: 7.1.1(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-react-hooks: 7.1.1(eslint@9.39.5(jiti@2.7.0))(supports-color@8.1.1)
       globals: 16.4.0
       typescript-eslint: 8.61.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
     optionalDependencies:
@@ -17565,7 +17578,7 @@ snapshots:
       eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-react: 7.37.5(eslint@9.39.5(jiti@2.7.0))
-      eslint-plugin-react-hooks: 7.1.1(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-react-hooks: 7.1.1(eslint@9.39.5(jiti@2.7.0))(supports-color@8.1.1)
       globals: 16.4.0
       typescript-eslint: 8.61.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
     optionalDependencies:
@@ -17695,9 +17708,9 @@ snapshots:
       safe-regex-test: 1.1.0
       string.prototype.includes: 2.0.1
 
-  eslint-plugin-react-hooks@7.1.1(eslint@9.39.5(jiti@2.7.0)):
+  eslint-plugin-react-hooks@7.1.1(eslint@9.39.5(jiti@2.7.0))(supports-color@8.1.1):
     dependencies:
-      '@babel/core': 7.29.7
+      '@babel/core': 7.29.7(supports-color@8.1.1)
       '@babel/parser': 7.29.8
       eslint: 9.39.5(jiti@2.7.0)
       hermes-parser: 0.25.1
@@ -19596,7 +19609,7 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuqs@2.8.9(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8):
+  nuqs@2.8.9(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8):
     dependencies:
       '@standard-schema/spec': 1.0.0
       react: 19.2.8
@@ -20817,7 +20830,7 @@ snapshots:
       client-only: 0.0.1
       react: 19.2.8
     optionalDependencies:
-      '@babel/core': 7.29.7
+      '@babel/core': 7.29.7(supports-color@8.1.1)
 
   super-regex@1.1.0:
     dependencies:
@@ -21359,7 +21372,7 @@ snapshots:
       - '@types/node'
       - next
 
-  vinext@1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)):
+  vinext@1.1.0(patch_hash=af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(@vitejs/plugin-rsc@0.5.34(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)))(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-server-dom-webpack@19.2.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23)))(react@19.2.8)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)):
     dependencies:
       '@unpic/react': 1.0.2(next@16.3.8(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@vercel/og': 1.0.3(@types/node@22.19.20)
@@ -21787,7 +21800,7 @@ snapshots:
       - typescript
       - ws
 
-  wrangler@4.149.0(@types/node@22.19.20):
+  wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261006.1)
@@ -21798,6 +21811,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20261006.1
     optionalDependencies:
+      '@cloudflare/workers-types': 5.20261019.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'

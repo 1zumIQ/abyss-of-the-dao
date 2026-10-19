@@ -24,13 +24,3 @@ export function createWorkshopPackageGovernanceRuntime(
     ),
   );
 }
-
-let runtime: WorkshopPackageGovernanceRequestService | undefined;
-
-/** Governance adapters are composed lazily only after the Workshop zone gate passes. */
-export function getWorkshopPackageGovernanceRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopPackageGovernanceRequestService {
-  runtime ??= createWorkshopPackageGovernanceRuntime(requestIdentity);
-  return runtime;
-}

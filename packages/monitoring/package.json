@@ -5,10 +5,12 @@
   "type": "module",
   "exports": {
     "./sentry": "./src/sentry.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./tracing": "./src/tracing/index.ts",
+    "./failure-phase": "./src/failure-phase.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
@@ -22,6 +24,13 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@cloudflare/workers-types": "catalog:"
+  },
+  "imports": {
+    "#monitoring/tracing-provider": {
+      "workerd": "./src/tracing/cloudflare.ts",
+      "default": "./src/tracing/vercel.ts"
+    }
   }
 }

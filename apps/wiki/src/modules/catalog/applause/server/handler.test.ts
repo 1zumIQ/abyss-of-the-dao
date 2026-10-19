@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createUpstashRedisStoreFromClient } from '@/platform/redis/server';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -636,8 +637,14 @@ describe('applause API handlers', () => {
   it('deduplicates repeated service failures without suppressing responses', async () => {
     const logs: ApplauseFailureLog[] = [];
     let nowMono = 0;
+    const redis = createUpstashRedisStoreFromClient({
+      hmget: async () => { throw new Error('private upstream detail'); },
+    } as never);
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => { throw new Error('private upstream detail'); },
+      getRuntimeServices: () => runtime({
+        rankingSnapshots: { readWeekly: async () => { await redis.hmget('private-key', 'count'); throw new Error('unreachable'); } },
+      }),
+      now: () => NOW,
       logFailure: (record) => logs.push(record),
       monotonicNow: () => nowMono,
     });
@@ -646,7 +653,9 @@ describe('applause API handlers', () => {
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ phase: 'wiki.redis.hmget', durationMs: expect.any(Number) });
     expect(JSON.stringify(logs)).not.toContain('private upstream detail');
+    expect(JSON.stringify(logs)).not.toContain('private-key');
 
     nowMono = 30_000;
     expect((await handlers.weeklyGet(request())).status).toBe(503);

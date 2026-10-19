@@ -1,8 +1,8 @@
 import 'server-only';
 
 import {
-  getWorkshopPackageReleaseModerationRequestService,
-  getWorkshopPackageReleaseReadRequestService,
+  createWorkshopPackageReleaseModerationRuntime,
+  createWorkshopPackageReleaseReadRuntime,
 } from '@/modules/moderation/server/release-runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -17,15 +17,21 @@ import {
 } from './release-handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let moderationService:
+  ReturnType<typeof createWorkshopPackageReleaseModerationRuntime> | undefined;
+let readService:
+  ReturnType<typeof createWorkshopPackageReleaseReadRuntime> | undefined;
 
 export const workshopPackageReleaseHttpHandlers =
   createWorkshopPackageReleaseHttpHandlers({
-    getModerationRequestService:
-      () => getWorkshopPackageReleaseModerationRequestService(
+    getModerationRequestService: () => (
+      moderationService ??= createWorkshopPackageReleaseModerationRuntime(
         requestIdentity,
-      ),
-    getReadRequestService: () => getWorkshopPackageReleaseReadRequestService(
-      requestIdentity,
+      )
+    ),
+    getReadRequestService: () => (
+      readService ??= createWorkshopPackageReleaseReadRuntime(requestIdentity)
     ),
     requirePrimarySession: requirePrimaryAdministrationSession,
     evaluateMutationRequest: evaluateWorkshopBrowserMutation,

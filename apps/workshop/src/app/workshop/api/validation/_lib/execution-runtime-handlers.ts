@@ -5,7 +5,7 @@ import {
 } from '@/modules/validation/server/runtime';
 import {
   getWorkshopWorkflowDispatchService,
-} from '@/platform/providers/workflow-dispatch-runtime';
+} from '@/platform/workflow-dispatch/runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

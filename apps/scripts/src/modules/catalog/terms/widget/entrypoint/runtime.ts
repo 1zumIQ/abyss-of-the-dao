@@ -1,4 +1,4 @@
-import { scriptLocale, scriptText } from '@/modules/catalog/embed/locale';
+import { scriptLocale, scriptText } from '@/platform/embed/locale';
 import type { TavernBridge as ImportedTavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
 import {
@@ -20,7 +20,7 @@ import {
   readEmbedCapabilities,
   resolveEmbedFrameCopy,
   type HostThemeObserver,
-} from '@/modules/catalog/embed';
+} from '@/platform/embed';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,

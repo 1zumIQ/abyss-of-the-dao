@@ -29,7 +29,6 @@ type ConfigurationGlobal = typeof globalThis & {
 };
 
 type SafeConsole = Pick<Console, 'error' | 'warn'>;
-type FailureContext = (failure: SanitizedWorkshopFailure, write: () => void) => void;
 
 const INTERNAL_FAILURE = Object.freeze({
   schemaVersion: 1,
@@ -57,7 +56,6 @@ function writeJson(
 
 export function createWorkshopSafeConsoleSink(
   output: SafeConsole = console,
-  withFailureContext?: FailureContext,
 ): Sink {
   return (record) => {
     try {
@@ -68,18 +66,7 @@ export function createWorkshopSafeConsoleSink(
         output.error(JSON.stringify(INTERNAL_FAILURE));
         return;
       }
-      let written = false;
-      const write = () => {
-        written = true;
-        writeJson(output, record.level, parsed.data);
-      };
-      try {
-        if (withFailureContext === undefined) write();
-        else withFailureContext(parsed.data, write);
-      } catch {
-        // A failed trace must neither suppress nor duplicate the original log.
-        if (!written) write();
-      }
+      writeJson(output, record.level, parsed.data);
     } catch {
       try {
         output.error(JSON.stringify(INTERNAL_FAILURE));
@@ -134,14 +121,13 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
 
 export function configureWorkshopServerObservability(options: Readonly<{
   sentry?: SentryNamespace;
-  withFailureContext?: FailureContext;
 }> = {}): void {
   const configurationGlobal = globalThis as ConfigurationGlobal;
   if (configurationGlobal[configurationSymbol]) return;
   configurationGlobal[configurationSymbol] = true;
   try {
     const sinks: Record<string, Sink> = {
-      local: createWorkshopSafeConsoleSink(console, options.withFailureContext),
+      local: createWorkshopSafeConsoleSink(),
       meta: createMetaSink(),
     };
     if (options.sentry !== undefined) {

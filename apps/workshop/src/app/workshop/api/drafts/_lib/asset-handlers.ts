@@ -18,10 +18,7 @@ import {
   evaluateWorkshopBrowserMutation,
   reportWorkshopBrowserMutationConfigurationFailure,
 } from '@/app/workshop/api/_lib/browser-mutation';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -121,14 +118,14 @@ export function createWorkshopDraftAssetHttpHandlers(
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
     try {
-      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+      const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
         request, renameDraftAssetBodySchemaV1,
       ));
       if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
         renameDraftAssetCommandSchemaV1, body.value, parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.renameAsset(
@@ -167,14 +164,14 @@ export function createWorkshopDraftAssetHttpHandlers(
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
     try {
-      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+      const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
         request, deleteDraftAssetBodySchemaV1,
       ));
       if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
         deleteDraftAssetCommandSchemaV1, body.value, parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.deleteAsset(
@@ -213,14 +210,14 @@ export function createWorkshopDraftAssetHttpHandlers(
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
     try {
-      const body = await runWorkshopFailurePhase('request_decode', () => parseWorkshopJson(
+      const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
         request, deleteDraftCoverBodySchemaV1,
       ));
       if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
         deleteDraftCoverCommandSchemaV1, body.value, parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.deleteCover(

@@ -2,7 +2,7 @@ import type { LogRecord } from '@logtape/logtape';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from '@/platform/observability';
-import { recordWorkshopFailurePhase } from './failure-phase';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   installWorkshopFailureReporter,
   reportWorkshopFailure,
@@ -84,25 +84,10 @@ describe('Workshop LogTape safe console sink', () => {
     }));
   });
 
-  it.each([false, true])('preserves one diagnostic log when tracing fails (after write: %s)', (afterWrite) => {
-    const failure = createSanitizedWorkshopFailure(new Error('private'), 'cloudflare-worker', {
-      boundary: 'http', subsystem: 'registry', operation: 'get_package_counts',
-    });
-    const output = { error: vi.fn(), warn: vi.fn() };
-    const sink = createWorkshopSafeConsoleSink(output, (_failure, write) => {
-      if (afterWrite) write();
-      throw new Error('trace unavailable');
-    });
-
-    sink(record({ failure }));
-    expect(output.error).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(output.error.mock.calls[0]?.[0])).toEqual(failure);
-  });
-
   it('enriches framework reports and deduplicates the same exception', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(new Error('private framework detail'), { code: '08006' });
-    recordWorkshopFailurePhase(error, 'database_connect', 21);
+    recordFailurePhase(error, 'database_connect', 21);
     configureWorkshopServerObservability();
     const context = {
       boundary: 'next-request', subsystem: 'authoring', operation: 'uncaught_request',
@@ -120,7 +105,7 @@ describe('Workshop LogTape safe console sink', () => {
   it('preserves owner diagnostics through the installed server reporter', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(new Error('private SQL text'), { code: '40001' });
-    recordWorkshopFailurePhase(error, 'transaction_commit', 15);
+    recordFailurePhase(error, 'transaction_commit', 15);
     installWorkshopFailureReporter((reported, context) => (
       reportWorkshopServerFailure(reported, 'cloudflare-worker', context)
     ));
@@ -149,7 +134,7 @@ describe('Workshop LogTape safe console sink', () => {
     'captures an owner RSC failure once before the generic %s hook', (runtime) => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const error = Object.assign(new Error('private draft query'), { code: '57014' });
-      recordWorkshopFailurePhase(error, 'draft_projection', 17);
+      recordFailurePhase(error, 'draft_projection', 17);
       const failure = reportWorkshopServerFailure(error, runtime, {
         boundary: 'next-request', subsystem: 'authoring', operation: 'read_draft_editor_page',
         routeType: 'render',
@@ -187,7 +172,7 @@ describe('Workshop LogTape safe console sink', () => {
   it('rejects an invalid owner projection at the final output boundary', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = new Error('private provider detail');
-    recordWorkshopFailurePhase(error, 'validation_snapshot', 2);
+    recordFailurePhase(error, 'validation_snapshot', 2);
 
     expect(reportWorkshopServerFailure(error, 'cloudflare-worker', {
       boundary: 'http', subsystem: 'validation', operation: 'validate_draft',

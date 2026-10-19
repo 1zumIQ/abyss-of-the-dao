@@ -11,7 +11,7 @@ import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { findPostgresError } from '@/platform/database/server/postgres-errors';
-import { transferWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
@@ -39,7 +39,7 @@ function mapPackageSlugConflict(error: unknown): unknown {
     'PACKAGE_SLUG_CONFLICT',
     'The Workshop package slug is already in use',
   );
-  transferWorkshopFailurePhase(error, mapped);
+  transferFailurePhase(error, mapped);
   return mapped;
 }
 

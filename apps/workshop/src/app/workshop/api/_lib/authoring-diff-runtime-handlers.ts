@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopAuthoringDraftDiffRequestService,
+  createWorkshopAuthoringDraftDiffRuntime,
 } from '@/modules/authoring/server/draft-diff-runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
@@ -10,10 +10,12 @@ import {
 import { createWorkshopAuthoringDiffHttpHandlers } from './authoring-diff-handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopAuthoringDraftDiffRuntime> | undefined;
 
 export const workshopAuthoringDiffHttpHandlers = createWorkshopAuthoringDiffHttpHandlers({
-  getRequestService: () => getWorkshopAuthoringDraftDiffRequestService(
-    requestIdentity,
+  getRequestService: () => (
+    requestService ??= createWorkshopAuthoringDraftDiffRuntime(requestIdentity)
   ),
   environment: process.env,
 });

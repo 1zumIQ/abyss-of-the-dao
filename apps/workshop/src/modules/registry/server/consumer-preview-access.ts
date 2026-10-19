@@ -31,8 +31,17 @@ export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
 }
 
 export type ConsumerPreviewAuthorizer = ReturnType<typeof createConsumerPreviewAuthorizer>;
-let authorize: ConsumerPreviewAuthorizer | undefined;
+let composed: Readonly<{
+  environment: Readonly<Record<string, string | undefined>>;
+  authorize: ConsumerPreviewAuthorizer;
+}> | undefined;
+/** Redis and DPoP adapters always belong to the environment being authorized. */
 export const authorizeConsumerPreview: ConsumerPreviewAuthorizer = (request, resource, environment) => {
-  authorize ??= createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment));
-  return authorize(request, resource, environment);
+  if (composed?.environment !== environment) {
+    composed = Object.freeze({
+      environment,
+      authorize: createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment)),
+    });
+  }
+  return composed.authorize(request, resource, environment);
 };

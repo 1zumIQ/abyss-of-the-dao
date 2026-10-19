@@ -7,6 +7,7 @@ import {
   workshopFailureFingerprint,
   WORKSHOP_SENTRY_NORMALIZE_DEPTH,
   WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
+  type SanitizedWorkshopFailure,
 } from '@/platform/observability';
 import { setWorkshopClientRemoteReporter } from './index';
 import {
@@ -50,15 +51,26 @@ export function initializeWorkshopBrowserObservability(
       beforeSend: sanitizeConsentedWorkshopBrowserSentryEvent,
       beforeSendTransaction: () => null,
     });
-    setWorkshopClientRemoteReporter((failure, error) => {
+    const captureWithWorkshopScope = (
+      record: SanitizedWorkshopFailure,
+      capture: () => void,
+    ) => {
       Sentry.withScope((scope) => {
-        scope.setContext('workshop', { ...failure, environment });
+        scope.setContext('workshop', { ...record, environment });
         // The SDK deduplicates before beforeSend, so it needs the business grouping here.
-        scope.setFingerprint(workshopFailureFingerprint(failure));
-        if (failure.level === 'warning' && error === undefined) {
-          Sentry.captureMessage('Workshop client profile watermark', 'warning');
-        } else Sentry.captureException(error);
+        scope.setFingerprint(workshopFailureFingerprint(record));
+        capture();
       });
+    };
+    setWorkshopClientRemoteReporter({
+      reportFailure(failure, error) {
+        captureWithWorkshopScope(failure, () => Sentry.captureException(error));
+      },
+      reportWatermark(watermark) {
+        captureWithWorkshopScope(watermark, () => (
+          Sentry.captureMessage('Workshop client profile watermark', 'warning')
+        ));
+      },
     });
     return true;
   } catch {

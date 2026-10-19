@@ -17,7 +17,7 @@ import {
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import {
@@ -828,7 +828,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
 
     const unknown = await handlerFor(async () => {
-      return runWorkshopFailurePhase('validation_snapshot', () => {
+      return runFailurePhase('validation_snapshot', () => {
         throw Object.assign(new Error('private submit SQL and values'), {
           code: '23505',
           constraint: 'private_constraint_name',

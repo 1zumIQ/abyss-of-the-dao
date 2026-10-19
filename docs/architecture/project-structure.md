@@ -138,7 +138,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 | catalog | versioning and character/lore/fortune/terms/applause domain, shared image/modal/embed/search/agent-knowledge protocols | exact capability subpaths |
 | catalog-data | original inputs, deterministic generators, committed artifacts, image/opening/version/card-manifest projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/opening/*`, `/workshop-card-manifests/*`, `/workshop-character-pools` |
 | auth | browser-safe contracts/coordinator and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
-| monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy | `/server`, `/sentry` |
+| monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
 | notifications | cross-app notification/poll commands, public views, errors/signals and shared notification UI; Wiki owns server storage/RPC and voting rules | `/contracts`, `/ui/notification-center`, `/notification-center.css` |
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |

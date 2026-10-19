@@ -14,10 +14,7 @@ import {
 } from '@/modules/authoring/domain/section-mutations';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
 
@@ -56,7 +53,7 @@ export function createWorkshopAuthoringHttpHandlers(
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     try {
-      const parsed = await runWorkshopFailurePhase('request_decode', () => readAuthoringCommand(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
         'POST',
         createNextVersionDraftBodySchemaV1,
@@ -66,12 +63,12 @@ export function createWorkshopAuthoringHttpHandlers(
       if (!parsed.ok) return parsed.response;
       const parameters = await readAuthoringParameters(params, packageParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         createNextVersionDraftCommandSchemaV1,
         parsed.command,
         parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.createNextVersionDraft(
@@ -99,7 +96,7 @@ export function createWorkshopAuthoringHttpHandlers(
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     try {
-      const parsed = await runWorkshopFailurePhase('request_decode', () => readAuthoringCommand(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
         'DELETE',
         deleteUnpublishedPackageBodySchemaV1,
@@ -109,12 +106,12 @@ export function createWorkshopAuthoringHttpHandlers(
       if (!parsed.ok) return parsed.response;
       const parameters = await readAuthoringParameters(params, packageParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         deleteUnpublishedPackageCommandSchemaV1,
         parsed.command,
         parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.deleteUnpublishedPackage(
@@ -142,7 +139,7 @@ export function createWorkshopAuthoringHttpHandlers(
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     try {
-      const parsed = await runWorkshopFailurePhase('request_decode', () => readAuthoringCommand(
+      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
         'PUT',
         updateDraftRelationsBodySchemaV1,
@@ -152,12 +149,12 @@ export function createWorkshopAuthoringHttpHandlers(
       if (!parsed.ok) return parsed.response;
       const parameters = await readAuthoringParameters(params, draftParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runWorkshopFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         updateDraftRelationsCommandSchemaV1,
         parsed.command,
         parameters,
       ));
-      const service = runWorkshopFailurePhaseSync(
+      const service = runFailurePhaseSync(
         'runtime_initialization', () => dependencies.getRequestService(),
       );
       const result = await service.updateRelations(

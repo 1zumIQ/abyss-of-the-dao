@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopModerationRequestService,
+  createWorkshopModerationRuntime,
 } from '@/modules/moderation/server/runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -14,10 +14,12 @@ import {
 import { createWorkshopModerationHttpHandlers } from './handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopModerationRuntime> | undefined;
 
 export const workshopModerationHttpHandlers = createWorkshopModerationHttpHandlers({
-  getRequestService: () => getWorkshopModerationRequestService(
-    requestIdentity,
+  getRequestService: () => (
+    requestService ??= createWorkshopModerationRuntime(requestIdentity)
   ),
   requirePrimarySession: requirePrimaryAdministrationSession,
   evaluateMutationRequest: evaluateWorkshopBrowserMutation,

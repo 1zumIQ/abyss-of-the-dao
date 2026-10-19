@@ -1,18 +1,8 @@
 import 'server-only';
 
-import {
-  getRequestExecutionContext,
-} from 'vinext/shims/request-context';
-
 import type {
-  DownloadRankingBackgroundScheduler,
   DownloadRankingRuntimeCacheBoundary,
 } from '@/modules/registry/server/download-rankings';
-
-export type WorkshopDownloadRankingRuntimePlatform = Readonly<{
-  cache: DownloadRankingRuntimeCacheBoundary;
-  background: DownloadRankingBackgroundScheduler;
-}>;
 
 const CACHE_KEY_ORIGIN = 'https://workshop-runtime-cache.daoyuan.invalid';
 
@@ -52,17 +42,7 @@ const cache: DownloadRankingRuntimeCacheBoundary = Object.freeze({
   },
 });
 
-const background: DownloadRankingBackgroundScheduler = Object.freeze({
-  schedule(task) {
-    const context = getRequestExecutionContext();
-    if (!context) {
-      throw new Error('Cloudflare request execution context is unavailable');
-    }
-    context.waitUntil(Promise.resolve().then(task));
-  },
-});
-
-export function createWorkshopDownloadRankingRuntimePlatform():
-WorkshopDownloadRankingRuntimePlatform {
-  return Object.freeze({ cache, background });
+export function createWorkshopDownloadRankingRuntimeCache():
+DownloadRankingRuntimeCacheBoundary {
+  return cache;
 }

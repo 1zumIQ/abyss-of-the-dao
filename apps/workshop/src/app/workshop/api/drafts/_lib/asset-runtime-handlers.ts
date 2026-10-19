@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopAuthoringRequestService,
+  createWorkshopAuthoringRequestRuntime,
 } from '@/modules/authoring/server/runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
@@ -10,8 +10,12 @@ import {
 import { createWorkshopDraftAssetHttpHandlers } from './asset-handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopAuthoringRequestRuntime> | undefined;
 
 export const workshopDraftAssetHttpHandlers = createWorkshopDraftAssetHttpHandlers({
-  getRequestService: () => getWorkshopAuthoringRequestService(requestIdentity),
+  getRequestService: () => (
+    requestService ??= createWorkshopAuthoringRequestRuntime(requestIdentity)
+  ),
   environment: process.env,
 });

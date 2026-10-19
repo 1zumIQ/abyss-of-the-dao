@@ -70,6 +70,16 @@ export default createNextEslintConfig(
       },
     },
   },
+  {
+    files: ["packages/monitoring/src/tracing/cloudflare.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ["./packages/monitoring/tsconfig.cloudflare.json"],
+      },
+    },
+  },
   ...vue.configs['flat/recommended'].map((configuration) => ({
     ...configuration,
     files: ['apps/scripts/src/modules/character-creator/**/*.vue'],

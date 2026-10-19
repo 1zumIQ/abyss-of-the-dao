@@ -107,5 +107,4 @@ export {
 } from './publisher-administration-request-service';
 export {
   createWorkshopPublisherAdministrationRuntime,
-  getWorkshopPublisherAdministrationRequestService,
 } from './publisher-administration-runtime';

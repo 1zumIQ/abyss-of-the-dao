@@ -4,7 +4,7 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
-import { readEmbedCapabilities } from '@/modules/catalog/embed';
+import { readEmbedCapabilities } from '@/platform/embed';
 
 export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 

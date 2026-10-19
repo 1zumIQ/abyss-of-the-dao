@@ -1,5 +1,5 @@
 import { parseSentryDsn, readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
-import { readEmbedCapabilities } from '@/modules/catalog/embed';
+import { readEmbedCapabilities } from '@/platform/embed';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
