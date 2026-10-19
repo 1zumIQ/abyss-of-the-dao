@@ -17,6 +17,7 @@ import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 
 import {
   WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
@@ -40,17 +41,6 @@ function privateHeaders(): Headers {
     ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
     'Referrer-Policy': 'no-referrer',
   });
-}
-
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof artifactParametersSchema> | null> {
-  try {
-    const parsed = artifactParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function hasCanonicalRequestShape(
@@ -87,7 +77,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopRegistryHttpError('NOT_FOUND');
     }
-    const input = await readParameters(params);
+    const input = await readWorkshopRouteParameters(params, artifactParametersSchema);
     if (
       input === null
       || !hasCanonicalRequestShape(

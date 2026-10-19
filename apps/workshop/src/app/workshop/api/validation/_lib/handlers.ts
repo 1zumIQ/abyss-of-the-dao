@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopDraftIdSchema } from '@/modules/authoring/domain';
 import {
   submitDraftCommandSchemaV1,
@@ -18,7 +15,10 @@ import {
   projectWorkshopAuthorValidationRunTransport,
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
+import {
+  parseWorkshopJson,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -81,18 +81,6 @@ function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export function createWorkshopValidationHttpHandlers(
   dependencies: WorkshopValidationHandlerDependencies,
 ) {
@@ -106,21 +94,9 @@ export function createWorkshopValidationHttpHandlers(
     request: Request,
     operation: 'validate_draft' | 'submit_draft',
   ): Response | null {
-    const result = evaluateWorkshopBrowserMutation(
-      request,
-      dependencies.environment,
+    return rejectWorkshopBrowserMutation(
+      request, dependencies.environment, 'validation', operation, workshopValidationHttpError,
     );
-    if (result.ok) return null;
-    const response = workshopValidationHttpError(
-      result.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'FORBIDDEN',
-    );
-    return result.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-          request, response, 'validation', operation,
-        )
-      : response;
   }
 
   async function validateDraft(
@@ -132,7 +108,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'validate_draft');
     if (denied) return denied;
 
-    const parameters = await readParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');
@@ -194,7 +170,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'submit_draft');
     if (denied) return denied;
 
-    const parameters = await readParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');

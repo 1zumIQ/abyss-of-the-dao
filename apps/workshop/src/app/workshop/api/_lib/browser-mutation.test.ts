@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,
+  rejectWorkshopBrowserMutation,
 } from './browser-mutation';
 
 const origin = 'https://daoyuan.example';
@@ -190,5 +192,56 @@ describe('Workshop browser mutation guard', () => {
       requestWith({ Origin: origin }),
       { PUBLIC_SITE_ORIGIN: publicSiteOrigin },
     )).toEqual({ ok: false, reason: 'CONFIGURATION_INVALID' });
+  });
+});
+
+describe('Workshop browser mutation rejection policy', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
+  function reject(request: Request, mutationEnvironment: Readonly<Record<string, string>>) {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
+    const errorResponse = vi.fn((code: string) => new Response(code, { status: 418 }));
+    const response = rejectWorkshopBrowserMutation(
+      request, mutationEnvironment, 'review', 'decide_submission', errorResponse,
+    );
+    return { response, reporter, errorResponse };
+  }
+
+  it('lets an allowed request proceed without building a response', () => {
+    const { response, reporter, errorResponse } = reject(
+      requestWith({ Origin: origin }),
+      environment,
+    );
+    expect(response).toBeNull();
+    expect(errorResponse).not.toHaveBeenCalled();
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('forbids a cross-site request without reporting a failure', () => {
+    const { response, reporter, errorResponse } = reject(
+      requestWith({ Origin: 'https://attacker.example' }),
+      environment,
+    );
+    expect(response).not.toBeNull();
+    expect(errorResponse).toHaveBeenCalledExactlyOnceWith('FORBIDDEN');
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('reports invalid origin configuration as unavailable without its values', () => {
+    const { response, reporter, errorResponse } = reject(
+      requestWith({ Origin: 'https://private-origin.example' }),
+      { PUBLIC_SITE_ORIGIN: 'https://private-config.example/' },
+    );
+    expect(response).not.toBeNull();
+    expect(errorResponse).toHaveBeenCalledExactlyOnceWith('SERVICE_UNAVAILABLE');
+    expect(reporter).toHaveBeenCalledOnce();
+    expect(reporter.mock.calls[0]?.[1]).toMatchObject({
+      subsystem: 'review',
+      operation: 'decide_submission',
+      errorProjection: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
+    expect(JSON.stringify(reporter.mock.calls[0]?.slice(0, 2)))
+      .not.toMatch(/private-origin|private-config/u);
   });
 });

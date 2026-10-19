@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -44,6 +41,7 @@ import {
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
   hasNoRequestBody,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@/platform/observability';
@@ -184,14 +182,6 @@ async function readCommand<Command>(
   return { ok: true, command: body.value };
 }
 
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameter>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  const parsed = schema.safeParse(await params);
-  return parsed.success ? parsed.data : null;
-}
-
 function assembleCommand<Command>(
   schema: z.ZodType<Command>,
   body: Readonly<{ schemaVersion: 1; data: object }>,
@@ -214,16 +204,10 @@ function guardBrowserMutation(
   dependencies: WorkshopAssetHandlerDependencies,
   operation: string,
 ): Response | null {
-  const result = evaluateWorkshopBrowserMutation(
-    request,
-    dependencies.environment,
+  return rejectWorkshopBrowserMutation(
+    request, dependencies.environment, 'assets', operation,
+    code => workshopAssetError(code, code === 'FORBIDDEN' ? 403 : 503),
   );
-  if (result.ok) return null;
-  return result.reason === 'CONFIGURATION_INVALID'
-    ? reportWorkshopBrowserMutationConfigurationFailure(
-      request, workshopAssetError('SERVICE_UNAVAILABLE', 503), 'assets', operation,
-    )
-    : workshopAssetError('FORBIDDEN', 403);
 }
 
 function parseExactContentLength(request: Request): number | null {
@@ -367,7 +351,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
     if (unavailable) return unavailable;
     const denied = guardBrowserMutation(request, dependencies, 'normalize_upload');
     if (denied) return denied;
-    const parameters = await readParameters(
+    const parameters = await readWorkshopRouteParameters(
       params,
       uploadIntentParametersSchema,
     );
@@ -408,7 +392,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     if (unavailable) return unavailable;
     const denied = guardBrowserMutation(request, dependencies, 'attach_image');
     if (denied) return denied;
-    const parameters = await readParameters(
+    const parameters = await readWorkshopRouteParameters(
       params,
       uploadIntentParametersSchema,
     );
@@ -447,7 +431,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     if (unavailable) return unavailable;
     const denied = guardBrowserMutation(request, dependencies, 'cancel_upload');
     if (denied) return denied;
-    const parameters = await readParameters(params, uploadIntentParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const parsed = await readCommand(request, cancelImageUploadBodySchemaV1);
     if (!parsed.ok) return parsed.response;
@@ -486,7 +470,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const parameters = await readParameters(
+    const parameters = await readWorkshopRouteParameters(
       params,
       privateObjectParametersSchema,
     );
@@ -521,7 +505,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
     ) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const parameters = await readParameters(params, draftAssetParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const command = getDraftAssetPreviewCommandSchemaV1.parse({
       schemaVersion: 1,
