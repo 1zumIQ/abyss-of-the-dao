@@ -24,16 +24,20 @@ import type {
 } from '@/modules/validation/server/catalog';
 
 import {
+  createDrizzleWorkshopContentDiffBaselinePort,
+  createReviewDiff,
+  createReviewDiffMetadata,
+} from '@/modules/content-diff/server';
+
+import {
   resolveSubmissionPublicationCandidate,
 } from './current-publication-policy';
-import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import type {
   ReviewBaselinePort,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
-import { createDrizzleWorkshopReviewBaselinePort } from './release-baseline';
 import {
   allowedReviewPackageTypes,
   canReadSubmissionDiff,
@@ -280,7 +284,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
 
 export const workshopReviewReadOperations = createWorkshopReviewReadOperations({
   persistence: createDrizzleWorkshopReviewReadPersistence(),
-  baseline: createDrizzleWorkshopReviewBaselinePort(),
+  baseline: createDrizzleWorkshopContentDiffBaselinePort(),
   catalog: createDrizzleWorkshopValidationCatalogPort(),
   currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 });

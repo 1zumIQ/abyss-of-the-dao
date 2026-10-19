@@ -8,34 +8,16 @@ import {
 } from '@/modules/validation/domain';
 import { getWorkshopValidationWorkflowStepService } from './step-service';
 import { reportWorkshopFailure } from '@/platform/observability/server';
+import {
+  ValidationWorkflowBoundaryError,
+  ValidationWorkflowRetryError,
+} from './operation-policy';
 
-export class ValidationWorkflowBoundaryError extends Error {
-  readonly code = 'VALIDATION_WORKFLOW_BOUNDARY_INVALID';
-
-  constructor() {
-    super('Validation Workflow durable boundary is invalid');
-    this.name = 'ValidationWorkflowBoundaryError';
-  }
-}
-
-export class ValidationWorkflowRetryError extends Error {
-  readonly code = 'VALIDATION_WORKFLOW_RETRY';
-
-  constructor() {
-    super('Validation execution is waiting for a durable database claim');
-    this.name = 'ValidationWorkflowRetryError';
-  }
-}
-
-function terminalResult(
-  validationRunId: string,
-  status: 'completed' | 'failed',
-): ValidationExecutionWorkflowResultEnvelopeV1 {
-  return validationExecutionWorkflowResultCodec.encode({
-    validationRunId,
-    status,
-  });
-}
+export {
+  ValidationWorkflowBoundaryError,
+  ValidationWorkflowRetryError,
+  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
+} from './operation-policy';
 
 function requireSettled(
   result: Awaited<ReturnType<
@@ -46,7 +28,7 @@ function requireSettled(
   operation: 'execute_validation' | 'settle_validation',
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
-    const error = new ValidationWorkflowRetryError();
+    const error = new ValidationWorkflowRetryError(result.retryAfterSeconds * 1_000);
     reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'workflow',
@@ -56,18 +38,27 @@ function requireSettled(
     });
     throw error;
   }
-  return terminalResult(result.run.validationRunId, result.run.status);
+  return validationExecutionWorkflowResultCodec.encode({
+    validationRunId: result.run.validationRunId,
+    status: result.run.status,
+  });
 }
 
 function decodeInput(persistedInput: unknown) {
   const decoded = validationExecutionWorkflowInputCodec.safeDecode(persistedInput);
-  if (!decoded.success) throw new ValidationWorkflowBoundaryError();
+  if (!decoded.success) {
+    throw new ValidationWorkflowBoundaryError('Validation Workflow step input is invalid');
+  }
   return decoded.data.data;
 }
 
 function runId(rawWorkflowRunId: string): string {
   const parsed = validationWorkflowRunIdSchema.safeParse(rawWorkflowRunId);
-  if (!parsed.success) throw new ValidationWorkflowBoundaryError();
+  if (!parsed.success) {
+    throw new ValidationWorkflowBoundaryError(
+      'Validation Workflow run identity is invalid',
+    );
+  }
   return parsed.data;
 }
 

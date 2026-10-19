@@ -6,72 +6,31 @@ import {
   RetryableError,
 } from 'workflow';
 
-import {
-  validationExecutionWorkflowInputCodec,
-  validationExecutionWorkflowResultCodec,
-  validationWorkflowRunIdSchema,
-  type ValidationExecutionWorkflowResultEnvelopeV1,
+import type {
+  ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
 import { reportProjectedWorkshopFailure } from '@/platform/observability/server';
+import {
+  ValidationWorkflowBoundaryError,
+  ValidationWorkflowRetryError,
+  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
+} from './operation-policy';
 
-import { getWorkshopValidationWorkflowStepService } from './step-service';
-import { reportWorkshopFailure } from '@/platform/observability/server';
-
-export const VALIDATION_EXECUTION_STEP_MAX_RETRIES = 2;
-
-function decodeInput(rawArguments: readonly unknown[]) {
-  const decoded = rawArguments.length === 1
-    ? validationExecutionWorkflowInputCodec.safeDecode(rawArguments[0])
-    : null;
-  if (decoded === null || !decoded.success) {
+function singleArgument(rawArguments: readonly unknown[]): unknown {
+  if (rawArguments.length !== 1) {
     throw new FatalError('Validation Workflow step input is invalid');
   }
-  return decoded.data.data;
+  return rawArguments[0];
 }
 
-function workflowRunId(): string {
-  const parsed = validationWorkflowRunIdSchema.safeParse(
-    getWorkflowMetadata().workflowRunId,
-  );
-  if (!parsed.success) {
-    throw new FatalError('Validation Workflow run identity is invalid');
+function rethrowOperationError(error: unknown): never {
+  if (error instanceof ValidationWorkflowBoundaryError) {
+    throw new FatalError(error.message);
   }
-  return parsed.data;
-}
-
-function terminalResult(
-  validationRunId: string,
-  status: 'completed' | 'failed',
-): ValidationExecutionWorkflowResultEnvelopeV1 {
-  return validationExecutionWorkflowResultCodec.encode({
-    validationRunId,
-    status,
-  });
-}
-
-function requireSettled(
-  result: Awaited<ReturnType<
-    ReturnType<typeof getWorkshopValidationWorkflowStepService>[
-      'executeValidationAttempt'
-    ]
-  >>,
-  operation: 'execute_validation' | 'settle_validation',
-): ValidationExecutionWorkflowResultEnvelopeV1 {
-  if (result.kind !== 'settled') {
-    const error = new RetryableError(
-      'Validation execution is waiting for a durable database claim',
-      { retryAfter: result.retryAfterSeconds * 1_000 },
-    );
-    reportWorkshopFailure(error, {
-      level: 'warning',
-      boundary: 'workflow',
-      subsystem: 'validation',
-      operation: `retry_${operation}`,
-      retryable: true,
-    });
-    throw error;
+  if (error instanceof ValidationWorkflowRetryError) {
+    throw new RetryableError(error.message, { retryAfter: error.retryAfterMs });
   }
-  return terminalResult(result.run.validationRunId, result.run.status);
+  throw error;
 }
 
 export async function executeValidationRunStep(
@@ -79,32 +38,26 @@ export async function executeValidationRunStep(
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   'use step';
 
-  const input = decodeInput(rawArguments);
-  return requireSettled(
-    await getWorkshopValidationWorkflowStepService().executeValidationAttempt(
-      input.validationRunId,
-      workflowRunId(),
-    ),
-    'execute_validation',
-  );
+  const { executeValidationRunOperation } = await import('./operations');
+  return executeValidationRunOperation(
+    singleArgument(rawArguments),
+    getWorkflowMetadata().workflowRunId,
+  ).catch(rethrowOperationError);
 }
-executeValidationRunStep.maxRetries = VALIDATION_EXECUTION_STEP_MAX_RETRIES;
+executeValidationRunStep.maxRetries = VALIDATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function settleValidationRunStep(
   ...rawArguments: readonly unknown[]
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   'use step';
 
-  const input = decodeInput(rawArguments);
-  return requireSettled(
-    await getWorkshopValidationWorkflowStepService().settleValidationRun(
-      input.validationRunId,
-      workflowRunId(),
-    ),
-    'settle_validation',
-  );
+  const { settleValidationRunOperation } = await import('./operations');
+  return settleValidationRunOperation(
+    singleArgument(rawArguments),
+    getWorkflowMetadata().workflowRunId,
+  ).catch(rethrowOperationError);
 }
-settleValidationRunStep.maxRetries = VALIDATION_EXECUTION_STEP_MAX_RETRIES;
+settleValidationRunStep.maxRetries = VALIDATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function reportValidationWorkflowTerminalFailureStep(
   projectedError: unknown,
