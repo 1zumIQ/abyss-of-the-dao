@@ -44,12 +44,14 @@ function LegendSample({
 /** Persistent legend for line and color semantics; replaces permanent edge labels. */
 export function DependencyGraphLegend({
   defaultOpen,
-}: Readonly<{ defaultOpen: boolean }>) {
+  disclosureName,
+}: Readonly<{ defaultOpen: boolean; disclosureName: string }>) {
   const t = useTranslations(localPreviewGraphMessages);
   return (
     <div className={styles.dependencyGraphLegendShell}>
       <details
         className={cn(disclosureStyles.disclosure, styles.dependencyGraphLegend)}
+        name={disclosureName}
         open={defaultOpen}
       >
         <summary>{t("legend")}</summary>
