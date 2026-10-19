@@ -34,9 +34,7 @@ export type WorkshopValidationRequestService = Readonly<{
 }>;
 
 export type WorkshopValidationExecutionDispatcher = Readonly<{
-  enqueueValidationRun(
-    validationRunId: string,
-  ): Promise<Readonly<{ workflowRunId?: string }>>;
+  enqueueValidationRun(validationRunId: string): Promise<void>;
 }>;
 
 export function createWorkshopValidationRequestService<Transaction>(
