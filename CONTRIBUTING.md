@@ -73,17 +73,24 @@ fix(workshop): keep pagination clear of preview dock
 Fixes #29
 ```
 
+`dev-cf` is the GitHub default branch and the day-to-day integration trunk.
+Open task PRs against `dev-cf`; its configured builds update Preview.
+Production releases use a release PR from `dev-cf` to `main-cf`. Merge it only
+with explicit Production release authorization; the merge triggers matching
+Production builds. Review the final commit range and Preview verification before
+merging, because new `dev-cf` commits become part of an open release PR.
+
 PR descriptions explain the problem, resulting behavior and validation, and
-carry the same issue references. Release PRs from `dev-cf` to `main-cf` summarize
-the resolved issues. Preserve issue references in squash commit messages. For
-already-merged changes, add the appropriate issue references and link the
+carry the same issue references. Release PRs summarize the resolved issues.
+Preserve issue references in squash commit messages. For already-merged changes,
+add the appropriate issue references and link the
 implementation commits in the release PR rather than rewriting history solely
 to add issue metadata.
 
 GitHub closes an issue when a commit containing `Fixes #N` reaches the remote
-default branch, currently `main-cf`. Closing keywords in PR descriptions apply
-only to PRs targeting that default branch; local merges or pushes to `dev-cf`
-do not close issues. See [GitHub's linking rules](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
+default branch, `dev-cf`. Closing keywords in PR descriptions apply only to PRs
+targeting that default branch; local merges alone do not close issues. Release
+PRs to `main-cf` track Production delivery. See [GitHub's linking rules](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 
 Issue closure records the integrated fix and does not require a separate
 deployment acceptance step. Keep deployment status in existing release records
