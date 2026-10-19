@@ -81,9 +81,9 @@ diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +{
-+  "schemaVersion": 13,
++  "schemaVersion": 14,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.1.0",
@@ -98,9 +98,10 @@ new file mode 100644
 +      "request-interception-cache-identity",
 +      "browser-search-params-identity",
 +      "encoded-route-handler-cache-identity",
-+      "rewritten-navigation-rsc-cache",
++      "context-free-rsc-cache",
 +      "locale-independent-client-state",
-+      "optimistic-loading-route-identity"
++      "optimistic-loading-route-identity",
++      "empty-slot-cache-context"
 +    ]
 +  }
 +}
@@ -288,7 +289,40 @@ diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-b
 diff --git a/dist/server/app-elements.js b/dist/server/app-elements.js
 --- a/dist/server/app-elements.js
 +++ b/dist/server/app-elements.js
-@@ -13,7 +13,8 @@
+@@ -1,19 +1,40 @@
+ import { normalizeMountedSlotsHeader } from "./app-mounted-slots-header.js";
++import { Fragment, isValidElement } from "react";
++import { RedirectBoundary } from "../shims/error-boundary.js";
++import { BfcacheSegmentBoundary } from "../shims/slot.js";
+ import { APP_ARTIFACT_COMPATIBILITY_KEY, APP_BFCACHE_SEGMENT_IDENTITIES_KEY, APP_CACHE_ENTRY_REUSE_PROOF_KEY, APP_DYNAMIC_STALE_TIME_KEY, APP_INTERCEPTION_CONTEXT_KEY, APP_INTERCEPTION_KEY, APP_LAYOUT_FLAGS_KEY, APP_LAYOUT_IDS_KEY, APP_ROOT_LAYOUT_KEY, APP_ROUTE_KEY, APP_SKIPPED_LAYOUT_IDS_KEY, APP_SLOT_BINDINGS_KEY, APP_SOURCE_PAGE_SEGMENTS_KEY, APP_STATIC_SIBLINGS_KEY, APP_UNMATCHED_SLOT_WIRE_VALUE, AppElementsWire, UNMATCHED_SLOT, buildOutgoingAppPayload, compareAppElementsSlotIds, isAppElementsRecord, normalizeAppElements, normalizeAppElementsSlotBindings, readAppElementsMetadata, withLayoutFlags } from "./app-elements-wire.js";
+ //#region src/server/app-elements.ts
+ const APP_PREFETCH_LOADING_SHELL_MARKER_KEY = "__prefetchLoadingShell";
++function hasMountedSlotContent(value) {
++	if (value === null || value === void 0 || value === UNMATCHED_SLOT || typeof value === "boolean" || value === "") return false;
++	if (Array.isArray(value)) return value.some(hasMountedSlotContent);
++	try {
++		// Flight can leave resolved slot values and client references wrapped in lazy nodes.
++		if (value?.$$typeof === Symbol.for("react.lazy")) return hasMountedSlotContent(value._init(value._payload));
++		if (isValidElement(value)) {
++			let type = value.type;
++			if (type?.$$typeof === Symbol.for("react.lazy")) type = type._init(type._payload);
++			if (type === Fragment || type === RedirectBoundary || type === BfcacheSegmentBoundary) return hasMountedSlotContent(value.props.children);
++		}
++	} catch {
++		// Pending or rejected Flight nodes need their existing contextual navigation path.
++		return true;
++	}
++	return true;
++}
+ function getMountedSlotIds(elements) {
+ 	return Object.keys(elements).filter((key) => {
+ 		const value = elements[key];
+ 		const parsed = AppElementsWire.parseElementKey(key);
+-		return parsed?.kind === "slot" && parsed.name !== "children" && value !== null && value !== void 0 && value !== UNMATCHED_SLOT;
++		return parsed?.kind === "slot" && parsed.name !== "children" && hasMountedSlotContent(value);
+ 	}).sort();
+ }
+ function getMountedSlotIdsHeader(elements) {
  	return normalizeMountedSlotsHeader(getMountedSlotIds(elements).join(" "));
  }
  function resolveVisitedResponseInterceptionContext(requestInterceptionContext, payloadInterceptionContext) {
@@ -301,16 +335,21 @@ diff --git a/dist/server/app-elements.js b/dist/server/app-elements.js
 diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
 --- a/dist/server/app-rsc-handler.js
 +++ b/dist/server/app-rsc-handler.js
-@@ -440,7 +440,7 @@
+@@ -440,9 +440,11 @@
  		const cache = responseStageProbeMode || isOnDemandRevalidate || (props.kind === "app-page" || props.kind === "app-route-handler") && (props.bypassInterceptionContextCache || props.forceDynamic === true && responseStagePolicy === null) ? "bypass" : canUseSharedWorkerResponseStage ? "shared" : "bypass";
  		let dispatchRequest = props.kind === "app-page" ? prepareSharedAppPageDispatch(stageRequest, cache) : stageRequest;
  		let canonicalRsc = null;
 -		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && props.matchKind === "request" && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
-+		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && (props.matchKind === "request" || props.matchKind === "resolved" && props.renderMode === "navigation") && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
++		if (cache === "shared" && props.kind === "app-page" && props.isRscRequest && (props.matchKind === "request" || props.matchKind === "resolved") && props.interceptionContext === null && props.interceptionId === null && props.mountedSlotsHeader === null) {
  			const headers = new Headers(dispatchRequest.headers);
- 			if (props.renderMode === "navigation" ? canonicalizePrewarmableRscRequestHeaders(headers) : props.renderMode === "prefetch-loading-shell" && props.canUseCanonicalLoadingShell ? canonicalizeLoadingShellRscRequestHeaders(headers) : false) {
+-			if (props.renderMode === "navigation" ? canonicalizePrewarmableRscRequestHeaders(headers) : props.renderMode === "prefetch-loading-shell" && props.canUseCanonicalLoadingShell ? canonicalizeLoadingShellRscRequestHeaders(headers) : false) {
++			// A shell without a route loading boundary is still selected by the target route.
++			// Keep its render mode and let completed-response admission prove cacheability.
++			if (props.renderMode === "navigation" ? canonicalizePrewarmableRscRequestHeaders(headers) : props.renderMode === "prefetch-loading-shell" ? canonicalizeLoadingShellRscRequestHeaders(headers) : false) {
  				canonicalRsc = {
-@@ -1129,15 +1129,18 @@
+ 					headers,
+ 					navigation: props.renderMode === "navigation"
+@@ -1129,15 +1131,18 @@
  	match = renderedRouteMatch(match);
  	const { route, params } = match;
  	const requestPathnameDiffersFromCachePath = requestCleanPathname !== cleanPathname;

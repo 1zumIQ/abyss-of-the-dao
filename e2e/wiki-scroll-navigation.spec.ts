@@ -65,18 +65,24 @@ function maximumBackgroundScrollDelta(
 }
 
 test('gallery loading stays viewport-aligned without replaying the previous scroll position', async ({
-  context,
   page,
 }) => {
   let navigationStarted = false;
+  let releaseNavigation!: () => void;
+  const navigationHeld = new Promise<void>((resolve) => { releaseNavigation = resolve; });
+  let heldNavigations = 0;
   await page.route((url) => (
     url.pathname === defaultGalleryPath && url.searchParams.has('_rsc')
   ), async (route) => {
-    if (!navigationStarted) {
+    if (route.request().headers()['x-vinext-rsc-render-mode'] === 'prefetch-loading-shell') {
+      await route.continue();
+    } else if (!navigationStarted) {
       await route.abort();
-      return;
+    } else {
+      heldNavigations += 1;
+      await navigationHeld;
+      await route.continue();
     }
-    await route.continue();
   });
 
   await page.setViewportSize({ width: 2_048, height: 1_100 });
@@ -93,69 +99,68 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
 
   const mainNavigation = await openMainNavigation(page);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 100,
-    downloadThroughput: 48 * 1_024,
-    uploadThroughput: 48 * 1_024,
+  const gallery = mainNavigation.getByRole('link').and(page.locator(`[href="${defaultGalleryPath}"]`));
+  const shellResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === defaultGalleryPath
+      && response.request().headers()['x-vinext-rsc-render-mode'] === 'prefetch-loading-shell';
   });
+  await gallery.hover();
+  expect(await (await shellResponse).finished()).toBeNull();
   navigationStarted = true;
-  await mainNavigation.getByRole('link').and(page.locator(`[href="${defaultGalleryPath}"]`)).click();
-  const loadingFilter = page.locator('.c-filter-panel--loading');
-  await expect(loadingFilter).toBeVisible();
+  try {
+    await gallery.click({ noWaitAfter: true });
+    await expect.poll(() => heldNavigations).toBeGreaterThan(0);
+    const loadingFilter = page.locator('.c-filter-panel--loading');
+    await expect(loadingFilter).toBeVisible();
 
-  const filterGeometry = await loadingFilter.evaluate((filter) => {
-    const rect = filter.getBoundingClientRect();
-    const style = getComputedStyle(filter);
-    return {
-      left: rect.left,
-      top: rect.top,
-      viewportBottom: window.innerHeight - rect.bottom,
-      expectedLeft: Number.parseFloat(style.left),
-      expectedTop: Number.parseFloat(style.top),
-      expectedBottom: Number.parseFloat(style.bottom),
-    };
-  });
-  expect(Math.abs(filterGeometry.left - filterGeometry.expectedLeft)).toBeLessThanOrEqual(1);
-  expect(Math.abs(filterGeometry.top - filterGeometry.expectedTop)).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(filterGeometry.viewportBottom - filterGeometry.expectedBottom),
-  ).toBeLessThanOrEqual(1);
+    const filterGeometry = await loadingFilter.evaluate((filter) => {
+      const rect = filter.getBoundingClientRect();
+      const style = getComputedStyle(filter);
+      return {
+        left: rect.left,
+        top: rect.top,
+        viewportBottom: window.innerHeight - rect.bottom,
+        expectedLeft: Number.parseFloat(style.left),
+        expectedTop: Number.parseFloat(style.top),
+        expectedBottom: Number.parseFloat(style.bottom),
+      };
+    });
+    expect(Math.abs(filterGeometry.left - filterGeometry.expectedLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(filterGeometry.top - filterGeometry.expectedTop)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(filterGeometry.viewportBottom - filterGeometry.expectedBottom),
+    ).toBeLessThanOrEqual(1);
 
-  const transitionFrames = await page.evaluate(async () => {
-    const frames: Array<{ loadingTop: number | null; scrollY: number }> = [];
-    const captureFrame = () => {
-      const loading = document.querySelector<HTMLElement>('.c-gallery-loading');
-      frames.push({
-        loadingTop: loading?.getBoundingClientRect().top ?? null,
-        scrollY: window.scrollY,
-      });
-    };
+    const transitionFrames = await page.evaluate(async () => {
+      const frames: Array<{ loadingTop: number | null; scrollY: number }> = [];
+      const captureFrame = () => {
+        const loading = document.querySelector<HTMLElement>('.c-gallery-loading');
+        frames.push({
+          loadingTop: loading?.getBoundingClientRect().top ?? null,
+          scrollY: window.scrollY,
+        });
+      };
 
-    captureFrame();
-    for (let frame = 0; frame < 12; frame += 1) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       captureFrame();
-    }
-    return frames;
-  });
-  expect(Math.max(...transitionFrames.map(({ scrollY }) => Math.abs(scrollY)))).toBeLessThanOrEqual(1);
-  expect(Math.max(
-    0,
-    ...transitionFrames
-      .map(({ loadingTop }) => loadingTop)
-      .filter((loadingTop): loadingTop is number => loadingTop !== null)
-      .map(Math.abs),
-  )).toBeLessThanOrEqual(1);
+      for (let frame = 0; frame < 12; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        captureFrame();
+      }
+      return frames;
+    });
+    expect(Math.max(...transitionFrames.map(({ scrollY }) => Math.abs(scrollY)))).toBeLessThanOrEqual(1);
+    expect(Math.max(
+      0,
+      ...transitionFrames
+        .map(({ loadingTop }) => loadingTop)
+        .filter((loadingTop): loadingTop is number => loadingTop !== null)
+        .map(Math.abs),
+    )).toBeLessThanOrEqual(1);
 
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 0,
-    downloadThroughput: -1,
-    uploadThroughput: -1,
-  });
+  } finally {
+    releaseNavigation();
+  }
 
   await page.waitForURL((url) => url.pathname === defaultGalleryPath);
   await expect(page.getByRole('article').first()).toBeVisible();
@@ -188,7 +193,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   await characterLink.evaluate((link) => {
     (link as HTMLAnchorElement).click();
   });
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
   await expect(page).toHaveURL(characterPath);
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
@@ -197,7 +202,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   targetRscPath = displayPath;
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/v53$/u);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 
   const reopeningLink = page.getByRole('link').and(page.locator(`[href="${characterPath}"]`));
   await expect(reopeningLink).toBeVisible();
