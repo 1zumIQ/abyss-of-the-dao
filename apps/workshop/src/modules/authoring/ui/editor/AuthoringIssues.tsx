@@ -30,7 +30,7 @@ import {
 import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
-import { useDraftCoordinatorSelector } from '../state';
+import { useDraftCommittedValidationRun, useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
   isAuthoringValidationCurrent,
@@ -65,7 +65,6 @@ export type AuthoringIssuesContextValue = Readonly<{
   totalFindings: number;
   loadingMore: boolean;
   loadError: string | null;
-  replaceValidationRun: (run: WorkshopAuthorValidationRunTransportV1) => void;
   loadMoreFindings: () => Promise<void>;
 }>;
 
@@ -126,6 +125,7 @@ type ValidationFindingsKeyLoader = (
 
 type AuthoringValidationState = Readonly<{
   observedEditorValidation: WorkshopAuthoringEditorReadModelV1['validation'];
+  observedCommittedRun: ReturnType<typeof useDraftCommittedValidationRun>;
   value: AuthoringValidationView | null;
 }>;
 
@@ -141,14 +141,25 @@ export function AuthoringIssuesProvider({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
+  const committedRun = useDraftCommittedValidationRun();
   const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
     observedEditorValidation: editor.validation,
+    observedCommittedRun: committedRun,
     value: editor.validation,
   }));
+  // Adopt whichever source changed last: a refreshed editor read model or the
+  // run a validate/submit command just returned (from the page or an agent).
   if (validationState.observedEditorValidation !== editor.validation) {
     setValidationState({
       observedEditorValidation: editor.validation,
+      observedCommittedRun: committedRun,
       value: editor.validation,
+    });
+  } else if (validationState.observedCommittedRun !== committedRun && committedRun !== null) {
+    setValidationState({
+      ...validationState,
+      observedCommittedRun: committedRun,
+      value: authoringValidationFromRun(committedRun.run).validation,
     });
   }
   const validation = validationState.value;
@@ -286,7 +297,6 @@ export function AuthoringIssuesProvider({
     totalFindings,
     loadingMore,
     loadError,
-    replaceValidationRun,
     loadMoreFindings,
   }), [
     findings,
@@ -297,7 +307,6 @@ export function AuthoringIssuesProvider({
     nextOffset,
     pollFailure,
     pollFailureDetails,
-    replaceValidationRun,
     totalFindings,
     validation,
     validationPoll.retry,
