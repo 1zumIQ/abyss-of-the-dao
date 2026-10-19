@@ -110,6 +110,21 @@ describe('Workshop browser error reporting', () => {
     expect(delivered).toHaveLength(2);
   });
 
+  it('reports a thrown object with its related diagnostic input after consent', async () => {
+    const fixture = await createFixture();
+    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fixture.reportWorkshopClientFailure({ code: 'invalid-rule', input: { findRegex: '[', enabled: true } }, {
+      subsystem: 'session', operation: 'local_preview_check',
+    });
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(JSON.stringify(outgoingEvents()[0])).toContain('invalid-rule');
+    expect(JSON.stringify(outgoingEvents()[0])).toContain('findRegex');
+  });
+
   it('keeps owned error details and watermarks under the same consent and preview environment', async () => {
     const fixture = await createFixture();
     fixture.writeWorkshopErrorReportingPreference(true);
@@ -118,7 +133,7 @@ describe('Workshop browser error reporting', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(
       new TypeError('original owned failure', { cause: new Error('original cause') }),
-      { privatePayload: 'unrelated private content' },
+      { diagnosticInput: 'related entry content' },
     );
     const context = {
       subsystem: 'registry', operation: 'local_preview_start',
@@ -149,7 +164,7 @@ describe('Workshop browser error reporting', () => {
       expect.objectContaining({ type: 'Error', value: 'original cause' }),
       expect.objectContaining({ type: 'TypeError', value: error.message }),
     ]));
-    expect(JSON.stringify(failure)).not.toContain(error.privatePayload);
+    expect(JSON.stringify(failure)).toContain(error.diagnosticInput);
     expect(watermark).toMatchObject({
       environment: 'preview', level: 'warning',
       contexts: { workshop: {
@@ -165,7 +180,7 @@ describe('Workshop browser error reporting', () => {
     expect(outgoingEvents()).toHaveLength(2);
   });
 
-  it('keeps server-digest errors and non-Errors local', async () => {
+  it('keeps server-digest errors owned by the server reporter', async () => {
     const fixture = await createFixture();
     fixture.writeWorkshopErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
@@ -173,9 +188,8 @@ describe('Workshop browser error reporting', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const context = { subsystem: 'session', operation: 'preview_start' } as const;
     fixture.reportWorkshopClientFailure(Object.assign(new Error('server failure'), { digest: 'server-owned' }), context);
-    fixture.reportWorkshopClientFailure(undefined, context);
     await getClient()!.flush(1_000);
-    expect(output).toHaveBeenCalledTimes(2);
+    expect(output).toHaveBeenCalledTimes(1);
     expect(delivered).toEqual([]);
   });
 

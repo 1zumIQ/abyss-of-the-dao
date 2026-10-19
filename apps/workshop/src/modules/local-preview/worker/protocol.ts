@@ -327,6 +327,8 @@ const workshopPreviewFailureDiagnosticSchema = z.object({
 const failureCorrelationShape = {
   failureId: z.uuid().nullable().optional(),
   diagnostic: workshopPreviewFailureDiagnosticSchema.optional(),
+  // This local Worker channel uses structured clone; Error preserves stack and cause.
+  exception: z.instanceof(Error).optional(),
 };
 
 export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(

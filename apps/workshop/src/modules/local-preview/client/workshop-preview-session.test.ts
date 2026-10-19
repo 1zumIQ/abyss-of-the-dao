@@ -364,15 +364,17 @@ describe('Workshop preview client session', () => {
     expect(() => { checking.analysis.reason = 'checking'; }).toThrow(TypeError);
     const savedChecking = structuredClone(checking);
     const request = fake.requests.at(-1)!;
+    const exception = new Error('Original Worker failure');
     fake.emit({
       kind: 'error',
       sessionRevision: request.sessionRevision,
       actionId: request.actionId,
       failure: expired
         ? { category: 'lifecycle', code: 'SNAPSHOT_EXPIRED', stage: null }
-        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null, exception },
     });
     await expect(action).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    if (!expired) await expect(action).rejects.toMatchObject({ cause: exception });
     const failed = session.getSnapshot();
     expect(failed.analysis.reason).toBe(expired ? 'snapshot-expired' : 'check-incomplete');
     expect(failed.readOnly).toBe(expired);

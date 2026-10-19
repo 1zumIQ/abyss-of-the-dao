@@ -1012,6 +1012,7 @@ describe('SillyTavern Workshop adapter', () => {
         stage: 'content-projection',
         field: 'character-regex.placement',
       },
+      input: { regex: { id: 'legacy-id', scriptName: 'Private name', placement: [99] } },
     });
   });
 

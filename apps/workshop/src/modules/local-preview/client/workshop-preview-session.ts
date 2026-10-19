@@ -462,12 +462,11 @@ export class WorkshopPreviewSession {
   };
 
   readonly #onWorkerError = (event: Event): void => {
+    const errorEvent = typeof ErrorEvent !== 'undefined' && event instanceof ErrorEvent
+      ? event : undefined;
     this.#endFromWorkerFailure(new WorkshopPreviewWorkerRuntimeError(
-      typeof ErrorEvent !== 'undefined'
-        && event instanceof ErrorEvent
-        && event.error !== null
-        ? 'worker-runtime'
-        : 'worker-load',
+      errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
+      errorEvent === undefined ? undefined : { cause: errorEvent.error ?? errorEvent.message },
     ));
   };
 
@@ -1370,7 +1369,9 @@ export class WorkshopPreviewSession {
     }
     if (response.kind === 'error') {
       this.#setState(incompleteState(this.#state, response.failure));
-      pending.reject(new WorkshopPreviewWorkerActionError(response.failure));
+      pending.reject(new WorkshopPreviewWorkerActionError(response.failure, {
+        cause: response.failure.exception,
+      }));
       return;
     }
 

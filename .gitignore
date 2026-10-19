@@ -36,6 +36,7 @@ blob-report/
 .dev.vars*
 .vercel/
 .wrangler/
+.sentry-sourcemaps/
 .DS_Store
 
 # Generated Scripts zone channel assets

@@ -2955,7 +2955,11 @@ export class WorkshopTavernController {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
       if (!conflict) {
-        reportWorkshopTavernFailure('prepared apply', error, message.actionId);
+        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
+          diagnostic: failureDiagnostic,
+          scope: prepared.scope,
+          environment: prepared.capture.state.environment,
+        });
       }
       const diagnostic = safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,

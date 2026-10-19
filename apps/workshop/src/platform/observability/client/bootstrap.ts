@@ -6,6 +6,7 @@ import {
   readWorkshopFailureEnvironment,
   workshopFailureFingerprint,
   WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
 } from '@/platform/observability';
 import { setWorkshopClientRemoteReporter } from './index';
 import {
@@ -26,6 +27,8 @@ export function initializeWorkshopBrowserObservability(
       dsn,
       environment,
       normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+      maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
+      maxBreadcrumbs: 30,
       sendDefaultPii: false,
       sendClientReports: false,
       enableLogs: false,
@@ -39,19 +42,22 @@ export function initializeWorkshopBrowserObservability(
         Sentry.functionToStringIntegration(),
         Sentry.globalHandlersIntegration(),
         Sentry.linkedErrorsIntegration(),
+        Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH }),
+        Sentry.httpContextIntegration(),
+        Sentry.breadcrumbsIntegration({ console: false, dom: false, fetch: true, history: true, xhr: true, sentry: false }),
         Sentry.dedupeIntegration(),
       ],
       beforeSend: sanitizeConsentedWorkshopBrowserSentryEvent,
       beforeSendTransaction: () => null,
-      beforeBreadcrumb: () => null,
     });
     setWorkshopClientRemoteReporter((failure, error) => {
       Sentry.withScope((scope) => {
         scope.setContext('workshop', { ...failure, environment });
         // The SDK deduplicates before beforeSend, so it needs the business grouping here.
         scope.setFingerprint(workshopFailureFingerprint(failure));
-        if (error !== undefined) Sentry.captureException(error);
-        else Sentry.captureMessage('Workshop client profile watermark', 'warning');
+        if (failure.level === 'warning' && error === undefined) {
+          Sentry.captureMessage('Workshop client profile watermark', 'warning');
+        } else Sentry.captureException(error);
       });
     });
     return true;

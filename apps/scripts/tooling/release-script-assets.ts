@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { parseCliOptions } from '@daoyuan/cli/parse';
+import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import pc from 'picocolors';
 import { parse as parseDotenv } from 'dotenv';
@@ -184,6 +185,9 @@ export async function releaseScriptAssets({
     );
   }
   const sentryDsn = readWorkshopPublicSentryDsn(args.channel);
+  const sentryUpload = sentryDsn === undefined ? undefined : await readSentryUploadConfiguration(
+    root, args.channel === 'prod' ? 'production' : 'preview',
+  );
   const releaseId = createReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
@@ -207,8 +211,12 @@ export async function releaseScriptAssets({
   ], {
     [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
     [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: sentryDsn?.value ?? '',
+    [SENTRY_SOURCE_MAPS_ENV]: sentryUpload === undefined ? 'false' : 'true',
   });
   log(formatReleaseStep(1));
+  if (sentryUpload !== undefined) {
+    await uploadSentrySourceMaps(path.join(scriptsAppRoot, '.sentry-sourcemaps', args.channel), sentryUpload);
+  }
   const publishArgs = [
     'publish:script',
     '--channel',

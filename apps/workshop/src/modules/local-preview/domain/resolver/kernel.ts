@@ -15,8 +15,8 @@ export type LocalPreviewSolverFailureStage =
 
 /**
  * Stable infrastructure failure identity for every solver implementation.
- * Raw browser, Worker and WASM exceptions stay in `cause` inside their owning
- * realm; only `stage` is safe to serialize across a Worker boundary.
+ * Preserve original browser, Worker and WASM exceptions in `cause`. The local
+ * structured-clone channel carries them to the consented browser reporter.
  */
 export class LocalPreviewSolverFailureError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_FAILED' as const;

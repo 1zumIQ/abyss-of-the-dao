@@ -32,6 +32,7 @@ const resolverWorkerResponseDataSchemaV1 = z.discriminatedUnion('kind', [
     kind: z.literal('error'),
     requestId: requestIdSchema,
     stage: solverFailureStageSchema,
+    exception: z.instanceof(Error).optional(),
   }),
 ]);
 

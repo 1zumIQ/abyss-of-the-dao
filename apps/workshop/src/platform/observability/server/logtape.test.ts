@@ -84,6 +84,21 @@ describe('Workshop LogTape safe console sink', () => {
     }));
   });
 
+  it.each([false, true])('preserves one diagnostic log when tracing fails (after write: %s)', (afterWrite) => {
+    const failure = createSanitizedWorkshopFailure(new Error('private'), 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'registry', operation: 'get_package_counts',
+    });
+    const output = { error: vi.fn(), warn: vi.fn() };
+    const sink = createWorkshopSafeConsoleSink(output, (_failure, write) => {
+      if (afterWrite) write();
+      throw new Error('trace unavailable');
+    });
+
+    sink(record({ failure }));
+    expect(output.error).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.error.mock.calls[0]?.[0])).toEqual(failure);
+  });
+
   it('enriches framework reports and deduplicates the same exception', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(new Error('private framework detail'), { code: '08006' });
