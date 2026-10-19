@@ -92,8 +92,21 @@ export function buildPublisherAdministrationMutation(input: Readonly<{
   });
 }
 
+/** The only moderation transition a package allows from its visible availability. */
+export function packageModerationTransition(availability: 'available' | 'withdrawn') {
+  return availability === 'available'
+    ? { action: 'soft-delete', nextAvailability: 'withdrawn' } as const
+    : { action: 'restore', nextAvailability: 'available' } as const;
+}
+
+/** The only moderation transition a release allows from its visible availability. */
+export function releaseModerationTransition(availability: 'available' | 'yanked') {
+  return availability === 'available'
+    ? { action: 'yank', nextAvailability: 'yanked' } as const
+    : { action: 'restore', nextAvailability: 'available' } as const;
+}
+
 export function buildPackageModerationMutation(input: Readonly<{
-  action: 'restore' | 'soft-delete';
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
@@ -108,12 +121,11 @@ export function buildPackageModerationMutation(input: Readonly<{
     expectedAvailabilityUpdatedAt: input.availabilityUpdatedAt,
     reason: input.reason,
   };
-  if (input.action === 'soft-delete') {
-    if (input.availability !== 'available') {
-      throw new TypeError('A withdrawn Workshop package cannot be withdrawn again');
-    }
+  const packagePath =
+    `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}`;
+  if (packageModerationTransition(input.availability).action === 'soft-delete') {
     return Object.freeze({
-      pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}`,
+      pathname: packagePath,
       method: 'DELETE' as const,
       body: softDeleteWorkshopPackageCommandCodec.encode({
         ...base,
@@ -121,11 +133,8 @@ export function buildPackageModerationMutation(input: Readonly<{
       }),
     });
   }
-  if (input.availability !== 'withdrawn') {
-    throw new TypeError('An available Workshop package cannot be restored');
-  }
   return Object.freeze({
-    pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}/restore`,
+    pathname: `${packagePath}/restore`,
     method: 'POST' as const,
     body: restoreWorkshopPackageCommandCodec.encode({
       ...base,
@@ -135,7 +144,6 @@ export function buildPackageModerationMutation(input: Readonly<{
 }
 
 export function buildPackageReleaseModerationMutation(input: Readonly<{
-  action: 'restore' | 'yank';
   availability: 'available' | 'yanked';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
@@ -158,10 +166,7 @@ export function buildPackageReleaseModerationMutation(input: Readonly<{
     'releases',
     encodeURIComponent(input.releaseId),
   ].join('/');
-  if (input.action === 'yank') {
-    if (input.availability !== 'available') {
-      throw new TypeError('A yanked Workshop release cannot be yanked again');
-    }
+  if (releaseModerationTransition(input.availability).action === 'yank') {
     return Object.freeze({
       pathname: releasePath,
       method: 'DELETE' as const,
@@ -170,9 +175,6 @@ export function buildPackageReleaseModerationMutation(input: Readonly<{
         expectedAvailability: 'available',
       }),
     });
-  }
-  if (input.availability !== 'yanked') {
-    throw new TypeError('An available Workshop release cannot be restored');
   }
   return Object.freeze({
     pathname: `${releasePath}/restore`,
