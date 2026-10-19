@@ -14,6 +14,7 @@ import type {
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import type {
   WorkshopBrowserMutationGuardResult,
@@ -57,17 +58,6 @@ export type WorkshopModerationHandlerDependencies = Readonly<{
   ) => WorkshopBrowserMutationGuardResult;
   environment: WorkshopEnvironment;
 }>;
-
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof packageParametersSchema> | null> {
-  try {
-    const parsed = packageParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
@@ -122,7 +112,7 @@ export function createWorkshopModerationHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'soft_delete_package');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params);
+    const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopModerationHttpError('INVALID_REQUEST');
@@ -166,7 +156,7 @@ export function createWorkshopModerationHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'restore_package');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params);
+    const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopModerationHttpError('INVALID_REQUEST');

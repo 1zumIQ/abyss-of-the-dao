@@ -29,6 +29,7 @@ import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { z } from 'zod';
+import { readWorkshopRouteParameters } from './http';
 
 import {
   workshopAuthoringDataResponse,
@@ -36,7 +37,6 @@ import {
 } from './authoring-http';
 import {
   preflightAuthoringRead,
-  readAuthoringParameters,
   reportAuthoringReadError,
   type DynamicParameters,
 } from './authoring-read-http';
@@ -70,7 +70,7 @@ async function readSection<Parameters, Result>(
 ): Promise<Response> {
   const rejected = preflightAuthoringRead(request, process.env);
   if (rejected) return rejected;
-  const parameters = await readAuthoringParameters(params, options.parametersSchema);
+  const parameters = await readWorkshopRouteParameters(params, options.parametersSchema);
   if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
   try {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(

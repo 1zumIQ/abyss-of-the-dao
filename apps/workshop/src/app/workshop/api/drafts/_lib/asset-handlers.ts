@@ -14,15 +14,13 @@ import type {
 } from '@/modules/authoring/server/request-service';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -62,18 +60,6 @@ function isWorkshopEnabled(
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 function assembleCommand<Command>(
   schema: z.ZodType<Command>,
   body: Readonly<{ schemaVersion: 1; data: object }>,
@@ -95,19 +81,10 @@ export function createWorkshopDraftAssetHttpHandlers(
   }
 
   function assertMutationBoundary(request: Request, operation: string): Response | null {
-    const result = evaluateWorkshopBrowserMutation(
-      request,
-      dependencies.environment,
+    return rejectWorkshopBrowserMutation(
+      request, dependencies.environment, 'authoring', operation,
+      code => workshopDraftAssetError(code, code === 'FORBIDDEN' ? 403 : 503),
     );
-    if (result.ok) return null;
-    return result.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-        request,
-        workshopDraftAssetError('SERVICE_UNAVAILABLE', 503),
-        'authoring',
-        operation,
-      )
-      : workshopDraftAssetError('FORBIDDEN', 403);
   }
 
   async function renameAsset(
@@ -118,7 +95,7 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request, 'rename_draft_asset');
     if (denied) return denied;
-    const parameters = await readParameters(params, draftAssetParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
@@ -164,7 +141,7 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request, 'delete_draft_asset');
     if (denied) return denied;
-    const parameters = await readParameters(params, draftAssetParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
@@ -210,7 +187,7 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request, 'delete_draft_cover');
     if (denied) return denied;
-    const parameters = await readParameters(params, draftCoverParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftCoverParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);

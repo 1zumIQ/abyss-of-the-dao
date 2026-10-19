@@ -3,13 +3,11 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   reviewDecisionRequestCommandSchemaV1,
@@ -35,17 +33,6 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
-async function readSubmissionParameters(
-  params: Promise<DynamicParameters>,
-): Promise<{ submissionId: string } | null> {
-  try {
-    const parsed = submissionParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function workshopReviewDecisionHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -53,15 +40,11 @@ export async function workshopReviewDecisionHttpHandler(
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopReviewHttpError('NOT_FOUND');
   }
-  const boundary = evaluateWorkshopBrowserMutation(request, process.env);
-  if (!boundary.ok) {
-    return boundary.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-        request, workshopReviewHttpError('SERVICE_UNAVAILABLE'), 'review', 'decide_submission',
-      )
-      : workshopReviewHttpError('FORBIDDEN');
-  }
-  const parameters = await readSubmissionParameters(params);
+  const rejected = rejectWorkshopBrowserMutation(
+    request, process.env, 'review', 'decide_submission', workshopReviewHttpError,
+  );
+  if (rejected) return rejected;
+  const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
   const body = await parseWorkshopJson(request, reviewDecisionTransportCommandSchemaV1);

@@ -77,7 +77,6 @@ import {
 import {
   assembleAuthoringCommand,
   readAuthoringCommand,
-  readAuthoringParameters,
   WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES,
@@ -90,6 +89,7 @@ import {
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   WORKSHOP_API_NO_STORE_HEADERS,
+  readWorkshopRouteParameters,
 } from './http';
 
 const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
@@ -141,7 +141,7 @@ export function createWorkshopSectionMutationHttpHandlers(
         options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES,
       ));
       if (!parsed.ok) return parsed.response;
-      const parameters = await readAuthoringParameters(params, options.parametersSchema);
+      const parameters = await readWorkshopRouteParameters(params, options.parametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
       const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         options.commandSchema,

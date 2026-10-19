@@ -22,6 +22,7 @@ import type {
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import type {
   WorkshopBrowserMutationGuardResult,
@@ -69,28 +70,6 @@ export type WorkshopPackageReleaseHandlerDependencies = Readonly<{
   ) => WorkshopBrowserMutationGuardResult;
   environment: WorkshopEnvironment;
 }>;
-
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof releaseParametersSchema> | null> {
-  try {
-    const parsed = releaseParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readPackageParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof packageParametersSchema> | null> {
-  try {
-    const parsed = packageParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
   const values = new Map<string, string>();
@@ -193,7 +172,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
   ): Promise<Response> {
     const denied = await unavailable(request, 'yank_release');
     if (denied) return denied;
-    const parameters = await readParameters(params);
+    const parameters = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopModerationHttpError('INVALID_REQUEST');
@@ -236,7 +215,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
   ): Promise<Response> {
     const denied = await unavailable(request, 'restore_release');
     if (denied) return denied;
-    const parameters = await readParameters(params);
+    const parameters = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopModerationHttpError('INVALID_REQUEST');
@@ -282,7 +261,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     }
     const unauthenticated = await assertPrimarySession(request, 'read_package_releases');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readPackageParameters(params);
+    const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     const query = parseWorkshopPackageReleaseGovernanceQuery(request);
     if (!query) return workshopModerationHttpError('INVALID_REQUEST');

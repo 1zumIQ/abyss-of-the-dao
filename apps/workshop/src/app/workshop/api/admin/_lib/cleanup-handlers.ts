@@ -9,6 +9,7 @@ import {
   hasNoQueryParameters,
   hasNoRequestBody,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   cleanupReprocessCommandSchemaV1,
@@ -64,18 +65,6 @@ export type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
 
 function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
-
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function singletonSearch(
@@ -293,7 +282,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     if (denied) return denied;
     const unauthenticated = await assertPrimarySession(request, 'reprocess_upload_cleanup');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, uploadParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, uploadParametersSchema);
     if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
@@ -339,7 +328,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       'reprocess_private_object_cleanup',
     );
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, privateObjectParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, privateObjectParametersSchema);
     if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
@@ -385,7 +374,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       'reprocess_publication_cleanup',
     );
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publicationParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publicationParametersSchema);
     if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopCleanupAdministrationHttpError('INVALID_REQUEST');

@@ -26,6 +26,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import type {
   WorkshopBrowserMutationGuardResult,
@@ -83,18 +84,6 @@ export type WorkshopPublisherAdminHandlerDependencies = Readonly<{
 
 function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
-
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
@@ -265,7 +254,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'get_publisher');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publisherParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -293,7 +282,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'list_punishments');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publisherParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -321,7 +310,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'list_releases');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publisherParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseReleaseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -349,7 +338,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unavailable) return unavailable;
     const unauthenticated = await assertPrimarySession(request, 'list_role_history');
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publisherParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -379,7 +368,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unauthenticated) return unauthenticated;
     const denied = assertMutationBoundary(request, 'set_publisher_status');
     if (denied) return denied;
-    const parameters = await readParameters(params, publisherParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -419,7 +408,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
     if (unauthenticated) return unauthenticated;
     const denied = assertMutationBoundary(request, operation);
     if (denied) return denied;
-    const parameters = await readParameters(params, publisherRoleParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, publisherRoleParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');

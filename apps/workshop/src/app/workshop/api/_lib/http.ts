@@ -156,6 +156,19 @@ const emptyQueryParametersSchema = z.array(
   z.tuple([z.string(), z.string()]),
 ).max(0);
 
+/** Parses dynamic route parameters; an invalid or unavailable value is null. */
+export async function readWorkshopRouteParameters<Parameters>(
+  params: Promise<unknown>,
+  schema: z.ZodType<Parameters>,
+): Promise<Parameters | null> {
+  try {
+    const parsed = schema.safeParse(await params);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function hasNoQueryParameters(request: Request): boolean {
   return emptyQueryParametersSchema.safeParse(
     Array.from(new URL(request.url).searchParams.entries()),

@@ -5,6 +5,7 @@ import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
 import { readAuthoringEditorShell } from '@/modules/authoring/server/editor-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { z } from 'zod';
+import { readWorkshopRouteParameters } from './http';
 
 import {
   workshopAuthoringDataResponse,
@@ -12,7 +13,6 @@ import {
 } from './authoring-http';
 import {
   preflightAuthoringRead,
-  readAuthoringParameters,
   reportAuthoringReadError,
   type DynamicParameters,
 } from './authoring-read-http';
@@ -25,7 +25,7 @@ export async function getWorkshopAuthoringEditor(
 ): Promise<Response> {
   const rejected = preflightAuthoringRead(request, process.env);
   if (rejected) return rejected;
-  const parameters = await readAuthoringParameters(params, draftParametersSchema);
+  const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
   if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
   try {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(

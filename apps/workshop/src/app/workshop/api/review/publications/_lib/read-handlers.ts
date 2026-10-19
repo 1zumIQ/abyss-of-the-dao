@@ -15,7 +15,10 @@ import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
 } from '@/modules/review/server/publication-read-operations';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
@@ -46,17 +49,6 @@ function hasNoRequestBody(request: Request): boolean {
   return contentLength === null || /^\s*0\s*$/u.test(contentLength);
 }
 
-async function readPublicationParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof publicationParametersSchema> | null> {
-  try {
-    const parsed = publicationParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 function disabled(): Response | null {
   return process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
     ? null
@@ -69,7 +61,7 @@ export async function getWorkshopPublicationStatusHttpHandler(
 ): Promise<Response> {
   const unavailable = disabled();
   if (unavailable) return unavailable;
-  const parameters = await readPublicationParameters(params);
+  const parameters = await readWorkshopRouteParameters(params, publicationParametersSchema);
   if (!parameters) return workshopPublicationHttpError('NOT_FOUND');
   if (
     request.method !== 'GET'

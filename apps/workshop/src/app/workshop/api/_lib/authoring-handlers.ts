@@ -29,11 +29,13 @@ import {
 import {
   assembleAuthoringCommand,
   readAuthoringCommand,
-  readAuthoringParameters,
   type DynamicParameters,
   type WorkshopEnvironment,
 } from './authoring-mutation-http';
-import { WORKSHOP_API_NO_STORE_HEADERS } from './http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  readWorkshopRouteParameters,
+} from './http';
 import {
   createWorkshopAuthoringRequestRuntime,
 } from '@/modules/authoring/server/runtime';
@@ -67,7 +69,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'create_next_version',
       ));
       if (!parsed.ok) return parsed.response;
-      const parameters = await readAuthoringParameters(params, packageParametersSchema);
+      const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
       const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         createNextVersionDraftCommandSchemaV1,
@@ -110,7 +112,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'delete_unpublished_package',
       ));
       if (!parsed.ok) return parsed.response;
-      const parameters = await readAuthoringParameters(params, packageParametersSchema);
+      const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
       const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         deleteUnpublishedPackageCommandSchemaV1,
@@ -153,7 +155,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'updateRelations',
       ));
       if (!parsed.ok) return parsed.response;
-      const parameters = await readAuthoringParameters(params, draftParametersSchema);
+      const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
       const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
         updateDraftRelationsCommandSchemaV1,
