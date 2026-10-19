@@ -21,7 +21,7 @@ import {
   decideWorkshopReviewSubmission,
 } from '@/modules/review/server/decision-operation';
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import { getWorkshopWorkflowDispatchService } from '@/platform/providers/workflow-dispatch-runtime';
+import { getWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch/runtime';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';

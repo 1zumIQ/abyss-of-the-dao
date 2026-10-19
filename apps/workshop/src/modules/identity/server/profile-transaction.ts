@@ -4,7 +4,7 @@ import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
-import { recordWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 function phaseTime(): number {
   try {
@@ -28,7 +28,7 @@ export async function runProfileTransaction<Result>(
       return result;
     }, config);
   } catch (error) {
-    recordWorkshopFailurePhase(
+    recordFailurePhase(
       error,
       commitStartedAt === undefined ? 'profile_prepare' : 'transaction_commit',
       phaseTime() - (commitStartedAt ?? startedAt),

@@ -23,7 +23,7 @@ vi.mock('@/modules/publication/server/request-orchestration-runtime', () => ({
     registerManualRetry: mocks.registerManualRetry,
   }),
 }));
-vi.mock('@/platform/providers/workflow-dispatch-runtime', () => ({
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
   getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
 }));
 

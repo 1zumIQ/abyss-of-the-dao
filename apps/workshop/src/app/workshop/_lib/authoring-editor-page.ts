@@ -11,7 +11,7 @@ import {
   type WorkshopAuthoringEditorPageSection,
 } from '@/modules/authoring/server/read-model';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
-import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
@@ -30,7 +30,7 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
     try {
       const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
-        (actor, transaction) => runWorkshopFailurePhase('draft_read', () => (
+        (actor, transaction) => runFailurePhase('draft_read', () => (
           readAuthoringEditorPageBundle(transaction, actor, draftId, page)
         )),
       );

@@ -1,10 +1,7 @@
 import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   verifiedAuthSessionSchema,
   createDiscordPublicAvatarUrl,
@@ -141,26 +138,26 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
-      const session = await runWorkshopFailurePhase(
+      const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );
       if (!session) return null;
       return identity.readActor(
         session,
-        runWorkshopFailurePhaseSync(
+        runFailurePhaseSync(
           'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
         ),
       );
     },
 
     async withReadOnlyActor(request, callback, environment = process.env) {
-      const session = await runWorkshopFailurePhase(
+      const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );
       if (!session) return null;
       return identity.withReadOnlyActor(
         session,
-        runWorkshopFailurePhaseSync(
+        runFailurePhaseSync(
           'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
         ),
         callback,

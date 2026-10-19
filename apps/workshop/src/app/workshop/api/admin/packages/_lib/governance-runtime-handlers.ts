@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopPackageGovernanceRequestService,
+  createWorkshopPackageGovernanceRuntime,
 } from '@/modules/moderation/server/governance-runtime';
 import {
   requirePrimaryAdministrationSession,
@@ -13,11 +13,13 @@ import {
 import { createWorkshopPackageGovernanceHttpHandlers } from './governance-handlers';
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopPackageGovernanceRuntime> | undefined;
 
 export const workshopPackageGovernanceHttpHandlers =
   createWorkshopPackageGovernanceHttpHandlers({
-    getRequestService: () => getWorkshopPackageGovernanceRequestService(
-      requestIdentity,
+    getRequestService: () => (
+      requestService ??= createWorkshopPackageGovernanceRuntime(requestIdentity)
     ),
     requirePrimarySession: requirePrimaryAdministrationSession,
     environment: process.env,

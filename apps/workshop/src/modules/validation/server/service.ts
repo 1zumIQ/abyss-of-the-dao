@@ -21,10 +21,7 @@ import {
 } from '@/modules/validation/domain';
 import { v7 as uuidV7 } from 'uuid';
 import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@/platform/database/schema';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import type {
@@ -146,7 +143,7 @@ export function createWorkshopValidationService<Transaction>(
     rulesetVersion: options.registry.rulesetVersion,
     catalogHash,
   });
-  const readCurrentIdentity = () => runWorkshopFailurePhase('catalog_snapshot', () => (
+  const readCurrentIdentity = () => runFailurePhase('catalog_snapshot', () => (
     options.runTransaction(async (transaction) => (
       currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
     ))
@@ -255,7 +252,7 @@ export function createWorkshopValidationService<Transaction>(
       && activeClaim.canRetry
       && Date.now() < activeClaim.deadlineAt.getTime()
     ) {
-      await runWorkshopFailurePhase('validation_claim', async () => (
+      await runFailurePhase('validation_claim', async () => (
         unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
           options.persistence.releaseRunClaim(transaction, activeClaim.claim)
         )))
@@ -315,7 +312,7 @@ export function createWorkshopValidationService<Transaction>(
         });
       }
     }
-    const persisted = await runWorkshopFailurePhase('validation_finalize', () => (
+    const persisted = await runFailurePhase('validation_finalize', () => (
       options.runTransaction(async (transaction) => (
         unwrapValidationPersistenceResult(
           await options.persistence.finalizeRun(transaction, {
@@ -347,7 +344,7 @@ export function createWorkshopValidationService<Transaction>(
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
     const claimStartedAt = performance.now();
     try {
-      const claimed = await runWorkshopFailurePhase('validation_claim', () => (
+      const claimed = await runFailurePhase('validation_claim', () => (
         options.runTransaction(async (transaction) => (
           unwrapValidationPersistenceResult(
             await options.persistence.claimRun(
@@ -377,7 +374,7 @@ export function createWorkshopValidationService<Transaction>(
 
   return Object.freeze({
     async prepareValidationRun(actor, transaction, command) {
-      runWorkshopFailurePhaseSync('validation_admission', () => (
+      runFailurePhaseSync('validation_admission', () => (
         requireWorkshopCapability(actor, 'submit_owned_mod')
       ));
       const identity = {
@@ -387,17 +384,17 @@ export function createWorkshopValidationService<Transaction>(
         rulesetVersion: options.registry.rulesetVersion,
       } as const;
       let catalog: FrozenWorkshopValidationCatalog | null = null;
-      let admission = await runWorkshopFailurePhase('validation_admission', async () => (
+      let admission = await runFailurePhase('validation_admission', async () => (
         unwrapValidationPersistenceResult(
           await options.persistence.admitRunPreparation(transaction, identity),
         )
       ));
       if (admission.kind === 'catalog_required') {
-        catalog = await runWorkshopFailurePhase('catalog_snapshot', () => (
+        catalog = await runFailurePhase('catalog_snapshot', () => (
           options.catalog.readCurrent(transaction)
         ));
         const catalogHash = catalog.catalogHash;
-        admission = await runWorkshopFailurePhase('validation_admission', async () => (
+        admission = await runFailurePhase('validation_admission', async () => (
           unwrapValidationPersistenceResult(
             await options.persistence.admitRunPreparation(transaction, {
               ...identity,
@@ -408,7 +405,7 @@ export function createWorkshopValidationService<Transaction>(
       }
       if (admission.kind === 'reused') {
         const reused = admission.prepared;
-        const reusedIdentity = runWorkshopFailurePhaseSync('validation_admission', () => {
+        const reusedIdentity = runFailurePhaseSync('validation_admission', () => {
           if (catalog === null) {
             throw new WorkshopValidationError(
               'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -420,13 +417,13 @@ export function createWorkshopValidationService<Transaction>(
         return Object.freeze({
           validationRunId: reused.validationRunId,
           created: false,
-          run: runWorkshopFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
+          run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
             reused.run,
             reusedIdentity,
           )),
         });
       }
-      const admitted = runWorkshopFailurePhaseSync('validation_admission', () => {
+      const admitted = runFailurePhaseSync('validation_admission', () => {
         if (admission.kind !== 'admitted') {
           throw new WorkshopValidationError(
             'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -435,11 +432,11 @@ export function createWorkshopValidationService<Transaction>(
         }
         return admission;
       });
-      catalog ??= await runWorkshopFailurePhase('catalog_snapshot', () => (
+      catalog ??= await runFailurePhase('catalog_snapshot', () => (
         options.catalog.readCurrent(transaction)
       ));
       const frozenCatalog = catalog;
-      const prepared = await runWorkshopFailurePhase('validation_snapshot', async () => (
+      const prepared = await runFailurePhase('validation_snapshot', async () => (
         unwrapValidationPersistenceResult(
           await options.persistence.prepareRun(transaction, {
             actor,
@@ -456,7 +453,7 @@ export function createWorkshopValidationService<Transaction>(
       return Object.freeze({
         validationRunId: prepared.validationRunId,
         created: prepared.created,
-        run: runWorkshopFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
+        run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
           prepared.run,
           currentIdentity(frozenCatalog.catalogHash),
         )),
@@ -491,7 +488,7 @@ export function createWorkshopValidationService<Transaction>(
     },
 
     async promoteValidatedSubmission(actor, transaction, command) {
-      const begun = await runWorkshopFailurePhase('submission_prepare', async () => {
+      const begun = await runFailurePhase('submission_prepare', async () => {
         requireWorkshopCapability(actor, 'submit_owned_mod');
         return unwrapValidationPersistenceResult(
           await options.persistence.beginSubmission(transaction, {
@@ -502,7 +499,7 @@ export function createWorkshopValidationService<Transaction>(
         );
       });
       if (begun.kind === 'replay') {
-        const boundRun = await runWorkshopFailurePhase('submission_prepare', async () => (
+        const boundRun = await runFailurePhase('submission_prepare', async () => (
           unwrapValidationPersistenceResult(
             await options.persistence.readRun(transaction, {
               actor,
@@ -511,7 +508,7 @@ export function createWorkshopValidationService<Transaction>(
           )
         ));
         return Object.freeze({
-          outcome: runWorkshopFailurePhaseSync('submission_prepare', () => {
+          outcome: runFailurePhaseSync('submission_prepare', () => {
             if (boundRun.report === null || boundRun.reportHash === null) {
               throw new WorkshopValidationError(
                 'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -528,10 +525,10 @@ export function createWorkshopValidationService<Transaction>(
         });
       }
 
-      const catalog = await runWorkshopFailurePhase('catalog_snapshot', () => (
+      const catalog = await runFailurePhase('catalog_snapshot', () => (
         options.catalog.readCurrent(transaction)
       ));
-      const candidate = await runWorkshopFailurePhase('submission_candidate', async () => (
+      const candidate = await runFailurePhase('submission_candidate', async () => (
         unwrapValidationPersistenceResult(
           await options.persistence.loadSubmissionCandidate(transaction, {
             target: begun.target,
@@ -540,7 +537,7 @@ export function createWorkshopValidationService<Transaction>(
           }),
         )
       ));
-      const promoted = await runWorkshopFailurePhase('submission_promote', async () => (
+      const promoted = await runFailurePhase('submission_promote', async () => (
         unwrapValidationPersistenceResult(
           await options.persistence.promoteSubmission(transaction, {
             actor,
@@ -552,7 +549,7 @@ export function createWorkshopValidationService<Transaction>(
         )
       ));
       return Object.freeze({
-        outcome: runWorkshopFailurePhaseSync('submission_promote', () => createSubmittedOutcome(
+        outcome: runFailurePhaseSync('submission_promote', () => createSubmittedOutcome(
           promoted.submission,
           candidate.report,
           candidate.reportHash,

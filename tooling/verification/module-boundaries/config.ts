@@ -1130,16 +1130,16 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
     runtimeKind: 'widget'
   },
   {
-    id: 'catalog.embed',
-    sourceRoot: 'apps/scripts/src/modules/catalog/embed',
-    entryFile: 'apps/scripts/src/modules/catalog/embed/index.ts',
-    importPath: '@/modules/catalog/embed',
+    id: 'platform.embed',
+    sourceRoot: 'apps/scripts/src/platform/embed',
+    entryFile: 'apps/scripts/src/platform/embed/index.ts',
+    importPath: '@/platform/embed',
     additionalEntries: [{
-      entryFile: 'apps/scripts/src/modules/catalog/embed/host-theme.ts',
-      importPath: '@/modules/catalog/embed/host-theme',
+      entryFile: 'apps/scripts/src/platform/embed/host-theme.ts',
+      importPath: '@/platform/embed/host-theme',
     }, {
-      entryFile: 'apps/scripts/src/modules/catalog/embed/locale.ts',
-      importPath: '@/modules/catalog/embed/locale',
+      entryFile: 'apps/scripts/src/platform/embed/locale.ts',
+      importPath: '@/platform/embed/locale',
     }],
     runtimeKind: 'browser-safe'
   }
@@ -3841,6 +3841,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/workflow-dispatch',
     entryFile: 'apps/workshop/src/platform/workflow-dispatch/index.ts',
     importPath: '@/platform/workflow-dispatch',
+    additionalEntries: [{
+      entryFile: 'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
+      importPath: '@/platform/workflow-dispatch/runtime',
+    }],
     runtimeKind: 'server',
   },
   {
@@ -4014,11 +4018,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/vercel/production-access.ts',
         importPath:
           '@/platform/providers/vercel/production-access',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/workflow-dispatch-runtime.ts',
-        importPath: '@/platform/providers/workflow-dispatch-runtime',
       },
     ],
     runtimeKind: 'server',
@@ -4326,7 +4325,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog-data.workshop-card-manifests-definition', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.authoring.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.ui', to: 'catalog.opening.contracts' },
-  { from: 'scripts.character-creator', to: 'catalog.embed' },
+  { from: 'scripts.character-creator', to: 'platform.embed' },
   { from: 'scripts.character-creator', to: 'catalog.modal.embed.protocol' },
   { from: 'scripts.character-creator', to: 'ui.tokens' },
   { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
@@ -4681,7 +4680,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.terms.widget', to: 'catalog.terms.index' },
   { from: 'catalog.terms.widget', to: 'catalog.terms.popover' },
   { from: 'catalog.terms.widget', to: 'catalog.modal.embed.protocol' },
-  { from: 'catalog.terms.widget', to: 'catalog.embed' },
+  { from: 'catalog.terms.widget', to: 'platform.embed' },
   { from: 'catalog.terms.widget', to: 'platform.embedded' },
   { from: 'catalog.terms.widget', to: 'scripts.workshop.tavern' },
   { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
@@ -4735,10 +4734,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.server.redis.scripts', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.protocol' },
-  { from: 'catalog.applause.widget', to: 'catalog.embed' },
+  { from: 'catalog.applause.widget', to: 'platform.embed' },
   { from: 'catalog.applause.widget', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.applause.widget', to: 'platform.embedded' },
-  { from: 'catalog.embed', to: 'catalog.modal.embed.protocol' },
+  { from: 'platform.embed', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.protocol', to: 'catalog.images' },
   { from: 'catalog.sharing.domain', to: 'catalog.versioning' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.domain' },
@@ -4883,7 +4882,7 @@ const uiEntryFamilySourceIds = [
   'platform.embedded',
   'catalog.terms.widget',
   'catalog.applause.widget',
-  'catalog.embed',
+  'platform.embed',
   'catalog.data.server',
   'catalog-data.image-normalizer',
   'catalog-data.artifacts',
@@ -4999,6 +4998,19 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 ];
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
+  { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.publication.workflow', to: 'monitoring.tracing' },
+  { from: 'workshop.database.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.identity.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.registry.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.authoring.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.validation.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.browser-json', to: 'monitoring.failure-phase' },
+  { from: 'platform.redis.server', to: 'monitoring.failure-phase' },
+  { from: 'wiki.monitoring.server', to: 'monitoring.failure-phase' },
+  { from: 'catalog.applause.server', to: 'monitoring.failure-phase' },
+  { from: 'catalog.applause.server', to: 'monitoring.tracing' },
   { from: 'monitoring.server', to: 'schema.runtime-environment' },
   { from: 'workshop.observability', to: 'monitoring.sentry' },
   { from: 'workshop.observability.client', to: 'monitoring.sentry' },
@@ -5687,10 +5699,8 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.blob', to: 'workshop.blob.url-policy' },
   { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.database.server', to: 'workshop.providers.server' },
-  { from: 'workshop.database.server', to: 'workshop.observability.server' },
   { from: 'workshop.identity.server', to: 'workshop.observability.server' },
   { from: 'workshop.validation.server', to: 'workshop.observability.server' },
-  { from: 'workshop.browser-json', to: 'workshop.observability.server' },
   {
     from: 'workshop.database.schema',
     to: 'workshop.workflow-dispatch.policy',
@@ -5754,6 +5764,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.providers.server' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.contract' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.schema' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.server' },
@@ -5907,7 +5918,7 @@ const sharedAuthAllowedEdges = [
     from: 'scripts.workshop.tavern',
     to: 'catalog-data.workshop-character-pools',
   },
-  { from: 'scripts.workshop.tavern', to: 'catalog.embed' },
+  { from: 'scripts.workshop.tavern', to: 'platform.embed' },
   { from: 'scripts.workshop.tavern', to: 'platform.embedded' },
   { from: 'shared-auth.browser', to: 'shared-auth.contracts' },
   { from: 'auth.client', to: 'shared-auth.browser' },
@@ -6060,7 +6071,7 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
       'catalog.changelog.ui',
       'catalog.character-detail.ui',
       'catalog.character.ui',
-      'catalog.embed',
+      'platform.embed',
       'catalog.fortune.ui',
       'catalog.gallery.client',
       'catalog.gallery.ui',
@@ -6115,7 +6126,7 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
   {
     id: 'i18n-browser-entry-family',
     sourceIds: [
-      'catalog.embed',
+      'platform.embed',
       'i18n.react',
       'scripts.character-creator',
     ],

@@ -8,10 +8,8 @@ import {
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import {
-  readWorkshopFailurePhase,
-  runWorkshopFailurePhase,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
@@ -297,7 +295,7 @@ describe('Workshop validation request service submit outcomes', () => {
         promoteValidatedSubmission: async () => {
           throw new WorkshopValidationError('VALIDATION_RUN_STALE', 'No reusable validation run');
         },
-        prepareValidationRun: () => runWorkshopFailurePhase('validation_snapshot', () => {
+        prepareValidationRun: () => runFailurePhase('validation_snapshot', () => {
           throw snapshotError;
         }),
       }),

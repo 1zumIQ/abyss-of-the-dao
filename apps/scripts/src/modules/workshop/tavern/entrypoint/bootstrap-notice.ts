@@ -1,4 +1,4 @@
-import { scriptText } from '@/modules/catalog/embed/locale';
+import { scriptText } from '@/platform/embed/locale';
 import {
   readWorkshopTavernFailureReason,
   type WorkshopRuntimeAdmissionReason,

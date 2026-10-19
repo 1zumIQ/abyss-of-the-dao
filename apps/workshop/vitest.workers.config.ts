@@ -74,6 +74,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: '#monitoring/tracing-provider',
+        replacement: fileURLToPath(new URL('../../packages/monitoring/src/tracing/cloudflare.ts', import.meta.url)),
+      },
+      {
         find: /^@\/modules\/publication\/workflow\/step-service$/u,
         replacement: workflowStepServiceDouble,
       },

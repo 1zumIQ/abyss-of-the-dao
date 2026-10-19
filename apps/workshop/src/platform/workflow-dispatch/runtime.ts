@@ -7,7 +7,7 @@ import {
 import {
   createRuntimeWorkshopWorkflowDispatchService,
   type WorkshopWorkflowDispatchService,
-} from '@/platform/workflow-dispatch';
+} from './service';
 
 let service: WorkshopWorkflowDispatchService | undefined;
 

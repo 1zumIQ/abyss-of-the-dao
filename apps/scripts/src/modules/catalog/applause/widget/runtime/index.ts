@@ -1,4 +1,4 @@
-import { scriptText } from '@/modules/catalog/embed/locale';
+import { scriptText } from '@/platform/embed/locale';
 import type {
   ApplauseVersionKey as VersionKey,
 } from '@daoyuan/catalog/applause/domain';
@@ -22,7 +22,7 @@ import {
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
-import { createEmbedRandomId, getHostThemeObserver } from '@/modules/catalog/embed';
+import { createEmbedRandomId, getHostThemeObserver } from '@/platform/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';

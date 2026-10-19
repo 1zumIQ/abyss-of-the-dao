@@ -1,4 +1,6 @@
 import 'server-only';
+import { readFailurePhase, type FailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
@@ -44,7 +46,7 @@ type FailureStage =
   | 'write-limit'
   | 'write-store';
 
-export type ApplauseFailureLog = {
+export type ApplauseFailureLog = Partial<FailurePhase> & {
   event: 'applause_api_failure';
   environment: ApplauseEnvironment | 'invalid';
   route: ApplauseRouteName;
@@ -157,6 +159,7 @@ function report(
   stage: FailureStage,
   errorCode: ApplauseFailureLog['errorCode'],
   reason?: ApplauseFailureLog['reason'],
+  error?: unknown,
 ): void {
   if (errorCode === 'RATE_LIMITED' && deps.random() >= 0.01) return;
   const record: ApplauseFailureLog = {
@@ -167,6 +170,7 @@ function report(
     stage,
     errorCode,
     ...(reason ? { reason } : {}),
+    ...readFailurePhase(error),
   };
   if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
   deps.logFailure(record);
@@ -180,8 +184,9 @@ function serviceUnavailable(
   stage: FailureStage,
   head = false,
   reason?: ApplauseFailureLog['reason'],
+  error?: unknown,
 ): Response {
-  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE', reason);
+  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE', reason, error);
   return applauseErrorResponse({
     status: 503,
     code: 'SERVICE_UNAVAILABLE',
@@ -274,13 +279,13 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const snapshot = await services.rankingSnapshots.readWeekly(asOf);
+      const snapshot = await traceOperation('wiki.applause.read_weekly', () => services.rankingSnapshots.readWeekly(asOf));
       if (snapshot.periods.week !== periods.week) {
         throw new Error('Applause weekly snapshot period mismatch');
       }
       return weeklySnapshotResponse(snapshot, deps.now(), head, services.config.environment);
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    } catch (error) {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
   }
 
@@ -299,7 +304,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const snapshot = await services.rankingSnapshots.readFull(asOf);
+      const snapshot = await traceOperation('wiki.applause.read_rankings', () => services.rankingSnapshots.readFull(asOf));
       if (
         snapshot.periods.day !== periods.day
         || snapshot.periods.week !== periods.week
@@ -315,8 +320,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         head,
         services.config.environment,
       );
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    } catch (error) {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
   }
 
@@ -332,13 +337,13 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const account = await requireAccount(services, route, request, head);
     if (!account.ok) return account.response;
     try {
-      const quota = await services.repository.readQuota(
+      const quota = await traceOperation('wiki.applause.read_quota', () => services.repository.readQuota(
         account.identifier,
         parsedRequest.characterId,
-      );
+      ));
       return applauseQuotaResponse(quota);
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    } catch (error) {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
   }
 
@@ -368,11 +373,11 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const source = services.identifySource(request);
     const periods = getBeijingPeriods(appliedAt);
     try {
-      const result = await services.repository.apply(parsed.value.increments, periods, {
+      const result = await traceOperation('wiki.applause.apply', () => services.repository.apply(parsed.value.increments, periods, {
         sourceIdentifier: source.identifier,
         sourceUnknown: source.unknown,
         accountIdentifier: account.identifier,
-      });
+      }));
       if (result.kind === 'global-rate-limited') {
         // Keep 503 to hide the global fuse, but plumb the real minute-bucket
         // remaining time (product ceiling 60s) so clients need not wait a full
@@ -414,8 +419,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         }),
         result.quota,
       );
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'write-store');
+    } catch (error) {
+      return serviceUnavailable(deps, services, route, request.method, 'write-store', false, undefined, error);
     }
   }
 

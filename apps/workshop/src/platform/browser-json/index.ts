@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { z } from 'zod';
-import { runWorkshopFailurePhaseSync } from '@/platform/observability/server/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -75,7 +75,7 @@ export function encodeWorkshopBrowserJson<Value>(
   input: unknown,
   maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
 ): EncodedWorkshopBrowserJson<Value> {
-  return runWorkshopFailurePhaseSync('response_projection', () => (
+  return runFailurePhaseSync('response_projection', () => (
     encodeChecked(schema.parse(input), maxBytes)
   ));
 }
@@ -88,7 +88,7 @@ export function assertWorkshopBrowserJsonSize<Value>(
   value: Value,
   maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
 ): Value {
-  return runWorkshopFailurePhaseSync('response_projection', () => {
+  return runFailurePhaseSync('response_projection', () => {
     encodeChecked(value, maxBytes);
     return value;
   });

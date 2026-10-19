@@ -6,7 +6,7 @@ import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { recordWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { loadEditorPageBundle } from './authoring-editor-page';
@@ -74,7 +74,7 @@ describe('Workshop draft editor page failure reporting', () => {
 
   it('preserves identity-read diagnostics before the editor query', async () => {
     const error = Object.assign(new Error('private identity connection'), { code: 'ECONNRESET' });
-    recordWorkshopFailurePhase(error, 'profile_prepare', 3);
+    recordFailurePhase(error, 'profile_prepare', 3);
     operations.identity.mockRejectedValue(error);
 
     await expect(loadEditorPageBundle('draft-id', 'shell')).rejects.toBe(error);

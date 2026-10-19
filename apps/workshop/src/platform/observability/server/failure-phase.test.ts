@@ -5,14 +5,8 @@ import {
   createSanitizedWorkshopFailure,
   type WorkshopFailureContext,
 } from '@/platform/observability';
-import {
-  enrichWorkshopFailureContext,
-  readWorkshopFailurePhase,
-  recordWorkshopFailurePhase,
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-  transferWorkshopFailurePhase,
-} from './failure-phase';
+import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,34 +29,14 @@ describe('Workshop failure phase diagnostics', () => {
       .mockReturnValueOnce(120)
       .mockReturnValueOnce(140);
 
-    await expect(runWorkshopFailurePhase('runtime_initialization', () => (
-      runWorkshopFailurePhase('validation_snapshot', async () => { throw error; })
+    await expect(runFailurePhase('runtime_initialization', () => (
+      runFailurePhase('validation_snapshot', async () => { throw error; })
     ))).rejects.toBe(error);
     expect(readWorkshopFailurePhase(error)).toEqual({
       phase: 'validation_snapshot',
       durationMs: 17,
       classification: 'database_constraint',
       code: '23505',
-    });
-  });
-
-  it('keeps unrelated concurrent failures in their own operation phases', async () => {
-    const first = Object.assign(new Error('first private request'), { code: '40001' });
-    const second = Object.assign(new Error('second private request'), { code: 'ECONNRESET' });
-    const results = await Promise.allSettled([
-      runWorkshopFailurePhase('validation_admission', async () => { throw first; }),
-      runWorkshopFailurePhase('workflow_dispatch', async () => { throw second; }),
-    ]);
-
-    expect(results).toEqual([
-      { status: 'rejected', reason: first },
-      { status: 'rejected', reason: second },
-    ]);
-    expect(readWorkshopFailurePhase(first)).toMatchObject({
-      phase: 'validation_admission', classification: 'database_serialization',
-    });
-    expect(readWorkshopFailurePhase(second)).toMatchObject({
-      phase: 'workflow_dispatch', classification: 'network_connection',
     });
   });
 
@@ -110,7 +84,7 @@ describe('Workshop failure phase diagnostics', () => {
       detail: { get: readSensitive },
     });
 
-    await expect(runWorkshopFailurePhase('catalog_snapshot', async () => { throw error; }))
+    await expect(runFailurePhase('catalog_snapshot', async () => { throw error; }))
       .rejects.toBe(error);
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'catalog_snapshot', classification: 'unknown',
@@ -125,19 +99,13 @@ describe('Workshop failure phase diagnostics', () => {
     expect(readWorkshopFailurePhase(tooDeep)).toEqual({ classification: 'unknown' });
   });
 
-  it('does not replace primitive throws', async () => {
-    await expect(runWorkshopFailurePhase('request_decode', async () => { throw 'private'; }))
-      .rejects.toBe('private');
-    expect(readWorkshopFailurePhase('private')).toEqual({ classification: 'unknown' });
-  });
-
   it('retains annotations through wrapped causes and an existing domain mapping', () => {
     const original = new Error('private response content');
-    recordWorkshopFailurePhase(original, 'response_projection', 12);
+    recordFailurePhase(original, 'response_projection', 12);
     const wrapped = new Error('outcome unknown', { cause: original });
-    recordWorkshopFailurePhase(wrapped, 'profile_mutation', 500);
+    recordFailurePhase(wrapped, 'profile_mutation', 500);
     const mapped = new Error('mapped owner error');
-    transferWorkshopFailurePhase(wrapped, mapped);
+    transferFailurePhase(wrapped, mapped);
 
     expect(readWorkshopFailurePhase(wrapped)).toEqual(readWorkshopFailurePhase(original));
     expect(readWorkshopFailurePhase(mapped)).toEqual(readWorkshopFailurePhase(original));
@@ -148,7 +116,7 @@ describe('Workshop failure phase diagnostics', () => {
       name: 'private SQL name', code: '23505', detail: 'private row',
     });
     try {
-      runWorkshopFailurePhaseSync('validation_snapshot', () => { throw error; });
+      runFailurePhaseSync('validation_snapshot', () => { throw error; });
     } catch (caught) {
       expect(caught).toBe(error);
     }

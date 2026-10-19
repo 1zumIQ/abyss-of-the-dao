@@ -1,4 +1,4 @@
-import { scriptText } from '@/modules/catalog/embed/locale';
+import { scriptText } from '@/platform/embed/locale';
 import {
   isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
@@ -31,7 +31,7 @@ import {
   readEmbedCapabilities,
   resolveEmbedFrameCopy,
   type EmbedCapabilities,
-} from '@/modules/catalog/embed';
+} from '@/platform/embed';
 import {
   createExternalAuthHostBridge,
   IFRAME_LOCAL_NETWORK_PERMISSIONS,

@@ -18,7 +18,6 @@ export {
 } from './governance-request-service';
 export {
   createWorkshopPackageGovernanceRuntime,
-  getWorkshopPackageGovernanceRequestService,
 } from './governance-runtime';
 export {
   createWorkshopPackageGovernanceService,
@@ -49,8 +48,6 @@ export {
 export {
   createWorkshopPackageReleaseModerationRuntime,
   createWorkshopPackageReleaseReadRuntime,
-  getWorkshopPackageReleaseModerationRequestService,
-  getWorkshopPackageReleaseReadRequestService,
 } from './release-runtime';
 export {
   createWorkshopPackageReleaseModerationService,
@@ -65,7 +62,6 @@ export {
 } from './request-service';
 export {
   createWorkshopModerationRuntime,
-  getWorkshopModerationRequestService,
 } from './runtime';
 export {
   createWorkshopModerationService,

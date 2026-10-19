@@ -5,7 +5,7 @@ import { WorkshopValidationAdmissionError } from '@/modules/validation/server/ad
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { runWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { createWorkshopValidationHttpHandlers } from './handlers';
 import { workshopValidationHttpErrorSchemaV1 } from './http';
@@ -27,7 +27,7 @@ describe.each(['validateDraft', 'submitDraft'] as const)('%s admission reporting
       if (report) reports.push(report);
       return report;
     });
-    const reject = (): Promise<never> => runWorkshopFailurePhase('validation_admission', async () => {
+    const reject = (): Promise<never> => runFailurePhase('validation_admission', async () => {
       throw code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'
         ? new WorkshopValidationError(code, 'private quota detail')
         : new WorkshopValidationAdmissionError(60, code);

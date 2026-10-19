@@ -1,4 +1,4 @@
-import { scriptText } from '@/modules/catalog/embed/locale';
+import { scriptText } from '@/platform/embed/locale';
 import { WorkshopBootstrapError } from './bootstrap-error';
 export const WORKSHOP_OPEN_SLASH_COMMAND = 'dymod';
 

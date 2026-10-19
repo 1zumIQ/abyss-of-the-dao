@@ -18,7 +18,8 @@ import {
   createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
 } from './drizzle-current-draft-source';
 
-function createWorkshopAuthoringDraftDiffRuntime(
+/** Composes adapters; the caller owning the identity owns any lazy cache. */
+export function createWorkshopAuthoringDraftDiffRuntime(
   requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopAuthoringDraftDiffRequestService> {
   const service = createWorkshopAuthoringDraftDiffService({
@@ -26,14 +27,4 @@ function createWorkshopAuthoringDraftDiffRuntime(
     baseline: createDrizzleWorkshopContentDiffBaselinePort(),
   });
   return createWorkshopAuthoringDraftDiffRequestService(requestIdentity, service);
-}
-
-let runtime:
-  ReturnType<typeof createWorkshopAuthoringDraftDiffRequestService> | undefined;
-
-export function getWorkshopAuthoringDraftDiffRequestService(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
-): ReturnType<typeof createWorkshopAuthoringDraftDiffRequestService> {
-  runtime ??= createWorkshopAuthoringDraftDiffRuntime(requestIdentity);
-  return runtime;
 }

@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-  transferWorkshopFailurePhase,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
   DownloadRankingSchemaVersion,
@@ -167,7 +163,7 @@ export function createDownloadRankingService(options: Readonly<{
   const now = options.now ?? Date.now;
 
   async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
-    const registry = await runWorkshopFailurePhase('registry_read', () => options.loadRegistry());
+    const registry = await runFailurePhase('registry_read', () => options.loadRegistry());
     const registryIdentity = registry.descriptor.indexSha256;
     const key = runtimeCacheKey(options.environment, registryIdentity);
     const nowMs = now();
@@ -190,10 +186,10 @@ export function createDownloadRankingService(options: Readonly<{
     const flightKey = `${options.environment}:${registryIdentity}`;
     let flight = flights.get(flightKey);
     if (!flight) {
-      flight = runWorkshopFailurePhase('download_counts_snapshot', () => (
+      flight = runFailurePhase('download_counts_snapshot', () => (
         options.counts.readSnapshot()
       )).then((counts) => (
-        runWorkshopFailurePhaseSync('download_counts_projection', () => (
+        runFailurePhaseSync('download_counts_projection', () => (
           projectSnapshot(registry, counts)
         ))
       )).finally(() => {
@@ -208,7 +204,7 @@ export function createDownloadRankingService(options: Readonly<{
       // Each caller needs its own report identity even when the authority read
       // was shared. Preserve safe diagnostics without exposing provider detail.
       const error = new Error('Download count snapshot is unavailable');
-      transferWorkshopFailurePhase(cause, error);
+      transferFailurePhase(cause, error);
       throw error;
     }
     const snapshot = envelope.data;

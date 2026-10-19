@@ -15,10 +15,7 @@ import {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
-import {
-  runWorkshopFailurePhase,
-  runWorkshopFailurePhaseSync,
-} from '@/platform/observability/server/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   authIdentitySnapshotSchema,
   deriveDiscordPublicDisplayName,
@@ -222,7 +219,7 @@ export function createDrizzleReadOnlyProfilePersistence(
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async findProfile(rawLookup) {
-      const lookup = runWorkshopFailurePhaseSync(
+      const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
       );
       const resolution = await execute((database) => runProfileTransaction(
@@ -242,7 +239,7 @@ export function createDrizzleReadOnlyProfilePersistence(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
-      const lookup = runWorkshopFailurePhaseSync(
+      const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
       );
       const outcome = await execute((database) => runProfileTransaction(
@@ -252,7 +249,7 @@ export function createDrizzleReadOnlyProfilePersistence(
           if (!resolution) return null;
           return Object.freeze({
             resolution: Object.freeze({ actor: resolution.actor }),
-            result: await runWorkshopFailurePhase(
+            result: await runFailurePhase(
               'profile_callback', () => callback(resolution.actor, transaction),
             ),
           });
