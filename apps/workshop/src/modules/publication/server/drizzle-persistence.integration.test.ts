@@ -8,7 +8,7 @@ import {
 import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -28,6 +28,8 @@ import {
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationAttemptLeaseExpiredFailureV1,
@@ -81,6 +83,8 @@ import {
 import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
+  type WorkshopWorkflowDispatchService,
+  type WorkshopWorkflowDispatchWork,
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
@@ -90,8 +94,9 @@ import { unwrapPublicationPersistenceResult } from './publication-error';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
 import {
-  createWorkshopPublicationAdministrationMutationService,
-} from './request-orchestration-runtime';
+  registerWorkshopPublicationManualRetry,
+  retryWorkshopPublication,
+} from './manual-retry';
 import {
   claimExpiredPublicationWorkflow,
   readExpiredPublicationWorkflowHead,
@@ -644,6 +649,16 @@ function createBlobPlatform(
 
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const dispatchRuntime = vi.hoisted(() => ({
+  current: undefined as WorkshopWorkflowDispatchService | undefined,
+}));
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
+  getWorkshopWorkflowDispatchService: () => {
+    if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
+    return dispatchRuntime.current;
+  },
+}));
+
 function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
@@ -1173,8 +1188,6 @@ function readPublicationOperations() {
   ));
 }
 
-const administrationMutationService =
-  createWorkshopPublicationAdministrationMutationService();
 
 async function readUnpublishedQuotaState() {
   const state = await testDatabase.database.query<{
@@ -1506,6 +1519,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  dispatchRuntime.current = undefined;
   await testDatabase.close();
 });
 
@@ -3585,9 +3599,7 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     await inTransaction((transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
@@ -3738,15 +3750,13 @@ describe('Drizzle Workshop publication runtime', () => {
     const failed = await readPublicationStatus(ids.publication);
     expect(failed).toMatchObject({ status: 'failed', executable: true });
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
@@ -3842,9 +3852,10 @@ describe('Drizzle Workshop publication runtime', () => {
       code: 'PUBLICATION_TEST_FAILURE', classification: 'infrastructure', retryable: true,
       safeMessage: 'Private artifact upload was interrupted after sealing',
     } });
-    await inTransaction((transaction) => administrationMutationService.registerManualRetry({
-      actor, transaction, releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt,
-    }));
+    await inTransaction((transaction) => registerWorkshopPublicationManualRetry(actor, transaction, {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      }));
     const retryFence = { ...initialFence, attemptId: ids.retryAttempt, generation: 2, workflowRunId: 'historical-sealed-upload-retry' };
     await expect(services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.retryAttempt, workflowRunId: retryFence.workflowRunId })).resolves.toMatchObject({ status: 'acquired', generation: 2 });
     await expect(services.buildAndPublishArtifact(retryFence)).resolves.toMatchObject({
@@ -3916,15 +3927,13 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     await expect(inTransaction((transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
 
     const retryFence = {
@@ -4256,9 +4265,7 @@ describe('Drizzle Workshop publication runtime', () => {
     });
 
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
@@ -4281,15 +4288,13 @@ describe('Drizzle Workshop publication runtime', () => {
     });
 
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
 
     await expect(
@@ -4366,5 +4371,122 @@ describe('Drizzle Workshop publication runtime', () => {
       retry_attempt_status: 'running',
       retry_generation: 2,
     }]);
+  });
+});
+
+describe('Workshop publication manual retry', () => {
+  function identityFor(
+    requestActor: WorkshopActor,
+  ): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+    return {
+      readActor: async () => requestActor,
+      async withExistingActor() {
+        throw new Error('Unexpected existing actor path');
+      },
+      async withMutationActor(_request, mutation) {
+        const decision = await inTransaction(transaction => mutation(requestActor, transaction));
+        if (decision.status === 'rollback') throw decision.error;
+        return { actor: requestActor, created: false, lookupKeyRotated: false, result: decision.value };
+      },
+    };
+  }
+
+  function dispatchWith(
+    start: (work: WorkshopWorkflowDispatchWork) => Promise<unknown>,
+  ): WorkshopWorkflowDispatchService {
+    return createWorkshopWorkflowDispatchService({
+      environment: 'preview',
+      persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
+      provider: { start },
+      runTransaction: inTransaction,
+    });
+  }
+
+  function retryAs(requestActor: WorkshopActor = actor) {
+    return retryWorkshopPublication(
+      identityFor(requestActor),
+      new Request(
+        `https://daoyuan.example/workshop/api/review/publications/${ids.publication}/attempts`,
+        { method: 'POST' },
+      ),
+      { releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt },
+      {},
+    );
+  }
+
+  async function failInitialStart(): Promise<void> {
+    await expect(dispatchWith(async () => {
+      throw new Error('Publication provider is temporarily unavailable');
+    }).dispatch({
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+    expect(await readPublicationStatus(ids.publication)).toMatchObject({
+      status: 'failed',
+      executable: true,
+    });
+  }
+
+  function recordingStarts(workflowRunId: string) {
+    const starts: WorkshopWorkflowDispatchWork[] = [];
+    dispatchRuntime.current = dispatchWith(async (work) => {
+      starts.push(work);
+      return { workflowRunId };
+    });
+    return starts;
+  }
+
+  it('starts a committed retry after a failed start and does not restart its replay', async () => {
+    await failInitialStart();
+    const starts = recordingStarts('publication-manual-retry-run');
+
+    await expect(retryAs()).resolves.toEqual({
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      changed: true,
+    });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+    }]);
+    const started = await readPublicationStatus(ids.publication);
+    expect(started.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
+      .toMatchObject({ workflowRunId: 'publication-manual-retry-run' });
+
+    await expect(retryAs()).resolves.toMatchObject({ changed: false });
+    expect(starts).toHaveLength(1);
+  });
+
+  it('keeps a committed retry recoverable when its workflow start outcome is unknown', async () => {
+    await failInitialStart();
+    dispatchRuntime.current = Object.freeze({
+      async dispatch() {
+        throw new Error('Workflow dispatch persistence is unavailable');
+      },
+    });
+
+    await expect(retryAs()).rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
+    const committed = await readPublicationStatus(ids.publication);
+    expect(committed).toMatchObject({ status: 'pending', attemptCount: 2 });
+    expect(committed.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
+      .toMatchObject({ status: 'pending', workflowRunId: null });
+
+    const starts = recordingStarts('publication-recovered-retry-run');
+    await expect(retryAs()).resolves.toMatchObject({ changed: false });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+    }]);
+  });
+
+  it('rejects a publisher without review capability before registering or starting', async () => {
+    await failInitialStart();
+    const starts = recordingStarts('publication-forbidden-retry-run');
+
+    await expect(retryAs({ ...actor, roles: [] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(starts).toEqual([]);
+    expect((await readPublicationStatus(ids.publication)).attempts).toHaveLength(1);
   });
 });

@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
   readPublicationStatus: vi.fn(),
   listPublicationOperations: vi.fn(),
-  registerManualRetry: vi.fn(),
-  dispatch: vi.fn(),
 }));
 
 vi.mock('@/modules/publication/server/administration-runtime', () => ({
@@ -18,26 +13,16 @@ vi.mock('@/modules/publication/server/administration-runtime', () => ({
     listPublicationOperations: mocks.listPublicationOperations,
   }),
 }));
-vi.mock('@/modules/publication/server/request-orchestration-runtime', () => ({
-  getWorkshopPublicationAdministrationMutationService: () => ({
-    registerManualRetry: mocks.registerManualRetry,
-  }),
-}));
-vi.mock('@/platform/workflow-dispatch/runtime', () => ({
-  getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
-}));
 
 import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
 } from './publication-read-operations';
-import { retryWorkshopPublication } from './publication-retry-operation';
 
 const ids = {
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
   attempt: '01890d57-02d8-7cc1-98a1-123456789a02',
   profile: '01890d57-02d8-7cc1-98a1-123456789a03',
-  clientRequest: '01890d57-02d8-7cc1-98a1-123456789a04',
 } as const;
 
 function actor(roles: WorkshopActor['roles']): WorkshopActor {
@@ -86,11 +71,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.readPublicationStatus.mockResolvedValue(status());
   mocks.listPublicationOperations.mockResolvedValue({ items: [], nextCursor: null });
-  mocks.registerManualRetry.mockResolvedValue({
-    changed: true,
-    preparation: { status: 'ready' },
-  });
-  mocks.dispatch.mockResolvedValue({ claimed: true, acknowledged: true });
 });
 
 describe('Workshop publication review operations', () => {
@@ -111,55 +91,6 @@ describe('Workshop publication review operations', () => {
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
-
-  it('commits retry registration before Workflow dispatch and returns its durable receipt', async () => {
-    const reviewer = actor(['moderator']);
-    const transaction = {} as WorkshopDatabaseTransaction;
-    let transactionOpen = false;
-    const identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-      readActor: async () => reviewer,
-      withExistingActor: async () => {
-        throw new Error('Unexpected read identity path');
-      },
-      async withMutationActor(_request, mutation) {
-        transactionOpen = true;
-        const decision = await mutation(reviewer, transaction);
-        transactionOpen = false;
-        if (decision.status === 'rollback') throw decision.error;
-        return {
-          actor: reviewer,
-          created: false,
-          lookupKeyRotated: false,
-          result: decision.value,
-        };
-      },
-    };
-    mocks.dispatch.mockImplementation(async () => {
-      expect(transactionOpen).toBe(false);
-      return { claimed: true, acknowledged: true };
-    });
-
-    await expect(retryWorkshopPublication(
-      identity,
-      new Request('https://daoyuan.example/workshop/api/review/publications'),
-      {
-        releasePublicationId: ids.publication,
-        clientRequestId: ids.clientRequest,
-      },
-      {},
-    )).resolves.toEqual({
-      releasePublicationId: ids.publication,
-      attemptId: ids.clientRequest,
-      changed: true,
-    });
-    expect(mocks.registerManualRetry).toHaveBeenCalledWith(expect.objectContaining({
-      actor: reviewer,
-      transaction,
-      releasePublicationId: ids.publication,
-    }));
-    expect(mocks.dispatch).toHaveBeenCalledOnce();
-    expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
-  });
 });
 
 describe('Workshop publication request behavior', () => {
@@ -173,7 +104,7 @@ describe('Workshop publication request behavior', () => {
     expect(mocks.listPublicationOperations).toHaveBeenCalledWith({ allowedPackageTypes, query });
   });
 
-  it('keeps DLC status admin-only and rejects ordinary publishers before mutation', async () => {
+  it('keeps DLC status admin-only', async () => {
     mocks.readPublicationStatus.mockResolvedValue(status('dlc:daoyuan.example'));
 
     await expect(readWorkshopPublicationStatus(
@@ -184,37 +115,6 @@ describe('Workshop publication request behavior', () => {
       actor(['admin']),
       ids.publication,
     )).resolves.toMatchObject({ packageId: 'dlc:daoyuan.example' });
-
-    const publisher = actor([]);
-    const identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-      readActor: async () => publisher,
-      withExistingActor: async () => {
-        throw new Error('Unexpected read identity path');
-      },
-      async withMutationActor(_request, mutation) {
-        const decision = await mutation(
-          publisher,
-          {} as WorkshopDatabaseTransaction,
-        );
-        if (decision.status === 'rollback') throw decision.error;
-        return {
-          actor: publisher,
-          created: false,
-          lookupKeyRotated: false,
-          result: decision.value,
-        };
-      },
-    };
-    await expect(retryWorkshopPublication(
-      identity,
-      new Request('https://daoyuan.example/workshop/api/review/publications'),
-      {
-        releasePublicationId: ids.publication,
-        clientRequestId: ids.clientRequest,
-      },
-      {},
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(mocks.registerManualRetry).not.toHaveBeenCalled();
   });
 
   it('projects retry horizons and failures without execution internals', async () => {
@@ -264,58 +164,5 @@ describe('Workshop publication request behavior', () => {
       attempts: [{ failure }],
     });
     expect(failed.attempts[0]).not.toHaveProperty('workflowRunId');
-  });
-
-  it('redrives a replayed ready attempt and marks post-commit failure as unknown', async () => {
-    const reviewer = actor(['moderator']);
-    const identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-      readActor: async () => reviewer,
-      withExistingActor: async () => {
-        throw new Error('Unexpected read identity path');
-      },
-      async withMutationActor(_request, mutation) {
-        const decision = await mutation(
-          reviewer,
-          {} as WorkshopDatabaseTransaction,
-        );
-        if (decision.status === 'rollback') throw decision.error;
-        return {
-          actor: reviewer,
-          created: false,
-          lookupKeyRotated: false,
-          result: decision.value,
-        };
-      },
-    };
-    mocks.registerManualRetry.mockResolvedValue({
-      changed: false,
-      preparation: { status: 'ready' },
-    });
-    await expect(retryWorkshopPublication(
-      identity,
-      new Request('https://daoyuan.example/workshop/api/review/publications'),
-      { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
-      {},
-    )).resolves.toEqual({
-      releasePublicationId: ids.publication,
-      attemptId: ids.clientRequest,
-      changed: false,
-    });
-    expect(mocks.dispatch).toHaveBeenCalledOnce();
-
-    mocks.dispatch.mockClear();
-    mocks.registerManualRetry.mockResolvedValue({
-      changed: true,
-      preparation: { status: 'ready' },
-    });
-    mocks.dispatch.mockRejectedValue(new Error('dispatch persistence unavailable'));
-    mocks.readPublicationStatus.mockClear();
-    await expect(retryWorkshopPublication(
-      identity,
-      new Request('https://daoyuan.example/workshop/api/review/publications'),
-      { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
-      {},
-    )).rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
-    expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
 });

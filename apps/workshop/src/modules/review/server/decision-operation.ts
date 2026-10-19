@@ -3,6 +3,8 @@ import 'server-only';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
+import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import {
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
@@ -11,6 +13,9 @@ import {
 import {
   getWorkshopPublicationPlanSelection,
 } from '@/modules/publication/server/runtime-configuration';
+import {
+  startCommittedPublicationWorkflow,
+} from '@/modules/publication/server/workflow-start';
 import {
   createDrizzleWorkshopValidationCatalogPort,
 } from '@/modules/validation/server/drizzle-catalog';
@@ -267,7 +272,7 @@ const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
 const catalog = createDrizzleWorkshopValidationCatalogPort();
 
-export function decideWorkshopReviewSubmission(
+function decideWorkshopReviewSubmission(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ReviewDecisionRequestCommandV1,
@@ -281,3 +286,40 @@ export function decideWorkshopReviewSubmission(
     ),
   })(actor, transaction, command);
 }
+
+export type WorkshopReviewDecisionStep = (
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: ReviewDecisionRequestCommandV1,
+) => Promise<ReviewDecisionMutation>;
+
+/**
+ * Commits a reviewer decision, then starts the publication it approved.
+ * Exact approval replays redrive the same publication idempotently.
+ */
+export function createWorkshopReviewDecisionSubmission(decide: WorkshopReviewDecisionStep) {
+  return async function submitReviewDecision(
+    identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+    request: Request,
+    command: ReviewDecisionRequestCommandV1,
+    environment: Readonly<Record<string, string | undefined>>,
+  ): Promise<ReviewDecisionMutation> {
+    const { result } = await identity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await decide(actor, transaction, command),
+      ),
+      environment,
+    );
+    if (result.decision.outcome === 'approved') {
+      await startCommittedPublicationWorkflow(
+        result.decision.releasePublication.releasePublicationId,
+      );
+    }
+    return result;
+  };
+}
+
+export const submitWorkshopReviewDecision = createWorkshopReviewDecisionSubmission(
+  decideWorkshopReviewSubmission,
+);

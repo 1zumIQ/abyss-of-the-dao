@@ -18,10 +18,8 @@ import {
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
 import {
-  decideWorkshopReviewSubmission,
+  submitWorkshopReviewDecision,
 } from '@/modules/review/server/decision-operation';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import { getWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch/runtime';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -73,34 +71,27 @@ export async function workshopReviewDecisionHttpHandler(
     ...body.value.data,
   });
 
-  let committed = false;
   try {
-    const mutation = await requestIdentity.withMutationActor(
+    const result = await submitWorkshopReviewDecision(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await decideWorkshopReviewSubmission(actor, transaction, command),
-      ),
+      command,
       process.env,
     );
-    committed = true;
-    const result = mutation.result;
-    if (result.decision.outcome === 'approved') {
-      await getWorkshopWorkflowDispatchService().dispatch({
-        kind: 'publication',
-        releasePublicationId:
-          result.decision.releasePublication.releasePublicationId,
+    try {
+      return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
+        schemaVersion: 2,
+        data: result.value,
+      }, {
+        status: result.changed ? 201 : 200,
+        headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
+    } catch (error) {
+      throw new WorkshopMutationOutcomeUnknownError(error);
     }
-    return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
-      schemaVersion: 2,
-      data: result.value,
-    }, {
-      status: result.changed ? 201 : 200,
-      headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
-    });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
-      committed ? new WorkshopMutationOutcomeUnknownError(error) : error,
+      error,
       'review',
       'decide_submission',
       projectWorkshopReviewHttpError,

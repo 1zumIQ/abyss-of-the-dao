@@ -21,7 +21,7 @@ import {
 import {
   retryWorkshopPublication,
   workshopPublicationRetryRequestSchema,
-} from '@/modules/review/server/publication-retry-operation';
+} from '@/modules/publication/server/manual-retry';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';

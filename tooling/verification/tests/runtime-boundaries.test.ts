@@ -79,9 +79,10 @@ const publicationExecutionFiles = [
   'apps/workshop/src/modules/publication/server/planner.ts',
   'apps/workshop/src/modules/publication/server/registry-publication-',
   'apps/workshop/src/modules/publication/server/release-projector.ts',
-  'apps/workshop/src/modules/publication/server/request-orchestration-runtime.ts',
+  'apps/workshop/src/modules/publication/server/manual-retry.ts',
   'apps/workshop/src/modules/publication/server/runtime',
   'apps/workshop/src/modules/publication/server/service.ts',
+  'apps/workshop/src/modules/publication/server/workflow-start.ts',
 ] as const;
 
 const validationExecutionFiles = [

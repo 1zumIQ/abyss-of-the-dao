@@ -1,8 +1,16 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import {
+  createDrizzleWorkshopWorkflowDispatchPersistence,
+  createWorkshopWorkflowDispatchService,
+  type WorkshopWorkflowDispatchService,
+  type WorkshopWorkflowDispatchWork,
+} from '@/platform/workflow-dispatch';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import { PUBLICATION_BUILD_PROFILE_V2 } from '@/modules/publication/domain';
@@ -37,7 +45,10 @@ import {
   hashPersistedReviewEnvelope,
 } from './canonical';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
-import { createWorkshopReviewDecisionOperation } from './decision-operation';
+import {
+  createWorkshopReviewDecisionOperation,
+  createWorkshopReviewDecisionSubmission,
+} from './decision-operation';
 import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
@@ -301,6 +312,16 @@ async function seedAwaitingSubmission(): Promise<void> {
   });
 }
 
+const dispatchRuntime = vi.hoisted(() => ({
+  current: undefined as WorkshopWorkflowDispatchService | undefined,
+}));
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
+  getWorkshopWorkflowDispatchService: () => {
+    if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
+    return dispatchRuntime.current;
+  },
+}));
+
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
@@ -308,6 +329,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  dispatchRuntime.current = undefined;
   await testDatabase.close();
 });
 
@@ -1464,5 +1486,133 @@ describe('Drizzle Workshop review persistence', () => {
       unpublished_content_bytes: encodedContent.payloadBytes,
       allocation_count: 1,
     }]);
+  });
+});
+
+describe('Workshop review decision submission', () => {
+  const reviewerIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
+    readActor: async () => reviewer,
+    async withExistingActor() {
+      throw new Error('Unexpected existing actor path');
+    },
+    async withMutationActor(_request, mutation) {
+      const decision = await inTransaction(transaction => mutation(reviewer, transaction));
+      if (decision.status === 'rollback') throw decision.error;
+      return { actor: reviewer, created: false, lookupKeyRotated: false, result: decision.value };
+    },
+  };
+
+  function recordingStarts(workflowRunId: string) {
+    const starts: WorkshopWorkflowDispatchWork[] = [];
+    dispatchRuntime.current = createWorkshopWorkflowDispatchService({
+      environment: 'preview',
+      persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
+      provider: {
+        async start(work) {
+          starts.push(work);
+          return { workflowRunId };
+        },
+      },
+      runTransaction: inTransaction,
+    });
+    return starts;
+  }
+
+  async function submit(
+    action: Readonly<{ action: 'approve'; note: string | null }>
+      | Readonly<{ action: 'reject'; reason: string; feedback: [] }>,
+  ) {
+    const operation = createTestReviewDecisionOperation([
+      ids.decision,
+      ids.decisionAudit,
+      ids.publication,
+      ids.plannedRelease,
+      ids.initialAttempt,
+    ]);
+    const visible = await inTransaction((transaction) => (
+      operation.persistence.readSubmission(transaction, ids.submission)
+    ));
+    if (!visible.ok) throw new Error(visible.code);
+    return createWorkshopReviewDecisionSubmission(operation.decide)(
+      reviewerIdentity,
+      new Request(
+        `https://daoyuan.example/workshop/api/review/submissions/${ids.submission}/decisions`,
+        { method: 'POST' },
+      ),
+      {
+        submissionId: ids.submission,
+        mutationToken: projectReviewMutationToken(visible.value.queueItem),
+        ...action,
+      },
+      {},
+    );
+  }
+
+  async function readInitialAttempt() {
+    const attempt = await database.query<{ status: string; workflow_run_id: string | null }>(`
+      select status, workflow_run_id from workshop_publication_attempts
+      where attempt_id = $1
+    `, [ids.initialAttempt]);
+    return attempt.rows[0];
+  }
+
+  it('commits an approval before starting its initial publication attempt', async () => {
+    const starts = recordingStarts('review-approval-run');
+
+    await expect(submit({ action: 'approve', note: 'Reviewed.' })).resolves.toMatchObject({
+      changed: true,
+      decision: {
+        outcome: 'approved',
+        releasePublication: { releasePublicationId: ids.publication },
+      },
+    });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+    }]);
+    await expect(readInitialAttempt()).resolves.toEqual({
+      status: 'pending',
+      workflow_run_id: 'review-approval-run',
+    });
+
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
+      .resolves.toMatchObject({ changed: false });
+    expect(starts).toHaveLength(1);
+  });
+
+  it('keeps an approval committed and restartable when its start outcome is unknown', async () => {
+    dispatchRuntime.current = Object.freeze({
+      async dispatch() {
+        throw new Error('Workflow dispatch persistence is unavailable');
+      },
+    });
+
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
+      .rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
+    await expect(readInitialAttempt()).resolves.toEqual({
+      status: 'pending',
+      workflow_run_id: null,
+    });
+
+    const starts = recordingStarts('review-recovered-approval-run');
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
+      .resolves.toMatchObject({ changed: false, decision: { outcome: 'approved' } });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+    }]);
+  });
+
+  it('commits a rejection without starting a publication', async () => {
+    const starts = recordingStarts('review-rejection-run');
+
+    await expect(submit({
+      action: 'reject',
+      reason: 'The package needs another revision.',
+      feedback: [],
+    })).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+    expect(starts).toEqual([]);
   });
 });

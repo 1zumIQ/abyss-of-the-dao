@@ -28,7 +28,7 @@ vi.mock('@/modules/review/server/publication-read-operations', () => ({
   listWorkshopPublicationOperations: mocks.listOperations,
 }));
 
-vi.mock('@/modules/review/server/publication-retry-operation', async () => {
+vi.mock('@/modules/publication/server/manual-retry', async () => {
   const { z } = await import('zod');
   return {
     workshopPublicationRetryRequestSchema: z.strictObject({
