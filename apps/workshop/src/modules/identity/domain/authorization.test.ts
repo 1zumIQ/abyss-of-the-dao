@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   hasWorkshopPackageMutationCapability,
+  hasWorkshopCapability,
   hasWorkshopReviewCapability,
   requireWorkshopReviewCapability,
   workshopReviewCapabilityForPackageType,
@@ -25,6 +26,12 @@ function actor(
 }
 
 describe('Workshop package authorization policy', () => {
+  it('restricts notification management to active administrators', () => {
+    expect(hasWorkshopCapability(actor(['admin']), 'manage_notifications')).toBe(true);
+    expect(hasWorkshopCapability(actor(['moderator']), 'manage_notifications')).toBe(false);
+    expect(hasWorkshopCapability(actor(), 'manage_notifications')).toBe(false);
+    expect(hasWorkshopCapability(actor(['admin'], 'banned'), 'manage_notifications')).toBe(false);
+  });
   it('keeps MOD edit and submit mutations owner-bound', () => {
     expect(hasWorkshopPackageMutationCapability(
       actor(),

@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { env } from 'cloudflare:workers';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { installResponseStorePurge } from '../../tooling/testing/response-store';
@@ -51,6 +52,9 @@ vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string,
 vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/runtime-environment.ts')).href,
 ));
+vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<string, unknown>>(
+  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/production-access.ts')).href,
+));
 
 import worker, {
   WorkshopReleasePublicationWorkflow,
@@ -58,7 +62,8 @@ import worker, {
 } from '@/app/cloudflare-worker';
 import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
+import { workshopAccessFlagProvider } from '#workshop/provider/production-access';
 import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
@@ -92,9 +97,14 @@ function cacheRefreshFixture() {
   const workerEnv = environment as unknown as CloudflareEnv;
   // Cache external responses by their actual framework/application tags.
   const cachedResponses = new Map([
-    ['/workshop', new Response('directory', { headers: {
-      'Cache-Tag': buildAppPageTags('/workshop', [], ['workshop', '(consumer)']).map(encodeCloudflareCacheTag).join(','),
-    } })],
+    ...['en', 'zh'].map(locale => [
+      `/workshop/${locale}`,
+      new Response(`${locale} directory`, { headers: {
+        'Cache-Tag': buildAppPageTags(
+          `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+        ).map(encodeCloudflareCacheTag).join(','),
+      } }),
+    ] as const),
     ['/workshop/api/registry/packages', new Response('packages', {
       headers: publicRegistryReadHeaders(environment),
     })],
@@ -176,6 +186,52 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(typeof worker.queue).toBe('function');
 });
 
+it('uses Cloudflare environment and Flagship admission before database-consuming HTTP handlers', async () => {
+  const previousFlags = env.WORKSHOP_ACCESS_FLAGS;
+  const getBooleanDetails = vi.fn().mockResolvedValue({ value: false });
+  Object.assign(env, { WORKSHOP_ACCESS_FLAGS: { getBooleanDetails } });
+  try {
+    const environment = {
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'production', VERCEL_ENV: 'preview',
+    };
+    const handler = vi.fn(async () => new Response(null, {
+      status: 401, headers: { 'WWW-Authenticate': 'DPoP' },
+    }));
+    const proxy = createWorkshopAccessProxy({
+      environment,
+      readAccess: createWorkshopAccessPolicy({
+        readSession: async () => null,
+        accessProvider: workshopAccessFlagProvider,
+      }),
+    });
+    const dispatch = (pathname: string) => runCdnRoute(new Request(`https://daoyuan.example${pathname}`), {
+      middleware: { config, proxy }, handler, dynamic: 'force-dynamic',
+    });
+    const artifact = '/workshop/api/registry/packages/mod%3Aexample/releases/1.0.0/artifact';
+    const readiness = '/workshop/api/readyz/authoring';
+    expect((await dispatch(artifact)).status).toBe(403);
+    getBooleanDetails.mockResolvedValue({ value: false, errorCode: 'FLAG_NOT_FOUND' });
+    const unavailable = await dispatch(readiness);
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('retry-after')).toBe('60');
+    expect(handler).not.toHaveBeenCalled();
+
+    getBooleanDetails.mockResolvedValue({ value: true });
+    const admitted = await dispatch(artifact);
+    expect(admitted.status).toBe(401);
+    expect(admitted.headers.get('www-authenticate')).toBe('DPoP');
+    expect(handler).toHaveBeenCalledOnce();
+
+    environment.DAOYUAN_ENVIRONMENT = 'preview';
+    environment.VERCEL_ENV = 'production';
+    getBooleanDetails.mockResolvedValue({ value: false }).mockClear();
+    for (const pathname of [artifact, readiness]) expect((await dispatch(pathname)).status).toBe(401);
+    expect(getBooleanDetails).not.toHaveBeenCalled();
+  } finally {
+    Object.assign(env, { WORKSHOP_ACCESS_FLAGS: previousFlags });
+  }
+});
+
 it('routes ten-minute recovery separately from two-hour maintenance', async () => {
   if (worker.scheduled === undefined) throw new Error('Worker schedule unavailable');
   const environment = {
@@ -210,7 +266,8 @@ it.each([
   const fixture = cacheRefreshFixture();
   await fixture.deliver(kind, attempts);
   expect(fixture.failures).toEqual([]);
-  expect(fixture.cachedResponses.has('/workshop')).toBe(!refresh);
+  expect(fixture.cachedResponses.has('/workshop/en')).toBe(!refresh);
+  expect(fixture.cachedResponses.has('/workshop/zh')).toBe(!refresh);
   expect(fixture.cachedResponses.has('/workshop/api/registry/packages')).toBe(!refresh);
   expect(fixture.cachedResponses.has('/unrelated')).toBe(true);
   if (refresh) {
@@ -231,7 +288,8 @@ it.each(['rejected-response', 'transport-failure'] as const)(
       fixture.dispatch.mockResolvedValueOnce(new Response(null, { status: 500 }));
     }
     await fixture.deliver('card_manifest_reconciliation');
-    expect(fixture.cachedResponses.has('/workshop')).toBe(true);
+    expect(fixture.cachedResponses.has('/workshop/en')).toBe(true);
+    expect(fixture.cachedResponses.has('/workshop/zh')).toBe(true);
     expect(fixture.cachedResponses.has('/workshop/api/registry/packages')).toBe(true);
     expect(fixture.ack).not.toHaveBeenCalled();
     expect(fixture.retry).toHaveBeenCalledOnce();

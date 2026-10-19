@@ -1,5 +1,7 @@
 import { resolve } from 'node:path';
 
+import { developmentPort } from '@daoyuan/config/development-ports';
+
 import { runWorkshopCommand } from '../deployment/contracts';
 import {
   assertCloudflareDevelopmentArtifact,
@@ -15,6 +17,7 @@ async function main(): Promise<void> {
     projectRoot,
     process.env,
   );
+  const port = String(developmentPort('workshop', process.env));
   await runWorkshopCommand(
     resolve(monorepoRoot, 'node_modules/.bin/tsx'),
     [resolve(projectRoot, 'tooling/environment/prepare-cloudflare-source.ts')],
@@ -39,7 +42,7 @@ async function main(): Promise<void> {
           '--host',
           '127.0.0.1',
           '--port',
-          '3001',
+          port,
         ],
         { cwd: projectRoot, environment },
       );

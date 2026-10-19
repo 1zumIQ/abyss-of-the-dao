@@ -18,27 +18,26 @@ describe('RelationsPanel', () => {
 
     render(<RelationsPanel relations={relations} />);
 
-    expect(screen.getByRole('heading', { name: '依赖与冲突' })).toBeInTheDocument();
-    expect(screen.getByText(/1 项依赖 · 1 项冲突/u)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Dependencies and conflicts" })).toBeInTheDocument();
     expect(screen.getByText('dlc:core.combat')).toBeInTheDocument();
     expect(screen.getByText('^1.0.0')).toBeInTheDocument();
     expect(screen.getByText('mod:legacy.snow')).toBeInTheDocument();
     expect(screen.getByText('*')).toBeInTheDocument();
   });
 
-  it('renders "无" when a relation list is empty', () => {
+  it("renders none when a relation list is empty", () => {
     const relations = {
       dependencies: [],
       conflicts: [],
     };
 
     render(<RelationsPanel relations={relations} />);
-    const noRelations = screen.getAllByText('无');
+    const noRelations = screen.getAllByText("None");
     expect(noRelations.length).toBe(2);
   });
 
   it('renders nothing when relations is undefined', () => {
     const { container } = render(<RelationsPanel />);
-    expect(container.firstChild).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 });

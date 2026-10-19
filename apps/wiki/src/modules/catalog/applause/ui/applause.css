@@ -719,7 +719,7 @@
   --rank-badge-size: 1.125rem;
 }
 
-/* shadow 属性:在默认柔和深度的基础上调节投影强度(仅改色阶,滤镜链复用) */
+/* Shadow intensity changes color levels while reusing the filter chain. */
 .c-applause-rank-badge[data-shadow='none'] {
   --rank-badge-shadow-near: transparent;
   --rank-badge-shadow-mid: transparent;
@@ -1163,7 +1163,7 @@
 }
 
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 
 [data-theme='light'] .c-applause-count-popover {
   --applause-depth-shadow: color-mix(in srgb, var(--shadow-color) 16%, transparent);

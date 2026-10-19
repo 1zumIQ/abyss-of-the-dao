@@ -135,9 +135,17 @@ function decodeRawPublicKey(value: string): Uint8Array {
 function parseContentLength(response: Response): number | null {
   const raw = response.headers.get('content-length');
   if (raw === null) return null;
-  if (!/^(?:0|[1-9][0-9]*)$/u.test(raw)) throw new TypeError('Invalid content length');
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(raw)) {
+    throw Object.assign(new TypeError('Invalid content length'), {
+      code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
+    });
+  }
   const value = Number(raw);
-  if (!Number.isSafeInteger(value)) throw new TypeError('Invalid content length');
+  if (!Number.isSafeInteger(value)) {
+    throw Object.assign(new TypeError('Invalid content length'), {
+      code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
+    });
+  }
   return value;
 }
 
@@ -151,7 +159,9 @@ async function readBoundedResponseBytes(
     // A provider-controlled cancellation algorithm must not extend the total
     // immutable-object deadline, including for non-success responses.
     void response.body?.cancel().catch(() => undefined);
-    throw new TypeError('Registry object unavailable');
+    throw Object.assign(new TypeError('Registry object unavailable'), {
+      code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' as const,
+    });
   }
 
   const reader = response.body.getReader();
@@ -171,7 +181,9 @@ async function readBoundedResponseBytes(
         )
       )
     ) {
-      throw new TypeError('Registry object length mismatch');
+      throw Object.assign(new TypeError('Registry object length mismatch'), {
+        code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
+      });
     }
 
     const chunks: Uint8Array[] = [];
@@ -184,12 +196,16 @@ async function readBoundedResponseBytes(
       if (done) break;
       byteLength += value.byteLength;
       if (byteLength > maximumByteLength) {
-        throw new TypeError('Registry object exceeds its byte budget');
+        throw Object.assign(new TypeError('Registry object exceeds its byte budget'), {
+          code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
+        });
       }
       chunks.push(Uint8Array.from(value));
     }
     if (expectedByteLength !== undefined && byteLength !== expectedByteLength) {
-      throw new TypeError('Registry object length mismatch');
+      throw Object.assign(new TypeError('Registry object length mismatch'), {
+        code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
+      });
     }
     const bytes = new Uint8Array(byteLength);
     let offset = 0;
@@ -215,11 +231,15 @@ function settleWithinRegistryObjectDeadline<Value>(
   signal: AbortSignal,
 ): Promise<Value> {
   if (signal.aborted) {
-    return Promise.reject(new TypeError('Registry object deadline exceeded'));
+    return Promise.reject(Object.assign(new TypeError('Registry object deadline exceeded'), {
+      code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' as const,
+    }));
   }
   return new Promise<Value>((resolve, reject) => {
     const abort = () => {
-      reject(new TypeError('Registry object deadline exceeded'));
+      reject(Object.assign(new TypeError('Registry object deadline exceeded'), {
+        code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' as const,
+      }));
     };
     signal.addEventListener('abort', abort, { once: true });
     void operation.then(
@@ -231,7 +251,9 @@ function settleWithinRegistryObjectDeadline<Value>(
         signal.removeEventListener('abort', abort);
         reject(error instanceof Error
           ? error
-          : new TypeError('Registry object unavailable'));
+          : Object.assign(new TypeError('Registry object unavailable'), {
+            code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' as const,
+          }));
       },
     );
   });
@@ -281,7 +303,11 @@ function createCurrentPointerReader(
       buildRegistryCurrentBlobPathname(),
       { bodyTimeoutMs: REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS },
     );
-    if (pointer === null) throw new TypeError('Registry current pointer unavailable');
+    if (pointer === null) {
+      throw Object.assign(new TypeError('Registry current pointer unavailable'), {
+        code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE' as const,
+      });
+    }
     return readWorkshopBlobWithinLimit(
       pointer,
       REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,

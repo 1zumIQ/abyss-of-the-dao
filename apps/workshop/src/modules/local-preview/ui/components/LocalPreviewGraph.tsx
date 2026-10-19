@@ -1,8 +1,21 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import {
+  CircleSlash,
+  IdCard,
+  Layers,
+  Lock,
+  Network,
+  Package,
+  SlidersHorizontal,
+  type LucideIcon,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type {
@@ -10,7 +23,6 @@ import type {
   LocalPreviewGraphComponentChoiceV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
 import type {
@@ -18,6 +30,14 @@ import type {
 } from './local-preview-conflict-action';
 import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
+import {
+  localPreviewGraphComponentChoiceAccessibleText,
+  localPreviewGraphEdgeAccessibleText,
+  localPreviewGraphNodeAccessibleText,
+  localPreviewGraphSummaryText,
+  localPreviewGraphUnresolvedAccessibleText,
+} from './graph-text';
+import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-visuals.module.css';
 
 export type LocalPreviewGraphConflictAction = LocalPreviewConflictNodeAction;
@@ -28,36 +48,60 @@ export interface LocalPreviewGraphProps {
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
-  /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
+  /** Disable the graph's diagnostic card when an outer layout renders it separately. */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
   selectComponent?(componentId: string): Promise<boolean>;
 }
 
+/**
+ * Each statistic carries the glyph for its meaning, so the row reads at a glance instead of as six equal text
+ * pairs. This table is the single source of truth for the stat vocabulary: the identity union below is derived
+ * from it, so adding a glyph adds an id and removing an id requires a glyph edit. The icon is chosen by that
+ * stable id, never by the label, so every locale gets the same glyphs; the cell's accessible name still comes
+ * from its label and value.
+ */
+export const HEADER_STAT_ICONS = {
+  'character-card': IdCard,
+  core: Layers,
+  installed: Package,
+  adjustments: SlidersHorizontal,
+  locked: Lock,
+  remove: CircleSlash,
+} as const satisfies Record<string, LucideIcon>;
+
+export type LocalPreviewGraphHeaderStatId = keyof typeof HEADER_STAT_ICONS;
+
 export type LocalPreviewGraphHeaderStat = Readonly<{
+  id: LocalPreviewGraphHeaderStatId;
   label: string;
   value: string;
+  /** Identity cells and state counters; carried as data for callers and inspection. */
+  emphasis?: 'identity' | 'count';
 }>;
 
-const componentChoiceGroups = [
+function componentChoiceGroups(t: ReturnType<typeof useTranslations<keyof typeof localPreviewGraphMessages.en>>) {
+  return [
   {
     action: 'activate',
-    title: '未激活组件',
-    listLabel: '未激活组件列表',
-    actionLabel: '激活',
-    pendingLabel: '正在激活',
-    unavailableLabel: '当前无法激活',
+    title: t("inactive_components"),
+    listLabel: t("inactive_component_list"),
+    actionLabel: t("activate"),
+    pendingLabel: t("activating"),
+    unavailableLabel: t("cannot_activate_now"),
   },
   {
     action: 'switch-role-pool',
-    title: '其他方案',
-    listLabel: '其他方案列表',
-    actionLabel: '切换到',
-    pendingLabel: '正在切换到',
-    unavailableLabel: '当前无法切换',
+    title: t("other_options"),
+    listLabel: t("other_options_list"),
+    actionLabel: t("switch_to"),
+    pendingLabel: t("switching_to"),
+    unavailableLabel: t("cannot_switch_now"),
   },
 ] as const;
+}
+
 
 function LocalPreviewComponentChoices({
   components,
@@ -66,6 +110,7 @@ function LocalPreviewComponentChoices({
   components: readonly LocalPreviewGraphComponentChoiceV1[];
   selectComponent?: LocalPreviewGraphProps['selectComponent'];
 }>) {
+  const t = useTranslations(localPreviewGraphMessages);
   const [pendingComponentId, setPendingComponentId] = useState<string | null>(null);
   if (components.length === 0) return null;
   const requestSelection = (componentId: string) => {
@@ -79,7 +124,7 @@ function LocalPreviewComponentChoices({
   };
   return (
     <div className={styles.previewGraph__componentChoices}>
-      {componentChoiceGroups.map((group) => {
+      {componentChoiceGroups(t).map((group) => {
         const choices = components.filter(({ action }) => action === group.action);
         if (choices.length === 0) return null;
         return (
@@ -94,17 +139,18 @@ function LocalPreviewComponentChoices({
             </summary>
             <ul aria-label={group.listLabel} aria-live="polite">
               {choices.map((component) => {
+                const title = localPreviewNodeLabelText(component.label, t);
                 const pending = pendingComponentId === component.ownerId;
                 const buttonLabel = pending ? group.pendingLabel : group.actionLabel;
                 return (
                   <li key={component.nodeId}>
                     <span>
-                      <span>{component.title}</span>
+                      <span>{title}</span>
                       <small>v{component.version}</small>
                     </span>
                     {component.actionable ? (
                       <Button
-                        aria-label={`${buttonLabel} ${component.title}`}
+                        aria-label={`${buttonLabel} ${title}`}
                         disabled={!selectComponent || pendingComponentId !== null}
                         onClick={() => requestSelection(component.ownerId)}
                         size="sm"
@@ -130,22 +176,41 @@ function LocalPreviewComponentChoices({
 function LocalPreviewGraphLinearSummary({
   graph,
 }: Pick<LocalPreviewGraphProps, 'graph'>) {
+  const t = useTranslations(localPreviewGraphMessages);
+  const labelByNodeId = new Map(graph.nodes.map(({ nodeId, label }) => [nodeId, label] as const));
   return (
     <section className={styles.previewGraph__linearSummary}>
-      <h3>依赖关系摘要</h3>
-      <p>{graph.summary.accessibleText}</p>
-      <h4>内容</h4>
+      <h3>{t("dependency_summary")}</h3>
+      <p>{localPreviewGraphSummaryText(graph.summary, t)}</p>
+      <h4>{t("content")}</h4>
       <ol>
-        {graph.nodes.map((node) => <li key={node.nodeId}>{node.accessibleText}</li>)}
+        {graph.nodes.map((node) => (
+          <li key={node.nodeId}>{localPreviewGraphNodeAccessibleText(node, t)}</li>
+        ))}
       </ol>
-      <h4>依赖关系</h4>
+      <h4>{t("dependencies")}</h4>
       <ul>
-        {graph.edges.map((edge) => <li key={edge.edgeId}>{edge.accessibleText}</li>)}
+        {graph.edges.map((edge) => (
+          <li key={edge.edgeId}>
+            {localPreviewGraphEdgeAccessibleText(
+              edge,
+              labelByNodeId.get(edge.sourceNodeId),
+              labelByNodeId.get(edge.targetNodeId),
+              t,
+            )}
+          </li>
+        ))}
         {graph.unresolvedRelations.map((relation) => (
-          <li key={relation.relationId}>{relation.accessibleText}</li>
+          <li key={relation.relationId}>
+            {localPreviewGraphUnresolvedAccessibleText(
+              relation,
+              labelByNodeId.get(relation.declaredByNodeId),
+              t,
+            )}
+          </li>
         ))}
       </ul>
-      {componentChoiceGroups.map((group) => {
+      {componentChoiceGroups(t).map((group) => {
         const choices = graph.componentChoices.filter(({ action }) => (
           action === group.action
         ));
@@ -154,7 +219,9 @@ function LocalPreviewGraphLinearSummary({
             <h4>{group.title}</h4>
             <ul>
               {choices.map((component) => (
-                <li key={component.nodeId}>{component.accessibleText}</li>
+                <li key={component.nodeId}>
+                  {localPreviewGraphComponentChoiceAccessibleText(component, t)}
+                </li>
               ))}
             </ul>
           </section>
@@ -175,7 +242,9 @@ export function LocalPreviewGraph({
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
+  const t = useTranslations(localPreviewGraphMessages);
   const headingId = useId();
+  const blockedNodes = graph.summary.blockedNodes;
   return (
     <section
       aria-labelledby={headingId}
@@ -183,58 +252,84 @@ export function LocalPreviewGraph({
       data-compact={compact || undefined}
       data-state={overlay.state}
     >
-      <WorkshopSectionHead
-        actions={
-          <>
-            <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
-            <Badge variant="outline">{graph.summary.edgeCount} 条依赖关系</Badge>
-            {graph.summary.blockedNodes > 0 ? (
-              <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
+      <div className={styles.previewGraph__head}>
+        <div className={styles.previewGraph__titleRow}>
+          <h2
+            className={cn(styles.previewGraph__title, compact && 'sr-only')}
+            id={headingId}
+          >
+            {t("dependencies")}
+          </h2>
+          <div aria-label={t("dependency_statistics")} className={styles.previewGraph__counts} role="group">
+            <span>{graph.summary.nodeCount} {t("content_items")}</span>
+            <span>{graph.summary.edgeCount} {t("dependencies_55")}</span>
+            {blockedNodes > 0 ? (
+              <span data-tone="danger">{blockedNodes} {t("items_requiring_action")}</span>
             ) : null}
-          </>
-        }
-        actionsLabel="依赖关系统计"
-        headingId={headingId}
-        meta={headerStats.length > 0 ? (
-          <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
-            {headerStats.map((stat) => (
-              <div key={stat.label}>
-                <dt>{stat.label}</dt>
-                <dd>{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : undefined}
-        title="依赖关系"
-      />
+          </div>
+        </div>
+        {headerStats.length > 0 ? (
+          <div className={styles.previewGraph__ledger}>
+            <dl className={styles.previewGraph__sessionStats} aria-label={t("local_preview_statistics")}>
+              {headerStats.map((stat) => {
+                const StatIcon = HEADER_STAT_ICONS[stat.id];
+                return (
+                  <div
+                    data-empty={stat.value === '0' || undefined}
+                    data-emphasis={stat.emphasis}
+                    key={stat.id}
+                  >
+                    <dt>
+                      <StatIcon aria-hidden="true" />
+                      <span>{stat.label}</span>
+                    </dt>
+                    <dd title={stat.value}>{stat.value}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </div>
+        ) : null}
+      </div>
 
-      {renderOverlay ? (
-        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+      {renderOverlay && !compact ? (
+        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} verdict={graph.verdict} />
       ) : null}
 
-      {graph.nodes.length === 0 ? (
-        <div className={styles.previewGraph__empty}>
-          <h3>暂无有效依赖</h3>
-          <p>当前配置中没有已激活的组件或已安装的扩展。</p>
-          <LocalPreviewComponentChoices
-            components={graph.componentChoices}
-            selectComponent={selectComponent}
+      <div className={styles.previewGraph__stage}>
+        {renderOverlay && compact ? (
+          <LocalPreviewDiagnosticOverlay
+            nodes={graph.nodes}
+            overlay={overlay}
+            variant="floating"
+            verdict={graph.verdict}
           />
-        </div>
-      ) : (
-        <DependencyGraph
-          compact={compact}
-          graph={graph}
-          onConflictAction={onConflictAction}
-          onSelectedNodeIdChange={onSelectedNodeIdChange}
-          overlay={overlay}
-        >
-          <LocalPreviewComponentChoices
-            components={graph.componentChoices}
-            selectComponent={selectComponent}
-          />
-        </DependencyGraph>
-      )}
+        ) : null}
+        {graph.nodes.length === 0 ? (
+          <div className={styles.previewGraph__empty}>
+            <Network aria-hidden="true" className={styles.previewGraph__emptyIcon} />
+            <h3>{t("no_active_dependencies")}</h3>
+            <p>{t("this_configuration_has_no_active_components_or_installed_extensions")}</p>
+            <LocalPreviewComponentChoices
+              components={graph.componentChoices}
+              selectComponent={selectComponent}
+            />
+          </div>
+        ) : (
+          <DependencyGraph
+            compact={compact}
+            graph={graph}
+            onConflictAction={onConflictAction}
+            onSelectedNodeIdChange={onSelectedNodeIdChange}
+            overlay={overlay}
+          >
+            <LocalPreviewComponentChoices
+              components={graph.componentChoices}
+              selectComponent={selectComponent}
+            />
+          </DependencyGraph>
+        )}
+      </div>
 
       <LocalPreviewGraphLinearSummary graph={graph} />
     </section>

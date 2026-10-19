@@ -1,30 +1,32 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'esbuild';
-import postcss from 'postcss';
 
-import { startStaticReactSpa, type StaticReactSpa } from '../navigation/static-react-spa';
+import {
+  compileWorkshopStyles,
+  startStaticReactSpa,
+  type StaticReactSpa,
+} from '../navigation/static-react-spa';
 
 type FixtureReadModelsModule = Readonly<{
-  createEntryLayoutReadModels: () => Readonly<{
+  createEntryLayoutReadModels: (mode?: 'worldbook' | 'long-regex') => Readonly<{
     draftId: string;
     models: readonly Readonly<{ entryId: string }>[];
   }>;
 }>;
 
-export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
+export async function startEntryLayoutFixture(
+  mode: 'worldbook' | 'long-regex' = 'worldbook',
+): Promise<StaticReactSpa> {
   const directory = new URL('.', import.meta.url);
   const stylesheet = new URL('../../../src/app/globals.css', directory);
   const [compiledStyles, readModelsBuild] = await Promise.all([
-    readFile(stylesheet, 'utf8').then((source) => postcss([tailwindcss()])
-      .process(source, { from: fileURLToPath(stylesheet) })
-      .then((result) => result.css)),
+    compileWorkshopStyles(stylesheet),
     // Compile the same pure factory as the browser with the Workshop tsconfig.
     // E2E's tsconfig points @/* at Wiki, so it must not compile these imports.
     build({
@@ -47,7 +49,7 @@ export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
   try {
     await writeFile(bundlePath, readModelsCode);
     const readModelsModule = require(bundlePath) as FixtureReadModelsModule;
-    readModels = readModelsModule.createEntryLayoutReadModels();
+    readModels = readModelsModule.createEntryLayoutReadModels(mode);
   } finally {
     delete require.cache[bundlePath];
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -57,7 +59,12 @@ export async function startEntryLayoutFixture(): Promise<StaticReactSpa> {
     `/workshop/api/drafts/${draftId}/entries/${model.entryId}`,
     JSON.stringify({ schemaVersion: 1, data: model }),
   ]));
-  const spa = await startStaticReactSpa({ directory, conditions: ['cloudflare', 'style'], stylesheet });
+  const spa = await startStaticReactSpa({
+    directory,
+    conditions: ['cloudflare', 'style'],
+    stylesheet,
+    define: { __ENTRY_LAYOUT_FIXTURE_MODE__: JSON.stringify(mode) },
+  });
   const server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1');

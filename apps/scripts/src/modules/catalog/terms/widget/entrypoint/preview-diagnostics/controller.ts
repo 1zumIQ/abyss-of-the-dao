@@ -58,7 +58,7 @@ export async function createPreviewTermWidgetDiagnostics({
     try {
       const api = runtimeWindow.DaoYuanTermWidget;
       if (typeof api?.autoInstall !== 'function') {
-        throw new Error('目标页面的 DaoYuanTermWidget API 尚未就绪。');
+        throw new Error('The target page DaoYuanTermWidget API is not ready.');
       }
       const instance = await api.autoInstall({ debug: true });
       instance?.refresh();
@@ -68,7 +68,7 @@ export async function createPreviewTermWidgetDiagnostics({
       render();
       displayWindow.setTimeout(render, 300);
     } catch (error) {
-      appendError(state, '刷新高亮', error);
+      appendError(state, 'refresh-highlights', error);
       render();
     }
   };
@@ -164,7 +164,7 @@ async function probeTermIndex({
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timeout = targetWindow.setTimeout(() => {
       controller?.abort();
-      reject(new Error(`请求超过 ${INDEX_FETCH_TIMEOUT_MS}ms。`));
+      reject(new Error(`Request exceeded ${INDEX_FETCH_TIMEOUT_MS}ms.`));
     }, INDEX_FETCH_TIMEOUT_MS);
   });
   try {
@@ -180,7 +180,7 @@ async function probeTermIndex({
     }
     const decoded = decodeTermIndexJson(await response.text());
     if (!isAdmissibleDeclaredOrigin(decoded.data.appOrigin)) {
-      throw new Error('词条索引声明了不可信的 appOrigin。');
+      throw new Error('The term index declared an untrusted appOrigin.');
     }
     if (generation !== currentGeneration()) {
       return;

@@ -1,26 +1,41 @@
-# 历史文档取证索引
+# Feedback evidence sources
 
-只在当前 post 需要对应主题时读取相关文档，不要把整个历史规格复制到正文。
+Read only the sources relevant to the current post. Current contracts and source
+owners are the entry points; removed development logs are not evidence sources.
 
-## 移动端 Modal / TauriTavern WebView
+## Modal images and TauriTavern
 
-- [`docs/compose/spec/mobile-modal-webview-portrait-resize-performance.md`](../../../docs/compose/spec/mobile-modal-webview-portrait-resize-performance.md)
-  - 画像比例切换的 WebView 性能问题、可继承高度属性带来的样式重算线索、Chromium mobile 的前后性能基线。
-  - 说明全屏大图 `transform: scale()` 不是已确认的唯一根因，也说明真实 TauriTavern / Android WebView 仍需独立验收。
-- [`docs/compose/spec/mobile-modal-portrait-height-stability.md`](../../../docs/compose/spec/mobile-modal-portrait-height-stability.md)
-  - 画像切换的历史合成稳定性边界、真机与模拟器结论分层、TauriTavern WebView 的性能数据和建议 presented-frame 验收指标。
-  - 该文档同时包含已修复的显示问题；写新 Bug 时只能提取仍相关的 WebView 图片切换性能内容，不能把已修复现象重新写入 post。
+- [Shared modal media](../../../../packages/catalog/src/modal/media/index.tsx)
+  and [shared entry layout](../../../../packages/catalog/src/modal/entry/index.tsx)
+  own current image presentation and responsive layout behavior. Inspect owning
+  tests when distinguishing a reproduced failure from a proposed change.
+- [Catalog image specification](../../../../docs/architecture/catalog-v53-multi-portrait-spec.md)
+  owns source ordering, normalization and image-data boundaries. It does not prove
+  browser performance or installed-device acceptance.
+- [Tauri embed acceptance](../../../../docs/archive/ios-tauritavern.md) records the
+  custom-scheme CSP finding and remaining real-device validation. Local WebKit
+  experiments and browser fixtures do not prove installed macOS/iOS behavior.
 
-## Gallery / Modal 路由背景
+Previous mobile-portrait performance and height-stability development records were
+removed. Do not repeat their measurements as current evidence. Obtain a current
+trace or accessible primary evidence when the feedback needs numerical timings;
+preserve the environment, units and measured operation.
 
-- [`docs/decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../../../docs/decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)
-  - 仅在反馈涉及 Gallery 背景、Modal 打开/关闭、路由或滚动上下文时阅读。
-  - 不要因为读取了该 ADR 就把路由实现细节堆进普通产品反馈。
+## Gallery and modal routing
 
-## 取证规则
+- [Canonical intercepted modal routes](../../../../docs/decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)
+  explains Gallery background, URL and modal-history ownership.
+- [Wiki Cloudflare runtime](../../../../docs/architecture/wiki-cloudflare-runtime.md)
+  owns current route/cache/image behavior.
 
-1. 先确认文档状态和更新时间，避免引用已经被后续修订取代的结论。
-2. 记录参数时保留单位、测试环境和它代表的含义；例如“历史基线”不写成“当前所有设备的保证”。
-3. 没有用户提供的附件时，不写“录屏显示”“第 N 帧”“视频中可见”等附件依赖表述。
-4. 如果当前源码或最新文档已经明确问题修复，post 应改写为残留问题、回归风险或验证缺口，而不是重复报告旧问题。
+Use routing details only when relevant to the user's observable problem.
 
+## Evidence rules
+
+1. Check status, update date and current implementation before using a document.
+2. Retain units/environment and distinguish observed baseline, inference and
+   proposed target. Historical figures are not guarantees for all current devices.
+3. Without an actual attachment, do not claim a recording, frame or screenshot
+   observation. A genuine accessible measurement can still be cited.
+4. When a problem is already fixed, describe a remaining regression, risk or
+   acceptance gap supported by current evidence rather than reposting the old bug.

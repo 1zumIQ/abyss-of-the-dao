@@ -1,11 +1,15 @@
 'use client';
 
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { defineMessages, parseLocale } from '@daoyuan/i18n/core';
+
 import {
   CircleCheck,
   ExternalLink,
   LoaderCircle,
   LogIn,
   LogOut,
+  Languages,
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
@@ -19,10 +23,54 @@ import {
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
   LegalConsent,
   LegalDocumentLink,
 } from '@daoyuan/ui/legal-consent';
+
+const accountSettingsMessages = defineMessages({
+  en: {
+    connectingDiscord: 'Connecting to Discord',
+    signIn: 'Sign in with {provider}',
+    settings: 'Settings',
+    account: 'Account',
+    accountOverview: 'Account overview',
+    connected: 'Connected',
+    loading: 'Loading account information',
+    logout: 'Sign out',
+    retryLogout: 'Retry signing out',
+    sections: 'Settings sections',
+    providerAccount: '{provider} account',
+    loggingOut: 'Signing out',
+    language: 'Language',
+    displayLanguage: 'Display language',
+    english: 'English',
+    chinese: 'Chinese',
+    browserLanguageDefault: 'Uses your browser language until you make a choice. Your choice is saved in this browser.',
+    interfacePreferences: 'Interface preferences',
+  },
+  zh: {
+    connectingDiscord: '正在连接 Discord',
+    signIn: '使用 {provider} 登录',
+    settings: '设置',
+    account: '账户',
+    accountOverview: '账户概览',
+    connected: '已连接',
+    loading: '正在加载账户信息',
+    logout: '退出登录',
+    retryLogout: '重试退出登录',
+    sections: '设置分区',
+    providerAccount: '{provider} 账户',
+    loggingOut: '正在退出',
+    language: '语言',
+    displayLanguage: '显示语言',
+    english: 'English',
+    chinese: '中文',
+    browserLanguageDefault: '默认使用浏览器语言，手动选择后会记住你在此浏览器中的设置。',
+    interfacePreferences: '界面偏好',
+  },
+});
 
 export type AccountSettingsIdentity = Readonly<{
   identityKey: string;
@@ -36,15 +84,9 @@ export type AccountSettingsSection = Readonly<{
   id: string;
   label: ReactNode;
   icon?: ReactNode;
+  eyebrow: ReactNode;
+  title: ReactNode;
   content: ReactNode;
-}>;
-
-export type AccountSettingsDialogClassNames = Readonly<{
-  closeButton?: string;
-  content?: string;
-  header?: string;
-  overlay?: string;
-  title?: string;
 }>;
 
 type AccountSettingsLoginAction =
@@ -67,18 +109,11 @@ type AccountSettingsDialogCommonProps = Readonly<{
   notice?: string;
   loginPending?: boolean;
   loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
-  errorAction?: ReactNode;
   logoutPending?: boolean;
+  logoutFailed?: boolean;
   onLogout(): void;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
   sections?: readonly AccountSettingsSection[];
-  title?: ReactNode;
-  sectionLabel?: ReactNode;
-  connectedLabel?: ReactNode;
-  loadingLabel?: ReactNode;
-  loginLabel?: ReactNode;
-  logoutLabel?: ReactNode;
-  classNames?: AccountSettingsDialogClassNames;
 }>;
 
 export type AccountSettingsDialogProps = AccountSettingsDialogCommonProps
@@ -162,7 +197,6 @@ function DisconnectedAccount({
   legalDocument,
   legalVersion,
   loginHref,
-  loginLabel,
   loginPending,
   loginContinuation,
   onLogin,
@@ -173,26 +207,28 @@ function DisconnectedAccount({
   legalDocument: LegalDocumentLink;
   legalVersion: string;
   loginHref?: string;
-  loginLabel?: ReactNode;
   loginPending: boolean;
   loginContinuation?: AccountSettingsDialogCommonProps['loginContinuation'];
   onLogin?: () => void;
   privacyDescription: ReactNode;
   providerLabel: string;
 }>) {
+  const t = useTranslations(accountSettingsMessages);
   const [legalAccepted, setLegalAccepted] = useState(false);
 
   return (
     <div className="c-settings-account c-settings-account--disconnected">
-      <p>{disconnectedDescription}</p>
-      <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
       {!loginPending && !loginContinuation ? (
-        <LegalConsent
-          checked={legalAccepted}
-          document={legalDocument}
-          version={legalVersion}
-          onCheckedChange={setLegalAccepted}
-        />
+        <>
+          <p>{disconnectedDescription}</p>
+          <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+          <LegalConsent
+            checked={legalAccepted}
+            document={legalDocument}
+            version={legalVersion}
+            onCheckedChange={setLegalAccepted}
+          />
+        </>
       ) : null}
       {loginContinuation ? (
         <LoginAction disabled={false} onLogin={loginContinuation.onContinue}>
@@ -208,9 +244,60 @@ function DisconnectedAccount({
             onLogin?.();
           }}
         >
-          {loginPending ? '正在连接 Discord' : loginLabel ?? `使用 ${providerLabel} 登录`}
+          {loginPending ? t('connectingDiscord') : t('signIn', { provider: providerLabel })}
         </LoginAction>
       )}
+    </div>
+  );
+}
+
+function LanguageSettingsSection() {
+  const t = useTranslations(accountSettingsMessages);
+  const { locale, setLocale } = useLocale();
+  const selectId = useId();
+  const descriptionId = useId();
+
+  return (
+    <div className="c-settings-language">
+      <div className="c-settings-language__text">
+        <label className="c-settings-toggle__label" htmlFor={selectId}>{t('displayLanguage')}</label>
+        <p id={descriptionId} className="c-settings-language__description">{t('browserLanguageDefault')}</p>
+      </div>
+      <NativeSelect
+        id={selectId}
+        className="c-settings-language__select"
+        aria-describedby={descriptionId}
+        value={locale}
+        onChange={(event) => {
+          const selected = parseLocale(event.currentTarget.value);
+          if (selected) setLocale(selected);
+        }}
+      >
+        <NativeSelectOption value="en">{t('english')}</NativeSelectOption>
+        <NativeSelectOption value="zh">{t('chinese')}</NativeSelectOption>
+      </NativeSelect>
+    </div>
+  );
+}
+
+function AccountSettingsSectionHeading({
+  eyebrow,
+  title,
+  titleId,
+  aside,
+}: Readonly<{
+  eyebrow: ReactNode;
+  title: ReactNode;
+  titleId: string;
+  aside?: ReactNode;
+}>) {
+  return (
+    <div className="c-settings-dialog__section-heading">
+      <p className="c-settings-dialog__eyebrow">{eyebrow}</p>
+      <div className="c-settings-dialog__section-title-row">
+        <h2 id={titleId}>{title}</h2>
+        {aside}
+      </div>
     </div>
   );
 }
@@ -231,61 +318,53 @@ export function AccountSettingsDialog({
   notice,
   loginPending = false,
   loginContinuation,
-  errorAction,
   logoutPending = false,
+  logoutFailed = false,
   onLogout,
   onCloseAutoFocus,
   sections,
-  title = '设置',
-  sectionLabel = '账户',
-  connectedLabel = '已连接',
-  loadingLabel = '正在加载账户信息',
-  loginLabel,
-  logoutLabel = '退出登录',
   loginHref,
   onLogin,
-  classNames,
 }: AccountSettingsDialogProps) {
-  const accountTitleId = useId();
+  const t = useTranslations(accountSettingsMessages);
+  const sectionTitleId = useId();
   const [activeSectionId, setActiveSectionId] = useState('account');
-  const activeSection = sections?.find((section) => section.id === activeSectionId);
-  const hasNavigableSections = Boolean(sections?.length);
+  const settingsSections: readonly AccountSettingsSection[] = [
+    {
+      id: 'language',
+      label: t('language'),
+      icon: <Languages aria-hidden="true" />,
+      eyebrow: t('interfacePreferences'),
+      title: t('language'),
+      content: <LanguageSettingsSection />,
+    },
+    ...(sections ?? []),
+  ];
+  const activeSection = settingsSections.find((section) => section.id === activeSectionId);
   const isConnected = Boolean(account) || connected;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className={cn('c-account-settings-dialog__content', classNames?.content)}
-        closeButtonClassName={classNames?.closeButton}
+        className="c-account-settings-dialog__content"
         onCloseAutoFocus={onCloseAutoFocus}
-        overlayClassName={classNames?.overlay}
       >
-        <div className={cn('c-settings-dialog__header', classNames?.header)}>
-          <DialogTitle className={classNames?.title}>{title}</DialogTitle>
+        <div className="c-settings-dialog__header">
+          <DialogTitle>{t('settings')}</DialogTitle>
         </div>
         <div className="c-settings-dialog__layout">
-          <nav className="c-settings-dialog__navigation" aria-label="设置分区">
-            {hasNavigableSections ? (
-              <button
-                type="button"
-                className={cn('c-settings-dialog__navigation-item', !activeSection && 'is-active')}
-                aria-current={activeSection ? undefined : 'page'}
-                onClick={() => setActiveSectionId('account')}
-              >
-                <UserRound aria-hidden="true" />
-                {sectionLabel}
-              </button>
-            ) : (
-              <span
-                className="c-settings-dialog__navigation-item is-active"
-                aria-current="page"
-              >
-                <UserRound aria-hidden="true" />
-                {sectionLabel}
-              </span>
-            )}
-            {sections?.map((section) => (
+          <nav className="c-settings-dialog__navigation" aria-label={t('sections')}>
+            <button
+              type="button"
+              className={cn('c-settings-dialog__navigation-item', !activeSection && 'is-active')}
+              aria-current={activeSection ? undefined : 'page'}
+              onClick={() => setActiveSectionId('account')}
+            >
+              <UserRound aria-hidden="true" />
+              {t('account')}
+            </button>
+            {settingsSections.map((section) => (
               <button
                 key={section.id}
                 type="button"
@@ -302,52 +381,45 @@ export function AccountSettingsDialog({
             ))}
           </nav>
           {activeSection ? (
-            <section className="c-settings-dialog__section">
+            <section className="c-settings-dialog__section" aria-labelledby={sectionTitleId}>
+              <AccountSettingsSectionHeading
+                eyebrow={activeSection.eyebrow}
+                title={activeSection.title}
+                titleId={sectionTitleId}
+              />
               {activeSection.content}
             </section>
           ) : (
-            <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
-              <div className="c-settings-dialog__section-heading">
-                <div className="c-settings-dialog__section-title">
-                  <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
-                  <div className="c-settings-dialog__section-title-row">
-                    <h2 id={accountTitleId}>{providerLabel} 账户</h2>
-                    {isConnected ? (
-                      <span className="c-settings-account__status">
-                        <CircleCheck aria-hidden="true" />
-                        {connectedLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
+            <section className="c-settings-dialog__section" aria-labelledby={sectionTitleId}>
+              <AccountSettingsSectionHeading
+                eyebrow={t('accountOverview')}
+                title={t('providerAccount', { provider: providerLabel })}
+                titleId={sectionTitleId}
+                aside={isConnected ? (
+                  <span className="c-settings-account__status">
+                    <CircleCheck aria-hidden="true" />
+                    {t('connected')}
+                  </span>
+                ) : undefined}
+              />
               {loading ? (
                 <div className="c-settings-account__loading" role="status">
                   <LoaderCircle aria-hidden="true" />
-                  {loadingLabel}
+                  {t('loading')}
                 </div>
               ) : isConnected ? (
                 <div className="c-settings-account">
-                  <div className="c-settings-account__identity">
-                    {account ? (
-                      <>
-                        <AccountSettingsAvatar key={account.identityKey} account={account} />
-                        <div>
-                          <strong>{account.displayName}</strong>
-                          <span>{account.secondaryLabel}</span>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span className="c-settings-account__avatar-frame" aria-hidden="true">
-                          <UserRound />
-                        </span>
-                        <strong>{providerLabel} 已连接</strong>
-                      </>
-                    )}
-                  </div>
+                  {account ? (
+                    <div className="c-settings-account__identity">
+                      <AccountSettingsAvatar key={account.identityKey} account={account} />
+                      <div>
+                        <strong>{account.displayName}</strong>
+                        <span>{account.secondaryLabel}</span>
+                      </div>
+                    </div>
+                  ) : null}
                   {accountSupplement}
-                  <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+                  {privacyDescription ? <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure> : null}
                   <LegalDocumentLink document={legalDocument} version={legalVersion} />
                   <button
                     type="button"
@@ -356,7 +428,7 @@ export function AccountSettingsDialog({
                     onClick={onLogout}
                   >
                     <LogOut aria-hidden="true" />
-                    {logoutPending ? '正在退出' : logoutLabel}
+                    {logoutPending ? t('loggingOut') : logoutFailed ? t('retryLogout') : t('logout')}
                   </button>
                 </div>
               ) : (
@@ -365,7 +437,6 @@ export function AccountSettingsDialog({
                   legalDocument={legalDocument}
                   legalVersion={legalVersion}
                   loginHref={loginHref}
-                  loginLabel={loginLabel}
                   loginPending={loginPending}
                   loginContinuation={loginContinuation}
                   onLogin={onLogin}
@@ -373,9 +444,18 @@ export function AccountSettingsDialog({
                   providerLabel={providerLabel}
                 />
               )}
-              <FeedbackStatus label="账户" message={error || notice} tone={error ? 'error' : 'info'}>
+              <FeedbackStatus label={t('account')} message={error || notice} tone={error ? 'error' : 'info'}>
                 {error && notice ? <p>{notice}</p> : null}
-                {errorAction}
+                {logoutFailed && !isConnected ? (
+                  <button
+                    type="button"
+                    className="c-settings-account__action c-settings-account__action--secondary"
+                    disabled={logoutPending}
+                    onClick={onLogout}
+                  >
+                    {t('retryLogout')}
+                  </button>
+                ) : null}
               </FeedbackStatus>
             </section>
           )}

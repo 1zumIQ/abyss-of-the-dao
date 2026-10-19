@@ -14,8 +14,3 @@ function freezeRecursively<Value>(value: Value, visited: WeakSet<object>): Value
 export function deepFreeze<Value>(value: Value): Value {
   return freezeRecursively(value, new WeakSet<object>());
 }
-
-/** Clone before freezing so a malicious rule can never freeze caller-owned state. */
-export function cloneAndDeepFreeze<Value>(value: Value): Value {
-  return deepFreeze(structuredClone(value));
-}

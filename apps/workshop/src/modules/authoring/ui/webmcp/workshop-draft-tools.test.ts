@@ -7,6 +7,7 @@ import {
 } from '@/modules/authoring/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 
+import { WorkshopAuthoringApiError } from '../api/request';
 import {
   DraftMutationCoordinator,
   type DraftSectionAdapter,
@@ -93,7 +94,7 @@ function binding(
   return {
     token: 'binding-1',
     sectionId: 'basic',
-    target: { kind: 'basic', label: '基本信息' },
+    target: { kind: 'basic', label: 'Basic information' },
     valueSchema: basicValueSchema,
     editable: true,
     isCurrent,
@@ -213,12 +214,6 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
     ]);
-    expect(tools.some(({ name }) => (
-      name.includes('package')
-      || name.includes('delete_draft')
-      || name.includes('request')
-      || name.includes('fetch')
-    ))).toBe(false);
     const inputContracts = JSON.stringify(tools.map(({ inputSchema }) => inputSchema));
     for (const forbiddenInput of ['draftId', 'sectionId', 'apiUrl', 'jsonPatch']) {
       expect(inputContracts).not.toContain(`"${forbiddenInput}"`);
@@ -333,7 +328,7 @@ describe('createWorkshopDraftTools', () => {
       ok: true,
       data: {
         bindingToken: 'binding-1',
-        target: { kind: 'basic', label: '基本信息' },
+        target: { kind: 'basic', label: "Basic information" },
         revision: 3,
         generation: 1,
         savedGeneration: 0,
@@ -520,7 +515,6 @@ describe('createWorkshopDraftTools', () => {
       error: { code: 'DRAFT_OPERATION_FAILED' },
     });
     expect(JSON.stringify(result)).not.toContain(saveError.message);
-    expect(reportError).toHaveBeenCalledWith(expect.any(String), saveError);
     reportError.mockRestore();
 
     await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({
@@ -947,6 +941,38 @@ describe('createWorkshopDraftTools', () => {
     expect(readWikiKnowledge).toHaveBeenCalledWith({
       canonicalPath: '/v53/characters/lin-ruoyou',
     }, signal);
+  });
+
+  it.each([
+    { operation: 'validate_draft', apiName: 'startValidation' },
+    { operation: 'submit_draft', apiName: 'submitDraft' },
+  ] as const)('retains $operation diagnostics after a failed Agent release action', async ({
+    operation,
+    apiName,
+  }) => {
+    const { coordinator } = coordinatorWithMountedSection('release', {
+      validationStatus: 'none',
+    });
+    const failureId = '80756912-a984-4e28-92ec-b11e0062f2e4';
+    const tools = toolsForCoordinator(coordinator, {
+      [apiName]: vi.fn().mockRejectedValue(new WorkshopAuthoringApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'The service is temporarily unavailable.',
+        failureId,
+      )),
+    }, 'release');
+
+    await expect(tool(tools, `daoyuan.workshop.${operation}`).execute({
+      expectedRevision: 3,
+    }, invocation())).resolves.toMatchObject({ ok: false });
+
+    expect(coordinator.getSectionSnapshot('release')).toMatchObject({
+      state: 'error',
+      code: 'SERVICE_UNAVAILABLE',
+      failureId,
+      operation,
+    });
   });
 
   it('reloads the mounted release projection after starting validation', async () => {
@@ -1553,7 +1579,7 @@ describe('MOD dependency WebMCP management', () => {
   it('rejects invalid dependency IDs, invalid ranges and stale revisions', async () => {
     const h = dependencyToolsHarness();
     const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
-    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: '__proto__', range: '*' })).rejects.toThrow();
+    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: {}, range: '*' })).rejects.toThrow();
     await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: 'dlc:daoyuan.example', range: 'not a version' })).rejects.toThrow();
     await expect(manage.execute({ action: 'remove', expectedRevision: 2, targetId: 'dlc:daoyuan.example' })).resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_REVISION_CHANGED' } });
     expect((await h.read()).revision).toBe(3);

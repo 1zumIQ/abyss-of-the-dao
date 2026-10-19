@@ -5,28 +5,35 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { createEmptyLocalPreviewProjectionV1 } from './empty-projection';
-import { createLocalPreviewProjectionV1 } from './projection';
 
 describe('dependency-light empty local preview projection', () => {
-  it('matches the full projector for the consumer layout initial state', () => {
-    const projected = createLocalPreviewProjectionV1({
-      registryIndex: null,
-      actual: null,
+  it('starts without content, pending changes, or permission to apply a plan', () => {
+    expect(createEmptyLocalPreviewProjectionV1()).toMatchObject({
+      kind: 'empty',
       closure: null,
-      packageContent: new Map(),
-      packageIntents: new Map(),
-      sessionRevision: 0,
-      checking: false,
-      readOnly: false,
-      tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
-      missingActualReason: 'pending-card-context',
-    });
-
-    expect(createEmptyLocalPreviewProjectionV1()).toEqual(projected);
-    expect(projected).toMatchObject({
       packages: [],
-      capabilities: { repair: false },
+      capabilities: { repair: false, tavernApply: null },
+      graph: {
+        nodes: [],
+        edges: [],
+        unresolvedRelations: [],
+        componentChoices: [],
+        verdict: {
+          status: 'no-verdict',
+          verdict: null,
+          reason: 'pending-card-context',
+          diagnosticCodes: [],
+        },
+      },
+      diff: { groups: [], summary: { hasChanges: false } },
+      overlay: {
+        state: 'no-verdict',
+        items: [],
+        minimumConflict: null,
+        highlightedNodeIds: [],
+        highlightedEdgeIds: [],
+        highlightedUnresolvedRelationIds: [],
+      },
     });
   });
 

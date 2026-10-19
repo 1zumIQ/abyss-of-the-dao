@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CATALOG_SEARCH_FORMAT,
+  canonicalizeCatalogSearchDocuments,
+  validateCatalogSearchDocumentClosure,
   catalogSearchDocumentsCodec,
   catalogSearchManifestCodec,
   createCatalogSearchRevisionDescriptor,
@@ -47,6 +49,17 @@ describe('Catalog search contracts', () => {
       },
     };
     expect(() => catalogSearchDocumentsCodec.decode(legacy)).toThrow();
+  });
+
+  it('checks restored key closure and orders a copy of the decoded documents', () => {
+    const documents = [{ key: 'character:2' }, { key: 'character:1' }];
+    const keys = new Set(['character:1', 'character:2']);
+    expect(() => validateCatalogSearchDocumentClosure('characters', documents, keys)).not.toThrow();
+    expect(canonicalizeCatalogSearchDocuments(documents).map(({ key }) => key)).toEqual(['character:1', 'character:2']);
+    expect(documents.map(({ key }) => key)).toEqual(['character:2', 'character:1']);
+    for (const invalid of [[documents[0]!, documents[0]!], [documents[0]!], [{ key: 'lore:1' }, documents[0]!]]) {
+      expect(() => validateCatalogSearchDocumentClosure('characters', invalid, keys)).toThrow();
+    }
   });
 
   it('derives the revision descriptor by removing generatedAt and searchRevision', () => {

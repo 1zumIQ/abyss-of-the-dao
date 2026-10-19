@@ -2,7 +2,9 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { SWRConfig } from 'swr';
 
+import { WorkshopDataError } from '@/modules/client-data';
 import type {
   ReviewDiffDataTransportV1,
   ReviewDiffMetadataTransportV1,
@@ -11,8 +13,7 @@ import type {
 import { ReviewDiffData } from './ReviewDiffData';
 
 const mocks = vi.hoisted(() => ({
-  enabled: vi.fn(),
-  mutate: vi.fn(),
+  getReviewSubmissionDiff: vi.fn(),
 }));
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -66,32 +67,68 @@ const diff: ReviewDiffDataTransportV1 = {
   },
 };
 
-vi.mock('./hooks', () => ({
-  useReviewSubmissionDiff: (_submissionId: string, enabled: boolean) => {
-    mocks.enabled(enabled);
-    return {
-      data: enabled ? diff : undefined,
-      error: undefined,
-      isLoading: false,
-      mutate: mocks.mutate,
-    };
-  },
+vi.mock('./client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./client')>(),
+  getReviewSubmissionDiff: mocks.getReviewSubmissionDiff,
 }));
 
 describe('ReviewDiffData', () => {
-  it('keeps the summary bounded until requested, then renders the compact tabbed diff', () => {
-    render(<ReviewDiffData metadata={metadata} submissionId={submissionId} />);
+  it('loads the complete diff on expansion and recovers a failed read without losing the summary', async () => {
+    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
+    mocks.getReviewSubmissionDiff
+      .mockRejectedValueOnce(new WorkshopDataError(
+        'http',
+        'Private provider detail',
+        503,
+        'SERVICE_UNAVAILABLE',
+        null,
+        failureId,
+      ))
+      .mockResolvedValue(diff);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <ReviewDiffData metadata={metadata} submissionId={submissionId} />
+      </SWRConfig>,
+    );
 
-    expect(screen.getByRole('button', { name: '查看完整差异' })).toBeInTheDocument();
     expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
-    expect(mocks.enabled).toHaveBeenLastCalledWith(false);
+    expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '查看完整差异' }));
+    expect(await screen.findByRole('heading', { name: /temporarily unavailable/u }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/include this page link in your report/u);
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
+    expect(screen.getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
 
-    expect(mocks.enabled).toHaveBeenLastCalledWith(true);
-    // 紧凑差异默认落在首个有变更的分区(作品信息),行式渲染变更。
-    expect(screen.getByRole('tab', { name: /作品信息/u })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /条目/u })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
     expect(screen.getByText('/displayName')).toBeInTheDocument();
+    expect(mocks.getReviewSubmissionDiff).toHaveBeenCalledWith(submissionId);
+  });
+
+  it('keeps the summary instead of rendering a complete diff for a different version', async () => {
+    mocks.getReviewSubmissionDiff.mockResolvedValue({
+      ...diff,
+      currentPackage: { ...currentPackage, version: '2.0.0' },
+    });
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <ReviewDiffData metadata={metadata} submissionId={submissionId} />
+      </SWRConfig>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
+
+    expect(await screen.findByRole('heading', { name: /needs to refresh/u }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
   });
 });

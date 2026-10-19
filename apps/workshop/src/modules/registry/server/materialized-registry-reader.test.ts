@@ -8,6 +8,7 @@ import {
   encodeRegistryCanonicalJson,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
+import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 
 import {
   MaterializedRegistryReadError,
@@ -230,9 +231,24 @@ describe('materialized Registry SSR reader', () => {
     });
     const first = await load();
     pointer.mockResolvedValueOnce(utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}'));
-    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
-    pointer.mockRejectedValueOnce(new Error('synthetic provider unavailable'));
-    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    const malformed = await load().catch((error: unknown) => error);
+    expect(malformed).toEqual(new MaterializedRegistryReadError());
+    expect(readWorkshopFailurePhase(malformed)).toMatchObject({
+      phase: 'registry_descriptor_verify',
+      code: 'REGISTRY_CANONICAL_WIRE_BYTES_INVALID',
+    });
+    pointer.mockRejectedValueOnce(Object.assign(new Error('synthetic private provider unavailable'), {
+      code: 'ETIMEDOUT',
+    }));
+    const unavailable = await load().catch((error: unknown) => error);
+    expect(unavailable).toEqual(new MaterializedRegistryReadError());
+    expect(unavailable).not.toHaveProperty('cause');
+    expect(readWorkshopFailurePhase(unavailable)).toMatchObject({
+      phase: 'registry_current_read',
+      classification: 'network_timeout',
+      code: 'ETIMEDOUT',
+      durationMs: expect.any(Number),
+    });
     await expect(load()).resolves.toBe(first);
   });
 
@@ -258,10 +274,20 @@ describe('materialized Registry SSR reader', () => {
     await vi.waitFor(() => expect(readCurrentPointer).toHaveBeenCalledTimes(2));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
-    rejectFetch(new Error('private provider failure'));
+    rejectFetch(Object.assign(new Error('private provider failure'), { code: 'ETIMEDOUT' }));
 
-    await expect(first).rejects.toEqual(new MaterializedRegistryReadError());
-    await expect(second).rejects.toEqual(new MaterializedRegistryReadError());
+    const failures = await Promise.all([
+      first.catch((error: unknown) => error),
+      second.catch((error: unknown) => error),
+    ]);
+    for (const failure of failures) {
+      expect(failure).toEqual(new MaterializedRegistryReadError());
+      expect(readWorkshopFailurePhase(failure)).toMatchObject({
+        phase: 'registry_index_read',
+        classification: 'network_timeout',
+        code: 'ETIMEDOUT',
+      });
+    }
     await expect(load()).resolves.toMatchObject({
       descriptor: { generation: '42' },
     });
@@ -399,7 +425,12 @@ describe('materialized Registry SSR reader', () => {
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
-    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    const error = await load().catch((caught: unknown) => caught);
+    expect(error).toEqual(new MaterializedRegistryReadError());
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_descriptor_verify',
+      code: 'REGISTRY_SNAPSHOT_NOT_YET_VALID',
+    });
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes).not.toHaveBeenCalled();
   });
@@ -464,7 +495,7 @@ describe('materialized Registry SSR reader', () => {
       ],
     ];
 
-    for (const [, descriptorBytes, configuredTrustRoot] of cases) {
+    for (const [name, descriptorBytes, configuredTrustRoot] of cases) {
       const readCurrentPointer = vi.fn<MaterializedRegistryCurrentPointerReader>()
         .mockResolvedValue(descriptorBytes);
       const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>();
@@ -474,7 +505,14 @@ describe('materialized Registry SSR reader', () => {
         builtInTrustRoot: configuredTrustRoot,
       });
 
-      await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+      const error = await load().catch((caught: unknown) => caught);
+      expect(error).toEqual(new MaterializedRegistryReadError());
+      expect(readWorkshopFailurePhase(error)).toMatchObject({
+        phase: 'registry_descriptor_verify',
+        code: name === 'unknown schema'
+          ? 'REGISTRY_WIRE_SCHEMA_VERSION_UNSUPPORTED'
+          : 'REGISTRY_SNAPSHOT_SIGNATURE_INVALID',
+      });
       expect(readCurrentPointer).toHaveBeenCalledOnce();
       expect(fetchImmutableBytes).not.toHaveBeenCalled();
     }
@@ -502,6 +540,10 @@ describe('materialized Registry SSR reader', () => {
 
     expect(error).toEqual(new MaterializedRegistryReadError());
     expect(String(error)).not.toMatch(/private|secret|sha256|workshop-content/iu);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_index_verify',
+      code: 'REGISTRY_CANONICAL_WIRE_BYTES_INVALID',
+    });
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
   });
@@ -523,6 +565,10 @@ describe('materialized Registry SSR reader', () => {
     expect(error).toEqual(new MaterializedRegistryReadError());
     expect(error).not.toHaveProperty('cause');
     expect(String(error)).not.toMatch(/private|provider|workshop-content/iu);
+    expect(readWorkshopFailurePhase(error)).toMatchObject({
+      phase: 'registry_index_read',
+      classification: 'unknown',
+    });
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
   });

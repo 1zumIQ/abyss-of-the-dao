@@ -5,20 +5,20 @@ import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
 export function renderPendingPortrait(width: number, height: number) {
   return renderToStaticMarkup(
     <ModalEntryLayout
-      ariaLabel="服务端画像"
+      ariaLabel="Server portrait"
       resetKey="server-portrait"
       onRequestClose={() => undefined}
-      summary={<h1>服务端画像</h1>}
+      summary={<h1>Server portrait</h1>}
       media={{
-        label: '服务端画像', placement: 'side',
-        groups: [{ id: 'male', label: '画像', images: [{ url: `https://modal-layout.example/${width}x${height}-1.webp`, width, height }] }],
+        label: 'Server portrait', placement: 'side',
+        groups: [{ id: 'male', label: 'Portrait', images: [{ url: `https://modal-layout.example/${width}x${height}-1.webp`, width, height }] }],
         renderImage: (request) => (
           <img src={request.image.url} alt={request.alt} width={request.image.width} height={request.image.height} className={request.className} style={request.style} />
         ),
         fallback: null,
       }}
     >
-      <p>服务端正文可在页面中阅读。</p>
+      <p>Server-rendered content is readable on this page.</p>
     </ModalEntryLayout>,
   );
 }

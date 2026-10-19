@@ -140,8 +140,8 @@ function cookieRelayFixture() {
 
 async function acceptAndLogin() {
   await act(async () => {
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
   });
 }
 
@@ -149,7 +149,7 @@ function SettingsHost() {
   const [open, setOpen] = useState(true);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>打开设置</button>
+      <button type="button" onClick={() => setOpen(true)}>Open settings</button>
       <WorkshopAccountSettingsDialog open={open} onOpenChange={setOpen} returnTo="/workshop" />
     </>
   );
@@ -159,7 +159,7 @@ function SharedLoginSurfaces({ inlineVisible }: { inlineVisible: boolean }) {
   const auth = useWorkshopBrowserAuth();
   return (
     <>
-      <button type="button" onClick={() => auth.openSettings('/workshop')}>打开账户</button>
+      <button type="button" onClick={() => auth.openSettings('/workshop')}>Open account</button>
       {inlineVisible ? <WorkshopLoginAction returnTo="/workshop" /> : null}
       {auth.dialog ? (
         <WorkshopAccountSettingsDialog
@@ -199,9 +199,9 @@ describe('Workshop login surfaces', () => {
         </WorkshopBrowserAuthProvider>,
       );
     });
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(requests).toHaveLength(0);
-    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+    expect(screen.getByRole('link', { name: "Terms and notices" }))
       .toHaveAttribute('href', '/legal/disclaimer');
     await acceptAndLogin();
 
@@ -232,7 +232,7 @@ describe('Workshop login surfaces', () => {
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
   });
 
   it('cancels inline login, rejects a late callback, and requires fresh consent for another attempt', async () => {
@@ -256,11 +256,11 @@ describe('Workshop login surfaces', () => {
     });
     await acceptAndLogin();
     const previousRequestId = requests[0]!.requestId;
-    fireEvent.click(screen.getByRole('button', { name: '取消登录' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel sign-in" }));
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '取消登录' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Cancel sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
 
     const readsAfterCancel = fetchMock.mock.calls.length;
     authorized = true;
@@ -280,7 +280,7 @@ describe('Workshop login surfaces', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(readsAfterCancel);
     expect(refresh).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     authorized = false;
     await acceptAndLogin();
     expect(requests).toHaveLength(2);
@@ -308,13 +308,13 @@ describe('Workshop login surfaces', () => {
       );
     });
     await acceptAndLogin();
-    expect(screen.getByRole('button', { name: '正在连接 Discord' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '取消登录' }));
+    expect(screen.getByRole('button', { name: "Connecting to Discord" })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: "Cancel sign-in" }));
     await act(async () => { resolveStorageAccess?.(); });
     expect(requests).toHaveLength(0);
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '取消登录' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Cancel sign-in" })).not.toBeInTheDocument();
   });
 
   it.each(['inline', 'settings'] as const)(
@@ -338,13 +338,13 @@ describe('Workshop login surfaces', () => {
           </WorkshopBrowserAuthProvider>,
         );
       });
-      expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
       await acceptAndLogin();
       expect(relay.forms).toHaveLength(0);
       expect(relay.navigations).toHaveLength(0);
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
       await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: '继续 Discord 登录' }));
+        fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
       });
       expect(relay.navigations).toHaveLength(1);
       expect(relay.navigations[0]?.pathname).toBe('/api/auth/discord/start');
@@ -355,7 +355,7 @@ describe('Workshop login surfaces', () => {
       expect(requestStorageAccess).toHaveBeenCalledTimes(1);
       expect(refresh).not.toHaveBeenCalled();
 
-      expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
       await relay.complete();
       expect(requestStorageAccess).toHaveBeenCalledTimes(1);
       expect(relay.forms).toHaveLength(0);
@@ -379,14 +379,14 @@ describe('Workshop login surfaces', () => {
       render(<WorkshopBrowserAuthProvider><SettingsHost /></WorkshopBrowserAuthProvider>);
     });
     await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: '继续 Discord 登录' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(screen.queryByRole('button', { name: '继续 Discord 登录' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Continue Discord sign-in" })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: "Close" }));
+    expect(screen.queryByRole('button', { name: "Continue Discord sign-in" })).not.toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '打开设置' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
     });
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(relay.forms).toHaveLength(0);
     expect(relay.navigations).toHaveLength(0);
     await acceptAndLogin();
@@ -408,20 +408,20 @@ describe('Workshop login surfaces', () => {
     );
     if (startInline) await acceptAndLogin();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '打开账户' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open account' }));
     });
-    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: '继续 Discord 登录' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: "Continue Discord sign-in" })).toBeEnabled();
     view.rerender(
       <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible={false} /></WorkshopBrowserAuthProvider>,
     );
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '继续 Discord 登录' }));
+      fireEvent.click(screen.getByRole('button', { name: "Continue Discord sign-in" }));
     });
     expect(relay.forms).toHaveLength(0);
     expect(relay.navigations).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
     await relay.complete();
     expect(await screen.findByText('道友')).toBeInTheDocument();
   });

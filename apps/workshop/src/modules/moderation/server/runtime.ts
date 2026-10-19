@@ -30,13 +30,3 @@ export function createWorkshopModerationRuntime(
     moderation,
   );
 }
-
-let runtime: WorkshopModerationRequestService | undefined;
-
-/** Database adapters are composed lazily only after the Workshop zone gate passes. */
-export function getWorkshopModerationRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopModerationRequestService {
-  runtime ??= createWorkshopModerationRuntime(requestIdentity);
-  return runtime;
-}

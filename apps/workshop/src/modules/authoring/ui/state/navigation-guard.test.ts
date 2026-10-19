@@ -2,13 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { DraftCoordinatorSnapshot, DraftSaveState } from './draft-mutation-coordinator';
 import {
-  draftHistoryMarker,
-  draftHistoryMarkersEqual,
-  draftHistoryTraversalDelta,
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
-  draftTraverseNavigationTarget,
-  withDraftHistoryMarker,
+  draftTraverseNavigationKey,
 } from './navigation-guard';
 
 function snapshot(input: Readonly<{
@@ -64,53 +60,6 @@ describe('draftNavigationBlockReason', () => {
   });
 });
 
-describe('draft history markers', () => {
-  it('preserves framework state while attaching a global history position', () => {
-    const state = withDraftHistoryMarker(
-      { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['workshop'] } },
-      { sessionId: 'session-a', position: 7 },
-    );
-
-    expect(state).toMatchObject({
-      __NA: true,
-      __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['workshop'] },
-    });
-    expect(draftHistoryMarker(state)).toEqual({ sessionId: 'session-a', position: 7 });
-  });
-
-  it.each([
-    null,
-    'state',
-    [],
-    { __daoyuanWorkshopDraftHistory: { sessionId: '', position: 1 } },
-    { __daoyuanWorkshopDraftHistory: { sessionId: 'session-a', position: -1 } },
-    { __daoyuanWorkshopDraftHistory: { sessionId: 'session-a', position: 1.5 } },
-  ])(
-    'fails closed for malformed history state: %p',
-    (state) => {
-      expect(draftHistoryMarker(state)).toBeNull();
-    },
-  );
-
-  it.each([null, 'state', ['state']])(
-    'does not change native non-object history state: %p',
-    (state) => {
-      expect(withDraftHistoryMarker(state, { sessionId: 'session-a', position: 1 })).toBe(state);
-    },
-  );
-
-  it('computes exact Back, Forward, and multi-step deltas only within one session', () => {
-    const origin = { sessionId: 'session-a', position: 4 };
-
-    expect(draftHistoryTraversalDelta(origin, { sessionId: 'session-a', position: 1 })).toBe(-3);
-    expect(draftHistoryTraversalDelta(origin, { sessionId: 'session-a', position: 6 })).toBe(2);
-    expect(draftHistoryTraversalDelta(origin, { sessionId: 'session-b', position: 6 })).toBeNull();
-    expect(draftHistoryTraversalDelta(origin, null)).toBeNull();
-    expect(draftHistoryMarkersEqual(origin, { ...origin })).toBe(true);
-    expect(draftHistoryMarkersEqual(origin, { sessionId: 'session-a', position: 3 })).toBe(false);
-  });
-});
-
 describe('Navigation API traverse eligibility', () => {
   const eligible = {
     navigationType: 'traverse',
@@ -119,12 +68,11 @@ describe('Navigation API traverse eligibility', () => {
     destination: {
       sameDocument: true,
       key: 'entry-key',
-      index: 3,
     },
   } as const;
 
-  it('returns the stable key and exact index for a guardable traversal', () => {
-    expect(draftTraverseNavigationTarget(eligible)).toEqual({ key: 'entry-key', index: 3 });
+  it('returns the stable key for a guardable traversal', () => {
+    expect(draftTraverseNavigationKey(eligible)).toBe('entry-key');
   });
 
   it.each([
@@ -133,8 +81,7 @@ describe('Navigation API traverse eligibility', () => {
     { ...eligible, canIntercept: false },
     { ...eligible, destination: { ...eligible.destination, sameDocument: false } },
     { ...eligible, destination: { ...eligible.destination, key: '' } },
-    { ...eligible, destination: { ...eligible.destination, index: -1 } },
   ])('rejects a traversal that cannot be canceled and replayed: %p', (event) => {
-    expect(draftTraverseNavigationTarget(event)).toBeNull();
+    expect(draftTraverseNavigationKey(event)).toBeNull();
   });
 });

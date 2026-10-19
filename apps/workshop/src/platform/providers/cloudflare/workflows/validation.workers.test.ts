@@ -26,6 +26,9 @@ import {
 import {
   resetWorkshopValidationWorkflowStepService,
 } from '../../../../../tooling/testing/workflow-step-service';
+import {
+  recordWorkflowSentryEvents,
+} from '../../../../../tooling/testing/workflow-sentry-transport';
 
 const instanceId = 'wf-validation-workers-test';
 
@@ -73,6 +76,7 @@ it('settles the validation run in a single execute step', async () => {
 
 it('bounds execute retries at two and settles the run afterwards', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { events, environment } = recordWorkflowSentryEvents();
   const { service, order } = installValidationWorkflowTestContext();
   service.executeValidationAttempt.mockImplementation(async () => {
     order.push('execute');
@@ -83,13 +87,17 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
     };
   });
   const harness = createRecordingWorkflowStep();
+  const context = createWorkflowEntrypointTestContext();
+  const waitUntil = vi.spyOn(context, 'waitUntil');
   const workflow = new WorkshopValidationWorkflow(
-    createWorkflowEntrypointTestContext(),
-    {} as CloudflareEnv,
+    context,
+    environment as unknown as CloudflareEnv,
   );
 
   const result = await workflow.run(createWorkflowEvent(), harness.step);
 
+  await Promise.all(waitUntil.mock.calls.map(([pending]) => pending));
+  expect(events).toEqual([]);
   expect(result).toEqual({
     schemaVersion: 1,
     data: {
@@ -194,4 +202,45 @@ it('waits out a live claim after a transient database error even when Workflow s
   expect(harness.calls[0]?.delays).toEqual([46_000, 46_000]);
   expect(harness.calls[1]?.delays).toEqual([46_000]);
   expect(consoleWarn).toHaveBeenCalledTimes(3);
+});
+
+it('captures the final owner failure when validation cannot settle after retries', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { events, environment } = recordWorkflowSentryEvents();
+  const { service } = installValidationWorkflowTestContext();
+  const busy = {
+    kind: 'busy' as const,
+    run: validationWorkflowTestTerminalRun,
+    retryAfterSeconds: 46,
+  };
+  service.executeValidationAttempt.mockResolvedValue(busy);
+  service.settleValidationRun.mockResolvedValue(busy);
+  const harness = createRecordingWorkflowStep();
+  const context = createWorkflowEntrypointTestContext();
+  const waitUntil = vi.spyOn(context, 'waitUntil');
+  const workflow = new WorkshopValidationWorkflow(
+    context,
+    environment as unknown as CloudflareEnv,
+  );
+
+  await expect(workflow.run(createWorkflowEvent(), harness.step)).rejects.toThrow();
+  await Promise.all(waitUntil.mock.calls.map(([pending]) => pending));
+
+  expect(harness.calls.map(call => call.attempts)).toEqual([3, 3]);
+  expect(consoleWarn).toHaveBeenCalledTimes(6);
+  expect(events).toHaveLength(1);
+  expect(consoleError).toHaveBeenCalledTimes(1);
+  expect(events[0]).toMatchObject({
+    environment: 'preview',
+    level: 'error',
+    contexts: {
+      workshop: {
+        boundary: 'workflow',
+        subsystem: 'validation',
+        operation: 'run_validation_workflow',
+        failureId: JSON.parse(String(consoleError.mock.calls[0]?.[0])).failureId,
+      },
+    },
+  });
 });

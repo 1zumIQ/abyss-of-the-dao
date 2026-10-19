@@ -1,4 +1,8 @@
 'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { InputGroupButton } from '@daoyuan/ui/input-group';
@@ -6,10 +10,7 @@ import { SlidersHorizontal } from 'lucide-react';
 
 import type { WorkshopAuthoringDashboardStageV1 } from '@/modules/authoring/domain';
 
-import {
-  DASHBOARD_STAGE_COPY,
-  DASHBOARD_STAGE_OPTIONS,
-} from './DashboardStatusProgress';
+import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './DashboardStatusProgress';
 
 export type DashboardStageFilter = 'all' | WorkshopAuthoringDashboardStageV1;
 export type DashboardTypeFilter = 'all' | 'mod' | 'dlc';
@@ -25,16 +26,20 @@ interface DashboardFilterMenuProps {
   type: DashboardTypeFilter;
 }
 
-export const TYPE_COPY: Readonly<Record<DashboardTypeFilter, string>> = {
-  all: '全部类型',
+export function getTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DashboardTypeFilter, string>> {
+  return {
+  all: translate(messages, locale, "typeCopy.allTypes"),
   mod: 'MOD',
-  dlc: '官方 DLC',
+  dlc: translate(messages, locale, "dashboardpackagerow.officialDlc"),
 };
+}
 
-export const SORT_COPY: Readonly<Record<DashboardSort, string>> = {
-  updated: '最近更新',
-  name: '按名称',
+export function getSortCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DashboardSort, string>> {
+  return {
+  updated: translate(messages, locale, "sortCopy.recentlyUpdated"),
+  name: translate(messages, locale, "sortCopy.byName"),
 };
+}
 
 function keepMenuOpen(event: Event) {
   event.preventDefault();
@@ -49,21 +54,23 @@ export function DashboardFilterMenu({
   stage,
   type,
 }: DashboardFilterMenuProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
   const summary = [
-    TYPE_COPY[type],
-    stage === 'all' ? '全部状态' : DASHBOARD_STAGE_COPY[stage],
-    SORT_COPY[sort],
+    getTypeCopy(locale)[type],
+    stage === 'all' ? translateCopy("dashboardfiltermenu.allStatuses") : getDashboardStageCopy(locale)[stage],
+    getSortCopy(locale)[sort],
   ].join(' / ');
 
   return (
     <DropdownMenuPrimitive.Root>
       <DropdownMenuPrimitive.Trigger asChild>
         <InputGroupButton
-          aria-label={`筛选与排序，${summary}`}
+          aria-label={translateCopy("dashboardfiltermenu.filtersAndSorting", { value1: String(summary) })}
           className="c-dashboard-filter-trigger"
           size="icon-sm"
-          title={`筛选与排序，${summary}`}
+          title={translateCopy("dashboardfiltermenu.filtersAndSorting", { value1: String(summary) })}
         >
           <SlidersHorizontal aria-hidden="true" />
           {activeFilterCount > 0 ? (
@@ -76,15 +83,14 @@ export function DashboardFilterMenu({
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           align="end"
-          aria-label="筛选与排序"
+          aria-label={translateCopy("filtersAndSorting2")}
           className="c-dashboard-filter-panel"
           collisionPadding={12}
           sideOffset={6}
         >
           <DropdownMenuPrimitive.Group className="c-dashboard-filter-panel__section">
             <DropdownMenuPrimitive.Label className="c-dashboard-filter-panel__label">
-              作品类型
-            </DropdownMenuPrimitive.Label>
+              {translateCopy("dashboardfiltermenu.packageType")}</DropdownMenuPrimitive.Label>
             <DropdownMenuPrimitive.RadioGroup
               className="c-dashboard-filter-panel__options c-dashboard-filter-panel__options--type"
               onValueChange={(value) => onTypeChange(value as DashboardTypeFilter)}
@@ -97,7 +103,7 @@ export function DashboardFilterMenu({
                   onSelect={keepMenuOpen}
                   value={value}
                 >
-                  {TYPE_COPY[value]}
+                  {getTypeCopy(locale)[value]}
                 </DropdownMenuPrimitive.RadioItem>
               ))}
             </DropdownMenuPrimitive.RadioGroup>
@@ -105,8 +111,7 @@ export function DashboardFilterMenu({
 
           <DropdownMenuPrimitive.Group className="c-dashboard-filter-panel__section">
             <DropdownMenuPrimitive.Label className="c-dashboard-filter-panel__label">
-              发布状态
-            </DropdownMenuPrimitive.Label>
+              {translateCopy("dashboardfiltermenu.publicationStatus")}</DropdownMenuPrimitive.Label>
             <DropdownMenuPrimitive.RadioGroup
               className="c-dashboard-filter-panel__options c-dashboard-filter-panel__options--stage"
               onValueChange={(value) => onStageChange(value as DashboardStageFilter)}
@@ -117,8 +122,7 @@ export function DashboardFilterMenu({
                 onSelect={keepMenuOpen}
                 value="all"
               >
-                全部状态
-              </DropdownMenuPrimitive.RadioItem>
+                {translateCopy("dashboardfiltermenu.allStatuses")}</DropdownMenuPrimitive.RadioItem>
               {DASHBOARD_STAGE_OPTIONS.map((value) => (
                 <DropdownMenuPrimitive.RadioItem
                   className="c-dashboard-filter-option"
@@ -126,7 +130,7 @@ export function DashboardFilterMenu({
                   onSelect={keepMenuOpen}
                   value={value}
                 >
-                  {DASHBOARD_STAGE_COPY[value]}
+                  {getDashboardStageCopy(locale)[value]}
                 </DropdownMenuPrimitive.RadioItem>
               ))}
             </DropdownMenuPrimitive.RadioGroup>
@@ -134,8 +138,7 @@ export function DashboardFilterMenu({
 
           <DropdownMenuPrimitive.Group className="c-dashboard-filter-panel__section">
             <DropdownMenuPrimitive.Label className="c-dashboard-filter-panel__label">
-              排序方式
-            </DropdownMenuPrimitive.Label>
+              {translateCopy("dashboardfiltermenu.sortBy")}</DropdownMenuPrimitive.Label>
             <DropdownMenuPrimitive.RadioGroup
               className="c-dashboard-filter-panel__options c-dashboard-filter-panel__options--sort"
               onValueChange={(value) => onSortChange(value as DashboardSort)}
@@ -148,7 +151,7 @@ export function DashboardFilterMenu({
                   onSelect={keepMenuOpen}
                   value={value}
                 >
-                  {SORT_COPY[value]}
+                  {getSortCopy(locale)[value]}
                 </DropdownMenuPrimitive.RadioItem>
               ))}
             </DropdownMenuPrimitive.RadioGroup>
@@ -164,11 +167,9 @@ export function DashboardFilterMenu({
                 onClearFilters();
               }}
             >
-              重置条件
-            </DropdownMenuPrimitive.Item>
+              {translateCopy("dashboardfiltermenu.resetConditions")}</DropdownMenuPrimitive.Item>
             <DropdownMenuPrimitive.Item className="c-dashboard-filter-panel__action c-dashboard-filter-panel__action--done">
-              完成
-            </DropdownMenuPrimitive.Item>
+              {translateCopy("dashboardfiltermenu.done")}</DropdownMenuPrimitive.Item>
           </div>
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>

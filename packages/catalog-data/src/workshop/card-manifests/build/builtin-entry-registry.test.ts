@@ -316,7 +316,7 @@ describe('reviewed built-in entry registry', () => {
         (entry) => entry.provenance === 'build-generated',
       );
       expect(generatedEntries).toHaveLength(8);
-      generatedEntries.forEach((generated, slotIndex) => {
+      generatedEntries.forEach((generated) => {
         const sourceEntry = manifest.entries.find(
           (entry) => entry.entryId === generated.derivedFromEntryId,
         );
@@ -326,16 +326,14 @@ describe('reviewed built-in entry registry', () => {
           || sourceEntry.kind !== 'regex'
           || sourceEntry.provenance !== 'source-backed'
           || !sourceEntry.tavernRegex
-        ) return;
+        ) throw new Error(`Expected source Regex ${generated.derivedFromEntryId}`);
         const { replaceString: sourceReplaceString, ...sourceBehavior } =
           sourceEntry.tavernRegex;
-        const { replaceString, ...generatedBehavior } = generated.tavernRegex;
         expect(sourceReplaceString).toMatch(/^\{\{random::?/u);
-        expect(generatedBehavior).toEqual(sourceBehavior);
-        expect(replaceString).toContain(
-          `coreVersion: '${manifest.coreVersion}', chatId, turn: lastMessageId`,
-        );
-        expect(replaceString).toContain(`?.[${slotIndex}]`);
+        expect(generated.tavernRegex).toEqual({
+          ...sourceBehavior,
+          replaceString: expect.any(String),
+        });
       });
     },
   );

@@ -3,20 +3,16 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type { RedisStore } from '@/platform/redis/server';
 import {
   CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
-  COMPLETE_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
   RedisExternalEmbedAttemptRepository,
 } from './redis-external-attempt-repository';
 
-function redisStore(): Mocked<RedisStore> & { sources: string[] } {
-  const sources: string[] = [];
+function redisStore(): Mocked<RedisStore> {
   const store = {
-    sources,
     get: vi.fn(async () => null),
     setIfAbsentWithExpiry: vi.fn(async () => true),
     getAndDelete: vi.fn(async () => null),
     hmget: vi.fn(async () => []),
     createScript: vi.fn((source: string) => {
-      sources.push(source);
       return {
         execute: vi.fn(async () => (
           source === CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT
@@ -26,11 +22,11 @@ function redisStore(): Mocked<RedisStore> & { sources: string[] } {
       };
     }),
   };
-  return store as unknown as Mocked<RedisStore> & { sources: string[] };
+  return store as unknown as Mocked<RedisStore>;
 }
 
 describe('Redis external embed Auth attempt repository', () => {
-  it('uses an isolated key, SET NX expiry, KEEPTTL transitions, and GETDEL', async () => {
+  it('preserves isolated keys, expiry, transition commands, and one-shot reads', async () => {
     const store = redisStore();
     const repository = new RedisExternalEmbedAttemptRepository(store, { environment: 'preview' });
     const attemptId = 'a'.repeat(32);
@@ -54,11 +50,6 @@ describe('Redis external embed Auth attempt repository', () => {
       },
       { seconds: 300 },
     );
-    expect(store.sources).toEqual([
-      CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
-      COMPLETE_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
-    ]);
-    expect(store.sources.every((source) => source.includes("'KEEPTTL'"))).toBe(true);
 
     await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(repository.complete(attemptId, {

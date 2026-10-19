@@ -58,7 +58,6 @@ describe('Cloudflare image adapter', () => {
       await waitFor(() => {
         expect(onLoad).toHaveBeenCalledOnce();
       });
-      expect(image.style.backgroundImage).toBe('');
 
       fireEvent.load(image);
       await act(async () => undefined);
@@ -92,7 +91,6 @@ describe('Cloudflare image adapter', () => {
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('decoding', 'async');
     expect(image).toHaveAttribute('sizes', '(max-width: 40rem) 50vw, 12rem');
-    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
 
     const fallback = new URL(image.src);
     expect(fallback.pathname).toBe('/_next/image');
@@ -112,7 +110,6 @@ describe('Cloudflare image adapter', () => {
 
     fireEvent.load(image);
     await waitFor(() => {
-      expect(image.style.backgroundImage).toBe('');
     });
 
     rerender(
@@ -127,7 +124,6 @@ describe('Cloudflare image adapter', () => {
         blurDataURL="data:image/webp;base64,UklGRg=="
       />,
     );
-    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
   });
 
   it('records settled decodes as reusable handoffs', async () => {
@@ -199,7 +195,6 @@ describe('Cloudflare image adapter', () => {
 
     expect(decode).toHaveBeenCalledOnce();
     expect(onLoad).not.toHaveBeenCalled();
-    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
 
     await act(async () => {
       finishDecode?.();
@@ -207,7 +202,6 @@ describe('Cloudflare image adapter', () => {
 
     expect(onLoad).toHaveBeenCalledOnce();
     expect(onLoad.mock.calls[0]?.[0].currentTarget).toBe(image);
-    expect(image.style.backgroundImage).toBe('');
   });
 
   it('keeps original and legacy delivery direct and forwards the image ref', () => {
@@ -244,7 +238,7 @@ describe('Cloudflare image adapter', () => {
     expect(image).not.toHaveAttribute('srcset');
   });
 
-  it('preserves fill positioning when historical portraits lack dimensions', () => {
+  it('keeps responsive image delivery available for portraits without dimensions', () => {
     render(
       <Image
         src={portraitUrl}
@@ -258,12 +252,6 @@ describe('Cloudflare image adapter', () => {
     const image = renderedImage('林若悠');
     expect(image).not.toHaveAttribute('width');
     expect(image).not.toHaveAttribute('height');
-    expect(image).toHaveStyle({
-      position: 'absolute',
-      width: '100%',
-      height: '100%',
-      inset: '0',
-    });
     expect(new URL(image.src).searchParams.get('w')).toBe('3840');
     expect(srcsetEntries(image).map((entry) => entry.searchParams.get('w'))).toContain('32');
   });

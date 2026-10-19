@@ -11,16 +11,12 @@ import {
   type CancelledImageUploadV1,
 } from '@/modules/assets/domain';
 import { assetIdSchema, type AssetId } from '@/modules/content/domain';
-import {
-  requireWorkshopCapability,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
   deferCommittedCleanupOutbox,
+  runCommittedImageMutation,
   unwrapImagePersistenceResult,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
@@ -84,28 +80,13 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
     now = () => new Date(),
   } = options;
 
-  async function withMutation<Result>(
-    request: Request,
-    environment: Readonly<Record<string, string | undefined>> | undefined,
-    mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
-  ): Promise<Result> {
-    const outcome = await requestIdentity.withMutationActor(
-      request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await mutation(actor, transaction),
-      ),
-      environment,
-    );
-    return outcome.result;
-  }
-
   return Object.freeze({
     async cancelUpload(request, command, environment) {
-      const mutation = await withMutation(
+      const mutation = await runCommittedImageMutation(
+        requestIdentity,
         request,
         environment,
         async (actor, transaction) => {
-          requireWorkshopCapability(actor, 'edit_owned_mod');
           const cancelled = unwrapImagePersistenceResult(
             await persistence.cancelUpload(transaction, {
               actor,
@@ -132,11 +113,11 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
     },
 
     async attachImage(request, command, environment) {
-      const mutation = await withMutation(
+      const mutation = await runCommittedImageMutation(
+        requestIdentity,
         request,
         environment,
         async (actor, transaction) => {
-          requireWorkshopCapability(actor, 'edit_owned_mod');
           const operation = command.data.operation.kind === 'create'
             ? { ...command.data.operation, assetId: asAssetId(generateId) }
             : command.data.operation;

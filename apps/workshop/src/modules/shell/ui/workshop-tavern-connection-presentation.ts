@@ -1,3 +1,5 @@
+import { messages } from '@/modules/shell/ui/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 export type WorkshopTavernConnectionStatus =
   | 'unavailable'
   | 'connecting'
@@ -11,17 +13,17 @@ export type WorkshopTavernConnectionLabel = Readonly<{
 }>;
 
 export function workshopTavernConnectionLabel(
-  status: WorkshopTavernConnectionStatus,
+  status: WorkshopTavernConnectionStatus, locale: Locale = DEFAULT_LOCALE,
 ): WorkshopTavernConnectionLabel | null {
   switch (status) {
     case 'connecting':
-      return { label: '连接 Tavern 中', variant: 'outline' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connectingToTavern"), variant: 'outline' };
     case 'ready':
-      return { label: 'Tavern 已连接', variant: 'secondary' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnected"), variant: 'secondary' };
     case 'failed':
-      return { label: 'Tavern 连接失败', variant: 'destructive' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionFailed"), variant: 'destructive' };
     case 'invalidated':
-      return { label: 'Tavern 已失效', variant: 'destructive' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionExpired"), variant: 'destructive' };
     default:
       return null;
   }

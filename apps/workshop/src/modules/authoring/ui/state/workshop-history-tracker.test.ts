@@ -2,10 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  draftHistoryMarker,
-  installWorkshopHistoryTracker,
-} from './navigation-guard';
+import { sessionHistoryMarker } from '@/platform/browser/session-history';
+
+import { installWorkshopHistoryTracker } from './navigation-guard';
 
 describe('installWorkshopHistoryTracker', () => {
   it('marks the Workshop predecessor before draft pushes and installs only once', () => {
@@ -17,7 +16,7 @@ describe('installWorkshopHistoryTracker', () => {
 
     const tracker = installWorkshopHistoryTracker(window);
     const installedPushState = window.history.pushState;
-    const dashboardMarker = draftHistoryMarker(window.history.state);
+    const dashboardMarker = sessionHistoryMarker(window.history.state);
 
     expect(dashboardMarker).toEqual(tracker.current);
     expect(window.history.state).toMatchObject({
@@ -29,7 +28,7 @@ describe('installWorkshopHistoryTracker', () => {
       __NA: true,
       __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['workshop', 'draft'] },
     }, '', '/workshop/drafts/draft-1/basic');
-    const draftMarker = draftHistoryMarker(window.history.state);
+    const draftMarker = sessionHistoryMarker(window.history.state);
 
     expect(draftMarker).toEqual({
       sessionId: dashboardMarker?.sessionId,

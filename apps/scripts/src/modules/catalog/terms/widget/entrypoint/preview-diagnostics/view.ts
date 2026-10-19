@@ -1,3 +1,4 @@
+import { scriptText } from '@/platform/embed/locale';
 import { z } from 'zod';
 import {
   concludePreviewDiagnostics,
@@ -80,9 +81,9 @@ export async function mountPreviewDiagnosticsView({
   const bubble = document.createElement('button');
   bubble.id = PREVIEW_DIAGNOSTICS_BUBBLE_ID;
   bubble.type = 'button';
-  bubble.textContent = '诊';
-  bubble.title = '点击打开诊断，按住拖动';
-  bubble.setAttribute('aria-label', '打开 DaoYuan Preview 诊断');
+  bubble.textContent = scriptText("D");
+  bubble.title = scriptText("Click to open diagnostics; hold to drag");
+  bubble.setAttribute('aria-label', scriptText("Open DaoYuan Preview diagnostics"));
   bubble.setAttribute('aria-controls', PREVIEW_DIAGNOSTICS_PANEL_ID);
   bubble.setAttribute('aria-expanded', 'false');
   bubble.dataset.state = 'loading';
@@ -91,15 +92,15 @@ export async function mountPreviewDiagnosticsView({
   panel.id = PREVIEW_DIAGNOSTICS_PANEL_ID;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'false');
-  panel.setAttribute('aria-label', 'DaoYuan Term Widget Preview 诊断');
+  panel.setAttribute('aria-label', scriptText("DaoYuan Term Widget Preview diagnostics"));
   panel.setAttribute('aria-hidden', 'true');
 
   const header = element(document, 'header', 'dao-term-preview-diagnostics__header');
   const title = element(document, 'strong', 'dao-term-preview-diagnostics__title');
-  title.textContent = 'DaoYuan Preview 诊断';
-  const retryButton = actionButton(document, '重测', 'retry');
+  title.textContent = scriptText("DaoYuan Preview diagnostics");
+  const retryButton = actionButton(document, scriptText("Retry"), 'retry');
   const closeButton = actionButton(document, '×', 'close');
-  closeButton.setAttribute('aria-label', '关闭诊断面板');
+  closeButton.setAttribute('aria-label', scriptText("Close diagnostics panel"));
   header.append(title, retryButton, closeButton);
 
   const bodyElement = element(document, 'div', 'dao-term-preview-diagnostics__body');
@@ -110,20 +111,20 @@ export async function mountPreviewDiagnosticsView({
   report.className = 'dao-term-preview-diagnostics__report';
   report.readOnly = true;
   report.spellcheck = false;
-  report.setAttribute('aria-label', '诊断结果');
+  report.setAttribute('aria-label', scriptText("Diagnostic results"));
   const actions = element(document, 'div', 'dao-term-preview-diagnostics__actions');
-  const copyButton = actionButton(document, '复制诊断结果', 'copy');
+  const copyButton = actionButton(document, scriptText("Copy diagnostic results"), 'copy');
   copyButton.classList.add('dao-term-preview-diagnostics__button--primary');
-  const refreshButton = actionButton(document, '刷新高亮', 'refresh');
+  const refreshButton = actionButton(document, scriptText("Refresh highlights"), 'refresh');
   actions.append(copyButton, refreshButton);
   const logoutFrame = document.createElement('iframe');
   logoutFrame.className = 'dao-term-preview-diagnostics__logout-frame';
-  logoutFrame.title = '清除道渊登录 Cookie';
+  logoutFrame.title = scriptText("Clear DaoYuan sign-in cookies");
   logoutFrame.loading = 'eager';
   logoutFrame.referrerPolicy = 'no-referrer';
   logoutFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   const note = element(document, 'p', 'dao-term-preview-diagnostics__note');
-  note.textContent = '退出只清除当前 Tavern 分区可见的道渊登录 Cookie。按钮和面板标题均可拖动。';
+  note.textContent = scriptText("Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.");
   bodyElement.append(status, summary, report, actions, logoutFrame, note);
   panel.append(header, bodyElement);
   body.append(bubble, panel);
@@ -139,11 +140,11 @@ export async function mountPreviewDiagnosticsView({
     status.dataset.state = conclusion.severity;
     status.textContent = conclusion.message;
     summary.textContent = [
-      `API: ${snapshot.state.runtimeReady ? '已就绪' : '未就绪'}`,
-      `实例: ${snapshot.state.instanceId ?? '无'}`,
-      `消息正文: ${snapshot.environment.rootCount}`,
-      `候选消息: ${snapshot.environment.eligibleMessageCount}`,
-      `高亮: ${snapshot.environment.highlightCount}`,
+      `API: ${snapshot.state.runtimeReady ? scriptText("Ready") : scriptText("Not ready")}`,
+      `${scriptText("Instance")}: ${snapshot.state.instanceId ?? scriptText("None")}`,
+      `${scriptText("Message bodies")}: ${snapshot.environment.rootCount}`,
+      `${scriptText("Eligible messages")}: ${snapshot.environment.eligibleMessageCount}`,
+      `${scriptText("Highlights")}: ${snapshot.environment.highlightCount}`,
     ].join('　');
     if (document.activeElement !== report) {
       report.value = currentReport;
@@ -279,10 +280,10 @@ export async function mountPreviewDiagnosticsView({
     }
   };
   const handleRetry = (): void => {
-    void runAction(retryButton, '重测中…', '重测', onRetry);
+    void runAction(retryButton, scriptText("Retrying…"), scriptText("Retry"), onRetry);
   };
   const handleRefresh = (): void => {
-    void runAction(refreshButton, '刷新中…', '刷新高亮', onRefresh);
+    void runAction(refreshButton, scriptText("Refreshing…"), scriptText("Refresh highlights"), onRefresh);
   };
   const handleCopy = (): void => {
     void copyReport({
@@ -795,8 +796,8 @@ async function copyReport({
     }
   }
 
-  button.textContent = copied ? '已复制' : '复制失败，结果已全选';
+  button.textContent = copied ? scriptText("Copied") : scriptText("Copy failed; the results are selected");
   targetWindow.setTimeout(() => {
-    button.textContent = '复制诊断结果';
+    button.textContent = scriptText("Copy diagnostic results");
   }, 1_800);
 }

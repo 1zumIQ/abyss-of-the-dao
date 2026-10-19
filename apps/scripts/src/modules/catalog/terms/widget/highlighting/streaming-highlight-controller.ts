@@ -1,6 +1,5 @@
 import {
   advanceHighlightState,
-  markHighlightApplied,
   type HighlightAdvanceMode,
   type HighlightMessageState,
 } from './incremental-highlight-core';
@@ -280,7 +279,6 @@ export function createStreamingHighlightController(
 
   const commitPresentation = (
     messageId: number,
-    versionToken: string,
     state: HighlightMessageState,
     mode: HighlightAdvanceMode,
   ): void => {
@@ -288,7 +286,7 @@ export function createStreamingHighlightController(
     if (isStreamStillLive(mode, messageId)) {
       nextState = { ...nextState, streamingActive: true };
     }
-    states.set(messageId, markHighlightApplied(nextState, versionToken));
+    states.set(messageId, nextState);
   };
 
   /**
@@ -379,7 +377,7 @@ export function createStreamingHighlightController(
         advanced.spans,
       );
       if (paintResult.status === 'painted') {
-        commitPresentation(messageId, paintResult.versionToken, advanced.state, mode);
+        commitPresentation(messageId, advanced.state, mode);
         return;
       }
       // Feature/range failures degrade to the established interactive DOM renderer.
@@ -401,7 +399,7 @@ export function createStreamingHighlightController(
       } catch {
         // Enrichment must not block state commit.
       }
-      commitPresentation(messageId, extraction.snapshot.versionToken, advanced.state, mode);
+      commitPresentation(messageId, advanced.state, mode);
       return;
     }
 
@@ -429,7 +427,7 @@ export function createStreamingHighlightController(
 
     if (applyResult.status === 'applied') {
       // I4: commit barrier first — live terms already match advanced.spans.
-      commitPresentation(messageId, applyResult.versionToken, advanced.state, mode);
+      commitPresentation(messageId, advanced.state, mode);
       return;
     }
 
@@ -459,7 +457,6 @@ export function createStreamingHighlightController(
       streamingActive: streamStillActive,
       committedSpans: [],
       pendingTail: advanced.state.pendingTail,
-      lastAppliedVersionToken: undefined,
       lastFallbackReason: applyResult.reason,
       lastSkipReason: applyResult.reason,
     });

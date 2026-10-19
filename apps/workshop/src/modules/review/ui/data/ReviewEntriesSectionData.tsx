@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/data/messages';
+
 
 import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
@@ -24,6 +27,7 @@ function EntryRow({
   entry: ReviewEntrySummaryTransportV1;
   onOpen(entryId: string): void;
 }>) {
+  const translateCopy = useTranslations(messages);
   return (
     <li className="c-pub-entry" id={`review-entry-${entry.entryId}`}>
       <ConsumerReleaseEntryButton
@@ -31,11 +35,11 @@ function EntryRow({
         onShow={() => onOpen(entry.entryId)}
         pending={false}
       >
-        {entry.enabled ? null : <Badge variant="secondary">停用</Badge>}
+        {entry.enabled ? null : <Badge variant="secondary">{translateCopy("entryrow.disable")}</Badge>}
         {entry.recursionWarning ? (
-          <Badge variant="destructive">开启递归激活</Badge>
+          <Badge variant="destructive">{translateCopy("entryrow.enableRecursiveActivation")}</Badge>
         ) : entry.excludeRecursion === true ? (
-          <Badge variant="outline">递归已禁用</Badge>
+          <Badge variant="outline">{translateCopy("entryrow.recursionDisabled")}</Badge>
         ) : null}
         <code className="c-mono c-review-entry-badges__id">
           {entry.entryId}
@@ -45,10 +49,7 @@ function EntryRow({
   );
 }
 
-/**
- * 条目分区:按类型分组平铺,点击行打开条目模态;行锚点
- * review-entry-{id} 供校验定位深链使用。
- */
+/** Entries are grouped by type and open a detail modal. review-entry-{id} anchors support validation deep links. */
 export function ReviewEntriesSectionData({
   onSelectSection,
   submissionId,
@@ -56,18 +57,19 @@ export function ReviewEntriesSectionData({
   onSelectSection(query: { kind: 'entry'; entryId: string }): void;
   submissionId: string;
 }>) {
+  const translateCopy = useTranslations(messages);
   const section = useReviewSectionPage(submissionId, 'entries');
   const items = section.page?.items ?? [];
 
   return (
-    <ReviewShowcaseSection anchorId="review-section-entries" title="条目">
+    <ReviewShowcaseSection anchorId="review-section-entries" title={translateCopy("reviewentriessectiondata.entry")}>
       {section.isLoading ? <ReviewShowcaseSkeleton /> : null}
       {section.error && !section.page ? (
         <ReviewShowcaseErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ReviewShowcaseEmptyNote note="本次提交没有条目。" />
+          <ReviewShowcaseEmptyNote note={translateCopy("reviewentriessectiondata.thisSubmissionHasNoEntries")} />
         ) : (
           <div className="c-pub-entry-groups">
             {ENTRY_GROUP_ORDER.map((type) => {
@@ -84,8 +86,7 @@ export function ReviewEntriesSectionData({
                       {reviewEntryTypeLabels[type]}
                     </h3>
                     <span className="c-pub-entry-group__count">
-                      {groupItems.length} 项
-                    </span>
+                      {groupItems.length} {translateCopy("reviewentriessectiondata.items")}</span>
                   </div>
                   <ol className="c-pub-entry-list">
                     {groupItems.map((entry) => (

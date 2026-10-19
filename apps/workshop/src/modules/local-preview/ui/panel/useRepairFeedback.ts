@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { WorkshopPreviewRepairOutcome } from '@/modules/local-preview/ui/session';
@@ -8,20 +11,20 @@ const REPAIR_FEEDBACK_MILLISECONDS = 5_000;
 
 const repairFeedbackCopy: Readonly<Record<
   Exclude<WorkshopPreviewRepairOutcome, 'failed'>,
-  string
+  keyof typeof localPreviewMessages.en
 >> = {
-  applied: '已自动调整。',
-  unchanged: '已尝试自动处理，未发现可调整的内容。',
+  applied: "adjusted_automatically",
+  unchanged: "automatic_resolution_attempted_no_adjustable_content_found",
 };
 
 /**
- * 「尝试自动处理」的瞬态结果消息。容器把消息渲染进现有的状态行
- * (workspace 的 setupBar / dock 头的描述行),与常规内容时分复用同一行,
- * 反馈不会在按钮行出现、也不会延伸布局;消息短暂驻留后自动清除。
- * 失败走既有错误横幅,不产生反馈消息。
+ * Transient automatic resolution feedback uses the existing workspace or dock status description row and clears
+ * after a short interval. It never appears in the button row or extends the layout. Failures use the existing
+ * error banner.
  */
 export function useRepairFeedback() {
-  const [message, setMessage] = useState<string | null>(null);
+  const t = useTranslations(localPreviewMessages);
+  const [outcome, setOutcome] = useState<Exclude<WorkshopPreviewRepairOutcome, "failed"> | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (feedbackTimerRef.current !== null) {
@@ -33,10 +36,10 @@ export function useRepairFeedback() {
     if (feedbackTimerRef.current !== null) {
       clearTimeout(feedbackTimerRef.current);
     }
-    setMessage(repairFeedbackCopy[outcome]);
+    setOutcome(outcome);
     feedbackTimerRef.current = setTimeout(() => {
-      setMessage(null);
+      setOutcome(null);
     }, REPAIR_FEEDBACK_MILLISECONDS);
   }, []);
-  return { message, report };
+  return { message: outcome === null ? null : t(repairFeedbackCopy[outcome]), report };
 }

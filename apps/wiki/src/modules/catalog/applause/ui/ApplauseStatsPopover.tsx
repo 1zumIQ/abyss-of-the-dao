@@ -1,4 +1,6 @@
 'use client';
+import { messages } from './messages';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
 import {
   useCallback,
@@ -34,12 +36,12 @@ import {
   resolveApplauseRankBadgeVisual,
 } from './ApplauseRankBadge';
 
-const LABELS: Record<ApplausePeriodKey | 'total', string> = {
-  day: '今日',
-  week: '本周',
-  month: '本月',
-  year: '今年',
-  total: '总计',
+const LABELS: Record<ApplausePeriodKey | 'total', keyof typeof messages.en> = {
+  day: 'today',
+  week: 'thisWeek',
+  month: 'thisMonth',
+  year: 'thisYear',
+  total: 'allTime',
 };
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
@@ -64,10 +66,11 @@ function eventTargetsStatsHandoff(event: PointerEvent): boolean {
 }
 
 function LoadingValue() {
+  const t = useTranslations(messages);
   return (
     <>
       <span className="c-applause-stats-popover__value-skeleton" aria-hidden="true" />
-      <span className="sr-only">正在读取热度统计</span>
+      <span className="sr-only">{t('loadingPopularityStatistics')}</span>
     </>
   );
 }
@@ -87,6 +90,8 @@ export function ApplauseStatsPopover({
   onOpenChange?: (open: boolean) => void;
   onBeforeOpen?: () => void;
 }) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
   const weeklyRanking = useApplauseWeeklyRanking();
@@ -225,7 +230,7 @@ export function ApplauseStatsPopover({
         ? 'loading'
         : 'failed',
   );
-  const triggerLabel = `查看 ${character.name} 的热度统计，本周${applauseRankBadgeLabel(weeklyVisual)}`;
+  const triggerLabel = t('viewCharacterPopularity', { p0: character.name, p1: applauseRankBadgeLabel(weeklyVisual, locale) });
   const periodDisplay = (period: ApplausePeriodKey) => {
     const authority = snapshot.periods[period];
     if (authority && authority.boundaryDeadlineMono > nowMono) {
@@ -290,17 +295,17 @@ export function ApplauseStatsPopover({
           ].filter(Boolean).join(' ')}
           style={position}
           role="dialog"
-          aria-label={`${character.name} 热度统计`}
+          aria-label={t('characterPopularity', { p0: character.name })}
           aria-busy={isReading || isRefreshing}
           data-applause-stats-popover-open="true"
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
         >
           <div className="c-applause-stats-popover__header">
-            <span>热度统计</span>
+            <span>{t('popularityStatistics')}</span>
             {isReading || isRefreshing ? (
               <span className="c-applause-stats-popover__loading">
-                {isRefreshing ? '更新中' : '读取中'}
+                {isRefreshing ? t('updating') : t('loading')}
               </span>
             ) : null}
           </div>
@@ -333,13 +338,13 @@ export function ApplauseStatsPopover({
                   data-applause-period={period}
                 >
                   <dt>
-                    <span className="c-applause-stats-popover__label">{LABELS[period]}</span>
+                    <span className="c-applause-stats-popover__label">{t(LABELS[period])}</span>
                     <span
                       className="c-applause-stats-popover__rank-logo-slot"
                       data-applause-rank-logo-slot={visual.state}
                     >
                       <ApplauseRankBadge visual={visual} compact />
-                      <span className="sr-only">{applauseRankBadgeLabel(visual)}</span>
+                      <span className="sr-only">{applauseRankBadgeLabel(visual, locale)}</span>
                     </span>
                   </dt>
                   <dd data-state={display.state}>
@@ -347,7 +352,7 @@ export function ApplauseStatsPopover({
                       ? formatFullApplauseCount(display.value)
                       : display.state === 'loading'
                         ? <LoadingValue />
-                        : '暂时无法读取热度统计'}
+                        : t('popularityStatisticsUnavailable')}
                   </dd>
                 </div>
               );
@@ -360,7 +365,7 @@ export function ApplauseStatsPopover({
                   data-applause-rank-logo-slot={totalVisual.state}
                 >
                   <ApplauseRankBadge visual={totalVisual} compact />
-                  <span className="sr-only">{applauseRankBadgeLabel(totalVisual)}</span>
+                  <span className="sr-only">{applauseRankBadgeLabel(totalVisual, locale)}</span>
                   {rankedTotal?.rank !== undefined ? (
                     <span className="c-applause-stats-popover__rank-number">#{rankedTotal.rank}</span>
                   ) : null}
@@ -371,7 +376,7 @@ export function ApplauseStatsPopover({
                   ? formatFullApplauseCount(totalDisplay.value)
                   : totalDisplay.state === 'loading'
                     ? <LoadingValue />
-                    : '暂时无法读取热度统计'}
+                    : t('popularityStatisticsUnavailable')}
               </dd>
             </div>
           </dl>

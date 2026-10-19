@@ -1,37 +1,39 @@
+import { messages } from '@/modules/review/ui/client/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type {
   HighRiskConfirmationPolicy,
 } from '@/modules/shell/ui/HighRiskConfirmDialog';
 
 export function reviewDecisionConfirmationPolicy(
   action: 'approve' | 'reject',
-  targetLabel: string,
+  targetLabel: string, locale: Locale = DEFAULT_LOCALE,
 ): HighRiskConfirmationPolicy {
   if (action === 'approve') {
     return {
-      title: '批准并启动发布？',
-      confirmLabel: '确认批准并发布',
+      title: translate(messages, locale, "reviewdecisionconfirmationpolicy.approveAndStartPublication"),
+      confirmLabel: translate(messages, locale, "reviewdecisionconfirmationpolicy.confirmApprovalAndPublication"),
       targetLabel,
-      consequence: '批准决定会永久保存，并自动开始一次发布',
-      irreversibility: '批准后不能把这次提交改为驳回；后续发布失败只能按发布流程处理',
+      consequence: translate(messages, locale, "reviewdecisionconfirmationpolicy.theApprovalDecisionIsSavedPermanentlyAndAutomaticallyStarts"),
+      irreversibility: translate(messages, locale, "reviewdecisionconfirmationpolicy.afterApprovalThisSubmissionCannotBeRejectedLaterPublication"),
     };
   }
   return {
-    title: '驳回并要求修订？',
-    confirmLabel: '确认驳回',
+    title: translate(messages, locale, "reviewdecisionconfirmationpolicy.rejectAndRequestRevisions"),
+    confirmLabel: translate(messages, locale, "reviewdecisionform.confirmRejection"),
     targetLabel,
-    consequence: '驳回原因与精确反馈会永久保存，作者需要基于新修订继续提交',
-    irreversibility: '驳回后不能把这次提交改为批准',
+    consequence: translate(messages, locale, "reviewdecisionconfirmationpolicy.theRejectionReasonAndPreciseFeedbackAreSavedPermanently"),
+    irreversibility: translate(messages, locale, "reviewdecisionconfirmationpolicy.afterRejectionThisSubmissionCannotBeApproved"),
   };
 }
 
 export function publicationRetryConfirmationPolicy(
-  targetLabel: string,
+  targetLabel: string, locale: Locale = DEFAULT_LOCALE,
 ): HighRiskConfirmationPolicy {
   return {
-    title: '登记新的发布重试？',
-    confirmLabel: '确认重试发布',
+    title: translate(messages, locale, "publicationretryconfirmationpolicy.registerANewPublicationRetry"),
+    confirmLabel: translate(messages, locale, "publicationretryconfirmationpolicy.confirmPublicationRetry"),
     targetLabel,
-    consequence: '系统会基于当前发布进度发起一次新的尝试，部分读取与构建步骤可能重复执行',
-    irreversibility: '重试登记后不能撤销或删除这次尝试',
+    consequence: translate(messages, locale, "publicationretryconfirmationpolicy.theSystemStartsANewAttemptFromCurrentPublication"),
+    irreversibility: translate(messages, locale, "publicationretryconfirmationpolicy.theRegisteredRetryAttemptCannotBeCancelledOrDeleted"),
   };
 }

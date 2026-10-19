@@ -106,6 +106,13 @@
       "when": 1791832123747,
       "tag": "20261012190845_contract_trusted_catalog_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792051968938,
+      "tag": "20261015081248_expand_discord_account_id",
+      "breakpoints": true
     }
   ]
 }

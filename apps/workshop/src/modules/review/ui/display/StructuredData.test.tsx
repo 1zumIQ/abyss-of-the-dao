@@ -1,27 +1,27 @@
+/** @vitest-environment jsdom */
+
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
 
 import { StructuredData } from './StructuredData';
 
 describe('StructuredData', () => {
   it('keeps author-controlled HTML, CSS, and scripts inert', () => {
-    const markup = renderToStaticMarkup(
+    const html = '<img src=x onerror=alert(1)>';
+    const css = '</style><style>body{display:none}</style>';
+    const { container } = render(
       <StructuredData
-        label="安全内容"
+        label="Authored data"
         value={{
-          html: '<img src=x onerror="alert(1)">',
-          css: '</style><style>body{display:none}</style>',
+          html,
+          css,
           regex: '(?=danger)',
         }}
       />,
     );
 
-    expect(markup).toContain(
-      '&lt;img src=x onerror=\\&quot;alert(1)\\&quot;&gt;',
-    );
-    expect(markup).toContain('&lt;/style&gt;&lt;style&gt;body{display:none}&lt;/style&gt;');
-    expect(markup).not.toContain('<img');
-    expect(markup).not.toContain('<style>');
-    expect(markup).not.toContain('dangerouslySetInnerHTML');
+    expect(screen.getByLabelText('Authored data')).toHaveTextContent(html);
+    expect(screen.getByLabelText('Authored data')).toHaveTextContent(css);
+    expect(container.querySelector('img, style, script')).toBeNull();
   });
 });

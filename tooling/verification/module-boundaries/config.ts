@@ -70,6 +70,20 @@ export type ModuleBoundaryConfig = {
 
 const corePublicEntries: PublicEntryDefinition[] = [
   {
+    id: 'platform.navigation',
+    sourceRoot: 'apps/wiki/src/platform/navigation',
+    entryFile: 'apps/wiki/src/platform/navigation/public-route.ts',
+    importPath: '@/platform/navigation/public-route',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.navigation',
+    sourceRoot: 'apps/workshop/src/platform/navigation',
+    entryFile: 'apps/workshop/src/platform/navigation/public-page-route.ts',
+    importPath: '@/platform/navigation/public-page-route',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'shared.ui',
     sourceRoot: 'apps/wiki/src/shared/ui',
     entryFile: 'apps/wiki/src/shared/ui/index.ts',
@@ -88,16 +102,20 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/shared/ui/CatalogSearchControls',
       },
       {
+        entryFile: 'apps/wiki/src/shared/ui/grid-metrics.ts',
+        importPath: '@/shared/ui/grid-metrics',
+      },
+      {
         entryFile: 'apps/wiki/src/shared/ui/LoadingSkeleton.tsx',
         importPath: '@/shared/ui/LoadingSkeleton',
       },
       {
-        entryFile: 'apps/wiki/src/shared/ui/SearchHighlight.tsx',
-        importPath: '@/shared/ui/SearchHighlight',
+        entryFile: 'apps/wiki/src/shared/ui/PillButton.tsx',
+        importPath: '@/shared/ui/PillButton',
       },
       {
-        entryFile: 'apps/wiki/src/shared/ui/ToastProvider.tsx',
-        importPath: '@/shared/ui/ToastProvider',
+        entryFile: 'apps/wiki/src/shared/ui/SearchHighlight.tsx',
+        importPath: '@/shared/ui/SearchHighlight',
       },
       {
         entryFile: 'apps/wiki/src/shared/ui/WikiMainNavigationLink.tsx',
@@ -1002,14 +1020,79 @@ const {
   'catalog-data': catalogDataEntries,
   ui: uiEntries,
   schema: schemaEntries,
+  i18n: i18nEntries,
   'rule-engine': ruleEngineEntries,
   search: searchEntries,
   webmcp: webmcpEntries,
+  notifications: notificationEntries,
   auth: sharedAuthEntries,
   monitoring: monitoringPackageEntries,
   'cloudflare-waf': cloudflareWafEntries,
   cli: cliEntries,
 } = derivePackageEntries();
+
+const notificationAppEntries: PublicEntryDefinition[] = [
+  {
+    id: 'wiki.notifications.server',
+    sourceRoot: 'apps/wiki/src/modules/notifications/server',
+    entryFile: 'apps/wiki/src/modules/notifications/server/consumer.ts',
+    importPath: '@/modules/notifications/server/consumer',
+    additionalEntries: [{
+      entryFile: 'apps/wiki/src/modules/notifications/server/security.ts',
+      importPath: '@/modules/notifications/server/security',
+    }, {
+      entryFile: 'apps/wiki/src/modules/notifications/server/rules.ts',
+      importPath: '@/modules/notifications/server/rules',
+    }],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.contracts',
+    sourceRoot: 'apps/wiki/src/modules/notifications/server/contracts.ts',
+    entryFile: 'apps/wiki/src/modules/notifications/server/contracts.ts',
+    importPath: '@/modules/notifications/server/contracts',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.provider',
+    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
+    entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
+    importPath: '#wiki/provider/notifications',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.notifications.actors',
+    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications',
+    entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/actors.ts',
+    importPath: '@/platform/providers/cloudflare/notifications/actors',
+    additionalEntries: [{
+      entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/socket.ts',
+      importPath: '@/platform/providers/cloudflare/notifications/socket',
+    }],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.notifications.server',
+    sourceRoot: 'apps/workshop/src/modules/notifications/server',
+    entryFile: 'apps/workshop/src/modules/notifications/server/handlers.ts',
+    importPath: '@/modules/notifications/server/handlers',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.notifications.ui',
+    sourceRoot: 'apps/workshop/src/modules/notifications/ui',
+    entryFile: 'apps/workshop/src/modules/notifications/ui/administration-page.tsx',
+    importPath: '@/modules/notifications/ui/administration-page',
+    runtimeKind: 'client',
+  },
+  {
+    id: 'workshop.notifications.provider',
+    sourceRoot: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
+    entryFile: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
+    importPath: '#workshop/provider/notifications',
+    runtimeKind: 'server',
+  },
+];
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
   {
@@ -1047,13 +1130,16 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
     runtimeKind: 'widget'
   },
   {
-    id: 'catalog.embed',
-    sourceRoot: 'apps/scripts/src/modules/catalog/embed',
-    entryFile: 'apps/scripts/src/modules/catalog/embed/index.ts',
-    importPath: '@/modules/catalog/embed',
+    id: 'platform.embed',
+    sourceRoot: 'apps/scripts/src/platform/embed',
+    entryFile: 'apps/scripts/src/platform/embed/index.ts',
+    importPath: '@/platform/embed',
     additionalEntries: [{
-      entryFile: 'apps/scripts/src/modules/catalog/embed/host-theme.ts',
-      importPath: '@/modules/catalog/embed/host-theme',
+      entryFile: 'apps/scripts/src/platform/embed/host-theme.ts',
+      importPath: '@/platform/embed/host-theme',
+    }, {
+      entryFile: 'apps/scripts/src/platform/embed/locale.ts',
+      importPath: '@/platform/embed/locale',
     }],
     runtimeKind: 'browser-safe'
   }
@@ -1113,6 +1199,56 @@ const checkIpEntries: PublicEntryDefinition[] = [
 
 
 const workshopEntries: PublicEntryDefinition[] = [
+  {
+    id: 'workshop.registry.action-slots',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
+    entryFile: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
+    importPath: '@/modules/registry/ui/ConsumerRegistryActionSlots',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.shell.application-messages',
+    sourceRoot: 'apps/workshop/src/modules/shell/application-messages.ts',
+    entryFile: 'apps/workshop/src/modules/shell/application-messages.ts',
+    importPath: '@/modules/shell/application-messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.local-preview.messages',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
+    importPath: '@/modules/local-preview/ui/messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.local-preview.explorer-messages',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/explorer-messages.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/explorer-messages.ts',
+    importPath: '@/modules/local-preview/ui/components/explorer-messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.local-preview.graph-messages',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/graph-messages.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/graph-messages.ts',
+    importPath: '@/modules/local-preview/ui/components/graph-messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.local-preview.workspace-messages',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/workspace-messages.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/workspace-messages.ts',
+    importPath: '@/modules/local-preview/ui/components/workspace-messages',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.registry.messages',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/messages.ts',
+    entryFile: 'apps/workshop/src/modules/registry/ui/messages.ts',
+    importPath: '@/modules/registry/ui/messages',
+    runtimeKind: 'browser-safe',
+  },
+
   {
     id: 'workshop.local-preview.resolver-wasm',
     sourceRoot: 'apps/workshop/generated/resolver',
@@ -1854,6 +1990,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/administration/ui',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/administration/ui/admin-page.tsx',
+        importPath: '@/modules/administration/ui/admin-page',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/administration/ui/administration.css',
         importPath: '@/modules/administration/ui/administration.css',
       },
@@ -1904,6 +2044,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
         importPath:
           '@/modules/identity/server/read-only-request-identity',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/identity/server/read-only-identity.ts',
+        importPath: '@/modules/identity/server/read-only-identity',
       },
       {
         entryFile: 'apps/workshop/src/modules/identity/server/runtime.ts',
@@ -2161,6 +2305,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
       },
       {
+        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/workshop-preview-failure-messages.ts',
+        importPath: '@/modules/local-preview/ui/session/workshop-preview-failure-messages',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewRegistryPages.tsx',
         importPath:
@@ -2228,6 +2376,12 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
         importPath:
           '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent',
       },
       {
         entryFile:
@@ -2752,12 +2906,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
-        importPath:
-          '@/modules/registry/ui/ConsumerRegistryActionSlots',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
         importPath: '@/modules/registry/ui/registry.css',
       },
@@ -2812,7 +2960,7 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/ui/template-markdown',
       },
     ],
-    runtimeKind: 'browser-safe',
+    runtimeKind: 'client',
   },
   {
     id: 'workshop.registry.ui.client',
@@ -3215,12 +3363,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/client/review-error-view.tsx',
-        importPath:
-          '@/modules/review/ui/client/review-error-view',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx',
         importPath:
           '@/modules/review/ui/client/inline-data-state',
@@ -3256,8 +3398,28 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/shell/ui',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/TextCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/TextCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/MarkdownCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/CssCodeEditor.tsx',
+        importPath: '@/modules/shell/ui/text-code-editor/CssCodeEditor',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/MarkdownViewTabs.tsx',
+        importPath: '@/modules/shell/ui/MarkdownViewTabs',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopFailureDetails.tsx',
         importPath: '@/modules/shell/ui/WorkshopFailureDetails',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopCopyErrorButton.tsx',
+        importPath: '@/modules/shell/ui/WorkshopCopyErrorButton',
       },
       {
         entryFile:
@@ -3283,6 +3445,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx',
         importPath: '@/modules/shell/ui/WorkshopDataScopeBridge',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopNotificationProvider.tsx',
+        importPath: '@/modules/shell/ui/WorkshopNotificationProvider',
       },
       {
         entryFile:
@@ -3624,11 +3790,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability/server',
     entryFile: 'apps/workshop/src/platform/observability/server/index.ts',
     importPath: '@/platform/observability/server',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/platform/observability/server/reporter.ts',
-      importPath: '@/platform/observability/server/reporter',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/server/reporter.ts',
+        importPath: '@/platform/observability/server/reporter',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/server/failure-phase.ts',
+        importPath: '@/platform/observability/server/failure-phase',
+      },
+    ],
     runtimeKind: 'server',
   },
   {
@@ -3668,6 +3841,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/workflow-dispatch',
     entryFile: 'apps/workshop/src/platform/workflow-dispatch/index.ts',
     importPath: '@/platform/workflow-dispatch',
+    additionalEntries: [{
+      entryFile: 'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
+      importPath: '@/platform/workflow-dispatch/runtime',
+    }],
     runtimeKind: 'server',
   },
   {
@@ -3842,11 +4019,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/platform/providers/vercel/production-access',
       },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/workflow-dispatch-runtime.ts',
-        importPath: '@/platform/providers/workflow-dispatch-runtime',
-      },
     ],
     runtimeKind: 'server',
   },
@@ -3985,13 +4157,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
-    id: 'workshop.browser-crypto-presentation',
-    sourceRoot: 'apps/workshop/src/platform/browser-crypto-presentation.ts',
-    entryFile: 'apps/workshop/src/platform/browser-crypto-presentation.ts',
-    importPath: '@/platform/browser-crypto-presentation',
-    runtimeKind: 'browser-safe',
-  },
-  {
     id: 'workshop.browser-timers',
     sourceRoot: 'apps/workshop/src/platform/browser',
     entryFile: 'apps/workshop/src/platform/browser/timers.ts',
@@ -4015,6 +4180,7 @@ const workshopEntries: PublicEntryDefinition[] = [
 ]
 
 const privateAreas: PrivateAreaDefinition[] = [
+  { id: 'i18n.internal', sourceRoot: 'packages/i18n/src', runtimeKind: 'browser-safe' },
   { id: 'catalog-data.versions.build', sourceRoot: 'packages/catalog-data/src/versions', runtimeKind: 'build' },
   {
     id: 'shared.testing',
@@ -4159,7 +4325,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog-data.workshop-card-manifests-definition', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.authoring.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.ui', to: 'catalog.opening.contracts' },
-  { from: 'scripts.character-creator', to: 'catalog.embed' },
+  { from: 'scripts.character-creator', to: 'platform.embed' },
   { from: 'scripts.character-creator', to: 'catalog.modal.embed.protocol' },
   { from: 'scripts.character-creator', to: 'ui.tokens' },
   { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
@@ -4202,6 +4368,8 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.ui.client', to: 'ui.grid-reflow' },
   { from: 'workshop.registry.ui.client', to: 'ui.live-grid-reflow' },
   { from: 'workshop.registry.ui.client', to: 'ui.reveal' },
+  { from: 'workshop.registry.ui.client', to: 'ui.app-entrance' },
+  { from: 'workshop.shell.ui', to: 'ui.app-entrance' },
   { from: 'workshop.registry.ui.client', to: 'ui.grid-geometry' },
   { from: 'workshop.registry.ui.client', to: 'ui.page-scroll-progress' },
   { from: 'workshop.registry.ui.client', to: 'ui.use-document-shuffle-seed' },
@@ -4512,7 +4680,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.terms.widget', to: 'catalog.terms.index' },
   { from: 'catalog.terms.widget', to: 'catalog.terms.popover' },
   { from: 'catalog.terms.widget', to: 'catalog.modal.embed.protocol' },
-  { from: 'catalog.terms.widget', to: 'catalog.embed' },
+  { from: 'catalog.terms.widget', to: 'platform.embed' },
   { from: 'catalog.terms.widget', to: 'platform.embedded' },
   { from: 'catalog.terms.widget', to: 'scripts.workshop.tavern' },
   { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
@@ -4566,10 +4734,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.server.redis.scripts', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.protocol' },
-  { from: 'catalog.applause.widget', to: 'catalog.embed' },
+  { from: 'catalog.applause.widget', to: 'platform.embed' },
   { from: 'catalog.applause.widget', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.applause.widget', to: 'platform.embedded' },
-  { from: 'catalog.embed', to: 'catalog.modal.embed.protocol' },
+  { from: 'platform.embed', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.protocol', to: 'catalog.images' },
   { from: 'catalog.sharing.domain', to: 'catalog.versioning' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.domain' },
@@ -4714,7 +4882,7 @@ const uiEntryFamilySourceIds = [
   'platform.embedded',
   'catalog.terms.widget',
   'catalog.applause.widget',
-  'catalog.embed',
+  'platform.embed',
   'catalog.data.server',
   'catalog-data.image-normalizer',
   'catalog-data.artifacts',
@@ -4729,6 +4897,7 @@ const uiEntryFamilySourceIds = [
   'ui.button',
   'ui.checkbox',
   'ui.dialog',
+  'ui.drawer',
   'ui.field',
   'ui.feedback',
   'ui.input',
@@ -4743,7 +4912,6 @@ const uiEntryFamilySourceIds = [
   'ui.legal-consent',
   'ui.mobile-shell',
   'ui.native-select',
-  'ui.navigation-menu',
   'ui.popover',
   'ui.select',
   'ui.scroll-to-top-on-navigation',
@@ -4751,11 +4919,14 @@ const uiEntryFamilySourceIds = [
   'ui.sheet',
   'ui.textarea',
   'ui.theme',
+  'ui.toast',
   'ui.toggle',
   'ui.toggle-group',
   'ui.window-virtualizer',
   'ui.reveal',
   'ui.reveal-styles',
+  'ui.app-entrance',
+  'ui.app-entrance-styles',
   'ui.skeleton-styles',
   'ui.grid-geometry',
   'ui.cn',
@@ -4764,6 +4935,8 @@ const uiEntryFamilySourceIds = [
   'ui.mobile-shell-styles',
   'ui.account-settings-dialog-styles',
   'ui.dialog-styles',
+  'ui.drawer-styles',
+  'ui.toast-styles',
   'ui.legal-consent-styles',
 ] as const;
 
@@ -4774,6 +4947,7 @@ const uiEntryFamilyTargetIds = [
   'ui.button',
   'ui.checkbox',
   'ui.dialog',
+  'ui.drawer',
   'ui.field',
   'ui.feedback',
   'ui.input',
@@ -4788,7 +4962,6 @@ const uiEntryFamilyTargetIds = [
   'ui.legal-consent',
   'ui.mobile-shell',
   'ui.native-select',
-  'ui.navigation-menu',
   'ui.popover',
   'ui.select',
   'ui.scroll-to-top-on-navigation',
@@ -4796,11 +4969,14 @@ const uiEntryFamilyTargetIds = [
   'ui.sheet',
   'ui.textarea',
   'ui.theme',
+  'ui.toast',
   'ui.toggle',
   'ui.toggle-group',
   'ui.window-virtualizer',
   'ui.reveal',
   'ui.reveal-styles',
+  'ui.app-entrance',
+  'ui.app-entrance-styles',
   'ui.skeleton-styles',
   'ui.grid-geometry',
   'ui.cn',
@@ -4809,6 +4985,8 @@ const uiEntryFamilyTargetIds = [
   'ui.mobile-shell-styles',
   'ui.account-settings-dialog-styles',
   'ui.dialog-styles',
+  'ui.drawer-styles',
+  'ui.toast-styles',
   'ui.legal-consent-styles',
 ] as const;
 
@@ -4820,7 +4998,23 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 ];
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
+  { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.publication.workflow', to: 'monitoring.tracing' },
+  { from: 'workshop.database.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.identity.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.registry.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.authoring.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.validation.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.browser-json', to: 'monitoring.failure-phase' },
+  { from: 'platform.redis.server', to: 'monitoring.failure-phase' },
+  { from: 'wiki.monitoring.server', to: 'monitoring.failure-phase' },
+  { from: 'catalog.applause.server', to: 'monitoring.failure-phase' },
+  { from: 'catalog.applause.server', to: 'monitoring.tracing' },
   { from: 'monitoring.server', to: 'schema.runtime-environment' },
+  { from: 'workshop.observability', to: 'monitoring.sentry' },
+  { from: 'workshop.observability.client', to: 'monitoring.sentry' },
+  { from: 'scripts.workshop.tavern', to: 'monitoring.sentry' },
   { from: 'wiki.monitoring.server', to: 'catalog.applause.server' },
   { from: 'wiki.monitoring.server', to: 'platform.redis.server' },
   { from: 'workshop.monitoring.server', to: 'catalog.applause.protocol' },
@@ -4943,6 +5137,8 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.access.server', to: 'shared-auth.principal-server' },
+  { from: 'workshop.access.server', to: 'workshop.observability.server' },
+  { from: 'workshop.access.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.access.server', to: 'shared-auth.session-server' },
   { from: 'workshop.access.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.resolution.domain', to: 'catalog.versioning' },
@@ -5067,6 +5263,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
+  { from: 'workshop.authoring.ui', to: 'ui.toast' },
   { from: 'workshop.authoring.ui', to: 'ui.window-virtualizer' },
   {
     from: 'workshop.authoring.ui',
@@ -5190,6 +5387,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.panel', to: 'ui.button' },
   { from: 'workshop.local-preview.panel', to: 'ui.grid-reflow' },
   { from: 'workshop.local-preview.panel', to: 'ui.mobile-shell' },
+  { from: 'workshop.local-preview.panel', to: 'ui.toast' },
   { from: 'workshop.local-preview.panel', to: 'workshop.shell.ui' },
   { from: 'workshop.administration.routes', to: 'workshop.content.domain' },
   { from: 'workshop.administration.routes', to: 'workshop.administration.domain' },
@@ -5302,9 +5500,6 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.registry.client', to: 'catalog.modal.embed.protocol' },
-  { from: 'workshop.registry.ui.client', to: 'workshop.browser-crypto-presentation' },
-  { from: 'workshop.local-preview.session', to: 'workshop.browser-crypto-presentation' },
-  { from: 'workshop.browser-crypto-presentation', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.registry.client', to: 'workshop.browser-timers' },
   { from: 'workshop.registry.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.client', to: 'workshop.registry.domain' },
@@ -5437,10 +5632,13 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.popover' },
+  { from: 'workshop.local-preview.session', to: 'ui.toast' },
   { from: 'workshop.local-preview.components', to: 'workshop.providers.client' },
   { from: 'workshop.registry.session', to: 'ui.feedback' },
+  { from: 'workshop.registry.session', to: 'ui.toast' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
+  { from: 'workshop.shell.ui', to: 'ui.drawer' },
   { from: 'workshop.shell.ui', to: 'ui.intent-prefetch-link' },
   { from: 'workshop.shell.ui', to: 'ui.legal-consent' },
   { from: 'workshop.shell.ui', to: 'ui.mobile-shell' },
@@ -5475,6 +5673,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   },
   { from: 'workshop.shell.ui', to: 'workshop.observability' },
   { from: 'workshop.authoring.server', to: 'workshop.observability' },
+  { from: 'workshop.authoring.server', to: 'workshop.observability.server' },
   { from: 'workshop.authoring.ui', to: 'workshop.observability' },
   { from: 'workshop.client-data', to: 'workshop.observability' },
   { from: 'workshop.local-preview.client', to: 'workshop.client-data' },
@@ -5500,6 +5699,8 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.blob', to: 'workshop.blob.url-policy' },
   { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.database.server', to: 'workshop.providers.server' },
+  { from: 'workshop.identity.server', to: 'workshop.observability.server' },
+  { from: 'workshop.validation.server', to: 'workshop.observability.server' },
   {
     from: 'workshop.database.schema',
     to: 'workshop.workflow-dispatch.policy',
@@ -5563,6 +5764,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.providers.server' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.contract' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.schema' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.server' },
@@ -5716,7 +5918,7 @@ const sharedAuthAllowedEdges = [
     from: 'scripts.workshop.tavern',
     to: 'catalog-data.workshop-character-pools',
   },
-  { from: 'scripts.workshop.tavern', to: 'catalog.embed' },
+  { from: 'scripts.workshop.tavern', to: 'platform.embed' },
   { from: 'scripts.workshop.tavern', to: 'platform.embedded' },
   { from: 'shared-auth.browser', to: 'shared-auth.contracts' },
   { from: 'auth.client', to: 'shared-auth.browser' },
@@ -5859,6 +6061,157 @@ const schemaEntryFamilyTargetIds = [
 
 const allowedEntryFamilies: AllowedEntryFamily[] = [
   {
+    id: 'i18n-core-entry-family',
+    sourceIds: [
+      'auth.discord-oauth.server',
+      'auth.ui',
+      'catalog-data.term-summaries.prompt',
+      'catalog.applause.client',
+      'catalog.applause.ui',
+      'catalog.changelog.ui',
+      'catalog.character-detail.ui',
+      'catalog.character.ui',
+      'platform.embed',
+      'catalog.fortune.ui',
+      'catalog.gallery.client',
+      'catalog.gallery.ui',
+      'catalog.lore.ui',
+      'catalog.modal.client',
+      'catalog.modal.embed.client',
+      'catalog.modal.loading',
+      'catalog.modal.messages',
+      'catalog.modal.portrait-controls',
+      'catalog.modal.ui',
+      'catalog.opening.contracts',
+      'catalog.preferences.client',
+      'catalog.preferences.ui',
+      'catalog.sharing.ui',
+      'catalog.terms.popover',
+      'catalog.terms.popover.markdown',
+      'check-ip.badge.server',
+      'i18n.browser',
+      'i18n.internal',
+      'i18n.react',
+      'i18n.middleware',
+      'i18n.routing',
+      'scripts.character-creator',
+      'shared-auth.browser',
+      'shared-auth.contracts',
+      'ui.account-settings-dialog',
+      'ui.legal-consent',
+      'ui.messages',
+      'workshop.access.ui',
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.content.domain',
+      'workshop.local-preview.client',
+      'workshop.local-preview.components',
+      'workshop.local-preview.explorer-messages',
+      'workshop.local-preview.graph-messages',
+      'workshop.local-preview.messages',
+      'workshop.local-preview.workspace-messages',
+      'workshop.local-preview.panel',
+      'workshop.local-preview.session',
+      'workshop.registry.domain',
+      'workshop.registry.messages',
+      'workshop.registry.ui.client',
+      'workshop.review.ui',
+      'workshop.review.ui.client',
+      'workshop.review.ui.data',
+      'workshop.shell.application-messages',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['i18n.core'],
+  },
+  {
+    id: 'i18n-browser-entry-family',
+    sourceIds: [
+      'platform.embed',
+      'i18n.react',
+      'scripts.character-creator',
+    ],
+    targetIds: ['i18n.browser'],
+  },
+  {
+    id: 'i18n-react-entry-family',
+    sourceIds: [
+      'auth.client',
+      'auth.ui',
+      'catalog.applause.client',
+      'catalog.applause.ui',
+      'catalog.changelog.ui',
+      'catalog.character-detail.ui',
+      'catalog.character.ui',
+      'catalog.fortune.ui',
+      'catalog.gallery.client',
+      'catalog.gallery.ui',
+      'catalog.lore.ui',
+      'catalog.modal.client',
+      'catalog.modal.embed.client',
+      'catalog.modal.entry',
+      'catalog.modal.frame',
+      'catalog.modal.loading',
+      'catalog.modal.media',
+      'catalog.modal.portrait-controls',
+      'catalog.modal.ui',
+      'catalog.preferences.ui',
+      'catalog.sharing.ui',
+      'catalog.terms.popover.markdown',
+      'ui.account-settings-dialog',
+      'ui.dialog',
+      'ui.drawer',
+      'ui.feedback',
+      'ui.legal-consent',
+      'ui.mobile-shell',
+      'ui.page-scroll-progress',
+      'ui.search-mode',
+      'ui.sheet',
+      'ui.theme',
+      'ui.toast',
+      'ui.topbar',
+      'workshop.access.ui',
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.local-preview.components',
+      'workshop.local-preview.panel',
+      'workshop.local-preview.session',
+      'workshop.registry.session',
+      'workshop.registry.ui',
+      'workshop.registry.ui.client',
+      'workshop.review.ui',
+      'workshop.review.ui.client',
+      'workshop.review.ui.data',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['i18n.react'],
+  },
+  {
+    id: 'localized-public-pathnames',
+    sourceIds: [
+      'catalog.gallery.client', 'catalog.preferences.ui', 'catalog.lore.ui',
+      'workshop.shell.ui', 'workshop.authoring.ui', 'workshop.local-preview.panel', 'workshop.registry.ui.client',
+    ],
+    targetIds: ['i18n.routing'],
+  },
+  {
+    id: 'wiki-public-navigation',
+    sourceIds: ['catalog.changelog.client', 'catalog.changelog.modal-opening', 'catalog.gallery.client'],
+    targetIds: ['platform.navigation'],
+  },
+  {
+    id: 'workshop-public-navigation',
+    sourceIds: [
+      'workshop.administration.ui',
+      'workshop.authoring.ui',
+      'workshop.local-preview.panel',
+      'workshop.registry.ui.client',
+      'workshop.review.ui.client',
+      'workshop.review.ui.routes',
+      'workshop.shell.ui',
+    ],
+    targetIds: ['workshop.navigation'],
+  },
+  {
     id: 'ui-entry-family',
     sourceIds: uiEntryFamilySourceIds,
     targetIds: uiEntryFamilyTargetIds,
@@ -5871,7 +6224,69 @@ const allowedEntryFamilies: AllowedEntryFamily[] = [
 ];
 
 const schemaAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'workshop.registry.action-slots', to: 'workshop.registry.domain' },
+  ...['workshop.registry.ui', 'workshop.registry.ui.client', 'workshop.authoring.ui', 'workshop.local-preview.components', 'workshop.local-preview.panel', 'workshop.local-preview.session'].map((from) => ({ from, to: 'workshop.registry.action-slots' })),
+  ...['workshop.local-preview.components', 'workshop.local-preview.session', 'workshop.local-preview.panel', 'workshop.local-preview.view-model'].map((from) => ({ from, to: 'workshop.local-preview.messages' })),
+  ...['workshop.local-preview.components', 'workshop.local-preview.panel', 'workshop.local-preview.graph-messages', 'workshop.local-preview.workspace-messages'].map((from) => ({ from, to: 'workshop.local-preview.explorer-messages' })),
+  { from: 'workshop.local-preview.explorer-messages', to: 'workshop.local-preview.messages' },
+  { from: 'workshop.local-preview.components', to: 'workshop.local-preview.graph-messages' },
+  ...['workshop.local-preview.components', 'workshop.local-preview.panel'].map((from) => ({ from, to: 'workshop.local-preview.workspace-messages' })),
+  ...['workshop.registry.ui', 'workshop.registry.ui.client', 'workshop.registry.session'].map((from) => ({ from, to: 'workshop.registry.messages' })),
+
+  ...uiEntries.filter((entry) => entry.id !== 'ui.messages').map((entry) => ({ from: entry.id, to: 'ui.messages' })),
+  ...['catalog.modal.media', 'catalog.modal.frame', 'catalog.modal.entry', 'catalog.modal.portrait-controls'].map((from) => ({ from, to: 'catalog.modal.messages' })),
   { from: 'schema.canonical-json', to: 'schema.text' },
+  { from: 'i18n.browser', to: 'i18n.internal' },
+  { from: 'i18n.middleware', to: 'i18n.internal' },
+];
+
+const notificationAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'catalog.gallery.client', to: 'notifications.ui-notification-center' },
+  { from: 'workshop.shell.ui', to: 'notifications.ui-notification-center' },
+  { from: 'notifications.contracts', to: 'schema.text' },
+  { from: 'notifications.contracts', to: 'schema.versioned-envelope' },
+  { from: 'notifications.ui-notification-center', to: 'notifications.contracts' },
+  { from: 'notifications.ui-notification-center', to: 'i18n.core' },
+  { from: 'notifications.ui-notification-center', to: 'i18n.react' },
+  { from: 'notifications.ui-notification-center', to: 'ui.button' },
+  { from: 'notifications.ui-notification-center', to: 'ui.cn' },
+  { from: 'notifications.ui-notification-center', to: 'ui.dialog' },
+  { from: 'notifications.ui-notification-center', to: 'ui.drawer' },
+  { from: 'notifications.ui-notification-center', to: 'ui.markdown' },
+  { from: 'notifications.ui-notification-center', to: 'ui.mobile-shell' },
+  { from: 'notifications.ui-notification-center', to: 'ui.toast' },
+  { from: 'wiki.notifications.contracts', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.contracts', to: 'schema.versioned-envelope' },
+  { from: 'wiki.notifications.server', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.server', to: 'schema.canonical-json' },
+  { from: 'wiki.notifications.server', to: 'platform.http' },
+  { from: 'wiki.notifications.server', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.server', to: 'wiki.notifications.provider' },
+  { from: 'wiki.notifications.server', to: 'shared-auth.session-config' },
+  { from: 'wiki.notifications.server', to: 'shared-auth.session-server' },
+  { from: 'wiki.notifications.provider', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'wiki.notifications.contracts' },
+  { from: 'wiki.notifications.actors', to: 'wiki.notifications.server' },
+  { from: 'wiki.notifications.actors', to: 'schema.canonical-json' },
+  { from: 'platform.providers.server', to: 'wiki.notifications.contracts' },
+  { from: 'workshop.notifications.server', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.server', to: 'workshop.identity.domain' },
+  { from: 'workshop.notifications.server', to: 'workshop.browser-json' },
+  { from: 'workshop.notifications.provider', to: 'workshop.notifications.server' },
+  { from: 'workshop.notifications.provider', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.ui', to: 'notifications.contracts' },
+  { from: 'workshop.notifications.ui', to: 'workshop.administration.ui' },
+  { from: 'workshop.notifications.ui', to: 'workshop.shell.ui' },
+  { from: 'workshop.notifications.ui', to: 'i18n.core' },
+  { from: 'workshop.notifications.ui', to: 'i18n.react' },
+  { from: 'workshop.notifications.ui', to: 'ui.button' },
+  { from: 'workshop.notifications.ui', to: 'ui.dialog' },
+  { from: 'workshop.notifications.ui', to: 'ui.input' },
+  { from: 'workshop.notifications.ui', to: 'ui.textarea' },
+  { from: 'workshop.notifications.ui', to: 'ui.markdown' },
+  { from: 'workshop.providers.server', to: 'notifications.contracts' },
+  { from: 'workshop.providers.server', to: 'workshop.notifications.server' },
 ];
 
 
@@ -5895,9 +6310,11 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/notifications/src',
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/i18n/src',
     'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
@@ -5920,9 +6337,11 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/notifications/src',
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/i18n/src',
     'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
@@ -5936,9 +6355,12 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...scriptsPackageEntries,
     ...catalogDataEntries,
     ...schemaEntries,
+    ...i18nEntries,
     ...ruleEngineEntries,
     ...searchEntries,
     ...webmcpEntries,
+    ...notificationEntries,
+    ...notificationAppEntries,
     ...monitoringEntries,
     ...checkIpEntries,
     ...sharedAuthEntries,
@@ -5966,5 +6388,6 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...agentKnowledgeAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,
+    ...notificationAllowedEdges,
   ],
 };

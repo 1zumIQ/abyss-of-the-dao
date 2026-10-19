@@ -1,13 +1,10 @@
 'use client';
 
-import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
-import type {
-  WorkshopRegistrySnapshotFailureReason,
-} from '@/modules/registry/client';
-import type {
-  WorkshopRegistryFailureCategory,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
+import type { WorkshopRegistryFailureCategory } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import { registryMessages } from '@/modules/registry/ui/messages';
 
 export type WorkshopRegistryFailurePresentation = Readonly<{
   category: WorkshopRegistryFailureCategory;
@@ -15,79 +12,83 @@ export type WorkshopRegistryFailurePresentation = Readonly<{
   description: string;
 }>;
 
-const PRESENTATIONS = Object.freeze({
-  compatibility: Object.freeze({
-    category: 'compatibility',
-    ...presentWorkshopCryptoFailure('CRYPTO_ALGORITHM_UNSUPPORTED'),
-  }),
-  runtime: Object.freeze({
-    category: 'runtime',
-    ...presentWorkshopCryptoFailure('CRYPTO_OPERATION_FAILED'),
-  }),
-  connectivity: Object.freeze({
-    category: 'connectivity',
-    title: '暂时无法连接公开目录',
-    description: '目录服务或网络暂时不可用。请稍后重试，无需刷新页面。',
-  }),
-  freshness: Object.freeze({
-    category: 'freshness',
-    title: '公开目录版本暂不可用',
-    description: '当前目录已过期或暂时不可用，请稍后重新加载。',
-  }),
-  integrity: Object.freeze({
-    category: 'integrity',
-    title: '公开目录内容校验未通过',
-    description: '收到的目录内容不完整，或与已签名版本不一致。请稍后重试。',
-  }),
-  trust: Object.freeze({
-    category: 'trust',
-    title: '公开目录安全校验未通过',
-    description: '暂时无法确认目录来源，请稍后重试；若仍失败，请提供诊断信息反馈问题。',
-  }),
-  unknown: Object.freeze({
-    category: 'unknown',
-    title: '公开目录暂时无法加载',
-    description: '暂时无法确认公开目录状态。请稍后重试，无需刷新页面。',
-  }),
-} satisfies Record<
-  WorkshopRegistryFailureCategory,
-  WorkshopRegistryFailurePresentation
->);
+type RegistryMessageKey = keyof typeof registryMessages.en;
+
+const FAILURE_MESSAGE_KEYS = {
+  compatibility: {
+    title: 'registryVerificationUnsupportedTitle',
+    description: 'registryVerificationUnsupportedDescription',
+  },
+  runtime: {
+    title: 'registryVerificationFailedTitle',
+    description: 'registryVerificationFailedDescription',
+  },
+  connectivity: {
+    title: 'cannot_connect_to_the_public_directory',
+    description: 'the_directory_service_or_network_is_temporarily_unavailable_retry_late',
+  },
+  freshness: {
+    title: 'public_directory_version_temporarily_unavailable',
+    description: 'the_current_directory_expired_or_is_temporarily_unavailable_reload_it_',
+  },
+  integrity: {
+    title: 'public_directory_content_validation_failed',
+    description: 'directory_content_is_incomplete_or_does_not_match_the_signed_version_r',
+  },
+  trust: {
+    title: 'public_directory_security_validation_failed',
+    description: 'the_directory_source_cannot_be_verified_retry_later_and_report_persist',
+  },
+  unknown: {
+    title: 'public_directory_temporarily_unavailable',
+    description: 'the_directory_status_cannot_be_verified_retry_later_refreshing_the_pag',
+  },
+} as const satisfies Record<WorkshopRegistryFailureCategory, Readonly<{
+  title: RegistryMessageKey;
+  description: RegistryMessageKey;
+}>>;
 
 export function presentWorkshopRegistryFailure(
   reason: WorkshopRegistrySnapshotFailureReason | null,
+  locale: Locale = DEFAULT_LOCALE,
 ): WorkshopRegistryFailurePresentation {
   switch (reason) {
     case 'CRYPTO_UNAVAILABLE':
     case 'CRYPTO_ALGORITHM_UNSUPPORTED':
-      return PRESENTATIONS.compatibility;
+      return presentWorkshopRegistryFailureCategory('compatibility', locale);
     case 'CRYPTO_OPERATION_FAILED':
-      return PRESENTATIONS.runtime;
+      return presentWorkshopRegistryFailureCategory('runtime', locale);
     case 'DESCRIPTOR_SOURCE_UNAVAILABLE':
     case 'INDEX_SOURCE_UNAVAILABLE':
-      return PRESENTATIONS.connectivity;
+      return presentWorkshopRegistryFailureCategory('connectivity', locale);
     case 'DESCRIPTOR_EXPIRED':
     case 'DESCRIPTOR_NOT_YET_VALID':
-      return PRESENTATIONS.freshness;
+      return presentWorkshopRegistryFailureCategory('freshness', locale);
     case 'DESCRIPTOR_RESPONSE_INVALID':
     case 'INDEX_RESPONSE_INVALID':
     case 'INDEX_INTEGRITY_INVALID':
-      return PRESENTATIONS.integrity;
+      return presentWorkshopRegistryFailureCategory('integrity', locale);
     case 'BUILD_TRUST_INVALID':
     case 'DESCRIPTOR_KEY_UNTRUSTED':
     case 'DESCRIPTOR_SIGNATURE_INVALID':
     case 'DESCRIPTOR_TRUST_MISMATCH':
-      return PRESENTATIONS.trust;
+      return presentWorkshopRegistryFailureCategory('trust', locale);
     case 'SNAPSHOT_ABORTED':
     case 'UNKNOWN':
     case null:
     default:
-      return PRESENTATIONS.unknown;
+      return presentWorkshopRegistryFailureCategory('unknown', locale);
   }
 }
 
 export function presentWorkshopRegistryFailureCategory(
   category: WorkshopRegistryFailureCategory,
+  locale: Locale = DEFAULT_LOCALE,
 ): WorkshopRegistryFailurePresentation {
-  return PRESENTATIONS[category];
+  const keys = FAILURE_MESSAGE_KEYS[category];
+  return {
+    category,
+    title: translate(registryMessages, locale, keys.title),
+    description: translate(registryMessages, locale, keys.description),
+  };
 }

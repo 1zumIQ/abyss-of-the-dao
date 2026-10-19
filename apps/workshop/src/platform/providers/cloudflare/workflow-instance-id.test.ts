@@ -25,7 +25,7 @@ describe('Cloudflare Workflow instance IDs', () => {
     'rejects an invalid provider boundary value: %s',
     (businessId) => {
       expect(() => cloudflareWorkflowInstanceId('validation', businessId))
-        .toThrow('Cloudflare Workflow instance ID is invalid');
+        .toThrow(TypeError);
     },
   );
 });

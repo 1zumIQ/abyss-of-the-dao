@@ -1,5 +1,4 @@
 'use client';
-
 import {
   workshopAuthoringDashboardEnvelopeReaderSchema,
   type WorkshopAuthoringDashboardV1,

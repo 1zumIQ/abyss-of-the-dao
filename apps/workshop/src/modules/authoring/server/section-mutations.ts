@@ -45,6 +45,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@/modules/authoring/domain/section-size';
+import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain';
 import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import {
   requireWorkshopCapability,
@@ -59,6 +60,7 @@ import {
 } from './drizzle-draft-write';
 import {
   unwrapWorkshopAuthoringPersistenceResult,
+  type AuthoringDraftMutation,
   type MutateAuthoringDraftRecord,
   type MutatedAuthoringDraft,
 } from './persistence';
@@ -112,6 +114,29 @@ async function mutate<Result>(
   );
 }
 
+type DraftSectionChange = Omit<AuthoringDraftMutation<null>, 'identityDelta' | 'result'>
+  & Partial<Pick<AuthoringDraftMutation<null>, 'identityDelta'>>;
+
+/** Persists a result-free section change; callers check capability and size first. */
+async function saveDraftChange(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  target: Readonly<{ draftId: string; expectedRevision: number }>,
+  options: WorkshopSectionMutationOptions,
+  reduce: (currentDraft: ReadonlyAuthoringDraftDataV2) => DraftSectionChange,
+): Promise<SavedAuthoringDraft> {
+  return (await mutate(transaction, {
+    actor,
+    draftId: target.draftId,
+    expectedRevision: target.expectedRevision,
+    reduce: (currentDraft) => ({
+      identityDelta: EMPTY_IDENTITY_DELTA,
+      ...reduce(currentDraft),
+      result: null,
+    }),
+  }, options.profile)).savedDraft;
+}
+
 export async function updateWorkshopDraftBasic(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
@@ -119,17 +144,10 @@ export async function updateWorkshopDraftBasic(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: updateDraftBasic(currentDraft, command.data),
-      changedSlices: BASIC_SLICE,
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftBasic(currentDraft, command.data),
+    changedSlices: BASIC_SLICE,
+  }));
 }
 
 export async function updateWorkshopDraftReadme(
@@ -140,17 +158,10 @@ export async function updateWorkshopDraftReadme(
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringReadmeSize(command.data.readme);
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: updateDraftReadme(currentDraft, command.data.readme),
-      changedSlices: README_SLICE,
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftReadme(currentDraft, command.data.readme),
+    changedSlices: README_SLICE,
+  }));
 }
 
 export async function createWorkshopDraftStyle(
@@ -161,17 +172,10 @@ export async function createWorkshopDraftStyle(
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringStyleSize(command.data.content);
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
-      changedSlices: styleSlices(command.data.path, true),
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
+    changedSlices: styleSlices(command.data.path, true),
+  }));
 }
 
 export async function updateWorkshopDraftStyle(
@@ -182,17 +186,10 @@ export async function updateWorkshopDraftStyle(
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringStyleSize(command.data.content);
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
-      changedSlices: styleSlices(command.data.path),
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
+    changedSlices: styleSlices(command.data.path),
+  }));
 }
 
 export async function deleteWorkshopDraftStyle(
@@ -202,17 +199,10 @@ export async function deleteWorkshopDraftStyle(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: deleteDraftStyle(currentDraft, command.data.path),
-      changedSlices: styleSlices(command.data.path, true),
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: deleteDraftStyle(currentDraft, command.data.path),
+    changedSlices: styleSlices(command.data.path, true),
+  }));
 }
 
 export async function reorderWorkshopDraftStyles(
@@ -222,17 +212,10 @@ export async function reorderWorkshopDraftStyles(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
-      changedSlices: ORDERING_SLICE,
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
+    changedSlices: ORDERING_SLICE,
+  }));
 }
 
 function entryIdentities(options: WorkshopSectionMutationOptions) {
@@ -276,37 +259,31 @@ export async function importWorkshopDraftEntries(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => {
-      const imported = importDraftEntries(currentDraft, command.data, entryIdentities(options));
-      for (const entryId of imported.createdEntryIds) {
-        const entry = imported.draft.entries[entryId];
-        if (!entry) {
-          throw new WorkshopAuthoringError(
-            'DRAFT_DATA_INVALID',
-            'Imported Workshop entry is missing',
-          );
-        }
-        requireWorkshopAuthoringEntrySize(entry);
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+    const imported = importDraftEntries(currentDraft, command.data, entryIdentities(options));
+    for (const entryId of imported.createdEntryIds) {
+      const entry = imported.draft.entries[entryId];
+      if (!entry) {
+        throw new WorkshopAuthoringError(
+          'DRAFT_DATA_INVALID',
+          'Imported Workshop entry is missing',
+        );
       }
-      return {
-        draft: imported.draft,
-        changedSlices: entrySlices([
-          ...imported.createdEntryIds,
-          ...imported.deletedEntryIds,
-        ], true),
-        identityDelta: {
-          ...EMPTY_IDENTITY_DELTA,
-          createdEntryIds: imported.createdEntryIds,
-          deletedEntryIds: imported.deletedEntryIds,
-        },
-        result: null,
-      };
-    },
-  }, options.profile)).savedDraft;
+      requireWorkshopAuthoringEntrySize(entry);
+    }
+    return {
+      draft: imported.draft,
+      changedSlices: entrySlices([
+        ...imported.createdEntryIds,
+        ...imported.deletedEntryIds,
+      ], true),
+      identityDelta: {
+        ...EMPTY_IDENTITY_DELTA,
+        createdEntryIds: imported.createdEntryIds,
+        deletedEntryIds: imported.deletedEntryIds,
+      },
+    };
+  });
 }
 
 export async function updateWorkshopDraftEntry(
@@ -317,17 +294,10 @@ export async function updateWorkshopDraftEntry(
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringEntrySize(command.data.entry);
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-      changedSlices: entrySlices([command.data.entryId]),
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
+    changedSlices: entrySlices([command.data.entryId]),
+  }));
 }
 
 export async function convertWorkshopDraftEntry(
@@ -337,17 +307,10 @@ export async function convertWorkshopDraftEntry(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
-      changedSlices: entrySlices([command.data.entryId]),
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
+    changedSlices: entrySlices([command.data.entryId]),
+  }));
 }
 
 export async function deleteWorkshopDraftEntry(
@@ -373,20 +336,14 @@ export async function deleteWorkshopDraftEntries(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: deleteDraftEntries(currentDraft, command.data.entryIds),
-      changedSlices: entrySlices(command.data.entryIds, true),
-      identityDelta: {
-        ...EMPTY_IDENTITY_DELTA,
-        deletedEntryIds: command.data.entryIds,
-      },
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: deleteDraftEntries(currentDraft, command.data.entryIds),
+    changedSlices: entrySlices(command.data.entryIds, true),
+    identityDelta: {
+      ...EMPTY_IDENTITY_DELTA,
+      deletedEntryIds: command.data.entryIds,
+    },
+  }));
 }
 
 export async function disableWorkshopDraftEntryRecursion(
@@ -396,20 +353,10 @@ export async function disableWorkshopDraftEntryRecursion(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => {
-      const { draft, affectedEntryIds } = disableDraftEntryRecursion(currentDraft);
-      return {
-        draft,
-        changedSlices: entrySlices(affectedEntryIds),
-        identityDelta: EMPTY_IDENTITY_DELTA,
-        result: null,
-      };
-    },
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+    const { draft, affectedEntryIds } = disableDraftEntryRecursion(currentDraft);
+    return { draft, changedSlices: entrySlices(affectedEntryIds) };
+  });
 }
 
 export async function reorderWorkshopDraftEntries(
@@ -419,27 +366,25 @@ export async function reorderWorkshopDraftEntries(
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return (await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({
-      draft: reorderDraftEntries(currentDraft, command.data),
-      changedSlices: ORDERING_SLICE,
-      identityDelta: EMPTY_IDENTITY_DELTA,
-      result: null,
-    }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: reorderDraftEntries(currentDraft, command.data),
+    changedSlices: ORDERING_SLICE,
+  }));
 }
 
-export async function updateWorkshopDraftOpeningPresets(actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, command: UpdateDraftOpeningPresetsCommandV2, options: WorkshopSectionMutationOptions = {}): Promise<SavedAuthoringDraft> {
+export async function updateWorkshopDraftOpeningPresets(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: UpdateDraftOpeningPresetsCommandV2,
+  options: WorkshopSectionMutationOptions = {},
+): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringOpeningPresetsWriteSize({
     openingPresets: command.data.openingPresets,
     openingPresetOrder: command.data.openingPresetOrder,
   });
-  return (await mutate(transaction, {
-    actor, draftId: command.data.draftId, expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => ({ draft: updateDraftOpeningPresets(currentDraft, command.data), changedSlices: [{ kind: 'opening_presets', itemKey: '' }], identityDelta: EMPTY_IDENTITY_DELTA, result: null }),
-  }, options.profile)).savedDraft;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftOpeningPresets(currentDraft, command.data),
+    changedSlices: [{ kind: 'opening_presets', itemKey: '' }],
+  }));
 }

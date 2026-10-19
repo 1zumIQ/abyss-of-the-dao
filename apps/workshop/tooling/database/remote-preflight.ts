@@ -1,12 +1,10 @@
-import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless';
+import { Pool, type PoolClient } from 'pg';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import WebSocket from 'ws';
 
 import {
-  loadWorkshopMigrationConnection,
-  type WorkshopMigrationEnvironmentVariable,
+  loadWorkshopPostgresConfiguration,
 } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
@@ -14,7 +12,7 @@ import {
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
 } from './migration-plumbing';
-import { withNeonPoolClient } from './neon-pool-session';
+import { withPostgresPoolClient } from './postgres-pool-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,
@@ -33,30 +31,13 @@ export type WorkshopRemoteDatabasePreflightSession = Readonly<{
   ) => Promise<WorkshopRemoteDatabaseQueryResult>;
 }>;
 
-const targetConfiguration = Object.freeze({
-  preview: Object.freeze({
-    connectionVariable: 'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
-    projectVariable: 'STORAGE_PREVIEW_NEON_PROJECT_ID',
-  }),
-  production: Object.freeze({
-    connectionVariable: 'STORAGE_PROD_DATABASE_URL_UNPOOLED',
-    projectVariable: 'STORAGE_PROD_NEON_PROJECT_ID',
-  }),
-} satisfies Readonly<Record<
-  WorkshopRemoteDatabaseTarget,
-  Readonly<{
-    connectionVariable: WorkshopMigrationEnvironmentVariable;
-    projectVariable: string;
-  }>
->>);
-
 const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
 const databaseIdentifierSchema = workshopTargetIdentitySchema.shape
   .currentDatabase;
 const providerProjectIdSchema = z.string()
   .min(1)
   .max(255)
-  .regex(/^[A-Za-z0-9_-]+$/u);
+  .regex(/^[A-Za-z0-9_-]+$/u).nullable();
 const tableNameSchema = z.string().regex(/^workshop_[a-z0-9_]+$/u);
 
 const identityRowSchema = workshopTargetIdentitySchema;
@@ -83,6 +64,7 @@ const activityRowSchema = z.object({
   otherClientConnections: decimalSchema,
   nonIdleClientConnections: decimalSchema,
   openTransactions: decimalSchema,
+  unobservableClientConnections: decimalSchema,
 }).strict();
 
 const identitySql = workshopTargetIdentitySql;
@@ -143,11 +125,12 @@ const activitySql = `
 SELECT
   count(*)::text AS "otherClientConnections",
   count(*) FILTER (WHERE state <> 'idle')::text AS "nonIdleClientConnections",
-  count(*) FILTER (WHERE xact_start IS NOT NULL)::text AS "openTransactions"
+  count(*) FILTER (WHERE xact_start IS NOT NULL)::text AS "openTransactions",
+  count(*) FILTER (WHERE state IS NULL)::text AS "unobservableClientConnections"
 FROM pg_catalog.pg_stat_activity
 WHERE datname = current_database()
   AND pid <> pg_backend_pid()
-  AND backend_type = 'client backend'
+  AND (backend_type = 'client backend' OR backend_type IS NULL)
 `;
 
 const statusTables = Object.freeze([
@@ -175,10 +158,11 @@ function quoteCatalogIdentifier(identifier: string): string {
 }
 
 export type WorkshopRemoteDatabasePreflightEvidence = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 2;
   data: Readonly<{
     target: WorkshopRemoteDatabaseTarget;
-    providerProjectId: string;
+    providerProjectId: string | null;
+    roleName: string;
     observedAt: string;
     databaseName: string;
     serverVersion: string;
@@ -209,6 +193,7 @@ export type WorkshopRemoteDatabasePreflightEvidence = Readonly<{
       otherClientConnections: number;
       nonIdleClientConnections: number;
       openTransactions: number;
+      unobservableClientConnections: number;
     }>;
     rowCounts: readonly Readonly<{ table: string; count: string }>[];
     statusCounts: readonly Readonly<{
@@ -231,14 +216,15 @@ export async function readWorkshopRemoteDatabasePreflight(
   input: Readonly<{
     target: WorkshopRemoteDatabaseTarget;
     expectedDatabaseName: string;
-    providerProjectId: string;
+    providerProjectId?: string | null;
     requiredAccess?: 'read-only' | 'read-write';
+    expectedRole?: string;
   }>,
 ): Promise<WorkshopRemoteDatabasePreflightEvidence> {
   const expectedDatabaseName = databaseIdentifierSchema.parse(
     input.expectedDatabaseName,
   );
-  const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId);
+  const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId ?? null);
   const identity = parseSingleRow(identityRowSchema, await session.query(identitySql));
   const state = parseSingleRow(stateRowSchema, await session.query(stateSql));
 
@@ -247,6 +233,7 @@ export async function readWorkshopRemoteDatabasePreflight(
       identity,
       expectedDatabaseName,
       input.requiredAccess,
+      input.expectedRole,
     );
   } catch (error) {
     throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH', {
@@ -297,10 +284,11 @@ export async function readWorkshopRemoteDatabasePreflight(
   const waterline = journalRows.at(-1);
 
   return Object.freeze({
-    schemaVersion: 1,
+    schemaVersion: 2,
     data: Object.freeze({
       target: input.target,
       providerProjectId,
+      roleName: identity.currentRole,
       observedAt: identity.observedAt,
       databaseName: identity.currentDatabase,
       serverVersion: identity.serverVersion,
@@ -333,6 +321,7 @@ export async function readWorkshopRemoteDatabasePreflight(
         otherClientConnections: safeCount(activity.otherClientConnections),
         nonIdleClientConnections: safeCount(activity.nonIdleClientConnections),
         openTransactions: safeCount(activity.openTransactions),
+        unobservableClientConnections: safeCount(activity.unobservableClientConnections),
       }),
       rowCounts: Object.freeze(rowCounts),
       statusCounts: Object.freeze(statusCounts),
@@ -361,13 +350,9 @@ function adaptPoolClient(
 
 async function main(): Promise<void> {
   const target = parseTarget(process.argv[2]);
-  const config = targetConfiguration[target];
-  const connection = loadWorkshopMigrationConnection(config.connectionVariable);
-  const providerProjectId = providerProjectIdSchema.parse(
-    process.env[config.projectVariable],
-  );
+  const connection = loadWorkshopPostgresConfiguration(target);
+  const providerProjectId = connection.providerProjectId;
 
-  neonConfig.webSocketConstructor = WebSocket;
   const pool = new Pool({
     connectionString: connection.connectionString,
     max: 1,
@@ -380,16 +365,20 @@ async function main(): Promise<void> {
     application_name: `daoyuan-workshop-preflight-${target}`,
   });
   try {
-    const evidence = await withNeonPoolClient<PoolClient>(
+    const evidence = await withPostgresPoolClient<PoolClient>(
       pool,
-      (client) => readWorkshopRemoteDatabasePreflight(
-        adaptPoolClient(client),
-        {
-        target,
-        expectedDatabaseName: connection.databaseName,
-        providerProjectId,
-        },
-      ),
+      async (client) => {
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        const result = await readWorkshopRemoteDatabasePreflight(adaptPoolClient(client), {
+          target,
+          expectedDatabaseName: connection.identity.database,
+          expectedRole: connection.identity.role,
+          providerProjectId,
+          requiredAccess: 'read-only',
+        });
+        await client.query('COMMIT');
+        return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
+      },
     );
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   } catch (error) {

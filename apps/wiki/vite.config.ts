@@ -2,12 +2,15 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
+import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
+import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
   ? Object.fromEntries(Object.entries(parseEnv(
@@ -24,12 +27,28 @@ if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== '
 export default defineConfig({
   server: {
     strictPort: true,
+    proxy: workshopDevelopmentProxy(process.env),
+  },
+  environments: {
+    // The server-side dep optimizer externalizes these packages' transitive
+    // deps into bare imports that pnpm's layout cannot resolve from the chunk
+    // location. Server environments load them from source instead; the client
+    // keeps the default pre-bundling (its CJS interop is required).
+    rsc: {
+      build: { sourcemap: true },
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+    },
+    ssr: {
+      build: { sourcemap: true },
+      optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+    },
   },
   resolve: {
     alias: cloudflareProviderAliases,
     conditions: ['cloudflare', 'workerd', 'module', 'browser'],
   },
   plugins: [
+    wikiCloudflareBuildBoundaries(),
     vinext({
       cache: responseStoreAdapter({ mode: 'self-contained' }),
     }),
@@ -39,7 +58,7 @@ export default defineConfig({
         : {}),
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
-      inspectorPort: 9231,
+      inspectorPort: developmentInspectorPort('wiki', process.env),
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],

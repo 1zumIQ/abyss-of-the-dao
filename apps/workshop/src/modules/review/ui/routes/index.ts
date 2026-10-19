@@ -1,3 +1,5 @@
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { Route } from 'next';
 
@@ -31,7 +33,7 @@ function withSearch(pathname: string, search: URLSearchParams): string {
   return value ? `${pathname}?${value}` : pathname;
 }
 
-/* ---- 审核队列 ---- */
+/* Review queue */
 
 function encodeReviewQueueCursor(
   cursor: NonNullable<ListReviewQueueQueryV1['data']['cursor']>,
@@ -55,9 +57,9 @@ function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
 export function reviewQueueFilterPath(
   packageType: 'all' | 'dlc' | 'mod',
 ): Route {
-  return packageType === 'all'
+  return publicPageRoute(packageType === 'all'
     ? '/workshop/review'
-    : `/workshop/review?packageType=${packageType}` as Route;
+    : `/workshop/review?packageType=${packageType}`);
 }
 
 export function reviewQueuePagePath(query: ListReviewQueueQueryV1): Route {
@@ -68,7 +70,7 @@ export function reviewQueueApiPath(query: ListReviewQueueQueryV1): string {
   return withSearch('/workshop/api/review/submissions', queueSearch(query));
 }
 
-/* ---- 提交详情 ---- */
+/* Submission details */
 
 function reviewSubmissionPathname(rawSubmissionId: string): string {
   const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
@@ -177,7 +179,7 @@ export function reviewSubmissionSectionApiPath(
   );
 }
 
-/* ---- 发布记录 ---- */
+/* Publication records */
 
 export function reviewPublicationPagePath(
   releasePublicationId: string,

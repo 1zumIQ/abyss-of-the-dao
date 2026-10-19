@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
@@ -32,12 +35,13 @@ function DialogContent({
   children,
   className,
   closeButtonClassName,
-  closeLabel = '关闭',
+  closeLabel,
   onBackdropClick,
   overlayClassName,
   showCloseButton = true,
   ...props
 }: DialogContentProps) {
+  const t = useTranslations(uiMessages);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} onPointerDown={onBackdropClick} />
@@ -46,7 +50,7 @@ function DialogContent({
         {showCloseButton ? (
           <DialogPrimitive.Close
             className={cn('c-dialog__close', closeButtonClassName)}
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t('close')}
           >
             <X aria-hidden="true" />
           </DialogPrimitive.Close>

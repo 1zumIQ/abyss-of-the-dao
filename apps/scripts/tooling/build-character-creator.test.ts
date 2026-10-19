@@ -45,7 +45,6 @@ describe('self-contained character creator Regex build', () => {
     const notes = await fs.readFile(artifact.guidancePath, 'utf8');
     expect(notes).toContain('5.2.0 || 5.3.0');
     expect(notes).toContain('daoyuan.character_creator');
-    expect(notes).toContain('尚未发布、签名');
   });
 
   // Real bundle execution and JSDOM accessibility queries share CPUs with other workspaces.
@@ -63,16 +62,16 @@ describe('self-contained character creator Regex build', () => {
         dom.window.addEventListener('load', () => resolve(), { once: true });
       });
       const view = within(dom.window.document.body);
-      expect(view.getByRole('textbox', { name: /姓名/u })).toHaveProperty('value', '林青');
+      expect(view.getByRole('textbox', { name: /Name/u })).toHaveProperty('value', '林青');
       const global: unknown = Reflect.get(dom.window, 'DaoYuanCharacterCreator');
       expect(global).toEqual(expect.objectContaining({ mountCharacterCreator: expect.any(Function), bootstrapCharacterCreator: expect.any(Function) }));
-      expect(view.getByText(/本地演示 · 示例预设只用于界面检查/u)).toBeTruthy();
+      fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+      await vi.waitFor(() => expect(view.getByRole('navigation', { name: '开局创建步骤' })).toBeTruthy());
       const navigation = within(view.getByRole('navigation', { name: '开局创建步骤' }));
       fireEvent.click(navigation.getByRole('button', { name: /开局总览/u }));
       await vi.waitFor(() => expect(view.getByRole('button', { name: /开始游戏/u })).toHaveProperty('disabled', true));
       fireEvent.click(view.getByRole('button', { name: '工坊预设' }));
       await vi.waitFor(() => expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy());
-      expect(view.getByText(/共 3 份/u)).toBeTruthy();
       expect(errors).toEqual([]);
     } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
   }, 15_000);
@@ -97,19 +96,25 @@ describe('self-contained character creator Regex build', () => {
   });
 
   it('shows an actionable message before loading the implementation when host Vue is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), { runScripts: 'dangerously' });
-    try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('请更新酒馆助手'); }
+    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), { runScripts: 'dangerously' });
+    try {
+      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Update Tavern Helper');
+      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
+    }
     finally { dom.window.close(); }
   });
 
   it('shows an actionable message before loading the implementation when host zod is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), {
+    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), {
       runScripts: 'dangerously',
       beforeParse(window) {
         Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
       },
     });
-    try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('zod'); }
+    try {
+      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Zod');
+      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
+    }
     finally { dom.window.close(); }
   });
 

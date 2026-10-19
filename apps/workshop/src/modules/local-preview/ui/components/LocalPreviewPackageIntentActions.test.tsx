@@ -19,7 +19,7 @@ function packageNode(
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
     ownerId: PACKAGE_ID,
-    title: '测试扩展',
+    label: { kind: 'named', name: '测试扩展' },
     packageType: 'dlc',
     versions: { installed: VERSION, next: VERSION },
     membership: { installed: true, next: true },
@@ -51,11 +51,11 @@ describe('LocalPreviewPackageIntentActions', () => {
         setPackageIntent={setPackageIntent}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '更新至 v1.2.4' }));
+    fireEvent.click(screen.getByRole('button', { name: "Update to v1.2.4" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID, { operation: 'pin', version: '1.2.4' },
     ));
-    expect(screen.queryByRole('button', { name: `固定 v${VERSION}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Pin v${VERSION}` })).not.toBeInTheDocument();
   });
 
   it('maps pin and unpin states to their existing intents', async () => {
@@ -75,7 +75,7 @@ describe('LocalPreviewPackageIntentActions', () => {
       />,
     );
 
-    const pin = screen.getByRole('button', { name: `固定 v${VERSION}` });
+    const pin = screen.getByRole('button', { name: `Pin v${VERSION}` });
     expect(pin).toHaveTextContent(`v${VERSION}`);
     fireEvent.click(pin);
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
@@ -92,9 +92,9 @@ describe('LocalPreviewPackageIntentActions', () => {
       />,
     );
     const unpin = screen.getByRole('button', {
-      name: `解除固定 v${VERSION}`,
+      name: `Unpin v${VERSION}`,
     });
-    expect(unpin).toHaveTextContent('解锁');
+    expect(unpin).toHaveTextContent("Unlock");
     fireEvent.click(unpin);
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
       PACKAGE_ID,
@@ -119,8 +119,8 @@ describe('LocalPreviewPackageIntentActions', () => {
       />,
     );
 
-    const remove = screen.getByRole('button', { name: '移除 测试扩展' });
-    expect(remove).toHaveAttribute('title', '移除 测试扩展');
+    const remove = screen.getByRole('button', { name: "Remove 测试扩展" });
+    expect(remove).toHaveAttribute('title', "Remove 测试扩展");
     fireEvent.click(remove);
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
       PACKAGE_ID,
@@ -139,7 +139,7 @@ describe('LocalPreviewPackageIntentActions', () => {
         setPackageIntent={setPackageIntent}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '取消准备安装' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel pending installation" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
       PACKAGE_ID,
       { operation: 'clear' },
@@ -157,7 +157,7 @@ describe('LocalPreviewPackageIntentActions', () => {
         setPackageIntent={setPackageIntent}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '保留' }));
+    fireEvent.click(screen.getByRole('button', { name: "Keep" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
       PACKAGE_ID,
       { operation: 'clear' },
@@ -174,9 +174,9 @@ describe('LocalPreviewPackageIntentActions', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: `固定 v${VERSION}` }))
+    expect(screen.getByRole('button', { name: `Pin v${VERSION}` }))
       .toBeDisabled();
-    expect(screen.getByRole('button', { name: '移除 测试扩展' }))
+    expect(screen.getByRole('button', { name: "Remove 测试扩展" }))
       .toBeDisabled();
   });
 });

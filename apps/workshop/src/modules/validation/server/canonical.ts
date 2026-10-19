@@ -23,7 +23,7 @@ import {
 } from '@/modules/validation/domain';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 
-import { cloneAndDeepFreeze, deepFreeze } from './deep-freeze';
+import { deepFreeze } from './deep-freeze';
 
 export class ValidationCanonicalError extends Error {
   constructor(readonly code:
@@ -335,7 +335,7 @@ export function decodeValidationExecutionReport(
 }
 
 export function encodeSubmissionContent(content: SubmissionContentDataV2) {
-  const envelope = cloneAndDeepFreeze(submissionContentCodec.encode(content));
+  const envelope = deepFreeze(submissionContentCodec.encode(content));
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
     envelope,
@@ -348,7 +348,7 @@ export function encodeSubmissionContent(content: SubmissionContentDataV2) {
 export function encodeSubmissionReviewQueueSummary(
   content: SubmissionContentDataV2,
 ) {
-  const envelope = cloneAndDeepFreeze(submissionReviewQueueSummaryCodec.encode({
+  const envelope = deepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,
     packageType: content.package.type,
     version: content.package.version,

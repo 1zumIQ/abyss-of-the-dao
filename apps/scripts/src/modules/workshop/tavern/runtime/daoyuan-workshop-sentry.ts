@@ -3,5 +3,6 @@ export {
   Scope,
   defaultStackParser,
   linkedErrorsIntegration,
+  extraErrorDataIntegration,
   makeFetchTransport,
 } from '@sentry/browser';

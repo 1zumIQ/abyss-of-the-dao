@@ -70,8 +70,13 @@ export default defineConfig({
   // hand-driven WorkflowStep still proves step names, retry limits/delays,
   // and fatal error mapping without sleeping.
   plugins: [workflowStepServiceDoublesPlugin()],
+  ssr: { noExternal: ['next-intl'] },
   resolve: {
     alias: [
+      {
+        find: '#monitoring/tracing-provider',
+        replacement: fileURLToPath(new URL('../../packages/monitoring/src/tracing/cloudflare.ts', import.meta.url)),
+      },
       {
         find: /^@\/modules\/publication\/workflow\/step-service$/u,
         replacement: workflowStepServiceDouble,

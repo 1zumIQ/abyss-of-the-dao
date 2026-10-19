@@ -476,4 +476,35 @@ describe('consumer Registry Index projections', () => {
       },
     })).toThrow();
   });
+
+  it('fills target pages past unavailable paths without losing cursor order', async () => {
+    const base = indexFixture();
+    const noCoreRelease = release(recordId(100), '1.0.0');
+    const index = decodeRegistryIndexWire({
+      ...base,
+      cardManifests: [await loadPublishedCardManifest('5.2.0')],
+      packages: [...base.packages, {
+        packageId: 'dlc:daoyuan.package_00',
+        type: 'dlc', availability: 'available', publisher: null,
+        releases: [{ ...noCoreRelease, dependencies: { [withdrawnPackageId]: '^1.0.0' } }],
+      }].sort((left, right) => left.packageId < right.packageId ? -1 : 1),
+    });
+    const reader = createPublicIndexQuery(index, contentBaseUrl);
+    const page = (cursor: string | null, query = 'package_', limit = 2) => reader.listTargets(
+      registryTargetsQueryCodec.encode({ query, cursor, limit }),
+    );
+    const first = await page(null);
+    expect(first.targets.map(({ targetId }) => targetId)).toEqual([
+      'dlc:daoyuan.package_01', 'dlc:daoyuan.package_02',
+    ]);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await page(first.nextCursor);
+    expect(second.targets.map(({ targetId }) => targetId)).toEqual([
+      'dlc:daoyuan.package_03', 'dlc:daoyuan.package_04',
+    ]);
+    const final = await page(null, 'package_30', 1);
+    expect(final.targets.map(({ targetId }) => targetId)).toEqual(['dlc:daoyuan.package_30']);
+    expect(final.nextCursor).toBeNull();
+  });
+
 });

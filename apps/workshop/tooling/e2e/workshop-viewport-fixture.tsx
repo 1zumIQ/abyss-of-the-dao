@@ -9,7 +9,7 @@ import {
 import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
 import { useWorkshopSafeAreaOwner } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import {
-  WorkshopDrawer, WorkshopDrawerTrigger, WorkshopDrawerContent,
+  WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
   WorkshopDrawerTitle, WorkshopDrawerDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody,
 } from '@/modules/shell/ui/WorkshopOverlay';
@@ -25,18 +25,18 @@ function Link(props: MobileShellLinkComponentProps) {
 
 function ContentRows() {
   return Array.from({ length: 24 }, (_, index) => (
-    <p key={index} style={{ minBlockSize: '4rem' }}>配置内容 {index + 1}</p>
+    <p key={index} style={{ minBlockSize: '4rem' }}>Configuration content {index + 1}</p>
   ));
 }
 
 function ViewportClient() {
   const state = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
   const safeAreaOwner = useWorkshopSafeAreaOwner();
-  const [section, setSection] = useState('配置');
+  const [section, setSection] = useState('Configuration');
   const [action, setAction] = useState('');
   const tabs = [
-    { key: 'home', label: '配置', href: '#configurations', icon: Home },
-    { key: 'library', label: '资料', href: '#library', icon: BookOpen },
+    { key: 'home', label: 'Configuration', href: '#configurations', icon: Home },
+    { key: 'library', label: 'Library', href: '#library', icon: BookOpen },
   ];
   return (
     <div className={safeAreaOwner === 'host'
@@ -47,43 +47,43 @@ function ViewportClient() {
         event.preventDefault();
         const library = anchor.hash === '#library';
         window.history.pushState(null, '', library ? '/workshop/library' : '/workshop/configurations');
-        setSection(library ? '资料' : '配置');
+        setSection(library ? 'Library' : 'Configuration');
       }
     }}>
       <MobileShell title={section} tabs={tabs} linkComponent={Link}>
         <MobileShellTopBarActions>
-          <button type="button" aria-label="关闭工坊" onClick={() => bridge.dismissModal()}>关闭</button>
+          <button type="button" aria-label="Close Workshop" onClick={() => bridge.dismissModal()}>Close</button>
         </MobileShellTopBarActions>
         <header className="c-workshop-header">
-          <nav aria-label="桌面导航">
+          <nav aria-label="Desktop navigation">
             {tabs.map((tab) => <a key={tab.key} href={tab.href}>{tab.label}</a>)}
           </nav>
         </header>
         <main className="c-workshop-main">
-          <p role="status" aria-label="连接状态">{state.status === 'ready' ? '已连接酒馆' : '正在连接酒馆'}</p>
-          <p>当前栏目：{section}</p>
-          <label>配置名称<input aria-label="配置名称" /></label>
+          <p role="status" aria-label="Connection status">{state.status === 'ready' ? 'Connected to Tavern' : 'Connecting to Tavern'}</p>
+          <p>Current section: {section}</p>
+          <label>Configuration name<input aria-label="Configuration name" /></label>
           <ContentRows />
-          <button type="button" onClick={() => bridge.dismissModal()}>返回酒馆</button>
+          <button type="button" onClick={() => bridge.dismissModal()}>Return to Tavern</button>
           <p aria-live="polite">{action}</p>
-          <button type="button" onClick={() => setAction('末项操作完成')}>末项操作</button>
-          <WorkshopDrawer>
+          <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
+          <WorkshopBottomDrawer>
             <WorkshopDrawerTrigger asChild>
-              <button type="button" className="drawerHandle" aria-label="打开检查与调整">检查与调整</button>
+              <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
             </WorkshopDrawerTrigger>
-            <WorkshopDrawerContent side="bottom" aria-label="检查与调整" closeLabel="关闭检查与调整">
+            <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
-                <WorkshopDrawerTitle>检查与调整</WorkshopDrawerTitle>
-                <WorkshopDrawerDescription>查看配置检查结果。</WorkshopDrawerDescription>
+                <WorkshopDrawerTitle>Checks and adjustments</WorkshopDrawerTitle>
+                <WorkshopDrawerDescription>View configuration check results.</WorkshopDrawerDescription>
               </WorkshopOverlayHeader>
               <WorkshopOverlayBody>
-                <label>检查备注<input aria-label="检查备注" /></label>
+                <label>Check notes<input aria-label="Check notes" /></label>
                 <ContentRows />
-                <button type="button" onClick={() => setAction('抽屉末项操作完成')}>抽屉末项操作</button>
+                <button type="button" onClick={() => setAction('Final drawer action completed')}>Final drawer action</button>
                 <p aria-live="polite">{action}</p>
               </WorkshopOverlayBody>
-            </WorkshopDrawerContent>
-          </WorkshopDrawer>
+            </WorkshopBottomDrawerContent>
+          </WorkshopBottomDrawer>
         </main>
       </MobileShell>
     </div>

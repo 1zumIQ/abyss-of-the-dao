@@ -67,7 +67,9 @@
     "./opening/contracts": "./src/opening/contracts.ts",
     "./opening/directory": "./src/opening/directory.ts",
     "./opening/rules": "./src/opening/rules.ts",
-    "./opening/bridge": "./src/opening/bridge.ts"
+    "./opening/bridge": "./src/opening/bridge.ts",
+    "./opening/messages": "./src/opening/messages.ts",
+    "./modal/messages": "./src/modal/i18n/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -75,9 +77,10 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
-    "@daoyuan/search": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@noble/hashes": "catalog:",
     "@zip.js/zip.js": "catalog:",

@@ -1,24 +1,28 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
 
-import { INITIAL_VISIBLE_ITEMS } from './VirtualizedPackageMasonry';
-import { readDirectoryGridGeometry } from './directory-grid-geometry';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
+
+import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './directory-grid-geometry';
 import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
- * 顺序就绪前的目录骨架:金色发丝进度线加错落微光瓦片(微光与进度线来自
- * `@daoyuan/ui` 的共享原语)。pending 与淡出两种状态都由外层 `c-reveal-completing`
- * 类驱动;`label` 说明这次等待的原因(整理目录内容 / 读取下载量 / 续读完整目录)。
- * 瓦片数按首屏算出(见下方 hook),其余不依赖数据。
+ * The pending skeleton uses the shared shimmer primitive. Its outer completing state controls exit, its label
+ * explains the wait, and its tile count follows the initial viewport. Until it exits it holds the full-site
+ * preloader, so document loads reveal the arranged grid instead of this skeleton.
  */
 export function DirectoryOrderSkeleton({
   exiting,
   itemCount,
-  label = '正在整理目录内容',
+  label: suppliedLabel,
 }: Readonly<{ exiting: boolean; itemCount: number; label?: string }>) {
+  const t = useTranslations(registryMessages);
+  const label = suppliedLabel ?? t("arranging_directory_content");
   const tilesRef = useRef<HTMLDivElement | null>(null);
   const tileCount = useDirectorySkeletonTiles(tilesRef, itemCount);
 
@@ -28,7 +32,7 @@ export function DirectoryOrderSkeleton({
       role="status"
       aria-hidden={exiting || undefined}
     >
-      <div className="c-reveal-progress c-directory-order__progress" aria-hidden="true" />
+      {exiting ? null : <AppEntranceHold />}
       <div
         ref={tilesRef}
         className="c-directory-masonry__initial c-directory-order__tiles"
@@ -48,9 +52,8 @@ export function DirectoryOrderSkeleton({
 }
 
 /**
- * 瓦片数跟着首屏走:水合帧之前只能用瀑布流在量到几何前的静态窗口常量,水合后立刻
- * (布局 effect,首帧之前)换成按真实盒子与视口算出的覆盖数,并在盒子或视口变化时重算。
- * 目录里没有那么多条目时以条目数封顶,免得小结果集被骨架撑长。
+ * Before hydration use the masonry static-window capacity. Measure viewport coverage in a layout effect before
+ * painting and recompute on viewport changes, capped by actual item count.
  */
 function useDirectorySkeletonTiles(
   tilesRef: RefObject<HTMLDivElement | null>,
@@ -69,7 +72,7 @@ function useDirectorySkeletonTiles(
       if (tileHeights.length === 0) return;
       setTileCount(resolveDirectorySkeletonTiles({
         columns: readDirectoryGridGeometry(element, bounds.width).columns,
-        // 读者可能已经滚过骨架顶边,那时最多也只补满一屏。
+        // Readers may have scrolled past the skeleton top; add at most one viewport of tiles.
         firstScreenHeightPx: window.innerHeight - Math.max(0, bounds.top),
         itemCount,
         minTileHeightPx: Math.min(...tileHeights),

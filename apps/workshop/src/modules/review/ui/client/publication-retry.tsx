@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/client/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
@@ -43,6 +46,8 @@ export function PublicationRetry({
   releasePublicationId,
   targetLabel,
 }: PublicationRetryProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const submissionPending = useRef(false);
   const confirmationTrigger = useRef<HTMLButtonElement>(null);
@@ -99,16 +104,16 @@ export function PublicationRetry({
         outcome.error instanceof WorkshopMutationError
           && outcome.error.status === 409
           && outcome.error.code === 'PUBLICATION_NOT_RETRYABLE'
-          ? '当前状态不允许重试'
+          ? translateCopy("publicationretry.theCurrentStatusDoesNotAllowRetries")
           : presentWorkshopMutationFailure(
               outcome.error,
-              '发布重试未登记，请刷新状态后重试',
+              translateCopy("publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd"),
             ),
       );
       return;
     }
 
-    const committedMessage = '重试已登记；发布任务将从当前进度继续执行。';
+    const committedMessage = translateCopy("publicationretry.retryRegisteredPublicationContinuesFromCurrentProgress");
     setCommitted(true);
     setMessage(committedMessage);
     setRefreshing(true);
@@ -118,7 +123,7 @@ export function PublicationRetry({
     if (refresh.status === 'failed') {
       setRefreshFailed(true);
       setMessage(
-        `${committedMessage}页面未能读取最新状态；请只重新读取，不要再次登记重试。`,
+        translateCopy("publicationretry.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) }),
       );
     }
   }
@@ -133,7 +138,7 @@ export function PublicationRetry({
       return;
     }
     setRefreshFailed(false);
-    setMessage('发布重试已登记，最新状态已重新读取。');
+    setMessage(translateCopy("publicationretry.publicationRetryRegisteredLatestStateReloaded"));
   }
 
   return (
@@ -151,15 +156,15 @@ export function PublicationRetry({
           ) : (
             <RotateCcw aria-hidden="true" data-icon="inline-start" />
           )}
-          {pending ? '正在登记重试…' : committed ? '发布重试已登记' : '重试发布'}
+          {pending ? translateCopy("publicationretry.registeringRetry") : committed ? translateCopy("publicationretry.publicationRetryRegistered") : translateCopy("publicationretry.retryPublication")}
         </Button>
         {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
         {committed && refreshFailed ? (
           <RefreshActionButton
-            label="重新读取发布状态"
+            label={translateCopy("publicationretry.reloadPublicationStatus")}
             onClick={refreshCommittedPublication}
             pending={refreshing}
-            pendingLabel="正在重新读取发布状态"
+            pendingLabel={translateCopy("publicationretry.reloadingPublicationStatus")}
           />
         ) : null}
       </div>
@@ -182,7 +187,7 @@ export function PublicationRetry({
           if (!pending) setConfirmationOpen(open);
         }}
         open={!disabled && confirmationOpen}
-        policy={publicationRetryConfirmationPolicy(targetLabel)}
+        policy={publicationRetryConfirmationPolicy(targetLabel, locale)}
       />
     </>
   );

@@ -52,17 +52,17 @@ type CleanupHttpErrorCode = z.infer<typeof cleanupTransportErrorCodeSchema>
   | WorkshopCleanupAdministrationErrorCode;
 
 const errorMappings = Object.freeze({
-  INVALID_REQUEST: { status: 400, message: '清理管理请求无效。' },
-  PAYLOAD_TOO_LARGE: { status: 413, message: '清理管理请求过大。' },
-  UNSUPPORTED_MEDIA_TYPE: { status: 415, message: '清理管理请求格式不受支持。' },
-  AUTHENTICATION_REQUIRED: { status: 401, message: '需要已验证的主站登录。' },
-  FORBIDDEN: { status: 403, message: '当前账号没有清理管理权限。' },
-  NOT_FOUND: { status: 404, message: '请求的清理资源不存在。' },
-  SERVICE_UNAVAILABLE: { status: 503, message: '清理管理服务暂时不可用。' },
-  CLEANUP_RESOURCE_NOT_FOUND: { status: 404, message: '请求的清理资源不存在。' },
-  CLEANUP_STATE_CONFLICT: { status: 409, message: '清理状态已变化，请重新读取。' },
-  MUTATION_ID_CONFLICT: { status: 409, message: '本次操作标识已被其他命令使用。' },
-  CLEANUP_DATA_INTEGRITY_FAILED: { status: 503, message: '清理管理服务暂时不可用。' },
+  INVALID_REQUEST: { status: 400, message: 'Invalid cleanup administration request.' },
+  PAYLOAD_TOO_LARGE: { status: 413, message: 'Cleanup administration request is too large.' },
+  UNSUPPORTED_MEDIA_TYPE: { status: 415, message: 'Unsupported cleanup administration request format.' },
+  AUTHENTICATION_REQUIRED: { status: 401, message: 'A verified main-site session is required.' },
+  FORBIDDEN: { status: 403, message: 'This account does not have cleanup administration permission.' },
+  NOT_FOUND: { status: 404, message: 'The requested cleanup resource does not exist.' },
+  SERVICE_UNAVAILABLE: { status: 503, message: 'Cleanup administration is temporarily unavailable.' },
+  CLEANUP_RESOURCE_NOT_FOUND: { status: 404, message: 'The requested cleanup resource does not exist.' },
+  CLEANUP_STATE_CONFLICT: { status: 409, message: 'Cleanup state has changed. Reload before continuing.' },
+  MUTATION_ID_CONFLICT: { status: 409, message: 'This mutation ID has already been used by another command.' },
+  CLEANUP_DATA_INTEGRITY_FAILED: { status: 503, message: 'Cleanup administration is temporarily unavailable.' },
 } as const satisfies Record<CleanupHttpErrorCode, Readonly<{
   status: number;
   message: string;

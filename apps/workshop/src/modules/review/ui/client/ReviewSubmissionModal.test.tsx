@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   ReviewSubmissionEntryRawTransportV1,
@@ -12,7 +12,7 @@ import {
   type ReviewSubmissionModalDetail,
 } from './ReviewSubmissionModal';
 
-// 完整世界书实体(契约必填字段齐全),与 entries.test.ts 的 fixture 同构。
+// Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
 const worldbookRaw: ReviewSubmissionEntryRawTransportV1 = {
   entryId: 'entry_worldbook_1',
   type: 'worldbook',
@@ -113,9 +113,9 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '雪原世界书' })).toBeInTheDocument();
-    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
     expect(screen.getByText('正文内容')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '打开完整条目 JSON' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Open complete entry JSON" })).toHaveAttribute(
       'href',
       expect.stringContaining('/entries/entry_worldbook_1'),
     );
@@ -139,7 +139,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeInTheDocument();
-    expect(screen.getByText('查找正则')).toBeInTheDocument();
+    expect(screen.getByText("Find Regex")).toBeInTheDocument();
     expect(screen.getByText('/a/g')).toBeInTheDocument();
   });
 
@@ -160,25 +160,28 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(
-      screen.getByText('条目内容不符合当前结构,仅显示原始 JSON。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/"unexpected": "shape"/u)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+      .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
   });
 
-  it('shows a loading and a failure state without losing the dialog shell', () => {
+  it('keeps the loading dialog usable and lets a failed read be retried', () => {
+    const onRetry = vi.fn();
     const { rerender } = render(
       <ReviewSubmissionModal
         assetPreviewById={new Map()}
         detail={null}
         failed={false}
         onClose={() => {}}
-        onRetry={() => {}}
+        onRetry={onRetry}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
         title="entry_worldbook_1"
       />,
     );
 
-    expect(screen.getByRole('dialog')).toHaveTextContent('正在读取详情…');
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('status'));
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
 
     rerender(
       <ReviewSubmissionModal
@@ -186,12 +189,14 @@ describe('ReviewSubmissionModal', () => {
         detail={null}
         failed
         onClose={() => {}}
-        onRetry={() => {}}
+        onRetry={onRetry}
         submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
         title="entry_worldbook_1"
       />,
     );
 
-    expect(screen.getByRole('button', { name: '重新读取' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

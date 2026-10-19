@@ -1,5 +1,9 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { messages } from '@/app/composition/lore/messages';
+import { useTranslations } from '@daoyuan/i18n/react';
+
 import {
   useCallback,
   useDeferredValue,
@@ -9,7 +13,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import {
   groupRankedLoreEntries,
 } from './lore-filtering';
@@ -44,7 +48,8 @@ export function LoreCatalogShell({
   groups,
   children,
 }: LoreCatalogShellProps) {
-  const pathname = usePathname();
+  const t = useTranslations(messages);
+  const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
   const query = useMemo(
     () => readLoreSearchQuery(locationSearch),
@@ -58,7 +63,7 @@ export function LoreCatalogShell({
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
   const isEntryRoute = useMemo(
-    () => isLoreEntryPath(pathname ?? ''),
+    () => isLoreEntryPath(pathname),
     [pathname],
   );
   const baseEntries = useMemo(
@@ -102,11 +107,11 @@ export function LoreCatalogShell({
     && !isEntryRoute
     && searchState !== 'loading';
   const directoryStatusLabel = searchState === 'loading'
-    ? '正在加载设定搜索数据'
+    ? t('loadingLoreSearch')
     : isSearchUpdating
-      ? '搜索结果更新中'
+      ? t('updatingSearchResults')
       : searchState === 'error'
-        ? '搜索暂不可用'
+        ? t('searchUnavailable')
         : undefined;
   const inlineSearchState = isEntryRoute
     && (searchState === 'loading' || searchState === 'error')
@@ -141,7 +146,7 @@ export function LoreCatalogShell({
         >
           <section
             className="c-character-detail__reader-panel c-lore-page__reader"
-            aria-label="设定正文"
+            aria-label={t('loreContent')}
           >
             <CatalogSearchProgressStatus
               label={searchProgress && (!isEntryRoute || isSearchUpdating)
@@ -202,6 +207,7 @@ function LoreSearchInlineState({
   onRetry: () => void;
   onReload: () => void;
 }) {
+  const t = useTranslations(messages);
   const isError = state === 'error';
 
   return (
@@ -210,16 +216,16 @@ function LoreSearchInlineState({
       role={isError ? 'alert' : 'status'}
       aria-live="polite"
     >
-      <strong>{isError ? '全文搜索暂不可用' : '正在加载设定搜索数据'}</strong>
+      <strong>{isError ? t('fullTextSearchUnavailable') : t('loadingLoreSearch')}</strong>
       <p>
         {isError
           ? recoverable
-            ? '设定目录仍可浏览，请重新加载搜索数据。'
-            : '搜索数据与当前页面不一致，请刷新页面后再试。'
-          : '设定目录已经可用，搜索结果会在加载完成后一次显示。'}
+            ? t('reloadLoreSearch')
+            : t('searchPageMismatch')
+          : t('loreSearchLoadingExplanation')}
       </p>
       {isError ? (
-        <Button
+        <PillButton
           type="button"
           variant="outline"
           size="sm"
@@ -227,9 +233,9 @@ function LoreSearchInlineState({
           onClick={recoverable ? onRetry : onReload}
         >
           {recoverable
-            ? isRetrying ? '正在重试…' : '重新加载'
-            : '刷新页面'}
-        </Button>
+            ? isRetrying ? t('retrying') : t('reload')
+            : t('refreshPage')}
+        </PillButton>
       ) : null}
     </div>
   );

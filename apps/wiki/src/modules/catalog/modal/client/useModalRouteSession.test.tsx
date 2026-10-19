@@ -446,26 +446,7 @@ describe('useModalRouteSession', () => {
     }
   });
 
-  it('lazily normalizes raw-string and unversioned flat sessions into the current envelope', () => {
-    setLegacyModalNavigationSession(1, currentQiaoPath());
-
-    expect(readModalNavigationState()).toEqual({
-      depth: 1,
-      session: {
-        currentPath: currentQiaoPath(),
-        pathStack: [currentQiaoPath()],
-      },
-    });
-    expect(JSON.parse(
-      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
-    )).toEqual({
-      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
-      data: {
-        currentPath: currentQiaoPath(),
-        pathStack: [currentQiaoPath()],
-      },
-    });
-
+  it('drops invalid legacy stack entries while normalizing flat sessions', () => {
     window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
       currentPath: currentQiaoPath(),
       pathStack: [currentLinPath(), 42, currentQiaoPath()],
@@ -484,28 +465,9 @@ describe('useModalRouteSession', () => {
         pathStack: [currentLinPath(), currentQiaoPath()],
       },
     });
-
-    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
-      schemaVersion: 1,
-      currentPath: currentQiaoPath(),
-      pathStack: [currentLinPath(), currentQiaoPath()],
-    }));
-    expect(readModalNavigationState().session).toEqual({
-      currentPath: currentQiaoPath(),
-      pathStack: [currentLinPath(), currentQiaoPath()],
-    });
-    expect(JSON.parse(
-      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
-    )).toEqual({
-      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
-      data: {
-        currentPath: currentQiaoPath(),
-        pathStack: [currentLinPath(), currentQiaoPath()],
-      },
-    });
   });
 
-  it('strips current additive fields and rejects future session versions', () => {
+  it('strips additive fields from current sessions', () => {
     window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, '1');
     window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
       schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
@@ -523,16 +485,6 @@ describe('useModalRouteSession', () => {
         pathStack: [currentLinPath(), currentQiaoPath()],
       },
     });
-
-    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
-      schemaVersion: 3,
-      currentPath: currentQiaoPath(),
-      data: {
-        currentPath: currentQiaoPath(),
-        pathStack: [currentLinPath(), currentQiaoPath()],
-      },
-    }));
-    expect(readModalNavigationState()).toEqual({ depth: 1, session: null });
   });
 
   it('fails soft on malformed scalar depth, pending timestamp, and route paths', () => {

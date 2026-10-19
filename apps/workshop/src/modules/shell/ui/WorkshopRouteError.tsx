@@ -1,6 +1,7 @@
 'use client';
-
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { StatePanel } from '@/modules/shell/static-ui';
@@ -27,6 +28,8 @@ export function WorkshopRouteError({
   operation,
 }: Readonly<WorkshopRouteErrorProps>) {
   const [report, setReport] = useState<Readonly<{ error: Error; failureId: string | null }> | null>(null);
+  // A route error replaces the page, so a pending site preloader must not hide its retry action.
+  useAppEntranceReadiness({ ready: false, failed: true });
   useEffect(() => {
     let active = true;
     // Keep the reporting SDK out of the error screen's initial render path.
@@ -40,6 +43,7 @@ export function WorkshopRouteError({
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true">
       <StatePanel
+        icon={<CircleAlert strokeWidth={1.5} />}
         title={title}
         description={description}
         action={(
@@ -47,8 +51,8 @@ export function WorkshopRouteError({
             {actionLabel}
           </Button>
         )}
+        details={<WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />}
       />
-      <WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />
     </div>
   );
 }

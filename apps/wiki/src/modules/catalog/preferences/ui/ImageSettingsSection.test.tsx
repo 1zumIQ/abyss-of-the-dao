@@ -19,14 +19,14 @@ describe('ImageSettingsSection', () => {
       </UserPreferencesProvider>,
     );
 
-    const naiToggle = screen.getByRole('switch', { name: 'NAI 图片' });
-    const realToggle = screen.getByRole('switch', { name: '真人图片' });
+    const naiToggle = screen.getByRole('switch', { name: "NAI images" });
+    const realToggle = screen.getByRole('switch', { name: "Photographic images" });
     expect(naiToggle).toHaveAttribute('aria-checked', 'false');
     expect(realToggle).toHaveAttribute('aria-checked', 'false');
 
     await user.click(naiToggle);
     await user.click(realToggle);
-    expect(screen.getByRole('switch', { name: 'NAI 图片' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('switch', { name: '真人图片' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: "NAI images" })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: "Photographic images" })).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -1,5 +1,4 @@
 'use client';
-
 import { useState } from 'react';
 import useSWRImmutable from 'swr/immutable';
 
@@ -12,7 +11,7 @@ import type {
 
 import { getReviewSubmissionSection } from './client';
 
-/** 列表型分区;各自维护独立的分页栈,逐页浏览。 */
+/** List sections each maintain an independent pagination stack. */
 export type ReviewListSectionKind =
   | 'entries'
   | 'assets'
@@ -25,10 +24,7 @@ export type ReviewListSectionPage<K extends ReviewListSectionKind> = Extract<
   { kind: K }
 >;
 
-/**
- * 分区按需读取的所有者:沿用审核发布操作的游标栈模式,当前偏移命中
- * SWRImmutable 缓存(深链回退、前进后退不重复请求),翻页只替换不追加。
- */
+/** On-demand section reads use review cursor-stack semantics. SWRImmutable caches offsets for deep-link and history reuse. Pagination replaces the page rather than appending. */
 export function useReviewSectionPage<K extends ReviewListSectionKind>(
   submissionId: string,
   kind: K,
@@ -53,7 +49,7 @@ export function useReviewSectionPage<K extends ReviewListSectionKind>(
   const nextOffset = page?.nextOffset ?? null;
   return {
     page,
-    /** 当前页偏移;列表页契约只回传 total/nextOffset,起始位置由这里给出。 */
+    /** Current page offset. The list contract returns only total and nextOffset; the client owns the starting offset. */
     offset,
     error: state.error,
     isLoading: state.isLoading,

@@ -1,3 +1,6 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
@@ -17,10 +20,7 @@ import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
 import { packageReleaseGovernanceRoute } from '@/modules/administration/routes';
 
-const packageTypeLabels = Object.freeze({
-  dlc: '官方 DLC',
-  mod: '社区 MOD',
-});
+
 
 export function PackageGovernance({
   actionsDisabled = false,
@@ -37,34 +37,39 @@ export function PackageGovernance({
   packages: WorkshopPackageGovernanceReadModelV1;
   pager?: ReactNode;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const packageTypeLabels = Object.freeze({
+  dlc: translateCopy("officialDlc"),
+  mod: translateCopy("communityMod"),
+});
   return (
-    <section aria-label="已发布内容包" className="l-stack">
+    <section aria-label={translateCopy("packagegovernance.publishedPackages")} className="l-stack">
       <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
         <label className="c-admin-filters__field">
-          <span>内容类型</span>
+          <span>{translateCopy("contentType")}</span>
           <NativeSelect defaultValue={packageType} name="packageType">
-            <NativeSelectOption value="all">全部类型</NativeSelectOption>
-            <NativeSelectOption value="mod">社区 MOD</NativeSelectOption>
-            <NativeSelectOption value="dlc">官方 DLC</NativeSelectOption>
+            <NativeSelectOption value="all">{translateCopy("allTypes")}</NativeSelectOption>
+            <NativeSelectOption value="mod">{translateCopy("communityMod")}</NativeSelectOption>
+            <NativeSelectOption value="dlc">{translateCopy("officialDlc")}</NativeSelectOption>
           </NativeSelect>
         </label>
         <label className="c-admin-filters__field">
-          <span>上架状态</span>
+          <span>{translateCopy("listingStatus")}</span>
           <NativeSelect defaultValue={deletion} name="deletion">
-            <NativeSelectOption value="all">全部状态</NativeSelectOption>
-            <NativeSelectOption value="active">可用</NativeSelectOption>
-            <NativeSelectOption value="deleted">已下架</NativeSelectOption>
+            <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
+            <NativeSelectOption value="active">{translateCopy("available")}</NativeSelectOption>
+            <NativeSelectOption value="deleted">{translateCopy("unlisted")}</NativeSelectOption>
           </NativeSelect>
         </label>
-        <Button type="submit" variant="outline">筛选</Button>
+        <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
       </form>
 
       {packages.items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">没有符合条件的内容</p>
+          <p className="c-empty__title">{translateCopy("noMatchingContent")}</p>
           <p className="c-empty__description">
-            当前筛选条件下没有已发布内容，调整内容类型或上架状态再试。
-          </p>
+            {translateCopy("noPublishedContentMatchesTheseFiltersChangeTheContent")}</p>
         </div>
       ) : (
         <div className="c-rowlist">
@@ -77,40 +82,40 @@ export function PackageGovernance({
                     {packageTypeLabels[item.packageType]}
                   </Badge>
                   <Badge variant={item.availability === 'available' ? 'secondary' : 'destructive'}>
-                    {item.availability === 'available' ? '可用' : '已下架'}
+                    {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
                   </Badge>
                 </div>
                 <p className="c-admin-row__id">
                   {item.ownerPublisherId === null
-                    ? '平台官方内容'
-                    : `发布者 ${item.ownerPublisherId}`}
+                    ? translateCopy("packagegovernance.officialPlatformContent")
+                    : translateCopy("cleanuprow.publisher", { value1: String(item.ownerPublisherId) })}
                 </p>
                 <dl className="c-admin-facts">
                   <div className="c-admin-facts__item">
-                    <dt>最新版本</dt>
+                    <dt>{translateCopy("latestVersion")}</dt>
                     <dd>v{item.latestRelease.version}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>发布时间</dt>
-                    <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt)}</dd>
+                    <dt>{translateCopy("publicationTime")}</dt>
+                    <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt, locale)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>版本数</dt>
+                    <dt>{translateCopy("versionCount")}</dt>
                     <dd>{item.releaseCount}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>首次发布</dt>
-                    <dd>{formatAdministrationDateTime(item.firstPublishedAt)}</dd>
+                    <dt>{translateCopy("firstPublication")}</dt>
+                    <dd>{formatAdministrationDateTime(item.firstPublishedAt, locale)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>状态更新时间</dt>
-                    <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt)}</dd>
+                    <dt>{translateCopy("statusUpdated")}</dt>
+                    <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt, locale)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>下架时间</dt>
+                    <dt>{translateCopy("unlistedAt")}</dt>
                     <dd>
                       {item.availability === 'withdrawn'
-                        ? formatAdministrationDateTime(item.availabilityUpdatedAt)
+                        ? formatAdministrationDateTime(item.availabilityUpdatedAt, locale)
                         : '—'}
                     </dd>
                   </div>
@@ -119,8 +124,7 @@ export function PackageGovernance({
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
                   <WorkshopNavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
-                    管理版本
-                  </WorkshopNavigationLink>
+                    {translateCopy("manageVersions")}</WorkshopNavigationLink>
                 </Button>
                 <PackageModerationAction
                   disabled={actionsDisabled}

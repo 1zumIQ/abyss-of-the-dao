@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import CcIcon from './CcIcon.vue';
 defineProps<{ label: string; disabled?: boolean; iconOnly?: boolean }>();
 </script>
@@ -12,6 +13,6 @@ defineProps<{ label: string; disabled?: boolean; iconOnly?: boolean }>();
     :disabled="disabled"
   >
     <CcIcon name="library" />
-    <span v-if="!iconOnly">预设</span>
+    <span v-if="!iconOnly">{{ ccText('Presets') }}</span>
   </button>
 </template>

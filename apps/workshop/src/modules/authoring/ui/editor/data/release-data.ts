@@ -1,6 +1,11 @@
 'use client';
+import { translate } from '@daoyuan/i18n/core';
 
-import { useCallback, useRef, useState } from 'react';
+
+import { messages } from '@/modules/authoring/ui/editor/messages';
+
+
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
@@ -26,6 +31,7 @@ export function useDraftDiffProjection(
   draftId: string,
   revision: number | null,
 ) {
+
   const state = useSWR(
     revision === null ? null : workshopDataKeys.draftDiff(draftId, revision),
     async () => {
@@ -33,7 +39,7 @@ export function useDraftDiffProjection(
       if (diff.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
-          '版本差异对应的草稿版本已变化',
+          translate(messages, 'en', "usedraftdiffprojection.theDraftVersionForTheVersionDiffHasChanged"),
           200,
         );
       }
@@ -69,6 +75,11 @@ export function useValidationRunPolling(
   // Poll responses repeat while a run stays queued/running; owners only need
   // to hear about identity or progress transitions, not every identical tick.
   const lastNotified = useRef<WorkshopAuthorValidationRunTransportV1 | null>(null);
+  const retryOwner = useRef<string | null>(null);
+  useEffect(() => {
+    retryOwner.current = validationRunId;
+    return () => { retryOwner.current = null; };
+  }, [validationRunId]);
 
   const state = useSWR(
     validationRunId
@@ -91,6 +102,7 @@ export function useValidationRunPolling(
         // cache holds an error, so a dropped retry here would stall polling
         // silently until a manual reload.
         const attemptRevalidate = () => {
+          if (retryOwner.current !== validationRunId) return;
           if (isWorkshopDataPaused()) {
             window.setTimeout(attemptRevalidate, delay);
             return;

@@ -6,52 +6,21 @@ import {
 } from './environment';
 
 describe('Workshop Sentry environment', () => {
-  it('fails closed for invalid enabled DSNs', () => {
-    expect(() => readWorkshopSentryDsn({
-      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
-      SENTRY_DSN: 'invalid',
-    })).not.toThrow();
+  it.each(['false', 'TRUE', undefined])('keeps reporting disabled with flag %s', (enabled) => {
+    const dsn = 'https://public_key@sentry.example/42';
     expect(readWorkshopSentryDsn({
-      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
-      SENTRY_DSN: 'invalid',
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: enabled,
+      SENTRY_DSN: dsn,
     })).toBeNull();
-    expect(readWorkshopBrowserSentryDsn('true', 'invalid')).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://public-key@sentry.example',
-    )).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://public-key@sentry.example/project',
-    )).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://public-key@sentry.example/42',
-    )).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://%61@sentry.example/42',
-    )).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://public_key@sentry.example/42?',
-    )).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'https://public_key@sentry.example/42#',
-    )).toBeNull();
+    expect(readWorkshopBrowserSentryDsn(enabled, dsn)).toBeNull();
   });
 
-  it('accepts only explicitly enabled HTTPS DSNs', () => {
-    const dsn = 'https://public_key@sentry.example/42';
+  it.each(['https://public_key@sentry.example/42', 'invalid'])('uses the shared DSN policy when enabled: %s', (dsn) => {
+    const expected = dsn === 'invalid' ? null : dsn;
     expect(readWorkshopSentryDsn({
       DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
       SENTRY_DSN: dsn,
-    })).toBe(dsn);
-    expect(readWorkshopBrowserSentryDsn('false', dsn)).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(
-      'true',
-      'http://public-key@sentry.example/42',
-    )).toBeNull();
+    })).toBe(expected);
+    expect(readWorkshopBrowserSentryDsn('true', dsn)).toBe(expected);
   });
 });

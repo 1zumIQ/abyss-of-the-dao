@@ -30,13 +30,13 @@ test.afterEach(async ({}, testInfo) => {
 
 async function openWiki(page: Page, name: string) {
   await page.goto('/v53');
-  const button = page.getByRole('button', { name: '搜索人物' });
-  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  const button = page.getByRole('button', { name: "Search characters" });
+  const search = page.getByRole('searchbox', { name: "Search characters" });
   await button.or(search).first().waitFor({ state: 'visible' });
   if (await button.isVisible()) await button.click();
   await search.fill(name);
   await page.waitForURL(`**/v53?q=${encodeURIComponent(name)}`);
-  await page.getByRole('link', { name: `查看 ${name} 详情`, exact: true }).click();
+  await page.getByRole('link', { name: `View ${name} details`, exact: true }).click();
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -73,7 +73,7 @@ async function geometry(dialog: Locator, name: string) {
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
   return {
     frame: (await dialog.boundingBox())!,
-    media: (await dialog.getByRole('button', { name: `预览 ${name} 大图` }).boundingBox())!,
+    media: (await dialog.getByRole('button', { name: `Preview ${name} at full size` }).boundingBox())!,
     pixels: await image.evaluate((node: HTMLImageElement) => {
       const box = node.getBoundingClientRect();
       const fit = getComputedStyle(node).objectFit;
@@ -98,7 +98,7 @@ test('sparse mobile summary ends near its visible title and action', async ({ pa
   const dialog = await openWorkshop(page, name);
   const { frame } = await geometry(dialog, name);
   const title = (await dialog.getByRole('heading', { name, exact: true }).boundingBox())!;
-  const action = (await dialog.getByRole('button', { name: '展开词条正文' }).boundingBox())!;
+  const action = (await dialog.getByRole('button', { name: "Expand entry content" }).boundingBox())!;
   const trailingSpace = frame.y + frame.height - Math.max(title.y + title.height, action.y + action.height);
   const visibleRowHeight = Math.max(title.height, action.height);
   await testInfo.attach('summary-spacing', {
@@ -115,12 +115,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
       test.setTimeout(90_000);
       await page.setViewportSize(viewport);
       const wiki = await openWiki(page, portrait.name);
-      if (portrait.tall) await wiki.getByRole('button', { name: '第 3 张立绘' }).click();
+      if (portrait.tall) await wiki.getByRole('button', { name: "portrait 3" }).click();
       const baseline = await geometry(wiki, portrait.name);
       const workshopPage = await context.newPage();
       await workshopPage.setViewportSize(viewport);
       const workshop = await openWorkshop(workshopPage, portrait.name);
-      if (portrait.tall) await workshop.getByRole('button', { name: '第 2 张立绘' }).click();
+      if (portrait.tall) await workshop.getByRole('button', { name: "portrait 2" }).click();
       const actual = await geometry(workshop, portrait.name);
       await testInfo.attach('rendered-geometry', { body: JSON.stringify({ viewport, baseline, actual }, null, 2), contentType: 'application/json' });
       await page.screenshot({ path: `/tmp/modal-layout-wiki-${portrait.name}-${viewport.width}x${viewport.height}.png` });
@@ -163,16 +163,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
         expect(actual.frame.width).toBeCloseTo(baseline.frame.width, 0);
         expect(actual.media.width).toBeCloseTo(baseline.media.width, 0);
         expect(actual.media.height).toBeCloseTo(baseline.media.height, 0);
-        await workshop.getByRole('button', { name: '第 2 张图片' }).click();
-        await expect(workshop.getByRole('button', { name: '第 2 张图片' })).toHaveAttribute('aria-pressed', 'true');
+        await workshop.getByRole('button', { name: "image 2" }).click();
+        await expect(workshop.getByRole('button', { name: "image 2" })).toHaveAttribute('aria-pressed', 'true');
         await expect(workshop.getByRole('switch')).toHaveCount(0);
-        await workshop.getByRole('button', { name: '展开词条正文' }).click();
+        await workshop.getByRole('button', { name: "Expand entry content" }).click();
       } else {
         const baseline = (await wiki.boundingBox())!;
         const actual = (await workshop.boundingBox())!;
         expect(actual.width).toBeCloseTo(baseline.width, 0);
         expect(actual.height).toBeCloseTo(baseline.height, 0);
-        await expect(workshop.getByRole('button', { name: '展开词条正文' })).toHaveCount(0);
+        await expect(workshop.getByRole('button', { name: "Expand entry content" })).toHaveCount(0);
       }
       await expect(workshop.getByRole('heading', { name: '正文起点' })).toBeVisible();
       inside((await wiki.boundingBox())!, viewport);
@@ -182,7 +182,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
       inside((await lastParagraph.boundingBox())!, viewport);
       await workshopPage.keyboard.press('Escape');
       await expect(workshop).toBeHidden();
-      await expect(workshopPage.getByRole('status')).toContainText('已关闭');
+      await expect(workshopPage.getByRole('status')).toContainText('closed');
     });
   }
 }
@@ -220,9 +220,9 @@ for (const initialHeight of [600, 844]) {
 
     const title = dialog.getByRole('heading', { name, exact: true });
     const image = dialog.getByRole('img', { name, exact: true });
-    const preview = dialog.getByRole('button', { name: `预览 ${name} 大图` });
-    const reveal = dialog.getByRole('button', { name: '展开词条正文' });
-    const close = dialog.getByRole('button', { name: '关闭详情' });
+    const preview = dialog.getByRole('button', { name: `Preview ${name} at full size` });
+    const reveal = dialog.getByRole('button', { name: "Expand entry content" });
+    const close = dialog.getByRole('button', { name: "Close details" });
     // Intersection checks include clipping by the modal and its scroll region,
     // so a nominally in-viewport element in a zero-width card cannot pass.
     // Allow subpixel clipping at the media border; all controls are also exercised.
@@ -233,9 +233,9 @@ for (const initialHeight of [600, 844]) {
     inside(actual.frame, viewport);
 
     await preview.click();
-    const previewDialog = page.getByRole('dialog', { name: `${name} 图片预览` });
+    const previewDialog = page.getByRole('dialog', { name: `${name} image preview` });
     await expect(previewDialog.getByRole('img', { name, exact: true })).toBeVisible();
-    await previewDialog.getByRole('button', { name: '关闭预览' }).click();
+    await previewDialog.getByRole('button', { name: "Close preview" }).click();
     await expect(previewDialog).toBeHidden();
     await expect(preview).toBeFocused();
 
@@ -246,7 +246,7 @@ for (const initialHeight of [600, 844]) {
     await expect(close).toBeInViewport({ ratio: 1 });
     await close.click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('status')).toContainText('已关闭');
+    await expect(page.getByRole('status')).toContainText('closed');
   });
 }
 
@@ -257,7 +257,7 @@ for (const input of ['wheel', 'touch'] as const) {
     const dialog = await openWorkshop(page, name, 'character', { metadata: true });
     const { frame } = await geometry(dialog, name);
     const end = dialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true });
-    const reveal = dialog.getByRole('button', { name: '展开词条正文' });
+    const reveal = dialog.getByRole('button', { name: "Expand entry content" });
     const body = dialog.getByRole('heading', { name: '正文起点' });
     const x = frame.x + frame.width / 2;
     const y = frame.y + frame.height * 0.8;
@@ -292,7 +292,7 @@ for (const input of ['wheel', 'touch'] as const) {
       }
       await expect(reveal).toBeHidden();
       await expect(body).toBeInViewport({ ratio: 1 });
-      await dialog.getByRole('button', { name: '关闭详情' }).click();
+      await dialog.getByRole('button', { name: "Close details" }).click();
       await expect(dialog).toBeHidden();
     } finally {
       await session?.detach();
@@ -305,7 +305,7 @@ test('a very tall portrait uses the remaining viewport budget and retains side s
   await page.setViewportSize(viewport);
   const name = '长图词条';
   const dialog = await openWorkshop(page, name, 'character', { elongated: true });
-  await dialog.getByRole('button', { name: '第 2 张立绘' }).click();
+  await dialog.getByRole('button', { name: "portrait 2" }).click();
   const actual = await geometry(dialog, name);
   expect(actual.pixels.width, 'height-capped image remains uncropped with side space').toBeLessThan(actual.media.width - 2);
   expect(actual.pixels.height).toBeLessThanOrEqual(actual.media.height + 1);
@@ -319,18 +319,18 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   const name = '霖仙怡';
   const dialog = await openWorkshop(page, name);
   const first = await geometry(dialog, name);
-  const secondButton = dialog.getByRole('button', { name: '第 2 张立绘' });
+  const secondButton = dialog.getByRole('button', { name: "portrait 2" });
   await secondButton.click();
   await expect(secondButton).toHaveAttribute('aria-pressed', 'true');
   const second = await geometry(dialog, name);
   expect(Math.abs(second.media.height - first.media.height)).toBeGreaterThan(2);
   const body = dialog.getByRole('heading', { name: '正文起点' });
   await expect(body).toBeHidden();
-  await dialog.getByRole('button', { name: '展开词条正文' }).click();
+  await dialog.getByRole('button', { name: "Expand entry content" }).click();
   await expect(body).toBeVisible();
   const compact = await geometry(dialog, name);
   expect(compact.media.height).toBeLessThan(second.media.height);
-  await dialog.getByRole('button', { name: '第 1 张立绘' }).click();
+  await dialog.getByRole('button', { name: "portrait 1" }).click();
   await expect(body).toBeVisible();
   const switchedCompact = await geometry(dialog, name);
   expect(switchedCompact.media.height).toBeCloseTo(compact.media.height, 0);
@@ -341,7 +341,7 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   const compactBox = (await dialog.boundingBox())!;
   await page.mouse.move(compactBox.x + compactBox.width / 2, compactBox.y + 20);
   await expect.poll(async () => {
-    if (await dialog.getByRole('button', { name: '展开词条正文' }).isVisible()) return true;
+    if (await dialog.getByRole('button', { name: "Expand entry content" }).isVisible()) return true;
     // During expansion the body is already inert while its reveal control is
     // still waiting for the transition to settle. Let that transition finish.
     if (!(await body.isVisible())) return false;
@@ -353,7 +353,7 @@ test('mobile portrait switching preserves the reading intent and can expand agai
       node.scrollTop = 0;
     });
     await page.mouse.wheel(0, -100);
-    return dialog.getByRole('button', { name: '展开词条正文' }).isVisible();
+    return dialog.getByRole('button', { name: "Expand entry content" }).isVisible();
   }).toBe(true);
   const expanded = await geometry(dialog, name);
   expect(expanded.media.height).toBeCloseTo(first.media.height, 0);
@@ -364,10 +364,10 @@ test('mobile portrait switching preserves the reading intent and can expand agai
 test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   const dialog = await openWorkshop(page, '缺图词条', 'missing');
-  const fallback = dialog.getByRole('img', { name: '缺图词条 图片不可用' });
+  const fallback = dialog.getByRole('img', { name: "缺图词条 image unavailable" });
   await expect(fallback).toBeVisible();
   inside((await fallback.boundingBox())!, { width: 390, height: 720 });
-  await dialog.getByRole('button', { name: '展开词条正文' }).click();
+  await dialog.getByRole('button', { name: "Expand entry content" }).click();
   await expect(dialog.getByRole('heading', { name: '正文起点' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -387,16 +387,16 @@ for (const tall of [false, true]) {
     });
     try {
       await page.goto(`${fixture.origin}/ssr${tall ? '?tall' : ''}`, { waitUntil: 'domcontentloaded' });
-      const dialog = page.getByRole('dialog', { name: '服务端画像' });
-      const image = dialog.getByRole('img', { name: '服务端画像' });
-      const trigger = dialog.getByRole('button', { name: '预览 服务端画像 大图' });
+      const dialog = page.getByRole('dialog', { name: 'Server portrait' });
+      const image = dialog.getByRole('img', { name: 'Server portrait' });
+      const trigger = dialog.getByRole('button', { name: "Preview Server portrait at full size" });
       await expect(dialog).toBeVisible();
       expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(0);
       const pendingFrame = (await dialog.boundingBox())!;
       const pendingMedia = (await trigger.boundingBox())!;
       expect(pendingMedia.height).toBeGreaterThan(pendingMedia.width);
       release();
-      const loaded = await geometry(dialog, '服务端画像');
+      const loaded = await geometry(dialog, 'Server portrait');
       expect(loaded.frame).toEqual(pendingFrame);
       expect(loaded.media).toEqual(pendingMedia);
     } finally {

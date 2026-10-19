@@ -38,7 +38,7 @@
   font-size: 0.625rem;
 }
 
-/* 命中区不参与行盒尺寸，避免紧凑帮助入口撑高字段标签与小标题。 */
+/* Help hit targets do not affect line-box sizing, keeping field labels and headings compact. */
 .trigger[data-size="compact"]::before {
   position: absolute;
   inset: -0.1875rem;

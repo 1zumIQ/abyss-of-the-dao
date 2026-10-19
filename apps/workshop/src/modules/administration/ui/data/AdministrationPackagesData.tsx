@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import { useSWRConfig } from 'swr';
 
@@ -24,6 +27,7 @@ import { useAdministrationPackages } from './hooks';
 export function AdministrationPackagesData({
   query,
 }: Readonly<{ query: ListWorkshopPackageGovernanceQueryV1 }>) {
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const pages = useCursorPages({
     initial: { packages: query.cursor },
@@ -42,9 +46,9 @@ export function AdministrationPackagesData({
 
   return (
     <AdministrationPage
-      lead="查看和管理已发布的 MOD 与 DLC。下架或恢复操作都可以撤销，公开目录会随后同步。"
+      lead={translateCopy("administrationpackagesdata.viewAndManagePublishedModsAndDlcUnlistingAnd")}
       section="packages"
-      title="内容管理"
+      title={translateCopy("administrationpackagesdata.contentManagement")}
     >
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
@@ -82,8 +86,8 @@ export function AdministrationPackagesData({
         />
       ) : (
         <AdministrationDataLoading
-          title="正在读取内容管理…"
-          description="正在加载已发布内容与上架状态。"
+          title={translateCopy("administrationpackagesdata.loadingContentManagement")}
+          description={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
         />
       )}
     </AdministrationPage>

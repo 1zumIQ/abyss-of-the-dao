@@ -27,7 +27,7 @@ import { createMaterializedArtifactAdmissionLoader } from '@/modules/registry/se
 import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
 import type { PrivateArtifactFactV1 } from '@/modules/registry/server/artifact-download-runtime';
 import { createWorkshopPrivateArtifactSigner } from '#workshop/provider/artifact-signer';
-import { createWorkshopDownloadRankingRuntimePlatform } from '#workshop/provider/download-ranking-runtime';
+import { createWorkshopDownloadRankingRuntimeCache } from '#workshop/provider/download-ranking-runtime';
 
 // Local synthetic inputs only. No fetch, Redis, database, account credentials,
 // production writes, or remote load. CPU is process user+system, not wall time
@@ -178,7 +178,7 @@ async function run(packageCount: number) {
   };
   const cachedText = JSON.stringify(downloadRankingSnapshotCodec.encode(rankingSnapshot));
   const cacheCalls = { get: 0, set: 0 };
-  const platform = createWorkshopDownloadRankingRuntimePlatform();
+  const runtimeCache = createWorkshopDownloadRankingRuntimeCache();
   const previousCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
   Object.defineProperty(globalThis, 'caches', {
     configurable: true,
@@ -193,13 +193,13 @@ async function run(packageCount: number) {
   };
   const hit = createDownloadRankingService({
     environment: 'preview', loadRegistry: reader, counts: authority,
-    cache: platform.cache, background: { schedule: () => undefined },
+    cache: runtimeCache, background: { schedule: () => undefined },
     now: () => Date.parse(asOf),
   });
   const jobs: Array<() => Promise<void>> = [];
   const miss = createDownloadRankingService({
     environment: 'preview', loadRegistry: reader, counts: authority,
-    cache: { get: async () => null, set: platform.cache.set },
+    cache: { get: async () => null, set: runtimeCache.set },
     background: { schedule: (task) => { jobs.push(task); } },
     now: () => Date.parse(asOf),
   });

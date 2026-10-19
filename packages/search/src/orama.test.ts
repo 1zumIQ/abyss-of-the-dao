@@ -67,6 +67,11 @@ function searchProvider(input: readonly OramaSearchDocument<string>[] = document
 }
 
 describe('Orama search adapter', () => {
+  it('omits unused property sorting indexes from persisted snapshots', async () => {
+    const snapshot: unknown = JSON.parse(await buildOramaSnapshot(documents));
+    expect(snapshot).toHaveProperty('sorting', { enabled: false });
+  });
+
   it('excludes body-only matches in keyword mode while retaining metadata and pinyin', async () => {
     const provider = searchProvider([{ ...documents[0], content: 'bodyneedle lry' }]);
     const signal = new AbortController().signal;

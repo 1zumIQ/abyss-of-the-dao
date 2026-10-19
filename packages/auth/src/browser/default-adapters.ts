@@ -85,7 +85,6 @@ const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
 const envelopeVersionSchema = z.object({
   schemaVersion: z.number().int().positive(),
 });
-const jsonValueSchema = z.json();
 
 function mapHttpFailure(stage: AuthFailureStage, status: number): AuthAdapterFailure {
   if (status === 400) return { kind: 'terminal', stage, reason: 'invalid-request' };
@@ -124,9 +123,9 @@ async function requestJson<Value>(
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
   }
 
-  let value: z.infer<typeof jsonValueSchema>;
+  let value: unknown;
   try {
-    value = jsonValueSchema.parse(await response.json());
+    value = await response.json();
   } catch (error) {
     if (init.signal?.aborted) throw error;
     return {
@@ -435,9 +434,9 @@ function createHttpPort(
           },
         };
       }
-      let value: z.infer<typeof jsonValueSchema>;
+      let value: unknown;
       try {
-        value = jsonValueSchema.parse(await response.json());
+        value = await response.json();
       } catch (error) {
         if (signal?.aborted) throw error;
         return {
@@ -871,7 +870,6 @@ function createSessionBroadcastPort(): AuthSessionBroadcastPort {
 
 function createLifecyclePort(): AuthLifecyclePort {
   return Object.freeze({
-    isEmbeddedContext: () => window.parent !== window,
     isVisible: () => document.visibilityState !== 'hidden',
     subscribeVisible(listener) {
       const onVisible = () => {

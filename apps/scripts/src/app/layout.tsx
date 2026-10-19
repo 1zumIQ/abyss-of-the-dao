@@ -11,7 +11,7 @@ export default async function ScriptsRootLayout({ children }: { children: ReactN
   await connection();
 
   return (
-    <html lang="zh-CN">
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

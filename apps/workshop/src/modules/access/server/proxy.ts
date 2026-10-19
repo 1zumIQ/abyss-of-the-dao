@@ -13,11 +13,14 @@ import {
 import {
   isWorkshopProviderWorkflowMachineRoute,
 } from '#workshop/provider/workflow-machine-route';
+import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
 export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
   '/workshop/access-gate/denied';
+export const WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH =
+  '/workshop/access-gate/unavailable';
 export const WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH =
   '/workshop/embed/access-gate/unauthenticated';
 export const WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH =
@@ -95,6 +98,7 @@ export function classifyWorkshopAccessRequest(
   if (
     pathname === WORKSHOP_ACCESS_GATE_PREPARING_PATH
     || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
+    || pathname === WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH
     || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH
     || pathname === WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH
     || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
@@ -171,25 +175,43 @@ function assertNever(_value: never): never {
   throw new Error('Unhandled Workshop access state');
 }
 
+function isRscTransportRequest(request: NextRequest): boolean {
+  // Next-compatible middleware removes internal Flight headers before Proxy;
+  // the negotiated response media type remains visible in current vinext.
+  return request.headers.get('Accept')
+    ?.split(',')
+    .some((value) => value.trim().split(';', 1)[0]?.toLowerCase() === 'text/x-component')
+    === true;
+}
+
 function rejectedApiResponse(
   result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
+  workflowCallback: boolean,
 ): NextResponse {
   let status: 401 | 403 | 503;
+  let code: string;
+  let message: string;
   switch (result.kind) {
     case 'unauthenticated':
       status = 401;
+      code = 'AUTHENTICATION_REQUIRED';
+      message = 'Sign in to continue to Workshop.';
       break;
     case 'denied':
-      status = 403;
+      status = workflowCallback ? 503 : 403;
+      code = 'WORKSHOP_ACCESS_DENIED';
+      message = 'Workshop access is currently paused for this request. Try again later.';
       break;
     case 'unavailable':
       status = 503;
+      code = 'WORKSHOP_ACCESS_UNAVAILABLE';
+      message = 'Workshop access could not be checked. Try again later.';
       break;
     default:
       return assertNever(result);
   }
   const response = setHeaders(
-    new NextResponse(null, { status }),
+    NextResponse.json({ schemaVersion: 1, data: { code, message } }, { status }),
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
@@ -220,18 +242,25 @@ function rejectedPageResponse(
     case 'unavailable':
       destination.pathname = embedded
         ? WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
-        : WORKSHOP_ACCESS_GATE_PREPARING_PATH;
+        : WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH;
       break;
     default:
       return assertNever(result);
   }
   destination.search = '';
-  if (embedded) destination.searchParams.set('returnTo', returnTo);
+  destination.searchParams.set('returnTo', returnTo);
   destination.hash = '';
-  return setHeaders(
-    NextResponse.rewrite(destination),
+  const status = result.kind === 'unavailable' ? 503 : result.kind === 'denied' ? 403 : 401;
+  const response = setHeaders(
+    NextResponse.rewrite(destination, {
+      // Current vinext treats a non-2xx Flight response as an invalid payload
+      // and hard-navigates. The full document and APIs retain their real status.
+      status: isRscTransportRequest(request) ? 200 : status,
+    }),
     ACCESS_GATE_REJECTION_HEADERS,
   );
+  if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
+  return response;
 }
 
 function disabledZoneResponse(): NextResponse {
@@ -254,24 +283,38 @@ export function createWorkshopAccessProxy(
       request.method,
     );
     if (routeClass === 'outside') return NextResponse.next();
-    if (
-      (dependencies.environment ?? process.env)
-        .DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    ) {
+    const environment = dependencies.environment ?? process.env;
+    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return disabledZoneResponse();
     }
     if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
       'X-Daoyuan-Zone': 'workshop',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     });
-    if (routeClass !== 'user') return NextResponse.next();
+    const databaseConsumer = routeClass === 'registry-artifact-consumer'
+      || routeClass === 'workflow-machine'
+      || (routeClass === 'monitoring-machine'
+        && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
+    let checkDatabaseAdmission = databaseConsumer;
+    if (databaseConsumer) {
+      try {
+        checkDatabaseAdmission = readWorkshopRuntimeEnvironment(environment) === 'production';
+      } catch {
+        // Let the owning policy report an invalid environment and fail closed.
+      }
+    }
+    if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
 
     if ((request.method === 'GET' || request.method === 'HEAD')
       && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {
       return NextResponse.next();
     }
 
-    const access = await dependencies.readAccess(request);
+    const access = await dependencies.readAccess(request, environment, {
+      // Artifact, readiness and Workflow handlers retain their own credential
+      // verification. Flag admission never replaces those owners.
+      allowAnonymous: checkDatabaseAdmission,
+    });
     switch (access.kind) {
       case 'allowed':
         return access.source === 'access-flag'
@@ -280,8 +323,8 @@ export function createWorkshopAccessProxy(
       case 'unauthenticated':
       case 'denied':
       case 'unavailable':
-        return isUserApi(request.nextUrl.pathname)
-          ? rejectedApiResponse(access)
+        return isUserApi(request.nextUrl.pathname) || routeClass === 'workflow-machine'
+          ? rejectedApiResponse(access, routeClass === 'workflow-machine')
           : rejectedPageResponse(request, access);
       default:
         return assertNever(access);

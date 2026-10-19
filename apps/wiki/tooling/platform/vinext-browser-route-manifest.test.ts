@@ -1,3 +1,4 @@
+import { createElement, Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,6 +11,9 @@ import { generateBrowserEntry } from '../../node_modules/vinext/dist/entries/app
 import type { RouteManifest } from '../../node_modules/vinext/dist/routing/app-route-graph.js';
 import {
   canCommitOptimisticRouteTemplate,
+  createOptimisticRouteTemplate,
+  getOptimisticRouteTemplateKey,
+  resolveOptimisticNavigationPayload,
   resolveOptimisticNavigationParamsForHref,
 } from '../../node_modules/vinext/dist/server/app-optimistic-routing.js';
 
@@ -200,6 +204,7 @@ describe('Vinext browser route manifest', () => {
       targetUrlParts: ['workshop', 'drafts', 'current-draft', 'info'],
       template: {
         routeId: browserRouteId,
+        requiresResolvedHref: false,
         omittedLayoutIds: [layoutId],
         omittedBfcacheSegmentIds: [],
         elements: {},
@@ -210,6 +215,30 @@ describe('Vinext browser route manifest', () => {
 
     expect(canCommit(manifest)).toBe(false);
     expect(canCommit(loadProjectedManifest(manifest))).toBe(false);
+  });
+
+  it('keeps direct dynamic templates reusable across route parameters', () => {
+    const manifest = createRouteManifest();
+    manifest.segmentGraph.routes.get(browserRouteId)!.patternParts = [':slug'];
+    manifest.segmentGraph.routes.get(browserRouteId)!.paramNames = ['slug'];
+    const template = createOptimisticRouteTemplate({
+      basePath: '', href: '/first', routeManifest: loadProjectedManifest(manifest),
+      interceptionContext: null, mountedSlotsHeader: null,
+      elements: {
+        __route: 'route:/first', __rootLayout: null,
+        'route:/first': createElement(Suspense, { fallback: 'Loading' }, 'Page'),
+        'page:/first': 'Page',
+      },
+    });
+    expect(template).toMatchObject({ routeId: browserRouteId, requiresResolvedHref: false });
+    const payload = resolveOptimisticNavigationPayload({
+      basePath: '', href: '/second', routeManifest: loadProjectedManifest(manifest),
+      interceptionContext: null, mountedSlotsHeader: null,
+      templates: new Map([[getOptimisticRouteTemplateKey({
+        routeId: browserRouteId, interceptionContext: null, mountedSlotsHeader: null,
+      }), template!]]),
+    });
+    expect(payload?.params).toEqual({ slug: 'second' });
   });
 
   it('preserves encoded route params when an active slot uses the same parameter names', () => {

@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/display/messages';
+
 
 import type { ReviewRelationsSummaryTransportV1 } from '@/modules/review/domain';
 
@@ -7,10 +10,11 @@ export function RelationsPanel({
 }: Readonly<{
   relations?: ReviewRelationsSummaryTransportV1;
 }>) {
+  const translateCopy = useTranslations(messages);
   if (!relations) return null;
   const groups = [
-    ['依赖', relations.dependencies],
-    ['冲突', relations.conflicts],
+    [translateCopy("relationspanel.dependency"), relations.dependencies],
+    [translateCopy("relationspanel.conflict"), relations.conflicts],
   ] as const;
   const depCount = relations.dependencies.length;
   const conflictCount = relations.conflicts.length;
@@ -26,11 +30,9 @@ export function RelationsPanel({
           className="c-panel__title c-pub-side-section__title"
           id="review-relations-title"
         >
-          依赖与冲突
-        </h2>
+          {translateCopy("relationspanel.dependenciesAndConflicts")}</h2>
         <span className="c-pub-side-section__meta">
-          {depCount} 项依赖 · {conflictCount} 项冲突
-        </span>
+          {depCount} {translateCopy("relationspanel.dependencies")}{conflictCount} {translateCopy("relationspanel.conflicts")}</span>
       </div>
       <div className="c-panel__body c-pub-side-section__body l-stack">
         <div className="c-pub-relations">
@@ -38,7 +40,7 @@ export function RelationsPanel({
             <section key={title}>
               <h3>{title}</h3>
               {items.length === 0 ? (
-                <p className="c-faint">无</p>
+                <p className="c-faint">{translateCopy("relationspanel.none")}</p>
               ) : (
                 <dl>
                   {items.map((relation) => (

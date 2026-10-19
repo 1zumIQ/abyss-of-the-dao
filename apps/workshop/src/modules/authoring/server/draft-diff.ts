@@ -1,12 +1,12 @@
 import 'server-only';
 
 import {
-  workshopAuthoringDraftDiffReadModelSchemaV1,
   workshopDraftIdSchema,
   type WorkshopAuthoringDraftDiffReadModelV1,
 } from '@/modules/authoring/domain';
 import {
   createReviewDiffFromProjections,
+  projectContentForReviewDiff,
   projectSubmissionForReviewDiff,
   reviewDiffProjectionSchemaV1,
   type ContentDiffBaselinePort,
@@ -20,6 +20,7 @@ import type {
 import {
   canReadWorkshopAuthoringCurrentDraft,
   type WorkshopAuthoringCurrentDraftSource,
+  type WorkshopAuthoringCurrentDraftSourcePersistence,
 } from './current-draft-source';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -35,15 +36,6 @@ export class WorkshopAuthoringDraftDiffError extends Error {
       : 'The immutable Workshop release baseline cannot be projected for comparison');
     this.name = 'WorkshopAuthoringDraftDiffError';
   }
-}
-
-export type WorkshopAuthoringDraftDiffSource = WorkshopAuthoringCurrentDraftSource;
-
-export interface WorkshopAuthoringDraftDiffPersistence<Transaction> {
-  readDraftDiffSource(
-    transaction: Transaction,
-    draftId: string,
-  ): Promise<WorkshopAuthoringDraftDiffSource | null>;
 }
 
 export type WorkshopAuthoringDraftDiffService<Transaction> = Readonly<{
@@ -62,11 +54,7 @@ export type WorkshopAuthoringDraftDiffRequestService = Readonly<{
   ): Promise<WorkshopAuthoringDraftDiffReadModelV1 | null>;
 }>;
 
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function packageProjection(source: WorkshopAuthoringDraftDiffSource) {
+function packageProjection(source: WorkshopAuthoringCurrentDraftSource) {
   const name = source.packageId.slice(source.packageType === 'dlc' ? 'dlc:'.length : 'mod:'.length);
   return source.packageType === 'dlc'
     ? {
@@ -90,84 +78,31 @@ function packageProjection(source: WorkshopAuthoringDraftDiffSource) {
       };
 }
 
-function relationProjection(
-  relations: Readonly<Record<string, string>>,
-  relation: 'dependency' | 'conflict',
-) {
-  return Object.entries(relations)
-    .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([targetId, range]) => ({
-      relationId: `${relation}:${targetId}`,
-      relation,
-      targetId,
-      range,
-    }));
-}
-
-export function projectAuthoringDraftForReviewDiff(
-  source: WorkshopAuthoringDraftDiffSource,
+/** Drafts may be incomplete, so the projection schema is their comparison gate. */
+function projectAuthoringDraftForReviewDiff(
+  source: WorkshopAuthoringCurrentDraftSource,
 ): ReviewDiffProjectionV1 {
-  const regexIds = new Set(source.draft.ordering.regexOrder);
-  const orderedEntryIds = [
-    ...source.draft.ordering.worldbookOrder,
-    ...source.draft.ordering.regexOrder,
-  ];
-  return reviewDiffProjectionSchemaV1.parse({
-    package: packageProjection(source),
-    openingPresets: source.draft.openingPresets,
-    openingPresetOrder: source.draft.ordering.openingPresetOrder,
-    relations: [
-      ...relationProjection(source.draft.dependencies, 'dependency'),
-      ...relationProjection(source.draft.conflicts, 'conflict'),
-    ],
-    entries: orderedEntryIds.map((entryId, order) => {
-      const entry = source.draft.entries[entryId];
-      if (!entry) throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID');
-      return {
-        entryId,
-        type: entry.type,
-        content: entry.content,
-        orderGroup: regexIds.has(entryId) ? 'regex' : 'worldbook',
-        order,
-      };
-    }),
-    assets: Object.entries(source.draft.assets)
-      .sort(([left], [right]) => compareBinaryText(left, right))
-      .map(([assetId, asset]) => ({
-        assetId,
-        label: asset.label,
-        path: asset.path,
-        blobId: asset.blobId,
-      })),
-    readme: source.draft.readme,
-    styles: source.draft.ordering.styleOrder.map((path, order) => {
-      const content = source.draft.styles[path];
-      if (content === undefined) {
-        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID');
-      }
-      return { path, content, order };
-    }),
-  });
+  try {
+    return reviewDiffProjectionSchemaV1.parse({
+      package: packageProjection(source),
+      ...projectContentForReviewDiff(source.draft),
+    });
+  } catch {
+    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID');
+  }
 }
 
 export function createWorkshopAuthoringDraftDiffService<Transaction>(options: Readonly<{
-  persistence: WorkshopAuthoringDraftDiffPersistence<Transaction>;
+  persistence: WorkshopAuthoringCurrentDraftSourcePersistence<Transaction>;
   baseline: ContentDiffBaselinePort<Transaction>;
 }>): WorkshopAuthoringDraftDiffService<Transaction> {
   return Object.freeze({
     async readDraftDiff(transaction, actor, rawDraftId) {
       const draftId = workshopDraftIdSchema.parse(rawDraftId);
-      const source = await options.persistence.readDraftDiffSource(transaction, draftId);
+      const source = await options.persistence.readCurrentDraftSource(transaction, draftId);
       if (!source || !canReadWorkshopAuthoringCurrentDraft(actor, source)) return null;
 
-      let current: ReviewDiffProjectionV1;
-      try {
-        current = projectAuthoringDraftForReviewDiff(source);
-      } catch (error) {
-        if (error instanceof WorkshopAuthoringDraftDiffError) throw error;
-        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID');
-      }
-
+      const current = projectAuthoringDraftForReviewDiff(source);
       let baseline = null;
       if (source.baseReleaseId !== null) {
         const persisted = await options.baseline.readBaseline(transaction, {
@@ -184,12 +119,12 @@ export function createWorkshopAuthoringDraftDiffService<Transaction>(options: Re
         }
       }
 
-      return workshopAuthoringDraftDiffReadModelSchemaV1.parse({
+      return {
         draftId: source.draftId,
         revision: source.revision,
         baseReleaseId: source.baseReleaseId,
         diff: createReviewDiffFromProjections({ baseline, current }),
-      });
+      };
     },
   });
 }

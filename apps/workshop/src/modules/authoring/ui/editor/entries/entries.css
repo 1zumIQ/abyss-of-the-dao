@@ -1,10 +1,6 @@
-/* ==========================================================================
-   内容条目工作区(Phase 3b)
-   条目浏览器(新建/搜索/筛选/排序)+ 条目编辑器(世界书/角色/Regex)。
-   命名:.c-entries-<块>__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
-   ========================================================================== */
+/* Content entries workspace includes creation, search, filters, sorting, and worldbook/character/Regex editing. BEM uses c-entries; breakpoints are 40rem and 64rem, with rem units. */
 
-/* ---- 分区功能头 ---- */
+/* Section header. */
 .c-entries {
   container: entries-workspace / inline-size;
   display: grid;
@@ -49,7 +45,7 @@
   min-width: 0;
 }
 
-/* ---- Tavern JSON 导入 ---- */
+/* Tavern JSON import. */
 .c-entries-import {
   width: min(52rem, calc(100vw - 2rem));
   max-width: 52rem;
@@ -165,7 +161,7 @@
   background: var(--success-soft);
 }
 
-/* ---- 主从布局 ---- */
+/* Master-detail layout. */
 .c-entries-layout {
   display: grid;
   align-items: start;
@@ -177,7 +173,7 @@
   display: none;
 }
 
-/* ---- 条目浏览器 ---- */
+/* Entry browser. */
 .c-entries-browser {
   min-width: 0;
   background: var(--panel-soft);
@@ -255,7 +251,7 @@
   padding-inline-start: var(--space-2);
 }
 
-/* ---- 排序分组与列表 ---- */
+/* Sortable groups and lists. */
 .c-entries-order-groups {
   display: grid;
   gap: var(--space-4);
@@ -363,7 +359,7 @@
   cursor: grabbing;
 }
 
-/* ---- 详情列 ---- */
+/* Detail column. */
 .c-entries-detail {
   display: grid;
   min-width: 0;
@@ -387,7 +383,7 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 加载骨架 ---- */
+/* Loading skeleton. */
 .c-entries-skeleton {
   display: grid;
   gap: var(--space-3);
@@ -422,8 +418,8 @@
   white-space: nowrap;
 }
 
-/* ---- 错误提示 ---- */
-/* ---- 条目编辑器 ---- */
+/* Error notices. */
+/* Entry editor. */
 .c-entries-editor {
   display: grid;
   min-width: 0;
@@ -496,7 +492,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 条目问题区 ---- */
+/* Entry issues. */
 .c-entries-issues {
   display: grid;
   margin: 0;
@@ -544,9 +540,10 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 字段网格 ---- */
+/* Field grid. */
 .c-entries-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -590,7 +587,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 高级字段说明 ---- */
+/* Advanced field explanations. */
 .c-entries-field-meta {
   display: grid;
   margin: 0;
@@ -603,7 +600,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 字段标签行 ---- */
+/* Field label row. */
 .c-entries-field-label-row {
   display: flex;
   align-items: center;
@@ -653,7 +650,7 @@
   justify-self: stretch;
 }
 
-/* ---- 高级设置分组 ---- */
+/* Advanced setting groups. */
 .c-entries-advanced {
   overflow: hidden;
   border: 0.0625rem solid var(--line);
@@ -798,7 +795,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 关键词 chips ---- */
+/* Keyword chips. */
 .c-entries-chips {
   display: grid;
   gap: var(--space-2);
@@ -884,7 +881,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 世界书实体与图片 ---- */
+/* Worldbook entities and images. */
 .c-entries-entity,
 .c-entries-images {
   display: grid;
@@ -913,7 +910,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 图片分页缩略条 ---- */
+/* Image pagination thumbnails. */
 .c-entries-images__strip {
   display: flex;
   align-items: center;
@@ -980,7 +977,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 图片卡片:左侧立绘占满高度,右侧字段列 ---- */
+/* Image cards use a full-height portrait on the left and fields on the right. */
 .c-entries-image {
   display: grid;
   overflow: hidden;
@@ -1009,7 +1006,7 @@
   margin-bottom: var(--space-3);
 }
 
-/* ---- 图片选择器(整幅预览 / 虚线添加框,共用选择弹窗) ---- */
+/* Image picker variants share one selection dialog. */
 .c-entries-picker {
   position: relative;
   display: grid;
@@ -1096,7 +1093,7 @@
   transform: none;
 }
 
-/* 未选图:左列内嵌虚线框,点击开图库或拖入直传。 */
+/* Empty image uses a dashed left-column frame supporting selection and direct drop upload. */
 .c-entries-picker__media--empty {
   padding: var(--space-3);
   background: var(--panel-soft);
@@ -1199,7 +1196,7 @@
   height: 1.25rem;
 }
 
-/* 触发器内联上传的进度与错误浮层,覆盖呈现、不改变布局。 */
+/* Inline upload progress and errors overlay the trigger without changing layout. */
 .c-entries-picker__status {
   position: absolute;
   z-index: 1;
@@ -1324,7 +1321,7 @@
   color: var(--text-muted);
 }
 
-/* ---- 结构化预览 ---- */
+/* Structured preview. */
 .c-entries-json {
   min-width: 0;
   border: 0.0625rem solid var(--line);
@@ -1360,7 +1357,7 @@
   }
 }
 
-/* ---- 移动端(<40rem):列表/详情互斥,详情内 sticky 操作条 ---- */
+/* Below 40rem, list and detail are mutually exclusive, with sticky detail actions. */
 @media (max-width: 40rem) {
   .c-entries-head {
     align-items: flex-start;
@@ -1428,7 +1425,7 @@
     backdrop-filter: blur(0.875rem);
   }
 
-  /* 纵向紧凑:收紧容器间距与内边距。 */
+  /* Compact vertical spacing and padding. */
   .c-entries-editor {
     gap: var(--space-4);
     padding: var(--space-4);
@@ -1439,8 +1436,7 @@
     gap: var(--space-4);
   }
 
-  /* 基础选项 3/2/1 排布:复选框三人同行;数字字段标签与输入框同行、两人一行;
-     插入位置独占一行并自然堆叠,避免帮助入口压缩下拉框。 */
+  /* Basic options use 3/2/1 columns: three checkboxes, two number fields, and a full-width insertion position so help controls do not compress the select. */
   .c-entries-fields__grid--compact {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -1453,7 +1449,7 @@
     grid-column: span 3;
   }
 
-  /* Field 默认是 flex 列布局,这里改用 grid 让控件列稳定撑满剩余宽度。 */
+  /* Use a grid instead of Field's default column flex layout so controls fill the remaining width. */
   .c-entries-fields__number {
     display: grid;
     align-items: center;
@@ -1503,14 +1499,14 @@
     flex-direction: column;
   }
 
-  /* 移动端卡片转为单列,立绘区在上并给定比例高度。 */
+  /* Mobile cards use one column with a proportional portrait area above. */
   .c-entries-picker__media {
     aspect-ratio: 4 / 3;
   }
 
 }
 
-/* ---- 平板起(>=40rem):字段双列 ---- */
+/* Two field columns at 40rem or wider. */
 @media (min-width: 40rem) {
   .c-entries-fields__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1529,7 +1525,7 @@
   }
 }
 
-/* ---- 桌面列表保持独立滚动，主从布局由工作区实际宽度决定 ---- */
+/* Desktop lists scroll independently. Master-detail layout follows the actual workspace width. */
 @media (min-width: 64rem) {
   .c-entries-browser {
     position: sticky;

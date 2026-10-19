@@ -1,5 +1,9 @@
 'use client';
 
+import { selectMessage } from '@daoyuan/i18n/core';
+import { LocalizedMessage } from '@daoyuan/i18n/react';
+import { messages } from './messages';
+
 import {
   createContext,
   useCallback,
@@ -49,7 +53,7 @@ export function ApplauseProvider({
   store?: ApplauseStorePort;
   enableLifecycle?: boolean;
   ActionButton?: ApplauseActionButtonComponent;
-  onNotice?: (message: string) => void;
+  onNotice?: (message: ReactNode) => void;
 }) {
   const [store, setStore] = useState<ApplauseStorePort>(
     () => providedStore ?? new InertApplauseStore(),
@@ -207,13 +211,15 @@ export function useApplauseCharacterConsumer(characterId: number, enabled = true
   }, [characterId, enabled, store]);
 }
 
-function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: string) => void }) {
+function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) => void }) {
   const { notice } = useApplauseGlobal();
   const lastNoticeIdRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!notice || notice.id === lastNoticeIdRef.current) return;
     lastNoticeIdRef.current = notice.id;
-    onNotice?.(notice.message);
+    onNotice?.(notice.messageKey
+      ? <LocalizedMessage message={selectMessage(messages, notice.messageKey)} />
+      : notice.message);
   }, [notice, onNotice]);
 
   return null;

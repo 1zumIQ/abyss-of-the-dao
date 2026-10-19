@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/entries/messages';
+
 
 import { useState } from 'react';
 
@@ -23,10 +26,7 @@ function splitTokens(raw: string): readonly string[] {
     .filter((token) => token.length > 0);
 }
 
-/**
- * 关键词 chip 编辑器:Enter 或逗号(半角/全角)确认一条,每条一个 chip 带删除;
- * 自动 trim 与去重。数据仍是 string[],对 adapter 透明。
- */
+/** Keyword chip editor: Enter or either comma form confirms a trimmed, deduplicated keyword. Each chip supports deletion. The adapter still receives string[]. */
 export function StringChips({
   countLabel,
   disabled,
@@ -37,6 +37,7 @@ export function StringChips({
   placeholder,
   values,
 }: StringChipsProps) {
+  const translateCopy = useTranslations(messages);
   const [text, setText] = useState('');
 
   const addTokens = (tokens: readonly string[]) => {
@@ -66,7 +67,7 @@ export function StringChips({
               <button
                 type="button"
                 className="c-entries-chips__remove"
-                aria-label={`删除${itemLabel} ${value}`}
+                aria-label={translateCopy("stringchips.delete", { value1: String(itemLabel), value2: String(value) })}
                 disabled={disabled}
                 onClick={() => removeValue(value)}
               >
@@ -90,7 +91,7 @@ export function StringChips({
           type="text"
           value={text}
           disabled={disabled}
-          placeholder={values.length === 0 ? placeholder : `继续添加${itemLabel}`}
+          placeholder={values.length === 0 ? placeholder : translateCopy("stringchips.addAnother", { value1: String(itemLabel) })}
           autoComplete="off"
           maxLength={maxLength}
           onChange={(event) => {
@@ -123,12 +124,13 @@ export function StringChips({
 }
 
 export function KeywordChips(props: KeywordChipsProps) {
+  const translateCopy = useTranslations(messages);
   return (
     <StringChips
       {...props}
-      countLabel="个关键词"
-      itemLabel="关键词"
-      placeholder="回车添加关键词"
+      countLabel={translateCopy("keywordchips.keywords")}
+      itemLabel={translateCopy("keywordchips.keyword")}
+      placeholder={translateCopy("keywordchips.pressEnterToAddAKeyword")}
     />
   );
 }

@@ -6,7 +6,7 @@
 
 .c-info-grid div {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
-  border-radius: 0.3125rem;
+  border-radius: var(--radius-card-sm);
   padding: 0.3125rem 0.5rem;
   background: color-mix(in srgb, var(--text) 3.5%, transparent);
 }
@@ -111,7 +111,7 @@
   outline-offset: 0.0625rem;
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
+/* Light theme. */
 [data-theme='light'] .c-collapsible-text__toggle:hover {
   color: #5f4b1d;
 }

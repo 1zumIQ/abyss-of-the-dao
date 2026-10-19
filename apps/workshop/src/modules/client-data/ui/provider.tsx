@@ -1,5 +1,4 @@
 'use client';
-
 import { useMemo, type ReactNode } from 'react';
 import {
   SWRConfig,

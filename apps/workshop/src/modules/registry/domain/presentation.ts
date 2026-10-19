@@ -1,4 +1,7 @@
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+
 import type { Route } from 'next';
+import { registryPresentationMessages } from './translations';
 import {
   workshopExactReleasePagePath,
   workshopPackagePagePath,
@@ -16,29 +19,34 @@ export type PublicDirectoryQuery = ReturnType<
   typeof packageListQueryCodec.decode
 >['data'];
 
-const publishedDateFormatter = new Intl.DateTimeFormat('zh-CN', {
+const publishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
   dateStyle: 'medium',
   timeZone: 'Asia/Shanghai',
 });
+const publishedDateFormatters = { en: publishedDateFormatter('en'), zh: publishedDateFormatter('zh') };
 
-const compactPublishedDateFormatter = new Intl.DateTimeFormat('zh-CN', {
+const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
   year: '2-digit',
   month: 'numeric',
   day: 'numeric',
   timeZone: 'Asia/Shanghai',
 });
+const compactPublishedDateFormatters = { en: compactPublishedDateFormatter('en'), zh: compactPublishedDateFormatter('zh') };
 
-const compactNumberFormatter = new Intl.NumberFormat('zh-CN', {
+const compactNumberFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
   maximumFractionDigits: 1,
 });
+const compactNumberFormatters = { en: compactNumberFormatter('en'), zh: compactNumberFormatter('zh') };
 
-const compactCountFormatter = new Intl.NumberFormat('zh-CN', {
+const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
   compactDisplay: 'short',
   maximumFractionDigits: 1,
   notation: 'compact',
 });
+const compactCountFormatters = { en: compactCountFormatter('en'), zh: compactCountFormatter('zh') };
 
-const fullCountFormatter = new Intl.NumberFormat('zh-CN');
+const fullCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US');
+const fullCountFormatters = { en: fullCountFormatter('en'), zh: fullCountFormatter('zh') };
 
 export function workshopDirectoryPath(
   query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>,
@@ -63,58 +71,58 @@ export function publisherPageRoute(publisherId: string): Route {
   return workshopPublisherPagePath(publisherId) as Route;
 }
 
-export function formatPublishedDate(value: string): string {
-  return publishedDateFormatter.format(new Date(value));
+export function formatPublishedDate(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return publishedDateFormatters[locale].format(new Date(value));
 }
 
-/** 卡片元信息等高密度位置的紧凑日期(26/8/27),避免「年月日」宽字形。 */
-export function formatPublishedDateCompact(value: string): string {
-  return compactPublishedDateFormatter.format(new Date(value));
+/** Compact publication date for dense card metadata, avoiding long date labels. */
+export function formatPublishedDateCompact(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return compactPublishedDateFormatters[locale].format(new Date(value));
 }
 
-export function formatBytes(value: number): string {
+export function formatBytes(value: number, locale: Locale = DEFAULT_LOCALE): string {
   if (value < 1_024) return `${value} B`;
   if (value < 1_024 ** 2) {
-    return `${compactNumberFormatter.format(value / 1_024)} KiB`;
+    return `${compactNumberFormatters[locale].format(value / 1_024)} KiB`;
   }
-  return `${compactNumberFormatter.format(value / (1_024 ** 2))} MiB`;
+  return `${compactNumberFormatters[locale].format(value / (1_024 ** 2))} MiB`;
 }
 
-export function formatCompactCount(value: number): string {
-  return compactCountFormatter.format(value);
+export function formatCompactCount(value: number, locale: Locale = DEFAULT_LOCALE): string {
+  return compactCountFormatters[locale].format(value);
 }
 
-export function formatFullCount(value: number): string {
-  return fullCountFormatter.format(value);
+export function formatFullCount(value: number, locale: Locale = DEFAULT_LOCALE): string {
+  return fullCountFormatters[locale].format(value);
 }
 
 export function publisherInitial(displayName: string): string {
-  return Array.from(displayName.trim())[0]?.toLocaleUpperCase('zh-CN') ?? '作';
+  return Array.from(displayName.trim())[0]?.toLocaleUpperCase('en-US') ?? "A";
 }
 
-export const entryKindLabels = {
-  worldbook: '世界书',
-  character: '角色',
-  regex: '正则',
-} as const satisfies Record<PublicReleaseEntryV1['kind'], string>;
+export function entryKindLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
+  return {
+    worldbook: translate(registryPresentationMessages, locale, 'worldbook'),
+    character: translate(registryPresentationMessages, locale, 'character'),
+    regex: translate(registryPresentationMessages, locale, 'regex'),
+  } satisfies Record<PublicReleaseEntryV1['kind'], string>;
+}
 
-/** 世界书插入位置(extensions.position 0-7)的展示文案。 */
-export const worldbookPositionLabels = [
-  '角色定义之前',
-  '角色定义之后',
-  '作者注释之前',
-  '作者注释之后',
-  '指定深度',
-  '示例消息之前',
-  '示例消息之后',
-  '指定出口',
-] as const;
+/** Worldbook insertion-position labels for extensions.position 0–7. */
+export function worldbookPositionLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
+  return [
+    'position_0', 'position_1', 'position_2', 'position_3',
+    'position_4', 'position_5', 'position_6', 'position_7',
+  ].map((key) => translate(registryPresentationMessages, locale, key as keyof typeof registryPresentationMessages.en));
+}
 
-/** 正则脚本作用位置(placement 1/2/3/5/6)的展示文案。 */
-export const regexPlacementLabels: Readonly<Record<number, string>> = {
-  1: '用户输入',
-  2: 'AI 输出',
-  3: '快捷指令',
-  5: '世界书',
-  6: '推理内容',
-};
+/** Regex placement labels for placement 1, 2, 3, 5, and 6. */
+export function regexPlacementLabelsForLocale(locale: Locale = DEFAULT_LOCALE): Readonly<Record<number, string>> {
+  return {
+    1: translate(registryPresentationMessages, locale, 'placement_1'),
+    2: translate(registryPresentationMessages, locale, 'placement_2'),
+    3: translate(registryPresentationMessages, locale, 'placement_3'),
+    5: translate(registryPresentationMessages, locale, 'placement_5'),
+    6: translate(registryPresentationMessages, locale, 'placement_6'),
+  };
+}

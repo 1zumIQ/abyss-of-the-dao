@@ -12,7 +12,6 @@ import {
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-  getPreviousBeijingWeekId,
 } from '@daoyuan/catalog/applause/domain';
 import {
   type ApplauseRankingSnapshotCache,
@@ -24,7 +23,7 @@ import {
   type ApplauseBackgroundTaskScheduler,
   ApplauseRankingSnapshotService,
 } from './ranking-snapshots';
-import type { ApplauseRepository, ApplauseWeeklyRankingPair } from '../application/repository';
+import type { ApplauseRepository } from '../application/repository';
 
 const AS_OF = '2026-07-10T12:00:00.000Z';
 const AS_OF_MS = Date.parse(AS_OF);
@@ -43,17 +42,9 @@ function currentWeeks(ids: readonly number[]): Map<number, number> {
   return new Map(ids.map((id, index) => [id, index + 10]));
 }
 
-function previousWeeks(ids: readonly number[]): Map<number, number> {
-  return new Map(ids.map((id) => [id, 0]));
-}
-
 function createRepository(overrides: Partial<ApplauseRepository> = {}): ApplauseRepository {
   return {
     readWeeklyRankings: vi.fn(async (ids) => currentWeeks(ids)),
-    readWeeklyRankingPair: vi.fn(async (ids) => ({
-      current: currentWeeks(ids),
-      previous: previousWeeks(ids),
-    })),
     readRankings: vi.fn<ApplauseRepository['readRankings']>(
       async (ids) => new Map(ids.map((id, index) => [id, counts(index)])),
     ),
@@ -139,7 +130,7 @@ function controlledBackgroundTasks() {
 }
 
 describe('ApplauseRankingSnapshotService', () => {
-  it('reads current and previous weeks once, then returns the exact cached weekly snapshot', async () => {
+  it('reads the current week once, then returns the exact cached weekly snapshot', async () => {
     let nowMs = AS_OF_MS;
     const runtime = fakeRuntimeCache();
     const cache = createCache(runtime.boundary, () => nowMs);
@@ -156,20 +147,20 @@ describe('ApplauseRankingSnapshotService', () => {
 
     expect(first.asOf).toBe(AS_OF);
     expect(second.asOf).toBe(AS_OF);
-    expect(repository.readWeeklyRankingPair).toHaveBeenCalledTimes(1);
-    expect(repository.readWeeklyRankingPair).toHaveBeenCalledWith(
+    expect(repository.readWeeklyRankings).toHaveBeenCalledTimes(1);
+    expect(repository.readWeeklyRankings).toHaveBeenCalledWith(
       ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
       '2026-W28',
-      '2026-W27',
     );
     expect(repository.readRankings).not.toHaveBeenCalled();
     expect(first.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     expect(first).not.toHaveProperty('featuredTopByVersion');
   });
 
-  it('keeps current-week rankings authoritative while the historical read is unavailable', async () => {
+  it('rejects an incomplete weekly read and permits a fresh read after failure', async () => {
+    let complete = false;
     const repository = createRepository({
-      readWeeklyRankingPair: vi.fn(async (ids) => ({ current: currentWeeks(ids) })),
+      readWeeklyRankings: async (ids) => complete ? currentWeeks(ids) : new Map(),
     });
     const service = createSnapshotService(
       repository,
@@ -177,8 +168,11 @@ describe('ApplauseRankingSnapshotService', () => {
       IMMEDIATE_BACKGROUND_TASKS,
     );
 
-    const weekly = await service.readWeekly(new Date(AS_OF_MS));
+    await expect(service.readWeekly(new Date(AS_OF_MS)))
+      .rejects.toThrow('Incomplete applause rankings snapshot');
 
+    complete = true;
+    const weekly = await service.readWeekly(new Date(AS_OF_MS));
     expect(weekly.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     expect(weekly.characters[0]).toEqual({
       characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
@@ -201,17 +195,17 @@ describe('ApplauseRankingSnapshotService', () => {
     const weekly = await service.readWeekly(new Date(nowMs));
 
     expect(repository.readRankings).toHaveBeenCalledTimes(1);
-    expect(repository.readWeeklyRankingPair).toHaveBeenCalledTimes(1);
+    expect(repository.readWeeklyRankings).toHaveBeenCalledTimes(1);
     expect(weekly.asOf).toBe(new Date(nowMs).toISOString());
     expect(weekly.periods).toEqual({ week: getBeijingPeriods(new Date(nowMs)).week });
   });
 
   it('singleflights concurrent weekly misses and ignores cache failures', async () => {
-    let resolvePair!: (value: ApplauseWeeklyRankingPair) => void;
-    const readWeeklyRankingPair = vi.fn(async () => new Promise<ApplauseWeeklyRankingPair>((resolve) => {
-      resolvePair = resolve;
+    let resolveWeeks!: (value: Map<number, number>) => void;
+    const readWeeklyRankings = vi.fn(async () => new Promise<Map<number, number>>((resolve) => {
+      resolveWeeks = resolve;
     }));
-    const repository = createRepository({ readWeeklyRankingPair });
+    const repository = createRepository({ readWeeklyRankings });
     const failingCache = {
       getWeekly: async () => { throw new Error('cache read failed'); },
       setWeekly: async () => { throw new Error('cache write failed'); },
@@ -228,12 +222,9 @@ describe('ApplauseRankingSnapshotService', () => {
     const second = service.readWeekly(new Date(AS_OF_MS));
     expect(first).toBe(second);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(readWeeklyRankingPair).toHaveBeenCalledTimes(1);
+    expect(readWeeklyRankings).toHaveBeenCalledTimes(1);
 
-    resolvePair({
-      current: currentWeeks(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId)),
-      previous: previousWeeks(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId)),
-    });
+    resolveWeeks(currentWeeks(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId)));
     await expect(Promise.all([first, second])).resolves.toEqual([
       expect.objectContaining({ asOf: AS_OF }),
       expect.objectContaining({ asOf: AS_OF }),
@@ -290,8 +281,13 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(repository.readRankings).toHaveBeenCalledTimes(2);
   });
 
-  it('separates weekly singleflight keys across natural periods and pairs each previous week', async () => {
-    const repository = createRepository();
+  it('keeps current-week snapshots separate across natural periods', async () => {
+    const repository = createRepository({
+      readWeeklyRankings: async (ids, weekId) => new Map(ids.map((id) => [
+        id,
+        weekId === '2026-W28' ? 12 : 1,
+      ])),
+    });
     const service = createSnapshotService(
       repository,
       emptySnapshotCache(),
@@ -299,20 +295,14 @@ describe('ApplauseRankingSnapshotService', () => {
     );
     const nextWeek = new Date('2026-07-13T16:00:00.000Z');
 
-    await service.readWeekly(new Date(AS_OF_MS));
-    await service.readWeekly(nextWeek);
+    const [current, next] = await Promise.all([
+      service.readWeekly(new Date(AS_OF_MS)),
+      service.readWeekly(nextWeek),
+    ]);
 
-    expect(repository.readWeeklyRankingPair).toHaveBeenNthCalledWith(
-      1,
-      expect.any(Array),
-      getBeijingPeriods(new Date(AS_OF_MS)).week,
-      getPreviousBeijingWeekId(new Date(AS_OF_MS)),
-    );
-    expect(repository.readWeeklyRankingPair).toHaveBeenNthCalledWith(
-      2,
-      expect.any(Array),
-      getBeijingPeriods(nextWeek).week,
-      getPreviousBeijingWeekId(nextWeek),
-    );
+    expect(current.periods.week).toBe('2026-W28');
+    expect(next.periods.week).toBe('2026-W29');
+    expect(current.characters[0].week).toBe(12);
+    expect(next.characters[0].week).toBe(1);
   });
 });

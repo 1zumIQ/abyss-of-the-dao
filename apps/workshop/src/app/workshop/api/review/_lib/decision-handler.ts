@@ -3,7 +3,10 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
@@ -11,20 +14,19 @@ import {
 import {
   reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportCommandSchemaV1,
-  reviewDecisionTransportResponseSchemaV1,
+  reviewDecisionTransportResponseSchemaV2,
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
 import {
   decideWorkshopReviewSubmission,
 } from '@/modules/review/server/decision-operation';
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import { getWorkshopWorkflowDispatchService } from '@/platform/providers/workflow-dispatch-runtime';
+import { getWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch/runtime';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
-  WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
   WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
@@ -55,11 +57,11 @@ export async function workshopReviewDecisionHttpHandler(
   }
   const boundary = evaluateWorkshopBrowserMutation(request, process.env);
   if (!boundary.ok) {
-    return workshopReviewHttpError(
-      boundary.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'FORBIDDEN',
-    );
+    return boundary.reason === 'CONFIGURATION_INVALID'
+      ? reportWorkshopBrowserMutationConfigurationFailure(
+        request, workshopReviewHttpError('SERVICE_UNAVAILABLE'), 'review', 'decide_submission',
+      )
+      : workshopReviewHttpError('FORBIDDEN');
   }
   const parameters = await readSubmissionParameters(params);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
@@ -89,8 +91,8 @@ export async function workshopReviewDecisionHttpHandler(
           result.decision.releasePublication.releasePublicationId,
       });
     }
-    return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV1, {
-      schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
+    return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
+      schemaVersion: 2,
       data: result.value,
     }, {
       status: result.changed ? 201 : 200,

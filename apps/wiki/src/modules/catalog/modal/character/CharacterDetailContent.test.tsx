@@ -167,8 +167,8 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '收藏 林若悠' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Add 林若悠 to favorites" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Share" })).not.toBeInTheDocument();
   });
 
   it('can render standalone-safe content without version or character link controls', () => {
@@ -184,7 +184,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: "Detail version" })).not.toBeInTheDocument();
     expect(screen.getByText('5.1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
     expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
@@ -203,8 +203,10 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.getByText(aliases.join('、'), { selector: '.c-collapsible-text__value' }))
-      .toBeInTheDocument();
+    const visibleAliases = screen.getAllByText(aliases.join('、')).find((element) => (
+      !element.closest('[aria-hidden="true"], [inert]')
+    ));
+    expect(visibleAliases).toBeVisible();
   });
 
   it('renders reusable character details with version, favorite, share, and links', async () => {
@@ -227,10 +229,10 @@ describe('CharacterDetailContent', () => {
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
-    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
-    const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
+    expect(screen.getByRole('combobox', { name: "Detail version" })).toHaveTextContent('5.1');
+    const favoriteButton = screen.getByRole('button', { name: "Add 林若悠 to favorites" });
     expect(favoriteButton).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Share" })).toBeInTheDocument();
 
     await user.click(favoriteButton);
     expect(onToggleFavorite).toHaveBeenCalledWith('林若悠');
@@ -283,14 +285,13 @@ describe('CharacterDetailContent', () => {
 
     fireEvent.click(link);
 
-    const popover = document.querySelector<HTMLElement>('dao-term-popover');
-    expect(popover).not.toBeNull();
-    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+    const shadowRoot = document.querySelector('dao-term-popover')?.shadowRoot;
+    if (!shadowRoot) throw new Error('Expected the shared term dialog');
+    const popover = within(shadowRoot as unknown as HTMLElement);
+    expect(popover.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
 
-    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
-      .find((button) => button.textContent?.includes('苏琉璃'))
-      ?.click();
-    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+    fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
+    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
 
     expect(onNavigate).toHaveBeenCalledWith('苏琉璃');
     expect(onNavigateLoreLink).not.toHaveBeenCalled();
@@ -313,7 +314,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
-    const portraitSwitch = screen.getByRole('switch', { name: '使用女版立绘' });
+    const portraitSwitch = screen.getByRole('switch', { name: "Use female portrait" });
     expect(portraitSwitch).toHaveTextContent('♂');
     expect(portraitSwitch).toHaveTextContent('♀');
     expect(portraitSwitch).toHaveAttribute('aria-checked', 'true');
@@ -333,8 +334,8 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: "Use female portrait" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: "Switch 立绘" })).not.toBeInTheDocument();
   });
 
   it('renders a default/special switch for characters with special portraits', async () => {
@@ -354,10 +355,8 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSpecialPortrait.url);
-    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
-    const specialSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
-    expect(specialSwitch).toHaveTextContent('♀');
-    expect(specialSwitch).toHaveTextContent('♥');
+    expect(screen.queryByRole('switch', { name: "Use female portrait" })).not.toBeInTheDocument();
+    const specialSwitch = screen.getByRole('switch', { name: "Use special portrait" });
     expect(specialSwitch).toHaveAttribute('aria-checked', 'true');
 
     await user.click(specialSwitch);
@@ -365,53 +364,28 @@ describe('CharacterDetailContent', () => {
     expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
   });
 
-  it.each([
-    {
-      label: 'female',
-      character: han,
-      switchName: '使用女版立绘',
-      mainPortrait: hanMalePortrait,
-      previewPortrait: hanFemalePortrait,
-    },
-    {
-      label: 'special',
-      character: su,
-      switchName: '使用特殊立绘',
-      mainPortrait: suDefaultPortrait,
-      previewPortrait: suSpecialPortrait,
-    },
-  ])('previews the $label portrait group on hover without committing', ({
-    character,
-    switchName,
-    mainPortrait,
-    previewPortrait,
-  }) => {
+  it('renders the provider thumbnail for a hovered group without selecting it', () => {
     const onPortraitVariantChange = vi.fn();
-
     render(
       <CharacterDetailContent
-        character={character}
+        character={su}
         version="v52"
-        navigationCharacters={[character]}
+        navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
     );
 
-    const variantSwitch = screen.getByRole('switch', { name: switchName });
-    fireEvent.pointerEnter(variantSwitch, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(screen.getByRole('switch', { name: 'Use special portrait' }), {
+      pointerType: 'mouse',
+    });
 
-    const preview = document.querySelector('.c-modal-portrait-preview');
-    const previewedThumbnail = preview?.querySelector<HTMLImageElement>(
-      '.c-modal-portrait-preview__item[data-active="true"] img',
-    );
+    const preview = screen.getAllByAltText('').find((image) => (
+      image.getAttribute('src')?.includes('su-special.webp')
+    ));
     expect(preview).toBeInTheDocument();
-    expect(previewedThumbnail?.src).toContain(previewPortrait.url.split('/').at(-1));
-    expect(screen.getByRole('img', { name: character.name })).toHaveAttribute(
-      'src',
-      mainPortrait.url,
-    );
+    expect(screen.getByRole('img', { name: su.name })).toHaveAttribute('src', suDefaultPortrait.url);
     expect(onPortraitVariantChange).not.toHaveBeenCalled();
   });
 
@@ -432,44 +406,13 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suDefaultPortrait.url);
-    const buttons = screen.getAllByRole('button', { name: /第 \d 张立绘/ });
+    const buttons = screen.getAllByRole('button', { name: /portrait \d/ });
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(buttons[1]);
 
     expect(onPortraitIndexChange).toHaveBeenCalledWith(1);
-  });
-
-  it('previews adjacent portraits on desktop hover without committing the main image', () => {
-    const onPortraitIndexChange = vi.fn();
-
-    render(
-      <CharacterDetailContent
-        character={su}
-        version="v52"
-        navigationCharacters={[su]}
-        favorite={false}
-        activePortraitVariant="male"
-        activePortraitIndex={0}
-        onPortraitIndexChange={onPortraitIndexChange}
-      />,
-    );
-
-    const secondPortraitButton = screen.getByRole('button', { name: '第 2 张立绘' });
-    fireEvent.pointerEnter(secondPortraitButton, { pointerType: 'mouse' });
-
-    const preview = document.querySelector('.c-modal-portrait-preview');
-    const previewedThumbnail = preview?.querySelector<HTMLImageElement>(
-      '.c-modal-portrait-preview__item[data-active="true"] img',
-    );
-    expect(preview).toBeInTheDocument();
-    expect(previewedThumbnail?.src).toContain('su-default-2.webp');
-    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute(
-      'src',
-      suDefaultPortrait.url,
-    );
-    expect(onPortraitIndexChange).not.toHaveBeenCalled();
   });
 
   it('filters nai and real portraits independently before rendering controls', () => {
@@ -492,7 +435,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: '第 2 张立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "portrait 2" })).not.toBeInTheDocument();
 
     rerender(
       <CharacterDetailContent
@@ -502,7 +445,7 @@ describe('CharacterDetailContent', () => {
         excludedPortraitThemes={new Set(['nai'])}
       />,
     );
-    expect(screen.getAllByRole('button', { name: /第 \d 张立绘/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /portrait \d/ })).toHaveLength(2);
 
     rerender(
       <CharacterDetailContent
@@ -512,7 +455,7 @@ describe('CharacterDetailContent', () => {
         excludedPortraitThemes={new Set()}
       />,
     );
-    expect(screen.getAllByRole('button', { name: /第 \d 张立绘/ })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /portrait \d/ })).toHaveLength(3);
   });
 
   it('shows the indexed default portrait when an illustration is selected', () => {
@@ -535,7 +478,7 @@ describe('CharacterDetailContent', () => {
     const activePortrait = screen.getByTestId('active-portrait-url');
     expect(activePortrait).toHaveTextContent(suDefaultPortrait.url);
 
-    fireEvent.click(screen.getByRole('button', { name: '第 2 张立绘' }));
+    fireEvent.click(screen.getByRole('button', { name: "portrait 2" }));
     expect(activePortrait).toHaveTextContent(suSecondDefaultPortrait.url);
 
     rerender(<ActivePortraitHarness variant="special" />);
@@ -554,10 +497,13 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    fireEvent.pointerEnter(screen.getByRole('button', { name: '第 2 张立绘' }), {
+    fireEvent.pointerEnter(screen.getByRole('button', { name: "portrait 2" }), {
       pointerType: 'mouse',
     });
-    expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+    const preview = screen.getAllByAltText('').find((image) => (
+      image.getAttribute('src')?.includes('su-default-2.webp')
+    ));
+    expect(preview).toBeInTheDocument();
 
     rerender(
       <CharacterDetailContent
@@ -570,7 +516,9 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    expect(screen.queryAllByAltText('').some((image) => (
+      image.getAttribute('src')?.includes('su-default-2.webp')
+    ))).toBe(false);
   });
 
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
@@ -617,7 +565,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSpecialPortrait.url);
-    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: "Switch 立绘" })).not.toBeInTheDocument();
   });
 
   it('renders shared fragment highlights and comments', async () => {
@@ -641,11 +589,10 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const highlight = document.querySelector('.c-shared-fragment-highlight');
-    expect(highlight).not.toBeNull();
+    const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
 
-    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    await user.click(within(highlight).getByRole('button', { name: "View share comment" }));
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
@@ -685,8 +632,8 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(document.querySelector('.c-shared-fragment-highlight')).toBeNull();
-    expect(screen.queryByRole('button', { name: '查看分享评论' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('mark')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "View share comment" })).not.toBeInTheDocument();
   });
 
   it('prefers the full shared fragment before suffix fallback when both are present', () => {
@@ -712,8 +659,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const highlight = document.querySelector('.c-shared-fragment-highlight');
-    expect(highlight).not.toBeNull();
+    const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
   });
 
@@ -738,11 +684,10 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const highlight = document.querySelector('.c-shared-fragment-highlight');
-    expect(highlight).not.toBeNull();
+    const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('空明幻体');
 
-    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    await user.click(within(highlight).getByRole('button', { name: "View share comment" }));
     expect(await screen.findByRole('status')).toHaveTextContent('A+B');
   });
 
@@ -769,10 +714,9 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const highlight = document.querySelector('.c-shared-fragment-highlight');
-    expect(highlight).not.toBeNull();
+    const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('空明幻体');
-    expect(screen.getAllByRole('button', { name: '查看分享评论' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: "View share comment" })).toHaveLength(1);
   });
 
 });

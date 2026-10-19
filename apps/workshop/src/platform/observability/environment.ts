@@ -1,34 +1,6 @@
+import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import { z } from 'zod';
 import type { WorkshopFailureEnvironment } from './contract';
-
-const sentryDsnSchema = z.string().max(2_048).refine((value) => {
-  try {
-    const url = new URL(value);
-    const pathParts = url.pathname.split('/').filter(Boolean);
-    const projectId = pathParts.at(-1);
-    return url.protocol === 'https:'
-      && /^[A-Za-z0-9_]+$/u.test(url.username)
-      && url.password === ''
-      && url.search === ''
-      && url.hash === ''
-      && !value.includes('?')
-      && !value.includes('#')
-      && url.toString() === value
-      && projectId !== undefined
-      && /^\d+$/u.test(projectId);
-  } catch {
-    return false;
-  }
-}, 'Invalid Sentry DSN');
-
-function parseSentryDsn(value: unknown): string | null {
-  try {
-    const parsed = sentryDsnSchema.safeParse(value);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 const failureEnvironmentSchema = z.enum([
   'development',

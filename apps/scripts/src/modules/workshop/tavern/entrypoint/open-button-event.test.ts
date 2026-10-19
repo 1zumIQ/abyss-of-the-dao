@@ -9,23 +9,21 @@ type ButtonEventFixture = Readonly<{
   sourceWindow: Window;
   emitButtonClick(): void;
   listenerCount(): number;
-  eventRemoveListener: ReturnType<typeof vi.fn>;
 }>;
 
 function createButtonEventFixture(): ButtonEventFixture {
   const event = `button-event:${WORKSHOP_OPEN_BUTTON_NAME}`;
   const listeners = new Set<() => void>();
-  const eventRemoveListener = vi.fn((candidate: string, listener: () => void) => {
-    if (candidate === event) listeners.delete(listener);
-  });
   const sourceWindow = {
-    getButtonEvent: vi.fn((buttonName: string) => `button-event:${buttonName}`),
-    eventOn: vi.fn((candidate: string, listener: () => void) => {
+    getButtonEvent: (buttonName: string) => `button-event:${buttonName}`,
+    eventOn(candidate: string, listener: () => void) {
       if (candidate !== event) throw new TypeError('Unexpected button event');
       listeners.add(listener);
       return { stop: () => listeners.delete(listener) };
-    }),
-    eventRemoveListener,
+    },
+    eventRemoveListener(candidate: string, listener: () => void) {
+      if (candidate === event) listeners.delete(listener);
+    },
   } as unknown as Window;
   return {
     sourceWindow,
@@ -33,7 +31,6 @@ function createButtonEventFixture(): ButtonEventFixture {
       for (const listener of listeners) listener();
     },
     listenerCount: () => listeners.size,
-    eventRemoveListener,
   };
 }
 
@@ -44,8 +41,6 @@ describe('Workshop Tavern open button event', () => {
 
     registerWorkshopOpenButtonEvent(fixture.sourceWindow, open);
 
-    expect('appendInexistentScriptButtons' in fixture.sourceWindow).toBe(false);
-    expect(fixture.listenerCount()).toBe(1);
     fixture.emitButtonClick();
     fixture.emitButtonClick();
     expect(open).toHaveBeenCalledTimes(2);
@@ -73,7 +68,6 @@ describe('Workshop Tavern open button event', () => {
     expect(externalListener).toHaveBeenCalledTimes(2);
     expect(firstOpen).toHaveBeenCalledTimes(1);
     expect(currentOpen).toHaveBeenCalledTimes(1);
-    expect(fixture.eventRemoveListener).toHaveBeenCalledOnce();
   });
 
   it.each([

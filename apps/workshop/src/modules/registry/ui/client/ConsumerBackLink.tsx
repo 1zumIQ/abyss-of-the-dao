@@ -11,17 +11,15 @@ import {
 } from '@/platform/browser/session-history';
 
 export interface ConsumerBackLinkProps {
-  /** 会话内没有前序条目时的兜底目标(例如直接打开详情页)。 */
+  /** Fallback destination when this session has no preceding entry, including direct detail-page visits. */
   fallbackHref: Route;
   children: ReactNode;
 }
 
 /**
- * 公开区返回链接。会话内已有浏览历史时执行 router.back():
- * 恢复目录的滚动位置与筛选状态,且不重新请求;直接落地访问时
- * 退化为常规 client-side Link 导航(pinned 会话缓存即时提供内容)。
- * 历史 marker 由 Workshop 布局层安装的 history tracker 提供;
- * tracker 缺失或不可读时同样退化为 Link 导航。
+ * Return with router.back when session history exists, restoring directory scroll and filters without another
+ * request. Direct visits or missing/unreadable history markers use ordinary client Link navigation with the
+ * pinned session cache.
  */
 export function ConsumerBackLink({
   fallbackHref,

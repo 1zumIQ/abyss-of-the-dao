@@ -19,7 +19,6 @@ import type {
   ApplauseApplyResult,
   ApplauseQuotaSnapshot,
   ApplauseRepository,
-  ApplauseWeeklyRankingPair,
   ApplauseWriteContext,
 } from '@/modules/catalog/applause/application';
 import {
@@ -158,21 +157,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
     }
   }
 
-  private weeklyCountsFromResult(
-    characterIds: readonly number[],
-    fields: readonly string[],
-    result: unknown,
-  ): Map<number, number> {
-    const parsed = redisHashResultSchema.safeParse(result);
-    if (!parsed.success) throw new ApplauseStorageError();
-    const hash = parsed.data;
-    const weeks = new Map<number, number>();
-    for (let index = 0; index < characterIds.length; index += 1) {
-      weeks.set(characterIds[index], parseStoredCount(hash?.[fields[index]] ?? null));
-    }
-    return weeks;
-  }
-
   async readWeeklyRankings(
     characterIds: readonly number[],
     weekId: string,
@@ -185,54 +169,14 @@ export class RedisApplauseRepository implements ApplauseRepository {
           this.keyspace.counts,
           ...fields,
         );
-      return this.weeklyCountsFromResult(characterIds, fields, result);
-    });
-  }
-
-  async readWeeklyRankingPair(
-    characterIds: readonly number[],
-    currentWeekId: string,
-    previousWeekId: string,
-  ): Promise<ApplauseWeeklyRankingPair> {
-    return this.execute(async () => {
-      if (characterIds.length === 0) {
-        return { current: new Map(), previous: new Map() };
+      const parsed = redisHashResultSchema.safeParse(result);
+      if (!parsed.success) throw new ApplauseStorageError();
+      const hash = parsed.data;
+      const weeks = new Map<number, number>();
+      for (let index = 0; index < characterIds.length; index += 1) {
+        weeks.set(characterIds[index], parseStoredCount(hash?.[fields[index]] ?? null));
       }
-
-      const currentFields = characterIds.map((characterId) => (
-        getApplauseWeekField(characterId, currentWeekId)
-      ));
-      const previousFields = characterIds.map((characterId) => (
-        getApplauseWeekField(characterId, previousWeekId)
-      ));
-      // Both periods live in the same hash. One HMGET is cheaper, represents a
-      // tighter logical snapshot, and avoids @upstash/redis pipeline error
-      // deserializers throwing before `keepErrors` can expose an optional
-      // historical-command failure.
-      const result = await this.store.hmget(
-        this.keyspace.counts,
-        ...currentFields,
-        ...previousFields,
-      );
-
-      const current = this.weeklyCountsFromResult(
-        characterIds,
-        currentFields,
-        result,
-      );
-      let previous: Map<number, number> | undefined;
-      try {
-        previous = this.weeklyCountsFromResult(
-          characterIds,
-          previousFields,
-          result,
-        );
-      } catch {
-        // Historical data is decorative: an invalid snapshot must not turn a
-        // valid current-week ranking into a failed request.
-        previous = undefined;
-      }
-      return { current, ...(previous ? { previous } : {}) };
+      return weeks;
     });
   }
 

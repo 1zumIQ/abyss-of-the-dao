@@ -1,3 +1,6 @@
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+
 import { cn } from '@daoyuan/ui/cn';
 
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
@@ -38,40 +41,42 @@ function LegendSample({
   );
 }
 
-/** 线型与颜色语义的常驻说明,替代被移除的边文字标签。 */
+/** Persistent legend for line and color semantics; replaces permanent edge labels. */
 export function DependencyGraphLegend({
   defaultOpen,
-}: Readonly<{ defaultOpen: boolean }>) {
+  disclosureName,
+}: Readonly<{ defaultOpen: boolean; disclosureName: string }>) {
+  const t = useTranslations(localPreviewGraphMessages);
   return (
     <div className={styles.dependencyGraphLegendShell}>
       <details
         className={cn(disclosureStyles.disclosure, styles.dependencyGraphLegend)}
+        name={disclosureName}
         open={defaultOpen}
       >
-        <summary>图例</summary>
+        <summary>{t("legend")}</summary>
         <ul>
           <li>
             <LegendSample />
-            <span>依赖</span>
+            <span>{t("dependency")}</span>
           </li>
           <li>
             <LegendSample dashed tone="var(--error)" />
-            <span>冲突</span>
+            <span>{t("conflict")}</span>
           </li>
           <li>
             <LegendSample marker tone="var(--warning)" />
-            <span>警告</span>
+            <span>{t("warning")}</span>
           </li>
           <li>
             <LegendSample tone="var(--gold-bright)" width={2.5} />
-            <span>需要留意</span>
+            <span>{t("needs_attention")}</span>
           </li>
         </ul>
       </details>
       <span className={styles.dependencyGraphLegend__help}>
-        <WorkshopHelpHint label="依赖关系图例" size="compact">
-          悬停或选中可聚焦相关内容与依赖关系
-        </WorkshopHelpHint>
+        <WorkshopHelpHint label={t("dependency_legend")} size="compact">
+          {t("hover_or_select_to_focus_related_content_and_dependencies")}</WorkshopHelpHint>
       </span>
     </div>
   );

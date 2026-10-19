@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useCallback, useMemo } from 'react';
 import { publisherPackageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
@@ -11,7 +14,7 @@ import type {
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
+import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
@@ -36,6 +39,7 @@ type ConsumerPublisherPageProps = Readonly<{
 }>;
 
 export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId, installedPackageIds, isPackageUpdatable }: ConsumerPublisherPageProps) {
+  const t = useTranslations(registryMessages);
   const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
   const { query, setQuery, setTag, setType } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
@@ -61,20 +65,20 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     installedPackageIds,
     isPackageUpdatable,
   );
-  // 卡片是 memo 的:渲染槽保持稳定引用,页面渲染不会连带重渲染整个网格。
+  // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 
   return <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
-    title="作者作品" source={pinned.source}
-    navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>返回目录</ConsumerBackLink>}
-    mobileChrome={<DirectoryMobileChrome title={page?.publisher.currentDisplayName ?? '作者作品'}
+    title={t("publisher_s_packages")} source={pinned.source}
+    navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>{t("back_to_directory")}</ConsumerBackLink>}
+    mobileChrome={<DirectoryMobileChrome title={page?.publisher.currentDisplayName ?? t("publisher_s_packages")}
       scope={scope}
       installedScope={installedScope}
       onScopeChange={onScopeChange}
@@ -82,7 +86,7 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     />}
     banner={page ? <PublisherProfile publisher={page.publisher}
       avatar={<PublisherAvatar avatarUrl={page.publisher.currentAvatarUrl} displayName={page.publisher.currentDisplayName} />} />
-      : <div className="c-directory__banner"><h1>作者作品</h1></div>}>
+      : <div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>}>
     {page === null ? <ConsumerMissingContent checking={pinned.status === 'loading'} failureReason={pinned.failureReason}
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
@@ -98,15 +102,23 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
         />}
-        title="公开作品" titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
-        emptyTitle={scopeEmpty?.title ?? '该作者还没有公开发布的作品'}
-        emptyDescription={scopeEmpty?.description ?? '通过审核并完成发布的版本会出现在这里。'}
-        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多作品…</p>
-          : collection.failed ? <div role="alert">其余作品暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
+        title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
+        emptyTitle={scopeEmpty?.title ?? t("this_publisher_has_no_public_packages_yet")}
+        emptyDescription={scopeEmpty?.description ?? t("approved_and_published_versions_will_appear_here")}
+        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
+          : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<button type="button" className="c-button c-button--outline" onClick={collection.retry}>{t("retry_loading")}</button></div>
           : null}
         showPublisher={false}
         renderAction={renderDirectoryAction}
         renderStatus={renderDirectoryStatus} />
     </>}
   </ConsumerDirectoryLayout>;
+}
+
+/** Prerendered publisher shell shown until the URL-driven page renders on the client. */
+export function ConsumerPublisherPageFallback() {
+  const t = useTranslations(registryMessages);
+  return <ConsumerDirectoryLayoutFallback title={t("publisher_s_packages")}
+    navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>{t("back_to_directory")}</ConsumerBackLink>}
+    banner={<div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>} />;
 }

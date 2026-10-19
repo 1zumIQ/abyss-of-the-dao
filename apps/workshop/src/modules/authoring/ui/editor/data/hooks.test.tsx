@@ -82,11 +82,11 @@ function PollProbe() {
   return (
     <>
       <output
-        data-stopped={String(state.stopped)}
-        data-testid="poll-state"
+        aria-label="Validation status"
       >
         {state.data?.status ?? (state.error ? 'error' : 'waiting')}
       </output>
+      {state.stopped ? <p role="alert">Validation refresh stopped</p> : null}
       <button onClick={state.retry} type="button">retry</button>
     </>
   );
@@ -129,13 +129,13 @@ describe('validation run SWR polling', () => {
       await vi.advanceTimersByTimeAsync(1_500);
     });
     expect(api.getValidationRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('poll-state')).toHaveTextContent('queued');
+    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('queued');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_250);
     });
     expect(api.getValidationRun).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('poll-state')).toHaveTextContent('completed');
+    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('completed');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
@@ -155,10 +155,7 @@ describe('validation run SWR polling', () => {
       });
     }
     expect(api.getValidationRun).toHaveBeenCalledTimes(3);
-    expect(screen.getByTestId('poll-state')).toHaveAttribute(
-      'data-stopped',
-      'true',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Validation refresh stopped');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
@@ -171,11 +168,24 @@ describe('validation run SWR polling', () => {
       await Promise.resolve();
     });
     expect(api.getValidationRun).toHaveBeenCalledTimes(4);
-    expect(screen.getByTestId('poll-state')).toHaveTextContent('completed');
-    expect(screen.getByTestId('poll-state')).toHaveAttribute(
-      'data-stopped',
-      'false',
-    );
+    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('completed');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('cancels hidden-tab retries when the polling owner unmounts', async () => {
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    const view = renderPoll();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(api.getValidationRun).toHaveBeenCalledOnce();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_250); });
+
+    view.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+
+    expect(api.getValidationRun).toHaveBeenCalledOnce();
+    // After SWR's bounded cleanup timers settle, no recurring retry remains.
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

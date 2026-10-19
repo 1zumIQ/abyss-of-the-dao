@@ -1,3 +1,4 @@
+import { scriptText } from '@/platform/embed/locale';
 import { WorkshopBootstrapError } from './bootstrap-error';
 export const WORKSHOP_OPEN_SLASH_COMMAND = 'dymod';
 
@@ -64,7 +65,7 @@ export function registerWorkshopSlashCommand(
       open();
       return '';
     },
-    helpString: '打开道渊工坊。',
+    helpString: scriptText("Open DaoYuan Workshop."),
   });
   if (!isObjectLike(command)) {
     throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');

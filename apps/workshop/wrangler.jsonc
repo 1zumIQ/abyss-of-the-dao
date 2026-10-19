@@ -3,6 +3,7 @@
   "name": "daoyuan-workshop-local",
   "compatibility_date": "2026-10-12",
   "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
   // Registry publication verifies and seals the complete snapshot in one Queue invocation.
   "limits": {
     "cpu_ms": 60000
@@ -35,7 +36,11 @@
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
-    "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+    "bindings": [
+      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+      { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
+      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+    ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "hyperdrive": [
@@ -81,14 +86,22 @@
     "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
   },
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 },
+    "issues": { "enabled": true }
   },
   "env": {
     "production": {
       "name": "daoyuan-workshop",
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" }
+        ]
       },
       "workers_dev": false,
       "preview_urls": true,
@@ -176,13 +189,9 @@
           }
         ]
       },
-      "flagship": [
-        {
-          "binding": "WORKSHOP_ACCESS_FLAGS",
-          "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
-          "remote": true
-        }
-      ],
+      // Injected from DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID by the build.
+      // Never fall back to the Preview application.
+      "flagship": [],
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -205,9 +214,20 @@
     },
     "preview": {
       "name": "daoyuan-workshop-preview",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+        "traces": { "enabled": true, "head_sampling_rate": 1 },
+        "issues": { "enabled": true }
+      },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+        ]
       },
       "workers_dev": false,
       "preview_urls": true,

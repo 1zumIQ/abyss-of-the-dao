@@ -74,9 +74,9 @@ describe('CharacterCardApplausePill', () => {
       </ApplauseProvider>,
     );
 
-    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: `查看 ${character.name} 的热度统计，本周第 1 名`,
+      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
     })).toBeInTheDocument();
   });
 
@@ -96,17 +96,17 @@ describe('CharacterCardApplausePill', () => {
     );
 
     const statsButton = await screen.findByRole('button', {
-      name: `查看 ${character.name} 的热度统计，本周第 1 名`,
+      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
     });
     fireEvent.click(statsButton);
 
     await screen.findByRole('dialog', {
-      name: `${character.name} 热度统计`,
+      name: `${character.name} popularity statistics`,
     });
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', {
-      name: `${character.name} 热度统计`,
+      name: `${character.name} popularity statistics`,
     })).not.toBeInTheDocument();
     expect(statsButton).toHaveFocus();
   });
@@ -126,7 +126,7 @@ describe('CharacterCardApplausePill', () => {
       </ApplauseProvider>,
     );
 
-    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /查看 .* 的热度统计/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /View popularity statistics for .*/ })).not.toBeInTheDocument();
   });
 });

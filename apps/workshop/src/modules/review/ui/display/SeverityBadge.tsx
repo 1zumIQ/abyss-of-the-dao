@@ -1,21 +1,29 @@
 'use client';
+import { useLocale } from '@daoyuan/i18n/react';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { messages } from '@/modules/review/ui/display/messages';
 
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type { ValidationFindingV1 } from '@/modules/content/domain';
 
-const severityPresentation = {
-  error: { label: '错误', variant: 'destructive' },
-  warning: { label: '警告', variant: 'secondary' },
-  info: { label: '信息', variant: 'outline' },
+function getSeveritypresentation(locale: Locale = DEFAULT_LOCALE) {
+  return {
+  error: { label: translate(messages, locale, "severitypresentation.error"), variant: 'destructive' },
+  warning: { label: translate(messages, locale, "severitypresentation.warning"), variant: 'secondary' },
+  info: { label: translate(messages, locale, "severitypresentation.information"), variant: 'outline' },
 } as const;
+}
+
+
 
 export interface SeverityBadgeProps {
   severity: ValidationFindingV1['severity'];
 }
 
 export function SeverityBadge({ severity }: SeverityBadgeProps) {
-  const presentation = severityPresentation[severity];
+  const { locale } = useLocale();
+  const presentation = getSeveritypresentation(locale)[severity];
   return (
     <Badge variant={presentation.variant}>
       {presentation.label}

@@ -36,12 +36,12 @@ vi.mock('./CharacterModalShell', async () => {
   return {
     CharacterModalShell: ({ character }: { character: { name: string } }) => (
       <div role="dialog" aria-label={character.name}>
-        人物详情
+        Character details
         <SearchHighlightedText text={character.name} />
       </div>
     ),
     MissingCharacterModalShell: ({ name }: { name: string }) => (
-      <div role="dialog" aria-label={name}>版本缺失</div>
+      <div role="dialog" aria-label={name}>Version missing</div>
     ),
   };
 });
@@ -117,7 +117,7 @@ describe('modal character static asset route view', () => {
       });
 
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
-    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveTextContent('人物详情');
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveTextContent("Character details");
   });
 
   it('refreshes the current route for a missing character asset and reports safe context', async () => {
@@ -132,7 +132,7 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '重新加载人物详情' }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(characterMutate).not.toHaveBeenCalled();
     expect(linksMutate).not.toHaveBeenCalled();
@@ -163,7 +163,7 @@ describe('modal character static asset route view', () => {
       });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '重新加载人物详情' }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
     expect(characterMutate).toHaveBeenCalledOnce();
     expect(linksMutate).toHaveBeenCalledOnce();
     expect(refreshMock).not.toHaveBeenCalled();

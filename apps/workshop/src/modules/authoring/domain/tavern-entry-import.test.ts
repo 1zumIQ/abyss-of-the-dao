@@ -141,6 +141,41 @@ describe('Tavern entry import mutation', () => {
     expect(imported.draft.styles).toEqual({ 'assets/winter.css': '.snow {}' });
   });
 
+  it('allows another entry after importing the largest supported Tavern UID', () => {
+    const imported = importDraftEntries(
+      currentDraft(),
+      {
+        mode: 'append',
+        entries: importCandidates({
+          entries: {
+            [Number.MAX_SAFE_INTEGER]: {
+              uid: Number.MAX_SAFE_INTEGER,
+              comment: 'Imported lore',
+              content: 'Keep this imported content.',
+            },
+          },
+        }),
+      },
+      identities([importedEntryA]),
+    );
+    expect(authoringDraftDataSchemaV2.safeParse(imported.draft).success).toBe(true);
+
+    const created = createDraftEntry(
+      imported.draft,
+      { type: 'worldbook', label: 'New lore' },
+      identities([importedEntryB]),
+    );
+
+    expect(authoringDraftDataSchemaV2.safeParse(created.draft).success).toBe(true);
+    expect(created.draft.entries[importedEntryA]).toEqual(imported.draft.entries[importedEntryA]);
+    expect(created.draft.entries[importedEntryB]).toMatchObject({
+      content: { worldbook: { id: 1 } },
+    });
+    expect(created.draft.ordering.worldbookOrder).toEqual([
+      existingWorldbookEntryId, importedEntryA, importedEntryB,
+    ]);
+  });
+
   it('keeps Tavern memo whitespace without producing an invalid Draft display name', () => {
     const current = createBlankAuthoringDraft('Snow');
     const candidates = importCandidates({

@@ -1,5 +1,7 @@
 'use client';
-
+import { useLocale } from '@daoyuan/i18n/react';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { messages } from '@/modules/shell/ui/messages';
 import type { ReactNode } from 'react';
 
 const pagerButtonClass = Object.freeze({
@@ -7,16 +9,15 @@ const pagerButtonClass = Object.freeze({
   outline: 'c-button c-button--outline',
 } satisfies Readonly<Record<'ghost' | 'outline', string>>);
 
-const pagerLabels = Object.freeze({
-  page: Object.freeze({ next: '下一页', previous: '上一页' }),
-  segment: Object.freeze({ next: '下一段', previous: '上一段' }),
+function getPagerLabels(locale: Locale = DEFAULT_LOCALE) {
+  return Object.freeze({
+  page: Object.freeze({ next: translate(messages, locale, "pagerlabels.nextPage"), previous: translate(messages, locale, "pagerlabels.previousPage") }),
+  segment: Object.freeze({ next: translate(messages, locale, "pagerlabels.nextSection"), previous: translate(messages, locale, "pagerlabels.previousSection") }),
 } satisfies Readonly<Record<'page' | 'segment', Readonly<{ next: string; previous: string }>>>);
+}
 
-/**
- * 管理区、审核工作台与消费端清单共享的列表分页控件:上一页/下一页成对出现,
- * 读取中只禁用不消失;两个方向都不可用且没有说明文字(单页列表)时不渲染,
- * 不占用文档流。
- */
+
+/** Shared administration, review, and directory pager shows previous/next together and disables them while reading. Hide a single-page pager without a caption so it occupies no layout space. */
 export function WorkshopListPager({
   ariaLabel,
   caption,
@@ -28,19 +29,20 @@ export function WorkshopListPager({
   previousAvailable,
   variant = 'outline',
 }: Readonly<{
-  /** 左侧计数说明,例如"已显示至 N / T";有说明时单页列表也渲染。 */
+  /** Left-side count caption, such as Showing N of T. A caption keeps single-page pagination visible. */
   caption?: ReactNode;
-  labels?: keyof typeof pagerLabels;
-  /** 分页条的可访问名;沿用各调用方既有的区域命名。 */
+  labels?: keyof ReturnType<typeof getPagerLabels>;
+  /** Accessible pager name follows the owning page's existing region name. */
   ariaLabel?: string;
   nextAvailable: boolean;
   onNext(): void;
   onPrevious(): void;
   pending?: boolean;
   previousAvailable: boolean;
-  /** outline 为管理区/审核默认按钮;ghost 为清单模态内的次级按钮。 */
+  /** outline is the administration/review default; ghost is the secondary variant in directory modals. */
   variant?: keyof typeof pagerButtonClass;
 }>) {
+  const { locale } = useLocale();
   if (!previousAvailable && !nextAvailable && !caption) return null;
   return (
     <div
@@ -55,7 +57,7 @@ export function WorkshopListPager({
           onClick={onPrevious}
           type="button"
         >
-          {pagerLabels[labels].previous}
+          {getPagerLabels(locale)[labels].previous}
         </button>
         <button
           className={pagerButtonClass[variant]}
@@ -63,7 +65,7 @@ export function WorkshopListPager({
           onClick={onNext}
           type="button"
         >
-          {pagerLabels[labels].next}
+          {getPagerLabels(locale)[labels].next}
         </button>
       </div>
     </div>

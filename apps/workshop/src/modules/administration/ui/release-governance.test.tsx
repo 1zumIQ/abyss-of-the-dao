@@ -48,15 +48,15 @@ describe('ReleaseGovernance', () => {
   it('restores an individual release inside a withdrawn package with its own token', async () => {
     render(<ReleaseGovernance releases={releases} />);
 
-    expect(screen.getByText('内容包已下架')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回内容管理' }))
+    expect(screen.getByText("Package unlisted")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Return to content management" }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     const target = `${packageId} v1.2.3`;
-    fireEvent.click(screen.getByRole('button', { name: `恢复 ${target}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: '恢复原因' }), {
+    fireEvent.click(screen.getByRole('button', { name: `Restore ${target}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
       target: { value: 'Appeal accepted' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `确认恢复 ${target}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${target}` }));
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
     const [url, request] = fetchMutation.mock.calls[0]!;

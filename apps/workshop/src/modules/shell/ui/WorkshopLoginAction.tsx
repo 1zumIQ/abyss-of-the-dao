@@ -1,12 +1,16 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import {
+  getAuthMessage,
   isBrowserAuthLoginPending,
   type AuthTerminalPresentation,
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -39,10 +43,13 @@ function presentationFor(
 }
 
 export function WorkshopLoginAction({
-  children = '使用 Discord 登录',
+  children,
   className,
   returnTo,
 }: WorkshopLoginActionProps) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  children ??= translateCopy("workshoploginaction.signInWithDiscord");
   const router = useRouter();
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const [presentation, setPresentation] = useState<AuthTerminalPresentation>();
@@ -53,10 +60,6 @@ export function WorkshopLoginAction({
     (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   );
   const loginGeneration = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    void facade.requireConsumer(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
-  }, [facade]);
 
   useEffect(() => facade.subscribeLoginResults((result) => {
     if (result.kind === 'authorized') {
@@ -83,12 +86,12 @@ export function WorkshopLoginAction({
   return (
     <>
       {consumerConnected ? (
-        <p role="status">已连接 Discord。此操作需要在浏览器中继续验证登录权限。</p>
+        <p role="status">{translateCopy("workshoploginaction.discordIsConnectedContinueAuthenticationInYourBrowserTo")}</p>
       ) : null}
       {!consumerConnected && !pending && !snapshot.flow.continuation ? (
         <LegalConsent
           checked={legalAccepted}
-          document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+          document={getDaoyuanWikiLegalDocument(locale)}
           version={DAOYUAN_WIKI_LEGAL_VERSION}
           onCheckedChange={setLegalAccepted}
         />
@@ -113,9 +116,9 @@ export function WorkshopLoginAction({
           loginGeneration.current = facade.getSnapshot().flow.generation;
         }}
       >
-        {snapshot.flow.continuation === 'authorize' ? '继续 Discord 登录'
-          : snapshot.flow.continuation === 'confirm-session' ? '已完成授权，继续'
-            : pending ? '正在连接 Discord' : children}
+        {snapshot.flow.continuation === 'authorize' ? translateCopy("workshopaccountsettingsdialog.continueDiscordSignIn")
+          : snapshot.flow.continuation === 'confirm-session' ? translateCopy("workshopaccountsettingsdialog.authorizationCompleteContinue")
+            : pending ? translateCopy("workshoploginaction.connectingToDiscord") : children}
       </button> : null}
       {pending ? (
         <button
@@ -128,13 +131,12 @@ export function WorkshopLoginAction({
             setPresentation(undefined);
           }}
         >
-          取消登录
-        </button>
+          {translateCopy("workshoploginaction.cancelSignIn")}</button>
       ) : null}
-      {snapshot.flow.notice ? <p role="status">{snapshot.flow.notice}</p> : null}
+      {snapshot.flow.noticeKey ? <p role="status">{getAuthMessage(snapshot.flow.noticeKey, locale)}</p> : null}
       {presentation ? (
         <p className="c-settings-account__error" role="alert">
-          {presentation.message}
+          {getAuthMessage(presentation.messageKey, locale)}
         </p>
       ) : null}
       {consumerConnected || presentation?.actions.includes('open-top-level-workshop') ? (
@@ -146,8 +148,7 @@ export function WorkshopLoginAction({
             if (facade.openTopLevelWorkshop(safeReturnTo)) event.preventDefault();
           }}
         >
-          在浏览器中继续使用 Workshop
-        </a>
+          {translateCopy("workshoploginaction.continueUsingWorkshopInTheBrowser")}</a>
       ) : null}
     </>
   );

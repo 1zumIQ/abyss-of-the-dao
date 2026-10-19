@@ -99,17 +99,7 @@ export function useGalleryPendingModalTargetOpening({
       openingImage: targetKind === 'character' && pendingTargetAsset
         ? { portrait: pendingTargetAsset }
         : undefined,
-      label: targetKind === 'lore'
-        ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
-        : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),
+      targetName: targetKind === 'lore' ? targetLoreTitle : targetName,
     });
-  }, [
-    characterSequenceEntries,
-    characters,
-    consumePendingTarget,
-    getGalleryModalRouteScope,
-    openRouteModal,
-    resolveGalleryRoute,
-    version,
-  ]);
+  }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, version]);
 }

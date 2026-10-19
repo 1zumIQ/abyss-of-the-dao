@@ -3,6 +3,7 @@
   "name": "daoyuan-check-ip",
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
   "main": "src/app/cloudflare-worker.ts",
   "keep_vars": true,
   "workers_dev": false,
@@ -16,8 +17,10 @@
     "binding": "ASSETS"
   },
   "observability": {
-    "logs": {
-      "enabled": true
-    }
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 },
+    "issues": { "enabled": true }
   }
 }

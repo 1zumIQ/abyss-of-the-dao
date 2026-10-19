@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { Button } from '@daoyuan/ui/button';
 import type { ComponentProps } from 'react';
@@ -37,13 +40,16 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = '确认',
-  cancelLabel = '取消',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   busy = false,
   onConfirm,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
+  const translateCopy = useTranslations(messages);
+  confirmLabel ??= translateCopy("confirmdialog.confirm");
+  cancelLabel ??= translateCopy("confirmdialog.cancel");
   return (
     <WorkshopModal open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent onCloseAutoFocus={onCloseAutoFocus}>

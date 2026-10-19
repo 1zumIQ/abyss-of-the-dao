@@ -1,0 +1,207 @@
+/* Stacked toasts for the shared ToastProvider (Base UI Toast primitives).
+   Block name `c-toaster` avoids the retired Wiki `.c-toast` share-hint styles. */
+
+.c-toaster__viewport {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: calc(var(--z-modal, 50) + 60);
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+  outline: none;
+}
+
+.c-toaster__toast {
+  --gap: 0.75rem;
+  --peek: 0.75rem;
+  --scale: calc(max(0, 1 - (var(--toast-index) * 0.04)));
+  --shrink: calc(1 - var(--scale));
+  --height: var(--toast-frontmost-height, var(--toast-height));
+  --offset-y: calc(
+    var(--toast-offset-y) * -1 + (var(--toast-index) * var(--gap) * -1) +
+    var(--toast-swipe-movement-y)
+  );
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  z-index: calc(1000 - var(--toast-index));
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--height);
+  border: 0.0625rem solid var(--border);
+  border-radius: calc(var(--radius) + 0.25rem);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-floating);
+  transform-origin: bottom center;
+  transform: translateX(var(--toast-swipe-movement-x))
+    translateY(
+      calc(
+        var(--toast-swipe-movement-y) - (var(--toast-index) * var(--peek)) -
+        (var(--shrink) * var(--height))
+      )
+    )
+    scale(var(--scale));
+  user-select: none;
+  transition:
+    transform 0.45s var(--ease-standard),
+    opacity 0.45s,
+    height 0.15s;
+}
+
+.c-toaster__toast[data-expanded] {
+  height: var(--toast-height);
+  transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--offset-y));
+}
+
+.c-toaster__toast[data-starting-style],
+.c-toaster__toast[data-ending-style] {
+  transform: translateY(150%);
+}
+
+.c-toaster__toast[data-limited] {
+  opacity: 0;
+}
+
+.c-toaster__toast[data-ending-style] {
+  opacity: 0;
+}
+
+.c-toaster__toast[data-ending-style][data-swipe-direction='up'] {
+  transform: translateY(calc(var(--toast-swipe-movement-y) - 150%));
+}
+
+.c-toaster__toast[data-ending-style][data-swipe-direction='down'] {
+  transform: translateY(calc(var(--toast-swipe-movement-y) + 150%));
+}
+
+.c-toaster__toast[data-ending-style][data-swipe-direction='left'] {
+  transform: translateX(calc(var(--toast-swipe-movement-x) - 150%)) translateY(var(--offset-y));
+}
+
+.c-toaster__toast[data-ending-style][data-swipe-direction='right'] {
+  transform: translateX(calc(var(--toast-swipe-movement-x) + 150%)) translateY(var(--offset-y));
+}
+
+/* Covers the collapsed-stack gap so the pointer keeps the stack expanded. */
+.c-toaster__toast::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: calc(var(--gap) + 0.0625rem);
+}
+
+.c-toaster__toast:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-toaster__content {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  overflow: hidden;
+  padding: 1rem;
+  transition: opacity 0.25s var(--ease-standard);
+}
+
+.c-toaster__content[data-behind] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.c-toaster__content[data-expanded] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.c-toaster__icon {
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.125rem;
+  color: var(--info);
+}
+
+.c-toaster__toast[data-type='success'] .c-toaster__icon {
+  color: var(--jade);
+}
+
+.c-toaster__toast[data-type='warning'] .c-toaster__icon {
+  color: var(--gold);
+}
+
+.c-toaster__toast[data-type='error'] .c-toaster__icon {
+  color: var(--destructive);
+}
+
+.c-toaster__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.c-toaster__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.c-toaster__description {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.c-toaster__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.c-toaster__action {
+  max-inline-size: 100%;
+  height: auto;
+  min-height: 1.75rem;
+  padding-block: 0.375rem;
+  white-space: normal;
+  text-align: start;
+}
+
+.c-toaster__close {
+  margin: -0.125rem -0.25rem 0 0;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 40rem) {
+  .c-toaster__viewport {
+    right: 1rem;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    left: 1rem;
+    width: auto;
+    max-width: none;
+  }
+
+  .c-toaster__actions [data-slot='button'] {
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-toaster__toast,
+  .c-toaster__content,
+  .c-toaster__action,
+  .c-toaster__close {
+    transition: none;
+  }
+}

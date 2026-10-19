@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import {
+  developmentPortOffset,
+  shiftDevelopmentOriginPort,
+} from '@daoyuan/config/development-ports';
 import { parse as parseDotenv } from 'dotenv';
 import { z } from 'zod';
 
@@ -60,6 +64,7 @@ type CloudflareRuntimeVariableName =
 
 export type CloudflareDeploymentInput = Readonly<{
   accountId: string;
+  flagshipAppId: string;
   apiToken: string | null;
   runtimeVariables: Readonly<Record<string, string>>;
   browserBuildVariables: Readonly<Record<string, string>>;
@@ -115,6 +120,7 @@ const cloudflareDevelopmentOriginSchema = z.strictObject({
     message: 'Authentication and public site origins must match',
   },
 );
+
 const localPostgresUrlSchema = z.string().superRefine((value, context) => {
   let url: URL;
   try {
@@ -143,6 +149,9 @@ const workersBuildInputSchema = z.strictObject({
   PUBLIC_SITE_ORIGIN: canonicalHttpsOriginSchema,
   NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: z.string().optional(),
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
+  DAOYUAN_WORKSHOP_SENTRY_ENABLED: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
+  DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: z.string().optional(),
 });
 
 export type CloudflareWorkersBuildInput = z.infer<
@@ -194,11 +203,28 @@ function selectOptionalValues(
   })));
 }
 
+// Preview keeps its existing Flagship application; Production must be separate.
+export function resolveCloudflareFlagshipAppId(
+  target: WorkshopDeploymentTarget,
+  values: Readonly<Record<string, string | undefined>>,
+): string {
+  const previewAppId = '8e5d3f69-8436-4373-8fe5-d87c714ee576';
+  if (target === 'preview') return previewAppId;
+  const parsed = z.uuid().safeParse(values.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID);
+  if (!parsed.success || parsed.data.toLowerCase() === previewAppId) {
+    throw new Error(
+      'DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID must identify a separate Production Flagship application',
+    );
+  }
+  return parsed.data.toLowerCase();
+}
+
 export function parseCloudflareDeploymentInput(
   target: WorkshopDeploymentTarget,
   values: Readonly<Record<string, string | undefined>>,
 ): CloudflareDeploymentInput {
   const invalidVariables: string[] = [];
+  const flagshipAppId = resolveCloudflareFlagshipAppId(target, values);
   const accountId = accountIdSchema.safeParse(values.CLOUDFLARE_ACCOUNT_ID);
   if (!accountId.success) invalidVariables.push('CLOUDFLARE_ACCOUNT_ID');
   const exactAccountId = accountId.success ? accountId.data : '';
@@ -250,6 +276,7 @@ export function parseCloudflareDeploymentInput(
   const apiToken = values.CLOUDFLARE_API_TOKEN;
   return Object.freeze({
     accountId: exactAccountId,
+    flagshipAppId,
     apiToken: typeof apiToken === 'string' && apiToken.length > 0
       ? apiToken
       : null,
@@ -267,6 +294,7 @@ export function parseCloudflareWorkersBuildInput(
   if (!parsed.success) {
     throw new Error('Invalid Cloudflare Workshop Workers Builds input');
   }
+  resolveCloudflareFlagshipAppId(parsed.data.DAOYUAN_ENVIRONMENT, parsed.data);
   return parsed.data;
 }
 
@@ -398,7 +426,12 @@ export async function isolatedCloudflareBuildEnvironment(
   );
   const browserBuildValues = input?.browserBuildVariables
     ?? selectOptionalValues(source, cloudflareOptionalBrowserBuildVariableNames);
+  if (target === 'production') {
+    environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID = input?.flagshipAppId
+      ?? resolveCloudflareFlagshipAppId(target, source);
+  }
   Object.assign(environment, selectedValues, browserBuildValues, {
+    DAOYUAN_SENTRY_SOURCE_MAPS: source.DAOYUAN_SENTRY_SOURCE_MAPS ?? '',
     DAOYUAN_ENVIRONMENT: target,
     DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: target,
     DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
@@ -438,6 +471,17 @@ export async function cloudflareDevelopmentEnvironment(
       true,
     ),
   );
+  const portOffset = developmentPortOffset(source);
+  const developmentOriginsAtPort = {
+    DAOYUAN_AUTH_ORIGIN: shiftDevelopmentOriginPort(
+      developmentOrigins.DAOYUAN_AUTH_ORIGIN,
+      portOffset,
+    ),
+    PUBLIC_SITE_ORIGIN: shiftDevelopmentOriginPort(
+      developmentOrigins.PUBLIC_SITE_ORIGIN,
+      portOffset,
+    ),
+  };
   const localConnectionString = localPostgresUrlSchema.safeParse(
     rawInput.STORAGE_PREVIEW_DATABASE_URL,
   );
@@ -453,6 +497,10 @@ export async function cloudflareDevelopmentEnvironment(
     input.browserBuildVariables,
     {
       ...developmentOrigins,
+      ...developmentOriginsAtPort,
+      // cleanCloudflareEnvironment strips every DAOYUAN_* value, so the port
+      // offset has to be written back for the Vite config child process.
+      ...(portOffset === 0 ? {} : { DAOYUAN_DEV_PORT_OFFSET: String(portOffset) }),
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -481,6 +529,10 @@ export function formatCloudflareDevelopmentVariables(
     ...cloudflareOptionalRuntimeVariableNames.filter(
       name => typeof environment[name] === 'string' && environment[name] !== '',
     ),
+    ...(typeof environment.DAOYUAN_DEV_PORT_OFFSET === 'string'
+      && environment.DAOYUAN_DEV_PORT_OFFSET !== ''
+      ? ['DAOYUAN_DEV_PORT_OFFSET']
+      : []),
     WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
     WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
   ];

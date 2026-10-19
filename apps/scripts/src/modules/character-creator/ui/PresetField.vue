@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ccText } from '../i18n';
 import { useId } from 'vue';
 import PresetButton from './PresetButton.vue';
 defineProps<{ label: string; inputId?: string; required?: boolean; disabled?: boolean }>();
@@ -14,10 +15,10 @@ const generatedId = useId();
           v-if="required"
           class="cc-required"
           aria-hidden="true"
-        >必填</span>
+        >{{ ccText('Required') }}</span>
       </label>
       <PresetButton
-        :label="`选择${label}预设`"
+        :label="ccText('Select {label} preset', { label })"
         icon-only
         :disabled="disabled"
         @click="emit('preset')"

@@ -134,7 +134,6 @@ function createHarness() {
   let onSessionBroadcast: (() => void) | undefined;
   let onVisible: (() => void) | undefined;
   let externalBridge: ExternalAuthBridge | null = null;
-  let embedded = false;
   let visible = true;
   let prefersRedirect = false;
   let storedResult: ReturnType<
@@ -356,7 +355,6 @@ function createHarness() {
       },
     },
     lifecycle: {
-      isEmbeddedContext: () => embedded,
       isVisible: () => visible,
       subscribeVisible(listener) {
         onVisible = listener;
@@ -415,9 +413,6 @@ function createHarness() {
     clearDpopStorage,
     openExternal,
     broadcast,
-    setEmbedded(value: boolean) {
-      embedded = value;
-    },
     setVisible(value: boolean) {
       visible = value;
     },
@@ -496,7 +491,6 @@ describe('browser Auth facade characterization', () => {
 
   it('allows initially blocked Safari storage to reach login and submits immediately after its grant', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure: {
       kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed',
@@ -505,7 +499,7 @@ describe('browser Auth facade characterization', () => {
     harness.storageAccessRequest.mockReturnValue(storage.promise);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     await expect(facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID)).resolves.toMatchObject({ kind: 'unauthenticated' });
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     expect(harness.storageAccessRequest).toHaveBeenCalledOnce();
     expect(harness.submitLoginForm).not.toHaveBeenCalled();
     harness.readSession.mockImplementation(() => new Promise(() => undefined));
@@ -556,8 +550,7 @@ describe('browser Auth facade characterization', () => {
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, surface);
 
-    if (consumerPolicyId) facade.startConsumerLogin(consumerPolicyId, { returnTo });
-    else facade.startLogin(intent, { returnTo });
+    facade.startLogin(intent, { consumerPolicyId, returnTo });
     await flushMicrotasks();
 
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
@@ -610,7 +603,10 @@ describe('browser Auth facade characterization', () => {
     const harness = createHarness();
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, 'workshop-top-level');
-    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { returnTo: '/workshop/packages/example' });
+    facade.startLogin('prompt', {
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      returnTo: '/workshop/packages/example',
+    });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(harness.submitLoginForm).toHaveBeenCalledOnce();
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
@@ -619,12 +615,11 @@ describe('browser Auth facade characterization', () => {
 
   it('coalesces duplicate embed login clicks within the current attempt', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     facade.continueLogin();
@@ -652,11 +647,10 @@ describe('browser Auth facade characterization', () => {
 
   it('waits for a fresh click after denied Storage Access before starting OAuth', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
     const { facade } = startFacade(harness, 'wiki-iframe');
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     expect(harness.submitLoginForm).not.toHaveBeenCalled();
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
@@ -668,7 +662,6 @@ describe('browser Auth facade characterization', () => {
 
   it.each(['deadline', 'cancel'] as const)('aborts the initial consumer session read on %s', async (ending) => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     let probeSignal: AbortSignal | undefined;
     harness.readSession.mockImplementation((signal) => {
       probeSignal = signal;
@@ -696,7 +689,6 @@ describe('browser Auth facade characterization', () => {
 
   it('drops a denied-storage continuation when the flow is cancelled', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
@@ -768,7 +760,6 @@ describe('browser Auth facade characterization', () => {
 
   it('keeps embed bootstrap fallback behind the accepted OAuth grant', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt');
@@ -802,7 +793,6 @@ describe('browser Auth facade characterization', () => {
 
   it('adopts a granted primary Storage Access session after OAuth returns', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
@@ -818,7 +808,6 @@ describe('browser Auth facade characterization', () => {
 
   it('recovers a returned grant that cannot establish embed Cookies through a fresh storage gesture', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.bootstrapEmbedSession.mockResolvedValue({ kind: 'failure', failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' } });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
@@ -841,7 +830,6 @@ describe('browser Auth facade characterization', () => {
 
   it('keeps failed manual confirmation bounded by the original login deadline', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
@@ -862,7 +850,6 @@ describe('browser Auth facade characterization', () => {
 
   it('uses the verified external-browser capability without requesting Storage Access', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
     const bridge = {
       bridgeId: 'b'.repeat(32),
@@ -896,7 +883,6 @@ describe('browser Auth facade characterization', () => {
 
   it('cancels the active generation and ignores its late popup result', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
 
@@ -922,7 +908,6 @@ describe('browser Auth facade characterization', () => {
 
   it('terminates an embed attempt at its deadline and rejects later success', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
@@ -957,7 +942,6 @@ describe('browser Auth facade characterization', () => {
 
   it('revalidates an authenticated embed only when it returns visible', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession
       .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
       .mockResolvedValueOnce(success(REPLACEMENT_SESSION));
@@ -1025,7 +1009,6 @@ describe('browser Auth facade characterization', () => {
 
   it('confirms Workshop iframe login from its actual session without a popup handle', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await vi.advanceTimersByTimeAsync(500);
@@ -1227,7 +1210,6 @@ describe('browser Auth facade characterization', () => {
 
   it('refuses full-session Workshop login when the embed Cookie round trip is unavailable', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.probeEmbedCookie.mockResolvedValue({
       kind: 'failure',
@@ -1253,7 +1235,6 @@ describe('browser Auth facade characterization', () => {
     [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, null],
   ] as const)('relays Workshop Cookie login on a fresh GET gesture (consumer: %s, storage granted: %s)', async (consumerPolicyId, storageGranted) => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.storageAccessRequest.mockImplementation(async (onResult) => {
       const storage = { attempted: storageGranted !== null, granted: storageGranted === true };
       onResult?.(storage);
@@ -1312,7 +1293,6 @@ describe('browser Auth facade characterization', () => {
       const url = new URL(WORKSHOP_EXTERNAL_AUTH_START_URL);
       change(url);
       const harness = createHarness();
-      harness.setEmbedded(true);
       if (external) harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
       harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
       harness.createExternalAttempt.mockResolvedValue(success({
@@ -1334,7 +1314,6 @@ describe('browser Auth facade characterization', () => {
 
   it.each(['cancel', 'replace', 'deadline'] as const)('does not navigate a prepared Workshop relay after %s', async (ending) => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.createExternalAttempt.mockResolvedValue(success({
       attemptId: 'a'.repeat(32), pollSecret: 's'.repeat(43),
@@ -1363,7 +1342,6 @@ describe('browser Auth facade characterization', () => {
 
   it('requires a fresh iframe session after relay success and rejects a late earlier read', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const oldSession = deferred<AuthHttpResult<AuthSessionResponse>>();
     harness.readSession.mockReturnValueOnce(oldSession.promise)
       .mockResolvedValue(success(UNAUTHENTICATED_SESSION));
@@ -1559,7 +1537,8 @@ describe('browser Auth facade characterization', () => {
       harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure });
       const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
       if (consumer) {
-        facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        facade.startLogin('prompt', {
+          consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
           returnTo: '/workshop/configurations',
         });
       } else {
@@ -1582,7 +1561,6 @@ describe('browser Auth facade characterization', () => {
     ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, false],
   ] as const)('connects settings on %s using %s (external host: %s)', async (surface, consumerPolicyId, external) => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     if (external) harness.setExternalBridge({
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -1655,7 +1633,6 @@ describe('browser Auth facade characterization', () => {
 
   it.each(['cancel', 'deadline'] as const)('does not navigate a prepared browser authorization after %s', async (ending) => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.probeEmbedCookie.mockResolvedValue({
       kind: 'failure', failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
@@ -1678,7 +1655,6 @@ describe('browser Auth facade characterization', () => {
 
   it('submits Cookie login inside a granted native Storage Access callback before network work', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const events: string[] = [];
     const ports: BrowserAuthPorts = {
       ...harness.ports,
@@ -1707,7 +1683,6 @@ describe('browser Auth facade characterization', () => {
   it('gives the user time to answer Storage Access before starting the network deadline', async () => {
     const harness = createHarness();
     const permission = deferred<StorageAccessResult>();
-    harness.setEmbedded(true);
     harness.storageAccessRequest.mockReturnValue(permission.promise);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
@@ -1778,7 +1753,6 @@ describe('browser Auth facade characterization', () => {
 
   it('preserves an old allowlist until one explicit re-login atomically replaces it', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.setExternalBridge({
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -1813,7 +1787,7 @@ describe('browser Auth facade characterization', () => {
     expect(harness.getDpopState().credential).not.toBeNull();
     expect(harness.createDpopAttempt).not.toHaveBeenCalled();
 
-    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -1834,7 +1808,6 @@ describe('browser Auth facade characterization', () => {
 
   it('lets only one concurrent login win the captured generation CAS', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.setExternalBridge({
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -1851,8 +1824,8 @@ describe('browser Auth facade characterization', () => {
     const first = startFacade(harness, 'wiki-iframe');
     const second = startFacade(harness, 'wiki-iframe');
 
-    first.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    second.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    first.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
+    second.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -1873,7 +1846,6 @@ describe('browser Auth facade characterization', () => {
 
   it('drops a late OAuth grant after logout advances the generation', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     harness.setExternalBridge({
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -1899,7 +1871,7 @@ describe('browser Auth facade characterization', () => {
     });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -1920,7 +1892,6 @@ describe('browser Auth facade characterization', () => {
 
   it('cancels a pending Storage Access grant before it can navigate a replaced login', async () => {
     const harness = createHarness();
-    harness.setEmbedded(true);
     const storage = deferred<StorageAccessResult>();
     harness.storageAccessRequest.mockReturnValue(storage.promise);
     const { facade } = startFacade(harness, 'wiki-iframe');
@@ -1948,7 +1919,7 @@ describe('browser Auth facade characterization', () => {
       },
     });
     const { facade } = startFacade(harness, 'wiki-iframe');
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -2257,7 +2228,6 @@ describe('browser Auth facade characterization', () => {
 
   it('reports storage failure without claiming DPoP login or logout success', async () => {
     const loginHarness = createHarness();
-    loginHarness.setEmbedded(true);
     loginHarness.setExternalBridge({
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -2276,7 +2246,7 @@ describe('browser Auth facade characterization', () => {
       reason: 'storage-unavailable',
     });
     const login = startFacade(loginHarness, 'wiki-iframe');
-    login.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    login.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -2462,7 +2432,7 @@ describe('browser Auth facade characterization', () => {
     }));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
 
     expect(results[0]).toMatchObject({
@@ -2499,11 +2469,11 @@ describe('browser Auth facade characterization', () => {
     ));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     expect(resolveOld).toBeDefined();
 
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     resolveOld?.(success({
       attempt: encodeBoundDpopAttempt({
@@ -2540,7 +2510,7 @@ describe('browser Auth facade characterization', () => {
       },
     });
     const { facade } = startFacade(harness, 'wiki-iframe');
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();

@@ -5,6 +5,8 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
 
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
+import { deepFreeze } from './deep-freeze';
+import { analyzeSnapshotResourceReferences } from './rules/resource-analysis';
 import {
   archiveClosureRule,
   packageIdentitySemverRule,
@@ -76,6 +78,40 @@ function assetSourcesForDraft(
 }
 
 describe('active Workshop validation rules', () => {
+  it('preserves resource findings and assets across frozen rules without sharing separate snapshots', () => {
+    const draft = draftWithAssets(['assets/snow.webp'], '.hero { background: url("./snow.webp"); }');
+    draft.readme = '![Missing](./assets/missing.webp)';
+    const snapshot = createValidValidationSnapshot({ draft, assetSources: assetSourcesForDraft(draft) });
+    const expected = analyzeSnapshotResourceReferences(snapshot);
+    deepFreeze(snapshot);
+
+    expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
+    expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
+    expect(expected.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
+    expect([...expected.referencedAssetIds]).toEqual(Object.keys(draft.assets));
+
+    const separatelyReadSnapshot = structuredClone(snapshot);
+    separatelyReadSnapshot.draft.data.readme = '![Snow](./assets/snow.webp)';
+    expect(analyzeSnapshotResourceReferences(deepFreeze(separatelyReadSnapshot))).toEqual({
+      findings: [], referencedAssetIds: expected.referencedAssetIds, complete: true,
+    });
+  });
+
+  it('reanalyzes a mutable snapshot after its resource references change', () => {
+    const draft = draftWithAssets(['assets/snow.webp'], '.hero { background: url("./snow.webp"); }');
+    const snapshot = createValidValidationSnapshot({ draft, assetSources: assetSourcesForDraft(draft) });
+    const before = analyzeSnapshotResourceReferences(snapshot);
+    snapshot.draft.data.styles['assets/theme.css'] = '';
+    snapshot.draft.data.readme = '![Missing](./assets/missing.webp)';
+
+    const after = analyzeSnapshotResourceReferences(snapshot);
+    expect(after.complete).toBe(false);
+    expect(after.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
+    expect([...after.referencedAssetIds]).toEqual([]);
+    expect(before.findings).toEqual([]);
+    expect([...before.referencedAssetIds]).toEqual(Object.keys(draft.assets));
+  });
+
   it('reports a readable historical preset that exceeds the directory budget at its own locator', async () => {
     const preset = { displayName: '旧边界预设', scope: 'partial' as const, values: {
       protagonist: { appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
@@ -222,7 +258,6 @@ describe('active Workshop validation rules', () => {
     )).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'worldbook_primary_keywords_out_of_range',
-        message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: validationTestIds.entryId },
@@ -231,7 +266,6 @@ describe('active Workshop validation rules', () => {
       }),
       expect.objectContaining({
         code: 'regex_trim_strings_out_of_range',
-        message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: regexEntryId },

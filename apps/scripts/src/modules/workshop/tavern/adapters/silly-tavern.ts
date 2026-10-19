@@ -197,6 +197,7 @@ export class WorkshopTavernAdapterError extends Error {
     diagnostic: WorkshopTavernFailureDiagnostic,
     options?: ErrorOptions,
     readonly submission: 'not-submitted' | 'unknown' = 'unknown',
+    readonly input?: unknown,
   ) {
     super('Workshop Tavern host data is incompatible', options);
     this.name = 'WorkshopTavernAdapterError';
@@ -405,6 +406,8 @@ function normalizeWorldbookEntry(
     throw new WorkshopTavernAdapterError(
       field === undefined ? diagnostic : { ...diagnostic, field },
       { cause: parsed.error },
+      'unknown',
+      { entry: input },
     );
   }
   const extra = projectControlledWorldbookExtra(raw.extra);
@@ -422,16 +425,17 @@ function normalizeOptionalDepth(value: unknown): unknown {
 }
 
 function normalizePlacement(
-  value: unknown,
+  regex: Record<string, unknown>,
   diagnostic: WorkshopTavernFailureDiagnostic,
 ): readonly number[] {
+  const value = regex.placement;
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
     throw new WorkshopTavernAdapterError({
       ...diagnostic,
       field: 'character-regex.placement',
       reason: 'schema-invalid',
-    });
+    }, undefined, 'unknown', { regex });
   }
   const placements: number[] = [];
   for (const placement of value) {
@@ -443,7 +447,7 @@ function normalizePlacement(
         ...diagnostic,
         field: 'character-regex.placement',
         reason: 'schema-invalid',
-      });
+      }, undefined, 'unknown', { regex });
     }
     placements.push(placement);
   }
@@ -491,7 +495,7 @@ function normalizeCharacterRegex(
   diagnostic: WorkshopTavernFailureDiagnostic,
 ): WorkshopTavernObservedRegexV1 {
   const raw = recordOrEmpty(input);
-  const placement = normalizePlacement(raw.placement, diagnostic);
+  const placement = normalizePlacement(raw, diagnostic);
   const parsed = workshopTavernObservedRegexSchemaV1.safeParse({
     id: raw.id,
     scriptName: raw.scriptName ?? '',
@@ -519,6 +523,8 @@ function normalizeCharacterRegex(
     throw new WorkshopTavernAdapterError(
       characterRegexFailureDiagnostic(parsed.error, diagnostic),
       { cause: parsed.error },
+      'unknown',
+      { regex: input },
     );
   }
   return parsed.data;

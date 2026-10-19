@@ -1,9 +1,11 @@
 'use client';
+import { messages } from './messages';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { ApplauseCharacterSnapshot } from './client-store-contract';
 import type { ApplauseQuotaSnapshot } from './quota';
 
-const fullFormatter = new Intl.NumberFormat('zh-CN');
+const fullFormatter = new Intl.NumberFormat('en');
 
 export type ApplauseDisplayValue = {
   /**
@@ -57,33 +59,34 @@ export function getApplauseDisplayValue(
 export function formatApplauseAnnouncement(
   display: ApplauseDisplayValue,
   quota?: ApplauseQuotaSnapshot,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   let message: string;
   if (display.kind === 'confirmed' && display.numericValue !== undefined) {
-    message = `本周共 ${formatFullApplauseCount(display.numericValue)} 次点赞`;
+    message = translate(messages, locale, 'weeklyApplauseTotal', { p0: formatFullApplauseCount(display.numericValue) });
   } else if (display.kind === 'optimistic' && display.numericValue !== undefined) {
-    message = `本次已点赞 ${formatFullApplauseCount(display.numericValue)} 次，本周总数正在确认`;
+    message = translate(messages, locale, 'applausePendingConfirmation', { p0: formatFullApplauseCount(display.numericValue) });
   } else if (display.kind === 'failed') {
-    message = '暂时无法读取点赞数';
+    message = translate(messages, locale, 'applauseCountUnavailable');
   } else {
-    message = '点赞数正在读取';
+    message = translate(messages, locale, 'loadingApplauseCount');
   }
   if (!quota) return message;
 
   const quotaMessages: string[] = [];
   if (quota.state === 'exhausted') {
-    quotaMessages.push('账户今日额度已用尽');
+    quotaMessages.push(translate(messages, locale, 'accountQuotaExhausted'));
   } else if (quota.state === 'authoritative') {
-    quotaMessages.push(`账户今日剩余 ${formatFullApplauseCount(quota.remaining)} 次`);
+    quotaMessages.push(translate(messages, locale, 'accountQuotaRemaining', { p0: formatFullApplauseCount(quota.remaining) }));
   }
   if (quota.character?.state === 'exhausted') {
-    quotaMessages.push('当前角色今日额度已用尽');
+    quotaMessages.push(translate(messages, locale, 'characterQuotaExhausted'));
   } else if (quota.character?.state === 'authoritative') {
     quotaMessages.push(
-      `当前角色今日剩余 ${formatFullApplauseCount(quota.character.remaining)} 次`,
+      translate(messages, locale, 'characterQuotaRemaining', { p0: formatFullApplauseCount(quota.character.remaining) }),
     );
   }
-  return quotaMessages.length > 0 ? `${message}，${quotaMessages.join('，')}` : message;
+  return quotaMessages.length > 0 ? `${message}, ${quotaMessages.join(', ')}` : message;
 }
 
 export function applauseDisplayEquals(left: ApplauseDisplayValue, right: ApplauseDisplayValue): boolean {

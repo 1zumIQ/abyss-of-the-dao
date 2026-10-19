@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/shell/ui/messages';
+
 
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import Link from 'next/link';
@@ -18,6 +21,7 @@ const NavigationContext = createContext<Navigate | null>(null);
 
 /** A React transition stays mounted when the topbar menu closes. */
 export function WorkshopNavigationProgress({ children }: { children: ReactNode }) {
+  const translateCopy = useTranslations(messages);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const navigate: Navigate = (href, { replace, scroll }) => startTransition(() => {
@@ -27,7 +31,7 @@ export function WorkshopNavigationProgress({ children }: { children: ReactNode }
   return <NavigationContext.Provider value={navigate}>
     {children}
     {pending ? <div className="c-workshop-navigation-progress" role="status" aria-live="polite">
-      <span className="c-workshop-navigation-progress__notice"><LoadingIcon />正在切换页面…</span>
+      <span className="c-workshop-navigation-progress__notice"><LoadingIcon />{translateCopy("workshopnavigationprogress.switchingPage")}</span>
     </div> : null}
   </NavigationContext.Provider>;
 }

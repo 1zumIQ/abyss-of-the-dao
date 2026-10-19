@@ -98,9 +98,9 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
-  it('preserves shipped action codes with an optional bounded preset-only reason', () => {
-    const historical = {
-      schemaVersion: 1,
+  it('preserves action codes with an optional bounded preset-only reason', () => {
+    const baseline = {
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
         kind: 'error',
         sessionRevision: 7,
@@ -108,37 +108,52 @@ describe('Workshop preview Worker message protocol', () => {
         failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
       },
     } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
     const current = encodeWorkshopPreviewWorkerResponse({
-      ...historical.data,
-      failure: { ...historical.data.failure, reason: 'preset-only-package' },
+      ...baseline.data,
+      failure: { ...baseline.data.failure, reason: 'preset-only-package' },
     });
-    expect(current.schemaVersion).toBe(2);
+    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
     for (const failure of [
-      { ...historical.data.failure, code: 'PACKAGE_PRESETS_ONLY' },
-      { ...historical.data.failure, reason: 'unknown-reason' },
+      { ...baseline.data.failure, code: 'PACKAGE_PRESETS_ONLY' },
+      { ...baseline.data.failure, reason: 'unknown-reason' },
     ]) {
       expect(() => decodeWorkshopPreviewWorkerResponse({
-        ...historical,
-        data: { ...historical.data, failure },
+        ...baseline,
+        data: { ...baseline.data, failure },
       })).toThrow();
     }
   });
 
-  it('reads shipped v1 input failures and writes bounded v2 diagnostics', () => {
-    const historical = { schemaVersion: 1, data: {
-      kind: 'error', sessionRevision: 1, actionId: 'old_input',
+  it('preserves original errors and causes through the local structured-clone channel', () => {
+    const cause = new SyntaxError('Invalid regular expression: /[/');
+    const exception = new Error('Preview check failed', { cause });
+    const encoded = encodeWorkshopPreviewWorkerResponse({
+      kind: 'error', sessionRevision: 1, actionId: 'worker_error',
+      failure: { category: 'internal', code: 'INTERNAL', stage: null, exception },
+    });
+    const decoded = decodeWorkshopPreviewWorkerResponse(structuredClone(encoded));
+    expect(decoded).toMatchObject({
+      kind: 'error', failure: { exception: {
+        message: exception.message, stack: exception.stack,
+        cause: { message: cause.message, stack: cause.stack },
+      } },
+    });
+  });
+
+  it('accepts input failures with optional bounded resource diagnostics', () => {
+    const baseline = { schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+      kind: 'error', sessionRevision: 1, actionId: 'invalid_input',
       failure: { category: 'input', code: 'CARD_INVALID', stage: null },
     } } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
-    const failure = { ...historical.data.failure, reason: 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
+    const failure = { ...baseline.data.failure, reason: 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
       resourceViolation: { resource: 'json-depth', limit: 32, actual: 33, stage: 'json-structure' },
     } as const;
-    const current = encodeWorkshopPreviewWorkerResponse({ ...historical.data, failure });
-    expect(current.schemaVersion).toBe(2);
+    const current = encodeWorkshopPreviewWorkerResponse({ ...baseline.data, failure });
+    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
-    expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, schemaVersion: 3 })).toThrow();
     for (const resourceViolation of [
       { ...failure.resourceViolation, actual: Infinity },
       { ...failure.resourceViolation, actual: -1 },
@@ -146,14 +161,14 @@ describe('Workshop preview Worker message protocol', () => {
     ]) {
       expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, data: { ...current.data, failure: { ...failure, resourceViolation } } })).toThrow();
     }
-    expect(decodeWorkshopPreviewWorkerRequest({ schemaVersion: 1, data: {
-      kind: 'import-card', sessionRevision: 1, actionId: 'old_import', cardBytes: new Uint8Array([1]),
+    expect(decodeWorkshopPreviewWorkerRequest({ schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+      kind: 'import-card', sessionRevision: 1, actionId: 'import_card', cardBytes: new Uint8Array([1]),
     } })).toMatchObject({ kind: 'import-card' });
   });
 
-  it('decodes the shipped v1 projection state without closure counters', () => {
-    // Frozen bytes of the released Worker (revision e693288): the projection
-    // carries no closure key, so the current schema must decode it as null.
+  it('rejects frozen v1 projection bytes from another Worker build', () => {
+    // Frozen bytes of the released Worker (revision e693288). They cannot enter
+    // a new same-build session and fail closed if explicitly submitted.
     const shippedV1StateMessage = `{
       "schemaVersion": 1,
       "data": {
@@ -185,22 +200,13 @@ describe('Workshop preview Worker message protocol', () => {
       }
     }`;
 
-    const decoded = decodeFrozenBytes(
+    expect(() => decodeFrozenBytes(
       { decode: decodeWorkshopPreviewWorkerResponse },
       shippedV1StateMessage,
-    );
-    expect(decoded).toMatchObject({
-      kind: 'state',
-      sessionRevision: 4,
-      actionId: 'action_4',
-      state: {
-        analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
-        projection: { kind: 'empty', closure: null },
-      },
-    });
+    )).toThrow();
+  });
 
-    // The current writer keeps materializing the counters, so future readers
-    // retain the additive observability contract.
+  it('materializes closure observability in current state responses', () => {
     const response = encodeWorkshopPreviewWorkerResponse({
       kind: 'state',
       sessionRevision: 4,
@@ -211,19 +217,19 @@ describe('Workshop preview Worker message protocol', () => {
     expect(response.data.state.projection).toHaveProperty('closure', null);
   });
 
-  it('keeps historical failures readable and bounds additive import diagnostics', () => {
-    const historical = { schemaVersion: 2, data: {
-      kind: 'error', sessionRevision: 1, actionId: 'historical_failure',
+  it('accepts failures with optional bounded import diagnostics', () => {
+    const baseline = { schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+      kind: 'error', sessionRevision: 1, actionId: 'import_failure',
       failure: { category: 'internal', code: 'INTERNAL', stage: null },
     } } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
     const current = encodeWorkshopPreviewWorkerResponse({
-      ...historical.data,
-      failure: { ...historical.data.failure, diagnostic: {
+      ...baseline.data,
+      failure: { ...baseline.data.failure, diagnostic: {
         stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID',
       } },
     });
-    expect(current.schemaVersion).toBe(historical.schemaVersion);
+    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
     if (current.data.kind !== 'error') throw new Error('Expected error response');
     const errorData = current.data;
@@ -324,28 +330,26 @@ describe('Workshop preview Worker message protocol', () => {
       indexBytes: new Uint8Array([2]),
     });
     expect('trustRoot' in decoded).toBe(false);
-    expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 12,
-      data: decoded,
-    })).toThrow();
-    expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 12,
-      data: {
-        kind: 'snapshot-expired',
-        state: emptyState,
-      },
-    })).toThrow();
-    expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 99,
-      data: decoded,
-    })).toThrow();
-    expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 99,
-      data: {
-        kind: 'snapshot-expired',
-        state: emptyState,
-      },
-    })).toThrow();
+    const responseData = {
+      kind: 'snapshot-expired',
+      sessionRevision: 1,
+      actionId: 'expired',
+      state: emptyState,
+    } as const;
+    expect(decodeWorkshopPreviewWorkerResponse({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
+      data: responseData,
+    })).toEqual(responseData);
+    for (const schemaVersion of [1, 2, 0, -1, '3', null, undefined, 12, 99]) {
+      expect(() => decodeWorkshopPreviewWorkerRequest({
+        schemaVersion,
+        data: decoded,
+      })).toThrow();
+      expect(() => decodeWorkshopPreviewWorkerResponse({
+        schemaVersion,
+        data: responseData,
+      })).toThrow();
+    }
   });
 
   it('accepts Tavern transfers above the file cap and rejects transfers above 64 MiB', () => {
@@ -454,9 +458,6 @@ describe('Workshop preview Worker message protocol', () => {
         overlay: {
           ...emptyState.projection.overlay,
           state: 'clear',
-          title: '预览检查已完成',
-          description: '当前未发现需要处理的问题。',
-          accessibleText: '预览检查已完成。当前未发现需要处理的问题。',
         },
       },
     });

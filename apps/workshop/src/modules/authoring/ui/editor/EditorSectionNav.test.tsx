@@ -22,7 +22,7 @@ const adapter = {
 
 function EditCharacter() {
   const controller = useDraftSection('entry:entry-1', { revision: 1, value: 'initial' }, adapter);
-  return <button type="button" onClick={() => controller.update('changed')}>修改角色内容</button>;
+  return <button type="button" onClick={() => controller.update('changed')}>{"Modify character content"}</button>;
 }
 
 function renderNavigation(singleCharacter: boolean) {
@@ -37,19 +37,19 @@ function renderNavigation(singleCharacter: boolean) {
 describe('editor navigation status', () => {
   it('shows character edits and entry/image issues on the combined character destination', () => {
     renderNavigation(true);
-    const destination = screen.getByRole('link', { name: /角色内容/ });
-    expect(within(destination).getByLabelText('2 个问题')).toBeInTheDocument();
-    expect(within(destination).queryByLabelText('有未保存更改')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '修改角色内容' }));
-    expect(within(destination).getByLabelText('有未保存更改')).toBeInTheDocument();
+    const destination = screen.getByRole('link', { name: /Character content/i });
+    expect(within(destination).getByLabelText("2 issues")).toBeInTheDocument();
+    expect(within(destination).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
+    expect(within(destination).getByLabelText("Unsaved changes")).toBeInTheDocument();
   });
 
   it('keeps full-editor statuses on their individual destinations', () => {
     renderNavigation(false);
-    fireEvent.click(screen.getByRole('button', { name: '修改角色内容' }));
-    expect(within(screen.getByRole('link', { name: /内容条目/ })).getByLabelText('有未保存更改')).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /内容条目/ })).getByLabelText('1 个问题')).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /图片与样式/ })).getByLabelText('1 个问题')).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: '基本信息' })).queryByLabelText('有未保存更改')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
+    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("Unsaved changes")).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("1 issues")).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /Images and styles/i })).getByLabelText("1 issues")).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: "Basic information" })).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
   });
 });

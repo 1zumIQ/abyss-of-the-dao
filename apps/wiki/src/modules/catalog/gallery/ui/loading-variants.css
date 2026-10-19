@@ -20,7 +20,7 @@
   border-radius: 999rem;
 }
 
-/* Stands in for the flame + "上周 Top N" label riding the weekly frame. */
+/* Placeholder for the flame and previous-week top label on the featured row. */
 .c-skeleton--featured-label {
   width: 5.5rem;
   height: 0.875rem;

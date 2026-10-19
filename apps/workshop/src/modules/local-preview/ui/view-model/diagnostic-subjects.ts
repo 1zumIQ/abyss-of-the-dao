@@ -2,42 +2,99 @@ import type { LocalPreviewDiagnosticSubjectV1 } from '@/modules/local-preview/do
 import { matchesCardEntrySourceName } from '@/modules/local-preview/domain/card-entry-name';
 
 import {
-  localPreviewDiagnosticDetailMaxLengthV1,
+  localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
 
-function label(value: string | number | null): string {
-  if (value === null) return '无法读取';
-  const text = String(value);
-  return text.length > 160 ? `${text.slice(0, 160)}…（已截短）` : text || '空名称';
-}
+type OwnershipSubject = Extract<LocalPreviewDiagnosticSubjectV1, { kind: 'ownership' }>;
+type LocalPreviewOwnershipReasonV1 = OwnershipSubject['candidates'][number]['reasons'][number];
 
-const ownershipReasonLabels = {
-  unbound: '尚未绑定到当前角色',
-  'binding-count': '角色绑定记录数量不正确',
-  'ledger-count': '安装记录数量不正确',
-  'invalid-binding': '角色绑定记录损坏或版本不支持',
-  'invalid-ledger': '安装记录损坏或版本不支持',
-  'character-mismatch': '角色不匹配',
-  'installation-mismatch': '安装编号不一致',
-  'name-mismatch': '未绑定世界书的名称与安装记录不一致',
-  'multiple-candidates': '多个世界书同时符合安装记录，无法唯一确定',
-} as const;
+const ownershipReasons: Readonly<Record<LocalPreviewOwnershipReasonV1, null>> = {
+  unbound: null,
+  'binding-count': null,
+  'ledger-count': null,
+  'invalid-binding': null,
+  'invalid-ledger': null,
+  'character-mismatch': null,
+  'installation-mismatch': null,
+  'name-mismatch': null,
+  'multiple-candidates': null,
+};
+export const localPreviewOwnershipReasonsV1 = Object.freeze(
+  Object.keys(ownershipReasons),
+) as readonly [LocalPreviewOwnershipReasonV1, ...LocalPreviewOwnershipReasonV1[]];
+
+/**
+ * One locale-free evidence line. Values are bounded host text: null means the
+ * host value was unreadable, and the UI supplies every surrounding word.
+ */
+export type LocalPreviewDiagnosticDetailV1 =
+  | Readonly<{
+    kind: 'ownership';
+    worldbookName: string;
+    nameTruncated: boolean;
+    bound: boolean;
+    bindingCount: number;
+    validBindingCount: number;
+    ledgerCount: number;
+    validLedgerCount: number;
+    reasons: readonly LocalPreviewOwnershipReasonV1[];
+  }>
+  | Readonly<{
+    kind: 'locator';
+    sourceType: 'worldbook' | 'regex';
+    name: string | null;
+    position: number;
+    id: string | null;
+  }>
+  | Readonly<{
+    kind: 'locator-expected';
+    sourceType: 'worldbook' | 'regex';
+    name: string;
+    id: string;
+    candidateCount: number;
+  }>
+  | Readonly<{
+    kind: 'locator-candidate';
+    expectedName: string;
+    position: number;
+    name: string | null;
+    id: string | null;
+    idMatches: boolean;
+    nameMatches: boolean;
+  }>
+  | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
+  | Readonly<{
+    kind: 'regex-conflict';
+    characterName: string;
+    scope: 'global' | 'preset';
+    externalName: string;
+    id: string;
+  }>
+  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>;
+
+function bounded(value: string | number): string;
+function bounded(value: string | number | null): string | null;
+function bounded(value: string | number | null): string | null {
+  if (value === null) return null;
+  const text = String(value);
+  return text.length > localPreviewDiagnosticDetailValueMaxLengthV1
+    ? `${text.slice(0, localPreviewDiagnosticDetailValueMaxLengthV1 - 1)}…`
+    : text;
+}
 
 /** Only locator and environment facts enter this bounded, local UI summary. */
 export function presentLocalPreviewDiagnosticSubjects(
   subjects: readonly LocalPreviewDiagnosticSubjectV1[],
-): Readonly<{ details: readonly string[]; omittedDetailCount: number }> {
-  const details: string[] = [];
+): Readonly<{ details: readonly LocalPreviewDiagnosticDetailV1[]; omittedDetailCount: number }> {
+  const details: LocalPreviewDiagnosticDetailV1[] = [];
   let omittedDetailCount = 0;
-  const add = (text: string) => {
+  const add = (detail: LocalPreviewDiagnosticDetailV1) => {
     if (details.length === localPreviewViewModelProfileV1.diagnosticDetails) {
       omittedDetailCount += 1;
       return;
     }
-    details.push(text.length > localPreviewDiagnosticDetailMaxLengthV1
-      ? `${text.slice(0, localPreviewDiagnosticDetailMaxLengthV1 - 8)}…（已截短）`
-      : text);
+    details.push(Object.freeze(detail));
   };
   for (const subject of subjects) {
     switch (subject.kind) {
@@ -46,50 +103,96 @@ export function presentLocalPreviewDiagnosticSubjects(
         for (const candidate of subject.candidates) {
           // The owner already scoped these reasons to the actual identity rules.
           // A bound book's readable name need not match the generated name.
-          add(`世界书「${label(candidate.worldbookName)}」${candidate.nameTruncated ? '（名称已截短）' : ''}：${candidate.bound ? '已绑定' : '未绑定'}到当前角色；角色绑定记录 ${candidate.bindingCount} 条（可读取 ${candidate.validBindingCount} 条），安装记录 ${candidate.ledgerCount} 条（可读取 ${candidate.validLedgerCount} 条）。${candidate.reasons.map(reason => ownershipReasonLabels[reason]).join('；')}。`);
+          add({
+            kind: 'ownership',
+            worldbookName: bounded(candidate.worldbookName),
+            nameTruncated: candidate.nameTruncated,
+            bound: candidate.bound,
+            bindingCount: candidate.bindingCount,
+            validBindingCount: candidate.validBindingCount,
+            ledgerCount: candidate.ledgerCount,
+            validLedgerCount: candidate.validLedgerCount,
+            reasons: Object.freeze([...candidate.reasons]),
+          });
         }
         break;
       case 'entry-locator': {
-        const scope = subject.sourceType === 'worldbook' ? '主世界书' : '角色 Regex';
+        const { sourceType, expected } = subject;
         const onlyCandidate = subject.candidates.length === 1 ? subject.candidates[0] : undefined;
-        if (onlyCandidate?.sourceId === subject.expected.sourceId
-          && matchesCardEntrySourceName(subject.sourceType, onlyCandidate.sourceName, subject.expected.sourceName)) {
-          add(`${scope}「${label(onlyCandidate.sourceName)}」：读取位置第 ${onlyCandidate.sourceIndex + 1} 项，ID ${label(onlyCandidate.sourceId)}。`);
+        if (onlyCandidate?.sourceId === expected.sourceId
+          && matchesCardEntrySourceName(sourceType, onlyCandidate.sourceName, expected.sourceName)) {
+          add({
+            kind: 'locator',
+            sourceType,
+            name: bounded(onlyCandidate.sourceName),
+            position: onlyCandidate.sourceIndex + 1,
+            id: bounded(onlyCandidate.sourceId),
+          });
           break;
         }
-        add(`${scope}「${label(subject.expected.sourceName)}」：预期 ID ${label(subject.expected.sourceId)}；${subject.candidates.length} 个候选。`);
+        add({
+          kind: 'locator-expected',
+          sourceType,
+          name: bounded(expected.sourceName),
+          id: bounded(expected.sourceId),
+          candidateCount: subject.candidates.length,
+        });
         for (const candidate of subject.candidates) {
-          const idMatch = candidate.sourceId === subject.expected.sourceId;
-          const nameMatch = matchesCardEntrySourceName(subject.sourceType, candidate.sourceName, subject.expected.sourceName);
-          add(`「${label(subject.expected.sourceName)}」候选：读取位置第 ${candidate.sourceIndex + 1} 项，名称「${label(candidate.sourceName)}」，ID ${label(candidate.sourceId)}；ID ${idMatch ? '匹配' : '不匹配'}、名称${nameMatch ? '匹配' : '不匹配'}。`);
+          add({
+            kind: 'locator-candidate',
+            expectedName: bounded(expected.sourceName),
+            position: candidate.sourceIndex + 1,
+            name: bounded(candidate.sourceName),
+            id: bounded(candidate.sourceId),
+            idMatches: candidate.sourceId === expected.sourceId,
+            nameMatches: matchesCardEntrySourceName(sourceType, candidate.sourceName, expected.sourceName),
+          });
         }
         break;
       }
       case 'extension':
-        add(`插件 ${label(subject.id)}：当前版本 ${label(subject.version)}；要求 ${label(subject.versionRange)}。`);
+        add({
+          kind: 'extension',
+          id: bounded(subject.id),
+          version: bounded(subject.version),
+          versionRange: bounded(subject.versionRange),
+        });
         break;
       case 'regex-conflict':
         for (const name of subject.characterNames) {
-          add(`角色 Regex「${label(name)}」与${subject.scope === 'global' ? '全局' : '预设'} Regex「${label(subject.externalName)}」使用相同 ID ${label(subject.id)}。`);
+          add({
+            kind: 'regex-conflict',
+            characterName: bounded(name),
+            scope: subject.scope,
+            externalName: bounded(subject.externalName),
+            id: bounded(subject.id),
+          });
         }
         break;
       case 'runtime':
-        add(`SillyTavern 当前版本 ${label(subject.version)}；支持范围 ${label(subject.versionRange)}。`);
+        add({
+          kind: 'runtime',
+          version: bounded(subject.version),
+          versionRange: bounded(subject.versionRange),
+        });
         break;
     }
   }
   return { details, omittedDetailCount };
 }
 
-export function locatorDiagnosticTitle(
+export type LocalPreviewLocatorTitleVariantV1 = 'id-name-mismatch' | 'multiple-candidates';
+
+/** Null keeps the diagnostic's general title. */
+export function locatorDiagnosticTitleVariant(
   subjects: readonly LocalPreviewDiagnosticSubjectV1[],
-): string {
+): LocalPreviewLocatorTitleVariantV1 | null {
   const locators = subjects.filter((subject) => subject.kind === 'entry-locator');
   if (locators.length > 0 && locators.every(({ candidates }) => candidates.length === 1)) {
-    return '条目 ID 与名称不一致';
+    return 'id-name-mismatch';
   }
   if (locators.length > 0 && locators.every(({ candidates }) => candidates.length > 1)) {
-    return '找到多个候选条目';
+    return 'multiple-candidates';
   }
-  return '无法唯一定位条目';
+  return null;
 }

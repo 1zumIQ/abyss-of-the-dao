@@ -95,25 +95,27 @@ describe('ImageIndex v2 contract', () => {
         },
       },
     },
-    {
-      label: 'invalid image metadata',
-      input: {
-        schemaVersion: 2,
-        data: {
-          entities: {
-            林雪: {
-              type: 'character',
-              images: [{
-                url: 'http://images.example/portrait.webp',
-                theme: ' default',
-                tags: ['winter', 'winter'],
-              }],
-            },
+  ])('rejects $label', ({ input }) => {
+    expect(imageIndexSchemaV2.safeParse(input).success).toBe(false);
+  });
+
+  it.each([
+    ['insecure URL', { url: 'http://images.example/portrait.webp' }],
+    ['untrimmed theme', { theme: ' default' }],
+    ['duplicate tags', { tags: ['winter', 'winter'] }],
+  ] as const)('rejects image metadata with %s', (_label, invalidField) => {
+    const input = {
+      ...validIndex,
+      data: {
+        entities: {
+          林雪: {
+            type: 'character',
+            images: [{ ...validIndex.data.entities.林雪.images[0], ...invalidField }],
           },
         },
       },
-    },
-  ])('rejects $label', ({ input }) => {
+    };
+
     expect(imageIndexSchemaV2.safeParse(input).success).toBe(false);
   });
 });

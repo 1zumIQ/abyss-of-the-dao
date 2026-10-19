@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EncryptJWT, jwtDecrypt } from 'jose';
 import {
-  AUTH_SESSION_AUDIENCE,
-  AUTH_SESSION_SCHEMA_VERSION,
-  AUTH_SESSION_TTL_SECONDS,
   createDiscordSessionToken,
-  decryptDiscordSessionToken,
   inspectRequestSession,
   readPrimaryRequestSession,
   readRequestSession,
@@ -13,8 +8,6 @@ import {
 } from './session';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-
-const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');
 
@@ -37,104 +30,23 @@ const identity = {
   avatarHash: 'a_abcdef123456',
 };
 
-describe('encrypted Discord session', () => {
-  it('round-trips a fixed 30-day session without exposing the Discord id', async () => {
+describe('Wiki Discord session adapter', () => {
+  it('projects a signed-in profile without exposing its Discord identity', async () => {
     const created = await createDiscordSessionToken(
       identity,
       config(),
       DAOYUAN_WIKI_LEGAL_VERSION,
       NOW,
     );
-    expect(created.token).not.toContain(identity.id);
-    expect(created.session.expiresAt - created.session.issuedAt).toBe(AUTH_SESSION_TTL_SECONDS);
-    await expect(decryptDiscordSessionToken(
-      created.token,
-      config(),
-      new Date(NOW.getTime() + 29 * 24 * 60 * 60 * 1000),
-    )).resolves.toEqual(created.session);
-    await expect(decryptDiscordSessionToken(
-      created.token,
-      config(),
-      new Date(NOW.getTime() + 31 * 24 * 60 * 60 * 1000),
-    )).rejects.toThrow();
 
     const dto = toAuthSessionResponse(created.session);
     expect(dto).toMatchObject({
       authenticated: true,
       profile: { username: 'dao_user', displayName: '道友', avatarUrl: '/api/auth/discord/avatar' },
+      sessionKey: created.session.sessionKey,
+      expiresAt: new Date(created.session.expiresAt * 1000).toISOString(),
     });
     expect(JSON.stringify(dto)).not.toContain(identity.id);
-  });
-
-  it('writes current claims as an envelope under the stable audience', async () => {
-    const created = await createDiscordSessionToken(
-      identity,
-      config(),
-      DAOYUAN_WIKI_LEGAL_VERSION,
-      NOW,
-    );
-    const { payload } = await jwtDecrypt(created.token, new Uint8Array(config().sessionSecret), {
-      issuer: 'daoyuan:development',
-      audience: AUTH_SESSION_AUDIENCE,
-      currentDate: NOW,
-    });
-
-    expect(payload).toMatchObject({
-      aud: AUTH_SESSION_AUDIENCE,
-      schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
-      data: {
-        discordUserId: identity.id,
-        username: identity.username,
-        displayName: identity.displayName,
-        avatarHash: identity.avatarHash,
-        sessionKey: created.session.sessionKey,
-        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      },
-    });
-    expect(payload).not.toHaveProperty('version');
-    expect(payload).not.toHaveProperty('discordUserId');
-  });
-
-  it('rejects legacy claims without current legal consent', async () => {
-    const issuedAt = Math.floor(NOW.getTime() / 1000);
-    const token = await new EncryptJWT({
-      version: 1,
-      discordUserId: identity.id,
-      username: identity.username,
-      displayName: identity.displayName,
-      avatarHash: identity.avatarHash,
-      sessionKey: 'legacy_session_key_1234',
-    })
-      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
-      .setIssuer('daoyuan:development')
-      .setAudience(LEGACY_AUTH_SESSION_AUDIENCE)
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + AUTH_SESSION_TTL_SECONDS)
-      .encrypt(new Uint8Array(config().sessionSecret));
-
-    await expect(decryptDiscordSessionToken(token, config(), NOW)).rejects.toThrow();
-  });
-
-  it('rejects unknown future claims instead of downgrading their legacy-looking fields', async () => {
-    const issuedAt = Math.floor(NOW.getTime() / 1000);
-    const token = await new EncryptJWT({
-      schemaVersion: 99,
-      data: {},
-      version: 1,
-      discordUserId: identity.id,
-      username: identity.username,
-      displayName: identity.displayName,
-      avatarHash: identity.avatarHash,
-      sessionKey: 'legacy_session_key_1234',
-    })
-      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
-      .setIssuer('daoyuan:development')
-      .setAudience(AUTH_SESSION_AUDIENCE)
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + AUTH_SESSION_TTL_SECONDS)
-      .encrypt(new Uint8Array(config().sessionSecret));
-
-    await expect(decryptDiscordSessionToken(token, config(), NOW)).rejects.toThrow();
   });
 
   it('keeps Wiki primary preference and explicit embed fallback', async () => {

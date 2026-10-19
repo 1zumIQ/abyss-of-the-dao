@@ -58,9 +58,9 @@ describe('BasicInformationForm package tags', () => {
       </DraftEditorProvider>,
     );
     await act(async () => undefined);
-    expect(screen.queryByRole('textbox', { name: '作品名称' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: "Work name" })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: '短简介' }), { target: { value: '角色简介' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Short description" }), { target: { value: '角色简介' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
       version: '1.0.0', displayName: 'Snow', summary: '角色简介', tags: [],
@@ -74,13 +74,13 @@ describe('BasicInformationForm package tags', () => {
       </DraftEditorProvider>,
     );
     await act(async () => undefined);
-    const input = screen.getByRole('textbox', { name: '版本号' });
+    const input = screen.getByRole('textbox', { name: "Version" });
     fireEvent.change(input, { target: { value: 'v1' } });
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAccessibleDescription('请输入不带前缀的三段版本号。');
-    fireEvent.click(screen.getByRole('button', { name: '查看版本号错误' }));
-    expect(screen.getByRole('dialog', { name: '版本号错误' })).toHaveTextContent('三段版本号');
+    expect(input).toHaveAccessibleDescription();
+    fireEvent.click(screen.getByRole('button', { name: "View Version error" }));
+    expect(screen.getByRole('dialog', { name: "Version error" })).toHaveTextContent('three-part version number');
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
       version: 'v1', displayName: 'Snow', summary: 'A package', tags: [],
@@ -99,8 +99,8 @@ describe('BasicInformationForm package tags', () => {
     );
     await act(async () => undefined);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: '其它' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '剧情' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Other" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_999);

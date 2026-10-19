@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import {
   useEffect,
   useMemo,
@@ -19,7 +22,7 @@ import {
 import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@/modules/registry/client/consumer-session';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { useToast } from '@daoyuan/ui/toast';
 import {
   WorkshopConsumerRegistryContext,
   type WorkshopConsumerRegistryContextValue,
@@ -190,6 +193,8 @@ export function WorkshopConsumerRegistrySessionBoundary({
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
 }>) {
+  const t = useTranslations(registryMessages);
+  const { showToast, closeToast } = useToast();
   const [session] = useState(
     () => new DeferredWorkshopConsumerRegistrySession(createSession),
   );
@@ -200,6 +205,22 @@ export function WorkshopConsumerRegistrySessionBoundary({
   );
 
   useEffect(() => session.connect(), [session]);
+
+  const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  useEffect(() => {
+    if (stale) {
+      showToast({
+        id: 'workshop-registry-stale',
+        message: t("using_the_last_successfully_loaded_content"),
+        description: t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo"),
+        tone: 'warning',
+        persistent: true,
+      });
+    } else {
+      closeToast('workshop-registry-stale');
+    }
+  }, [stale, t, showToast, closeToast]);
+  useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
     () => Object.freeze({
@@ -219,11 +240,6 @@ export function WorkshopConsumerRegistrySessionBoundary({
   return (
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
-        {snapshot.registrySnapshotSource === 'last-known-good' ? (
-          <WorkshopNotice floating label="公开目录状态" role="alert" tone="warning" title="正在使用上次成功读取的内容">
-            暂时无法检查公开目录更新。正在使用上次成功读取的内容。
-          </WorkshopNotice>
-        ) : null}
         {children}
       </Fragment>
     </WorkshopConsumerRegistryContext.Provider>

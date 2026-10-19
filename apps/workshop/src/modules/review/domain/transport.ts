@@ -215,6 +215,30 @@ export const reviewDecisionTransportResponseSchemaV1 = createEnvelopeSchema(
   reviewDecisionTransportSchemaV1,
 );
 
+/** Display labels belong to i18n; shipped v1 labels remain readable. */
+const reviewerTransportSchemaV2 = z.object({
+  role: z.enum([workshopRoleSchema.enum.moderator, workshopRoleSchema.enum.admin]),
+});
+export const reviewDecisionTransportSchemaV2 = z.discriminatedUnion('outcome', [
+  reviewDecisionTransportSchemaV1.options[0].extend({ reviewer: reviewerTransportSchemaV2 }),
+  reviewDecisionTransportSchemaV1.options[1].extend({ reviewer: reviewerTransportSchemaV2 }),
+]);
+export const reviewDecisionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewDecisionTransportSchemaV2);
+export const reviewDecisionTransportCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: reviewDecisionTransportSchemaV2,
+  persistedSchema: z.union([reviewDecisionTransportResponseSchemaV1, reviewDecisionTransportResponseSchemaV2]),
+  migrate: (response) => normalizeReviewDecision(response.data),
+});
+export type ReviewDecisionTransportV2 = z.infer<typeof reviewDecisionTransportSchemaV2>;
+
+function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1> | ReviewDecisionTransportV2): ReviewDecisionTransportV2 {
+  return {
+    ...decision,
+    reviewer: { role: decision.reviewer.role },
+  };
+}
+
 /**
  * A reviewer can open every frozen image through the authorized preview route,
  * but the browser never needs the backing Blob, release, or private-object
@@ -528,19 +552,36 @@ export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTra
   }),
 });
 export const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
+export const reviewSubmissionDetailTransportSchemaV3 = reviewSubmissionDetailTransportSchemaV2.extend({
+  decision: reviewDecisionTransportSchemaV2.nullable(),
+});
+export const reviewSubmissionDetailTransportResponseSchemaV3 = createEnvelopeSchema(3, reviewSubmissionDetailTransportSchemaV3);
 export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: reviewSubmissionDetailTransportSchemaV2,
-  persistedSchema: z.union([reviewSubmissionDetailTransportResponseSchemaV1, reviewSubmissionDetailTransportResponseSchemaV2]),
-  migrate: (response) => response.schemaVersion === 2 ? response.data : {
-    ...response.data,
-    contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 },
-    summary: '',
-    tags: [],
-    relations: { dependencies: [], conflicts: [] },
+  schemaVersion: 3,
+  dataSchema: reviewSubmissionDetailTransportSchemaV3,
+  persistedSchema: z.union([
+    reviewSubmissionDetailTransportResponseSchemaV1,
+    reviewSubmissionDetailTransportResponseSchemaV2,
+    reviewSubmissionDetailTransportResponseSchemaV3,
+  ]),
+  migrate: (response) => {
+    const data = response.schemaVersion === 1
+      ? {
+          ...response.data,
+          contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 },
+          summary: '',
+          tags: [],
+          relations: { dependencies: [], conflicts: [] },
+        }
+      : response.data;
+    return {
+      ...data,
+      decision: data.decision === null ? null : normalizeReviewDecision(data.decision),
+    };
   },
 });
 export type ReviewSubmissionDetailTransportV2 = z.infer<typeof reviewSubmissionDetailTransportSchemaV2>;
+export type ReviewSubmissionDetailTransportV3 = z.infer<typeof reviewSubmissionDetailTransportSchemaV3>;
 
 export const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
   entryId: entryIdSchema,

@@ -1,11 +1,9 @@
-const workshopDateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  timeZone: 'Asia/Shanghai',
-});
-
-export function formatWorkshopDate(value: string): string {
-  return workshopDateFormatter.format(new Date(value));
+import { messages } from '@/modules/review/ui/display/messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+export function formatWorkshopDate(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai',
+  }).format(new Date(value));
 }
 
 export function formatStructuredValue(value: unknown): string {
@@ -19,23 +17,23 @@ const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 
 /**
- * 队列行用的相对时间:刚刚 / N 分钟前 / N 小时前 / N 天前,
- * 超过一周回落到绝对日期。未来时间(时钟偏差)归为刚刚。
+ * Relative queue timestamps fall back to an absolute date after one week.
+ * Future timestamps caused by clock skew appear as just now.
  */
-export function formatRelativeTime(value: string, now: Date = new Date()): string {
+export function formatRelativeTime(value: string, now: Date = new Date(), locale: Locale = DEFAULT_LOCALE): string {
   const then = new Date(value).getTime();
   const diff = now.getTime() - then;
-  if (diff < MINUTE_MS) return '刚刚';
-  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)} 分钟前`;
-  if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)} 小时前`;
-  if (diff < WEEK_MS) return `${Math.floor(diff / DAY_MS)} 天前`;
+  if (diff < MINUTE_MS) return translate(messages, locale, "formatrelativetime.justNow");
+  if (diff < HOUR_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / MINUTE_MS), 'minute');
+  if (diff < DAY_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / HOUR_MS), 'hour');
+  if (diff < WEEK_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / DAY_MS), 'day');
   const date = new Date(then);
-  return `${date.getMonth() + 1}月${date.getDate()}日`;
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }).format(date);
 }
 
-/** 绝对时间,用于相对时间的 title 悬浮提示。 */
-export function formatAbsoluteTime(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+/** Absolute timestamp for relative-time tooltips. */
+export function formatAbsoluteTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value));

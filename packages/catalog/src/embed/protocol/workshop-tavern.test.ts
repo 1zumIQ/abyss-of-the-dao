@@ -24,6 +24,7 @@ import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
+  workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
@@ -146,6 +147,28 @@ const baseRegexContent = {
 } satisfies Omit<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'enabled'>;
 
 describe('Workshop Tavern protocol codecs', () => {
+  it('decodes listener readiness independently from the business message protocols', () => {
+    const request = {
+      schemaVersion: 1,
+      data: {
+        source: 'daoyuan-workshop-tavern-frame',
+        type: 'request-connection',
+      },
+    };
+    const decoded = workshopTavernConnectionRequestCodec.decode(request);
+    expect(workshopTavernConnectionRequestCodec.encode(decoded.data)).toEqual(request);
+    expect(workshopTavernFrameMessageCodec.safeDecode(request).success).toBe(false);
+    expect(workshopTavernHostMessageCodec.safeDecode(request).success).toBe(false);
+    for (const invalid of [
+      request.data,
+      { ...request, schemaVersion: 2 },
+      { ...request, data: { ...request.data, source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE } },
+      { ...request, data: { ...request.data, type: 'handshake' } },
+    ]) {
+      expect(workshopTavernConnectionRequestCodec.safeDecode(invalid).success).toBe(false);
+    }
+  });
+
   it('normalizes component ID sets identically in state, captured records and both plan sides', () => {
     const input = { ...emptyComponentSelection, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'] };
     const before = JSON.stringify(input);

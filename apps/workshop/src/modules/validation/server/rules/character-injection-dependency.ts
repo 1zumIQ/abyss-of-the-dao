@@ -31,7 +31,7 @@ export const characterInjectionDependencyRule = defineRule<
 
     return [ruleFinding(
       'character_injection_dependency_required',
-      '启用的角色条目需要「Workshop 角色池注入」组件才能参与角色池。请到「依赖与冲突」将该组件直接添加为依赖，并选择可用版本或版本范围。',
+      'Enabled character entries require the Workshop character-pool injection component. Add it as a direct dependency under Dependencies and conflicts, then select an available version or version range.',
       packageLocator('/dependencies'),
     )];
   },

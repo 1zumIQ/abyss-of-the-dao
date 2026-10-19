@@ -1,11 +1,13 @@
 'use client';
+import { localizeMigrationError, messages } from './messages';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker, isConfiguredLegacyOrigin, normalizeOrigin, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 
 type DomainMigrationRuntime = {
@@ -120,6 +122,8 @@ export function DomainMigrationBannerContent({
   navigate = (url) => window.location.assign(url),
   writeClipboard = async (text) => navigator.clipboard.writeText(text),
 }: DomainMigrationBannerContentProps) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
   const {
     favoriteList,
     defaultVersion,
@@ -147,20 +151,20 @@ export function DomainMigrationBannerContent({
   const hasMigratableData = hasFavorites;
   const getSafeReturnPath = () => sanitizeReturnToPath(getReturnPath ? getReturnPath() : returnPath);
   const title = hasStartedMigration
-    ? '新域名继续访问'
+    ? t('continueOnNewDomain')
     : hasMigratableData
-      ? '收藏与版本迁移'
-      : '切换到新域名';
+      ? t('migrateFavoritesVersion')
+      : t('switchToNewDomain');
   const migrationMeta = hasFavorites
-    ? `${favoriteList.length} 个本地收藏`
-    : '完整图库可用';
+    ? t('localFavoritesCount', { p0: favoriteList.length })
+    : t('fullCatalogAvailable');
   const body = hasStartedMigration
     ? hasFavorites
-      ? '旧域名仍可完整使用。你可以直接前往新站，也可以重新迁移当前浏览器里的收藏。'
-      : '旧域名仍可完整使用。你可以直接前往新站继续访问。'
+      ? t('oldDomainMigrationAvailable')
+      : t('oldDomainAvailable')
     : hasFavorites
-      ? `这个浏览器在旧域名保存了 ${favoriteList.length} 个收藏，迁移后新域名才能读取。`
-      : '你正在访问旧域名，完整图库仍可使用。建议切换到新域名继续访问。';
+      ? t('favoritesNeedMigration', { p0: favoriteList.length })
+      : t('oldDomainSuggestion');
 
   function goToCanonicalSite() {
     const safeReturnPath = getSafeReturnPath();
@@ -169,7 +173,7 @@ export function DomainMigrationBannerContent({
       : undefined;
 
     if (!destination) {
-      setMessage({ text: '尚未配置新域名，无法跳转。' });
+      setMessage({ text: t('migrationDomainMissing') });
       return;
     }
 
@@ -217,17 +221,17 @@ export function DomainMigrationBannerContent({
       setManualCode(null);
       setMessage(buildManualImportMessage(
         canonicalOrigin,
-        '迁移码已复制，请前往 ',
-        ' 粘贴导入。',
-        '迁移码已复制，请前往新域名 /migrate 粘贴导入。',
+        t('migrationCodeCopiedPrefix'),
+        t('migrationPasteSuffix'),
+        t('migrationCodeCopied'),
       ));
     } catch {
       setManualCode(code);
       setMessage(buildManualImportMessage(
         canonicalOrigin,
-        '浏览器没有允许自动复制，请手动复制迁移码，再前往 ',
-        ' 粘贴导入。',
-        '浏览器没有允许自动复制，请手动复制迁移码，再前往新域名 /migrate 粘贴导入。',
+        t('migrationManualCopyPrefix'),
+        t('migrationPasteSuffix'),
+        t('migrationManualCopy'),
       ));
     }
   }
@@ -247,11 +251,11 @@ export function DomainMigrationBannerContent({
   }
 
   return (
-    <aside className="c-domain-migration-banner" aria-label="旧域名迁移提示">
+    <aside className="c-domain-migration-banner" aria-label={t('oldDomainMigrationNotice')}>
       <div className="c-domain-migration-banner__content">
         <div className="c-domain-migration-banner__copy">
           <div className="c-domain-migration-banner__meta">
-            <span className="c-domain-migration-banner__eyebrow">旧域名</span>
+            <span className="c-domain-migration-banner__eyebrow">{t('oldDomain')}</span>
             <span className="c-domain-migration-banner__metric">{migrationMeta}</span>
           </div>
           <p className="c-domain-migration-banner__title">{title}</p>
@@ -266,23 +270,22 @@ export function DomainMigrationBannerContent({
                   </a>
                   {message.suffix}
                 </>
-              ) : message.text}
+              ) : localizeMigrationError(message.text, locale)}
             </p>
           ) : null}
         </div>
-        <div className="c-domain-migration-banner__actions" role="group" aria-label="迁移操作">
-          <Button type="button" size="sm" onClick={handlePrimaryAction}>
-            {hasMigratableData && !hasStartedMigration ? '迁移收藏并前往新站' : '前往新站'}
+        <div className="c-domain-migration-banner__actions" role="group" aria-label={t('migrationActions')}>
+          <PillButton type="button" size="sm" onClick={handlePrimaryAction}>
+            {hasMigratableData && !hasStartedMigration ? t('migrateAndVisit') : t('visitNewSite')}
             <ArrowRight aria-hidden data-icon="inline-end" />
-          </Button>
+          </PillButton>
           {hasStartedMigration && hasMigratableData ? (
-            <Button type="button" variant="outline" size="sm" onClick={exportAndNavigate}>
+            <PillButton type="button" variant="outline" size="sm" onClick={exportAndNavigate}>
               <RotateCcw aria-hidden data-icon="inline-start" />
-              重新迁移收藏
-            </Button>
+              {t('migrateFavoritesAgain')}</PillButton>
           ) : null}
           {hasMigratableData ? (
-            <Button
+            <PillButton
               type="button"
               variant="ghost"
               size="sm"
@@ -291,12 +294,11 @@ export function DomainMigrationBannerContent({
               }}
             >
               <Copy aria-hidden data-icon="inline-start" />
-              复制迁移码
-            </Button>
+              {t('copyMigrationCode')}</PillButton>
           ) : null}
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="稍后" onClick={dismissForSession}>
+          <PillButton type="button" variant="ghost" size="icon-sm" aria-label={t('later')} onClick={dismissForSession}>
             <X aria-hidden />
-          </Button>
+          </PillButton>
         </div>
       </div>
       {manualCode ? (
@@ -305,7 +307,7 @@ export function DomainMigrationBannerContent({
           <Textarea
             readOnly
             value={manualCode}
-            aria-label="迁移码"
+            aria-label={t('migrationCode')}
             className="c-domain-migration-banner__manual-code"
           />
         </div>

@@ -1,5 +1,6 @@
 import {
   createBrowserAuthFacade,
+  getAuthMessage,
   isBrowserAuthLoginPending,
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
@@ -220,7 +221,7 @@ async function runDpopBrowserAcceptance(
     bridgeId,
   }), location.origin);
   await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-  facade.startConsumerLogin(config.policyId);
+  facade.startLogin('prompt', { consumerPolicyId: config.policyId });
 
   try {
     const [settled, openedUrl] = await Promise.all([result, opened]);
@@ -394,11 +395,11 @@ if (embeddedConsumer === 'wiki' || embeddedConsumer === 'workshop') {
     cancel.hidden = !pending;
     continuation.hidden = !snapshot.flow.continuation;
     continuation.textContent = snapshot.flow.continuation === 'authorize'
-      ? '继续 Discord 登录'
-      : '已完成授权，继续';
+      ? 'Continue Discord sign-in'
+      : 'Authorization complete; continue';
     status.textContent = connected
-      ? '已连接：Discord'
-      : snapshot.flow.notice ?? '尚未登录';
+      ? 'Connected: Discord'
+      : snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey) : 'Not signed in';
   }
 
   consent.addEventListener('change', render);
@@ -416,12 +417,12 @@ if (embeddedConsumer === 'wiki' || embeddedConsumer === 'workshop') {
   logout.addEventListener('click', () => {
     void auth.logout().then((result) => {
       render();
-      if (result.kind === 'failure') status.textContent = result.presentation.message;
+      if (result.kind === 'failure') status.textContent = getAuthMessage(result.presentation.messageKey);
     });
   });
   resource.addEventListener('click', () => {
     void auth.fetchConsumer(scenario.policyId, scenario.resource).then((response) => {
-      resourceResult.textContent = `资源响应：${response.status}`;
+      resourceResult.textContent = `Resource response: ${response.status}`;
     });
   });
   auth.subscribe(render);

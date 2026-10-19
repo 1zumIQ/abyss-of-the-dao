@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useMemo } from 'react';
 
 import type {
@@ -11,6 +14,7 @@ import {
 } from '@/modules/registry/domain/presentation';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerReleaseView } from './ConsumerReleaseView';
+import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projection';
 
@@ -25,6 +29,7 @@ export function ConsumerExactReleasePage({
   packageId: string;
   version: string;
 }>) {
+  const t = useTranslations(registryMessages);
   const {
     ExactReleaseAction,
     RegistryStatus,
@@ -40,6 +45,7 @@ export function ConsumerExactReleasePage({
     routeKey: `release:${packageId}@${version}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
+  const cover = usePackageCover(packageId);
   const page = pinned.projection;
   if (page === null) {
     return (
@@ -66,6 +72,7 @@ export function ConsumerExactReleasePage({
         />
       </div>
       <ConsumerReleaseView
+        cover={cover}
         downloadCount={downloadCount}
         release={page.release}
         history={page.history}
@@ -73,11 +80,11 @@ export function ConsumerExactReleasePage({
         back={isLatest
           ? {
             fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
-            label: '返回目录',
+            label: t("back_to_directory"),
           }
           : {
             fallbackHref: packagePageRoute(page.release.packageId),
-            label: '返回作品页',
+            label: t("back_to_package"),
           }}
         actions={(
           <ExactReleaseAction

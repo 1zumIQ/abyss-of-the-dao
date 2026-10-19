@@ -51,7 +51,7 @@ async function openWorkshop(page: Page, insets?: Insets) {
     });
   });
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '道渊工坊' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'DaoYuan Workshop' })).toBeVisible();
   await setInsets(page, insets ?? zero);
 }
 
@@ -67,7 +67,7 @@ async function expectContained(page: Page, target: Locator, insets: Insets) {
 }
 
 async function expectUsefulWindow(page: Page, insets: Insets, fullscreen: boolean) {
-  const frame = page.getByTitle('道渊工坊', { exact: true });
+  const frame = page.getByTitle('DaoYuan Workshop', { exact: true });
   await expectContained(page, frame, insets);
   await expect.poll(async () => {
     const box = await frame.boundingBox();
@@ -85,31 +85,28 @@ async function expectUsefulWindow(page: Page, insets: Insets, fullscreen: boolea
 }
 
 async function expectSingleSafeArea(page: Page, insets: Insets) {
-  const client = page.getByTitle('道渊工坊', { exact: true }).contentFrame();
-  await expect(client.getByRole('status', { name: '连接状态' })).toHaveText('已连接酒馆');
-  const close = client.getByRole('button', { name: '关闭工坊', exact: true });
+  const client = page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame();
+  await expect(client.getByRole('status', { name: 'Connection status' })).toHaveText('Connected to Tavern');
+  const close = client.getByRole('button', { name: 'Close Workshop', exact: true });
   const navigation = client.getByRole('navigation');
-  const handle = client.getByRole('button', { name: '打开检查与调整', exact: true });
   await expect.poll(async () => {
-    const [closeBox, navBox, handleBox] = await Promise.all([
-      close.boundingBox(), navigation.boundingBox(), handle.boundingBox(),
+    const [closeBox, navBox] = await Promise.all([
+      close.boundingBox(), navigation.boundingBox(),
     ]);
     const font = await client.locator('html').evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     const safeBottom = page.viewportSize()!.height - insets.bottom;
-    return closeBox !== null && navBox !== null && handleBox !== null
+    return closeBox !== null && navBox !== null
       && closeBox.y >= insets.top - 1 && closeBox.y - insets.top < 2 * font
       && safeBottom - navBox.y - navBox.height >= -1
-      && safeBottom - navBox.y - navBox.height <= font
-      && handleBox.y + handleBox.height <= navBox.y + 1
-      && navBox.y - handleBox.y - handleBox.height <= font;
+      && safeBottom - navBox.y - navBox.height <= font;
   }, { message: 'Top controls and bottom navigation must not reserve a second system safe area' }).toBe(true);
 }
 
 async function expectContentReachable(page: Page, insets: Insets) {
-  const client = page.getByTitle('道渊工坊', { exact: true }).contentFrame();
+  const client = page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame();
   const header = client.getByRole('banner');
-  const first = client.getByRole('status', { name: '连接状态' });
-  const end = client.getByRole('button', { name: '末项操作', exact: true });
+  const first = client.getByRole('status', { name: 'Connection status' });
+  const end = client.getByRole('button', { name: 'Final action', exact: true });
   await first.scrollIntoViewIfNeeded();
   const headerBox = (await header.boundingBox())!;
   const firstBox = (await first.boundingBox())!;
@@ -119,24 +116,29 @@ async function expectContentReachable(page: Page, insets: Insets) {
   const navBox = (await client.getByRole('navigation').boundingBox())!;
   expect(endBox.y + endBox.height).toBeLessThanOrEqual(navBox.y + 1);
   await end.click();
-  await expect(client.getByText('末项操作完成', { exact: true })).toBeVisible();
-  const handle = client.getByRole('button', { name: '打开检查与调整', exact: true });
+  await expect(client.getByText('Final action completed', { exact: true })).toBeVisible();
+  const handle = client.getByRole('button', { name: "Open checks and adjustments", exact: true });
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expectContained(page, handle, insets);
+  const handleBox = (await handle.boundingBox())!;
+  const currentNavBox = (await client.getByRole('navigation').boundingBox())!;
+  expect(handleBox.y + handleBox.height).toBeLessThanOrEqual(currentNavBox.y + 1);
   await handle.click();
-  const drawer = client.getByRole('dialog', { name: '检查与调整', exact: true });
+  const drawer = client.getByRole('dialog', { name: "Checks and adjustments", exact: true });
   await expect(drawer).toBeVisible();
   await expectContained(page, drawer, insets);
-  const notes = drawer.getByRole('textbox', { name: '检查备注', exact: true });
+  const notes = drawer.getByRole('textbox', { name: 'Check notes', exact: true });
   await notes.scrollIntoViewIfNeeded();
   await expectContained(page, notes, insets);
   await notes.click();
   await notes.fill('可编辑');
   await expect(notes).toBeFocused();
-  const last = drawer.getByRole('button', { name: '抽屉末项操作', exact: true });
+  const last = drawer.getByRole('button', { name: 'Final drawer action', exact: true });
   await last.scrollIntoViewIfNeeded();
   await expectContained(page, last, insets);
   await last.click();
-  await expect(drawer.getByText('抽屉末项操作完成', { exact: true })).toBeVisible();
-  const close = drawer.getByRole('button', { name: '关闭检查与调整', exact: true });
+  await expect(drawer.getByText('Final drawer action completed', { exact: true })).toBeVisible();
+  const close = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
   await expectContained(page, close, insets);
   await close.click();
   await expect(drawer).toBeHidden();
@@ -144,20 +146,20 @@ async function expectContentReachable(page: Page, insets: Insets) {
 }
 
 async function expectNavigation(page: Page, insets: Insets, mobile: boolean) {
-  const frame = page.getByTitle('道渊工坊', { exact: true });
+  const frame = page.getByTitle('DaoYuan Workshop', { exact: true });
   const client = frame.contentFrame();
-  await expect(client.getByRole('status', { name: '连接状态' })).toHaveText('已连接酒馆');
+  await expect(client.getByRole('status', { name: 'Connection status' })).toHaveText('Connected to Tavern');
   await expectUsefulWindow(page, insets, mobile);
   const navigation = client.getByRole('navigation');
-  const library = navigation.getByRole('link', { name: '资料', exact: true });
+  const library = navigation.getByRole('link', { name: 'Library', exact: true });
   await expectContained(page, library, insets);
   await library.click();
-  await expect(client.getByText('当前栏目：资料')).toBeVisible();
+  await expect(client.getByText('Current section: Library')).toBeVisible();
   // Real SPA navigation drops the initial ownership query; document state stays.
   await expect.poll(() => client.locator('html').evaluate(() => location.search)).toBe('');
   if (mobile) await expectSingleSafeArea(page, insets);
-  await navigation.getByRole('link', { name: '配置', exact: true }).click();
-  await expect(client.getByText('当前栏目：配置')).toBeVisible();
+  await navigation.getByRole('link', { name: "Configuration", exact: true }).click();
+  await expect(client.getByText('Current section: Configuration')).toBeVisible();
 }
 
 test('controlled Tauri contract: safe area is consumed once through navigation, resize and reopening', async ({ page }, testInfo) => {
@@ -181,8 +183,8 @@ test('controlled Tauri contract: safe area is consumed once through navigation, 
   await expectContentReachable(page, reduced);
   await setInsets(page, systemInsets);
   await expectNavigation(page, systemInsets, true);
-  await page.getByTitle('道渊工坊', { exact: true }).contentFrame()
-    .getByRole('button', { name: '关闭工坊', exact: true }).click();
+  await page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame()
+    .getByRole('button', { name: 'Close Workshop', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
   await setInsets(page, systemInsets);
@@ -233,8 +235,8 @@ test('controlled parent VisualViewport: keyboard occlusion does not require layo
     window.visualViewport!.dispatchEvent(new Event('scroll'));
   }, visibleBottom);
   await expectUsefulWindow(page, occluded, true);
-  await page.getByTitle('道渊工坊', { exact: true }).contentFrame()
-    .getByRole('button', { name: '关闭工坊', exact: true }).click();
+  await page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame()
+    .getByRole('button', { name: 'Close Workshop', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.evaluate(() => {
     Object.assign(window.visualViewport!, { height: innerHeight, offsetTop: 0 });
@@ -256,18 +258,20 @@ test('controlled landscape keyboard: the real drawer input fits a very short vis
   });
   const available = { ...landscape, bottom: 402 - 126 };
   await expectUsefulWindow(page, available, false);
-  const client = page.getByTitle('道渊工坊', { exact: true }).contentFrame();
-  const handle = client.getByRole('button', { name: '打开检查与调整', exact: true });
+  const client = page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame();
+  const handle = client.getByRole('button', { name: "Open checks and adjustments", exact: true });
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expectContained(page, handle, available);
   await handle.click();
-  const drawer = client.getByRole('dialog', { name: '检查与调整', exact: true });
+  const drawer = client.getByRole('dialog', { name: "Checks and adjustments", exact: true });
   await expectContained(page, drawer, available);
-  const notes = drawer.getByRole('textbox', { name: '检查备注', exact: true });
+  const notes = drawer.getByRole('textbox', { name: 'Check notes', exact: true });
   await notes.scrollIntoViewIfNeeded();
   await expectContained(page, notes, available);
   await notes.click();
   await notes.fill('横屏输入');
   await expect(notes).toBeFocused();
-  const close = drawer.getByRole('button', { name: '关闭检查与调整', exact: true });
+  const close = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
   await expectContained(page, close, available);
   await close.click();
   await expect(drawer).toBeHidden();
@@ -278,18 +282,22 @@ test('controlled Tauri contract: recovery remains reachable above a reduced safe
   await page.setViewportSize(portrait);
   await page.route('**/client.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
   await openWorkshop(page, systemInsets);
-  await expect(page.getByRole('button', { name: '重新加载', exact: true })).toBeVisible({ timeout: 22_000 });
+  await expect(page.getByRole('button', { name: "Reload", exact: true })).toBeVisible({ timeout: 22_000 });
   const reduced = { ...systemInsets, bottom: 640 };
   await setInsets(page, reduced, systemInsets);
-  const reload = page.getByRole('button', { name: '重新加载', exact: true });
+  const reload = page.getByRole('button', { name: "Reload", exact: true });
   await reload.scrollIntoViewIfNeeded();
   await expectContained(page, reload, reduced);
+  const close = page.getByRole('button', { name: 'Close', exact: true });
+  await close.scrollIntoViewIfNeeded();
+  await expectContained(page, close, reduced);
+  await page.unroute('**/client.js');
   const reloading = page.waitForRequest((request) => new URL(request.url()).pathname === '/workshop/configurations');
   await reload.click();
   await reloading;
-  const close = page.getByRole('button', { name: '关闭', exact: true });
-  await close.scrollIntoViewIfNeeded();
-  await expectContained(page, close, reduced);
-  await close.click();
+  const client = page.getByTitle('DaoYuan Workshop', { exact: true }).contentFrame();
+  await expect(client.getByRole('status', { name: 'Connection status' })).toHaveText('Connected to Tavern');
+  await setInsets(page, systemInsets);
+  await client.getByRole('button', { name: 'Return to Tavern', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 });

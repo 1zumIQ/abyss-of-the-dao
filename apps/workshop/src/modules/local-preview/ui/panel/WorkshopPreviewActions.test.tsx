@@ -18,8 +18,8 @@ describe('WorkshopPreviewActions', () => {
       />,
     );
 
-    const undo = screen.getByRole('button', { name: '撤销调整，可撤销 3 次' });
-    const reset = screen.getByRole('button', { name: '重置全部调整，共 3 次' });
+    const undo = screen.getByRole('button', { name: "Undo adjustment; 3 undo steps available" });
+    const reset = screen.getByRole('button', { name: "Reset all adjustments; 3 changes" });
 
     fireEvent.click(undo);
     fireEvent.click(reset);
@@ -37,9 +37,9 @@ describe('WorkshopPreviewActions', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '撤销调整，可撤销 2 次' }))
+    expect(screen.getByRole('button', { name: "Undo adjustment; 2 undo steps available" }))
       .toBeDisabled();
-    expect(screen.getByRole('button', { name: '重置全部调整，共 2 次' }))
+    expect(screen.getByRole('button', { name: "Reset all adjustments; 2 changes" }))
       .toBeDisabled();
   });
 
@@ -51,7 +51,7 @@ describe('WorkshopPreviewActions', () => {
       />,
     );
 
-    expect(screen.queryByRole('region', { name: '预览操作' }))
+    expect(screen.queryByRole('region', { name: "Preview actions" }))
       .not.toBeInTheDocument();
   });
 

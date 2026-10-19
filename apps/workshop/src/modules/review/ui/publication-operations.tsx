@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/review/ui/messages';
+
 
 import type { ReactNode } from 'react';
 
@@ -32,17 +35,19 @@ export function PublicationOperations({
   pending?: boolean;
   renderRetry: (operation: WorkshopPublicationOperationsData['items'][number]) => ReactNode;
 }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   return (
-    <section aria-label="发布任务" className="c-panel c-review-section">
+    <section aria-label={translateCopy("publicationoperations.publicationTasks")} className="c-panel c-review-section">
       <div className="c-panel__head c-review-section__head">
         <div>
-          <h2 className="c-panel__title">发布任务</h2>
-          <p className="c-panel__meta">等待、运行中及失败的发布会保留在这里。</p>
+          <h2 className="c-panel__title">{translateCopy("publicationoperations.publicationTasks")}</h2>
+          <p className="c-panel__meta">{translateCopy("publicationoperations.pendingRunningAndFailedPublicationsRemainHere")}</p>
         </div>
       </div>
       <div className="c-panel__body">
         {operations.items.length === 0 ? (
-          <p className="c-review-empty">当前没有需要关注的发布任务。</p>
+          <p className="c-review-empty">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>
         ) : (
           <ul className="c-rowlist">
             {operations.items.map((operation) => {
@@ -50,7 +55,7 @@ export function PublicationOperations({
               const displayFailure = operation.failure ?? attention;
               const presentation = getPublicationStatusPresentation(
                 operation.status,
-                attention,
+                attention, locale,
               );
               return (
                 <li className="c-rowlist__row" key={operation.releasePublicationId}>
@@ -64,8 +69,8 @@ export function PublicationOperations({
                     <p className="c-review-row__id c-mono c-truncate">
                       {operation.releasePublicationId}
                     </p>
-                    <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt)}>
-                      更新于 {formatRelativeTime(operation.updatedAt)}
+                    <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt, locale)}>
+                      {translateCopy("publicationoperations.updatedAt")}{formatRelativeTime(operation.updatedAt, undefined, locale)}
                     </p>
                     {displayFailure ? (
                       <PublicationFailureNotice
@@ -78,8 +83,7 @@ export function PublicationOperations({
                       className="c-button c-button--outline"
                       href={reviewPublicationPagePath(operation.releasePublicationId)}
                     >
-                      查看详情
-                    </ReviewNavigationLink>
+                      {translateCopy("publicationoperations.viewDetails")}</ReviewNavigationLink>
                     {renderRetry(operation)}
                   </div>
                 </li>
@@ -88,7 +92,7 @@ export function PublicationOperations({
           </ul>
         )}
         <WorkshopListPager
-          ariaLabel="发布任务分页"
+          ariaLabel={translateCopy("publicationoperations.publicationTaskPagination")}
           nextAvailable={onNextPage !== null}
           onNext={() => onNextPage?.()}
           onPrevious={onPreviousPage}

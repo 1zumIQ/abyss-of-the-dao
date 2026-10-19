@@ -3,6 +3,7 @@
   "name": "daoyuan-wiki",
   "compatibility_date": "2026-10-12",
   "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
   "main": "src/app/cloudflare-worker.ts",
   "keep_vars": true,
   "workers_dev": false,
@@ -32,26 +33,44 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
-    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
+    "WikiImageBinding": { "type": "worker", "cache": { "enabled": true } },
+    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
+    "SharedFeedActor": { "type": "durable-object", "storage": "sqlite" },
+    "InboxActor": { "type": "durable-object", "storage": "sqlite" },
+    "NotificationActor": { "type": "durable-object", "storage": "sqlite" }
   },
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+    "bindings": [
+      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+      { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
+      { "name": "InboxActor", "class_name": "InboxActor" },
+      { "name": "NotificationActor", "class_name": "NotificationActor" }
+    ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "triggers": {
     "crons": ["1 16 * * 1"]
   },
   "observability": {
-    "logs": {
-      "enabled": true
-    }
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 },
+    "issues": { "enabled": true }
   },
   "env": {
     "preview": {
       "name": "daoyuan-wiki-preview",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+        "traces": { "enabled": true, "head_sampling_rate": 1 },
+        "issues": { "enabled": true }
+      },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "routes": [
         {
@@ -66,7 +85,12 @@
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-preview-response-cache" }
       ],
       "durable_objects": {
-        "bindings": [{ "name": "CACHE_METADATA", "class_name": "CacheMetadata" }]
+        "bindings": [
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
+          { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
+          { "name": "InboxActor", "class_name": "InboxActor" },
+          { "name": "NotificationActor", "class_name": "NotificationActor" }
+        ]
       },
       "triggers": {
         "crons": ["1 16 * * 1"]

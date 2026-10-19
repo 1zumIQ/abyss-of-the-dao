@@ -1,5 +1,9 @@
+'use client';
+
+import { messages } from '@/app/composition/lore/messages';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
+import { PillButton } from '@/shared/ui/PillButton';
 import type { Route } from 'next';
 
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
@@ -45,8 +49,8 @@ type LoreSearchResultsPageProps = {
 
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
 
-function visibleLoreKeys(keys: readonly string[]): string[] {
-  return keys.length > 0 ? [...new Set(keys)] : ['暂无资料'];
+function visibleLoreKeys(keys: readonly string[], noInformation: string): string[] {
+  return keys.length > 0 ? [...new Set(keys)] : [noInformation];
 }
 
 function LoreEntryCardList({
@@ -62,6 +66,7 @@ function LoreEntryCardList({
   showCategory?: boolean;
   searchQuery?: string;
 }) {
+  const t = useTranslations(messages);
   return (
     <div className="c-lore-entry-list" aria-label={label}>
       {entries.map((entry) => (
@@ -78,9 +83,9 @@ function LoreEntryCardList({
               #{entry.id}
             </span>
           </div>
-          <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : `${entry.category} 设定词条`}</p>
-          <div className="c-lore-entry-card__keys" aria-label={`${entry.title} 关键词`}>
-            {visibleLoreKeys(entry.keys).map((key) => (
+          <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : t('categoryLoreEntry', { p0: entry.category })}</p>
+          <div className="c-lore-entry-card__keys" aria-label={t('entryKeywords', { p0: entry.title })}>
+            {visibleLoreKeys(entry.keys, t('noInformation')).map((key) => (
               <span key={key}>{key}</span>
             ))}
           </div>
@@ -91,26 +96,27 @@ function LoreEntryCardList({
 }
 
 export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
+  const t = useTranslations(messages);
   const totalEntries = groups.reduce((sum, group) => sum + group.count, 0);
 
   return (
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label="页面属性">
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{totalEntries} 条词条</Badge>
-          </div>
           <div className="c-character-detail__title-row">
-            <h1 id="lore-title">设定集</h1>
+            <h1 id="lore-title">{t('lore')}</h1>
           </div>
-          <p className="c-lore-page__intro">翻阅《道渊》的世界脉络、势力版图、地点传闻、功法规则与叙事线索。</p>
+          <p className="c-lore-page__intro">{t('loreIntroduction')}</p>
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('pageProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{t('entryCount', { count: totalEntries })}</Badge>
         </div>
       </div>
 
       <LorePageSeparator />
 
-      <div className="c-lore-category-grid" aria-label="设定分类">
+      <div className="c-lore-category-grid" aria-label={t('loreCategories')}>
         {groups.map((group) => (
           <article className="c-lore-category-card" key={group.category}>
             <IntentPrefetchLink
@@ -119,8 +125,8 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
             >
               {group.category}
             </IntentPrefetchLink>
-            <p>{group.count} 条词条</p>
-            <div className="c-lore-category-card__samples" aria-label={`${group.category} 代表词条`}>
+            <p>{t('entryCount', { count: group.count })}</p>
+            <div className="c-lore-category-card__samples" aria-label={t('categoryExamples', { p0: group.category })}>
               {group.entries.slice(0, 5).map((entry) => (
                 <a
                   key={entry.id}
@@ -138,24 +144,25 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
 }
 
 export function LoreCategoryPage({ version, category, entries }: LoreCategoryPageProps) {
+  const t = useTranslations(messages);
   return (
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label="分类属性">
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{entries.length} 条词条</Badge>
-          </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-category-title">{category}</h1>
           </div>
-          <p>当前分类下的设定词条目录与摘要。</p>
+          <p>{t('categoryIntroduction')}</p>
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('categoryProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{t('entryCount', { count: entries.length })}</Badge>
         </div>
       </div>
 
       <LorePageSeparator />
 
-      <LoreEntryCardList version={version} entries={entries} label={`${category} 词条`} />
+      <LoreEntryCardList version={version} entries={entries} label={t('categoryEntries', { p0: category })} />
     </>
   );
 }
@@ -172,25 +179,26 @@ export function LoreSearchResultsPage({
   onRetry,
   onReload,
 }: LoreSearchResultsPageProps) {
+  const t = useTranslations(messages);
   const trimmedQuery = query.trim();
   const resultCountLabel = state === 'error'
-    ? '搜索暂不可用'
+    ? t('searchUnavailable')
     : isUpdating
-      ? `正在更新 · ${entries.length} / ${totalCount} 条词条`
-      : `${entries.length} / ${totalCount} 条词条`;
+      ? t('updatingEntryResults', { p0: entries.length, p1: totalCount })
+      : t('loreResultsCount', { p0: entries.length, p1: totalCount });
 
   return (
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label="搜索属性">
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{resultCountLabel}</Badge>
-          </div>
           <div className="c-character-detail__title-row">
-            <h1 id="lore-search-title">搜索结果</h1>
+            <h1 id="lore-search-title">{t('searchResults')}</h1>
           </div>
-          <p>{trimmedQuery ? `“${trimmedQuery}”` : '当前'} 匹配的设定词条。</p>
+          {trimmedQuery ? <p>{t('queryResultsDescription', { query: trimmedQuery })}</p> : null}
+        </div>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('searchProperties')}>
+          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="outline">{resultCountLabel}</Badge>
         </div>
       </div>
 
@@ -202,12 +210,12 @@ export function LoreSearchResultsPage({
           role="alert"
           ariaLive="polite"
           titleId="lore-search-error-title"
-          title="全文搜索暂不可用"
+          title={t('fullTextSearchUnavailable')}
           description={errorRecoverable
-            ? '设定目录仍可浏览，请重新加载搜索数据。'
-            : '搜索数据与当前页面不一致，请刷新页面后再试。'}
+            ? t('reloadLoreSearch')
+            : t('searchPageMismatch')}
           action={(
-            <Button
+            <PillButton
               type="button"
               variant="outline"
               size="sm"
@@ -215,16 +223,16 @@ export function LoreSearchResultsPage({
               onClick={errorRecoverable ? onRetry : onReload}
             >
               {errorRecoverable
-                ? isRetrying ? '正在重试…' : '重新加载'
-                : '刷新页面'}
-            </Button>
+                ? isRetrying ? t('retrying') : t('reload')
+                : t('refreshPage')}
+            </PillButton>
           )}
         />
       ) : entries.length > 0 ? (
         <LoreEntryCardList
           version={version}
           entries={entries}
-          label="设定搜索结果"
+          label={t('loreSearchResults')}
           showCategory
           searchQuery={query}
         />
@@ -233,8 +241,8 @@ export function LoreSearchResultsPage({
           className="c-empty-state"
           role="status"
           titleId="lore-search-empty-title"
-          title="没有匹配的设定"
-          description="换一个关键词继续检索。"
+          title={t('noMatchingLore')}
+          description={t('tryAnotherKeyword')}
         />
       )}
     </>

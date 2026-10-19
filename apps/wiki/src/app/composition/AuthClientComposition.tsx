@@ -1,5 +1,10 @@
 'use client';
 
+import { publicPathname } from '@daoyuan/i18n/routing';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { chromeMessages } from './chrome-messages';
+
 import { DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import dynamic from 'next/dynamic';
 import {
@@ -31,7 +36,8 @@ import {
 import { useApplauseStore } from '@/modules/catalog/applause/client/ApplauseProvider';
 import type { ApplauseAuthorizationBinding } from '@/modules/catalog/applause/client/client-store-contract';
 import { Dialog } from '@daoyuan/ui/dialog';
-import { useToast } from '@/shared/ui/ToastProvider';
+import { useToast } from '@daoyuan/ui/toast';
+import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
   import('./CatalogAccountSettingsDialog').then((module) => (
@@ -109,6 +115,7 @@ function ApplauseSessionBridge() {
 }
 
 function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProps) {
+  const t = useTranslations(chromeMessages);
   const [settingsActivated, setSettingsActivated] = useState(false);
 
   useEffect(() => {
@@ -125,14 +132,16 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
       <AuthPromptDialog
         primitives={AUTH_DIALOG_PRIMITIVES}
         {...prompt}
-        title={prompt.state.reason === 'expired' ? '登录已过期' : '登录后点赞'}
+        title={prompt.state.reason === 'expired' ? t('expiredLogin')
+          : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
+            : t('signInToViewNotifications')}
       />
     </>
   );
 }
 
 export function AuthClientComposition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname() ?? '');
   const { showToast } = useToast();
   const isEmbed = pathname.startsWith('/embed/');
 
@@ -153,7 +162,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
     >
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
-      {children}
+      <WikiNotificationProvider>{children}</WikiNotificationProvider>
     </AuthProvider>
   );
 }

@@ -2,8 +2,7 @@
 @source "../../../../../packages/catalog/src";
 @source "../../../../../packages/ui/src";
 
-/* dark: 变体绑定 <html data-theme> 而非 OS media 查询,使 @daoyuan/ui 组件
-   内的 dark: 工具类随站点主题确定性生效(默认暗色,亮色下不触发)。 */
+/* Dark variants follow html data-theme rather than the OS media query, giving shared UI deterministic site theming. */
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 @custom-variant data-open {
@@ -118,13 +117,6 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
   --font-sans: var(--font-family-sans);
   --font-serif: var(--font-family-serif);
 
@@ -139,7 +131,6 @@
   /* Specific Component Z-Indices */
   --z-local-bg: 0;
   --z-local-fg: 1;
-  --z-modal-bg: 1;
   --z-modal-fg: 2;
   --z-modal-absolute: 12;
   --z-modal-drawer: 13;
@@ -147,7 +138,6 @@
   --z-modal-popover: 15;
   --z-modal-scroll-arrow: 20;
   --z-modal-nav: 21;
-  --z-page-header-action-menu: 30;
   --z-preview-overlay: 9999;
   --z-preview-close: 10000;
   --z-preview-tip: 10000;

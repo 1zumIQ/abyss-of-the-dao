@@ -5,6 +5,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { PublicThumbnailV1 } from '@/modules/registry/domain/contracts';
 import { Image } from '#workshop/image';
 
+import type { PackageCoverState } from './use-package-cover';
+
 const PLACEHOLDER_PALETTES = Object.freeze([
   { background: '#302719', accent: '#b9924a', text: '#f4e8cf' },
   { background: '#1f2d32', accent: '#4f8994', text: '#e1f0ef' },
@@ -28,8 +30,8 @@ function paletteForPackage(packageId: string) {
 }
 
 /**
- * 无缩略图时的装饰占位:仅保留几何底纹与首字母 monogram,
- * 完整标题由卡片正文的 h2 呈现,不再在媒体区重复一次。
+ * Without a thumbnail, retain only decorative geometry and an initial. The body heading owns the complete title
+ * instead of repeating it in media.
  */
 function TitlePlaceholder({
   packageId,
@@ -85,7 +87,7 @@ export function PackageCardMedia({
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
-  /** 封面左下角的悬浮内容(类型徽章),盖在图片与占位之上。 */
+  /** Floating type badge at the bottom-left of the cover, over media and placeholders. */
   children?: ReactNode;
   sizes?: string;
 }>) {
@@ -93,24 +95,55 @@ export function PackageCardMedia({
     <div className="c-pub-card__media" style={{
       '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
     } as CSSProperties}>
-      {thumbnail === null ? null : (
-        <Image
-          alt=""
-          blurDataURL={thumbnail.blurDataURL}
-          className="c-pub-card__media-image"
-          fill
-          key={thumbnail.url}
-          onError={(event) => {
-            event.currentTarget.hidden = true;
-          }}
-          placeholder="blur"
-          quality={75}
-          sizes={sizes}
-          src={thumbnail.url}
-        />
-      )}
+      <CoverImage sizes={sizes} thumbnail={thumbnail} />
       <TitlePlaceholder packageId={packageId} title={title} />
       {children}
     </div>
+  );
+}
+
+/**
+ * The package page's cover: the directory card's image, or its placeholder art when the release has none. The
+ * shape stays fixed while the cover is read so the hero never reflows.
+ */
+export function PackageHeroCover({
+  cover,
+  packageId,
+  title,
+}: Readonly<{
+  cover: PackageCoverState;
+  packageId: string;
+  title: string;
+}>) {
+  if (cover.status === 'pending') {
+    return <div aria-hidden="true" className="c-pub-hero__cover c-skeleton" />;
+  }
+  return (
+    <div aria-hidden="true" className="c-pub-hero__cover">
+      <CoverImage sizes="(min-width: 40rem) 13.5rem, 0px" thumbnail={cover.thumbnail} />
+      <TitlePlaceholder packageId={packageId} title={title} />
+    </div>
+  );
+}
+
+function CoverImage({
+  sizes,
+  thumbnail,
+}: Readonly<{ sizes: string; thumbnail: PublicThumbnailV1 | null }>) {
+  return thumbnail === null ? null : (
+    <Image
+      alt=""
+      blurDataURL={thumbnail.blurDataURL}
+      className="c-pub-card__media-image"
+      fill
+      key={thumbnail.url}
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+      placeholder="blur"
+      quality={75}
+      sizes={sizes}
+      src={thumbnail.url}
+    />
   );
 }

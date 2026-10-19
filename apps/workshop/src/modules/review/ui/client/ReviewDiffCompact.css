@@ -7,7 +7,7 @@
   max-width: 100%;
 }
 
-/* ---- 差异身份(基线与当前版本) ---- */
+/* Diff identity: baseline and current version. */
 .c-review-diff-identity {
   display: flex;
   flex-wrap: wrap;
@@ -34,7 +34,7 @@
   word-break: break-all;
 }
 
-/* ---- 分区选项卡 ---- */
+/* Section tabs. */
 .c-review-compact__tabs {
   display: flex;
   flex-wrap: nowrap;
@@ -103,7 +103,7 @@
   opacity: 0.55;
 }
 
-/* ---- 面板内容 ---- */
+/* Panel content. */
 .c-review-compact__panel {
   display: grid;
   align-content: start;

@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { SearchCheck } from 'lucide-react';
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
@@ -8,22 +11,23 @@ import type { useDirectoryEntrySearch } from './use-directory-entry-search';
 export function DirectoryEntrySearchStatus({ search }: {
   search: Pick<ReturnType<typeof useDirectoryEntrySearch>, 'loading' | 'retrying' | 'checked' | 'total' | 'failed' | 'retry'>;
 }) {
+  const t = useTranslations(registryMessages);
   if (!search.loading && !search.failed) return null;
 
   return (
-    <section className="c-directory-entry-search" aria-label="条目搜索状态">
+    <section className="c-directory-entry-search" aria-label={t("entry_search_status")}>
       <div className="c-directory-entry-search__heading" role="status">
         {search.loading ? <LoadingIcon /> : <SearchCheck aria-hidden="true" />}
-        <span>{search.retrying ? '正在重试条目' : search.loading ? '正在检索条目' : '部分条目未能检索'}</span>
-        <span className="c-directory-entry-search__count">{search.retrying ? `${search.failed} 项` : `${search.checked} / ${search.total}`}</span>
+        <span>{search.retrying ? t("retrying_entries") : search.loading ? t("searching_entries") : t("some_entries_could_not_be_searched")}</span>
+        <span className="c-directory-entry-search__count">{search.retrying ? t("value_items", { value1: search.failed }) : `${search.checked} / ${search.total}`}</span>
       </div>
       {search.loading && !search.retrying ? <progress className="c-directory-entry-search__progress"
-        aria-label="条目检索进度" max={search.total} value={search.checked} /> : null}
+        aria-label={t("entry_search_progress")} max={search.total} value={search.checked} /> : null}
       <div className="c-directory-entry-search__detail">
-        <p>{search.loading ? '匹配内容会陆续显示，无需等待全部完成。'
-          : `${search.failed} 项作品暂时无法读取，搜索结果可能不完整。`}</p>
+        <p>{search.loading ? t("matching_content_appears_as_it_is_found_you_do_not_need_to_wait_for_ev")
+          : t("value_packages_are_temporarily_unavailable_search_results_may_be_incom", { value1: search.failed })}</p>
         {!search.loading && search.failed > 0 ? (
-          <Button type="button" variant="ghost" size="sm" onClick={search.retry}>重试失败项</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={search.retry}>{t("retry_failed_items")}</Button>
         ) : null}
       </div>
     </section>

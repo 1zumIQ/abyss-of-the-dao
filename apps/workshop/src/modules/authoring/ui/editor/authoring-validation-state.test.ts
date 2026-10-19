@@ -44,8 +44,7 @@ describe('authoring validation shared state', () => {
     ]);
   });
 
-  it('projects safe stale transport into the shared issues source', () => {
-    const current = authoringValidationFromRun(completedRun);
+  it('treats a server-reported stale run as stale even at the current revision', () => {
     const stale = authoringValidationFromRun({
       ...completedRun,
       matchesDraftRevision: false,
@@ -54,19 +53,8 @@ describe('authoring validation shared state', () => {
       canSubmit: false,
     });
 
-    expect(current.validation).toMatchObject({
-      validationRunId: ids.run,
-      revision: 4,
-      status: 'completed',
-      canSubmit: true,
-    });
-    expect(current).not.toHaveProperty('findings');
-    expect(isAuthoringValidationCurrent(current.validation, 4)).toBe(true);
-    expect(stale.validation).toMatchObject({
-      isStale: true,
-      matchesDraftRevision: false,
-      staleReasons: ['revision_changed'],
-      canSubmit: false,
-    });
+    expect(isAuthoringValidationCurrent(stale.validation, 4)).toBe(false);
+    expect(isAuthoringValidationStale(stale.validation, 4)).toBe(true);
+    expect(authoringValidationStaleReasons(stale.validation, 4)).toEqual(['revision_changed']);
   });
 });

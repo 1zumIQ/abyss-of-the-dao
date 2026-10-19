@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { characterAuthoringNameSchema } from '@/modules/content/domain/character-name';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain/primitives';
 
-const QUICK_CHARACTER_TITLE_PREFIX = '工坊角色：';
+const QUICK_CHARACTER_TITLE_PREFIX = 'MOD: ';
 
 export const quickCharacterNameSchema = characterAuthoringNameSchema.max(
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH - QUICK_CHARACTER_TITLE_PREFIX.length,

@@ -1,19 +1,24 @@
 import { z } from 'zod';
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec, createUnversionedLegacySchema } from '@daoyuan/schema/versioned-envelope';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import { openingIssueParams, type OpeningIssueCode } from './messages';
 
 export const OPENING_PRESET_MAX_BYTES = 64 * 1024;
 export const OPENING_PRESETS_PER_PACKAGE = 64;
 export const modeSchema = z.enum(['simple', 'normal', 'hard']);
 export type Mode = z.infer<typeof modeSchema>;
 
+// Same message as the shared text schema; the params give the preview a stable code.
+const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
+  message: 'Text must be well-formed Unicode', ...openingIssueParams('malformedText'),
+});
 const unsafeNames = new Set(['__proto__', 'prototype', 'constructor']);
 export const openingNameSchema = wellFormedUnicodeTextSchema.trim().min(1).max(128)
-  .refine((name) => !unsafeNames.has(name), '名称不能用作不安全的记录键');
+  .refine((name) => !unsafeNames.has(name), { message: 'The name cannot be used as an unsafe record key', ...openingIssueParams('unsafeName') });
 const line = wellFormedUnicodeTextSchema.max(512);
 const paragraph = wellFormedUnicodeTextSchema.max(8192);
 
@@ -40,8 +45,8 @@ export const protagonistFieldsSchema = z.object({
   identity: paragraph.optional(),
   realm: line.optional(),
   spiritRoot: paragraph.optional(),
-  techniques: z.array(techniqueSchema).refine(openingUniqueNames, '功法名称重复').optional(),
-  fortunes: z.array(fortuneSchema).refine(openingUniqueNames, '气运名称重复').optional(),
+  techniques: z.array(techniqueSchema).refine(openingUniqueNames, { message: 'Duplicate technique name', ...openingIssueParams('duplicateTechniqueName') }).optional(),
+  fortunes: z.array(fortuneSchema).refine(openingUniqueNames, { message: 'Duplicate fortune name', ...openingIssueParams('duplicateFortuneName') }).optional(),
 }).strict();
 export const companionFieldsSchema = z.object({
   name: openingNameSchema.optional(),
@@ -56,29 +61,31 @@ export const companionFieldsSchema = z.object({
   realm: line.optional(),
 }).strict();
 export const companionSchema = companionFieldsSchema.extend({ name: openingNameSchema });
-export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): string[] {
-  const issues: string[] = [];
-  if (!text.trim()) issues.push('开场正文不能为空');
-  if (text.length > 16384) issues.push('开场正文超过 16384 字符');
+export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): OpeningIssueCode[] {
+  const issues: OpeningIssueCode[] = [];
+  if (!text.trim()) issues.push('openingTextEmpty');
+  if (text.length > 16384) issues.push('openingTextTooLong');
   // Generated replies follow the player's Tavern preset and World Info rules.
   // Keep the shipped fixed-preset contract separate from those runtime replies.
   if (kind === 'fixed') {
-    if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('开场正文不能包含原始 HTML 或变量控制块');
-    if (/`{3,}|~{3,}/u.test(text)) issues.push('开场正文不能包含代码围栏');
-    if (/\{\{/u.test(text)) issues.push('开场正文不能包含变量控制或创建器占位标记');
+    if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('openingTextHtml');
+    if (/`{3,}|~{3,}/u.test(text)) issues.push('openingTextCodeFence');
+    if (/\{\{/u.test(text)) issues.push('openingTextVariableControls');
   }
-  if (/\[重塑仙缘\]/u.test(text)) issues.push('开场正文不能包含创建器占位标记');
+  if (/\[重塑仙缘\]/u.test(text)) issues.push('openingTextCreatorPlaceholder');
   return issues;
 }
 
 export const openingSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fixed'), text: wellFormedUnicodeTextSchema.max(16384)
-    .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, '固定开场须为普通文字或基础 Markdown') }).strict(),
+    .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, {
+      message: 'A fixed opening must use plain text or basic Markdown', ...openingIssueParams('fixedOpeningFormat'),
+    }) }).strict(),
   z.object({ kind: z.literal('generated'), scene: wellFormedUnicodeTextSchema.max(16384) }).strict(),
 ]);
 export const openingPatchSchema = z.object({
   protagonist: protagonistFieldsSchema.optional(),
-  companions: z.array(companionSchema).refine(openingUniqueNames, '道侣名称重复').optional(),
+  companions: z.array(companionSchema).refine(openingUniqueNames, { message: 'Duplicate companion name', ...openingIssueParams('duplicateCompanionName') }).optional(),
   opening: openingSchema.optional(),
 }).strict();
 export const openingPartialValuesSchema = openingPatchSchema.extend({
@@ -88,7 +95,7 @@ export const openingPartialValuesSchema = openingPatchSchema.extend({
   || Object.values(value.protagonist ?? {}).some((field) => field !== undefined)
   || Object.values(value.companion ?? {}).some((field) => field !== undefined)
   || (value.companions?.length ?? 0) > 0
-), '局部预设须提供至少一个字段或业务项');
+), { message: 'A partial preset must provide at least one field or item', ...openingIssueParams('emptyPartialPreset') });
 const completeValuesSchema = openingPatchSchema.extend({
   mode: modeSchema,
   protagonist: protagonistFieldsSchema.extend({ name: openingNameSchema }),
@@ -101,6 +108,7 @@ const partialContentSchema = z.object({
   ...metadata, scope: z.literal('partial'), values: openingPartialValuesSchema,
 }).strict();
 
+const presetSizeError = { message: 'Preset content exceeds 64 KiB', ...openingIssueParams('presetTooLarge') };
 function fitsPresetSize(value: unknown): boolean {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength <= OPENING_PRESET_MAX_BYTES;
 }
@@ -108,15 +116,15 @@ function fitsPresetSize(value: unknown): boolean {
 /** Inline MOD value: the collection key owns entryId. This is a new v2 MOD field. */
 export const openingPresetContentSchema = z.discriminatedUnion('scope', [
   completeContentSchema, partialContentSchema,
-]).refine(fitsPresetSize, '预设正文超过 64 KiB');
+]).refine(fitsPresetSize, presetSizeError);
 export const openingPresetContentMapSchema = z.record(workshopDymodEntryIdSchemaV1, openingPresetContentSchema)
-  .refine((presets) => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, '每个 MOD 最多包含 64 份开局预设');
+  .refine((presets) => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Each mod may contain at most 64 opening presets');
 
 /** Directory / hand-export body; does not contain chat identity or random proof. */
 export const openingPresetDataSchema = z.discriminatedUnion('scope', [
   completeContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
   partialContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
-]).refine(fitsPresetSize, '预设正文超过 64 KiB');
+]).refine(fitsPresetSize, presetSizeError);
 
 // New hand-export lineages have no historical Envelope versions. Legacy card files
 // have a separate explicit importer and cannot be mistaken for a future Envelope.
@@ -129,7 +137,7 @@ export const openingPresetCollectionCodec = createCurrentVersionedEnvelopeCodec(
   dataSchema: z.object({
     presets: z.array(openingPresetDataSchema).max(OPENING_PRESETS_PER_PACKAGE)
       .refine((presets) => new Set(presets.map((preset) => preset.entryId)).size === presets.length,
-        '预设 ID 重复'),
+        'Duplicate preset ID'),
   }),
 });
 export const openingPresetCollectionSchemaV1 = openingPresetCollectionCodec.currentSchema;
@@ -165,7 +173,7 @@ const legacyOpeningSchema = z.object({
   companionAppearance: legacyText, companionClothing: legacyText, companionClass: legacyText,
   companionPersonality: legacyText, companionAge: legacyText,
   companionAbilities: legacyText, companionBackstory: legacyText,
-}).refine((value) => Object.keys(value).length > 0, '未识别的原版开局预设');
+}).refine((value) => Object.keys(value).length > 0, 'Unrecognized built-in opening preset');
 
 /** Read-only legacy import. It returns shareable values and never grants draw eligibility. */
 export function decodeLegacyOpeningPresets(input: unknown): OpeningPresetContent[] {
@@ -174,7 +182,7 @@ export function decodeLegacyOpeningPresets(input: unknown): OpeningPresetContent
   const entries: [string, unknown][] = single.success ? [['原版开局', input]]
     : Array.isArray(input) ? input.map((value, index) => [`原版开局 ${index + 1}`, value])
       : Object.entries(z.record(z.string(), z.unknown()).parse(input));
-  if (!entries.length || entries.length > OPENING_PRESETS_PER_PACKAGE) throw new Error('原版预设集合为空或超过 64 份');
+  if (!entries.length || entries.length > OPENING_PRESETS_PER_PACKAGE) throw new Error('The built-in preset collection is empty or exceeds 64 presets');
   return entries.map(([displayName, raw]) => {
     const legacy = legacyOpeningSchema.parse(raw);
     const protagonist: ProtagonistFields = {};

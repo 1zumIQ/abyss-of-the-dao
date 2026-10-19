@@ -1,5 +1,4 @@
 'use client';
-
 import './review.css';
 import '@/modules/registry/ui/registry.css';
 

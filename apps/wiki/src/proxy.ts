@@ -1,5 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { localeMiddleware } from '@daoyuan/i18n/middleware';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   acceptsAgentMarkdown,
   isAgentFriendlyEnabled,
@@ -13,32 +15,56 @@ import {
 } from '@/modules/catalog/publishing/server/agent-markdown-paths';
 
 export function proxy(request: NextRequest): Response | Promise<Response> {
-  if (isMarkdownNegotiatedPath(request.nextUrl.pathname)) {
+  const pathname = request.nextUrl.pathname;
+  if (/^\/(?:workshop|workshop-static|scripts|scripts-static)(?:\/|$)/u.test(pathname)) {
+    return handleWikiProviderZoneRequest(request);
+  }
+
+  const markdownNegotiated = isMarkdownNegotiatedPath(pathname);
+  if (markdownNegotiated) {
     const markdownPath = negotiatedMarkdownPath(
-      request.nextUrl.pathname,
+      pathname,
       acceptsAgentMarkdown(request.headers.get('accept')),
       isAgentFriendlyEnabled(process.env),
     );
-    const response = markdownPath
-      ? NextResponse.rewrite(new URL(markdownPath, request.url))
-      : NextResponse.next();
-
-    // Native Next responses overwrite Proxy-owned Vary, so Vercel appends it
-    // after routing through vercel.json. Vinext preserves this response header.
-    if (process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER === 'cloudflare') {
-      response.headers.set('Vary', 'Accept');
+    if (markdownPath) {
+      const destination = request.nextUrl.clone();
+      destination.pathname = markdownPath;
+      const response = NextResponse.rewrite(destination);
+      // Native Next responses overwrite Proxy-owned Vary, so Vercel appends it
+      // after routing through vercel.json. Vinext preserves this response header.
+      if (process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER === 'cloudflare') {
+        response.headers.set('Vary', 'Accept');
+      }
+      return response;
     }
-    return response;
   }
 
-  return handleWikiProviderZoneRequest(request);
+  if (!isWikiPagePath(pathname) && publicPathname(pathname) === pathname) return NextResponse.next();
+
+  const response = localeMiddleware(request);
+  if (markdownNegotiated) response.headers.set('Vary', 'Accept, Cookie, Accept-Language');
+  return response;
+}
+
+function isWikiPagePath(pathname: string): boolean {
+  if (/^\/(?:api|md|_next|_daoyuan|_headers|rank-logos)(?:\/|$)/u.test(pathname)) return false;
+  return !pathname.includes('.')
+    || /^\/[^/]+\/(?:characters|lore|fortunes)(?:\/|$)/u.test(pathname)
+    || /^\/(?:embed|modal)(?:\/|$)/u.test(pathname);
 }
 
 export const config = {
   matcher: [
-    '/',
-    '/:version(v[0-9]+)/characters/:name',
-    '/:version(v[0-9]+)/lore/:category/:entry',
+    // Unknown page paths also receive a localized 404; files and APIs do not.
+    '/((?!api(?:/|$)|md(?:/|$)|_next(?:/|$)|_daoyuan(?:/|$)|_headers(?:/|$)|rank-logos(?:/|$)|.*\\.).*)',
+    '/:version/characters/:path*',
+    '/:version/lore/:path*',
+    '/:version/fortunes/:path*',
+    '/embed/:path*',
+    '/modal/:path*',
+    '/en/:path*',
+    '/zh/:path*',
     '/workshop/:path*',
     '/workshop-static/:path*',
     '/scripts/:path*',

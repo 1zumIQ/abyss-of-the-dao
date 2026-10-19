@@ -30,31 +30,31 @@ describe('FilterPanel', () => {
         isCollapsed={isCollapsed} onCollapsedChange={setIsCollapsed} />;
     }
     render(<CollapsibleFilterPanel />);
-    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '林');
-    const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
+    await user.type(screen.getByRole('searchbox', { name: "Search characters" }), '林');
+    const collapseButton = screen.getByRole('button', { name: "Collapse filter panel" });
     expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
     await user.click(collapseButton);
-    const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
+    const expandButton = screen.getByRole('button', { name: "Expand filter panel" });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(expandButton);
-    expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('searchbox', { name: '搜索人物' })).toHaveValue('林');
+    expect(screen.getByRole('button', { name: "Collapse filter panel" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('searchbox', { name: "Search characters" })).toHaveValue('林');
   });
 
   it('submits the selected version when it participates in a form', () => {
     const { container } = render(<form><VersionControl version="v52" onVersionChange={vi.fn()} /></form>);
     expect(new FormData(container.querySelector('form')!).get('gallery-version')).toBe('v52');
-    expect(screen.getByRole('combobox', { name: '版本' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: "Version" })).toBeInTheDocument();
   });
 
   it('offers three accessible sort modes and ignores the active mode', async () => {
     const user = userEvent.setup();
     const onOrderModeChange = vi.fn();
     render(<FilterPanel {...defaultProps} onOrderModeChange={onOrderModeChange} />);
-    const sortControl = screen.getByRole('group', { name: '人物排序方式' });
-    const legacy = within(sortControl).getByRole('radio', { name: '传统排序' });
-    const discovery = within(sortControl).getByRole('radio', { name: '随机排序' });
-    const ranked = within(sortControl).getByRole('radio', { name: '热度周榜排序' });
+    const sortControl = screen.getByRole('group', { name: "Character sort order" });
+    const legacy = within(sortControl).getByRole('radio', { name: "Traditional sorting" });
+    const discovery = within(sortControl).getByRole('radio', { name: "Random sorting" });
+    const ranked = within(sortControl).getByRole('radio', { name: "Weekly popularity sorting" });
     expect(legacy).not.toBeChecked();
     expect(discovery).toBeChecked();
     expect(ranked).not.toBeChecked();
@@ -71,28 +71,28 @@ describe('FilterPanel', () => {
     const onOrderModeChange = vi.fn();
     render(<FilterPanel {...defaultProps} orderMode="ranked" rankingState="failed"
       onOrderModeChange={onOrderModeChange} />);
-    const toggle = screen.getByRole('radio', { name: '热度周榜排序' });
+    const toggle = screen.getByRole('radio', { name: "Weekly popularity sorting" });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription('本周热度暂不可用');
+    expect(toggle).toHaveAccessibleDescription("This week’s popularity is currently unavailable");
     expect(toggle).not.toBeDisabled();
-    expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: '随机排序' }));
+    expect(screen.queryByRole('button', { name: "Reset" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: "Random sorting" }));
     expect(onOrderModeChange).toHaveBeenCalledWith('discovery');
-    await user.click(screen.getByRole('button', { name: '筛选' }));
-    expect(screen.getByRole('button', { name: '重置条件' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: "Filter" }));
+    expect(screen.getByRole('button', { name: "Reset conditions" })).toBeDisabled();
   });
 
   it('offers reset only when search or filters are active', async () => {
     const user = userEvent.setup();
     const onResetFilters = vi.fn();
     const { rerender } = render(<FilterPanel {...defaultProps} onResetFilters={onResetFilters} />);
-    expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Reset" })).not.toBeInTheDocument();
     rerender(<FilterPanel {...defaultProps} onResetFilters={onResetFilters}
       query="林" resultCount={1} activeFilterCount={1} />);
-    expect(screen.getByRole('searchbox', { name: '搜索人物' })).toHaveValue('林');
-    await user.click(screen.getByRole('button', { name: '重置' }));
+    expect(screen.getByRole('searchbox', { name: "Search characters" })).toHaveValue('林');
+    await user.click(screen.getByRole('button', { name: "Reset" }));
     expect(onResetFilters).toHaveBeenCalledOnce();
     rerender(<FilterPanel {...defaultProps} favoritesOnly resultCount={2} activeFilterCount={1} />);
-    expect(screen.getByRole('button', { name: '重置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Reset" })).toBeInTheDocument();
   });
 });

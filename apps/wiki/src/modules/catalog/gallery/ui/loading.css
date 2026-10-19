@@ -4,7 +4,7 @@
   gap: 0.875rem;
   padding: 1.875rem;
   border: 0.0625rem solid var(--line);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-card-sm);
   text-align: center;
   color: var(--text-muted);
   background: var(--panel);
@@ -24,7 +24,7 @@
   gap: 1rem;
   padding: 2rem clamp(1.25rem, 6vw, 2rem);
   border-color: color-mix(in oklab, var(--gold) 32%, var(--line));
-  border-radius: 0.875rem;
+  border-radius: var(--radius-card-md);
   background:
     linear-gradient(180deg, color-mix(in oklab, var(--gold) 7%, transparent), transparent 70%),
     var(--panel);
@@ -53,10 +53,6 @@
 .c-catalog-results-state__icon svg {
   inline-size: 1.5rem;
   block-size: 1.5rem;
-}
-
-.c-state-view--loading .c-catalog-results-state__icon svg {
-  animation: c-gallery-loading-spin 1.8s linear infinite;
 }
 
 .c-catalog-results-state__copy {
@@ -88,24 +84,8 @@
   isolation: isolate;
 }
 
-/* 结果区骨架的顶部发丝进度线;骨架本身由 @daoyuan/ui/skeleton.css 提供微光。 */
-.c-gallery-loading__progress {
-  margin-block-end: 1rem;
-}
-
-/*
- * 骨架块封顶到一屏:服务端 HTML 只能按静态窗口铺 12 张,手机上那是近三屏。
- * 封顶只能由 CSS 负责——骨架在 hydration 之前就是最终输出,客户端量测(workshop
- * 目录壳用的那一套)在画廊里来不及成为用户看到的帧;宽而高的视口里 12 张填不满
- * 首屏,那与网格自己的首屏静态窗口一致,不是骨架的偏差。
- */
+/* Cap the server-rendered static placeholder window at one viewport using CSS. Hydration measurements arrive too late for the first frame; large viewports match the grid’s static window. */
 .c-gallery-loading__grid {
   max-block-size: 100dvh;
   overflow: clip;
-}
-
-@keyframes c-gallery-loading-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }

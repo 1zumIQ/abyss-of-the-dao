@@ -280,20 +280,22 @@ describe('materialized Registry public query', () => {
 
   it('keeps yanked releases in exact history while withholding every install locator', () => {
     const registry = query();
-    const page = registry.getExactReleasePage(alphaPackageId, '3.0.0');
+    const detail = registry.getPackage(alphaPackageId);
+    const history = registry.getReleaseHistory(alphaPackageId);
+    const release = registry.getExactRelease(alphaPackageId, '3.0.0');
 
-    expect(page.package.latestRelease).toMatchObject({
+    expect(detail.latestRelease).toMatchObject({
       version: '2.0.0',
       availability: 'available',
     });
-    expect(page.history.releases.map(({ version, availability }) => (
+    expect(history.releases.map(({ version, availability }) => (
       [version, availability]
     ))).toEqual([
       ['3.0.0', 'yanked'],
       ['2.0.0', 'available'],
       ['1.0.0', 'available'],
     ]);
-    expect(page.release).toMatchObject({
+    expect(release).toMatchObject({
       availability: 'yanked',
       artifact: {
         sha256: sha('f'),
@@ -303,8 +305,8 @@ describe('materialized Registry public query', () => {
         pathname: `packages/${records.alpha}/releases/3.0.0/release-document.json`,
       },
     });
-    expect('pathname' in page.release.artifact).toBe(false);
-    expect('downloadUrl' in page.release.artifact).toBe(false);
+    expect('pathname' in release.artifact).toBe(false);
+    expect('downloadUrl' in release.artifact).toBe(false);
 
     const available = registry.getExactRelease(alphaPackageId, '2.0.0');
     expect(available).toMatchObject({
@@ -351,7 +353,7 @@ describe('materialized Registry public query', () => {
       items: [{ packageId: alphaPackageId }],
       nextCursor: expect.any(String),
     });
-    await expect(registry.getPublisherPage(publisherB, publisherQuery()))
+    await expect(registry.getConsumerPublisherPage(publisherB, publisherQuery()))
       .resolves.toEqual({
         publisher: {
           publisherId: publisherB,

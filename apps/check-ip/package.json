@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "dev:cloudflare": "node node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3003",
+    "dev:cloudflare": "node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port ${DAOYUAN_CHECK_IP_PORT:-3003}",
     "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3003",
     "build": "next build",
     "build:cloudflare": "vinext build",
@@ -22,6 +22,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/i18n": "workspace:*",
     "@vercel/functions": "catalog:",
     "badge-maker": "catalog:",
     "ipaddr.js": "catalog:",

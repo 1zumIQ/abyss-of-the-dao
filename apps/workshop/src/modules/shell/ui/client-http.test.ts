@@ -17,22 +17,26 @@ describe('Workshop shell mutation HTTP errors', () => {
   it('presents shared transport failures without exposing server detail', () => {
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 401),
-      '操作未完成',
-    )).toBe('登录状态已失效，请重新登录后再试。');
+      'The action did not complete',
+    )).toBe("Your session has expired. Sign in again and retry.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 403),
-      '操作未完成',
-    )).toBe('当前账号没有执行这项操作的权限。');
+      'The action did not complete',
+    )).toBe("This account does not have permission to perform this action.");
+    expect(presentWorkshopMutationFailure(
+      new WorkshopMutationError('private server detail', 403, 'WORKSHOP_ACCESS_DENIED'),
+      'The action did not complete',
+    )).toMatch(/temporarily unavailable.*Try again/i);
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 429),
-      '操作未完成',
-    )).toBe('请求过于频繁，请稍后再试。');
+      'The action did not complete',
+    )).toBe("Too many requests. Try again later.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('safe client uncertainty', null, null, true),
-      '操作未完成',
+      'The action did not complete',
     )).toBe('safe client uncertainty');
-    expect(presentWorkshopMutationFailure(new Error('private'), '操作未完成'))
-      .toBe('操作未完成');
+    expect(presentWorkshopMutationFailure(new Error('private'), 'The action did not complete'))
+      .toBe('The action did not complete');
   });
 
   it('strips same-version additions and fails closed on future schemas', () => {
@@ -90,26 +94,32 @@ describe('Workshop shell mutation HTTP errors', () => {
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       outcomeUnknown: true,
-      message: expect.stringContaining('结果尚未确认'),
+      message: expect.stringContaining('outcome is unconfirmed'),
     });
   });
 
-  it('conservatively treats a non-JSON 5xx response as unknown', async () => {
+  it.each([
+    { kind: 'structured admission rejection', body: JSON.stringify({
+      schemaVersion: 1,
+      data: { code: 'WORKSHOP_ACCESS_UNAVAILABLE', message: 'Access could not be checked.' },
+    }), contentType: 'application/json', outcomeUnknown: false },
+    { kind: 'non-JSON failure', body: 'unavailable', contentType: 'text/plain', outcomeUnknown: true },
+  ])('preserves outcome certainty for a 503 $kind', async ({ body, contentType, outcomeUnknown }) => {
     vi.stubGlobal('window', {
       location: {
         origin: 'https://daoyuan.example',
         href: 'https://daoyuan.example/workshop/review',
       },
     });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('unavailable', {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, {
       status: 503,
-      headers: { 'Content-Type': 'text/plain' },
+      headers: { 'Content-Type': contentType },
     })));
 
     await expect(sendWorkshopMutation({
       pathname: '/workshop/api/review/publications/example/attempts',
       body: {},
       responseSchema: z.unknown(),
-    })).rejects.toMatchObject({ status: 503, outcomeUnknown: true });
+    })).rejects.toMatchObject({ status: 503, outcomeUnknown });
   });
 });

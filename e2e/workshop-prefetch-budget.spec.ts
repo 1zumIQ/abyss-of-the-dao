@@ -9,11 +9,13 @@ type RscRequest = {
 
 const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
 
-function captureRscRequests(page: Page): RscRequest[] {
+function captureNavigationRscRequests(page: Page): RscRequest[] {
   const requests: RscRequest[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (!url.searchParams.has('_rsc')) return;
+    // Content cards retain Next's default prefetch; this budget owns shell/dock navigation.
+    if (url.pathname.startsWith('/workshop/packages/') || url.pathname.startsWith('/workshop/publishers/')) return;
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,
@@ -25,22 +27,26 @@ function captureRscRequests(page: Page): RscRequest[] {
   return requests;
 }
 
-test.describe('production Workshop prefetch budget', () => {
+test.describe('production Workshop navigation prefetch budget', () => {
   test.skip(!productionBudgetEnabled, 'requires a production Workshop artifact');
 
   test('mobile intent prefetches the target route and the click reuses it', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.mouse.move(8, 100);
-    const requests = captureRscRequests(page);
+    const requests = captureNavigationRscRequests(page);
 
     await page.goto('/workshop/');
-    await expect(page.getByRole('heading', { name: '公开目录' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Public directory" })).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: /^Notifications/u, includeHidden: true,
+    })).toBeEnabled();
+    // Observe the hydrated navigation without intent before testing hover.
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'Workshop 标签导航' });
-    const target = tabBar.getByRole('link', { name: '本地配置' });
+    const tabBar = page.getByRole('navigation', { name: 'DaoYuan Workshop tab navigation' });
+    const target = tabBar.getByRole('link', { name: "Local configuration" });
     const fullTargetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       const headers = response.request().headers();
@@ -49,11 +55,12 @@ test.describe('production Workshop prefetch budget', () => {
         && headers['next-router-prefetch'] === undefined;
     });
     await target.hover();
-    expect((await fullTargetResponse).status()).toBe(200);
-    await page.waitForTimeout(500);
+    const response = await fullTargetResponse;
+    expect(response.status()).toBe(200);
+    expect(await response.finished()).toBeNull();
 
-    // 意图预取只扇出到目标路由（无内联构建会先取 loading shell 再取完整 RSC，
-    // 两者都只针对 /workshop/configurations），其他导航目标保持静默。
+    // Intent prefetch targets only /workshop/configurations. Non-inlined builds
+    // fetch its loading shell before full RSC; other navigation targets stay idle.
     expect(requests.filter(
       ({ pathname }) => pathname !== '/workshop/configurations',
     )).toEqual([]);
@@ -64,11 +71,10 @@ test.describe('production Workshop prefetch budget', () => {
     await target.click();
     await expect(page).toHaveURL(/\/workshop\/configurations$/u);
     await expect(
-      page.getByRole('heading', { name: '本地配置预览', exact: true }),
+      page.getByRole('region', { name: 'Configuration', exact: true }),
     ).toBeVisible();
-    await page.waitForTimeout(500);
 
-    // 点击复用 hover 时完成的完整 RSC，不产生第二次完整请求。
+    // Clicking reuses the full RSC completed on hover without another full request.
     expect(requests.filter(
       ({ pathname, prefetch }) => pathname === '/workshop/configurations' && prefetch === null,
     )).toHaveLength(1);
@@ -80,12 +86,13 @@ test.describe('production Workshop prefetch budget', () => {
   test('desktop preview dock stays idle until full-preview intent', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.mouse.move(8, 100);
-    const requests = captureRscRequests(page);
+    const requests = captureNavigationRscRequests(page);
 
     await page.goto('/workshop/');
-    const dock = page.getByRole('region', { name: '预览' });
-    const target = dock.getByRole('link', { name: '查看完整预览' });
+    const dock = page.getByRole('region', { name: "Preview" });
+    const target = dock.getByRole('link', { name: "View full preview" });
     await expect(target).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
@@ -98,8 +105,9 @@ test.describe('production Workshop prefetch budget', () => {
         && headers['next-router-prefetch'] === undefined;
     });
     await target.hover();
-    expect((await fullTargetResponse).status()).toBe(200);
-    await page.waitForTimeout(500);
+    const response = await fullTargetResponse;
+    expect(response.status()).toBe(200);
+    expect(await response.finished()).toBeNull();
 
     expect(requests.filter(
       ({ pathname }) => pathname !== '/workshop/configurations',

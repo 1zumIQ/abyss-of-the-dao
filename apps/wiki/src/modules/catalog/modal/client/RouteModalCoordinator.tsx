@@ -1,4 +1,7 @@
 'use client';
+import { messages } from './messages';
+import { useLocale } from '@daoyuan/i18n/react';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,13 +29,11 @@ type OpeningRouteModal = {
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
   image?: ModalOpeningImage;
-  label: string;
+  targetName?: string;
 };
 
-export type RouteModalOpeningState = Pick<
-  OpeningRouteModal,
-  'targetKind' | 'label' | 'image'
-> & {
+export type RouteModalOpeningState = Pick<OpeningRouteModal, 'targetKind' | 'image'> & {
+  label: string;
   onCancel: () => void;
 };
 
@@ -52,7 +53,7 @@ export type OpenRouteModalInput = {
   navigate?: RouteModalNavigationMode;
   targetKind?: RouteModalTarget['kind'];
   openingImage?: ModalOpeningImage;
-  label?: string;
+  targetName?: string;
 };
 
 type RouteModalCoordinatorValue = {
@@ -116,8 +117,9 @@ function currentCleanPath(): string | undefined {
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
 }
 
-function routeModalOpeningLabel(kind: RouteModalTarget['kind']): string {
-  return kind === 'lore' ? '正在打开设定词条' : '正在打开人物详情';
+function routeModalOpeningLabel(kind: RouteModalTarget['kind'], locale: Locale, name?: string): string {
+  if (name) return translate(messages, locale, kind === 'lore' ? 'openingEntry' : 'openingCharacterDetails', { name });
+  return kind === 'lore' ? translate(messages, locale, 'openingLoreEntry') : translate(messages, locale, 'openingCharacterDetailsGeneric');
 }
 
 export function RouteModalCoordinatorStateProvider({
@@ -127,6 +129,7 @@ export function RouteModalCoordinatorStateProvider({
 }) {
   const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
+  const { locale } = useLocale();
   const [opening, setOpening] = useState<OpeningRouteModal | null>(null);
   const [activeRouteModalKeys, setActiveRouteModalKeys] = useState<Set<string>>(() => new Set());
   const openingRef = useRef<OpeningRouteModal | null>(null);
@@ -157,7 +160,7 @@ export function RouteModalCoordinatorStateProvider({
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
       image: input.openingImage,
-      label: input.label ?? routeModalOpeningLabel(input.targetKind ?? 'character'),
+      targetName: input.targetName,
     };
 
     cancelledRef.current = null;
@@ -274,12 +277,12 @@ export function RouteModalCoordinatorStateProvider({
     opening
       ? {
         targetKind: opening.targetKind,
-        label: opening.label,
+        label: routeModalOpeningLabel(opening.targetKind, locale, opening.targetName),
         image: opening.image,
         onCancel: cancelRouteModalOpen,
       }
       : null
-  ), [cancelRouteModalOpen, opening]);
+  ), [cancelRouteModalOpen, opening, locale]);
 
   return (
     <RouteModalCoordinatorContext.Provider value={value}>

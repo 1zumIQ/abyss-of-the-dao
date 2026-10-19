@@ -34,23 +34,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-const mockedImage = vi.hoisted(() => ({
-  props: null as Readonly<Record<string, unknown>> | null,
-}));
-
-vi.mock('#workshop/image-components', () => ({
-  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
-    mockedImage.props = props;
-    const source = props.source as { url: string };
-    return (
-      <span
-        data-testid="dashboard-thumbnail"
-        data-source={source.url}
-      />
-    );
-  },
-}));
-
 vi.mock('../api/packages', () => packageApi);
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
@@ -99,7 +82,6 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
-  mockedImage.props = null;
   navigation.push.mockReset();
   navigation.refresh.mockReset();
   packageApi.createNextVersionDraft.mockReset();
@@ -168,21 +150,21 @@ describe('AuthoringDashboard', () => {
 
     render(<AuthoringDashboard dashboard={dashboard} />);
 
-    expect(screen.getByRole('link', { name: '继续编辑' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Continue editing" })).toHaveAttribute(
       'href',
       '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39004/basic',
     );
-    expect(screen.getByRole('progressbar', { name: '图片空间' }))
+    expect(screen.getByRole('progressbar', { name: "Image storage" }))
       .toHaveAttribute('aria-valuenow', String(dashboard.usage.privateBlobUsedBytes));
 
-    const stats = within(screen.getByRole('group', { name: '点击统计项目过滤作品列表' }));
+    const stats = within(screen.getByRole('group', { name: "Select a statistic to filter your works" }));
     const dlc = stats.getByRole('button', { name: /DLC/ });
     fireEvent.click(dlc);
     expect(dlc).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('heading', { name: '雪景增强' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '官方扩展' })).toBeInTheDocument();
     fireEvent.click(dlc);
-    fireEvent.change(screen.getByRole('searchbox', { name: '搜索作品' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: "Search works" }), {
       target: { value: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow' },
     });
     expect(screen.getByRole('heading', { name: '雪景增强' })).toBeInTheDocument();
@@ -208,15 +190,11 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    expect(screen.getByTestId('dashboard-thumbnail')).toHaveAttribute(
-      'data-source',
-      `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${'f'.repeat(64)}`,
-    );
-    expect(mockedImage.props).toMatchObject({
-      alt: '',
-      fill: true,
-      unoptimized: true,
-    });
+    const image = screen.getByAltText('');
+    const expected = `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${'f'.repeat(64)}`;
+    expect(new URL(image.getAttribute('src')!, window.location.href).href)
+      .toBe(new URL(expected, window.location.href).href);
+    expect(image).not.toHaveAttribute('srcset');
   });
 
   it('hides removed packages by default', () => {
@@ -255,36 +233,36 @@ describe('AuthoringDashboard', () => {
 
     render(<AuthoringDashboard dashboard={dashboard} />);
 
-    const trigger = screen.getByRole('button', { name: '雪景增强 的更多操作' });
+    const trigger = screen.getByRole('button', { name: "More actions for 雪景增强" });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
+    expect(screen.getByRole('menuitem', { name: "View public page (not yet published)" }))
       .toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: '删除作品' }))
+    expect(screen.getByRole('menuitem', { name: "Delete work" }))
       .toBeInTheDocument();
   });
 
   it('closes a portaled delete confirmation when stale and keeps it closed on recovery', async () => {
     const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
     const view = render(<AuthoringDashboard dashboard={dashboard} />);
-    fireEvent.change(screen.getByRole('searchbox', { name: '搜索作品' }), { target: { value: '雪景' } });
-    fireEvent.pointerDown(screen.getByRole('button', { name: '雪景增强 的更多操作' }), { button: 0, ctrlKey: false });
+    fireEvent.change(screen.getByRole('searchbox', { name: "Search works" }), { target: { value: '雪景' } });
+    fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitem', { name: '删除作品' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
     await flushPendingUpdates();
-    expect(screen.getByRole('button', { name: '确认删除' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Confirm deletion" })).toBeEnabled();
     view.rerender(<AuthoringDashboard actionsDisabled dashboard={dashboard} />);
     await flushPendingUpdates();
-    expect(screen.queryByRole('button', { name: '确认删除' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '雪景增强 的更多操作' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "More actions for 雪景增强" })).toBeDisabled();
     view.rerender(<AuthoringDashboard dashboard={dashboard} />);
     await flushPendingUpdates();
-    expect(screen.queryByRole('button', { name: '确认删除' })).not.toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: '搜索作品' })).toHaveValue('雪景');
+    expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: "Search works" })).toHaveValue('雪景');
     expect(packageApi.deleteUnpublishedPackage).not.toHaveBeenCalled();
   });
 
@@ -315,9 +293,9 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
-    expect(screen.getByRole('button', { name: '编辑' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '编辑' })).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(screen.getByRole('button', { name: "Edit" }));
+    expect(screen.getByRole('button', { name: "Edit" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Edit" })).toHaveAttribute('aria-busy', 'true');
     expect(packageApi.createNextVersionDraft).toHaveBeenCalledWith(
       '019b1022-8a8e-7a86-96e8-3d458ac39003',
       expect.stringMatching(
@@ -332,7 +310,7 @@ describe('AuthoringDashboard', () => {
         `/workshop/drafts/${nextDraftId}/basic`,
       );
     });
-    expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Edit" })).toBeEnabled();
   });
 
   it('opens a rejected revision and restores the action after navigation starts', async () => {
@@ -360,9 +338,9 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '处理驳回' }));
-    expect(screen.getByRole('button', { name: '处理驳回' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '处理驳回' })).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(screen.getByRole('button', { name: "Revise work" }));
+    expect(screen.getByRole('button', { name: "Revise work" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Revise work" })).toHaveAttribute('aria-busy', 'true');
 
     created.resolve({ draftId: nextDraftId });
 
@@ -371,7 +349,7 @@ describe('AuthoringDashboard', () => {
         `/workshop/drafts/${nextDraftId}/basic`,
       );
     });
-    expect(screen.getByRole('button', { name: '处理驳回' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Revise work" })).toBeEnabled();
   });
 
   it('copies a package ID from its row', async () => {
@@ -390,7 +368,7 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    const copyButton = screen.getByRole('button', { name: '复制作品编号' });
+    const copyButton = screen.getByRole('button', { name: "Copy package identifier" });
     fireEvent.click(copyButton);
 
     await waitFor(() => {
@@ -398,7 +376,7 @@ describe('AuthoringDashboard', () => {
         'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
       );
     });
-    expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Copied" })).toBeInTheDocument();
   });
 
   it('filters packages from the compact view configuration menu', async () => {
@@ -419,25 +397,24 @@ describe('AuthoringDashboard', () => {
     render(<AuthoringDashboard dashboard={dashboard} />);
 
     const trigger = screen.getByRole('button', {
-      name: '筛选与排序，全部类型 / 全部状态 / 最近更新',
+      name: /^Filters and sorting/,
     });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '官方 DLC' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: "Official DLC" }));
     await flushPendingUpdates();
 
     expect(screen.queryByText('雪景增强')).not.toBeInTheDocument();
     expect(screen.getByText('官方扩展')).toBeInTheDocument();
-    expect(trigger).toHaveAccessibleName('筛选与排序，官方 DLC / 全部状态 / 最近更新');
+    expect(trigger).toHaveAccessibleName(/Official DLC/);
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('renders the empty state with creation and directory links', () => {
     render(<AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />);
-    expect(screen.getByText('还没有作品')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '创建第一个 MOD' }))
+    expect(screen.getByRole('link', { name: "Create your first MOD" }))
       .toHaveAttribute('href', '/workshop/create');
-    expect(screen.getByRole('link', { name: '浏览公开目录' }))
+    expect(screen.getByRole('link', { name: "Browse public directory" }))
       .toHaveAttribute('href', '/workshop');
   });
 });

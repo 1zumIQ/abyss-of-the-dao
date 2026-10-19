@@ -10,10 +10,6 @@ import { createWorkshopPublisherAdministrationRequestService } from './publisher
 import { createWorkshopPublisherAdministrationService } from './publisher-administration-service';
 import type { WorkshopRequestIdentity } from './request-actor';
 
-let runtime: ReturnType<
-  typeof createWorkshopPublisherAdministrationRequestService
-> | undefined;
-
 function runWorkshopPublisherAdministrationTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
@@ -30,12 +26,4 @@ export function createWorkshopPublisherAdministrationRuntime(
     ),
     runWorkshopPublisherAdministrationTransaction,
   );
-}
-
-/** Database adapters are composed only after the Workshop zone gate succeeds. */
-export function getWorkshopPublisherAdministrationRequestService(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-) {
-  runtime ??= createWorkshopPublisherAdministrationRuntime(requestIdentity);
-  return runtime;
 }

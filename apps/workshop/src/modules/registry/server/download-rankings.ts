@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+
 import {
   DownloadRankingSchemaVersion,
   PackageDownloadCountsMaxItems,
@@ -161,7 +163,7 @@ export function createDownloadRankingService(options: Readonly<{
   const now = options.now ?? Date.now;
 
   async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
-    const registry = await options.loadRegistry();
+    const registry = await runFailurePhase('registry_read', () => options.loadRegistry());
     const registryIdentity = registry.descriptor.indexSha256;
     const key = runtimeCacheKey(options.environment, registryIdentity);
     const nowMs = now();
@@ -184,14 +186,27 @@ export function createDownloadRankingService(options: Readonly<{
     const flightKey = `${options.environment}:${registryIdentity}`;
     let flight = flights.get(flightKey);
     if (!flight) {
-      flight = options.counts.readSnapshot().then((counts) => (
-        projectSnapshot(registry, counts)
+      flight = runFailurePhase('download_counts_snapshot', () => (
+        options.counts.readSnapshot()
+      )).then((counts) => (
+        runFailurePhaseSync('download_counts_projection', () => (
+          projectSnapshot(registry, counts)
+        ))
       )).finally(() => {
         if (flights.get(flightKey) === flight) flights.delete(flightKey);
       });
       flights.set(flightKey, flight);
     }
-    const envelope = await flight;
+    let envelope: DownloadRankingSnapshotEnvelope;
+    try {
+      envelope = await flight;
+    } catch (cause) {
+      // Each caller needs its own report identity even when the authority read
+      // was shared. Preserve safe diagnostics without exposing provider detail.
+      const error = new Error('Download count snapshot is unavailable');
+      transferFailurePhase(cause, error);
+      throw error;
+    }
     const snapshot = envelope.data;
     const metadata = cacheMetadata(snapshot, options.environment, now());
     if (metadata.sharedMaxAgeSeconds > 0) {

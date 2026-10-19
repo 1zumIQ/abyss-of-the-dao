@@ -8,14 +8,13 @@ export function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
-  const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
     kind,
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
     componentRole: kind === 'component' ? 'ordinary' : null,
-    title: nodeId,
+    label: { kind: 'named', name: nodeId },
     required: kind === 'component',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
@@ -35,8 +34,7 @@ export function dependencyGraphNodeFixture(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: [membershipLabel],
-    accessibleText: `${nodeId}，${membershipLabel}`,
+    statusLabels: [kind === 'component' ? 'activated' : 'installed'],
   };
 }
 
@@ -60,12 +58,11 @@ export function dependencyGraphEdgeFixture(
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: ['依赖关系'],
-    accessibleText: `${sourceNodeId} 依赖 ${targetNodeId}`,
+    statusLabels: ['dependency'],
   };
 }
 
-/** 两个包共同依赖同一个核心组件:共享依赖高扇入的最小代表。 */
+/** Two packages sharing one core component form the minimal high-fan-in dependency fixture. */
 export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
   const nodes = [
     dependencyGraphNodeFixture('package:dlc:daoyuan.alpha', 'package'),
@@ -99,7 +96,6 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       change: 'added',
       verification: 'verified',
       attention: 'blocked',
-      accessibleText: '依赖关系指向未识别的依赖目标；需要处理',
     }],
     componentChoices: [],
     verdict: {
@@ -117,7 +113,11 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
       conflictNodes: 2,
       blockedNodes: 2,
       unresolvedRelations: 1,
-      accessibleText: '依赖图共 4 个节点、2 条关系',
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }

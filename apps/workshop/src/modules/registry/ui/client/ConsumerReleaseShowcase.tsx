@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@/modules/registry/ui/messages';
+
 import { useEffect, useId, useRef } from 'react';
 
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
@@ -20,13 +23,13 @@ export interface ConsumerReleaseShowcaseProps {
   packageName?: string;
   presetOnly?: boolean;
   version: string;
-  /** 分区锚点 id 前缀;hero 内容芯片跳转时传入,缺省内部生成。 */
+  /** Section anchor prefix for hero content chips; generate one internally when omitted. */
   regionId?: string;
 }
 
 /**
- * 版本内容展示:挂载后自动读取版本文档,按 图片资源(横向画廊)→ 版本说明 →
- * 条目 → 样式 → 开局预设 的阅读顺序呈现;加载失败可原地重试,快照过期时要求刷新。
+ * Load release content after mount and show assets, notes, entries, styles, then opening presets. Retry failures
+ * in place; expired snapshots require refresh.
  */
 export function ConsumerReleaseShowcase({
   packageId,
@@ -35,6 +38,7 @@ export function ConsumerReleaseShowcase({
   regionId: regionIdProp,
   version,
 }: ConsumerReleaseShowcaseProps) {
+  const t = useTranslations(registryMessages);
   const generatedRegionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const regionId = regionIdProp ?? generatedRegionId;
   const controller = useConsumerReleaseDocumentController(packageId, version);
@@ -64,7 +68,7 @@ export function ConsumerReleaseShowcase({
   return (
     <div className="c-pub-showcase">
       {loadState.status === 'loading' || loadState.status === 'idle' ? (
-        <div className="c-pub-showcase__loading" role="status" aria-label="正在读取版本内容">
+        <div className="c-pub-showcase__loading" role="status" aria-label={t("loading_release_content")}>
           <span className="c-skeleton c-pub-showcase__loading-line" />
           <span className="c-skeleton c-pub-showcase__loading-line" />
           <span className="c-skeleton c-pub-showcase__loading-line c-pub-showcase__loading-line--short" />
@@ -74,9 +78,9 @@ export function ConsumerReleaseShowcase({
       {loadState.status === 'error' ? (
         <div role="alert">
           <p className="c-pub-note">
-            暂时无法读取版本内容。{' '}
+            {t("release_content_temporarily_unavailable")}{' '}
             <RefreshActionButton
-              label="重新读取"
+              label={t("read_again")}
               onClick={controller.load}
               size="icon-sm"
               variant="ghost"
@@ -87,16 +91,14 @@ export function ConsumerReleaseShowcase({
 
       {loadState.status === 'expired' ? (
         <p className="c-pub-note" role="status">
-          目录快照已过期，需刷新页面才能继续。
-        </p>
+          {t("the_directory_snapshot_expired_refresh_the_page_to_continue")}</p>
       ) : null}
 
       {overview ? (
         <>
           {viewError ? (
             <p className="c-pub-note" role="alert">
-              这部分内容暂时无法读取，其他内容仍可查看。
-            </p>
+              {t("this_section_is_temporarily_unavailable_other_content_can_still_be_vie")}</p>
           ) : null}
 
           {assetSlots.length > 0 ? (
@@ -155,8 +157,7 @@ export function ConsumerReleaseShowcase({
         />
       ) : null}
 
-      {/* 预览模态挂在 showcase 根部:fixed 背板不能落在带入场 transform 的
-          section 内(transform 会成为 fixed 后代的包含块)。 */}
+      {/* Mount preview dialogs at the showcase root. Transformed sections would become containing blocks for their fixed descendants. */}
       {entryDetail ? (
         <ConsumerReleaseEntryModal
           detail={entryDetail}

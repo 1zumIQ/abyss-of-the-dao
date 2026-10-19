@@ -6,18 +6,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   HighRiskConfirmDialog,
-  highRiskConfirmationDescription,
   type HighRiskConfirmationPolicy,
 } from './HighRiskConfirmDialog';
 
-const policy: HighRiskConfirmationPolicy = {
-  title: '封禁发布者？',
-  confirmLabel: '确认封禁',
+const policy = {
+  title: 'Ban publisher?',
+  confirmLabel: 'Confirm ban',
   targetLabel: '@snow（pub_v1_snow）',
-  consequence: '该账号将不能继续执行 Workshop 写操作',
-  irreversibility: '本次安全操作记录会永久保留',
-  selfActionWarning: '这是你当前登录的账号，确认后当前会话会失去写权限',
-};
+  consequence: 'This account will no longer be able to perform Workshop writes',
+  irreversibility: 'This security action record will be retained permanently',
+  selfActionWarning: 'This is your current account; confirmation will remove write access from this session',
+} satisfies HighRiskConfirmationPolicy;
 
 function Harness({ onConfirm }: Readonly<{ onConfirm: () => void }>) {
   const [open, setOpen] = useState(true);
@@ -35,25 +34,22 @@ describe('HighRiskConfirmDialog', () => {
   it('presents the target, consequence, irreversibility, and self-action warning', () => {
     render(<Harness onConfirm={() => undefined} />);
 
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      highRiskConfirmationDescription(policy),
-    );
-    expect(screen.getByText(/目标：@snow/)).toHaveTextContent(
-      '后果：该账号将不能继续执行 Workshop 写操作',
-    );
-    expect(screen.getByText(/目标：@snow/)).toHaveTextContent(
-      '不可撤销：本次安全操作记录会永久保留',
-    );
-    expect(screen.getByText(/目标：@snow/)).toHaveTextContent(
-      '自操作警告：这是你当前登录的账号',
-    );
+    const dialog = screen.getByRole('dialog');
+    for (const detail of [
+      policy.targetLabel,
+      policy.consequence,
+      policy.irreversibility,
+      policy.selfActionWarning,
+    ]) {
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining(detail));
+    }
   });
 
   it('requires the explicit confirmation action and reports cancellation separately', () => {
     const onConfirm = vi.fn();
     render(<Harness onConfirm={onConfirm} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -62,7 +58,7 @@ describe('HighRiskConfirmDialog', () => {
     const onConfirm = vi.fn();
     render(<Harness onConfirm={onConfirm} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '确认封禁' }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

@@ -43,6 +43,7 @@ function persistedIntegrity(value: unknown) {
 describe('authoring Draft slice storage', () => {
   it('materializes a verified current Draft without rewriting its base envelope', () => {
     const base = encodeAuthoringDraftForStorage(baseDraft);
+    const persistedBase = structuredClone(base.envelope);
     const proposed = { ...baseDraft, summary: 'after' };
     const current = encodeAuthoringDraftForStorage(proposed);
     const slice = encodeAuthoringDraftSliceForStorage(basicAddress, {
@@ -73,7 +74,7 @@ describe('authoring Draft slice storage', () => {
     }]);
 
     expect(materialized.data).toEqual(proposed);
-    expect(materialized.baseData).toEqual(baseDraft);
+    expect(base.envelope).toEqual(persistedBase);
   });
 
   it('encodes an owning slice when content returns to base', () => {
@@ -196,6 +197,13 @@ describe('authoring Draft slice storage', () => {
       future,
       persistedIntegrity(future),
     )).toThrow();
+
+    const historicalTombstone = JSON.parse('{"schemaVersion":1,"data":{"present":false}}') as unknown;
+    expect(() => decodeAuthoringDraftSliceFromStorage(
+      { kind: 'opening_presets', itemKey: '' },
+      historicalTombstone,
+      persistedIntegrity(historicalTombstone),
+    )).toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
   });
 });
 

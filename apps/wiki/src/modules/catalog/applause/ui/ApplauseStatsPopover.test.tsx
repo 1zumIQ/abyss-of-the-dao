@@ -15,7 +15,7 @@ import { ApplauseProvider, useApplauseCharacterConsumer } from '../client/Applau
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 
 function feedback(): HTMLElement | null {
-  const trigger = screen.queryAllByRole('button', { name: /^为 .* 点赞$/, expanded: true })[0];
+  const trigger = screen.queryAllByRole('button', { name: /^Applaud .*$/, expanded: true })[0];
   const id = trigger?.getAttribute('aria-controls');
   return id ? document.getElementById(id) : null;
 }
@@ -172,7 +172,7 @@ describe('ApplauseStatsPopover', () => {
 
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
-    expect(screen.getByRole('button', { name: /查看 .* 的热度统计/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /View popularity statistics for .*/ })).toBeInTheDocument();
   });
 
   it('keeps a same-size busy badge while the weekly ranking is unresolved', async () => {
@@ -190,7 +190,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = screen.getByRole('button', {
-      name: `查看 ${character.name} 的热度统计，本周排名加载中`,
+      name: `View popularity statistics for ${character.name}, this week: Loading rank`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
 
@@ -198,7 +198,7 @@ describe('ApplauseStatsPopover', () => {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     }));
-    await screen.findByRole('button', { name: /本周第 2 名/ });
+    await screen.findByRole('button', { name: /this week: Rank 2/ });
   });
 
   it('renders a failed weekly ranking as unavailable instead of unranked', async () => {
@@ -214,7 +214,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = await screen.findByRole('button', {
-      name: `查看 ${character.name} 的热度统计，本周排名暂不可用`,
+      name: `View popularity statistics for ${character.name}, this week: Rank is currently unavailable`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'false');
     expect(trigger).toHaveTextContent('?');
@@ -234,7 +234,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = await screen.findByRole('button', {
-      name: `查看 ${character.name} 的热度统计，本周第 2 名`,
+      name: `View popularity statistics for ${character.name}, this week: Rank 2`,
     });
     expect(env.fetch).toHaveBeenCalledTimes(1);
     expect(env.fetch).toHaveBeenLastCalledWith(
@@ -243,7 +243,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     await waitFor(() => {
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('80')).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(parentEscape).not.toHaveBeenCalled();
   });
@@ -275,16 +275,16 @@ describe('ApplauseStatsPopover', () => {
       </ApplauseProvider>,
     );
 
-    const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
+    const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(1));
     expect(fullRankingFetchCount(fetchMock)).toBe(1);
 
     fireEvent.click(trigger);
-    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(2));
   });
 
@@ -297,15 +297,15 @@ describe('ApplauseStatsPopover', () => {
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
     );
-    const likeButton = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
-    const statsButton = await screen.findByRole('button', { name: /查看 .* 的热度统计/ });
+    const likeButton = screen.getByRole('button', { name: `Applaud ${character.name}` });
+    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
 
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     fireEvent.click(likeButton);
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
       expect(feedback()).toBeInTheDocument();
     });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('81'));
@@ -313,7 +313,7 @@ describe('ApplauseStatsPopover', () => {
     fireEvent.click(statsButton);
     await waitFor(() => {
       expect(feedback()).not.toBeInTheDocument();
-      expect(screen.getByRole('dialog', { name: `${character.name} 热度统计` })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: `${character.name} popularity statistics` })).toBeInTheDocument();
     });
   });
 
@@ -325,20 +325,20 @@ describe('ApplauseStatsPopover', () => {
         <CharacterFetchOwner characterId={character.characterId} />
         <div className="c-character-detail__hero-actions">
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
-          <button type="button" onClick={shareAction}>分享</button>
+          <button type="button" onClick={shareAction}>Share</button>
         </div>
       </ApplauseProvider>,
     );
-    const statsButton = await screen.findByRole('button', { name: /查看 .* 的热度统计/ });
-    const shareButton = screen.getByRole('button', { name: '分享' });
+    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
+    const shareButton = screen.getByRole('button', { name: "Share" });
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
 
     fireEvent.pointerDown(shareButton);
     fireEvent.click(shareButton);
 
     expect(shareAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
   });
 
   it('lets a card favorite take over in the same pointer action', async () => {
@@ -356,22 +356,22 @@ describe('ApplauseStatsPopover', () => {
             onPointerDown={favoritePointerDown}
             onClick={favoriteAction}
           >
-            收藏
+            Favorites
           </button>
         </div>
       </ApplauseProvider>,
     );
-    const statsButton = await screen.findByRole('button', { name: /查看 .* 的热度统计/ });
-    const favoriteButton = screen.getByRole('button', { name: '收藏' });
+    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
+    const favoriteButton = screen.getByRole('button', { name: "Favorites" });
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
 
     fireEvent.pointerDown(favoriteButton);
     fireEvent.click(favoriteButton);
 
     expect(favoritePointerDown).toHaveBeenCalledTimes(1);
     expect(favoriteAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
   });
 
   it('lets another rank trigger take over in the same pointer action', async () => {
@@ -387,22 +387,22 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const firstTrigger = await screen.findByRole('button', {
-      name: new RegExp(`查看 ${firstCharacter.name} 的热度统计`),
+      name: new RegExp(`View popularity statistics for ${firstCharacter.name}`),
     });
     const secondTrigger = await screen.findByRole('button', {
-      name: new RegExp(`查看 ${secondCharacter.name} 的热度统计`),
+      name: new RegExp(`View popularity statistics for ${secondCharacter.name}`),
     });
     fireEvent.click(firstTrigger);
-    await screen.findByRole('dialog', { name: `${firstCharacter.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${firstCharacter.name} popularity statistics` });
 
     fireEvent.pointerDown(secondTrigger);
     fireEvent.click(secondTrigger);
     await waitFor(() => {
       expect(screen.queryByRole('dialog', {
-        name: `${firstCharacter.name} 热度统计`,
+        name: `${firstCharacter.name} popularity statistics`,
       })).not.toBeInTheDocument();
       expect(screen.getByRole('dialog', {
-        name: `${secondCharacter.name} 热度统计`,
+        name: `${secondCharacter.name} popularity statistics`,
       })).toBeInTheDocument();
     });
   });
@@ -426,12 +426,12 @@ describe('ApplauseStatsPopover', () => {
       </ApplauseProvider>,
     );
 
-    const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
+    const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    const dialog = await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     expect(within(dialog).getByText('80')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getAllByText('暂时无法读取热度统计')).toHaveLength(4);
+      expect(screen.getAllByText("Popularity statistics are currently unavailable")).toHaveLength(4);
     });
   });
 
@@ -449,9 +449,9 @@ describe('ApplauseStatsPopover', () => {
     );
     const view = render(renderUi());
 
-    const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
+    const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
     await waitFor(() => {
       expect(screen.getByText('5,600')).toBeInTheDocument();
     });
@@ -462,7 +462,7 @@ describe('ApplauseStatsPopover', () => {
     view.rerender(renderUi());
 
     await waitFor(() => {
-      expect(screen.getByText('暂时无法读取热度统计')).toBeInTheDocument();
+      expect(screen.getByText("Popularity statistics are currently unavailable")).toBeInTheDocument();
     });
     expect(screen.getByText('5,600')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();

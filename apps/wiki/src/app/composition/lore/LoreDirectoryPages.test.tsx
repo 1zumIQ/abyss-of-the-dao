@@ -38,7 +38,7 @@ describe('LoreSearchResultsPage', () => {
       />,
     );
 
-    const keywords = screen.getByLabelText('玄天界动态人物相遇 关键词');
+    const keywords = screen.getByLabelText("玄天界动态人物相遇 keywords");
     expect(within(keywords).getAllByText('城池')).toHaveLength(1);
     expect(within(keywords).getAllByText('游历')).toHaveLength(1);
   });

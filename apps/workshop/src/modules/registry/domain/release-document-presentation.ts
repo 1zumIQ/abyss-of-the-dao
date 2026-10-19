@@ -25,22 +25,15 @@ import {
 } from './bounded-release-relations';
 import { projectWorkshopModalAsset } from './modal-entry-presentation';
 import {
-  MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   publicReleaseAssetSchemaV1,
   publicReleaseEntrySchemaV1,
   publicReleaseReadmeSchemaV1,
-  publicReleaseRelationItemSchemaV1,
 } from './contracts';
 import {
   releaseDocumentAssetEntries,
   type ReleaseDocument as ReleaseDocumentWire,
 } from './release-document';
-import {
-  registryArtifactDownloadApiPath,
-  registryArtifactDownloadPathSchemaV1,
-  registryReleaseReadmeRawApiPath,
-} from './routes';
 import {
   RELEASE_DOCUMENT_MAX_ENTRIES,
   registryContentBaseUrlSchema,
@@ -52,8 +45,8 @@ import type {
 
 import { createPublicReleaseReadmePreview } from './readme-preview';
 
-export const MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS = 80;
-export const MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS = 50;
+const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
+const RELEASE_ASSET_PREVIEW_ITEMS = 50;
 export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
 export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
@@ -88,83 +81,6 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
 }
 
 const utf8Encoder = new TextEncoder();
-
-const materializedReleaseRelationItemsSchemaV1 = z.array(
-  publicReleaseRelationItemSchemaV1,
-).max(MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS).superRefine((items, context) => {
-  const targetIds = new Set<string>();
-  items.forEach(({ targetId }, index) => {
-    if (targetIds.has(targetId)) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'targetId'],
-        message: 'Materialized relation targets must be unique',
-      });
-    }
-    targetIds.add(targetId);
-    if (index > 0 && compareBinaryText(items[index - 1].targetId, targetId) >= 0) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'targetId'],
-        message: 'Materialized relations must use ascending target ID order',
-      });
-    }
-  });
-});
-
-const materializedReleaseRelationsCommonShapeV1 = {
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  dependencies: materializedReleaseRelationItemsSchemaV1,
-  conflicts: materializedReleaseRelationItemsSchemaV1,
-  truncated: z.boolean(),
-} as const;
-
-function addMaterializedReleaseRelationIssues(
-  projection: Readonly<{
-    dependencies: readonly Readonly<{ targetId: string }>[];
-    conflicts: readonly Readonly<{ targetId: string }>[];
-  }>,
-  context: z.RefinementCtx,
-): void {
-  if (
-    projection.dependencies.length + projection.conflicts.length
-    > MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Materialized relation preview exceeds its item limit',
-    });
-  }
-  const dependencyIds = new Set(
-    projection.dependencies.map(({ targetId }) => targetId),
-  );
-  projection.conflicts.forEach(({ targetId }, index) => {
-    if (!dependencyIds.has(targetId)) return;
-    context.addIssue({
-      code: 'custom',
-      path: ['conflicts', index, 'targetId'],
-      message: 'A materialized relation cannot be both required and conflicting',
-    });
-  });
-}
-
-const materializedAvailableReleaseRelationsSchemaV1 = z.strictObject({
-  ...materializedReleaseRelationsCommonShapeV1,
-  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
-  completeArtifactUrl: registryArtifactDownloadPathSchemaV1,
-}).superRefine(addMaterializedReleaseRelationIssues);
-
-const materializedYankedReleaseRelationsSchemaV1 = z.strictObject({
-  ...materializedReleaseRelationsCommonShapeV1,
-  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.yanked),
-}).superRefine(addMaterializedReleaseRelationIssues);
-
-/** A yanked projection has no field capable of becoming an install link. */
-export const materializedReleaseRelationsSchemaV1 = z.union([
-  materializedAvailableReleaseRelationsSchemaV1,
-  materializedYankedReleaseRelationsSchemaV1,
-]);
 
 function addReleaseEntryPreviewIssues(
   entries: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
@@ -227,70 +143,11 @@ function addBoundedProjectionIssues(
   });
 }
 
-export const materializedReleaseEntriesSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  entries: z.array(publicReleaseEntrySchemaV1)
-    .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
-    .superRefine(addReleaseEntryPreviewIssues),
-  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
-  addBoundedProjectionIssues(
-    projection.entries.length,
-    projection.totalCount,
-    projection.truncated,
-    context,
-  );
-});
-
-export const materializedReleaseAssetsSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  assets: z.array(publicReleaseAssetSchemaV1)
-    .max(MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS)
-    .superRefine(addReleaseAssetPreviewIssues),
-  totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
-  addBoundedProjectionIssues(
-    projection.assets.length,
-    projection.totalCount,
-    projection.truncated,
-    context,
-  );
-});
-
-export const materializedReleaseDocumentProjectionSchemaV1 = z.strictObject({
-  readme: publicReleaseReadmeSchemaV1,
-  entries: materializedReleaseEntriesSchemaV1,
-  assets: materializedReleaseAssetsSchemaV1,
-  relations: materializedReleaseRelationsSchemaV1,
-}).superRefine((projection, context) => {
-  const identity = projection.readme;
-  for (const [field, candidate] of Object.entries({
-    entries: projection.entries,
-    assets: projection.assets,
-    relations: projection.relations,
-  })) {
-    if (
-      candidate.packageId === identity.packageId
-      && candidate.version === identity.version
-    ) continue;
-    context.addIssue({
-      code: 'custom',
-      path: [field],
-      message: 'ReleaseDocument projections must share one exact release identity',
-    });
-  }
-});
-
 export const ConsumerReleaseContentSchemaVersion = 1 as const;
 
 /**
- * 消费投影的条目项:公开条目字段之外附带从已验签内容提取的展示名
- * (worldbook/character 的 displayName、regex 的 scriptName),供条目清单
- * 直接呈现有意义的标题。发布 Index 与 SSR materialized 投影不受影响。
+ * Consumer entry projections include the display name extracted from verified content so inventory lists show
+ * meaningful titles. Published Index bytes remain unchanged.
  */
 export const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
   label: labelSchema.max(256),
@@ -300,7 +157,7 @@ function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): strin
   return entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
 }
 
-/** 为消费投影的条目页附加展示名;条目必然存在于已验签文档中。 */
+/** Attach display names to consumer entry pages; each entry exists in the verified document. */
 function withEntryLabels(
   document: ReleaseDocumentWire,
   items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
@@ -354,7 +211,7 @@ const consumerReleaseReadmeSchemaV1 = z.object({
 
 const consumerReleaseEntriesSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
-    .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
+    .max(RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
   totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
@@ -388,7 +245,7 @@ const consumerReleaseAssetsSchemaV1 = z.object({
       });
     }
   }))
-    .max(MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS)
+    .max(RELEASE_ASSET_PREVIEW_ITEMS)
     .superRefine(addReleaseAssetPreviewIssues),
   totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
   truncated: z.boolean(),
@@ -780,18 +637,6 @@ export const consumerReleaseStyleDetailPageCodec = createVersionedEnvelopeCodec(
   migrate: (persisted) => persisted.data,
 });
 
-export type MaterializedReleaseRelationsV1 = z.infer<
-  typeof materializedReleaseRelationsSchemaV1
->;
-export type MaterializedReleaseEntriesV1 = z.infer<
-  typeof materializedReleaseEntriesSchemaV1
->;
-export type MaterializedReleaseAssetsV1 = z.infer<
-  typeof materializedReleaseAssetsSchemaV1
->;
-export type MaterializedReleaseDocumentProjectionV1 = z.infer<
-  typeof materializedReleaseDocumentProjectionSchemaV1
->;
 export type ConsumerReleaseContentV1 = z.infer<
   typeof consumerReleaseContentSchemaV1
 >;
@@ -871,15 +716,11 @@ function projectAllReleaseEntries(document: ReleaseDocumentWire) {
 }
 
 function projectReleaseEntries(
-  packageId: string,
-  version: string,
   document: ReleaseDocumentWire,
-): MaterializedReleaseEntriesV1 {
+) {
   const entries = projectAllReleaseEntries(document);
-  const preview = entries.slice(0, MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS);
+  const preview = entries.slice(0, RELEASE_ENTRY_PREVIEW_ITEMS);
   return {
-    packageId,
-    version,
     entries: preview,
     totalCount: entries.length,
     truncated: preview.length < entries.length,
@@ -907,16 +748,12 @@ function projectAllReleaseAssets(
 }
 
 function projectReleaseAssets(
-  packageId: string,
-  version: string,
   contentBaseUrl: string,
   document: ReleaseDocumentWire,
-): MaterializedReleaseAssetsV1 {
+) {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
-  const preview = assets.slice(0, MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS);
+  const preview = assets.slice(0, RELEASE_ASSET_PREVIEW_ITEMS);
   return {
-    packageId,
-    version,
     assets: preview,
     totalCount: assets.length,
     truncated: preview.length < assets.length,
@@ -1162,93 +999,6 @@ export function projectConsumerReleaseStyleDetailPage(
   });
 }
 
-function releaseRelationCandidates(
-  document: ReleaseDocumentWire,
-): ReadonlyArray<Readonly<{
-  kind: 'dependency' | 'conflict';
-  targetId: string;
-  range: string;
-}>> {
-  return [
-    ...Object.entries(document.dependencies).map(([targetId, range]) => ({
-      kind: 'dependency' as const,
-      targetId,
-      range,
-    })),
-    ...Object.entries(document.conflicts).map(([targetId, range]) => ({
-      kind: 'conflict' as const,
-      targetId,
-      range,
-    })),
-  ].sort((left, right) => {
-    const byTargetId = compareBinaryText(left.targetId, right.targetId);
-    if (byTargetId !== 0) return byTargetId;
-    return left.kind === 'dependency' ? -1 : 1;
-  });
-}
-
-function projectReleaseRelations(
-  packageId: string,
-  version: string,
-  availability: RegistryAvailablePackageReleaseV1['availability'],
-  document: ReleaseDocumentWire,
-): MaterializedReleaseRelationsV1 {
-  const candidates = releaseRelationCandidates(document);
-  const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
-  const common = {
-    packageId,
-    version,
-    availability,
-    dependencies: preview
-      .filter(({ kind }) => kind === 'dependency')
-      .map(({ targetId, range }) => ({ targetId, range })),
-    conflicts: preview
-      .filter(({ kind }) => kind === 'conflict')
-      .map(({ targetId, range }) => ({ targetId, range })),
-    truncated: candidates.length > preview.length,
-  } as const;
-  return materializedReleaseRelationsSchemaV1.parse(
-    availability === registryReleaseAvailabilitySchemaV1.enum.available
-      ? {
-          ...common,
-          completeArtifactUrl: registryArtifactDownloadApiPath(packageId, version),
-        }
-      : common,
-  );
-}
-
-/** Caller owns byte verification and Index linkage; presentation borrows normalized data. */
-export function projectMaterializedReleaseDocument(
-  contentBaseUrl: string,
-  release: Pick<RegistryAvailablePackageReleaseV1, 'availability'>,
-  document: ReleaseDocumentWire,
-): MaterializedReleaseDocumentProjectionV1 {
-  const { id: packageId, version } = document.package;
-  const assets = projectReleaseAssets(
-    packageId,
-    version,
-    contentBaseUrl,
-    document,
-  );
-  return materializedReleaseDocumentProjectionSchemaV1.parse({
-    readme: {
-      packageId,
-      version,
-      ...createPublicReleaseReadmePreview(document.readme),
-      rawUrl: registryReleaseReadmeRawApiPath(packageId, version),
-      allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
-    },
-    entries: projectReleaseEntries(packageId, version, document),
-    assets,
-    relations: projectReleaseRelations(
-      packageId,
-      version,
-      release.availability,
-      document,
-    ),
-  });
-}
-
 /**
  * Produces the bounded client view from one already verified Index/RD pair.
  * Provider metadata, signing metadata, and install URLs stay inside the
@@ -1262,10 +1012,8 @@ export function projectConsumerReleaseContent(
   document: ReleaseDocumentWire,
 ): ConsumerReleaseContentV1 {
   const { id: packageId, version } = document.package;
-  const entryProjection = projectReleaseEntries(packageId, version, document);
+  const entryProjection = projectReleaseEntries(document);
   const assetProjection = projectReleaseAssets(
-    packageId,
-    version,
     contentBaseUrl,
     document,
   );

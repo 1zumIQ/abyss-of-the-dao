@@ -44,7 +44,7 @@ describe('consumer preview login and request lifecycle', () => {
   it('uses the shared consumer request and the same login action after an anonymous response', async () => {
     auth.fetchConsumer.mockResolvedValueOnce(new Response(null, { status: 401 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
     expect(auth.fetchConsumer).toHaveBeenCalledWith(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       expect.stringMatching(/\/entries\/entry_.*\/preview$/u), expect.objectContaining({ cache: 'no-store' }));
     auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset()));
@@ -58,7 +58,7 @@ describe('consumer preview login and request lifecycle', () => {
     const view = render(<WorkshopConsumerPreview entry={entry} />);
     auth.snapshot = { sessionRevision: 1, consumerAuthorizations: [] };
     view.rerender(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
     await act(async () => old.resolve(Response.json(asset())));
     expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
   });
@@ -69,14 +69,14 @@ describe('consumer preview login and request lifecycle', () => {
     const view = render(<WorkshopConsumerPreview entry={entry} />);
     auth.snapshot = { ...auth.snapshot, consumerAuthorizations: [] };
     view.rerender(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
     await act(async () => old.resolve(Response.json(asset())));
     expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
   });
   it('does not render a valid envelope for a different requested identity', async () => {
     auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset('dlc:daoyuan.other')));
     render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: '重新尝试' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "Try again" })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
   });
   it('hides the prior entry immediately when the requested route changes', async () => {
@@ -88,7 +88,7 @@ describe('consumer preview login and request lifecycle', () => {
     view.rerender(<WorkshopConsumerPreview entry={{ ...entry, packageId: 'dlc:daoyuan.other' }} />);
     expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
     await act(async () => pending.resolve(new Response(null, { status: 404 })));
-    expect(await screen.findByRole('heading', { name: '内容已不可用' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: "Content unavailable" })).toBeVisible();
   });
   it('aborts an in-flight content read when the iframe unmounts', async () => {
     const pending = deferred<Response>();

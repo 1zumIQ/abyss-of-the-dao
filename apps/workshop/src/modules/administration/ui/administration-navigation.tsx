@@ -1,4 +1,8 @@
 'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/messages';
+
 
 import { Check } from 'lucide-react';
 import type { Route } from 'next';
@@ -28,6 +32,7 @@ export type AdministrationSection =
   | 'card-manifests'
   | 'cleanup'
   | 'packages'
+  | 'notifications'
   | 'publishers';
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
@@ -40,17 +45,19 @@ export type ManagementNavigationDestination = Readonly<{
   href: Route;
 }>;
 
-/**
- * 管理区与审核工作台共享的唯一导航来源:桌面分段控件与移动端顶栏菜单
- * 都由这份描述生成,避免两处链接各自维护。
- */
-export const MANAGEMENT_NAVIGATION_DESTINATIONS: readonly ManagementNavigationDestination[] = [
-  { section: 'review', label: '审核工作台', href: workshopReviewPath },
-  { section: 'packages', label: '内容管理', href: packageGovernanceRoute() },
-  { section: 'publishers', label: '发布者管理', href: publisherAdministrationListRoute() },
-  { section: 'cleanup', label: '清理异常', href: cleanupAdministrationRoute() },
-  { section: 'card-manifests', label: '卡片清单', href: cardManifestAdministrationRoute() },
+/** Shared navigation source for administration and review. Desktop segments and mobile menus use the same destinations. */
+export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
+  return [
+  { section: 'review', label: translate(messages, locale, "managementNavigationDestinations.reviewDesk"), href: workshopReviewPath },
+  { section: 'packages', label: translate(messages, locale, "managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute() },
+  { section: 'publishers', label: translate(messages, locale, "managementNavigationDestinations.publisherManagement"), href: publisherAdministrationListRoute() },
+  { section: 'cleanup', label: translate(messages, locale, "managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute() },
+  { section: 'card-manifests', label: translate(messages, locale, "managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute() },
+  { section: 'notifications', label: translate(messages, locale, "managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route },
 ];
+}
+
+export const MANAGEMENT_NAVIGATION_DESTINATIONS = getManagementNavigationDestinations();
 
 function opensAdministrationInNewWindow(
   href: Route,
@@ -59,18 +66,17 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/**
- * 移动端顶栏菜单注册:统一 5 项管理导航,当前区块带勾选标记。
- * 嵌入模式(Tavern iframe)下管理区目的地经新窗口打开,与主导航规则一致。
- */
+/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 export function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
 ): MobileShellMenuRegistration {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const router = useRouter();
   const embedMode = useWorkshopEmbedMode();
 
   const items = useMemo<readonly MobileShellMenuItem[]>(
-    () => MANAGEMENT_NAVIGATION_DESTINATIONS.map((destination) => ({
+    () => getManagementNavigationDestinations(locale).map((destination) => ({
       kind: 'action',
       key: destination.section,
       label: destination.label,
@@ -83,22 +89,24 @@ export function useManagementNavigationMenu(
         }
       },
     })),
-    [embedMode, router, section],
+    [embedMode, router, section, locale],
   );
 
-  return { label: '管理区导航与设置', items };
+  return { label: translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings"), items };
 }
 
-/** 桌面端管理区导航:分段控件渲染全部管理目的地,当前区以 aria-current 标记。 */
+/** Desktop management navigation marks the current destination with aria-current. */
 export function AdministrationTabs({
   section,
 }: Readonly<{ section?: ManagementNavigationSection }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
   const embedMode = useWorkshopEmbedMode();
 
   return (
-    <nav aria-label="管理区导航" className="c-admin-tabs">
+    <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-tabs">
       <div className="c-segmented" role="group">
-        {MANAGEMENT_NAVIGATION_DESTINATIONS
+        {getManagementNavigationDestinations(locale)
           .map((destination) => {
             const openInNewWindow = opensAdministrationInNewWindow(
               destination.href,
@@ -116,7 +124,7 @@ export function AdministrationTabs({
               >
                 {destination.label}
                 {openInNewWindow ? (
-                  <span className="sr-only">（在新窗口打开）</span>
+                  <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>
                 ) : null}
               </WorkshopNavigationLink>
             );

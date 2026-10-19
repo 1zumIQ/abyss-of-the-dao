@@ -1,11 +1,14 @@
 'use client';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/editor/basic/messages';
+
 
 import type { ReactNode } from 'react';
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
 
 import {
-  WORKSHOP_PACKAGE_TAG_DEFINITIONS,
+  getWorkshopPackageTagDefinitions,
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   orderWorkshopPackageTags,
   type WorkshopPackageTagId,
@@ -22,22 +25,25 @@ export function PackageTagSelector({
   onChange: (tags: WorkshopPackageTagId[]) => void;
   value: readonly WorkshopPackageTagId[];
 }>) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const tagDefinitions = getWorkshopPackageTagDefinitions(locale);
   const selected = new Set(value);
   const atLimit = value.length >= WORKSHOP_PACKAGE_TAG_MAX_COUNT;
 
   return (
     <fieldset className="c-basic-tags" disabled={disabled}>
-      <legend><span className="c-basic-tags__heading">主题标签{feedback}</span></legend>
+      <legend><span className="c-basic-tags__heading">{translateCopy("basicinformationform.topicTags")}{feedback}</span></legend>
       <p className="c-basic-tags__description">
-        已选择 {value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
+        {translateCopy("packagetagselector.selected")}{value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
       </p>
       <div className="c-basic-tags__options">
-        {WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id, label }) => {
+        {tagDefinitions.map(({ id, label }) => {
           const checked = selected.has(id);
           return (
             <label className="c-basic-tags__option" key={id}>
               <Checkbox
-                id={id === WORKSHOP_PACKAGE_TAG_DEFINITIONS[0].id ? 'draft-tags' : undefined}
+                id={id === tagDefinitions[0].id ? 'draft-tags' : undefined}
                 checked={checked}
                 disabled={disabled || (atLimit && !checked)}
                 onCheckedChange={(nextChecked) => {

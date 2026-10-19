@@ -25,21 +25,35 @@ describe('directory sorted items', () => {
     const expected = ids(orderDirectoryItems(items, 'random', { seed, downloadCounts: null }));
     expect(ids(view.result.current)).toEqual(expected);
 
-    // 等价但换掉的数组仍必须给出同一顺序:顺序只由 seed 和 packageId 决定。
+    // An equivalent replacement array keeps the same order determined only by seed and package ID.
     currentItems = items.map((item) => ({ ...item }));
     view.rerender();
     expect(ids(view.result.current)).toEqual(expected);
   });
 
-  it('keeps the registry order for latest and applies download counts when they arrive', () => {
-    const latest = renderHook(() => useDirectorySortedItems(items, 'latest', null));
-    expect(ids(latest.result.current)).toEqual(ids(items));
+  it('reacts to arriving download counts and sort changes without remounting', () => {
+    let sort: 'latest' | 'downloads' = 'latest';
+    let counts: ReadonlyMap<string, number> | null = null;
+    const view = renderHook(() => useDirectorySortedItems(items, sort, counts));
+    expect(ids(view.result.current)).toEqual(ids(items));
 
-    const counts = new Map([
+    sort = 'downloads';
+    view.rerender();
+    expect(ids(view.result.current)).toEqual(ids(items));
+
+    counts = new Map([
       ['dlc:daoyuan.alpha', 1],
       ['dlc:daoyuan.beta', 5],
     ]);
-    const downloads = renderHook(() => useDirectorySortedItems(items, 'downloads', counts));
-    expect(ids(downloads.result.current)[0]).toBe('dlc:daoyuan.beta');
+    view.rerender();
+    expect(ids(view.result.current)[0]).toBe('dlc:daoyuan.beta');
+
+    counts = new Map([...counts, ['dlc:daoyuan.gamma', 20]]);
+    view.rerender();
+    expect(ids(view.result.current)[0]).toBe('dlc:daoyuan.gamma');
+
+    sort = 'latest';
+    view.rerender();
+    expect(ids(view.result.current)).toEqual(ids(items));
   });
 });

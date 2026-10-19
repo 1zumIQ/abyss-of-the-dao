@@ -1,5 +1,6 @@
 'use client';
 
+import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import {
   WORKSHOP_TAVERN_READ_LIMITS,
   type WorkshopTavernFailureDiagnostic,
@@ -16,160 +17,241 @@ export type WorkshopTavernAction =
   | 'apply'
   | 'cancel';
 
-const actionLabels: Record<WorkshopTavernAction, string> = {
-  capture: '读取当前角色',
-  prepare: '准备应用',
-  apply: '应用到 Tavern',
-  cancel: '取消应用',
-};
+const tavernActionMessages = defineMessages({
+  en: {
+    'failed': '{action} failed: {message}',
+    'sessionEnded': 'the Tavern session ended. Reopen Workshop.',
+    'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
+    'finalVerificationChanged': 'Content was written, but final verification found subsequent local changes; read the current character again to verify the result.',
+    'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
+    'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
+    'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
+    'partialChange': ' Local state may have changed partially.',
+    'diagnostic': ' Diagnostic stage: {stage}{field}{reason}.',
+    'diagnosticField': ', field: {field}',
+    'diagnosticReason': ', reason: {reason}',
+    'textSegmentLimit': 'text segment exceeds the limit of {limit} UTF-16 code units',
+    'action.capture': 'Read current character',
+    'action.prepare': 'Prepare apply',
+    'action.apply': 'Apply to Tavern',
+    'action.cancel': 'Cancel apply',
+    'controller.apply-outcome-unknown': 'Tavern confirmation timed out. Content may have been partially applied. Reopen Workshop and read the current character. Verify the result before continuing.',
+    'controller.busy': 'Another local operation is still running.',
+    'controller.cancelled': 'The local operation was cancelled.',
+    'controller.host-incompatible': 'Local Tavern data cannot be read safely.',
+    'controller.input-invalid': 'The operation data is incomplete or unsupported. Read the current character again and retry.',
+    'controller.ownership-ambiguous': 'Content managed by DaoYuan Workshop cannot be identified.',
+    'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially; read the current character again before continuing.',
+    'controller.replay': 'This operation expired and cannot be replayed.',
+    'controller.session-invalid': 'The local Tavern session expired.',
+    'controller.stale': 'Local state changed. Read it again and preview.',
+    'controller.verification-failed': 'Installation content or apply plan validation failed.',
+    'controller.write-failed': 'Tavern writing did not finish. Read the current character again before continuing.',
+    'stage.character-session': 'Character session',
+    'stage.ownership-scan': 'Scan Workshop installation records',
+    'stage.content-projection': 'Read current character content',
+    'stage.snapshot-encoding': 'Encode character snapshot',
+    'stage.plan-validation': 'Verify apply plan',
+    'stage.target-materialization': 'Materialize apply target',
+    'stage.action-input': 'Validate operation input',
+    'stage.artifact-verification': 'Verify installation content',
+    'stage.apply-preflight': 'Apply preflight',
+    'stage.apply-write': 'Local write',
+    'stage.apply-readback': 'Read saved results',
+    'stage.apply-final-verification': 'Final state verification',
+    'field.character-id': 'Current character ID',
+    'field.card-name': 'Character name',
+    'field.worldbook-bindings': 'Character worldbook bindings',
+    'field.worldbook-names': 'Worldbook index',
+    'field.worldbook-control-entry': 'Workshop records in worldbook',
+    'field.worldbook-entry': 'Worldbook entry',
+    'field.worldbook-entry.strategy.keys-secondary.logic': 'Worldbook secondary keyword logic',
+    'field.character-regex': 'Current character Regex',
+    'field.character-regex.identity': 'Current character Regex ID',
+    'field.character-regex.placement': 'Current character Regex placement',
+    'field.character-regex.find-regex': 'Current character Regex pattern',
+    'field.character-regex.replace-string': 'Current character Regex replacement text',
+    'field.character-regex.substitute-mode': 'Current character Regex substitution mode',
+    'field.character-regex.depth': 'Current character Regex depth',
+    'field.plan': 'Apply plan',
+    'field.artifacts': 'Installation content',
+    'field.registry-snapshot': 'Release directory verification data',
+    'field.snapshot': 'Captured character data',
+    'field.worldbook': 'Worldbook',
+    'field.regexes': 'Character Regex',
+    'reason.size-limit-exceeded': 'Data exceeds the read capacity limit',
+    'reason.schema-invalid': 'Data does not match the required format',
+    'reason.host-capability-unavailable': 'Tavern read or save capabilities unavailable',
+    'reason.host-request-failed': 'Tavern request failed',
+    'reason.host-http-error': 'Tavern returned a failure status',
+    'reason.host-response-invalid': 'Invalid Tavern response format',
+    'reason.host-json-invalid': 'Tavern response is not valid JSON',
+    'reason.host-operation-timeout': 'Tavern operation timed out',
+    'reason.worldbook-binding-missing': 'Character is still bound to a missing Workshop worldbook',
+    'reason.worldbook-missing': 'Target worldbook does not exist',
+    'reason.worldbook-name-duplicate': 'Duplicate names in worldbook index',
+    'reason.worldbook-response-invalid': 'Invalid worldbook data structure',
+    'reason.worldbook-entry-invalid': 'Invalid worldbook entry structure',
+    'reason.settings-response-invalid': 'Invalid Tavern settings structure',
+    'reason.settings-json-invalid': 'Tavern settings are not valid JSON',
+    'reason.character-binding-record-duplicate': 'Duplicate binding records for the current character',
+    'reason.character-bindings-invalid': 'Invalid character binding record format',
+    'reason.character-bindings-unsynchronized': 'Character bindings have not synchronized with saved results',
+    'reason.character-changed': 'Current character changed during reading',
+    'reason.character-unavailable': 'Current character unavailable',
+    'reason.character-response-invalid': 'Invalid saved character data structure',
+    'reason.snapshot-unavailable': 'No character snapshot available',
+    'reason.target-not-writable': 'Target content cannot be written safely according to the plan',
+    'reason.artifact-invalid': 'Installation artifact validation failed',
+    'reason.CRYPTO_UNAVAILABLE': 'Security verification unavailable',
+    'reason.CRYPTO_ALGORITHM_UNSUPPORTED': 'Required verification algorithm unsupported in this environment',
+    'reason.CRYPTO_OPERATION_FAILED': 'Security verification failed',
+    'reason.unexpected-error': 'Unclassified operation error',
+  },
+  zh: {
+    'failed': '{action}失败：{message}',
+    'sessionEnded': 'Tavern 会话已结束，请重新打开 Workshop。',
+    'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
+    'finalVerificationChanged': '内容已写入，但最终核对发现本地状态随后有变化；请重新读取当前角色确认结果。',
+    'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
+    'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
+    'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
+    'partialChange': ' 本地状态可能已部分改变。',
+    'diagnostic': ' 诊断阶段：{stage}{field}{reason}。',
+    'diagnosticField': '，字段：{field}',
+    'diagnosticReason': '，原因：{reason}',
+    'textSegmentLimit': '单段文字长度超过 {limit} 个 UTF-16 代码单元上限',
+    'action.capture': '读取当前角色',
+    'action.prepare': '准备应用',
+    'action.apply': '应用到 Tavern',
+    'action.cancel': '取消应用',
+    'controller.apply-outcome-unknown': '等待酒馆确认超时，内容可能已部分应用。 请重新打开工坊并读取当前角色，确认结果后再操作。',
+    'controller.busy': '另一个本地操作仍在进行。',
+    'controller.cancelled': '本地操作已取消。',
+    'controller.host-incompatible': '本地 Tavern 数据无法安全读取。',
+    'controller.input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
+    'controller.ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
+    'controller.partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
+    'controller.replay': '本次操作已失效，不能重复执行。',
+    'controller.session-invalid': '本地 Tavern 会话已失效。',
+    'controller.stale': '本地状态已变化，需要重新读取并预览。',
+    'controller.verification-failed': '安装内容或应用计划验证失败。',
+    'controller.write-failed': 'Tavern 写入未完成；请重新读取当前角色后再继续。',
+    'stage.character-session': '角色会话',
+    'stage.ownership-scan': '检查工坊安装记录',
+    'stage.content-projection': '读取当前角色内容',
+    'stage.snapshot-encoding': '编码角色快照',
+    'stage.plan-validation': '核对应用计划',
+    'stage.target-materialization': '生成应用目标',
+    'stage.action-input': '操作输入校验',
+    'stage.artifact-verification': '安装内容验证',
+    'stage.apply-preflight': '应用前复核',
+    'stage.apply-write': '本地写入',
+    'stage.apply-readback': '读取保存结果',
+    'stage.apply-final-verification': '最终状态核对',
+    'field.character-id': '当前角色标识',
+    'field.card-name': '角色名称',
+    'field.worldbook-bindings': '角色世界书绑定',
+    'field.worldbook-names': '世界书索引',
+    'field.worldbook-control-entry': '世界书中的工坊记录',
+    'field.worldbook-entry': '世界书词条',
+    'field.worldbook-entry.strategy.keys-secondary.logic': '世界书副关键词逻辑',
+    'field.character-regex': '当前角色 Regex',
+    'field.character-regex.identity': '当前角色 Regex 标识',
+    'field.character-regex.placement': '当前角色 Regex 匹配位置',
+    'field.character-regex.find-regex': '当前角色 Regex 查找表达式',
+    'field.character-regex.replace-string': '当前角色 Regex 替换文本',
+    'field.character-regex.substitute-mode': '当前角色 Regex 替换模式',
+    'field.character-regex.depth': '当前角色 Regex 深度',
+    'field.plan': '应用计划',
+    'field.artifacts': '安装内容',
+    'field.registry-snapshot': '版本目录校验信息',
+    'field.snapshot': '读取的角色数据',
+    'field.worldbook': '世界书',
+    'field.regexes': '角色 Regex',
+    'reason.size-limit-exceeded': '数据超过读取容量上限',
+    'reason.schema-invalid': '数据格式不符合要求',
+    'reason.host-capability-unavailable': '酒馆读取或保存能力不可用',
+    'reason.host-request-failed': '请求酒馆失败',
+    'reason.host-http-error': '酒馆返回失败状态',
+    'reason.host-response-invalid': '酒馆响应格式异常',
+    'reason.host-json-invalid': '酒馆响应无法解析为 JSON',
+    'reason.host-operation-timeout': '等待酒馆操作超时',
+    'reason.worldbook-binding-missing': '角色仍绑定已不存在的工坊世界书',
+    'reason.worldbook-missing': '目标世界书不存在',
+    'reason.worldbook-name-duplicate': '世界书索引中存在重复名称',
+    'reason.worldbook-response-invalid': '世界书数据结构异常',
+    'reason.worldbook-entry-invalid': '世界书词条结构异常',
+    'reason.settings-response-invalid': '酒馆设置结构异常',
+    'reason.settings-json-invalid': '酒馆设置无法解析为 JSON',
+    'reason.character-binding-record-duplicate': '当前角色存在重复绑定记录',
+    'reason.character-bindings-invalid': '角色绑定记录格式异常',
+    'reason.character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
+    'reason.character-changed': '读取期间当前角色发生变化',
+    'reason.character-unavailable': '当前角色不可用',
+    'reason.character-response-invalid': '已保存的角色数据结构异常',
+    'reason.snapshot-unavailable': '尚无可用的角色快照',
+    'reason.target-not-writable': '目标内容无法按计划安全写入',
+    'reason.artifact-invalid': '安装材料校验失败',
+    'reason.CRYPTO_UNAVAILABLE': '安全校验能力不可用',
+    'reason.CRYPTO_ALGORITHM_UNSUPPORTED': '当前环境不支持所需校验算法',
+    'reason.CRYPTO_OPERATION_FAILED': '安全校验运算失败',
+    'reason.unexpected-error': '操作发生未分类异常',
+  },
+});
 
-const controllerCodeMessages: Record<
-  WorkshopTavernBridgeActionError['controllerCode'],
-  string
-> = {
-  'apply-outcome-unknown':
-    '等待酒馆确认超时，内容可能已部分应用。'
-    + ' 请重新打开工坊并读取当前角色，确认结果后再操作。',
-  busy: '另一个本地操作仍在进行。',
-  cancelled: '本地操作已取消。',
-  'host-incompatible': '本地 Tavern 数据无法安全读取。',
-  'input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
-  'ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
-  'partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
-  replay: '本次操作已失效，不能重复执行。',
-  'session-invalid': '本地 Tavern 会话已失效。',
-  stale: '本地状态已变化，需要重新读取并预览。',
-  'verification-failed': '安装内容或应用计划验证失败。',
-  'write-failed': 'Tavern 写入未完成；请重新读取当前角色后再继续。',
-};
-
-const stageLabels: Record<
-  WorkshopTavernFailureDiagnostic['stage'],
-  string
-> = {
-  'character-session': '角色会话',
-  'ownership-scan': '检查工坊安装记录',
-  'content-projection': '读取当前角色内容',
-  'snapshot-encoding': '编码角色快照',
-  'plan-validation': '核对应用计划',
-  'target-materialization': '生成应用目标',
-  'action-input': '操作输入校验',
-  'artifact-verification': '安装内容验证',
-  'apply-preflight': '应用前复核',
-  'apply-write': '本地写入',
-  'apply-readback': '读取保存结果',
-  'apply-final-verification': '最终状态核对',
-};
-
-const fieldLabels: Record<
-  NonNullable<WorkshopTavernFailureDiagnostic['field']>,
-  string
-> = {
-  'character-id': '当前角色标识',
-  'card-name': '角色名称',
-  'worldbook-bindings': '角色世界书绑定',
-  'worldbook-names': '世界书索引',
-  'worldbook-control-entry': '世界书中的工坊记录',
-  'worldbook-entry': '世界书词条',
-  'worldbook-entry.strategy.keys-secondary.logic': '世界书副关键词逻辑',
-  'character-regex': '当前角色 Regex',
-  'character-regex.identity': '当前角色 Regex 标识',
-  'character-regex.placement': '当前角色 Regex 匹配位置',
-  'character-regex.find-regex': '当前角色 Regex 查找表达式',
-  'character-regex.replace-string': '当前角色 Regex 替换文本',
-  'character-regex.substitute-mode': '当前角色 Regex 替换模式',
-  'character-regex.depth': '当前角色 Regex 深度',
-  plan: '应用计划',
-  artifacts: '安装内容',
-  'registry-snapshot': '版本目录校验信息',
-  snapshot: '读取的角色数据',
-  worldbook: '世界书',
-  regexes: '角色 Regex',
-};
-
-const reasonLabels: Record<NonNullable<WorkshopTavernFailureDiagnostic['reason']>, string> = {
-  'size-limit-exceeded': '数据超过读取容量上限',
-  'schema-invalid': '数据格式不符合要求',
-  'host-capability-unavailable': '酒馆读取或保存能力不可用',
-  'host-request-failed': '请求酒馆失败',
-  'host-http-error': '酒馆返回失败状态',
-  'host-response-invalid': '酒馆响应格式异常',
-  'host-json-invalid': '酒馆响应无法解析为 JSON',
-  'host-operation-timeout': '等待酒馆操作超时',
-  'worldbook-binding-missing': '角色仍绑定已不存在的工坊世界书',
-  'worldbook-missing': '目标世界书不存在',
-  'worldbook-name-duplicate': '世界书索引中存在重复名称',
-  'worldbook-response-invalid': '世界书数据结构异常',
-  'worldbook-entry-invalid': '世界书词条结构异常',
-  'settings-response-invalid': '酒馆设置结构异常',
-  'settings-json-invalid': '酒馆设置无法解析为 JSON',
-  'character-binding-record-duplicate': '当前角色存在重复绑定记录',
-  'character-bindings-invalid': '角色绑定记录格式异常',
-  'character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
-  'character-changed': '读取期间当前角色发生变化',
-  'character-unavailable': '当前角色不可用',
-  'character-response-invalid': '已保存的角色数据结构异常',
-  'snapshot-unavailable': '尚无可用的角色快照',
-  'target-not-writable': '目标内容无法按计划安全写入',
-  'artifact-invalid': '安装材料校验失败',
-  CRYPTO_UNAVAILABLE: '安全校验能力不可用',
-  CRYPTO_ALGORITHM_UNSUPPORTED: '当前环境不支持所需校验算法',
-  CRYPTO_OPERATION_FAILED: '安全校验运算失败',
-  'unexpected-error': '操作发生未分类异常',
-};
+type TavernActionMessageKey = keyof typeof tavernActionMessages.en;
 
 function formatDiagnostic(
   diagnostic: WorkshopTavernFailureDiagnostic | undefined,
+  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
 ): string {
   if (diagnostic === undefined) return '';
   const field = diagnostic.field === undefined
     ? ''
-    : `，字段：${fieldLabels[diagnostic.field]}`;
+    : text('diagnosticField', { field: text(`field.${diagnostic.field}`) });
   const reason = diagnostic.reason === 'size-limit-exceeded'
     && (diagnostic.field === 'character-regex.find-regex' || diagnostic.field === 'character-regex.replace-string')
-    ? `，原因：单段文字长度超过 ${WORKSHOP_TAVERN_READ_LIMITS.text} 个 UTF-16 代码单元上限`
-    : diagnostic.reason === undefined ? '' : `，原因：${reasonLabels[diagnostic.reason]}`;
-  return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}${reason}。`;
+    ? text('diagnosticReason', { reason: text('textSegmentLimit', { limit: WORKSHOP_TAVERN_READ_LIMITS.text }) })
+    : diagnostic.reason === undefined ? '' : text('diagnosticReason', { reason: text(`reason.${diagnostic.reason}`) });
+  return text('diagnostic', { stage: text(`stage.${diagnostic.stage}`), field, reason });
 }
 
+/** Rendered where the failure is shown so the copy follows the viewer's locale. */
 export function presentWorkshopTavernActionError(
   action: WorkshopTavernAction,
   error: unknown,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const actionLabel = actionLabels[action];
-  if (error instanceof WorkshopTavernSessionTerminatedError) {
-    return `${actionLabel}失败：Tavern 会话已结束，请重新打开 Workshop。`;
-  }
-  if (!(error instanceof WorkshopTavernBridgeActionError)) {
-    return `${actionLabel}失败：操作未完成，请重试；`
-      + '若会话已刷新，请重新打开 Workshop。';
-  }
+  const text = (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => (
+    translate(tavernActionMessages, locale, key, parameters)
+  );
+  const failed = (message: string) => text('failed', { action: text(`action.${action}`), message });
+  if (error instanceof WorkshopTavernSessionTerminatedError) return failed(text('sessionEnded'));
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
   if (
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
     const outcome = error.diagnostic.reason === undefined
       || error.diagnostic.reason === 'unexpected-error'
-      ? '内容已写入，但最终核对发现本地状态随后有变化；'
-      : '内容已写入，但最终核对未能完成；';
-    return `${actionLabel}失败：${outcome}`
-      + '请重新读取当前角色确认结果。'
-      + formatDiagnostic(error.diagnostic);
+      ? text('finalVerificationChanged')
+      : text('finalVerificationUnfinished');
+    return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
   const partial = error.partial
     && error.controllerCode !== 'partial-apply'
     && error.controllerCode !== 'apply-outcome-unknown'
-    ? ' 本地状态可能已部分改变。'
+    ? text('partialChange')
     : '';
   const message = error.controllerCode === 'write-failed' && !error.partial
-    ? '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。'
+    ? text('preflightUnfinished')
     : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'
-    ? '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，'
-      + '若仍失败，请提供诊断信息反馈问题。'
-    : controllerCodeMessages[error.controllerCode];
-  return `${actionLabel}失败：${message}`
-    + formatDiagnostic(error.diagnostic)
+    ? text('runtimeVerificationFailed')
+    : text(`controller.${error.controllerCode}`);
+  return failed(message)
+    + formatDiagnostic(error.diagnostic, text)
     + partial;
 }
 

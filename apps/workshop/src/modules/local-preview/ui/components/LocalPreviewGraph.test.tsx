@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { createElement, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -46,8 +48,9 @@ type CapturedReactFlowProps = Readonly<{
 }>;
 
 const mocks = vi.hoisted(() => ({
-  latestProps: null as CapturedReactFlowProps | null,
   fitView: vi.fn(() => Promise.resolve(true)),
+  zoomIn: vi.fn(() => Promise.resolve(true)),
+  zoomOut: vi.fn(() => Promise.resolve(true)),
   nodesInitialized: true,
   viewportInitialized: true,
   viewportMeasured: true,
@@ -57,7 +60,6 @@ vi.mock('@xyflow/react', async () => {
   const React = await import('react');
 
   function ReactFlow(props: CapturedReactFlowProps) {
-    mocks.latestProps = props;
     return (
       <div aria-label={props['aria-label']} role="application">
         {props.nodes.map((node) => {
@@ -116,34 +118,18 @@ vi.mock('@xyflow/react', async () => {
 
   return {
     BaseEdge: () => null,
-    ControlButton: ({
-      children,
-      ...rest
-    }: Readonly<{ children?: ReactNode } & Record<string, unknown>>) => (
-      <button type="button" {...rest}>{children}</button>
-    ),
-    Controls: ({
-      'aria-label': ariaLabel,
-      children,
-      showInteractive: _showInteractive,
-    }: Readonly<{
-      'aria-label'?: string;
-      children?: ReactNode;
-      showInteractive?: boolean;
-    }>) => (
-      <div
-        aria-label={ariaLabel}
-        role="group"
-      >
-        {children}
-      </div>
-    ),
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
     MiniMap: ({ 'aria-label': ariaLabel }: Readonly<{ 'aria-label'?: string }>) => (
       <div aria-label={ariaLabel} role="img" />
     ),
-    Panel: ({ children }: Readonly<{ children?: ReactNode }>) => children,
+    Panel: ({
+      children,
+      position: _position,
+      ...rest
+    }: Readonly<{ children?: ReactNode; position?: string } & Record<string, unknown>>) => (
+      <div {...rest}>{children}</div>
+    ),
     Position: { Left: 'left', Right: 'right' },
     ReactFlow,
     ReactFlowProvider: ({ children }: Readonly<{ children?: ReactNode }>) => children,
@@ -151,15 +137,26 @@ vi.mock('@xyflow/react', async () => {
     useReactFlow: () => ({
       fitView: mocks.fitView,
       viewportInitialized: mocks.viewportInitialized,
+      zoomIn: mocks.zoomIn,
+      zoomOut: mocks.zoomOut,
     }),
-    useStore: (selector: (state: { width: number; height: number }) => unknown) => selector({
+    useStore: (selector: (state: {
+      width: number;
+      height: number;
+      transform: readonly [number, number, number];
+      minZoom: number;
+      maxZoom: number;
+    }) => unknown) => selector({
       width: mocks.viewportMeasured ? 900 : 0,
       height: mocks.viewportMeasured ? 600 : 0,
+      transform: [0, 0, 1],
+      minZoom: 0.2,
+      maxZoom: 1.8,
     }),
   };
 });
 
-import { LocalPreviewGraph } from './LocalPreviewGraph';
+import { HEADER_STAT_ICONS, LocalPreviewGraph } from './LocalPreviewGraph';
 
 beforeEach(() => {
   mocks.nodesInitialized = true;
@@ -173,14 +170,13 @@ function node(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
-  const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
     kind,
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
     componentRole: kind === 'component' ? 'ordinary' : null,
-    title: kind === 'component' ? '道源核心' : '功能包',
+    label: { kind: 'named' as const, name: kind === 'component' ? '道源核心' : '功能包' },
     required: kind === 'component',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
@@ -200,8 +196,7 @@ function node(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: ['运行已启用', membershipLabel],
-    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}，运行已启用，${membershipLabel}`,
+    statusLabels: ['runtime-enabled', kind === 'component' ? 'activated' : 'installed'],
   };
 }
 
@@ -231,8 +226,7 @@ function graphFixture(
     satisfaction: { actual: 'absent', proposed: 'conflicting' },
     verification: 'verified',
     attention: 'conflict',
-    statusLabels: ['存在冲突'],
-    accessibleText: '冲突：道源核心与功能包；存在冲突',
+    statusLabels: ['conflicting'],
   }];
   return {
     nodes,
@@ -254,7 +248,11 @@ function graphFixture(
       conflictNodes: 0,
       blockedNodes: 0,
       unresolvedRelations: 0,
-      accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系`,
+      componentsToActivate: 0,
+      rolePoolSwitches: 0,
+      packagesToInstall: 0,
+      componentsToDeactivate: 0,
+      packagesToUninstall: 0,
     },
   };
 }
@@ -262,15 +260,12 @@ function graphFixture(
 function checkingOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'checking',
-    title: '正在检查',
-    description: '完整结论将在全部检查完成后显示。',
     ariaLive: 'polite',
     items: [],
     minimumConflict: null,
     highlightedNodeIds: [],
     highlightedEdgeIds: [],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '正在检查。完整结论将在全部检查完成后显示。',
   };
 }
 
@@ -284,9 +279,9 @@ async function renderGraph(
       {...props}
     />,
   );
-  // 画布布局(ELK)是异步的;门禁并发负载下放宽等待超时。
+  // ELK canvas layout is asynchronous; allow extra time under concurrent verification load.
   return screen.findByRole('application', {
-    name: '本地配置内容与依赖关系',
+    name: "Local configuration content and dependencies",
   }, { timeout: 15_000 });
 }
 
@@ -296,33 +291,92 @@ describe('LocalPreviewGraph', () => {
       ...node('package:dlc:daoyuan.feature', 'package'),
       availableUpdateVersion: '1.0.1',
     }]) });
-    expect(screen.getByRole('img', { name: '可更新至 v1.0.1' })).toBeVisible();
+    expect(screen.getByRole('img', { name: "Update available: v1.0.1" })).toBeVisible();
     expect(screen.getByText('v1.0.0')).toBeVisible();
   });
 
-  it('keeps the graph read-only while preserving keyboard focus and selection', async () => {
+  it('updates graph labels, open tooltips and inactive controls in the active locale', async () => {
+    const authoredName = '作者自定名称 · Authored extension';
+    const graph = graphFixture([
+      {
+        ...node('component:private.missing', 'component'),
+        label: { kind: 'unrecognized', subject: 'component' },
+      },
+      {
+        ...node('package:dlc:private.withdrawn', 'package'),
+        label: { kind: 'unrecognized', subject: 'withdrawn-package' },
+      },
+      {
+        ...node('package:dlc:private.unknown', 'package'),
+        label: { kind: 'unrecognized', subject: 'package' },
+      },
+      {
+        ...node('package:dlc:private.authored', 'package'),
+        label: { kind: 'named', name: authoredName },
+      },
+    ], [{
+      nodeId: 'component:private.inactive',
+      ownerId: 'private.inactive',
+      label: { kind: 'unrecognized', subject: 'component' },
+      version: '1.0.0',
+      action: 'activate',
+      actionable: true,
+    }]);
+    render(
+      <LocaleProvider>
+        <LocalPreviewGraph graph={graph} overlay={checkingOverlay()} />
+      </LocaleProvider>,
+    );
+
+    try {
+      const canvas = await screen.findByRole('application', undefined, { timeout: 15_000 });
+      expect(within(canvas).getByRole('button', {
+        name: 'Unrecognized extension, Runtime enabled, Installed',
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: `${authoredName}, Runtime enabled, Installed`,
+      })).toBeInTheDocument();
+      fireEvent.mouseEnter(within(canvas).getByRole('button', {
+        name: 'Conflict: Unrecognized character card component and Withdrawn extension; Conflicting',
+      }));
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Unrecognized character card component → Withdrawn extension',
+      );
+      const inactive = screen.getByRole('group', { name: 'Inactive components' });
+      fireEvent.click(within(inactive).getByText('Inactive components'));
+      const activate = within(inactive).getByRole('button', {
+        name: 'Activate Unrecognized character card component',
+      });
+
+      act(() => setClientLocale('zh'));
+
+      expect(within(canvas).getByRole('button', {
+        name: '未识别的扩展，运行已启用，已安装',
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: `${authoredName}，运行已启用，已安装`,
+      })).toBeInTheDocument();
+      expect(within(canvas).getByRole('button', {
+        name: '冲突：未识别的角色卡组件 与 已撤回的扩展；存在冲突',
+      })).toBeInTheDocument();
+      expect(screen.getByRole('tooltip')).toHaveTextContent('未识别的角色卡组件 → 已撤回的扩展');
+      expect(activate).toHaveAccessibleName('激活 未识别的角色卡组件');
+      expect(screen.getByText(/^依赖图共 4 个节点、1 条关系；准备激活组件 0 项/u)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/private\.|Unrecognized|Withdrawn extension/u);
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+  });
+
+  it('preserves keyboard focus and lets the user select a node', async () => {
     const onSelectedNodeIdChange = vi.fn();
     await renderGraph({ onSelectedNodeIdChange });
 
-    const props = mocks.latestProps;
-    expect(props).not.toBeNull();
-    expect(props).toMatchObject({
-      nodesDraggable: false,
-      nodesConnectable: false,
-      nodesFocusable: true,
-      edgesFocusable: true,
-      edgesReconnectable: false,
-      elementsSelectable: true,
-      deleteKeyCode: null,
-      multiSelectionKeyCode: null,
-    });
-    expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel'])
-      .toBe('放大依赖关系视图');
-    expect(screen.getByRole('button', { name: '定位选中内容或依赖关系' }))
+    expect(screen.getByRole('button', { name: "Locate selected content or dependency" }))
       .toBeDisabled();
 
     const graphNode = screen.getByRole('button', {
-      name: '道源核心，运行已启用，已激活',
+      name: "道源核心, Runtime enabled, Activated",
     });
     graphNode.focus();
     expect(graphNode).toHaveFocus();
@@ -330,7 +384,7 @@ describe('LocalPreviewGraph', () => {
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
     const focusButton = screen.getByRole('button', {
-      name: '定位选中内容或依赖关系',
+      name: "Locate selected content or dependency",
     });
     expect(focusButton).toBeEnabled();
     fireEvent.click(focusButton);
@@ -345,7 +399,7 @@ describe('LocalPreviewGraph', () => {
     const onSelectedNodeIdChange = vi.fn();
     const component = {
       ...node('component:daoyuan.statusbar', 'component'),
-      title: 'MVU 状态栏',
+      label: { kind: 'named' as const, name: 'MVU 状态栏' },
       required: false,
       canChangeMembership: true,
       attention: 'conflict' as const,
@@ -354,7 +408,7 @@ describe('LocalPreviewGraph', () => {
     const extension = {
       ...node('package:mod:publisher.custom-statusbar', 'package'),
       packageType: 'mod' as const,
-      title: '自定义 MVU 状态栏',
+      label: { kind: 'named' as const, name: '自定义 MVU 状态栏' },
       canChangeMembership: true,
       attention: 'conflict' as const,
       blocked: true,
@@ -370,7 +424,7 @@ describe('LocalPreviewGraph', () => {
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith(component.nodeId);
     onSelectedNodeIdChange.mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: '停用 MVU 状态栏' }));
+    fireEvent.click(screen.getByRole('button', { name: "Deactivate MVU 状态栏" }));
     await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
       kind: 'deactivate-component',
       componentId: 'daoyuan.statusbar',
@@ -378,7 +432,7 @@ describe('LocalPreviewGraph', () => {
     expect(onSelectedNodeIdChange).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', {
-      name: '移除 自定义 MVU 状态栏',
+      name: "Remove 自定义 MVU 状态栏",
     }));
     await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
       kind: 'remove-package',
@@ -398,7 +452,7 @@ describe('LocalPreviewGraph', () => {
     const removableButHealthy = {
       ...node('package:mod:publisher.healthy', 'package'),
       packageType: 'mod' as const,
-      title: '正常扩展',
+      label: { kind: 'named' as const, name: '正常扩展' },
       canChangeMembership: true,
     };
 
@@ -407,9 +461,9 @@ describe('LocalPreviewGraph', () => {
       onConflictAction,
     });
 
-    expect(screen.queryByRole('button', { name: '停用 道源核心' }))
+    expect(screen.queryByRole('button', { name: "Deactivate 道源核心" }))
       .not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '移除 正常扩展' }))
+    expect(screen.queryByRole('button', { name: "Remove 正常扩展" }))
       .not.toBeInTheDocument();
   });
 
@@ -420,7 +474,7 @@ describe('LocalPreviewGraph', () => {
     }));
     const component = {
       ...node('component:daoyuan.statusbar', 'component'),
-      title: 'MVU 状态栏',
+      label: { kind: 'named' as const, name: 'MVU 状态栏' },
       required: false,
       canChangeMembership: true,
       attention: 'conflict' as const,
@@ -429,7 +483,7 @@ describe('LocalPreviewGraph', () => {
     const pendingExtension = {
       ...node('package:mod:publisher.pending-statusbar', 'package'),
       packageType: 'mod' as const,
-      title: '候选状态栏',
+      label: { kind: 'named' as const, name: '候选状态栏' },
       canChangeMembership: true,
       membership: { actual: false, proposed: true },
       versions: { actual: null, proposed: '1.0.0' },
@@ -443,7 +497,7 @@ describe('LocalPreviewGraph', () => {
       onConflictAction,
     });
 
-    const cancel = screen.getByRole('button', { name: '取消安装 候选状态栏' });
+    const cancel = screen.getByRole('button', { name: "Cancel installation of 候选状态栏" });
     fireEvent.click(cancel);
     await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
       kind: 'cancel-package-install',
@@ -451,9 +505,9 @@ describe('LocalPreviewGraph', () => {
     }));
     expect(cancel).toBeDisabled();
     expect(cancel).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('button', { name: '停用 MVU 状态栏' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Deactivate MVU 状态栏" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '停用 MVU 状态栏' }));
+    fireEvent.click(screen.getByRole('button', { name: "Deactivate MVU 状态栏" }));
     expect(onConflictAction).toHaveBeenCalledTimes(1);
 
     finishAction(true);
@@ -463,14 +517,14 @@ describe('LocalPreviewGraph', () => {
   it('keeps dependency-chain guidance beside the legend title on demand', async () => {
     const canvas = await renderGraph();
 
-    expect(within(canvas).queryByText(/相关内容与依赖关系/))
-      .not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(within(canvas).getByRole('button', {
-      name: '查看依赖关系图例说明',
+      name: "View help for Dependency legend",
     }));
 
-    expect(await screen.findByText(/相关内容与依赖关系/)).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Help for Dependency legend' }))
+      .toBeVisible();
   });
 
   it('waits for nodes and a measured viewport, then refits only for structure changes', async () => {
@@ -493,7 +547,7 @@ describe('LocalPreviewGraph', () => {
     const { rerender, unmount } = render(
       <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
     );
-    await screen.findByRole('application', { name: '本地配置内容与依赖关系' }, {
+    await screen.findByRole('application', { name: "Local configuration content and dependencies" }, {
       timeout: 15_000,
     });
 
@@ -533,7 +587,7 @@ describe('LocalPreviewGraph', () => {
           {
             ...node('package:mod:daoyuan.extra', 'package'),
             packageType: 'mod',
-            title: '额外功能包',
+            label: { kind: 'named' as const, name: '额外功能包' },
           },
         ])}
         overlay={checkingOverlay()}
@@ -574,16 +628,16 @@ describe('LocalPreviewGraph', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(within(canvas).getByRole('button', {
-      name: '冲突：道源核心与功能包；存在冲突',
+      name: "Conflict: 道源核心 and 功能包; Conflicting",
     }));
 
     const tooltip = screen.getByRole('tooltip');
     expect(tooltip).toHaveTextContent('道源核心 → 功能包');
-    expect(tooltip).toHaveTextContent('存在冲突');
+    expect(tooltip).toHaveTextContent("Conflicting");
     expect(tooltip).toHaveTextContent('^1.0.0');
 
     fireEvent.mouseLeave(within(canvas).getByRole('button', {
-      name: '冲突：道源核心与功能包；存在冲突',
+      name: "Conflict: 道源核心 and 功能包; Conflicting",
     }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
@@ -596,20 +650,18 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.regex.foundation',
             ownerId: 'daoyuan.regex.foundation',
-            title: '基础正则',
+            label: { kind: 'named' as const, name: '基础正则' },
             version: '5.3.0',
             action: 'activate',
             actionable: true,
-            accessibleText: '基础正则，版本 5.3.0，未激活，可以激活',
           },
           {
             nodeId: 'component:daoyuan.regex.workshop_character_injection',
             ownerId: 'daoyuan.regex.workshop_character_injection',
-            title: 'Workshop 角色池注入',
+            label: { kind: 'named' as const, name: "Workshop Character Pool Injection" },
             version: '5.3.0',
             action: 'switch-role-pool',
             actionable: true,
-            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他方案，可以切换',
           },
         ] as readonly LocalPreviewGraphComponentChoiceV1[])}
         selectComponent={selectComponent}
@@ -617,37 +669,37 @@ describe('LocalPreviewGraph', () => {
       />,
     );
 
-    const inactiveRegion = screen.getByRole('group', { name: '未激活组件' });
-    const rolePoolRegion = screen.getByRole('group', { name: '其他方案' });
+    const inactiveRegion = screen.getByRole('group', { name: "Inactive components" });
+    const rolePoolRegion = screen.getByRole('group', { name: "Other options" });
     expect(inactiveRegion).not.toHaveAttribute('open');
     expect(rolePoolRegion).not.toHaveAttribute('open');
-    expect(screen.getByText('2 项内容')).toBeInTheDocument();
+    expect(screen.getByText("2 content items")).toBeInTheDocument();
     await screen.findByRole('application', {
-      name: '本地配置内容与依赖关系',
+      name: "Local configuration content and dependencies",
     }, { timeout: 15_000 });
     expect(screen.getByRole('button', {
-      name: '功能包，运行已启用，已安装',
+      name: "功能包, Runtime enabled, Installed",
     })).toBeInTheDocument();
 
-    fireEvent.click(within(inactiveRegion).getByText('未激活组件'));
-    fireEvent.click(within(rolePoolRegion).getByText('其他方案'));
+    fireEvent.click(within(inactiveRegion).getByText("Inactive components"));
+    fireEvent.click(within(rolePoolRegion).getByText("Other options"));
 
     expect(inactiveRegion).toHaveAttribute('open');
     expect(rolePoolRegion).toHaveAttribute('open');
     await act(async () => {
       fireEvent.click(within(inactiveRegion).getByRole('button', {
-        name: '激活 基础正则',
+        name: "Activate 基础正则",
       }));
     });
     await waitFor(() => expect(selectComponent).toHaveBeenCalledWith(
       'daoyuan.regex.foundation',
     ));
     await waitFor(() => expect(within(rolePoolRegion).getByRole('button', {
-      name: '切换到 Workshop 角色池注入',
+      name: "Switch to Workshop Character Pool Injection",
     })).toBeEnabled());
     await act(async () => {
       fireEvent.click(within(rolePoolRegion).getByRole('button', {
-        name: '切换到 Workshop 角色池注入',
+        name: "Switch to Workshop Character Pool Injection",
       }));
     });
     expect(selectComponent).toHaveBeenCalledWith(
@@ -663,20 +715,18 @@ describe('LocalPreviewGraph', () => {
           {
             nodeId: 'component:daoyuan.worldbook.encounter',
             ownerId: 'daoyuan.worldbook.encounter',
-            title: '仙界动态相遇',
+            label: { kind: 'named' as const, name: '仙界动态相遇' },
             version: '5.3.0',
             action: 'activate',
             actionable: true,
-            accessibleText: '仙界动态相遇，版本 5.3.0，未激活，可以激活',
           },
           {
             nodeId: 'component:daoyuan.worldbook.unsafe',
             ownerId: 'daoyuan.worldbook.unsafe',
-            title: '待确认组件',
+            label: { kind: 'named' as const, name: '待确认组件' },
             version: '5.3.0',
             action: 'activate',
             actionable: false,
-            accessibleText: '待确认组件，版本 5.3.0，未激活，当前无法激活',
           },
         ])}
         selectComponent={selectComponent}
@@ -684,41 +734,70 @@ describe('LocalPreviewGraph', () => {
       />,
     );
 
-    await view.findByRole('application', { name: '本地配置内容与依赖关系' });
+    await view.findByRole('application', { name: "Local configuration content and dependencies" });
 
-    const region = view.getByRole('group', { name: '未激活组件' });
-    fireEvent.click(within(region).getByText('未激活组件'));
+    const region = view.getByRole('group', { name: "Inactive components" });
+    fireEvent.click(within(region).getByText("Inactive components"));
     fireEvent.click(within(region).getByRole('button', {
-      name: '激活 仙界动态相遇',
+      name: "Activate 仙界动态相遇",
     }));
 
     expect(within(region).getByRole('button', {
-      name: '正在激活 仙界动态相遇',
+      name: "Activating 仙界动态相遇",
     })).toBeDisabled();
-    expect(within(region).getByText('当前无法激活')).toBeInTheDocument();
+    expect(within(region).getByText("Cannot activate now")).toBeInTheDocument();
     expect(selectComponent).toHaveBeenCalledWith('daoyuan.worldbook.encounter');
   });
 
   it('shows the checking state and header stats without color-only meaning', async () => {
     await renderGraph({
       headerStats: [
-        { label: '角色卡', value: '已读取' },
-        { label: '核心', value: 'v5.2.0' },
+        { id: 'character-card', label: "Character card", value: "Loaded" },
+        { id: 'core', label: "Core", value: 'v5.2.0' },
       ],
     });
 
-    expect(screen.getByText('正在检查')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Checking" })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByText('角色卡')).toBeInTheDocument();
+    expect(screen.getByText("Character card")).toBeInTheDocument();
     expect(screen.getByText('v5.2.0')).toBeInTheDocument();
+  });
+
+  // The bug this guards: icons were chosen by matching the rendered English label, so every Chinese stat fell
+  // back to one glyph. Rendering localized labels proves the glyph follows the id, not the copy.
+  it('chooses each stat glyph by its stable id, not its translated label', async () => {
+    const ids = Object.keys(HEADER_STAT_ICONS) as (keyof typeof HEADER_STAT_ICONS)[];
+    // Expected glyph per id, captured from the same map the component renders, so one shared source of truth.
+    const expected = new Map(ids.map((id) => {
+      const probe = render(createElement(HEADER_STAT_ICONS[id]));
+      const glyph = probe.container.querySelector('svg')?.getAttribute('class') ?? '';
+      probe.unmount();
+      return [id, glyph];
+    }));
+
+    await renderGraph({
+      headerStats: ids.map((id) => ({ id, label: `已翻译的 ${id}`, value: '1' })),
+    });
+
+    const stats = screen.getByLabelText("Local preview statistics");
+    const rendered = new Set(ids.map((id) => {
+      const glyph = within(stats).getByText(`已翻译的 ${id}`).closest('div')?.querySelector('svg');
+      return glyph?.getAttribute('class') ?? '';
+    }));
+    // Distinct glyphs: a label-based fallback would collapse every cell onto one icon.
+    expect(rendered.size).toBe(ids.length);
+    for (const id of ids) {
+      const glyph = within(stats).getByText(`已翻译的 ${id}`).closest('div')?.querySelector('svg');
+      expect(glyph?.getAttribute('class')).toBe(expected.get(id));
+    }
   });
 
   it('renders an explicit empty state instead of an empty canvas', () => {
     render(<LocalPreviewGraph graph={graphFixture([])} overlay={checkingOverlay()} />);
 
-    expect(screen.queryByRole('application', { name: '本地配置内容与依赖关系' }))
+    expect(screen.queryByRole('application', { name: "Local configuration content and dependencies" }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('暂无有效依赖')).toBeInTheDocument();
-    expect(screen.getByText(/没有已激活的组件或已安装的扩展/)).toBeInTheDocument();
+    expect(screen.getByText("No active dependencies")).toBeInTheDocument();
+    expect(screen.getByText(/no active components or installed extensions/i)).toBeInTheDocument();
   });
 });

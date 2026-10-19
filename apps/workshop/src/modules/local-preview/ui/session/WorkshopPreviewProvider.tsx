@@ -1,7 +1,7 @@
 'use client';
 
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernOperation, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernOperation, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot, type WorkshopTavernFailure
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewReleaseSelections, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
 
@@ -37,7 +37,6 @@ import type {
   WorkshopTavernPreparedApplyV1,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
-  presentWorkshopTavernActionError,
   shouldReportWorkshopTavernActionError,
   type WorkshopTavernAction,
 } from '@/modules/local-preview/client/tavern-action-error';
@@ -998,7 +997,7 @@ class WorkshopPreviewReactStore {
     const isTavernFailure = error instanceof WorkshopTavernBridgeActionError
       || error instanceof WorkshopTavernBridgeTransportError
       || error instanceof WorkshopTavernSessionTerminatedError;
-    let message: string | null;
+    let failure: WorkshopTavernFailure | null;
     let diagnostic: WorkshopFailureDetailsData | undefined;
     if (isTavernFailure) {
       let failureId: string | null = null;
@@ -1008,32 +1007,32 @@ class WorkshopPreviewReactStore {
           TAVERN_FAILURE_OPERATIONS[action],
         );
       }
-      message = presentWorkshopTavernActionError(action, error);
+      failure = { error };
       diagnostic = {
         ...describeWorkshopTavernClientFailure(error),
         failureId,
         operation: TAVERN_FAILURE_OPERATIONS[action],
       };
     } else {
-      const failure = this.#reportFailure(error, operation)?.error;
-      message = failure?.message ?? null;
-      if (failure) diagnostic = { failureId: failure.failureId, code: failure.diagnosticCode ?? failure.code, stage: failure.stage, operation };
+      const reported = this.#reportFailure(error, operation)?.error;
+      failure = reported ? { message: reported.message } : null;
+      if (reported) diagnostic = { failureId: reported.failureId, code: reported.diagnosticCode ?? reported.code, stage: reported.stage, operation };
     }
     if (
       this.#mounted
       && this.#pageActive
       && this.#tavernActionGeneration === tavernGeneration
     ) {
-      if (message !== null) {
-        this.#setTavernFailure(action, message, diagnostic);
+      if (failure !== null) {
+        this.#setTavernFailure(action, failure, diagnostic);
       } else {
         this.#setTavernOperation(IDLE_TAVERN_OPERATION);
       }
     }
   }
 
-  #setTavernFailure(action: WorkshopTavernAction, message: string, diagnostic?: WorkshopFailureDetailsData): void {
-    this.#setTavernOperation(Object.freeze({ status: 'failed', action, message, ...(diagnostic ? { diagnostic } : {}) }));
+  #setTavernFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopFailureDetailsData): void {
+    this.#setTavernOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
   }
 
   #beginAction(): number {
@@ -1261,7 +1260,7 @@ class WorkshopPreviewReactStore {
     if (!snapshotId) {
       this.#setTavernOperation(IDLE_TAVERN_OPERATION);
       if (this.#mounted && this.#pageActive) {
-        this.#setTavernFailure('prepare', UI_ERRORS.checkIncomplete.message);
+        this.#setTavernFailure('prepare', { message: UI_ERRORS.checkIncomplete.message });
       }
       return null;
     }
@@ -1492,7 +1491,7 @@ class WorkshopPreviewReactStore {
         cancelPrepared: true,
       });
       if (this.#mounted && this.#pageActive) {
-        this.#setTavernFailure('apply', UI_ERRORS.checkIncomplete.message);
+        this.#setTavernFailure('apply', { message: UI_ERRORS.checkIncomplete.message });
       }
       return false;
     }
@@ -1623,7 +1622,7 @@ class WorkshopPreviewReactStore {
       || this.#session !== session
     ) return;
     if (!this.#invalidatePreparedTavernBaseline(prepared)) return;
-    this.#setTavernFailure('apply', UI_ERRORS.tavernBaselineRefreshRequired.message, {
+    this.#setTavernFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
       failureId: failure?.error.failureId,
       code: failure?.error.diagnosticCode ?? failure?.error.code,
       stage: failure?.error.stage,

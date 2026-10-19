@@ -10,13 +10,7 @@ import type {
 
 import { RankingsBoardMasthead } from './RankingsBoardMasthead';
 import { RankingsMobileChrome } from './RankingsMobileChrome';
-import type { RankingsPeriodLatest } from './RankingsPeriodNav';
-
-const KIND_LABELS: Record<ApplauseBoardPeriodKind, string> = {
-  weekly: '周榜',
-  monthly: '月榜',
-  yearly: '年榜',
-};
+import { RankingsPeriodNav, type RankingsPeriodLatest } from './RankingsPeriodNav';
 
 function isBoardPeriodKind(segment: string | undefined): segment is ApplauseBoardPeriodKind {
   return segment === 'weekly' || segment === 'monthly' || segment === 'yearly';
@@ -43,14 +37,17 @@ export function RankingsBoardChrome({
   const index = periodId ? ids.indexOf(periodId) : -1;
   const previousPeriodId = index > 0 ? ids[index - 1] : undefined;
   const nextPeriodId = index >= 0 && index < ids.length - 1 ? ids[index + 1] : undefined;
+  // Only the newest yearly board is still open; every other period is closed.
+  const openYearId = periods.yearly[periods.yearly.length - 1];
+  const status = kind && periodId
+    ? kind === 'yearly' && periodId === openYearId ? 'inProgress' : 'final'
+    : undefined;
 
   return (
     <>
       <RankingsMobileChrome latest={latest} />
-      <RankingsBoardMasthead
-        subtitle={kind && periodId
-          ? `${KIND_LABELS[kind]} · ${periodId}`
-          : '群像热度 · 历届榜单'}
+      <RankingsBoardMasthead status={status} />
+      <RankingsPeriodNav
         active={kind ?? 'weekly'}
         latest={latest}
         periods={periods}

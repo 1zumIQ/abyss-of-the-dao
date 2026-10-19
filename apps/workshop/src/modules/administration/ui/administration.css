@@ -1,14 +1,9 @@
-/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+/* Import @daoyuan/ui dialog styles without overriding them. */
 @import "@daoyuan/ui/dialog.css";
 
-/* ==========================================================================
-   管理区(内容管理 / 发布者管理 / 卡片清单检查)
-   布局容器、页头、面板、事实列表、空态、分段选择器、骨架屏等直接使用
-   primitives.css 共享原语;此处只放管理区专属结构。
-   命名:.c-admin-<块>__<元素>--<变体>;断点仅 40rem / 64rem。
-   ========================================================================== */
+/* Administration-specific structures for packages, publishers, and card manifests reuse primitives.css containers, headers, panels, facts, empty states, selectors, and skeletons. BEM uses c-admin; breakpoints are 40rem and 64rem. */
 
-/* ---- 管理区分页签(链接式, aria-current 标记当前页;位于页头 actions 行) ---- */
+/* Linked administration tabs use aria-current and occupy the header action row. */
 .c-admin-page .c-page-head {
   flex-wrap: wrap;
 }
@@ -31,7 +26,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* ---- 筛选工具条(GET 表单,参数名即查询契约) ---- */
+/* GET filter toolbar parameter names follow the query contract. */
 .c-admin-filters {
   align-items: flex-end;
 }
@@ -43,7 +38,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 行式列表内的行结构 ---- */
+/* Row-list structure. */
 .c-admin-row__main {
   display: grid;
   min-width: min(100%, 15rem);
@@ -82,7 +77,7 @@
   margin-inline-start: auto;
 }
 
-/* ---- 行内次要事实(标签 + 值,横向排布) ---- */
+/* Secondary inline facts with labels and values. */
 .c-admin-facts {
   display: flex;
   flex-wrap: wrap;
@@ -107,7 +102,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 详情概况事实栅格 ---- */
+/* Detail summary fact grid. */
 .c-admin-fact-grid {
   display: grid;
   margin: 0;
@@ -133,7 +128,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 发布者详情头 ---- */
+/* Publisher detail header. */
 .c-admin-detail-head {
   display: flex;
   flex-wrap: wrap;
@@ -165,7 +160,7 @@
   gap: var(--space-2);
 }
 
-/* ---- 说明提示条 ---- */
+/* Explanatory notices. */
 .c-admin-note {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -178,7 +173,7 @@
   line-height: 1.7;
 }
 
-/* ---- 管理表单 ---- */
+/* Administration forms. */
 .c-admin-form {
   display: grid;
   gap: var(--space-4);
@@ -205,7 +200,7 @@
   color: var(--success);
 }
 
-/* ---- 管理确认对话框 ---- */
+/* Administration confirmation dialog. */
 .c-admin-dialog__form {
   display: flex;
   min-height: 0;
@@ -213,7 +208,7 @@
   flex-direction: column;
 }
 
-/* ---- 发布者的 Release 子列表 ---- */
+/* Publisher release sublist. */
 .c-admin-releases {
   display: grid;
   margin: 0;
@@ -230,7 +225,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 审计列表(处罚历史 / 角色审计) ---- */
+/* Penalty and role audit lists. */
 .c-admin-audit {
   display: grid;
   margin: 0;
@@ -287,14 +282,14 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 分区空态与分页 ---- */
+/* Section empty states and pagination. */
 .c-admin-empty-note {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
-/* ---- CardManifest 版本导航 ---- */
+/* CardManifest version navigation. */
 .c-admin-versions {
   display: grid;
   margin: 0;
@@ -332,7 +327,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- CardManifest 校验值(mono 截断 + 复制) ---- */
+/* CardManifest checksums use monospace truncation and copying. */
 .c-admin-hashes {
   display: grid;
   margin: 0;
@@ -365,7 +360,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- CardManifest 组件与条目 ---- */
+/* CardManifest components and entries. */
 .c-admin-components {
   display: grid;
   gap: var(--space-3);
@@ -499,7 +494,7 @@
   font-size: var(--text-xs);
 }
 
-/* ---- 路由骨架屏 ---- */
+/* Route loading skeleton. */
 .c-admin-skel__head {
   width: 16rem;
   max-width: 100%;
@@ -525,7 +520,7 @@
   height: 4.75rem;
 }
 
-/* ---- 响应式 ---- */
+/* Responsive layout. */
 @media (min-width: 40rem) {
   .c-admin-relations {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -533,7 +528,7 @@
 }
 
 @media (max-width: 40rem) {
-  /* 管理区导航与页头操作已迁入移动顶栏菜单,页头不再渲染 */
+  /* Administration navigation and header actions move to the mobile top-bar menu. */
   .c-admin-page .c-page-head {
     display: none;
   }

@@ -6,15 +6,22 @@
   pointer-events: none;
 }
 
-/* 首屏揭示:就绪后卡片错落上浮(关键帧与时长来自 @daoyuan/ui/reveal)。 */
+/* Ready cards reveal with a staggered lift using shared reveal timings and keyframes. */
 .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
   animation: c-reveal-rise var(--reveal-rise-ms) var(--ease-standard) backwards;
   animation-delay: var(--reveal-delay, 0ms);
 }
 
+/* During the site entrance, cards tilt up out of depth in the shared entrance wave, with or without a reveal. */
+:root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
+  animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
+  animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
+}
+
 @media (prefers-reduced-motion: reduce) {
 
-  .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
+  .c-reveal-completing .c-character-card:not(.c-character-card--loading),
+  :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
     animation: none;
   }
 }

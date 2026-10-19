@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { ApplauseQuotaSnapshot } from '../client/quota';
 import { ApplauseQuotaRing } from './ApplauseQuotaRing';
 
@@ -35,10 +35,10 @@ function quotaSnapshot(options: {
 
 describe('ApplauseQuotaRing', () => {
   it('renders the effective remainder visibly', () => {
-    const { container } = render(<ApplauseQuotaRing quota={quotaSnapshot({
+    render(<ApplauseQuotaRing quota={quotaSnapshot({
       accountRemaining: 173,
       characterRemaining: 42,
     })} />);
-    expect(container.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('42');
+    expect(screen.getByText('42', { exact: true })).toBeVisible();
   });
 });

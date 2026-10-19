@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/administration/ui/data/messages';
+
 
 import type { ReactNode } from 'react';
 import type { Route } from 'next';
@@ -92,6 +95,7 @@ function LaneState({
 export function AdministrationCleanupData({
   queries,
 }: Readonly<{ queries: CleanupAdministrationQueries }>) {
+  const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const pages = useCursorPages({
     initial: {
@@ -144,16 +148,16 @@ export function AdministrationCleanupData({
 
   return (
     <AdministrationPage
-      lead="查看长期未完成且当前没有任务在运行的清理项；正常等待或重试的任务不会重复安排。"
+      lead={translateCopy("administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask")}
       section="cleanup"
-      title="清理异常"
+      title={translateCopy("administrationcleanupdata.cleanupIssues")}
     >
       <div className="l-stack l-stack--lg">
         <LaneState
           data={uploads.data !== undefined}
           error={uploads.error}
-          loadingDescription="正在加载长期未完成的上传清理。"
-          loadingTitle="正在读取上传过期清理…"
+          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
+          loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
           reset={() => { void uploads.mutate(); }}
           returnTo={returnTo}
         >
@@ -174,8 +178,8 @@ export function AdministrationCleanupData({
         <LaneState
           data={privateObjects.data !== undefined}
           error={privateObjects.error}
-          loadingDescription="正在加载长期未完成的私有资源回收。"
-          loadingTitle="正在读取私有资源回收…"
+          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
+          loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
           reset={() => { void privateObjects.mutate(); }}
           returnTo={returnTo}
         >
@@ -196,8 +200,8 @@ export function AdministrationCleanupData({
         <LaneState
           data={publications.data !== undefined}
           error={publications.error}
-          loadingDescription="正在加载长期未完成的发布资源清理。"
-          loadingTitle="正在读取发布资源清理…"
+          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
+          loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
           reset={() => { void publications.mutate(); }}
           returnTo={returnTo}
         >

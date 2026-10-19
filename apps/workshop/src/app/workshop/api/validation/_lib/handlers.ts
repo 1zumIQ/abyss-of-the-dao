@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  evaluateWorkshopBrowserMutation,
+  reportWorkshopBrowserMutationConfigurationFailure,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopDraftIdSchema } from '@/modules/authoring/domain';
 import {
   submitDraftCommandSchemaV1,
@@ -19,6 +22,7 @@ import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -86,17 +90,25 @@ export function createWorkshopValidationHttpHandlers(
       : workshopValidationHttpError('NOT_FOUND');
   }
 
-  function assertMutationBoundary(request: Request): Response | null {
+  function assertMutationBoundary(
+    request: Request,
+    operation: 'validate_draft' | 'submit_draft',
+  ): Response | null {
     const result = evaluateWorkshopBrowserMutation(
       request,
       dependencies.environment,
     );
     if (result.ok) return null;
-    return workshopValidationHttpError(
+    const response = workshopValidationHttpError(
       result.reason === 'CONFIGURATION_INVALID'
         ? 'SERVICE_UNAVAILABLE'
         : 'FORBIDDEN',
     );
+    return result.reason === 'CONFIGURATION_INVALID'
+      ? reportWorkshopBrowserMutationConfigurationFailure(
+          request, response, 'validation', operation,
+        )
+      : response;
   }
 
   async function validateDraft(
@@ -105,7 +117,7 @@ export function createWorkshopValidationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'validate_draft');
     if (denied) return denied;
 
     const parameters = await readParameters(params, draftParametersSchema);
@@ -121,18 +133,23 @@ export function createWorkshopValidationHttpHandlers(
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
     try {
-      const command = validateDraftCommandSchemaV1.parse({
+      const command = runFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
-      });
-      const run = await dependencies.getRequestService().validateDraft(
+      }));
+      const service = runFailurePhaseSync('runtime_initialization', () => (
+        dependencies.getRequestService()
+      ));
+      const run = await service.validateDraft(
         request,
         command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: projectWorkshopAuthorValidationRunTransport(run),
+        data: runFailurePhaseSync('response_projection', () => (
+          projectWorkshopAuthorValidationRunTransport(run)
+        )),
       }, {
         status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
         headers: {
@@ -162,7 +179,7 @@ export function createWorkshopValidationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'submit_draft');
     if (denied) return denied;
 
     const parameters = await readParameters(params, draftParametersSchema);
@@ -178,16 +195,21 @@ export function createWorkshopValidationHttpHandlers(
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
     try {
-      const command = submitDraftCommandSchemaV1.parse({
+      const command = runFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
-      });
-      const outcome = await dependencies.getRequestService().submitDraft(
+      }));
+      const service = runFailurePhaseSync('runtime_initialization', () => (
+        dependencies.getRequestService()
+      ));
+      const outcome = await service.submitDraft(
         request,
         command,
         dependencies.environment,
       );
-      return workshopSubmitDraftHttpResponse(outcome);
+      return runFailurePhaseSync('response_projection', () => (
+        workshopSubmitDraftHttpResponse(outcome)
+      ));
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

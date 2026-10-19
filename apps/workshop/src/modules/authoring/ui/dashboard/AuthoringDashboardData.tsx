@@ -1,4 +1,7 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
 
 import useSWR from 'swr';
 
@@ -44,6 +47,7 @@ export function AuthoringDashboardData({
 }: Readonly<{
   initial: AuthoringDashboardInitialState;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { snapshot } = useWorkshopBrowserAuth();
   const initialActive = initialStateMatchesAuthority(initial, snapshot);
   const {
@@ -72,11 +76,11 @@ export function AuthoringDashboardData({
     return (
       <WorkshopDataFailure
         error={new WorkshopDataError('http', 'Authentication required', 401)}
-        forbiddenDescription="当前账号不能使用创作中心。"
-        forbiddenTitle="当前账号没有创作权限"
+        forbiddenDescription={translateCopy("authoringdashboarddata.thisAccountCannotUseTheCreationCenter")}
+        forbiddenTitle={translateCopy("authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions")}
         onRetry={mutate}
         returnTo="/workshop/dashboard"
-        scopeLabel="创作中心"
+        scopeLabel={translateCopy("authoringdashboard.creationCenter")}
       />
     );
   }
@@ -84,9 +88,9 @@ export function AuthoringDashboardData({
   if (isLoading && !data) {
     return (
       <StatePanel
-        eyebrow="创作中心"
-        title="正在读取你的作品…"
-        description="正在加载草稿、审核与发布状态。"
+        eyebrow={translateCopy("authoringdashboard.creationCenter")}
+        title={translateCopy("authoringdashboarddata.loadingYourWorks")}
+        description={translateCopy("authoringdashboarddata.loadingDraftsReviewsAndPublicationStatus")}
       />
     );
   }
@@ -95,11 +99,11 @@ export function AuthoringDashboardData({
     return (
       <WorkshopDataFailure
         error={error}
-        forbiddenDescription="当前账号不能使用创作中心。"
-        forbiddenTitle="当前账号没有创作权限"
+        forbiddenDescription={translateCopy("authoringdashboarddata.thisAccountCannotUseTheCreationCenter")}
+        forbiddenTitle={translateCopy("authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions")}
         onRetry={mutate}
         returnTo="/workshop/dashboard"
-        scopeLabel="创作中心"
+        scopeLabel={translateCopy("authoringdashboard.creationCenter")}
       />
     );
   }
@@ -108,8 +112,8 @@ export function AuthoringDashboardData({
     <WorkshopStaleData
       active={Boolean(error)}
       error={error}
-      description="本次刷新失败。作品仍可查看，但创建、编辑与删除操作已暂停。"
-      legend="过期创作数据；相关操作已暂停"
+      description={translateCopy("authoringdashboarddata.thisRefreshFailedYouCanViewWorksButCreation")}
+      legend={translateCopy("authoringdashboarddata.outdatedCreationDataRelatedActionsArePaused")}
       onRetry={mutate}
     >
       <AuthoringDashboard actionsDisabled={Boolean(error)} dashboard={data} />

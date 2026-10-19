@@ -1,4 +1,4 @@
-import { getHostThemeObserver, resolveHostTheme } from '@/modules/catalog/embed/host-theme';
+import { getHostThemeObserver, resolveHostTheme } from '@/platform/embed/host-theme';
 
 /** Reuse the same Tavern theme source as the Wiki and Workshop embeds. */
 export function connectCharacterCreatorTheme(doc: Document): () => void {

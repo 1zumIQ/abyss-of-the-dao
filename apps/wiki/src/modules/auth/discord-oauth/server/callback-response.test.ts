@@ -1,5 +1,6 @@
+import { fireEvent, within } from '@testing-library/react';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_RESULT_CHANNEL_NAME,
@@ -38,12 +39,24 @@ const POPUP_STATE = {
   requestId: 'b'.repeat(32),
 };
 
+const callbackFrames: HTMLIFrameElement[] = [];
+afterEach(() => { callbackFrames.splice(0).forEach((frame) => frame.remove()); });
+
 async function openCallbackPage(response: Response, options: {
-  opener?: { closed: boolean; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
+  opener?: { document?: Document; closed: boolean; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
   broadcastUnavailable?: boolean;
   canClose?: boolean;
 } = {}) {
-  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const inert = new DOMParser().parseFromString(await response.text(), 'text/html');
+  // Transport scripts execute only in the controlled VM, while role queries use a real document.
+  for (const script of inert.querySelectorAll('script')) script.type = 'text/plain';
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  callbackFrames.push(frame);
+  const page = frame.contentDocument!;
+  page.open();
+  page.write(`<!doctype html>${inert.documentElement.outerHTML}`);
+  page.close();
   const timers: Array<() => void> = [];
   const broadcast = { name: '', postMessage: vi.fn(), close: vi.fn() };
   const browser = {
@@ -83,7 +96,9 @@ describe('OAuth callback response', () => {
 
     expect(response.status).toBe(400);
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(page.querySelector('p')?.textContent).toContain('认证状态已失效');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    expect(page.documentElement.lang).toBe('en');
+    expect(page.querySelector('p')?.textContent).toContain('sign in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
@@ -101,9 +116,17 @@ describe('OAuth callback response', () => {
   });
 
   it('keeps the actual uncorrelated recovery result visible with an opener, then closes only on explicit return', async () => {
-    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
+    const openerDocument = new DOMParser().parseFromString('<html lang="zh"><body></body></html>', 'text/html');
+    const opener = { document: openerDocument, closed: false, postMessage: vi.fn(), focus: vi.fn() };
     const response = createOAuthRecoveryResponse(CONFIG);
     const { page, browser, runTimers } = await openCallbackPage(response, { opener, canClose: true });
+    const view = within(page.body);
+    expect(page.documentElement.lang).toBe('zh');
+    expect(view.getByRole('heading', { level: 1, name: '登录失败' })).toBeVisible();
+    const language = view.getByRole('combobox', { name: '语言' });
+    fireEvent.change(language, { target: { value: 'en' } });
+    expect(view.getByRole('button', { name: 'Return to the original page' })).toBeVisible();
+    fireEvent.change(language, { target: { value: 'zh' } });
 
     const [encoded, origin] = opener.postMessage.mock.calls[0]!;
     expect(origin).toBe(CONFIG.authOrigin);
@@ -112,9 +135,9 @@ describe('OAuth callback response', () => {
     expect(encoded.data).not.toHaveProperty('surface');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
-    expect(page.querySelector('p')?.textContent).toContain('重新登录');
+    expect(view.getByText(/重新登录/)).toBeVisible();
 
-    page.querySelector('button')!.click();
+    view.getByRole('button', { name: '返回原页面' }).click();
     expect(opener.focus).toHaveBeenCalledOnce();
     expect(browser.close).toHaveBeenCalledOnce();
     runTimers();
@@ -142,7 +165,7 @@ describe('OAuth callback response', () => {
     const { page, browser, runTimers } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
-    expect(page.querySelector('p')?.textContent).toContain('重试');
+    expect(page.querySelector('p')?.textContent).toContain('sign-in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     page.querySelector('button')!.click();
@@ -193,8 +216,8 @@ describe('OAuth callback response', () => {
       });
       expect(broadcast.close).toHaveBeenCalledOnce();
       expect(browser.close).not.toHaveBeenCalled();
-      expect(page.querySelector('p')?.textContent).toContain('返回原页面');
-      const button = [...page.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('返回'));
+      expect(page.querySelector('p')?.textContent).toContain('Return to the original page');
+      const button = [...page.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('Return'));
       expect(button).toBeDefined();
       button!.click();
       expect(browser.close).toHaveBeenCalledOnce();
@@ -206,9 +229,9 @@ describe('OAuth callback response', () => {
     const { page, browser } = await openCallbackPage(response, { broadcastUnavailable: true });
 
     expect(response.status).toBe(400);
-    expect(page.querySelector('h1')?.textContent).toContain('失败');
+    expect(page.querySelector('h1')?.textContent).toContain('failed');
     expect(browser.close).not.toHaveBeenCalled();
-    expect(page.querySelector('p')?.textContent).toContain('重试');
+    expect(page.querySelector('p')?.textContent).toContain('try again');
   });
 
   it('retains redirect result storage and the verified return destination', async () => {
@@ -240,10 +263,9 @@ describe('OAuth callback response', () => {
     const { page, browser, broadcast } = await openCallbackPage(response);
 
     expect(response.status).toBe(result.ok ? 200 : 400);
-    expect(page.querySelector('p')?.textContent).toContain('请返回原页面');
+    expect(page.querySelector('p')?.textContent).toContain('Return to the original page');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.sessionStorage.setItem).not.toHaveBeenCalled();
     expect(broadcast.postMessage).not.toHaveBeenCalled();
-    expect(response.headers.get('content-security-policy')).not.toContain('script-src');
   });
 });

@@ -1,5 +1,8 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { ChevronDown, RotateCcw } from 'lucide-react';
@@ -14,24 +17,18 @@ import {
   enabledLabel,
   enabledTone,
   entryFacts,
+  entryKindLabel,
   entryTitle,
 } from './local-preview-entry';
 import styles from './local-preview-inspector.module.css';
 
-const entryKindLabels = Object.freeze({
-  worldbook: '世界书',
-  character: '角色',
-  regex: 'Regex',
-  unknown: '未知条目',
-});
-
 export interface LocalPreviewEntryCardProps {
   entry: LocalPreviewInteractionEntryV1;
   ownerKind: 'component' | 'package';
-  /** 变更互斥期(checking/待处理),禁用全部变更动作。 */
+  /** Disable mutation actions while checks or another mutation are pending. */
   mutationDisabled: boolean;
   detailOpen: boolean;
-  /** 展开时渲染在卡片底部行之下的内容差异面板。 */
+  /** Render the expanded content diff below the entry card footer. */
   detailPanel: ReactNode;
   onToggleDetail(): void;
   onSwitchToggle(next: boolean): void;
@@ -50,9 +47,10 @@ export function LocalPreviewEntryCard({
   onResetSwitchDefault,
   onRestoreOriginal,
 }: LocalPreviewEntryCardProps) {
+  const t = useTranslations(localPreviewExplorerMessages);
   const title = entryTitle(entry);
   const detailPanelId = useId();
-  const facts = entryFacts(entry);
+  const facts = entryFacts(entry, t);
   const unchanged = facts.length === 1 && facts[0]?.summary === true;
   const switchAvailable = entry.editable && entry.enabled.next !== null;
   const canRestoreOriginal = ownerKind === 'package'
@@ -71,7 +69,7 @@ export function LocalPreviewEntryCard({
       <div className={styles.nodeInspectorEntry__head}>
         <div className={styles.nodeInspectorEntry__identity}>
           <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
-            {entryKindLabels[entry.kind]}
+            {entryKindLabel(entry.kind, t)}
           </Badge>
           <h4 title={entry.entryId}>{title}</h4>
         </div>
@@ -79,7 +77,7 @@ export function LocalPreviewEntryCard({
           {switchAvailable ? (
             <Button
               aria-checked={entry.enabled.next === true}
-              aria-label={`${title}开关`}
+              aria-label={t("value_toggle", { value1: title })}
               className={styles.nodeInspectorEntry__switch}
               disabled={mutationDisabled}
               onClick={() => onSwitchToggle(entry.enabled.next !== true)}
@@ -91,10 +89,10 @@ export function LocalPreviewEntryCard({
               <LocalPreviewStatusPoint
                 className={styles.nodeInspectorEntry__statePoint}
                 decorative
-                label={enabledLabel(entry.enabled.next)}
+                label={enabledLabel(entry.enabled.next, t)}
                 tone={enabledTone(entry.enabled.next)}
               />
-              {enabledLabel(entry.enabled.next)}
+              {enabledLabel(entry.enabled.next, t)}
             </Button>
           ) : (
             <Badge
@@ -104,19 +102,19 @@ export function LocalPreviewEntryCard({
               <LocalPreviewStatusPoint
                 className={styles.nodeInspectorEntry__statePoint}
                 decorative
-                label={enabledLabel(entry.enabled.next)}
+                label={enabledLabel(entry.enabled.next, t)}
                 tone={enabledTone(entry.enabled.next)}
               />
-              {enabledLabel(entry.enabled.next)}
+              {enabledLabel(entry.enabled.next, t)}
             </Badge>
           )}
           {entry.canResetSwitchDefault ? (
             <Button
-              aria-label={`恢复${title}默认开关`}
+              aria-label={t("restore_value_default_toggle", { value1: title })}
               disabled={mutationDisabled}
               onClick={onResetSwitchDefault}
               size="icon-xs"
-              title="恢复默认开关"
+              title={t("restore_default_toggle")}
               type="button"
               variant="ghost"
             >
@@ -147,8 +145,7 @@ export function LocalPreviewEntryCard({
                 type="button"
                 variant="ghost"
               >
-                还原原版
-              </Button>
+                {t("restore_original")}</Button>
             ) : null}
             {entry.content.detailAvailable ? (
               <Button
@@ -161,8 +158,7 @@ export function LocalPreviewEntryCard({
                 variant="ghost"
               >
                 <ChevronDown aria-hidden />
-                查看内容变化
-              </Button>
+                {t("view_content_changes")}</Button>
             ) : null}
           </div>
         ) : null}

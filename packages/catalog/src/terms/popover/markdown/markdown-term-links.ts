@@ -1,3 +1,5 @@
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { markdownMessages } from './messages';
 import type { PhrasingContent, Root, Text } from 'mdast';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
@@ -22,6 +24,7 @@ export type MarkdownTermCandidate = TermResolutionCandidate & {
 
 export type BuildMarkdownTermMatcherInput = {
   characterNames: readonly string[];
+  locale?: Locale;
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
   excludeCharacterTerms: ReadonlySet<string>;
@@ -30,8 +33,8 @@ export type BuildMarkdownTermMatcherInput = {
 
 export function buildMarkdownTermCandidates(input: BuildMarkdownTermMatcherInput): MarkdownTermCandidate[] {
   return [
-    ...characterCandidates(input.characterLinks, input.characterNames, input.excludeCharacterTerms),
-    ...loreCandidates(input.loreLinks, input.excludeLoreTerms),
+    ...characterCandidates(input.characterLinks, input.characterNames, input.excludeCharacterTerms, input.locale ?? 'en'),
+    ...loreCandidates(input.loreLinks, input.excludeLoreTerms, input.locale ?? 'en'),
   ];
 }
 
@@ -72,6 +75,7 @@ function characterCandidates(
   characterLinks: readonly MarkdownTermLink[] | undefined,
   characterNames: readonly string[],
   excludeTerms: ReadonlySet<string>,
+  locale: Locale,
 ): MarkdownTermCandidate[] {
   const candidates: MarkdownTermCandidate[] = [];
 
@@ -89,7 +93,7 @@ function characterCandidates(
       href: link.href,
       priority: 10,
       link,
-      badgeLabel: '角色',
+      badgeLabel: translate(markdownMessages, locale, 'character'),
     });
   }
 
@@ -110,7 +114,7 @@ function characterCandidates(
       href: '',
       priority: 10,
       link: { terms: [cleaned], href: '' },
-      badgeLabel: '角色',
+      badgeLabel: translate(markdownMessages, locale, 'character'),
     });
   }
 
@@ -120,6 +124,7 @@ function characterCandidates(
 function loreCandidates(
   loreLinks: readonly MarkdownTermLink[] | undefined,
   excludeTerms: ReadonlySet<string>,
+  locale: Locale,
 ): MarkdownTermCandidate[] {
   const candidates: MarkdownTermCandidate[] = [];
 
@@ -139,7 +144,9 @@ function loreCandidates(
       category,
       priority: 20,
       link,
-      badgeLabel: category ? `设定 - ${category}` : '设定',
+      badgeLabel: category
+        ? translate(markdownMessages, locale, 'loreCategory', { category })
+        : translate(markdownMessages, locale, 'lore'),
     });
   }
 

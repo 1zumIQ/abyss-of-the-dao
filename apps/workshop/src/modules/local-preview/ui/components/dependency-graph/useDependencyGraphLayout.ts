@@ -8,9 +8,8 @@ import {
 } from './dependency-graph-layout';
 
 /**
- * ELK 在独立 Worker 中计算，状态刷新复用相同拓扑的几何结果。
- * 新布局未完成时继续返回上一帧(sticky),保证画布不因投影刷新而卸载,
- * 选择与视口得以保留;首次布局完成前返回 null 由调用方显示加载态。
+ * Compute ELK layout in a dedicated Worker and reuse geometry for unchanged topology. Retain the preceding frame
+ * while new layout runs to preserve selection and viewport. Return null only before the first layout completes.
  */
 export function useDependencyGraphLayout(
   graph: LocalPreviewGraphViewModelV1,

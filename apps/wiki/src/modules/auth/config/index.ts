@@ -1,32 +1,28 @@
 import {
   parseAuthOriginRuntimeConfigSchema,
+  parseAuthSessionRuntimeConfigSchema,
   type AuthOriginRuntimeConfig,
   type AuthOriginRuntimeEnvVariable,
-} from './auth-origin';
+  type AuthSessionRuntimeConfig,
+  type AuthSessionRuntimeEnvVariable,
+  type ConfigSchemaResult,
+} from '@daoyuan/auth/session/config';
 import {
   parseDiscordOAuthProviderConfigSchema,
   type DiscordOAuthRuntimeConfig,
   type DiscordOAuthRuntimeEnvVariable,
 } from './discord-oauth';
-import {
-  parseAuthSessionRuntimeConfigSchema,
-  type AuthSessionRuntimeConfig,
-  type AuthSessionRuntimeEnvVariable,
-  type ConfigSchemaResult,
-} from './session';
 
-export { parseAuthSessionRuntimeConfigSchema } from './session';
-export type {
-  AuthEnvironment,
-  AuthSessionRuntimeConfig,
-  AuthSessionRuntimeEnvVariable,
-} from './session';
-export type { DiscordOAuthRuntimeConfig } from './discord-oauth';
 export {
   parseAuthOriginRuntimeConfigSchema,
+  parseAuthSessionRuntimeConfigSchema,
+  type AuthEnvironment,
   type AuthOriginRuntimeConfig,
   type AuthOriginRuntimeEnvVariable,
-} from './auth-origin';
+  type AuthSessionRuntimeConfig,
+  type AuthSessionRuntimeEnvVariable,
+} from '@daoyuan/auth/session/config';
+export type { DiscordOAuthRuntimeConfig } from './discord-oauth';
 export {
   parseDiscordOAuthProviderConfigSchema,
   type DiscordOAuthProviderConfig,

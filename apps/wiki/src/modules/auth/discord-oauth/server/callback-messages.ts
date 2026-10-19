@@ -1,0 +1,46 @@
+import 'server-only';
+
+import { defineMessages } from '@daoyuan/i18n/core';
+
+export const callbackMessages = defineMessages({
+  en: {
+    connected: 'Discord connected',
+    cancelled: 'Sign-in cancelled',
+    failed: 'Sign-in failed',
+    completed: 'Return to the original page to finish signing in. You can close this page.',
+    cancelledReturn: 'Discord sign-in was cancelled. Return to the original page and try again.',
+    authorizationFailed: 'Authorization could not be completed. Return to the original page and try again.',
+    connectedReturn: 'Return to the original page to continue. You can close this page.',
+    failedLater: 'Sign-in could not be completed. Return to the original page and try signing in again later.',
+    incomplete: 'Sign-in is incomplete. Return to the original page and try again.',
+    returning: 'Returning to the original page.',
+    startFailed: 'Unable to start Discord sign-in',
+    unavailable: 'The sign-in service is temporarily unavailable. Return to the original page and try again later.',
+    invalidRequest: 'Return to the original page and start sign-in again.',
+    expiredState: 'Sign-in has expired. Return to the original page and sign in again.',
+    returnAction: 'Return to the original page',
+    language: 'Language',
+    english: 'English',
+    chinese: 'Chinese',
+  },
+  zh: {
+    connected: 'Discord 已连接',
+    cancelled: '已取消登录',
+    failed: '登录失败',
+    completed: '请返回原页面完成登录，当前页面可以关闭。',
+    cancelledReturn: '已取消 Discord 登录，请返回原页面重试。',
+    authorizationFailed: '授权未能完成，请返回原页面重试。',
+    connectedReturn: '请返回原页面继续，当前页面可以关闭。',
+    failedLater: '登录未能完成，请返回原页面稍后重新登录。',
+    incomplete: '登录未完成，请返回原页面重试。',
+    returning: '正在返回原页面。',
+    startFailed: '无法开始 Discord 登录',
+    unavailable: '登录服务暂时不可用，请返回原页面稍后重试。',
+    invalidRequest: '请返回原页面重新开始登录。',
+    expiredState: '本次登录已过期，请返回原页面重新登录。',
+    returnAction: '返回原页面',
+    language: '语言',
+    english: '英文',
+    chinese: '中文',
+  },
+});

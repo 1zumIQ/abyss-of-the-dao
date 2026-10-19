@@ -15,6 +15,7 @@ export type WorkshopTavernFailureOperation =
   | 'controller result validation'
   | 'connection deadline'
   | 'frame loading'
+  | 'frame startup'
   | 'frame message decoding'
   | 'frame message identity'
   | 'frame message sequencing'
@@ -162,6 +163,7 @@ export function reportWorkshopTavernFailure(
   operation: WorkshopTavernFailureOperation,
   error: unknown,
   actionId?: string,
+  diagnostics?: Readonly<Record<string, unknown>>,
 ): void {
   if (isObject(error)) {
     if (reportedFailures.has(error)) return;
@@ -176,7 +178,7 @@ export function reportWorkshopTavernFailure(
     // Diagnostics must not replace the already-handled Tavern failure.
   }
   try {
-    reportWorkshopTavernErrorToSentry(operation, error, actionId);
+    reportWorkshopTavernErrorToSentry(operation, error, actionId, diagnostics);
   } catch {
     // Remote diagnostics must not replace the local failure or business result.
   }

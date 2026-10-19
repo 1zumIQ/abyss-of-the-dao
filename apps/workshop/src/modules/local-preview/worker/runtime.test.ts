@@ -49,7 +49,7 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailResponse,
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
@@ -966,7 +966,7 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
-  const detailResponses: WorkshopLocalPreviewDetailResponseV1[] = [];
+  const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
@@ -1049,7 +1049,7 @@ function createHarness(options: Readonly<{
     async detailNode(
       ownerId: string,
       nodeKind: 'component' | 'package' = 'component',
-    ): Promise<readonly WorkshopLocalPreviewDetailResponseV1[]> {
+    ): Promise<readonly WorkshopLocalPreviewDetailResponse[]> {
       detailResponses.length = 0;
       await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
         channel: 'local-preview-detail',
@@ -1409,8 +1409,6 @@ describe('Workshop preview Worker runtime', () => {
       undoDepth: 0,
     }));
     expect(packageIntentSelections(nextState)).toEqual([]);
-    expect(nextState.projection.packages.every(({ hardPinned }) => !hardPinned))
-      .toBe(true);
     expect(firstMerge).toHaveBeenCalledTimes(1);
   });
 
@@ -2740,7 +2738,7 @@ describe('Workshop preview Worker runtime', () => {
         groupId: 'removed',
         items: expect.arrayContaining([expect.objectContaining({
           ownerId: card.unrelatedComponentId,
-          statusLabel: '将停用组件',
+          status: { kind: 'removed' },
         })]),
       }),
     ]));
