@@ -11,11 +11,18 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await fixture?.close(); });
 
 // Kept literal: the Playwright config compiles this file with E2E resolution,
-// which does not map Workshop source aliases used by read-models.ts.
+// which does not map Workshop source aliases used by read-models.ts. The
+// expression mirrors the reported LingPlace pattern and relies on Annex B
+// syntax, so it uses `g` rather than `gu` flags.
 const regexFixtureScriptName = '玲月灵 · 地点';
-const regexFixtureExpression = String.raw`/\[LingPlace\](?:(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::))*).*$/gu`;
+const regexFixtureExpression = String.raw`/\[LingPlace\](?:(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::))*).*$/g`;
 const regexFixtureReplacement = String.raw`$1\n地点：玲月灵`;
 const editedRegexSuffix = '地点';
+
+function compilePattern(pattern: string): RegExp {
+  const closingSlash = pattern.lastIndexOf('/');
+  return new RegExp(pattern.slice(1, closingSlash), pattern.slice(closingSlash + 1));
+}
 
 async function openRegexFixture(context: BrowserContext) {
   const regexFixture = await startEntryLayoutFixture('long-regex');
@@ -251,9 +258,9 @@ test.describe('long regex expressions', () => {
             viewport: viewportRect,
           };
         });
-        // The workshop shell clips horizontal overflow, so page scrollWidth
-        // stays at the viewport even when the editor is clipped. These bounds
-        // are the containment oracle instead.
+        // The workshop shell clips horizontal overflow at narrow widths, so
+        // document scrollWidth is not a reliable containment oracle. Compare
+        // the field and panel bounds directly instead.
         expect(layout.field.left, `${viewport.label}: field starts inside the panel`).toBeGreaterThanOrEqual(layout.panel.left - 1);
         expect(layout.field.right, `${viewport.label}: field ends inside the panel`).toBeLessThanOrEqual(layout.panel.right + 1);
         expect(layout.panel.right, `${viewport.label}: panel stays inside the viewport`).toBeLessThanOrEqual(layout.viewport.right + 1);
@@ -288,16 +295,31 @@ test.describe('long regex expressions', () => {
         expect(end.caretRight!, `${viewport.label}: the end caret stays within the visible editor`).toBeLessThanOrEqual(end.viewportRight! + 1);
 
         await page.keyboard.press('ControlOrMeta+Home');
-        const start = await expression.evaluate(async () => {
+        const start = await expression.evaluate(async (element) => {
+          const scroller = (() => {
+            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
+            }
+            return null;
+          })();
           await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
           const selection = document.getSelection();
           const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
           const caret = range?.getBoundingClientRect() ?? null;
-          return { caretLeft: caret?.left ?? null, caretRight: caret?.right ?? null };
+          return {
+            caretLeft: caret?.left ?? null,
+            caretRight: caret?.right ?? null,
+            viewportLeft: scroller?.getBoundingClientRect().left ?? null,
+            scrollLeft: scroller?.scrollLeft ?? null,
+          };
         });
         expect(start.caretLeft, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
         expect(start.caretRight, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
-        expect(start.caretLeft!, `${viewport.label}: the beginning caret is not clipped`).toBeGreaterThanOrEqual(layout.field.left - 1);
+        expect(start.scrollLeft, `${viewport.label}: the editor scrolls back toward the beginning`)
+          .toBeLessThan(end.scrollLeft!);
+        expect(start.viewportLeft, `${viewport.label}: the beginning caret stays within the visible editor`).not.toBeNull();
+        expect(start.caretLeft!, `${viewport.label}: the beginning caret is not clipped`)
+          .toBeGreaterThanOrEqual(start.viewportLeft! - 1);
       }
     } finally {
       await close();
@@ -316,6 +338,8 @@ test.describe('long regex expressions', () => {
       await page.keyboard.press('ControlOrMeta+C');
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe(regexFixtureExpression);
+      // The reported pattern uses Annex B syntax, valid with `g` flags.
+      expect(() => compilePattern(regexFixtureExpression)).not.toThrow();
 
       await page.keyboard.press('ControlOrMeta+End');
       await page.keyboard.type(editedRegexSuffix);

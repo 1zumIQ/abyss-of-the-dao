@@ -11,10 +11,12 @@ export type EntryLayoutFixtureMode = 'worldbook' | 'long-regex';
 /**
  * One unwrapped regex line long enough to exceed the desktop entry editor.
  * E2E repeats these literals because its tsconfig resolves `@/*` for Wiki,
- * so it cannot import this Workshop module.
+ * so it cannot import this Workshop module. The expression mirrors the
+ * reported LingPlace pattern and relies on Annex B syntax, so it uses `g`
+ * rather than `gu` flags.
  */
 export const LONG_REGEX_SCRIPT_NAME = '玲月灵 · 地点';
-export const LONG_REGEX_EXPRESSION = String.raw`/\[LingPlace\](?:(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?![/?Ling[A-Za-z]+])[\s\S])*?(?:^|\n)Name::))*).*$/gu`;
+export const LONG_REGEX_EXPRESSION = String.raw`/\[LingPlace\](?:(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::))*).*$/g`;
 export const LONG_REGEX_REPLACEMENT = String.raw`$1\n地点：玲月灵`;
 
 function createRegexEntryReadModel(
