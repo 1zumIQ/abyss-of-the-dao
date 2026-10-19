@@ -459,7 +459,7 @@ overrides:
   undici@>=7.0.0 <7.29.1: 7.29.1
 
 patchedDependencies:
-  '@base-ui/react@1.9.0': e258c766f456149efaa3b8481a07a41f8bcce20a7dd5bb2b9b31a993c810773a
+  '@base-ui/react@1.9.0': 9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117
   '@orama/orama@3.1.18': b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e
   '@vinext/cloudflare@1.1.0': 4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931
   '@xyflow/react@12.11.2': ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043
@@ -1687,7 +1687,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=e258c766f456149efaa3b8481a07a41f8bcce20a7dd5bb2b9b31a993c810773a)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 1.9.0(patch_hash=9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1814,7 +1814,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=e258c766f456149efaa3b8481a07a41f8bcce20a7dd5bb2b9b31a993c810773a)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 1.9.0(patch_hash=9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -11762,7 +11762,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@base-ui/react@1.9.0(patch_hash=e258c766f456149efaa3b8481a07a41f8bcce20a7dd5bb2b9b31a993c810773a)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@base-ui/react@1.9.0(patch_hash=9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@base-ui/utils': 0.5.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

@@ -2,10 +2,12 @@
 
 ## Base UI Toast resize measurement
 
-`@base-ui/react@1.9.0` lets its existing Toast store subscription apply resize
-measurements without an additional `flushSync`. Forcing that flush also commits
-unrelated pending layout work during ResizeObserver delivery, causing WebKit loop
-errors. Initial and MutationObserver measurements keep upstream behavior.
+`@base-ui/react@1.9.0` schedules Toast resize measurements through its existing
+`useAnimationFrame` utility and cancels pending work during effect cleanup. Even
+without explicit `flushSync`, the Toast store's synchronous subscription can commit
+pending React layout work during ResizeObserver delivery, changing an ancestor
+already measured in that cycle and causing WebKit loop errors. Initial and
+MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 

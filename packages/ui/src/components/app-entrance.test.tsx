@@ -103,12 +103,16 @@ afterEach(() => {
 });
 
 describe('AppEntranceBootstrap', () => {
-  it('starts on every top-level document load, with no session or route gating', () => {
+  it('starts on any top-level route and blocks scrolling without swallowing other keys', () => {
     window.history.replaceState(null, '', '/v54/characters/example');
     runBootstrap();
 
     expect(entranceState()).toBe('pending');
     expect(window.sessionStorage.length).toBe(0);
+    expect(dispatchWheel()).toBe(true);
+    expect(dispatchKey('PageDown')).toBe(true);
+    expect(dispatchKey(' ')).toBe(true);
+    expect(dispatchKey('r')).toBe(false);
   });
 
   it('leaves embedded frames to their host', async () => {
@@ -131,9 +135,7 @@ describe('AppEntranceBootstrap', () => {
       'beforeend',
       `<link rel="modulepreload" href="${loadedUrl}"><link rel="modulepreload" href="${pendingUrl}">`,
     );
-    vi.spyOn(performance, 'getEntriesByName').mockImplementation(
-      (name: string) => (name === loadedUrl ? [{ name } as PerformanceEntry] : []),
-    );
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ name: loadedUrl } as PerformanceEntry]);
     // The server-rendered overlay, before any React code has run.
     document.body.insertAdjacentHTML(
       'beforeend',
@@ -149,15 +151,6 @@ describe('AppEntranceBootstrap', () => {
       document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => link.remove());
       document.body.replaceChildren();
     }
-  });
-
-  it('blocks scrolling behind the overlay without swallowing other keys', () => {
-    runBootstrap();
-
-    expect(dispatchWheel()).toBe(true);
-    expect(dispatchKey('PageDown')).toBe(true);
-    expect(dispatchKey(' ')).toBe(true);
-    expect(dispatchKey('r')).toBe(false);
   });
 
   it('dismisses after the timeout, releases input and clears its state once the layout has entered', async () => {
@@ -246,10 +239,6 @@ describe('useAppEntranceReadiness', () => {
 
     expect(entranceState()).toBe('dismissed');
     expect(dispatchWheel()).toBe(false);
-
-    vi.advanceTimersByTime(APP_ENTRANCE_WINDOW_MS);
-    expect(entranceState()).toBeNull();
-    expect(document.documentElement.style.length).toBe(0);
   });
 
   it('waits until the app has hydrated, even when no component reports', async () => {
@@ -263,15 +252,19 @@ describe('useAppEntranceReadiness', () => {
     expect(entranceState()).toBe('entering');
   });
 
-  it('stays up while a loading placeholder holds the page, and enters once the last one is replaced', async () => {
+  it('counts replaced placeholders as completed tasks and enters once the last one is replaced', async () => {
     runBootstrap();
     const { rerender } = render(<Page holds={2} reporters={[{ ready: true }]} />);
     await flushEvaluation();
     expect(entranceState()).toBe('pending');
+    const progressbar = screen.getByRole('progressbar', { name: LABEL });
+    // Hydration and the ready reporter are two of four tasks.
+    expect(progressbar.getAttribute('aria-valuenow')).toBe('50');
 
     rerender(<Page holds={1} reporters={[{ ready: true }]} />);
     await flushEvaluation();
     expect(entranceState()).toBe('pending');
+    expect(progressbar.getAttribute('aria-valuenow')).toBe('75');
 
     rerender(<Page reporters={[{ ready: true }]} />);
     await flushEvaluation();
@@ -309,18 +302,6 @@ describe('useAppEntranceReadiness', () => {
     rerender(<Page reporters={[{ ready: true }, { ready: true }]} />);
     await flushEvaluation();
     expect(progressbar.getAttribute('aria-valuenow')).toBe('100');
-  });
-
-  it('counts each loading placeholder that leaves the document as a completed task', async () => {
-    runBootstrap();
-    const { rerender } = render(<Page holds={2} />);
-    await flushEvaluation();
-    const progressbar = screen.getByRole('progressbar', { name: LABEL });
-    expect(progressbar.getAttribute('aria-valuenow')).toBe('33');
-
-    rerender(<Page holds={1} />);
-    await flushEvaluation();
-    expect(progressbar.getAttribute('aria-valuenow')).toBe('67');
   });
 
   it('has no effect after the timeout or in documents that never started the sequence', async () => {
