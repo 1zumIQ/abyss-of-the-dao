@@ -2483,12 +2483,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/publication/domain/release-authoring-snapshot.ts',
-        importPath:
-          '@/modules/publication/domain/release-authoring-snapshot',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/publication/domain/shared.ts',
         importPath: '@/modules/publication/domain/shared',
       },
