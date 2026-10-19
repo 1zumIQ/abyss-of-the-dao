@@ -1,6 +1,6 @@
 import {
   workshopPackageReleaseHttpHandlers,
-} from '../../_lib/release-runtime-handlers';
+} from '../../_lib/release-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

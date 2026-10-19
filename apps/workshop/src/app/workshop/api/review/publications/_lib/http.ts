@@ -8,12 +8,11 @@ import {
   workshopApiJsonErrorCodeSchema,
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@/modules/publication/domain/browser-transport';
 import { projectWorkshopPublicationError } from '@/modules/publication/server/publication-error';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
-
-import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from './contracts';
 
 const workshopPublicationTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,

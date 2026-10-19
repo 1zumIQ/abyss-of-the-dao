@@ -6,6 +6,15 @@ import {
 } from '@/modules/administration/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  readCardManifestAdministrationView,
+} from '@/modules/administration/server/card-manifest';
+import {
+  requireCardManifestAdministrationAccess,
+} from '@/modules/administration/server/access-policy';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
   WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
@@ -70,3 +79,18 @@ export function createWorkshopCardManifestAdminHttpHandlers(
     },
   });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+
+export const workshopCardManifestAdminHttpHandlers =
+  createWorkshopCardManifestAdminHttpHandlers({
+    environment: process.env,
+    requireAccess: (request, environment) => (
+      requireCardManifestAdministrationAccess(
+        request,
+        requestIdentity,
+        environment,
+      )
+    ),
+    readView: readCardManifestAdministrationView,
+  });

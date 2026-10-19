@@ -116,59 +116,45 @@ function getRuntimeHandlers() {
   return runtimeHandlers;
 }
 
+type ArtifactRouteParameters = Promise<Readonly<Record<string, string>>>;
+
+function handleArtifactRequest(
+  method: 'GET' | 'HEAD',
+  request: Request,
+  params: ArtifactRouteParameters,
+): Promise<Response> {
+  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
+      'Referrer-Policy': 'no-referrer',
+    }));
+  }
+  try {
+    return getRuntimeHandlers()[method](request, params);
+  } catch (error) {
+    const response = new Response(null, {
+      status: 503,
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'Referrer-Policy': 'no-referrer',
+        'Retry-After': '5',
+        ...createWorkshopProviderCacheHeaders('no-store'),
+      },
+    });
+    return Promise.resolve(mapAndReportWorkshopHttpFailure(
+      error,
+      'registry',
+      'initialize_private_artifact_download',
+      () => response,
+      request,
+    ));
+  }
+}
+
 export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
-  GET(request: Request, params: Promise<Readonly<Record<string, string>>>) {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
-        'Referrer-Policy': 'no-referrer',
-      }));
-    }
-    try {
-      return getRuntimeHandlers().GET(request, params);
-    } catch (error) {
-      const response = new Response(null, {
-        status: 503,
-        headers: {
-          'Cache-Control': 'private, no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Retry-After': '5',
-          ...createWorkshopProviderCacheHeaders('no-store'),
-        },
-      });
-      return Promise.resolve(mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'initialize_private_artifact_download',
-        () => response,
-        request,
-      ));
-    }
+  GET(request: Request, params: ArtifactRouteParameters) {
+    return handleArtifactRequest('GET', request, params);
   },
-  HEAD(request: Request, params: Promise<Readonly<Record<string, string>>>) {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
-        'Referrer-Policy': 'no-referrer',
-      }));
-    }
-    try {
-      return getRuntimeHandlers().HEAD(request, params);
-    } catch (error) {
-      const response = new Response(null, {
-        status: 503,
-        headers: {
-          'Cache-Control': 'private, no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Retry-After': '5',
-          ...createWorkshopProviderCacheHeaders('no-store'),
-        },
-      });
-      return Promise.resolve(mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'initialize_private_artifact_download',
-        () => response,
-        request,
-      ));
-    }
+  HEAD(request: Request, params: ArtifactRouteParameters) {
+    return handleArtifactRequest('HEAD', request, params);
   },
 });

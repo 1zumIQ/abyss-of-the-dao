@@ -1,4 +1,4 @@
-import { workshopPublisherAdminHttpHandlers } from '../_lib/runtime-handlers';
+import { workshopPublisherAdminHttpHandlers } from '../_lib/handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
