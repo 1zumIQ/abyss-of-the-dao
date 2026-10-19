@@ -94,6 +94,33 @@ describe('buildScriptAssets', () => {
     vi.unstubAllEnvs();
   });
 
+  it('keeps source maps private and ships exactly the JavaScript associated with their Debug IDs', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-maps-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    try {
+      const manifest = await buildScriptAssets({
+        outputRoot, summaryRoot, channel: 'prod',
+        releaseId: '20261019000000-a1b2c3d', gitSha: 'a1b2c3d',
+        dymodPublicKeyRegistry: productionPublicKeyRegistry,
+        sourceMaps: true,
+      });
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      expect(fs.readdirSync(paths.channelRoot).some(file => file.endsWith('.map'))).toBe(false);
+      for (const file of Object.values(manifest.files).flat().filter(file => file.endsWith('.js'))) {
+        const shipped = fs.readFileSync(path.join(paths.channelRoot, file), 'utf8');
+        const staged = fs.readFileSync(path.join(paths.sourceMapRoot, file), 'utf8');
+        const map = JSON.parse(fs.readFileSync(path.join(paths.sourceMapRoot, `${file}.map`), 'utf8'));
+        expect(shipped).toBe(staged);
+        expect(map.debugId).toMatch(/^[a-f0-9-]{36}$/u);
+        expect(shipped).toContain(map.debugId);
+        expect(map.sourcesContent.some((source: string) => source.length > 0)).toBe(true);
+      }
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();

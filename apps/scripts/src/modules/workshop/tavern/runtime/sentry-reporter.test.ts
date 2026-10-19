@@ -39,6 +39,7 @@ afterEach(async () => {
   reporter.configureWorkshopTavernSentryReporter(null, registration);
   await delivery.client?.close(1_000);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.doUnmock('./daoyuan-workshop-sentry.js');
 });
 
@@ -60,7 +61,7 @@ describe('Tavern Sentry reporter', () => {
     await waitForMessages(['approved']);
   });
 
-  it.each(['preview', 'prod'] as const)('delivers %s metadata and the original exception while removing unrelated data', async (channel) => {
+  it.each(['preview', 'prod'] as const)('delivers %s errors with complete SDK diagnostics and consented attachments', async (channel) => {
     reporter.configureWorkshopTavernSentryReporter(dsn, { ...registration, channel });
     reporter.setWorkshopTavernReportingConsent(true);
     reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('initialize'));
@@ -76,8 +77,12 @@ describe('Tavern Sentry reporter', () => {
         user: { id: privateData },
         request: { url: privateData },
         extra: { privateData },
-        contexts: { private: { privateData } },
+        contexts: { ...event.contexts, private: { privateData } },
         breadcrumbs: [{ message: privateData }],
+        debug_meta: { images: [
+          { type: 'sourcemap', code_file: 'https://tavern.example/apply.js?secret=1', debug_id: '991dbb35-9e62-4273-8238-55d9c683bd44' },
+          { type: 'sourcemap', code_file: privateData, debug_id: '991dbb35-9e62-4273-8238-55d9c683bd44' },
+        ] },
         tags: { ...event.tags, private: privateData },
         exception: { values: event.exception?.values?.map(value => ({
           ...value,
@@ -89,7 +94,9 @@ describe('Tavern Sentry reporter', () => {
     });
     const cause = new Error('private cause');
     cause.stack = 'Error: private cause\n    at readWorldbook (https://tavern.example/cause.js?secret=1:8:4)';
-    const error = Object.assign(new TypeError('private Tavern text', { cause }), { privateData });
+    const input = { entry: { content: 'Only the failing worldbook entry', enabled: true } };
+    const diagnostic = { field: 'worldbook-entry', reason: 'schema-invalid' };
+    const error = Object.assign(new TypeError('private Tavern text', { cause }), { input, diagnostic });
     error.stack = 'TypeError: private Tavern text\n    at apply (https://tavern.example/apply.js?secret=1:12:3)';
 
     reporter.reportWorkshopTavernErrorToSentry('prepared apply', error, 'action_apply_1234');
@@ -99,7 +106,7 @@ describe('Tavern Sentry reporter', () => {
       expect.objectContaining({ type: 'Error', value: cause.message }),
       expect.objectContaining({ type: 'TypeError', value: error.message, stacktrace: {
         frames: expect.arrayContaining([expect.objectContaining({
-          filename: 'https://tavern.example/apply.js', lineno: 12, colno: 3,
+          filename: 'https://tavern.example/apply.js?secret=1', lineno: 12, colno: 3,
         })]),
       } }),
     ]));
@@ -107,14 +114,19 @@ describe('Tavern Sentry reporter', () => {
       environment: channel === 'prod' ? 'production' : 'preview',
       release: registration.releaseId,
     });
-    expect(event.tags).toEqual({
+    expect(event.tags).toMatchObject({
       'workshop.operation': 'prepared apply', 'workshop.action_id': 'action_apply_1234',
     });
-    expect(JSON.stringify(event)).not.toMatch(/unrelated private data|secret=1/u);
+    expect(JSON.stringify(event)).toContain(privateData);
+    expect(event.contexts?.TypeError).toMatchObject({ input, diagnostic });
+    expect(event.debug_meta?.images).toEqual([
+      { type: 'sourcemap', code_file: 'https://tavern.example/apply.js?secret=1', debug_id: '991dbb35-9e62-4273-8238-55d9c683bd44' },
+      { type: 'sourcemap', code_file: privateData, debug_id: '991dbb35-9e62-4273-8238-55d9c683bd44' },
+    ]);
     for (const field of ['user', 'request', 'extra', 'contexts', 'breadcrumbs']) {
-      expect(event).not.toHaveProperty(field);
+      expect(event).toHaveProperty(field);
     }
-    expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event']);
+    expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event', 'attachment']);
   });
 
   it('drops pending and approved events across revocation and re-enable', async () => {
@@ -135,16 +147,24 @@ describe('Tavern Sentry reporter', () => {
     await waitForMessages(['current consent', 'renewed consent']);
   });
 
-  it('classifies non-Errors without reading their contents', async () => {
-    const nonError = new Proxy({}, {
-      ownKeys: () => { throw new Error('must not inspect'); },
-      get: () => { throw new Error('must not inspect'); },
-      getPrototypeOf: () => { throw new Error('must not inspect'); },
+  it('captures thrown object details and reads real host version APIs', async () => {
+    vi.stubGlobal('TavernHelper', {
+      getTavernVersion: () => '1.16.0',
+      getTavernHelperVersion: () => '4.2.1',
     });
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A; wv) AppleWebKit/537.36 Version/4.0 Chrome/149.0.7827.10 Mobile Safari/537.36',
+    );
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('message handling', nonError);
-    await waitForMessages(['Tavern non-Error failure (object)']);
+    reporter.reportWorkshopTavernErrorToSentry('message handling', {
+      code: 'invalid-regex', input: { findRegex: '[', replaceString: 'related snippet' },
+    });
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(JSON.stringify(event)).toContain('related snippet');
+    expect(event.contexts?.tavern).toMatchObject({ sillyTavernVersion: '1.16.0', jsSlashRunnerVersion: '4.2.1' });
+    expect(event.contexts?.client).toMatchObject({ webview: 'Android WebView', webviewVersion: '149.0.7827.10' });
   });
 
   it.each(['init', 'captureException'] as const)('contains SDK %s failures and permits a later report', async (method) => {
@@ -200,7 +220,7 @@ describe('Tavern Sentry reporter', () => {
     }
   });
 
-  it('blocks SDK internal bypass events and attachment envelopes', async () => {
+  it('blocks SDK internal bypass events and replayed envelopes', async () => {
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
     reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved'));

@@ -76,18 +76,18 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
 
   const failWorker = (
     stage: ConstructorParameters<typeof LocalPreviewSolverFailureError>[0],
+    cause?: unknown,
   ): void => {
-    rejectPending(new LocalPreviewSolverFailureError(stage));
+    rejectPending(new LocalPreviewSolverFailureError(stage, { cause }));
     detachAndTerminateWorker();
   };
 
-  const onWorkerError = (event: Event): void => failWorker(
-    typeof ErrorEvent !== 'undefined'
-      && event instanceof ErrorEvent
-      && event.error !== null
-      ? 'worker-runtime'
-      : 'worker-load',
-  );
+  const onWorkerError = (event: Event): void => {
+    const errorEvent = typeof ErrorEvent !== 'undefined' && event instanceof ErrorEvent
+      ? event : undefined;
+    failWorker(errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
+      errorEvent?.error ?? errorEvent?.message);
+  };
   const onWorkerMessageError = (): void => failWorker('worker-communication');
 
   const onMessage = (event: MessageEvent<unknown>): void => {
@@ -102,7 +102,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     const active = pending;
     pending = null;
     if (response.kind === 'error') {
-      active.reject(new LocalPreviewSolverFailureError(response.stage));
+      active.reject(new LocalPreviewSolverFailureError(response.stage, { cause: response.exception }));
       detachAndTerminateWorker();
       return;
     }

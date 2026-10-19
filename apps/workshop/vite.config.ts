@@ -232,6 +232,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
+  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
   // Development modules and HMR must stay inside the Workshop zone too.
   // assetPrefix only names built assets; Vite's source URLs use base instead.
   base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
@@ -248,6 +249,7 @@ export default defineConfig(({ command }) => ({
   },
   environments: {
     rsc: {
+      build: { sourcemap: true },
       resolve: {
         conditions: ['cloudflare', 'workerd', 'module'],
       },
@@ -258,6 +260,7 @@ export default defineConfig(({ command }) => ({
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
     },
     ssr: {
+      build: { sourcemap: true },
       resolve: {
         conditions: ['cloudflare', 'workerd', 'module'],
       },
@@ -277,13 +280,21 @@ export default defineConfig(({ command }) => ({
     }),
     cloudflare({
       config: (config) => {
-        if (config.vars?.DAOYUAN_ENVIRONMENT !== 'production') return;
         return {
-          flagship: [{
-            binding: 'WORKSHOP_ACCESS_FLAGS',
-            app_id: resolveCloudflareFlagshipAppId('production', process.env),
-            remote: true,
-          }],
+          ...(process.env.DAOYUAN_WORKSHOP_SENTRY_ENABLED
+            ? { vars: {
+                ...config.vars,
+                DAOYUAN_WORKSHOP_SENTRY_ENABLED: process.env.DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+                SENTRY_DSN: process.env.SENTRY_DSN ?? '',
+              } }
+            : {}),
+          ...(config.vars?.DAOYUAN_ENVIRONMENT === 'production'
+            ? { flagship: [{
+                binding: 'WORKSHOP_ACCESS_FLAGS',
+                app_id: resolveCloudflareFlagshipAppId('production', process.env),
+                remote: true,
+              }] }
+            : {}),
         };
       },
       // Fixed per-zone inspector port so simultaneous zone dev servers

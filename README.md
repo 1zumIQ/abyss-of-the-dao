@@ -262,6 +262,8 @@ historical readers.
 - [Applause contract](./docs/architecture/applause-counter-spec.md)
 - [Applause operations](./docs/operations/applause-counter-operations.md)
 - [Production status monitoring](./docs/operations/status-monitoring.md)
+- [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
+- [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
 
 ### Find the current owner
 

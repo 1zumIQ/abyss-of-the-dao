@@ -149,6 +149,8 @@ const workersBuildInputSchema = z.strictObject({
   PUBLIC_SITE_ORIGIN: canonicalHttpsOriginSchema,
   NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: z.string().optional(),
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
+  DAOYUAN_WORKSHOP_SENTRY_ENABLED: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
   DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: z.string().optional(),
 });
 
@@ -429,6 +431,7 @@ export async function isolatedCloudflareBuildEnvironment(
       ?? resolveCloudflareFlagshipAppId(target, source);
   }
   Object.assign(environment, selectedValues, browserBuildValues, {
+    DAOYUAN_SENTRY_SOURCE_MAPS: source.DAOYUAN_SENTRY_SOURCE_MAPS ?? '',
     DAOYUAN_ENVIRONMENT: target,
     DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: target,
     DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
