@@ -17,10 +17,6 @@ import {
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
-  executeReviewCommand,
-  refreshReviewProjection,
-} from './command-outcome';
-import {
   presentWorkshopMutationFailure,
   sendWorkshopMutation,
   WorkshopMutationError,
@@ -32,6 +28,7 @@ import {
   RefreshActionButton,
 } from '@/modules/shell/ui/RefreshActionButton';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
+import { useReviewCommand } from './use-review-command';
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
@@ -49,97 +46,70 @@ export function PublicationRetry({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
-  const submissionPending = useRef(false);
   const confirmationTrigger = useRef<HTMLButtonElement>(null);
   const [clientRequestId, setClientRequestId] = useState(() => uuidV7());
-  const [pending, setPending] = useState(false);
-  const [committed, setCommitted] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  const command = useReviewCommand<'retry'>({
+    disabled,
+    refreshProjections: () => Promise.all([
+      ...workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+        .map((key) => mutate(key)),
+      ...(onProjectionRefresh ? [onProjectionRefresh()] : []),
+    ]),
+  });
+  const { state } = command;
+  const pending = state.status === 'pending';
+  const committed = state.status === 'committed';
 
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
     if (disabled && confirmationOpen) setConfirmationOpen(false);
   }
 
-  function refreshPublicationProjections(): Promise<unknown[]> {
-    return Promise.all([
-      ...workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
-        .map((key) => mutate(key)),
-      ...(onProjectionRefresh ? [onProjectionRefresh()] : []),
-    ]);
-  }
-
   async function retry(): Promise<void> {
-    if (disabled || submissionPending.current || committed) return;
-    submissionPending.current = true;
-    setPending(true);
-    setMessage(null);
-    setRefreshFailed(false);
-    const outcome = await executeReviewCommand(async () => {
-      const command = retryWorkshopPublicationCommandSchemaV1.parse({
+    const outcome = await command.submit('retry', () => sendWorkshopMutation({
+      pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
+      body: retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,
         data: { clientRequestId },
-      });
-      return sendWorkshopMutation({
-        pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
-        body: command,
-        responseSchema: workshopPublicationRetryResponseSchemaV1,
-      });
-    });
-    setPending(false);
-
-    if (outcome.status === 'failed') {
-      submissionPending.current = false;
-      if (!(
-        outcome.error instanceof WorkshopMutationError
-        && outcome.error.outcomeUnknown
-      )) {
-        setClientRequestId(uuidV7());
-      }
-      setMessage(
-        outcome.error instanceof WorkshopMutationError
-          && outcome.error.status === 409
-          && outcome.error.code === 'PUBLICATION_NOT_RETRYABLE'
-          ? translateCopy("publicationretry.theCurrentStatusDoesNotAllowRetries")
-          : presentWorkshopMutationFailure(
-              outcome.error,
-              translateCopy("publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd"),
-            ),
-      );
-      return;
+      }),
+      responseSchema: workshopPublicationRetryResponseSchemaV1,
+    }));
+    // An unknown outcome may have registered the attempt, so its retry must
+    // replay the same request ID; a definitive failure starts a new request.
+    if (
+      outcome.status === 'failed'
+      && !(outcome.error instanceof WorkshopMutationError && outcome.error.outcomeUnknown)
+    ) {
+      setClientRequestId(uuidV7());
     }
+  }
 
+  function presentMessage(): string | null {
+    if (state.status === 'failed') {
+      return state.error instanceof WorkshopMutationError
+        && state.error.status === 409
+        && state.error.code === 'PUBLICATION_NOT_RETRYABLE'
+        ? translateCopy("publicationretry.theCurrentStatusDoesNotAllowRetries")
+        : presentWorkshopMutationFailure(
+            state.error,
+            translateCopy("publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd"),
+          );
+    }
+    if (state.status !== 'committed') return null;
     const committedMessage = translateCopy("publicationretry.retryRegisteredPublicationContinuesFromCurrentProgress");
-    setCommitted(true);
-    setMessage(committedMessage);
-    setRefreshing(true);
-    const refresh = await refreshReviewProjection(refreshPublicationProjections);
-    setRefreshing(false);
-    submissionPending.current = false;
-    if (refresh.status === 'failed') {
-      setRefreshFailed(true);
-      setMessage(
-        translateCopy("publicationretry.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) }),
-      );
+    switch (state.projection) {
+      case 'current':
+        return committedMessage;
+      case 'stale':
+        return translateCopy("publicationretry.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) });
+      case 'reloaded':
+        return translateCopy("publicationretry.publicationRetryRegisteredLatestStateReloaded");
     }
   }
 
-  async function refreshCommittedPublication(): Promise<void> {
-    if (refreshing || !committed) return;
-    setRefreshing(true);
-    const refresh = await refreshReviewProjection(refreshPublicationProjections);
-    setRefreshing(false);
-    if (refresh.status === 'failed') {
-      setRefreshFailed(true);
-      return;
-    }
-    setRefreshFailed(false);
-    setMessage(translateCopy("publicationretry.publicationRetryRegisteredLatestStateReloaded"));
-  }
+  const message = presentMessage();
 
   return (
     <>
@@ -159,11 +129,11 @@ export function PublicationRetry({
           {pending ? translateCopy("publicationretry.registeringRetry") : committed ? translateCopy("publicationretry.publicationRetryRegistered") : translateCopy("publicationretry.retryPublication")}
         </Button>
         {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
-        {committed && refreshFailed ? (
+        {state.status === 'committed' && state.projection === 'stale' ? (
           <RefreshActionButton
             label={translateCopy("publicationretry.reloadPublicationStatus")}
-            onClick={refreshCommittedPublication}
-            pending={refreshing}
+            onClick={command.reloadCommitted}
+            pending={state.refreshing}
             pendingLabel={translateCopy("publicationretry.reloadingPublicationStatus")}
           />
         ) : null}
