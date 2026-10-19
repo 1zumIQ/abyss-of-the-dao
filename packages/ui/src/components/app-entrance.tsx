@@ -52,7 +52,6 @@ const RESOURCE_SELECTOR = 'script[src], link[rel="modulepreload"][href], link[re
 const PENDING_STAGE_TASKS = 2;
 const RESOURCE_POLL_MS = 100;
 
-type AppEntranceState = 'pending' | 'entering' | 'dismissed';
 export type AppEntranceStage = 'resources' | 'startup' | 'content';
 
 /** Initialization that outlasts this window dismisses the overlay onto the page's own loading state. */
@@ -109,7 +108,7 @@ export const APP_ENTRANCE_WINDOW_MS = Math.max(
 ) + SETTLE_MARGIN_MS;
 
 /** app-entrance.css reads every duration from these properties instead of repeating millisecond literals. */
-const APP_ENTRANCE_PROPERTIES: readonly (readonly [string, string])[] = Object.freeze([
+const APP_ENTRANCE_PROPERTIES: readonly (readonly [string, string])[] = [
   ['--app-entrance-appear', `${PRELOADER_APPEAR_MS}ms`],
   ['--app-entrance-exit', `${PRELOADER_EXIT_MS}ms`],
   ['--app-entrance-card-delay', `${CARD_DELAY_MS}ms`],
@@ -127,7 +126,7 @@ const APP_ENTRANCE_PROPERTIES: readonly (readonly [string, string])[] = Object.f
       [`--app-entrance-${region}-cascade-duration`, `${timing.cascade.durationMs}ms`] as const,
     ] : []),
   ]),
-]);
+];
 const APP_ENTRANCE_CLEARED_ATTRIBUTES = [
   APP_ENTRANCE_ATTRIBUTE,
   APP_ENTRANCE_STAGE_ATTRIBUTE,
@@ -168,12 +167,7 @@ function createBootstrapScript(): string {
 
   return `(function (c) {
   var root = document.documentElement;
-  if (root.hasAttribute(c.attribute)) return;
-  try {
-    if (window.self !== window.top) return;
-  } catch (error) {
-    return;
-  }
+  if (window.self !== window.top || root.hasAttribute(c.attribute)) return;
   c.properties.forEach(function (entry) { root.style.setProperty(entry[0], entry[1]); });
   root.setAttribute(c.attribute, 'pending');
   function pending() { return root.getAttribute(c.attribute) === 'pending'; }
@@ -190,30 +184,23 @@ function createBootstrapScript(): string {
     guarded.forEach(function (type) { window.removeEventListener(type, block, options); });
   });
   observer.observe(root, { attributes: true, attributeFilter: [c.attribute] });
-  var seen = {};
-  var urls = [];
-  try { performance.setResourceTimingBufferSize(1000); } catch (error) {}
-  function loaded(url) {
-    try { return performance.getEntriesByName(url).length > 0; } catch (error) { return false; }
-  }
+  var urls = new Set();
+  performance.setResourceTimingBufferSize(1000);
   function tick() {
     if (!pending() || root.getAttribute(c.stageAttribute) === 'content') {
       window.clearInterval(poll);
       return;
     }
-    var nodes = document.querySelectorAll(c.resources);
-    for (var index = 0; index < nodes.length; index += 1) {
-      var url = nodes[index].src || nodes[index].href;
-      if (url && !seen[url]) { seen[url] = true; urls.push(url); }
-    }
+    document.querySelectorAll(c.resources).forEach(function (node) { urls.add(node.src || node.href); });
+    var loaded = new Set(performance.getEntriesByType('resource').map(function (entry) { return entry.name; }));
     var done = 0;
-    urls.forEach(function (url) { if (loaded(url)) done += 1; });
-    var loading = done < urls.length;
-    root.setAttribute(c.resourcesAttribute, String(urls.length));
+    urls.forEach(function (url) { if (loaded.has(url)) done += 1; });
+    var loading = done < urls.size;
+    root.setAttribute(c.resourcesAttribute, String(urls.size));
     root.setAttribute(c.stageAttribute, loading ? 'resources' : 'startup');
     root.setAttribute(c.measuredAttribute, loading ? 'true' : 'false');
     var previous = parseFloat(root.style.getPropertyValue(c.progressProperty)) || 0;
-    var progress = Math.max(previous, done / (urls.length + c.pendingTasks));
+    var progress = Math.max(previous, done / (urls.size + c.pendingTasks));
     root.style.setProperty(c.progressProperty, String(progress));
     root.style.setProperty(c.percentProperty, String(Math.round(progress * 100)));
     var bar = document.querySelector(c.progressbar);
@@ -259,16 +246,12 @@ export function AppEntranceStylesBootstrap() {
   const source = `(function (hold) {
   if (window.self !== window.top || document.readyState !== 'loading') return;
   function defer(link) {
-    if (link.tagName !== 'LINK' || !link.relList.contains('stylesheet') || link.disabled || link.sheet) return;
-    var media = link.getAttribute('media');
-    var normalized = (media || '').trim().toLowerCase();
-    if (normalized && normalized !== 'all' && normalized !== 'screen') return;
+    if (link.tagName !== 'LINK' || !link.relList.contains('stylesheet') || link.media || link.disabled || link.sheet) return;
     link.setAttribute(hold, '');
     function loaded() {
       link.removeEventListener('load', loaded);
       link.removeEventListener('error', loaded);
-      if (media === null) link.removeAttribute('media');
-      else link.setAttribute('media', media);
+      link.removeAttribute('media');
       // WebKit applies restored media between animation frames.
       window.requestAnimationFrame(function () {
         window.requestAnimationFrame(function () { link.removeAttribute(hold); });
@@ -300,13 +283,7 @@ export function AppEntranceStylesBootstrap() {
   );
 }
 
-function readState(): AppEntranceState | null {
-  if (typeof document === 'undefined') return null;
-  const state = document.documentElement.getAttribute(APP_ENTRANCE_ATTRIBUTE);
-  return state === 'pending' || state === 'entering' || state === 'dismissed' ? state : null;
-}
-
-function settle(state: AppEntranceState, afterMs: number): void {
+function settle(state: 'entering' | 'dismissed'): void {
   stopObservingHolds();
   const root = document.documentElement;
   root.setAttribute(APP_ENTRANCE_ATTRIBUTE, state);
@@ -314,7 +291,7 @@ function settle(state: AppEntranceState, afterMs: number): void {
     if (root.getAttribute(APP_ENTRANCE_ATTRIBUTE) !== state) return;
     for (const name of APP_ENTRANCE_CLEARED_ATTRIBUTES) root.removeAttribute(name);
     for (const property of APP_ENTRANCE_CLEARED_PROPERTIES) root.style.removeProperty(property);
-  }, afterMs);
+  }, APP_ENTRANCE_WINDOW_MS);
 }
 
 /** Mirrors the bootstrap's writer: progress never moves backwards while new tasks are discovered. */
@@ -344,7 +321,7 @@ let seenHolds = new WeakSet<Element>();
 let seenHoldCount = 0;
 
 function observeHolds(): void {
-  if (holdObserver !== null || typeof MutationObserver === 'undefined') return;
+  if (holdObserver !== null) return;
   holdObserver = new MutationObserver(queueEvaluation);
   holdObserver.observe(document.documentElement, {
     childList: true,
@@ -365,7 +342,7 @@ function stopObservingHolds(): void {
  */
 function evaluate(): void {
   evaluationQueued = false;
-  if (readState() !== 'pending') {
+  if (document.documentElement.getAttribute(APP_ENTRANCE_ATTRIBUTE) !== 'pending') {
     stopObservingHolds();
     return;
   }
@@ -375,7 +352,7 @@ function evaluate(): void {
   if (document.head.querySelector(APP_ENTRANCE_HOLD_SELECTOR)) return;
   const states = [...participants.values()];
   if (states.some(({ failed }) => failed)) {
-    settle('dismissed', APP_ENTRANCE_WINDOW_MS);
+    settle('dismissed');
     return;
   }
   const holds = document.querySelectorAll(APP_ENTRANCE_HOLD_SELECTOR);
@@ -386,7 +363,7 @@ function evaluate(): void {
   }
   if (holds.length === 0 && states.every(({ ready }) => ready)) {
     writeProgress(1, 1, 'content', true);
-    settle('entering', APP_ENTRANCE_WINDOW_MS);
+    settle('entering');
     return;
   }
   // The initial resources and hydration are done.
