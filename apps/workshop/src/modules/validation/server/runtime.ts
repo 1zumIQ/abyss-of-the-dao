@@ -6,10 +6,12 @@ import type {
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
+import {
+  getWorkshopWorkflowDispatchService,
+} from '@/platform/workflow-dispatch/runtime';
 
 import {
   createWorkshopValidationRequestService,
-  type WorkshopValidationExecutionDispatcher,
   type WorkshopValidationRequestService,
 } from './request-service';
 import {
@@ -19,11 +21,17 @@ import {
 export function createWorkshopValidationRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   environment: Readonly<Record<string, string | undefined>>,
-  dispatcher: WorkshopValidationExecutionDispatcher,
 ): WorkshopValidationRequestService {
   return createWorkshopValidationRequestService(
     requestIdentity,
     createWorkshopValidationExecutionService(environment),
-    dispatcher,
+    Object.freeze({
+      async enqueueValidationRun(validationRunId: string) {
+        await getWorkshopWorkflowDispatchService().dispatch({
+          kind: 'validation',
+          validationRunId,
+        });
+      },
+    }),
   );
 }
