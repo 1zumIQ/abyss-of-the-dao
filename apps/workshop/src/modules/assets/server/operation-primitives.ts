@@ -77,9 +77,5 @@ export function deferCommittedCleanupOutbox(
   deferCleanupOutbox: WorkshopCleanupOutboxDeferrer | undefined,
 ): void {
   if (outboxId === null || deferCleanupOutbox === undefined) return;
-  try {
-    deferCleanupOutbox(outboxId);
-  } catch {
-    // Queue availability cannot replace an already committed response.
-  }
+  deferCleanupOutbox(outboxId);
 }

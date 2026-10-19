@@ -41,6 +41,11 @@ import { runValidationRuleset } from './runner';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
 
+type ValidationExecutionFailureCode = Extract<
+  ValidationExecutionReportDataV1,
+  Readonly<{ status: 'failed' }>
+>['failure']['code'];
+
 export type WorkshopValidationIdGenerator = () => string;
 export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
@@ -183,7 +188,11 @@ export function createWorkshopValidationService<Transaction>(
       || claimed.kind === 'exhausted'
       || deadlineExpired;
 
-    const budgetFailure = () => validationExecutionReportDataSchemaV1.parse({
+    // Every terminal failure decided here keeps the claimed run's identity.
+    const failedReport = (
+      code: ValidationExecutionFailureCode,
+      message: string,
+    ) => validationExecutionReportDataSchemaV1.parse({
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       draftId: activeClaim.snapshot.draftId,
@@ -193,20 +202,22 @@ export function createWorkshopValidationService<Transaction>(
       catalogHash: activeClaim.snapshot.catalogHash,
       rulesetVersion: activeClaim.rulesetVersion,
       status: 'failed',
-      failure: {
-        code: deadlineExpired ? 'rule_execution_timed_out' : 'rule_execution_failed',
-        message: deadlineExpired
-          ? 'The validation execution deadline was exceeded'
-          : 'The validation execution attempts were exhausted',
-        retryable: false,
-      },
+      failure: { code, message, retryable: false },
     });
 
     const registryMatchesClaim = activeClaim.rulesetVersion
       === options.registry.rulesetVersion;
     let lastRenewalStartedAt = claimStartedAt;
     const report = budgetExhausted
-      ? budgetFailure()
+      ? deadlineExpired
+        ? failedReport(
+            'rule_execution_timed_out',
+            'The validation execution deadline was exceeded',
+          )
+        : failedReport(
+            'rule_execution_failed',
+            'The validation execution attempts were exhausted',
+          )
       : registryMatchesClaim
         ? await runValidationRuleset({
             validationRunId: activeClaim.claim.validationRunId,
@@ -229,22 +240,10 @@ export function createWorkshopValidationService<Transaction>(
               lastRenewalStartedAt = renewalStartedAt;
             },
           })
-        : validationExecutionReportDataSchemaV1.parse({
-            validationRunId: activeClaim.claim.validationRunId,
-            snapshotId: activeClaim.snapshotId,
-            draftId: activeClaim.snapshot.draftId,
-            revision: activeClaim.snapshot.revision,
-            sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-            snapshotHash: activeClaim.snapshotHash,
-            catalogHash: activeClaim.snapshot.catalogHash,
-            rulesetVersion: activeClaim.rulesetVersion,
-            status: 'failed',
-            failure: {
-              code: 'ruleset_integrity_failed',
-              message: 'The validation ruleset could not be verified',
-              retryable: false,
-            },
-          });
+        : failedReport(
+            'ruleset_integrity_failed',
+            'The validation ruleset could not be verified',
+          );
 
     if (
       report.status === 'failed'
@@ -294,22 +293,10 @@ export function createWorkshopValidationService<Transaction>(
           assetIds: encoded.assetIds,
         };
       } else {
-        terminalReport = validationExecutionReportDataSchemaV1.parse({
-          validationRunId: terminalReport.validationRunId,
-          snapshotId: terminalReport.snapshotId,
-          draftId: terminalReport.draftId,
-          revision: terminalReport.revision,
-          sourceDraftHash: terminalReport.sourceDraftHash,
-          snapshotHash: terminalReport.snapshotHash,
-          catalogHash: terminalReport.catalogHash,
-          rulesetVersion: terminalReport.rulesetVersion,
-          status: 'failed',
-          failure: {
-            code: 'ruleset_integrity_failed',
-            message: 'The passing ruleset did not produce a strict submission candidate',
-            retryable: false,
-          },
-        });
+        terminalReport = failedReport(
+          'ruleset_integrity_failed',
+          'The passing ruleset did not produce a strict submission candidate',
+        );
       }
     }
     const persisted = await runFailurePhase('validation_finalize', () => (
