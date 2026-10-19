@@ -87,7 +87,7 @@ Immutable `/scripts/{channel}/releases/{releaseId}/**` uses one-year immutable c
 
 Preview diagnostics are a loader variant using the same runtime. Both readable/minified Preview loaders contain its marker; prod loaders exclude diagnostics. Build and pre-write publish checks enforce this. Diagnostics remain local to the host document and never upload chat bodies.
 
-The common baseline is Chrome/Edge 111+, Firefox 111+, Safari 16.4+. Shared embed capability primitives report engine facts; each script owns requirements and failure behavior. No additional fallback is needed for baseline-supported APIs. Diagnostics cannot become authorization or compatibility evidence.
+The [compatibility matrix](./compatibility.md) records browser requirements, host restrictions and verification limits. Shared embed capability primitives report engine facts; each script owns requirements and failure behavior. Diagnostics cannot become authorization or compatibility evidence.
 
 Term Widget merges accepted Workshop entry revision into its existing Wiki matcher/registry/popover. Same API identity/revision is a no-op; absent, invalid, rejected-origin, failed, stale, or uninstalled API removes only Workshop records. Literal primary keys/display names participate; secondary keys, bodies, and Regex do not. There is no second widget, renderer, poller, or subscription API.
 
