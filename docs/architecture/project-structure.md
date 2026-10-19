@@ -122,7 +122,7 @@ Wrangler environment routes are authoritative. Workshop-specific paths dispatch 
 
 Canonical/share/metadata/sitemap URLs use Wiki's user domain. Scripts has no canonical or sitemap entry. Cross-zone navigation uses ordinary anchors; same-zone routing can use app-owned Next Link. Shared UI receives a link slot/adapter without importing Next router.
 
-Cloudflare production ingress is active. Preview Workers Builds projects use `dev-cf`; Production projects/`main-cf` triggers remain unconfigured in the documented control-plane baseline. Existing Vercel deployments remain historical and receive no formal-domain traffic. These facts do not authorize push/deploy or mutate Vercel settings.
+Cloudflare production ingress is active. `dev-cf` is the GitHub default branch and integration trunk; its connected Wiki/Workshop Workers Builds projects update Preview. Connected Production projects use `main-cf`; merging an explicitly authorized release PR from `dev-cf` to `main-cf` triggers matching Production builds. Existing Vercel deployments remain historical and receive no formal-domain traffic. These facts do not authorize push/deploy or mutate Vercel settings.
 
 CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts remains Vercel-only; enabled CF Wiki optionally proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` to its configured origin, otherwise 404. Neither zone enters Wiki readiness/runtime dependencies.
 

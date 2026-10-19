@@ -226,12 +226,18 @@ Root `deploy:wiki:check:preview|production` and `deploy:check-ip:check` are dry
 runs. Their write variants, all other deploy/release commands and pushes require
 explicit authorization; a code-change request does not grant it.
 
-Cloudflare branch ownership is `dev-cf`→Preview and `main-cf`→Production. At the
-recorded topology update, only Wiki/Workshop Preview Workers Builds projects
-were connected to `dev-cf`; Production projects/triggers were not configured.
+`dev-cf` is the GitHub default branch and day-to-day integration trunk. Task PRs
+target `dev-cf`; its configured Wiki/Workshop Workers Builds update Preview.
+For Production, create a release PR from `dev-cf` to `main-cf` for review.
+Merge it after the required checks and explicit Production release authorization.
+The merge triggers the existing Wiki, Workshop and Check IP Production builds
+according to their watch paths. GitHub's default branch and Cloudflare's
+deployment branches are configured independently.
+
 Resolve live deployment topology from checked-in architecture/configuration
-before acting. Historical Vercel auto-builds only `dev`; all three app configs
-disable `main` automatic Production deployment without stopping existing releases.
+and provider readback before acting. Historical Vercel auto-builds only `dev`;
+all three app configs disable `main` automatic Production deployment without
+stopping existing releases.
 
 ## Documentation
 
