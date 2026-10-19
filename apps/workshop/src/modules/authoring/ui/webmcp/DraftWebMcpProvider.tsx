@@ -16,8 +16,8 @@ import {
 import type { z } from 'zod';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
+import type { DraftReleaseCommandResult } from '../state/release-command';
 import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import type {
   CurrentDraftSectionBinding,
@@ -46,7 +46,7 @@ type DraftWebMcpBindingContextValue = Readonly<{
 
 const DraftWebMcpBindingContext = createContext<DraftWebMcpBindingContextValue | null>(null);
 
-function ignoreSubmittedDraft(): void {}
+function ignoreReleaseCommand(): void {}
 
 function reportRegistrationFailure(error: unknown): void {
   const reporter: unknown = Reflect.get(globalThis, 'reportError');
@@ -61,9 +61,7 @@ export interface DraftWebMcpProviderProps extends PropsWithChildren {
   coordinator: DraftMutationCoordinator;
   editor?: WorkshopAuthoringEditorReadModelV1;
   api?: Partial<WorkshopDraftToolApi>;
-  onSubmitted?: (
-    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
-  ) => void;
+  applyReleaseCommand?: (result: DraftReleaseCommandResult) => void;
 }
 
 export function DraftWebMcpProvider({
@@ -71,7 +69,7 @@ export function DraftWebMcpProvider({
   children,
   coordinator,
   editor,
-  onSubmitted = ignoreSubmittedDraft,
+  applyReleaseCommand = ignoreReleaseCommand,
 }: DraftWebMcpProviderProps) {
   const bindingSequence = useRef(0);
   const bindingRef = useRef<CurrentDraftSectionBinding | null>(null);
@@ -133,7 +131,7 @@ export function DraftWebMcpProvider({
         getStructuralAnchor,
         invalidateCurrentBinding,
         mutationToolsEnabled,
-        onSubmitted,
+        applyReleaseCommand,
         api,
       });
       await registerWebMcpTools(document, tools, controller);
@@ -150,7 +148,7 @@ export function DraftWebMcpProvider({
     getStructuralAnchor,
     invalidateCurrentBinding,
     mutationToolsEnabled,
-    onSubmitted,
+    applyReleaseCommand,
   ]);
 
   const bindingContext = useMemo(() => ({

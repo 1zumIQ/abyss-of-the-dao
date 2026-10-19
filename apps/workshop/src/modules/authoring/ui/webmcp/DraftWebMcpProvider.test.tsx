@@ -131,17 +131,20 @@ function LifecycleWebMcpProvider({
       coordinator={coordinator}
       editor={currentEditor}
       api={api}
-      onSubmitted={() => setCurrentEditor((current) => ({
-        ...current,
-        stage: 'awaiting_review',
-        draft: { ...current.draft, frozen: true },
-        permissions: {
-          ...current.permissions,
-          canEdit: false,
-          canValidate: false,
-          canSubmit: false,
-        },
-      }))}
+      applyReleaseCommand={(result) => {
+        if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;
+        setCurrentEditor((current) => ({
+          ...current,
+          stage: 'awaiting_review',
+          draft: { ...current.draft, frozen: true },
+          permissions: {
+            ...current.permissions,
+            canEdit: false,
+            canValidate: false,
+            canSubmit: false,
+          },
+        }));
+      }}
     >
       {children}
     </DraftWebMcpProvider>
