@@ -16,6 +16,7 @@ import {
   settleValidationRunOperation,
   ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,
+  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
 } from '@/modules/validation/workflow/operations';
 import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
@@ -27,7 +28,7 @@ import {
 import { reportWorkshopFailure } from '@/platform/observability/server';
 
 const RETRIES = Object.freeze({
-  limit: 2,
+  limit: VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
   backoff: 'constant' as const,
   // Workflows can pass a plain serialized Error to delay callbacks. Every
   // retry must outwait a claim that the previous attempt may have acquired.
