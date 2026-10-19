@@ -1568,11 +1568,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       });
     });
     for (const outboxId of committed.cleanupOutboxIds) {
-      try {
-        options.deferCleanupOutbox?.(outboxId);
-      } catch {
-        // The committed Outbox row remains available for reconciliation.
-      }
+      options.deferCleanupOutbox?.(outboxId);
     }
     return publicationBusiness.parsePublishRegistryResult({
       ...committed.result,
