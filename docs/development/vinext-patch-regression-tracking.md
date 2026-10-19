@@ -1,0 +1,503 @@
+# Vinext patch design and regression tracking
+
+## Scope and reviewed baseline
+
+This document tracks why each retained vinext patch exists, which behavior owns
+the fix, how later changes interact with it, and what must pass before changing
+or retiring it. It covers all fourteen capabilities in the installed vinext
+manifest, both adjacent Cloudflare adapter corrections, and the related metadata
+configuration. The [dependency patch index][patch-index] remains the short inventory;
+the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
+
+The review recorded on **2026-10-18** used:
+
+| Item | Reviewed value |
+| --- | --- |
+| Packages | `vinext@1.1.0`, `@vinext/cloudflare@1.1.0` |
+| Installation contract | Schema 14, fourteen vinext capabilities |
+| Local branch and committed base | `preview-cf`, `792372e92ba8210542a95dc259f4bec952e63742` |
+| UI integration | Merge of `3896b8b97` into `7565449d8`, recorded by `792372e92` |
+| Additional reviewed changes | Context-free loading-shell normalization, empty-slot classification, and associated regressions were uncommitted at review time |
+| Vinext patch SHA-256 | `af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320` |
+| Cloudflare adapter patch SHA-256 | `4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931` |
+| Deployment evidence | Local builds and runtimes only; no push or deployment in this review |
+
+These are a dated evidence snapshot, not a claim that later working trees or
+deployments contain the same bytes. The [patch][vinext-patch], [adapter patch][cf-patch],
+[lockfile][lockfile], and [installed-capability verifier][verifier] determine the
+current implementation. The V11 extension, V14, associated regressions and this
+record are delivered together in the commit that introduces this file. Resolve
+that delivery commit from Git without embedding a commit's own hash in its contents:
+
+```sh
+git log --diff-filter=A --format='%H %s' -- docs/development/vinext-patch-regression-tracking.md
+```
+
+The pre-commit review baseline above remains historical. Local delivery does not
+establish deployment acceptance.
+
+Historical origins below were traced through local Git diffs and commit messages.
+An origin identifies the retained implementation lineage; it does not imply that
+every original incident had a separate Issue or that the same code survived every
+framework upgrade. Inspect a cited change with `git show <commit> -- patches`.
+
+## Identity and ownership rules
+
+Several fixes deliberately use different identities. Combining them must preserve
+their separate responsibilities:
+
+| Responsibility | Identity or authority | Prohibited conflation |
+| --- | --- | --- |
+| Client visited/prefetch response lookup | Original request URL and request interception context, with mounted-slot compatibility | Replacing the request context with a middleware-rewritten payload context |
+| Shared response admission and storage | Framework-normalized request, resolved locale, representation, and existing response proof | Treating HTML, full RSC, and a loading shell as interchangeable, or dropping locale from response identity |
+| Optimistic loading template ownership | Actual route carried by the response; fresh resolved-target metadata for rewritten navigation | Inferring the skeleton owner from an ambiguous public URL |
+| React client state continuity | Semantic segment keys, omitting only the dynamic `locale` value | Removing language from server params or response cache keys |
+| Route interception | Committed layout ownership and the navigation runtime | Inferring ownership from URL shape or slot visibility alone |
+| Cache fill and invalidation | Existing Response Store, completed-response admission, existing tag/path invalidation callers | Adding an application cache or a second retry/purge owner |
+
+The request entry continues to execute access control and routing before shared
+response lookup. A successfully cached shell does not by itself authorize an
+optimistic transition. Without a real `LoadingBoundary` marker, a loading-shell
+response cannot become a loading template. A valid template still has to satisfy
+route identity and existing layout/segment preservation checks.
+
+## Vinext capability registry
+
+The identifiers below match the installed manifest. All are retained as of the
+reviewed baseline. “Interaction” describes the combined UI loading fix and the
+context-free RSC/empty-slot changes reviewed on 2026-10-18.
+
+### V01 — `mounted-slot-prefetch-compatibility`
+
+- **Origin:** `c9b523058` introduced the prepared-payload compatibility path on
+  vinext beta5; `6a9764a2f` carried it into the 1.1.0 Response Store baseline.
+- **Original problem:** A prefetch's recorded mounted-slot header can differ from
+  the slots revealed after decoding. Rejecting solely on the header discards a
+  usable payload and causes another RSC request.
+- **Design and owner:** `dist/shims/navigation.js` first retains the existing
+  header comparisons, then compares the prepared payload's mounted-slot set.
+  Equality remains required; this is not unconditional prefetch reuse.
+- **Interaction:** V14 improves the classification of genuinely empty prepared
+  slots. Nonempty, unknown, or unresolved content still constrains reuse. V13's
+  metadata lookup uses the same compatibility boundary without consuming a shell.
+- **Regression evidence:** [Prepared-prefetch tests][prefetch-tests] cover matching,
+  mismatching, and empty wrapped slots. [Modal navigation][modal-tests] and
+  [scroll/navigation tests][scroll-tests] cover opening, history, and reopening
+  without another target RSC fetch.
+
+### V02 — `prefetch-interception-context`
+
+- **Origin:** Runtime delegation began in `c9b523058`; the retained beta9 design
+  in `fccd85d8c` removes independent fallback inference before runtime ownership
+  is available. It was retained by `6a9764a2f`.
+- **Original problem:** Prefetch and click navigation could derive different
+  interception contexts for the same link, preventing reuse or selecting the
+  wrong route behavior.
+- **Design and owner:** `dist/server/app-browser-entry.js` exposes the existing
+  navigation request-state calculation through the runtime;
+  `dist/shims/navigation.js` consumes it. Missing runtime ownership produces no
+  inferred interception context. Runtime validation and declarations include the hook.
+- **Interaction:** Shared-cache normalization still rejects actual interception
+  context/IDs. Empty-slot classification does not replace this context resolver.
+- **Regression evidence:** [Interception ownership tests][interception-tests]
+  include pre-bootstrap behavior; [Gallery modal routing][modal-tests] exercises
+  the real request context across target and background changes.
+
+### V03 — `route-group-interception-ownership`
+
+- **Origin:** `9cfdce596` added ownership checks; `2c57c7481` changed the evidence
+  from a manifest lookup by route ID to committed App Elements layout IDs.
+- **Original problem:** Route groups are absent from public URLs. Path matching
+  alone can incorrectly apply a modal interception outside its owning layout,
+  including ordinary Lore navigation.
+- **Design and owner:** `dist/server/app-browser-interception-context.js` checks
+  the current layout IDs in both ordinary and middleware-rewrite matching.
+  Ownerless interceptions retain their existing behavior.
+- **Interaction:** V14 can remove an empty mounted-slot header, but does not remove
+  the committed layout or weaken interception ownership. V11 retains both
+  interception-context and interception-ID exclusions.
+- **Regression evidence:** [Ownership tests][interception-tests] distinguish inside,
+  outside, rewritten, and ownerless cases; [Wiki prefetch regressions][budget-tests]
+  and [modal routing][modal-tests] cover ordinary and intercepted navigation.
+
+### V04 — `browser-route-manifest-projection`
+
+- **Origin:** `fb003738d` reduced the browser graph. `3d13c43db` aligned runtime
+  validation, `10c6602c8` aligned declarations, and `12e33a053` restored fields
+  required by optimistic loading after the beta9 upgrade.
+- **Original problem:** Sending the complete server graph adds unused payload.
+  Over-trimming it, or leaving runtime validation/types inconsistent with the
+  projection, breaks bootstrap registration, route params, or loading preservation.
+- **Design and owner:** `dist/entries/app-browser-entry.js` projects route/layout
+  fields; `dist/client/navigation-runtime.js` and `.d.ts` accept the same shape.
+  Route `paramNames` and layout `id`, `patternParts`, and `rootBoundaryId` remain.
+- **Interaction:** V13 uses these retained route and layout fields. The combined
+  patch preserves the projection and does not introduce a dependency on omitted maps.
+- **Regression evidence:** [Manifest projection tests][manifest-tests] execute the
+  generated bootstrap and real installed consumers, including omitted mounted
+  layouts, encoded params, direct dynamic templates, and runtime registration.
+
+### V05 — `cache-control-no-transform`
+
+- **Origin:** `fccd85d8c` retained application byte contracts while adopting beta9
+  completed-response admission; `6a9764a2f` adapted the patch to vinext 1.1.0.
+- **Original problem:** Replacing cache headers can discard `no-transform`, which
+  protects Registry pointer and search resource bytes and ETag semantics.
+- **Design and owner:** `dist/server/cache-control.js` preserves one effective
+  `no-transform` directive while the existing code selects storage/browser policy.
+- **Interaction:** V11 changes eligible request normalization, not this response
+  constraint. `no-transform` does not override private/no-store or admission vetoes.
+- **Regression evidence:** [Completed-response admission tests][admission-tests]
+  cover the directive, provider policy, tags, response bodies, and final vetoes.
+
+### V06 — `active-request-scope-exit`
+
+- **Origin:** `74b1d93c6` added the fix to beta9; `6a9764a2f` retained it for 1.1.0.
+- **Original problem:** HMR leaves inactive module-local AsyncLocalStorage stores
+  in the global registry. Nesting an exit for every historical store overflows
+  the call stack.
+- **Design and owner:** `dist/shims/internal/als-registry.js` exits only stores
+  with a currently entered value. Caller restoration and asynchronous isolation
+  remain owned by AsyncLocalStorage.
+- **Interaction:** No changes to this hunk or request-scope ownership.
+- **Regression evidence:** [Request-scope tests][scope-tests] register 20,000
+  inactive stores and verify asynchronous isolation and caller restoration.
+
+### V07 — `explicit-route-provider-cache-policy`
+
+- **Origin:** `6a9764a2f` introduced the 1.1.0 adaptation. `10cc122ee` also restored
+  eligibility at the affected Wiki public JSON route owners.
+- **Original problem:** A public Route Handler reading its keyed URL/query can be
+  classified as dynamic even though it explicitly declares a shared policy.
+  Replacing its authored policy can also lose the intended TTL or tags.
+- **Design and owner:** `dist/server/cacheability-request.js` honors the explicit
+  public provider outcome for `app-route` responses. The exception does not apply
+  to page static proof. Credentials, forced-dynamic reasons, unsafe Vary,
+  Set-Cookie, final vetoes, failures, and clean EOF remain authoritative.
+- **Interaction:** V11 is an App-page request normalization change; it does not
+  expand the Handler exception or grant shared caching to private pages.
+- **Regression evidence:** [Admission tests][admission-tests], [encoded Handler
+  tests][encoded-tests], and [public JSON route tests][json-tests] retain policy,
+  invalid-input, private-response, method, and query coverage.
+
+### V08 — `request-interception-cache-identity`
+
+- **Origin:** `c59a78e78`, with the public/internal context mismatch recorded in
+  that commit's implementation lineage.
+- **Original problem:** Lookup used a public context such as `/v53`, while the
+  payload carried `/en/v53`; storing under the payload context caused later misses.
+- **Design and owner:** `resolveVisitedResponseInterceptionContext` in
+  `dist/server/app-elements.js` prefers the request context and falls back to the
+  payload context only when the request provides none.
+- **Interaction:** V14 changes another function in this file, but preserves this
+  rule. V13 intentionally uses response route identity for skeleton ownership;
+  that separate decision must not replace the response-cache lookup identity.
+- **Regression evidence:** [Gallery modal routing][modal-tests] covers changed
+  source contexts; [reopening/history checks][scroll-tests] retain response reuse.
+
+### V09 — `browser-search-params-identity`
+
+- **Origin:** `c59a78e78`, alongside removal of the redundant Gallery query adapter.
+- **Original problem:** A retained server navigation context could keep supplying
+  stale search params after hydration, leaving sorting/filter controls out of
+  sync with the committed browser URL.
+- **Design and owner:** `getSearchParamsSnapshot` in `dist/shims/navigation.js`
+  reads committed browser state after hydration. SSR/hydration still use the
+  separate server snapshot, including server-rewritten queries.
+- **Interaction:** V13 adds metadata lookup in the same module but retains the
+  snapshot behavior. V11 does not replace application query identity with `_rsc`.
+- **Regression evidence:** [Gallery query-state tests][query-tests], [locale
+  history/input tests][locale-tests], and [modal background tests][modal-tests].
+
+### V10 — `encoded-route-handler-cache-identity`
+
+- **Origin:** `10cc122ee`.
+- **Original problem:** A legal encoded pathname can resolve to the same Handler
+  and decoded params while remaining observably different to the Handler.
+  Rejecting all such paths loses caching; coalescing their raw URLs can return
+  the wrong representation.
+- **Design and owner:** `dist/server/app-rsc-handler.js` permits the verified
+  direct-Handler case while retaining the original request pathname as ISR and
+  Response Store identity. Route/param mismatches, rewrites, and interceptions
+  still prevent unsafe sharing.
+- **Interaction:** The new normalization hunk in this file only handles App pages.
+  The Handler correction and its original-URL semantics remain unchanged.
+- **Regression evidence:** [Encoded Handler tests][encoded-tests] distinguish
+  literal, encoded, percent-case and query variants, malformed encodings,
+  response vetoes, ISR keys, and conditional/Range bypasses.
+
+### V11 — `context-free-rsc-cache`
+
+- **Origin:** `f418ee1b4` added `rewritten-navigation-rsc-cache` for complete
+  navigation after locale rewrites. The reviewed 2026-10-18 working changes extend
+  it to loading shells and rename the capability; those changes were not yet committed.
+- **Original problem:** A `resolved` locale rewrite failed the normalization gate.
+  Source router state, Next-Url and the state fingerprint then prevented shared
+  admission. The earlier fix only covered `navigation`; loading-shell prefetches
+  remained MISS. Lore also lacked the route-level loading-boundary eligibility flag.
+- **Design and owner:** `dist/server/app-rsc-handler.js` uses the existing canonical
+  request helpers for ordinary or resolved, non-intercepted App-page RSC requests
+  without mounted slots. Shell mode is retained and `_rsc` is recomputed. A route
+  loading boundary is no longer required for normalization; final storage proof remains.
+- **Interaction:** Full RSC, loading shells, and locales remain separate. Raw-request
+  matches, actual slots/interceptions and final private/error vetoes remain excluded.
+  Removing a normalization gate does not create a `LoadingBoundary` marker or
+  disable V13's template acceptance and route-identity checks.
+- **Regression evidence:** [Locale/cache tests][locale-cache-tests] cover both
+  loading-eligibility values, locale separation, replay and private responses.
+  [Canonical request tests][canonical-tests] retain helper-level context exclusions.
+  [Real built-RSC tests][budget-tests] retain source-state headers and verify
+  shell hits, body stability, and separation from complete navigation.
+
+### V12 — `locale-independent-client-state`
+
+- **Origin:** `719fb5558`; equivalent commits also appear on other local branches.
+- **Original problem:** A language `router.refresh()` changed the hidden `[locale]`
+  segment key and remounted the same logical page, closing Settings, resetting
+  inputs and re-entering loading states.
+- **Design and owner:** `dist/server/app-page-segment-state.js` omits only the value
+  of the dynamic `locale` segment from client state keys. Server params and
+  response cache identities retain the locale.
+- **Interaction:** V11 retains resolved-language response identity. V13 retains
+  existing semantic layout/segment preservation checks during optimistic loading.
+- **Regression evidence:** [Locale tests][locale-tests] verify first-response
+  language without JavaScript, retained Settings/input state, and language through
+  back/forward/reload. [Locale/cache tests][locale-cache-tests] verify storage isolation.
+
+### V13 — `optimistic-loading-route-identity`
+
+- **Origin:** UI commit `3896b8b97`, integrated into this branch by `792372e92`.
+- **Original problem:** Matching a hidden-locale public URL against internal route
+  patterns can assign a prefetched response to another route's loading template.
+  A subsequent navigation can display the wrong skeleton while its response is pending.
+- **Design and owner:** `dist/server/app-optimistic-routing.js` learns ownership
+  from the response's concrete route. `app-browser-entry.js` learns from the
+  original public request once per entry and requires resolved metadata before
+  reusing a rewritten template. `peekPrefetchedRenderedHref` reads fresh,
+  non-redirecting prefetch metadata without consuming a loading-only response.
+  Direct dynamic-route reuse and full-prefetch consumption keep their existing paths.
+- **Interaction:** V11/V14 make more valid context-free prefetches reusable, so
+  correct template ownership is essential. The merge retained all UI runtime
+  patch sections and its regression files unchanged while composing the cache fix.
+- **Regression evidence:** [Manifest tests][manifest-tests] retain direct dynamic
+  template reuse. [Prefetch tests][prefetch-tests] reject stale/redirected metadata
+  and avoid consuming shells. [Workshop built-artifact tests][workshop-browser-tests]
+  cover early Configuration loading, completed prefetch reuse, and retaining admin
+  content while unresolved Review loads. [Wiki tests][budget-tests] prevent a
+  prefetched Fortune shell from replacing an unresolved Lore route; [Gallery
+  loading tests][scroll-tests] verify the correct early skeleton and scroll geometry.
+
+### V14 — `empty-slot-cache-context`
+
+- **Origin:** Reviewed 2026-10-18 working changes; not yet committed at this baseline.
+- **Original problem:** A default/catch-all modal returning `null` is transported
+  inside framework boundary objects. Treating every non-null outer object as
+  mounted made ordinary Gallery/Changelog requests carry slot context and remain no-store.
+- **Design and owner:** `getMountedSlotIds` in `dist/server/app-elements.js` looks
+  through resolved Flight lazy nodes, fragments, RedirectBoundary and
+  BfcacheSegmentBoundary. Empty React values do not create mounted context.
+  Arbitrary components, nonempty elements, and pending/rejected nodes remain contextual.
+- **Interaction:** This only classifies request context; it does not mutate the
+  slot payload, execute arbitrary client components, or remove server-side slot
+  read/write vetoes. Render errors still follow the original render path. V01's
+  compatibility checks and V03's ownership checks remain independent protections.
+- **Regression evidence:** [Prepared-prefetch tests][prefetch-tests] cover empty
+  framework wrappers, client-owned content, nonempty elements and unresolved lazy
+  components. [Built browser tests][budget-tests] cover open/switch/close context;
+  [modal history][modal-tests] and [scroll checks][scroll-tests] preserve background,
+  reopening, optimistic modal surfaces and back/forward behavior.
+
+## Cloudflare adapter and adjacent configuration
+
+### A01 — Propagate unsuccessful invalidation
+
+- **Origin:** `5652fcb93` rejected unsuccessful legacy purge results;
+  `6a9764a2f` adapted the contract to the 1.1.0 Response Store.
+- **Problem and design:** `dist/cache/response-store-data.runtime.js` checks
+  `edgePurgeAccepted` for both purge and SWR invalidation. A failed edge update
+  throws to the existing caller retry boundary. `backingStoreUpdated: false`
+  with an accepted edge operation is a valid empty match set, not an error.
+- **Interaction:** No new retry owner or cache layer was introduced. [Invalidation
+  tests][invalidation-tests] cover both operations, tag identity, empty input,
+  empty matches and thrown storage failures. The real Workshop fixture exercises
+  backing-store invalidation/refill; it does not prove native deployed edge purge.
+
+### A02 — Preserve conditional and Range request semantics
+
+- **Origin:** `6a9764a2f` at the Response Store boundary.
+- **Problem and design:** Conditional/Range headers are absent from the upstream
+  full-response storage key. The adapter bypasses lookup for those requests and
+  prevents standalone 206/304 responses from filling a complete-representation key.
+- **Interaction:** V11 does not remove these HTTP headers. Both read and fill
+  protections remain in [the adapter patch][cf-patch]. [Transport tests][transport-tests]
+  cover all six protected request headers and standalone 206/304 responses;
+  [encoded Handler tests][encoded-tests] also cover bypass after a cache hit.
+
+### C01 — Keep metadata in the document head
+
+- **Origin:** `719fb5558`, alongside V12.
+- **Problem and design:** Streamed body metadata was inserted outside React's
+  ownership, leaving the previous title/description after client navigation.
+  [Wiki configuration][wiki-config] and [Workshop configuration][workshop-config]
+  retain `htmlLimitedBots: /.*/` to render metadata in the head.
+- **Interaction:** No configuration change. [Locale regressions][locale-tests]
+  check that old descriptions do not survive navigation and language changes.
+
+## Historical implementations that must not be restored
+
+| Former workaround | Recorded replacement | Constraint on future changes |
+| --- | --- | --- |
+| Static RSC cache-header patch | Beta9 completed-response admission, retained by 1.1.0 | Never infer cacheability before the streamed response completes |
+| Custom intercepted-slot persistence | Upstream parallel-route handling adopted in `fccd85d8c` | V14 classifies empty content; it must not become another slot persistence implementation |
+| Custom canonical client-reuse policy from `2c57c7481` | Upstream canonical RSC request helpers adopted in beta9 | V11 extends the existing normalization owner; do not reintroduce parallel application header/cache logic |
+| Public middleware pass-through exception from `a44b63c2b` | 1.1.0 request/response stages in `6a9764a2f` | Routing/access control must still run before shared response reuse |
+| Legacy direct Workers Cache purge path | Official Response Store invalidation | Preserve A01's acceptance check and the existing caller's retry responsibility |
+
+The installation manifest is separate from these runtime/wire contracts. Its
+schema and capability tuple are current-only package metadata, installed together
+with the patch and lockfile. Schema 14 is not a new browser, database, or stored
+application protocol version.
+
+## Recorded regression review
+
+### Results for the reviewed patch hashes
+
+The following gates passed during the implementation/combination review on
+2026-10-18. This documentation pass checked their saved output and patch identity;
+it did not rerun the full suites solely for prose changes.
+
+| Gate | Recorded result | What it establishes |
+| --- | --- | --- |
+| Vinext and adapter focused suites | 11 files, 90 tests passed | Installed patch behavior, admission, identities, projection, scope isolation and adapter contracts |
+| `pnpm check` | 43 static-check tasks and 36 test tasks successful | Repository type/lint/boundary checks and configured unit/workflow gates; some tasks used Turbo cache |
+| Wiki unit tests within the full gate | 1,843 passed, 34 skipped | Current configured Wiki unit coverage; skipped provider tests are not accepted as passed |
+| Workshop unit tests within the full gate | 5,668 passed, 3 skipped | Current configured Workshop unit coverage |
+| `pnpm build:cloudflare` | 5 tasks successful | Current default build and artifact constraints |
+| Wiki production-artifact browser selection | 18 passed in Chromium | Loading/skeleton routing, cache representations, locale/query/history, empty/active modal behavior |
+| Workshop production-artifact browser selection | 5 passed in Chromium | Known shell, completed prefetch, unresolved-target preservation and private route/API behavior |
+| Final E2E typecheck/lint and diff integrity | Passed | Final test edits typecheck/lint; no unresolved conflict or whitespace errors |
+| Installation/merge integrity | Passed | Both patch hashes agree with the lockfile; fourteen installed capabilities; UI runtime hunks and both restored cache hunks preserved |
+
+The earlier HTTP replay used real source-state headers and the framework's
+`createRscRequestUrl()`, without test-side canonicalization. English and Chinese
+variants of Lore, Fortunes, Gallery and Changelog, for both full RSC and loading
+shells, produced sixteen MISS -> HIT -> HIT sequences with identical body hashes
+within each sequence. The combined review retained the same server correction
+and reran the built Lore/Fortunes shell and full-response separation regressions.
+This does not claim byte equality across different builds.
+
+### Behavioral requirements retained by the browser tests
+
+| Scenario | Required observable result |
+| --- | --- |
+| Known target loading shell; full navigation response held | The target's correct skeleton appears before the response; Gallery geometry and scroll remain correct |
+| Another route's prefetch is warm; target remains unresolved | Current content remains visible; no unrelated skeleton replaces it |
+| Completed full prefetch | Navigation reuses it without another complete target request |
+| Full prefetch plus loading-only prefetch | At most the expected one request per representation; clicking does not refetch the same representation |
+| Empty modal, then open/switch/close | Ordinary requests omit mounted context; active modal requests retain it; closing restores ordinary context |
+| Locale refresh and browser history | Settings/input state survives; SSR and navigated text use the selected language; hidden locale paths do not leak into public navigation |
+| Query and encoded URL variants | Controls follow the committed URL; Handler-observable URL variants remain separately keyed |
+| Dynamic/private/error response or actual slot context | Shared-cache admission remains rejected |
+
+Test repairs made during the review preserved these requirements: language tests
+select the combobox in the active Settings panel instead of an obsolete label;
+modal tests distinguish `aria-modal="true"` content from notification dialogs;
+loading tests hold an actual navigation response after obtaining a known shell
+instead of assuming network throttling will necessarily expose a fallback on HIT.
+
+### Reproduction entrypoints
+
+The focused suites live under `apps/wiki/tooling/platform`. Run the eleven
+`vinext-*.test.ts`/capability-verifier files linked by this document using the
+Wiki `vitest run` command. Use the existing root `pnpm check` and
+`pnpm build:cloudflare` gates when the runtime patch changes.
+
+For the recorded Wiki browser selection, first start a fresh Cloudflare production
+artifact with appropriate local runtime configuration, then set
+`PLAYWRIGHT_BASE_URL` to that local server. A Vite development server or an
+unidentified existing listener is not equivalent evidence. The review's Wiki
+runtime used local Response Store resources and synthetic service configuration;
+its temporary launcher is not a checked-in fixture or a deployment command.
+
+```sh
+DAOYUAN_PREFETCH_BUDGET_E2E=true pnpm exec playwright test \
+  e2e/wiki-prefetch-budget.spec.ts \
+  e2e/gallery-query-state.spec.ts \
+  e2e/locale-routing.spec.ts \
+  e2e/wiki-scroll-navigation.spec.ts \
+  e2e/gallery-modal-routing.spec.ts \
+  --grep 'production Wiki prefetch budget|Wiki locale|Chinese modal|gallery loading stays|reopening the same route modal|first Gallery modal|restores gallery sorting|Gallery modal keeps background state|changelog linked history' \
+  --workers=1
+
+pnpm --filter @daoyuan/workshop test:e2e:cloudflare-preview \
+  --project chromium \
+  --grep 'completed prefetch|known Configuration loading shell|keeps admin content|loads the private Review route|fails the Authoring API closed'
+```
+
+The [Workshop runner][workshop-runner] builds a fresh artifact, seeds local signed
+Registry fixtures, checks public HTTP/cache semantics, and runs the selected
+browser tests. Temporary logs are not a durable acceptance artifact; preserve new
+results against a commit/patch hash when updating this record.
+
+## Remaining verification boundaries
+
+- **Deployed edge behavior:** Same-POP edge hits, native edge purge acceptance,
+  active deployed versions and CPU reduction were not established by this local
+  review. HTML hits cannot stand in for RSC evidence. Keep requests, representation,
+  source headers, POP and body identity explicit in a later authorized edge check.
+- **Browser scope:** The recorded integration selections use Chromium. They do
+  not establish exhaustive WebKit, mobile WebView or mixed-deployment acceptance.
+- **External providers:** Local storage/service fixtures and deliberately absent
+  sessions exercise contracts, not real Redis/Discord credentials or provider availability.
+- **Old clients:** A client still sending actual mounted-slot context remains
+  no-store. Unknown or pending slot content is intentionally conservative; the
+  patch does not promise every prefetch becomes cacheable.
+- **Delivery versus deployment:** The file-introduction commit contains V14 and
+  the V11 extension; the preceding UI merge alone does not. Record any later
+  deployment and its acceptance separately.
+
+## Maintenance and retirement
+
+When an upstream version or local hunk changes, trace its actual consumers and
+update the affected capability entry, provenance, and evidence hash. Keep all
+independent negative cases; a passing cache-hit test does not replace skeleton,
+interception, privacy, failure, or recovery coverage.
+
+Retire a local capability only when the upstream implementation provides the
+same behavior and its linked regressions pass against the installed replacement.
+Update the patch, lockfile, manifest/verifier and short inventory together. For
+projection or loading changes, exercise the real generated manifest and pending
+browser transition. For cache changes, exercise the owning response stage/store
+and distinguish local backing-store evidence from deployed edge evidence.
+
+| Review date | Baseline / change | Outcome and next update |
+| --- | --- | --- |
+| 2026-10-18 | `792372e92` plus the two reviewed uncommitted cache corrections; hashes above | No remaining newly introduced product regression found in the recorded scope; this remains the pre-commit review snapshot. |
+| 2026-10-18 | Commit introducing this file, identified by the Git query above | V11 extension, V14, regression tests and this tracking record delivered together locally. No push or deployment. |
+
+[patch-index]: ../../patches/README.md
+[vinext-patch]: ../../patches/vinext@1.1.0.patch
+[cf-patch]: ../../patches/@vinext__cloudflare@1.1.0.patch
+[lockfile]: ../../pnpm-lock.yaml
+[verifier]: ../../apps/wiki/tooling/platform/verify-vinext-patches.ts
+[wiki-runtime]: ../architecture/wiki-cloudflare-runtime.md
+[prefetch-tests]: ../../apps/wiki/tooling/platform/vinext-prefetch-cache.test.ts
+[interception-tests]: ../../apps/wiki/tooling/platform/vinext-interception-ownership.test.ts
+[manifest-tests]: ../../apps/wiki/tooling/platform/vinext-browser-route-manifest.test.ts
+[admission-tests]: ../../apps/wiki/tooling/platform/vinext-cdn-admission.test.ts
+[scope-tests]: ../../apps/wiki/tooling/platform/vinext-request-scopes.test.ts
+[encoded-tests]: ../../apps/wiki/tooling/platform/vinext-encoded-route-cache.test.ts
+[locale-cache-tests]: ../../apps/wiki/tooling/platform/vinext-locale-cache.test.ts
+[canonical-tests]: ../../apps/wiki/tooling/platform/vinext-canonical-rsc-request.test.ts
+[json-tests]: ../../apps/wiki/src/app/testing/integration/public-json-cache.test.ts
+[invalidation-tests]: ../../apps/wiki/tooling/platform/vinext-response-store-invalidation.test.ts
+[transport-tests]: ../../apps/wiki/tooling/platform/vinext-response-store-transport.test.ts
+[budget-tests]: ../../e2e/wiki-prefetch-budget.spec.ts
+[modal-tests]: ../../e2e/gallery-modal-routing.spec.ts
+[scroll-tests]: ../../e2e/wiki-scroll-navigation.spec.ts
+[query-tests]: ../../e2e/gallery-query-state.spec.ts
+[locale-tests]: ../../e2e/locale-routing.spec.ts
+[workshop-browser-tests]: ../../apps/workshop/tooling/browser-fixtures/cloudflare-preview/preview-worker.spec.ts
+[workshop-runner]: ../../apps/workshop/tooling/browser-fixtures/cloudflare-preview/run-preview.ts
+[wiki-config]: ../../apps/wiki/next.config.mjs
+[workshop-config]: ../../apps/workshop/next.config.mjs
