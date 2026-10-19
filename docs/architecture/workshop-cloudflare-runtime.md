@@ -40,6 +40,8 @@ vinext 1.1.0 official self-contained Response Store uses independent CACHE_BODIE
 
 Pointer ordinary GET keeps 60-second shared policy/browser revalidation, strong ETag/no-transform. Registry public tags/TTL follow owning cache spec. Invalidation updates durable store and edge through the same data adapter; unaccepted edge invalidation throws for existing Queue/Workflow retry, never premature ack. Browser vs internal TTL is separate and storage headers are hidden; use X-Vinext-Cache with historical CF-Cache-Status fallback.
 
+`pnpm workshop:smoke:revalidation:preview` (or `:production`) verifies HTML and full-navigation RSC independently. Each representation must establish a same-colo `HIT -> MISS|EXPIRED -> HIT` transition after a Registry Queue trigger; the RSC probe uses `?_rsc`, `Accept: text/x-component` and `RSC: 1`, and rejects an HTML response even if its cache header reports a hit.
+
 Three cleanup queues cover asset expiry, asset GC and publication cleanup; fourth Registry metadata queue owns publication wake-up. Business ledger commits precede send. Normal drain immediately continues through queue; Cron repairs outbox/overdue/renewal, not a parallel state store. Ten-minute recovery only handles stopped expired executions under fence/cooldown/attempt bounds. Scheduled/workflow/background tasks retain typed error/privacy boundaries and never rely on request lifetime for durable result.
 
 Preview cache readback on 2026-10-12 proved public directory/configuration/API HIT→MISS→HIT, query identity isolation and pointer conditional 304/BYPASS followed by 200/HIT. Production cache buckets were precreated without production rollout. This is verification evidence, not standing deployment authority.

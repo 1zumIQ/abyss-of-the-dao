@@ -17,7 +17,9 @@ function cacheResponse(
     responseStoreStatus?: string;
   }> = {},
 ): Response {
-  return new Response('<!doctype html><title>Workshop</title>', {
+  return new Response(overrides.contentType === 'text/x-component'
+    ? '0:{"title":"Workshop"}\n'
+    : '<!doctype html><title>Workshop</title>', {
     status: overrides.status ?? 200,
     headers: {
       'CF-Cache-Status': cacheStatus,
@@ -40,6 +42,42 @@ function sequenceFetch(responses: readonly Response[]) {
 }
 
 describe('Workshop consumer revalidation smoke', () => {
+  it('verifies full RSC navigation invalidation independently of HTML', async () => {
+    const fetchImplementation = sequenceFetch(['HIT', 'MISS', 'HIT'].map((status, index) => (
+      cacheResponse('DYNAMIC', `f${index}-NRT`, {
+        contentType: 'text/x-component', responseStoreStatus: status,
+      })
+    )));
+
+    const result = await runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      representation: 'rsc',
+      publish: async () => undefined,
+      fetchImplementation,
+      wait: async () => undefined,
+    });
+
+    expect(result.url).toBe(`${PUBLIC_URL}?_rsc`);
+    expect([result.baseline.cacheStatus, result.invalidation.cacheStatus, result.refill.cacheStatus])
+      .toEqual(['HIT', 'MISS', 'HIT']);
+    const headers = new Headers(fetchImplementation.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('accept')).toBe('text/x-component');
+    expect(headers.get('rsc')).toBe('1');
+    expect(headers.has('next-router-state-tree')).toBe(false);
+  });
+
+  it('rejects an HTML cache HIT when probing RSC before publishing', async () => {
+    const publish = vi.fn(async () => undefined);
+    await expect(runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      representation: 'rsc',
+      publish,
+      fetchImplementation: sequenceFetch([cacheResponse('HIT', 'a1-SJC')]),
+      wait: async () => undefined,
+    })).rejects.toThrow('expected text/x-component');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('observes Response Store while the outer Worker remains uncached', async () => {
     const result = await runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
