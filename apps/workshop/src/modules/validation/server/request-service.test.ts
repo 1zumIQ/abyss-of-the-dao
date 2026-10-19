@@ -307,9 +307,7 @@ describe('Workshop validation request service submit outcomes', () => {
   });
 
   it('explicitly dispatches an idempotent queued replay', async () => {
-    const enqueueValidationRun = vi.fn(async () => ({
-      workflowRunId: `validation:${validationRunId}`,
-    }));
+    const enqueueValidationRun = vi.fn(async () => undefined);
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -338,9 +336,7 @@ describe('Workshop validation request service submit outcomes', () => {
       const prepareValidationRun = vi.fn<
         WorkshopValidationService<typeof transaction>['prepareValidationRun']
       >(async () => ({ validationRunId, created: true, run }));
-      const enqueueValidationRun = vi.fn(async () => ({
-        workflowRunId: `validation:${validationRunId}`,
-      }));
+      const enqueueValidationRun = vi.fn(async () => undefined);
       const promoteValidatedSubmission = vi.fn<
         WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
       >(async () => {
