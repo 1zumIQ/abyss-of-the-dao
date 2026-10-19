@@ -18,10 +18,11 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LocateFixed, Maximize, Minus, Plus } from 'lucide-react';
+import { LocateFixed, Map, Maximize, Minus, Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -154,6 +155,7 @@ function DependencyGraphFlow({
 }>) {
   const t = useTranslations(localPreviewGraphMessages);
   const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
+  const disclosureName = useId();
   const { fitView, viewportInitialized, zoomIn, zoomOut } = useReactFlow<
     DependencyGraphFlowNode,
     DependencyGraphFlowEdge
@@ -371,6 +373,10 @@ function DependencyGraphFlow({
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
     if (event.key === 'Escape') clearSelection();
+    // React Flow's window-level Space handler otherwise cancels native disclosure activation.
+    if (event.key === ' ' && event.target instanceof HTMLElement && event.target.tagName === 'SUMMARY') {
+      event.stopPropagation();
+    }
   }, [clearSelection]);
 
   const handlePaneClick = clearSelection;
@@ -445,7 +451,7 @@ function DependencyGraphFlow({
         zoomOnScroll
       >
         <Panel position="top-left">
-          <DependencyGraphLegend defaultOpen={!compact} />
+          <DependencyGraphLegend defaultOpen={!compact} disclosureName={disclosureName} />
         </Panel>
         <Panel
           aria-label={t("dependency_view_controls")}
@@ -493,17 +499,32 @@ function DependencyGraphFlow({
             <LocateFixed aria-hidden="true" />
           </button>
         </Panel>
-        <MiniMap
-          aria-label={t("dependency_minimap")}
-          className={styles.dependencyGraph__minimap}
-          nodeColor={(node: DependencyGraphFlowNode) => (
-            node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
-          )}
-          nodeStrokeColor="var(--line-strong)"
-          pannable
-          position="bottom-left"
-          zoomable
-        />
+        <Panel position="bottom-left">
+          <details className={styles.dependencyGraph__minimapDisclosure} name={disclosureName} open={compact}>
+            <summary
+              aria-label={t("toggle_minimap")}
+              className={styles.dependencyGraph__minimapToggle}
+              title={t("toggle_minimap")}
+            >
+              <span className={styles.dependencyGraph__minimapExpand}>
+                <Map aria-hidden="true" />{t("minimap")}
+              </span>
+              <span className={styles.dependencyGraph__minimapMinimize}>
+                <Minus aria-hidden="true" />
+              </span>
+            </summary>
+            <MiniMap
+              aria-label={t("dependency_minimap")}
+              className={styles.dependencyGraph__minimap}
+              nodeColor={(node: DependencyGraphFlowNode) => (
+                node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
+              )}
+              nodeStrokeColor="var(--line-strong)"
+              pannable
+              zoomable
+            />
+          </details>
+        </Panel>
       </ReactFlow>
       {tooltip && tooltipEdge ? (
         <DependencyGraphTooltip

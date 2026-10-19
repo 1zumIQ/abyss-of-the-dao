@@ -78,9 +78,9 @@ test.describe('mobile preview', () => {
 
 for (const viewport of [
   { width: 1440, height: 900 },
-  { width: 1280, height: 600 },
-  { width: 1024, height: 600 },
-  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+  { width: 1024, height: 800 },
+  { width: 800, height: 800 },
   { width: 2724, height: 1712 },
 ]) {
   test(`release content remains reachable around the preview at ${viewport.width}×${viewport.height}`, async ({ page }) => {
@@ -182,7 +182,7 @@ for (const button of ['middle', 'right'] as const) {
 }
 
 test('a short page keeps both preview states and its page action reachable', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${fixture.origin}/?dismissal&expanded=false`);
   const outside = page.getByRole('button', { name: 'Outside action', exact: true });
@@ -202,7 +202,7 @@ test('a short page keeps both preview states and its page action reachable', asy
 });
 
 test.describe('touch preview', () => {
-  test.use({ hasTouch: true, viewport: { width: 1024, height: 600 } });
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 800 } });
 
   test('an outside tap pages the release before dismissing the expanded preview', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -217,7 +217,7 @@ test.describe('touch preview', () => {
 
 for (const width of [800, 1280]) {
   test(`selected preview details paginate without clipping at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 600 });
+    await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(fixture.origin);
     await page.getByRole('group', { name: 'The mountain archive, Installed', exact: true }).click();
@@ -232,3 +232,32 @@ for (const width of [800, 1280]) {
     await expect(previous).toBeDisabled();
   });
 }
+
+test('the legend and minimap stay readable by expanding one at a time at 800×800', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(fixture.origin);
+  await page.getByRole('group', { name: 'The mountain archive, Installed', exact: true }).click();
+  const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+  const minimap = page.getByLabel('Dependency minimap', { exact: true });
+  await expect(minimap).toBeVisible();
+
+  await page.getByText('Legend', { exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(minimap).toBeHidden();
+  for (const label of ['Dependency', 'Conflict', 'Warning', 'Needs attention']) {
+    const explanation = graph.getByText(label, { exact: true });
+    await expect(explanation).toBeInViewport();
+    // Also verify that the visible text is not covered by another canvas control.
+    await explanation.click({ trial: true });
+  }
+
+  const toggleMap = page.getByLabel('Toggle minimap', { exact: true });
+  await toggleMap.focus();
+  await page.keyboard.press('Space');
+  await expect(minimap).toBeVisible();
+  await expect(graph.getByText('Needs attention', { exact: true })).toBeHidden();
+  await toggleMap.click();
+  await expect(minimap).toBeHidden();
+  await expect(page.getByText('Minimap', { exact: true })).toBeVisible();
+});
