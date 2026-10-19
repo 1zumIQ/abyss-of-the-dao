@@ -4,7 +4,6 @@ export * from '@/modules/shell/static-ui';
 export * from './ConfirmDialog';
 export * from './HighRiskConfirmDialog';
 export * from './RefreshActionButton';
-export * from './StatePanel';
 export * from './WorkshopHeader';
 export * from './WorkshopMobileShell';
 export * from './WorkshopNavigationLink';

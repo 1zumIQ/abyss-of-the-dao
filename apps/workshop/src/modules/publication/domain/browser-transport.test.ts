@@ -5,7 +5,7 @@ import {
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryResponseSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
-} from './contracts';
+} from './browser-transport';
 
 const ids = Object.freeze({
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',

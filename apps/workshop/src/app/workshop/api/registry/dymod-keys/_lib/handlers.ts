@@ -15,6 +15,9 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  createDrizzlePublishedSigningKeyIdReader,
+} from '@/modules/registry/server/drizzle-published-signing-key-id-reader';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -142,3 +145,11 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
 
   return Object.freeze({ get, options });
 }
+
+export const workshopDymodKeyRegistryHttpHandlers =
+  createWorkshopDymodKeyRegistryHttpHandlers({
+    environment: process.env,
+    publishedSigningKeyIdReader: createDrizzlePublishedSigningKeyIdReader(
+      process.env,
+    ),
+  });

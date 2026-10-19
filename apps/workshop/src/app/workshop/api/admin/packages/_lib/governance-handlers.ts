@@ -11,6 +11,15 @@ import type {
 } from '@/modules/moderation/server/governance-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  createWorkshopPackageGovernanceRuntime,
+} from '@/modules/moderation/server/governance-runtime';
+import {
+  requirePrimaryAdministrationSession,
+} from '@/modules/administration/server/access-policy';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
@@ -133,3 +142,16 @@ export function createWorkshopPackageGovernanceHttpHandlers(
     },
   });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopPackageGovernanceRuntime> | undefined;
+
+export const workshopPackageGovernanceHttpHandlers =
+  createWorkshopPackageGovernanceHttpHandlers({
+    getRequestService: () => (
+      requestService ??= createWorkshopPackageGovernanceRuntime(requestIdentity)
+    ),
+    requirePrimarySession: requirePrimaryAdministrationSession,
+    environment: process.env,
+  });

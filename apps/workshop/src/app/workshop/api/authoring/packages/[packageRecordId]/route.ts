@@ -1,4 +1,4 @@
-import { workshopAuthoringHttpHandlers } from '../../../_lib/authoring-runtime-handlers';
+import { workshopAuthoringHttpHandlers } from '../../../_lib/authoring-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

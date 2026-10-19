@@ -12,8 +12,8 @@ import {
   WorkshopDataError,
   type WorkshopDataFailureKind,
 } from '@/modules/client-data';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
 
-import { StatePanel } from './StatePanel';
 import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';

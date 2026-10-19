@@ -1,4 +1,4 @@
-import { workshopModerationHttpHandlers } from '../_lib/runtime-handlers';
+import { workshopModerationHttpHandlers } from '../_lib/handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

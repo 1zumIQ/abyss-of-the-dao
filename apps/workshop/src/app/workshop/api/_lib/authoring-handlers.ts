@@ -34,6 +34,12 @@ import {
   type WorkshopEnvironment,
 } from './authoring-mutation-http';
 import { WORKSHOP_API_NO_STORE_HEADERS } from './http';
+import {
+  createWorkshopAuthoringRequestRuntime,
+} from '@/modules/authoring/server/runtime';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 const packageParametersSchema = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
@@ -183,3 +189,14 @@ export function createWorkshopAuthoringHttpHandlers(
     updateRelations,
   });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopAuthoringRequestRuntime> | undefined;
+
+export const workshopAuthoringHttpHandlers = createWorkshopAuthoringHttpHandlers({
+  getRequestService: () => (
+    requestService ??= createWorkshopAuthoringRequestRuntime(requestIdentity)
+  ),
+  environment: process.env,
+});

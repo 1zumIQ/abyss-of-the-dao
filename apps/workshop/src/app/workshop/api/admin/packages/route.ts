@@ -1,4 +1,4 @@
-import { workshopPackageGovernanceHttpHandlers } from './_lib/governance-runtime-handlers';
+import { workshopPackageGovernanceHttpHandlers } from './_lib/governance-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

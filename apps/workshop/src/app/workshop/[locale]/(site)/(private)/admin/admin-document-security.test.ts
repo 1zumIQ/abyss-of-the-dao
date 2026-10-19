@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   workshopCardManifestAdminHttpHandlers,
-} from '../../../../api/admin/card-manifests/_lib/runtime-handlers';
+} from '../../../../api/admin/card-manifests/_lib/handlers';
 
 const cardManifestRuntime = vi.hoisted(() => ({
   readActor: vi.fn(),

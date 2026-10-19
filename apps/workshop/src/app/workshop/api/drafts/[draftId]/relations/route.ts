@@ -1,6 +1,6 @@
 import {
   workshopAuthoringHttpHandlers,
-} from '../../../_lib/authoring-runtime-handlers';
+} from '../../../_lib/authoring-handlers';
 import {
   workshopAuthoringSectionReadHandlers,
 } from '../../../_lib/authoring-section-read-handlers';

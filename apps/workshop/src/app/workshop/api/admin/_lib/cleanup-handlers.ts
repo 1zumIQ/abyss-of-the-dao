@@ -27,6 +27,14 @@ import type {
 } from '@/modules/administration/server/cleanup-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  requirePrimaryAdministrationSession,
+} from '@/modules/administration/server/access-policy';
+import {
+  createWorkshopCleanupAdministrationRuntime,
+} from '@/modules/administration/server/cleanup-runtime';
 
 import {
   WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
@@ -419,3 +427,14 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     reprocessUploadCleanup,
   });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+const requestService = createWorkshopCleanupAdministrationRuntime(requestIdentity);
+
+export const workshopCleanupAdministrationHttpHandlers =
+  createWorkshopCleanupAdministrationHttpHandlers({
+    getRequestService: () => requestService,
+    requirePrimarySession: requirePrimaryAdministrationSession,
+    evaluateMutationRequest: evaluateWorkshopBrowserMutation,
+    environment: process.env,
+  });
