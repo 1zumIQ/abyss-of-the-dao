@@ -311,10 +311,12 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       );
     }
     const deadline = new AbortController();
+    // An intent deadline never exceeds one upload window; the bound also keeps
+    // the timer inside the runtime's 32-bit delay range.
     const timeoutId = setTimeout(() => deadline.abort(new WorkshopImageError(
       'UPLOAD_INTENT_EXPIRED',
       'The image upload exceeded its deadline',
-    )), remainingMs);
+    )), Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
     try {
       return await source.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
     } finally {
