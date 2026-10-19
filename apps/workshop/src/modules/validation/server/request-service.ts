@@ -93,19 +93,7 @@ export function createWorkshopValidationRequestService<Transaction>(
       environment,
     );
     for (const outboxId of mutation.result.cleanupOutboxIds) {
-      try {
-        runFailurePhaseSync('submission_cleanup', () => (
-          deferCleanupOutbox(outboxId, environment ?? process.env)
-        ));
-      } catch (error) {
-        // The committed submission remains successful when fast Queue publication is unavailable.
-        reportWorkshopFailure(error, {
-          boundary: 'http',
-          subsystem: 'validation',
-          operation: 'submit_draft',
-          level: 'warning',
-        }, request);
-      }
+      deferCleanupOutbox(outboxId, environment ?? process.env);
     }
     return mutation.result.outcome;
   }
