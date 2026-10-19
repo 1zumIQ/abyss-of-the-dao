@@ -33,7 +33,7 @@ import {
   AuthoringIssuesProvider,
   useAuthoringValidation,
 } from './AuthoringIssues';
-import { DraftEditorProvider } from '../state';
+import { DraftEditorProvider, useDraftEditorLifecycle } from '../state';
 import { LoadMoreFindingsButton } from './LoadMoreFindingsButton';
 
 const api = vi.hoisted(() => ({
@@ -133,12 +133,6 @@ function FindingsProbe() {
           onLoad={() => { void state.loadMoreFindings(); }}
         />
       ) : null}
-      <button
-        onClick={() => state.replaceValidationRun(validation(secondRunId))}
-        type="button"
-      >
-        next run
-      </button>
     </>
   );
 }
@@ -183,15 +177,16 @@ describe('Authoring validation findings', () => {
       },
     );
 
-    render(
+    const renderRun = (currentEditor: WorkshopAuthoringEditorReadModelV1) => (
       <WorkshopDataProvider>
         <DraftEditorProvider draftId={draftId} revision={7}>
-          <AuthoringIssuesProvider editor={editor()}>
+          <AuthoringIssuesProvider editor={currentEditor}>
             <FindingsProbe />
           </AuthoringIssuesProvider>
         </DraftEditorProvider>
-      </WorkshopDataProvider>,
+      </WorkshopDataProvider>
     );
+    const view = render(renderRun(editor()));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Load more issues/ }));
@@ -204,7 +199,7 @@ describe('Authoring validation findings', () => {
     expect(screen.queryByRole('button', { name: /^Load more issues/ })).not.toBeInTheDocument();
 
     currentRunId = secondRunId;
-    fireEvent.click(screen.getByRole('button', { name: 'next run' }));
+    view.rerender(renderRun(editor(validation(secondRunId))));
     expect(await screen.findByText('new run')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText('first page')).not.toBeInTheDocument();
@@ -268,6 +263,45 @@ describe('Authoring validation run polling', () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('adopts and polls the run a release command reported to the editor', async () => {
+    api.getValidationRun.mockResolvedValue(validation(secondRunId));
+    const currentEditor = editor(validation(firstRunId));
+    function ReleaseCommandProbe() {
+      const { applyReleaseCommand } = useDraftEditorLifecycle();
+      return (
+        <button
+          onClick={() => applyReleaseCommand({
+            command: 'validate_draft',
+            run: queuedValidation(secondRunId),
+          })}
+          type="button"
+        >
+          report run
+        </button>
+      );
+    }
+    render(
+      <WorkshopDataProvider>
+        <DraftEditorProvider draftId={draftId} editor={currentEditor} revision={7}>
+          <AuthoringIssuesProvider editor={currentEditor}>
+            <ValidationProbe />
+            <ReleaseCommandProbe />
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </WorkshopDataProvider>,
+    );
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'report run' }));
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('queued:false');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledWith(secondRunId);
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
   });
 
   it('recovers polling when a retry timer fires while the tab is hidden', async () => {

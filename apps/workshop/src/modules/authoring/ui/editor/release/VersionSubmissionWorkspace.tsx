@@ -362,7 +362,7 @@ export function VersionSubmissionWorkspace({
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const {
-    applySubmittedDraft,
+    applyReleaseCommand,
     editor: lifecycleEditor,
     refreshEditor,
     replaceEditor,
@@ -426,10 +426,9 @@ export function VersionSubmissionWorkspace({
     try {
       await releaseController.structural('validate_draft', async (expectedRevision) => {
         const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
-        validationState.replaceValidationRun(nextRun);
+        applyReleaseCommand({ command: 'validate_draft', run: nextRun });
         return { revision: nextRun.revision };
       });
-      revalidateAuthoringDashboard();
     } catch (error) {
       setNotice({
         tone: 'error',
@@ -447,7 +446,7 @@ export function VersionSubmissionWorkspace({
     try {
       await releaseController.structural('submit_draft', async (expectedRevision) => {
         const outcome = await submitDraft(editor.draft.draftId, expectedRevision);
-        validationState.replaceValidationRun(outcome.validation);
+        applyReleaseCommand({ command: 'submit_draft', outcome });
         if (
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
@@ -455,12 +454,10 @@ export function VersionSubmissionWorkspace({
           setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code, operation: 'submit_draft' });
         }
         if (outcome.outcome === 'submitted') {
-          applySubmittedDraft(outcome);
           setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
         }
         return { revision: outcome.validation.revision };
       });
-      revalidateAuthoringDashboard();
     } catch (error) {
       setNotice({
         tone: 'error',
