@@ -13,20 +13,16 @@ import {
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { Check, MessageSquarePlus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
-import {
-  MAX_REVIEW_FEEDBACK_ITEMS,
-  reviewDecisionTransportCodec,
-} from '@/modules/review/domain';
+import { reviewDecisionTransportCodec } from '@/modules/review/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
   buildApproveCommand,
   buildRejectCommand,
-  createEmptyFeedbackDraft,
   type FeedbackDraft,
   type ReviewLocatorOptions,
 } from './commands';
@@ -41,12 +37,9 @@ import {
 import {
   RefreshActionButton,
 } from '@/modules/shell/ui/RefreshActionButton';
-import {
-  executeReviewCommand,
-  refreshReviewProjection,
-} from './command-outcome';
-import { FeedbackLocatorEditor } from './feedback-locator-editor';
 import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
+import { ReviewFeedbackList } from './review-feedback-list';
+import { useReviewCommand } from './use-review-command';
 
 type ReviewDecisionFormProps = Readonly<{
   disabled?: boolean;
@@ -85,131 +78,65 @@ export function ReviewDecisionForm({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
-  const feedbackCounter = useRef(0);
-  const submissionPending = useRef(false);
   const approveTrigger = useRef<HTMLButtonElement>(null);
   const rejectTrigger = useRef<HTMLButtonElement>(null);
-  const addFeedbackTrigger = useRef<HTMLButtonElement>(null);
-  const feedbackRemoveTriggers = useRef(new Map<string, HTMLButtonElement>());
-  const pendingFeedbackFocus = useRef<string | 'add' | null>(null);
   const confirmationAction = useRef<'approve' | 'reject'>('approve');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<readonly FeedbackDraft[]>([]);
-  const [pendingAction, setPendingAction] = useState<'approve' | 'reject' | null>(null);
-  const [committedAction, setCommittedAction] = useState<
-    'approve' | 'reject' | null
-  >(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const [failure, setFailure] = useState<WorkshopMutationError | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [preparationMessage, setPreparationMessage] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  const command = useReviewCommand<'approve' | 'reject'>({
+    disabled,
+    refreshProjections: () => Promise.all(
+      workshopDataInvalidations.reviewDecisionChanged(submissionId)
+        .map((key) => mutate(key)),
+    ),
+  });
+  const { state } = command;
 
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
     if (disabled && prepared !== null) setPrepared(null);
   }
 
-  useEffect(() => {
-    const pending = pendingFeedbackFocus.current;
-    if (pending === null) return;
-    pendingFeedbackFocus.current = null;
-    const target = pending === 'add'
-      ? addFeedbackTrigger.current
-      : feedbackRemoveTriggers.current.get(pending);
-    target?.focus({ preventScroll: true });
-  }, [feedback]);
-
-  function addFeedback(): void {
-    if (feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS) return;
-    feedbackCounter.current += 1;
-    const draft = createEmptyFeedbackDraft(String(feedbackCounter.current));
-    setFeedback((current) => [...current, draft]);
+  function submitDecision(decision: PreparedReviewDecision): void {
+    setPreparationMessage(null);
+    void command.submit(decision.action, () => sendWorkshopMutation({
+      pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
+      body: decision.command,
+      responseSchema: reviewDecisionTransportCodec.decodedSchema,
+    }));
   }
 
-  function updateFeedback(next: FeedbackDraft): void {
-    setFeedback((current) => current.map((item) => (
-      item.key === next.key ? next : item
-    )));
-  }
-
-  function removeFeedback(key: string): void {
-    const removedIndex = feedback.findIndex((item) => item.key === key);
-    if (removedIndex < 0) return;
-    const focusTarget = feedback[removedIndex + 1] ?? feedback[removedIndex - 1];
-    pendingFeedbackFocus.current = focusTarget?.key ?? 'add';
-    setFeedback((current) => current.filter((item) => item.key !== key));
-  }
-
-  async function submitDecision(
-    action: 'approve' | 'reject',
-    command: unknown,
-  ): Promise<void> {
-    if (disabled || submissionPending.current || committedAction !== null) return;
-    submissionPending.current = true;
-    setPendingAction(action);
-    setMessage(null);
-    setFailure(null);
-    setRefreshFailed(false);
-    const outcome = await executeReviewCommand(() => sendWorkshopMutation({
-        pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
-        body: command,
-        responseSchema: reviewDecisionTransportCodec.decodedSchema,
-      }));
-    setPendingAction(null);
-
-    if (outcome.status === 'failed') {
-      submissionPending.current = false;
-      setFailure(outcome.error instanceof WorkshopMutationError ? outcome.error : null);
-      setMessage(presentReviewDecisionFailure(outcome.error, locale));
-      return;
-    }
-
-    const committedMessage = action === 'approve'
+  function presentCommandMessage(): string | null {
+    if (state.status === 'failed') return presentReviewDecisionFailure(state.error, locale);
+    if (state.status !== 'committed') return null;
+    const committedMessage = state.action === 'approve'
       ? translateCopy("reviewdecisionform.approvalSavedPublicationStartsAutomatically")
       : translateCopy("reviewdecisionform.rejectionAndPreciseFeedbackSaved");
-    setCommittedAction(action);
-    setMessage(committedMessage);
-    setRefreshing(true);
-    const refresh = await refreshReviewProjection(() => Promise.all(
-      workshopDataInvalidations.reviewDecisionChanged(submissionId)
-        .map((key) => mutate(key)),
-    ));
-    setRefreshing(false);
-    submissionPending.current = false;
-    if (refresh.status === 'failed') {
-      setRefreshFailed(true);
-      setMessage(
-        translateCopy("reviewdecisionform.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) }),
-      );
+    switch (state.projection) {
+      case 'current':
+        return committedMessage;
+      case 'stale':
+        return translateCopy("reviewdecisionform.theLatestStateCouldNotBeLoadedReloadOnly", { value1: String(committedMessage) });
+      case 'reloaded':
+        return translateCopy("reviewdecisionform.reviewDecisionSavedLatestStateReloaded");
     }
   }
 
-  async function refreshCommittedDecision(): Promise<void> {
-    if (refreshing || committedAction === null) return;
-    setRefreshing(true);
-    const refresh = await refreshReviewProjection(() => Promise.all(
-      workshopDataInvalidations.reviewDecisionChanged(submissionId)
-        .map((key) => mutate(key)),
-    ));
-    setRefreshing(false);
-    if (refresh.status === 'failed') {
-      setRefreshFailed(true);
-      return;
-    }
-    setRefreshFailed(false);
-    setMessage(translateCopy("reviewdecisionform.reviewDecisionSavedLatestStateReloaded"));
+  function startPreparation(action: 'approve' | 'reject'): void {
+    confirmationAction.current = action;
+    setPreparationMessage(null);
+    command.dismissFailure();
   }
 
   function prepareApprove(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (disabled) return;
     try {
-      confirmationAction.current = 'approve';
-      setMessage(null);
-      setFailure(null);
+      startPreparation('approve');
       setPrepared({
         action: 'approve',
         command: buildApproveCommand({
@@ -218,7 +145,7 @@ export function ReviewDecisionForm({
         }),
       });
     } catch {
-      setMessage(translateCopy("reviewdecisionform.approvalNotesDoNotMeetRequirementsCheckThemAnd"));
+      setPreparationMessage(translateCopy("reviewdecisionform.approvalNotesDoNotMeetRequirementsCheckThemAnd"));
     }
   }
 
@@ -226,9 +153,7 @@ export function ReviewDecisionForm({
     event.preventDefault();
     if (disabled) return;
     try {
-      confirmationAction.current = 'reject';
-      setMessage(null);
-      setFailure(null);
+      startPreparation('reject');
       setPrepared({
         action: 'reject',
         command: buildRejectCommand({
@@ -238,7 +163,7 @@ export function ReviewDecisionForm({
         }),
       });
     } catch (error) {
-      setMessage(
+      setPreparationMessage(
         error instanceof TypeError
           ? error.message
           : translateCopy("reviewdecisionform.enterARejectionReasonAndCheckEachFeedbackTarget"),
@@ -246,8 +171,14 @@ export function ReviewDecisionForm({
     }
   }
 
+  const pendingAction = state.status === 'pending' ? state.action : null;
+  const committedAction = state.status === 'committed' ? state.action : null;
   const pending = pendingAction !== null;
   const commandDisabled = disabled || pending || committedAction !== null;
+  const message = preparationMessage ?? presentCommandMessage();
+  const failure = state.status === 'failed' && state.error instanceof WorkshopMutationError
+    ? state.error
+    : null;
 
   return (
     <section
@@ -315,46 +246,12 @@ export function ReviewDecisionForm({
 
             <Separator />
 
-            <div className="c-review-form">
-              <div className="c-review-feedback-group__head">
-                <div>
-                  <h4 className="c-review-feedback-group__title">{translateCopy("reviewdecisionform.preciseFeedbackOptional")}</h4>
-                  <p className="c-review-message">
-                    {translateCopy("reviewdecisionform.locationFeedbackIsSentToTheAuthorWithThe")}</p>
-                </div>
-                <Button
-                  aria-label={translateCopy("reviewdecisionform.addLocationIssue")}
-                  disabled={
-                    commandDisabled
-                    || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS
-                  }
-                  onClick={addFeedback}
-                  ref={addFeedbackTrigger}
-                  type="button"
-                  variant="outline"
-                >
-                  <MessageSquarePlus aria-hidden="true" data-icon="inline-start" />
-                  {translateCopy("reviewdecisionform.addIssue")}</Button>
-              </div>
-              {feedback.length > 0 ? (
-                <ul className="c-review-feedback-list">
-                  {feedback.map((item, index) => (
-                    <FeedbackLocatorEditor
-                      feedback={item}
-                      key={item.key}
-                      onChange={updateFeedback}
-                      onRemove={() => removeFeedback(item.key)}
-                      options={locatorOptions}
-                      removeButtonLabel={translateCopy("reviewdecisionform.removeLocationIssue", { value1: String(index + 1) })}
-                      removeButtonRef={(node) => {
-                        if (node) feedbackRemoveTriggers.current.set(item.key, node);
-                        else feedbackRemoveTriggers.current.delete(item.key);
-                      }}
-                    />
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+            <ReviewFeedbackList
+              disabled={commandDisabled}
+              feedback={feedback}
+              onChange={setFeedback}
+              options={locatorOptions}
+            />
 
             <div className="c-review-actions">
               <Button
@@ -384,12 +281,12 @@ export function ReviewDecisionForm({
         {failure ? (
           <WorkshopFailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />
         ) : null}
-        {committedAction !== null && refreshFailed ? (
+        {state.status === 'committed' && state.projection === 'stale' ? (
           <div className="c-review-actions">
             <RefreshActionButton
               label={translateCopy("reviewdecisionform.reloadSavedDecision")}
-              onClick={refreshCommittedDecision}
-              pending={refreshing}
+              onClick={command.reloadCommitted}
+              pending={state.refreshing}
               pendingLabel={translateCopy("reviewdecisionform.reloadingSavedDecision")}
             />
           </div>
@@ -408,7 +305,7 @@ export function ReviewDecisionForm({
           if (disabled || !prepared) return;
           const decision = prepared;
           setPrepared(null);
-          void submitDecision(decision.action, decision.command);
+          submitDecision(decision);
         }}
         onOpenChange={(open) => {
           if (disabled) {
