@@ -3,7 +3,6 @@ import 'server-only';
 import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
 import { WorkshopIdentityError } from '@/modules/identity/domain/contracts';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import { z } from 'zod';
 
 import {
   workshopAuthoringHttpError,
@@ -30,18 +29,6 @@ export function preflightAuthoringRead(
     return workshopAuthoringHttpError('INVALID_REQUEST', 400);
   }
   return null;
-}
-
-export async function readAuthoringParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function mapAuthoringReadError(error: unknown) {

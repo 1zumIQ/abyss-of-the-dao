@@ -10,10 +10,7 @@ import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@/modules/authori
 import type { z } from 'zod';
 
 import { workshopAuthoringHttpError } from './authoring-http';
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from './browser-mutation';
+import { rejectWorkshopBrowserMutation } from './browser-mutation';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   hasNoQueryParameters,
@@ -38,18 +35,6 @@ export type AuthoringMutationBody = Readonly<{
   schemaVersion: 1 | 2;
   data: object;
 }>;
-
-export async function readAuthoringParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 export function assembleAuthoringCommand<Command>(
   schema: z.ZodType<Command>,
@@ -77,20 +62,11 @@ export async function readAuthoringCommand<Command>(
     return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND', 404) };
   }
 
-  const guard = evaluateWorkshopBrowserMutation(request, environment);
-  if (!guard.ok) {
-    return {
-      ok: false,
-      response: guard.reason === 'CONFIGURATION_INVALID'
-        ? reportWorkshopBrowserMutationConfigurationFailure(
-          request,
-          workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503),
-          'authoring',
-          operation,
-        )
-        : workshopAuthoringHttpError('FORBIDDEN', 403),
-    };
-  }
+  const rejected = rejectWorkshopBrowserMutation(
+    request, environment, 'authoring', operation,
+    code => workshopAuthoringHttpError(code, code === 'FORBIDDEN' ? 403 : 503),
+  );
+  if (rejected) return { ok: false, response: rejected };
   if (request.method !== method || !hasNoQueryParameters(request)) {
     return { ok: false, response: workshopAuthoringHttpError('INVALID_REQUEST', 400) };
   }

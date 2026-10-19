@@ -5,6 +5,7 @@ import { workshopAuthoringValidationFindingsPageSchemaV1 } from '@/modules/autho
 import { readAuthoringValidationFindings } from '@/modules/authoring/server/editor-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { z } from 'zod';
+import { readWorkshopRouteParameters } from './http';
 
 import {
   workshopAuthoringDataResponse,
@@ -12,7 +13,6 @@ import {
 } from './authoring-http';
 import {
   preflightAuthoringRead,
-  readAuthoringParameters,
   reportAuthoringReadError,
   type DynamicParameters,
 } from './authoring-read-http';
@@ -35,7 +35,7 @@ export async function getWorkshopAuthoringValidationFindings(
 ): Promise<Response> {
   const rejected = preflightAuthoringRead(request, process.env, true);
   if (rejected) return rejected;
-  const parameters = await readAuthoringParameters(params, draftParametersSchema);
+  const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
   const offset = readFindingsOffset(request);
   if (!parameters || offset === null) {
     return workshopAuthoringHttpError('INVALID_REQUEST', 400);

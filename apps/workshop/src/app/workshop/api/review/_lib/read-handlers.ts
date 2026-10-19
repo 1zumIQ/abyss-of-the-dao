@@ -25,7 +25,10 @@ import {
 import {
   projectAuthorSubmissionRejectionTransport,
 } from '@/modules/review/server/transport';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
@@ -68,18 +71,6 @@ const REVIEW_SOURCE_HEADERS = Object.freeze({
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 function parseSubmissionSectionQuery(
   request: Request,
@@ -202,7 +193,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     const search = new URL(request.url).searchParams;
     const includeInitialSections = search.get('include') === 'initial-sections';
@@ -238,7 +229,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     const query = parseSubmissionSectionQuery(request);
     if (!query) return workshopReviewHttpError('INVALID_REQUEST');
@@ -275,7 +266,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     try {
@@ -312,7 +303,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return workshopReviewHeadResponse(request, unavailable);
-    const parameters = await readParameters(params, submissionEntryParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionEntryParametersSchema);
     if (!parameters) {
       return workshopReviewHeadResponse(request, workshopReviewHttpError('NOT_FOUND'));
     }
@@ -363,7 +354,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionStyleParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionStyleParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     try {
@@ -403,7 +394,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     try {
@@ -437,7 +428,7 @@ const environment: WorkshopEnvironment = process.env;
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const parameters = await readParameters(params, submissionParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     try {

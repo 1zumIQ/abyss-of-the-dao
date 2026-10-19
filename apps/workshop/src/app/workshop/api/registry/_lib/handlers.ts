@@ -3,7 +3,10 @@ import 'server-only';
 import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
 import {
   WorkshopRegistryProtocolSchemaVersion,
@@ -141,18 +144,6 @@ export type WorkshopRegistryHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopRegistryRouteService;
 }>;
 
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 function exactReleaseMatchesRequest(
   release: PublicExactReleaseDetailV2,
   input: WorkshopRegistryReleaseInput,
@@ -242,7 +233,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, packageParametersSchema);
+    const input = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -277,7 +268,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, packageParametersSchema);
+    const input = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -312,7 +303,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -347,7 +338,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -385,7 +376,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -414,7 +405,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -448,7 +439,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -480,7 +471,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
+    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -525,7 +516,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, publisherParametersSchema);
+    const input = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
       return workshopRegistryHttpError('INVALID_REQUEST');
@@ -557,7 +548,7 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const input = await readParameters(params, publisherParametersSchema);
+    const input = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!input) return workshopRegistryHttpError('NOT_FOUND');
     if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
     const query = parseWorkshopRegistryPublisherPackageListQuery(request);

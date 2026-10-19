@@ -28,7 +28,10 @@ import {
   requireVisibleReviewAccess,
   unwrapReviewPersistence,
 } from '@/modules/review/server/review-access';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { z } from 'zod';
@@ -66,17 +69,6 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const assetPersistence = createDrizzleWorkshopReviewAssetPersistence();
 
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<{ submissionId: string; assetId: string } | null> {
-  try {
-    const parsed = submissionAssetParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 function authenticationRequired(): WorkshopIdentityError {
   return new WorkshopIdentityError(
     'AUTHENTICATION_REQUIRED',
@@ -98,7 +90,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopReviewHttpError('NOT_FOUND');
   }
-  const parameters = await readParameters(params);
+  const parameters = await readWorkshopRouteParameters(params, submissionAssetParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
   const command = getReviewAssetPreviewCommandSchemaV1.parse({
