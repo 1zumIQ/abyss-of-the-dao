@@ -1,4 +1,4 @@
-import { workshopCleanupAdministrationHttpHandlers } from '../../../_lib/cleanup-runtime-handlers';
+import { workshopCleanupAdministrationHttpHandlers } from '../../../_lib/cleanup-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

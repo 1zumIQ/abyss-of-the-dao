@@ -21,6 +21,16 @@ import type {
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  createWorkshopModerationRuntime,
+} from '@/modules/moderation/server/runtime';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  requirePrimaryAdministrationSession,
+} from '@/modules/administration/server/access-policy';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
@@ -194,3 +204,16 @@ export function createWorkshopModerationHttpHandlers(
 
   return Object.freeze({ softDeletePackage, restorePackage });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopModerationRuntime> | undefined;
+
+export const workshopModerationHttpHandlers = createWorkshopModerationHttpHandlers({
+  getRequestService: () => (
+    requestService ??= createWorkshopModerationRuntime(requestIdentity)
+  ),
+  requirePrimarySession: requirePrimaryAdministrationSession,
+  evaluateMutationRequest: evaluateWorkshopBrowserMutation,
+  environment: process.env,
+});

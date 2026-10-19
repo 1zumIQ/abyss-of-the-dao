@@ -23,6 +23,18 @@ import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import {
+  createWorkshopValidationRuntime,
+} from '@/modules/validation/server/runtime';
+import {
+  getWorkshopWorkflowDispatchService,
+} from '@/platform/workflow-dispatch/runtime';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
+import type {
+  WorkshopValidationRequestService,
+} from '@/modules/validation/server/request-service';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -226,3 +238,26 @@ export function createWorkshopValidationHttpHandlers(
     submitDraft,
   });
 }
+
+let requestService: WorkshopValidationRequestService | undefined;
+
+function getWorkshopValidationRequestService(): WorkshopValidationRequestService {
+  const dispatch = getWorkshopWorkflowDispatchService();
+  requestService ??= createWorkshopValidationRuntime(
+    createWorkshopRegistryBackedRequestIdentity(),
+    process.env,
+    Object.freeze({
+      async enqueueValidationRun(validationRunId: string) {
+        await dispatch.dispatch({ kind: 'validation', validationRunId });
+        return Object.freeze({});
+      },
+    }),
+  );
+  return requestService;
+}
+
+export const workshopValidationExecutionHttpHandlers =
+  createWorkshopValidationHttpHandlers({
+    getRequestService: getWorkshopValidationRequestService,
+    environment: process.env,
+  });

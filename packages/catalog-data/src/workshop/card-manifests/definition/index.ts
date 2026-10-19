@@ -59,4 +59,4 @@ export {
   canonicalizeCardManifest,
   computeCardManifestHash,
 } from './hash';
-export { canonicalizeJson } from './jcs';
+export { canonicalizeJson } from '@daoyuan/schema/canonical-json';

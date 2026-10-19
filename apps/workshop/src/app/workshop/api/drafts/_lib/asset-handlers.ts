@@ -26,6 +26,12 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  createWorkshopAuthoringRequestRuntime,
+} from '@/modules/authoring/server/runtime';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
@@ -244,3 +250,14 @@ export function createWorkshopDraftAssetHttpHandlers(
 
   return Object.freeze({ renameAsset, deleteAsset, deleteCover });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+/** Adapters are composed lazily, after the Workshop zone gate passes. */
+let requestService: ReturnType<typeof createWorkshopAuthoringRequestRuntime> | undefined;
+
+export const workshopDraftAssetHttpHandlers = createWorkshopDraftAssetHttpHandlers({
+  getRequestService: () => (
+    requestService ??= createWorkshopAuthoringRequestRuntime(requestIdentity)
+  ),
+  environment: process.env,
+});

@@ -1,4 +1,4 @@
-import { workshopCardManifestAdminHttpHandlers } from './_lib/runtime-handlers';
+import { workshopCardManifestAdminHttpHandlers } from './_lib/handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

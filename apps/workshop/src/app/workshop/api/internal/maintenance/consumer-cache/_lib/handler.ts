@@ -3,6 +3,9 @@ import 'server-only';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
+import {
+  revalidateWorkshopConsumerCache,
+} from '@/modules/registry/server/consumer-cache';
 
 import {
   authorizeWorkshopMaintenanceRequest,
@@ -34,3 +37,10 @@ export function createWorkshopConsumerCacheRefreshHandler(
     return emptyResponse(204);
   };
 }
+
+export const workshopConsumerCacheRefreshHandler = (
+  createWorkshopConsumerCacheRefreshHandler({
+    environment: process.env,
+    refreshConsumerPages: revalidateWorkshopConsumerCache,
+  })
+);
