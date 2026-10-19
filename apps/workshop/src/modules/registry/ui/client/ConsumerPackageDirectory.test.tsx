@@ -119,6 +119,21 @@ describe('consumer package directory branch selection', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
+  it('releases the site preloader when collecting a nonempty download-sorted directory fails', async () => {
+    startDocumentEntrance();
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    const view = await renderDirectory('downloads', { loading: true });
+    expect(entranceState()).toBe('pending');
+
+    view.rerender(directory('downloads', { failed: true }));
+    await flushPendingUpdates();
+
+    expect(entranceState()).toBe('dismissed');
+    // An incomplete collection still cannot claim to be ranked by download count.
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+  });
+
   it.each([
     ['downloads', null, {}, {}],
     ['downloads', 0x0bad_c0de, {}, {}],
