@@ -5000,6 +5000,8 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.server', to: 'schema.runtime-environment' },
+  { from: 'workshop.observability', to: 'monitoring.sentry' },
+  { from: 'scripts.workshop.tavern', to: 'monitoring.sentry' },
   { from: 'wiki.monitoring.server', to: 'catalog.applause.server' },
   { from: 'wiki.monitoring.server', to: 'platform.redis.server' },
   { from: 'workshop.monitoring.server', to: 'catalog.applause.protocol' },

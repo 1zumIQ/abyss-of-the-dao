@@ -24,10 +24,12 @@ describe('Workshop Sentry privacy gate', () => {
   it('keeps a declared warning level and bounded counters', () => {
     const event = sanitizeWorkshopSentryEvent({
       contexts: { workshop: watermarkFailure },
+      environment: 'preview',
       level: 'error',
       exception: { values: [{ type: 'Error', value: 'private' }] },
     } as never, {});
     expect(event?.level).toBe('warning');
+    expect(event?.environment).toBe('production');
     expect(event?.contexts?.workshop).toEqual(watermarkFailure);
     expect(event?.tags?.['workshop.code']).toBe('client-profile-watermark');
   });

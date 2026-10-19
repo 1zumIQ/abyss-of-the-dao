@@ -8,6 +8,8 @@ The preference belongs to the current browser storage context and uses a new Env
 
 A deployment enable flag and valid DSN are necessary. Display unavailability honestly when either is missing. Initialize the browser SDK lazily after consent. Both `beforeSend` and the final transport enforce consent: clear attachments, accept only individually marked filtered error events, and synchronously reread consent before sending. SDK internal events that skip `beforeSend` must not bypass transport. Failure to report never changes the business outcome or preference.
 
+The always-imported browser reporter owns local console evidence and failure IDs without importing the SDK. The consented bootstrap installs its optional remote reporter and owns SDK initialization and capture. Deployment environment is derived from the existing build target; it is not an additional operator setting. Final events retain that environment, while owner-classified failures retain their stable business fingerprints and unclassified global exceptions use SDK grouping.
+
 ## Allowed data
 
 With explicit consent, retain the original Error name, message, stack and supported cause chain. Do not attach user identity, requests/responses, cookies, headers, breadcrumbs, attachments, Session Replay, performance traces, arbitrary Error properties or page content. Exception text itself may contain private values; the setting must state this. Non-Error values produce a fixed category without inspecting arbitrary objects. Diagnostic IDs are correlation values, not delivery receipts.
@@ -19,6 +21,8 @@ With explicit consent, retain the original Error name, message, stack and suppor
 An independent Zod-decoded diagnostic control Envelope v1 sends consent plus `channelId/sessionNonce` via `window.postMessage`. Accept only the current iframe `contentWindow`, exact Workshop origin and current connection identity. Closing, leaving or invalidating the connection revokes consent immediately. Old pages/scripts ignore this independent message; shipped frame v1/host v6 business messages and handshake bytes remain unchanged. Future control versions require reader-first rollout.
 
 The channel's explicit build input injects the same destination DSN as Workshop. Missing/invalid DSN keeps reporting local. The optional SDK is a separate ESM asset loaded only after consent and included in the Script Release Manifest v6 byte-validation closure; retain shipped v1-v5 readers. Scripts transport repeats the final event and current-connection consent check. Do not enable global automatic capture or ancillary telemetry.
+
+Workshop and Scripts use the browser-safe `@daoyuan/monitoring/sentry` DSN parser while retaining their own configuration sources and failure behavior. Tavern derives environment and release from its validated controller registration. Ordinary Scripts zone builds include the public DSN in their Turbo cache inputs as well as the explicit release path.
 
 Before an iframe has supplied verifiable consent, startup and connection exceptions remain local. Final capture, changed targets and invalid sessions use fixed safe categories while preserving existing failure codes, stages and partial-apply recovery.
 

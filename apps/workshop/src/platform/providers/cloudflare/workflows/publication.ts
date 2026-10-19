@@ -66,6 +66,15 @@ const RETRIES = Object.freeze({
   ),
 });
 
+function reportFailure(error: unknown): void {
+  reportWorkshopFailure(error, {
+    boundary: 'workflow',
+    subsystem: 'publication',
+    operation: 'run_publication_workflow',
+    errorProjection: projectPublicationWorkflowError(error),
+  });
+}
+
 function runStep(
   step: WorkflowStep,
   name: string,
@@ -80,10 +89,14 @@ function runStep(
         attempt: context.attempt,
       });
     } catch (error) {
-      if (error instanceof PublicationWorkflowBoundaryError) {
-        throw new NonRetryableError(error.message);
+      const stepError = error instanceof PublicationWorkflowBoundaryError
+        ? new NonRetryableError(error.message)
+        : error;
+      if (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit) {
+        // Capture the thrown object with owner context before the SDK's step hook.
+        reportFailure(stepError);
       }
-      throw error;
+      throw stepError;
     }
   });
 }
@@ -166,23 +179,23 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           await step.do(
             'refresh workshop consumer pages',
             { retries: RETRIES },
-            async () => {
-              await refreshWorkshopConsumerPages(
-                request => this.ctx.exports.default.fetch(request),
-                this.env,
-              );
-              return null;
+            async (context) => {
+              try {
+                await refreshWorkshopConsumerPages(
+                  request => this.ctx.exports.default.fetch(request),
+                  this.env,
+                );
+                return null;
+              } catch (error) {
+                if (context.attempt > RETRIES.limit) reportFailure(error);
+                throw error;
+              }
             },
           );
         },
       });
     } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'publication',
-        operation: 'run_publication_workflow',
-        errorProjection: projectPublicationWorkflowError(error),
-      });
+      reportFailure(error);
       throw error;
     }
   }

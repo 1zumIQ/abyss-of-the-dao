@@ -22,6 +22,9 @@ import {
   resetWorkshopPublicationWorkflowStepService,
 } from '../../../../../tooling/testing/workflow-step-service';
 import {
+  recordWorkflowSentryEvents,
+} from '../../../../../tooling/testing/workflow-sentry-transport';
+import {
   installVinextFetchHandlerStub,
   resetVinextFetchHandlerStub,
 } from '../../../../../tooling/testing/vinext-fetch-handler-stub';
@@ -39,13 +42,14 @@ const registryQueueBusyFailure = Object.freeze({
   retryAfterMs: 60_000,
 });
 
-function createWorkflow() {
+function createWorkflow(environment: Readonly<Record<string, string>> = {}) {
   return new WorkshopReleasePublicationWorkflow(
     createWorkflowEntrypointTestContext(),
     {
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
       DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewMaintenanceSecret,
+      ...environment,
     } as unknown as CloudflareEnv,
   );
 }
@@ -252,12 +256,13 @@ it('retries only the consumer refresh after Registry publication succeeds', asyn
 
 it('does not record publication failure when consumer refresh retries exhaust', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { events, environment } = recordWorkflowSentryEvents();
   const fetch = vi.fn(async () => new Response(null, { status: 503 }));
   installVinextFetchHandlerStub(fetch);
   const { service, registryService } = installPublicationWorkflowTestContext();
   const harness = createRecordingWorkflowStep();
 
-  await expect(createWorkflow().run(
+  await expect(createWorkflow(environment).run(
     createWorkflowEvent(),
     harness.step,
   )).rejects.toThrow();
@@ -272,6 +277,21 @@ it('does not record publication failure when consumer refresh retries exhaust', 
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
   expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
   expect(consoleError).toHaveBeenCalled();
+  await vi.waitFor(() => expect(events).toHaveLength(1));
+  const failure = JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+  expect(events[0]).toMatchObject({
+    environment: 'preview',
+    contexts: {
+      workshop: {
+        failureId: failure.failureId,
+        boundary: 'workflow',
+        subsystem: 'publication',
+        operation: 'run_publication_workflow',
+        error: { code: 'PUBLICATION_WORKFLOW_RUNTIME_FAILED' },
+      },
+    },
+  });
+  expect(JSON.stringify(events)).not.toContain(previewMaintenanceSecret);
 });
 
 it('maps a boundary failure to a non-retryable step error', async () => {

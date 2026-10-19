@@ -26,10 +26,6 @@ import { WorkshopLoginAction } from './WorkshopLoginAction';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
-vi.mock('@/platform/observability/client/loader', () => ({
-  loadWorkshopBrowserObservability: () => undefined,
-}));
-
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
 type StoredState = Extract<
   Awaited<ReturnType<AuthPorts['dpopStorage']['read']>>,
