@@ -80,26 +80,36 @@ export async function publishWorkshopCleanupOutbox(
   return publishWorkshopCleanupOutboxRow(row, environment, now);
 }
 
+function reportHandoffFailure(error: unknown, outboxId: string): void {
+  reportWorkshopFailure(error, {
+    boundary: 'next-request',
+    subsystem: 'monitoring',
+    operation: 'publish_cleanup_outbox',
+    requestId: outboxId,
+    retryable: true,
+    errorProjection: projectWorkshopCleanupQueueFailure(error),
+  });
+}
+
 /**
- * Keeps Queue availability outside the business response contract. Failures
- * are reported and the still-pending Outbox row is left for reconciliation.
+ * Hands committed Outbox rows to the Queue after the response. It never
+ * throws: Queue and request-lifecycle availability stay outside the business
+ * response contract, so failures are reported and the still-pending rows are
+ * left for reconciliation.
  */
 export function deferWorkshopCleanupOutbox(
   outboxId: string,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): void {
-  deferWorkshopTask(async () => {
-    try {
-      await publishWorkshopCleanupOutbox(outboxId, environment);
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'next-request',
-        subsystem: 'monitoring',
-        operation: 'publish_cleanup_outbox',
-        requestId: outboxId,
-        retryable: true,
-        errorProjection: projectWorkshopCleanupQueueFailure(error),
-      });
-    }
-  });
+  try {
+    deferWorkshopTask(async () => {
+      try {
+        await publishWorkshopCleanupOutbox(outboxId, environment);
+      } catch (error) {
+        reportHandoffFailure(error, outboxId);
+      }
+    });
+  } catch (error) {
+    reportHandoffFailure(error, outboxId);
+  }
 }
