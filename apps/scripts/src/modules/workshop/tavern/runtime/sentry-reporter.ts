@@ -1,4 +1,5 @@
-import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
+import { parseSentryDsn, readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
+import { readEmbedCapabilities } from '@/modules/catalog/embed';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
@@ -19,9 +20,8 @@ let loading: Promise<void> | null = null;
 const sanitizedEvents = new WeakMap<object, number>();
 
 const consentEpochTag = 'daoyuan.internal_consent_epoch';
-const actionIdPattern = /^[a-zA-Z0-9_-]{8,128}$/u;
 const bridgeKey = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
-type ReporterBridge = (operation: string, error: unknown, actionId?: string) => void;
+type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: Readonly<Record<string, unknown>>) => void;
 let ownedBridge: ReporterBridge | null = null;
 
 function removeOwnedBridge(): void {
@@ -57,8 +57,8 @@ export function configureWorkshopTavernSentryReporter(
   configuredEnvironment = environment;
   configuredRelease = registration.releaseId;
   if (nextDsn !== null) {
-    const bridge: ReporterBridge = (operation, error, actionId) => {
-      if (consentEnabled) reportWorkshopTavernErrorToSentry(operation, error, actionId);
+    const bridge: ReporterBridge = (operation, error, actionId, diagnostics) => {
+      if (consentEnabled) reportWorkshopTavernErrorToSentry(operation, error, actionId, diagnostics);
     };
     try {
       if (Reflect.set(globalThis, bridgeKey, bridge)
@@ -82,78 +82,54 @@ export function setWorkshopTavernReportingConsent(enabled: boolean): void {
   consentEnabled = enabled && configuredDsn !== null;
 }
 
-function nonErrorKind(value: unknown): string {
-  return value === null ? 'null' : typeof value;
-}
-
-function safeStackFilename(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined;
-  if (value.startsWith('data:')) return '[inline script]';
-  if (value.startsWith('blob:')) return '[blob script]';
-  return value.split(/[?#]/u, 1)[0];
+function readTavernDiagnosticContext(): Record<string, unknown> {
+  const helper = (window as Window & { TavernHelper?: {
+    getTavernVersion?: () => string;
+    getTavernHelperVersion?: () => string;
+  } }).TavernHelper;
+  const readVersion = (read: (() => string) | undefined): string | undefined => {
+    try { return read?.call(helper); } catch { return undefined; }
+  };
+  return {
+    sillyTavernVersion: readVersion(helper?.getTavernVersion),
+    jsSlashRunnerVersion: readVersion(helper?.getTavernHelperVersion),
+    helperAvailable: helper !== undefined,
+    capabilities: readEmbedCapabilities(window),
+  };
 }
 
 function sanitizeTavernEvent(
   event: SentryBrowser.ErrorEvent,
-  hint: SentryBrowser.EventHint,
 ): SentryBrowser.ErrorEvent | null {
-  try {
-    // Attachments travel in the hint rather than the event body.
-    hint.attachments = [];
-    if (!consentEnabled || configuredDsn === null) return null;
-    if (event.tags?.[consentEpochTag] !== String(consentEpoch)) return null;
-
-    const values = event.exception?.values?.map((value) => ({
-      type: value.type,
-      value: value.value,
-      ...(value.stacktrace?.frames === undefined ? {} : {
-        stacktrace: {
-          frames: value.stacktrace.frames.map((frame) => ({
-            filename: safeStackFilename(frame.filename),
-            function: frame.function,
-            lineno: frame.lineno,
-            colno: frame.colno,
-            in_app: frame.in_app,
-          })),
-        },
-      }),
-    }));
-    if (values === undefined || values.length === 0) return null;
-
-    const operation = event.tags?.['workshop.operation'];
-    const actionId = event.tags?.['workshop.action_id'];
-    const sanitized: SentryBrowser.ErrorEvent = {
-      type: undefined,
-      event_id: event.event_id,
-      timestamp: event.timestamp,
-      platform: 'javascript',
-      level: 'error',
-      environment: configuredEnvironment,
-      release: configuredRelease,
-      exception: { values },
-      tags: {
-        ...(typeof operation === 'string' ? { 'workshop.operation': operation } : {}),
-        ...(typeof actionId === 'string' && actionIdPattern.test(actionId)
-          ? { 'workshop.action_id': actionId } : {}),
-      },
-    };
-    sanitizedEvents.set(sanitized, consentEpoch);
-    return sanitized;
-  } catch {
-    return null;
-  }
+  if (!consentEnabled || configuredDsn === null) return null;
+  if (event.tags?.[consentEpochTag] !== String(consentEpoch)) return null;
+  const tags = { ...event.tags };
+  delete tags[consentEpochTag];
+  const approved: SentryBrowser.ErrorEvent = {
+    ...event,
+    environment: configuredEnvironment,
+    release: configuredRelease,
+    tags,
+    contexts: {
+      ...event.contexts,
+      client: readBrowserDiagnosticContext(window),
+      tavern: readTavernDiagnosticContext(),
+    },
+  };
+  sanitizedEvents.set(approved, consentEpoch);
+  return approved;
 }
 
 function maySendEnvelope(envelope: SentryEnvelope, dsn: string): boolean {
   try {
     if (!consentEnabled || configuredDsn !== dsn) return false;
     const items = envelope[1];
-    if (items.length !== 1) return false;
+    if (items.length === 0 || items.slice(1).some(([header]) => header.type !== 'attachment')) return false;
     const [header, payload] = items[0]!;
-    return header.type === 'event'
-      && typeof payload === 'object'
-      && payload !== null
-      && sanitizedEvents.get(payload) === consentEpoch;
+    if (header.type !== 'event' || typeof payload !== 'object' || payload === null) return false;
+    const epoch = sanitizedEvents.get(payload);
+    sanitizedEvents.delete(payload);
+    return epoch === consentEpoch;
   } catch {
     return false;
   }
@@ -177,15 +153,16 @@ async function loadSentry(dsn: string): Promise<void> {
           flush: (timeout) => transport.flush(timeout),
         };
       },
-      integrations: [imported.linkedErrorsIntegration()],
+      integrations: [imported.linkedErrorsIntegration(), imported.extraErrorDataIntegration({ depth: 8 })],
+      normalizeDepth: 8,
+      maxValueLength: 16_384,
       sendDefaultPii: false,
       sendClientReports: false,
       enableLogs: false,
-      maxBreadcrumbs: 0,
+      maxBreadcrumbs: 30,
       tracePropagationTargets: [],
       beforeSend: sanitizeTavernEvent,
       beforeSendTransaction: () => null,
-      beforeBreadcrumb: () => null,
     });
     initialized.init();
     sdk = imported;
@@ -195,11 +172,12 @@ async function loadSentry(dsn: string): Promise<void> {
   }
 }
 
-/** Capture the original Error in Tavern's realm; never inspect non-Error objects. */
+/** The SDK captures the original thrown value and its diagnostic properties after consent. */
 export function reportWorkshopTavernErrorToSentry(
   operation: string,
   error: unknown,
   actionId?: string,
+  diagnostics?: Readonly<Record<string, unknown>>,
 ): void {
   const dsn = configuredDsn;
   if (dsn === null) {
@@ -208,7 +186,7 @@ export function reportWorkshopTavernErrorToSentry(
       if (Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY) === undefined) return;
       const bridge: unknown = Reflect.get(globalThis, bridgeKey);
       if (typeof bridge === 'function') {
-        (bridge as ReporterBridge)(operation, error, actionId);
+        (bridge as ReporterBridge)(operation, error, actionId, diagnostics);
       }
     } catch {
       // An old controller or malformed bridge leaves diagnostics local.
@@ -217,14 +195,6 @@ export function reportWorkshopTavernErrorToSentry(
   }
   if (!consentEnabled) return;
   const epoch = consentEpoch;
-  let captured: Error;
-  try {
-    captured = error instanceof Error
-      ? error
-      : new Error(`Tavern non-Error failure (${nonErrorKind(error)})`);
-  } catch {
-    captured = new Error(`Tavern non-Error failure (${nonErrorKind(error)})`);
-  }
 
   const capture = (): void => {
     if (!consentEnabled || consentEpoch !== epoch || configuredDsn !== dsn
@@ -234,10 +204,11 @@ export function reportWorkshopTavernErrorToSentry(
       scope.setClient(client);
       scope.setTag(consentEpochTag, String(epoch));
       scope.setTag('workshop.operation', operation);
-      if (actionId !== undefined && actionIdPattern.test(actionId)) {
+      if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
+      if (actionId !== undefined) {
         scope.setTag('workshop.action_id', actionId);
       }
-      scope.captureException(captured);
+      scope.captureException(error);
     } catch {
       // Reporting cannot replace the original business result or local Console.
     }

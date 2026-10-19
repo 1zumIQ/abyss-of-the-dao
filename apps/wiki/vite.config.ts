@@ -35,9 +35,11 @@ export default defineConfig({
     // location. Server environments load them from source instead; the client
     // keeps the default pre-bundling (its CJS interop is required).
     rsc: {
+      build: { sourcemap: true },
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
     },
     ssr: {
+      build: { sourcemap: true },
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
     },
   },

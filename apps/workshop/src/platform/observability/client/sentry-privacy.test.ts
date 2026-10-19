@@ -25,43 +25,34 @@ beforeEach(() => {
 });
 
 describe('Workshop browser error privacy', () => {
-  it('retains exception location and text without unrelated private content', () => {
+  it('retains consented exception context and browser capabilities', () => {
     writeWorkshopErrorReportingPreference(true);
     const secret = 'private content outside the exception';
-    const error = Object.assign(new TypeError('role error'), { privatePayload: secret });
+    const error = new TypeError('role error');
     const frame = { filename: 'https://example.test/error.js?details=private', function: 'apply', lineno: 17 };
-    const sent = sanitizeConsentedWorkshopBrowserSentryEvent({
+    const debugId = '991dbb35-9e62-4273-8238-55d9c683bd44';
+    const event: ErrorEvent = {
       type: undefined,
       request: { url: secret, headers: { Cookie: secret } },
       user: { email: secret },
       extra: { privatePayload: secret },
       breadcrumbs: [{ message: secret }],
+      debug_meta: { images: [
+        { type: 'sourcemap', code_file: frame.filename, debug_id: debugId },
+        { type: 'sourcemap', code_file: secret, debug_id: debugId },
+      ] },
       exception: { values: [{
         type: error.name, value: error.message,
         stacktrace: { frames: [{ ...frame, context_line: secret, vars: { secret } }] },
       }] },
-    }, { originalException: error });
+    };
+    const sent = sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error });
 
-    expect(sent?.exception?.values?.[0]).toMatchObject({
-      type: error.name, value: error.message, stacktrace: { frames: [frame] },
-    });
-    expect(JSON.stringify(sent)).not.toContain(secret);
-    for (const field of ['request', 'user', 'extra', 'breadcrumbs']) expect(sent).not.toHaveProperty(field);
+    expect(sent).toMatchObject(event);
+    expect(sent?.contexts?.client).toMatchObject({ userAgent: navigator.userAgent });
   });
 
-  it('does not copy a thrown object or its raw event text into the report', () => {
-    writeWorkshopErrorReportingPreference(true);
-    const secret = 'private thrown object';
-    const sent = sanitizeConsentedWorkshopBrowserSentryEvent({
-      type: undefined,
-      exception: { values: [{ type: 'ThrownObject', value: secret }] },
-      extra: { secret },
-    }, { originalException: { secret } });
-    expect(sent?.exception?.values).toHaveLength(1);
-    expect(JSON.stringify(sent)).not.toContain(secret);
-  });
-
-  it('sends only a sanitized single event and rechecks consent when sending', async () => {
+  it('sends approved errors with attachments and rechecks consent when sending', async () => {
     const delivered: Envelope[] = [];
     const transport = guardWorkshopBrowserTransport({
       send: async value => { delivered.push(value); return {}; },
@@ -74,13 +65,13 @@ describe('Workshop browser error privacy', () => {
     writeWorkshopErrorReportingPreference(true);
     const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private' }] };
     const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent(event, hint)!;
-    expect(hint.attachments).toEqual([]);
+    expect(hint.attachments).toEqual([{ filename: 'private.txt', data: 'private' }]);
     await transport.send(envelope(event));
     await transport.send(envelope(sanitized, 'private attachment'));
-    expect(delivered).toEqual([]);
+    expect(delivered).toHaveLength(1);
     const allowed = prepare();
     await transport.send(envelope(allowed));
-    expect(delivered).toHaveLength(1);
+    expect(delivered).toHaveLength(2);
     await transport.send(envelope(allowed));
 
     for (const revoke of [
@@ -93,7 +84,7 @@ describe('Workshop browser error privacy', () => {
       writeWorkshopErrorReportingPreference(true);
       await transport.send(envelope(queued));
     }
-    expect(delivered).toHaveLength(1);
+    expect(delivered).toHaveLength(2);
     const payload = delivered[0]![1][0]![1] as ErrorEvent;
     expect(payload.exception?.values?.[0]?.value).toBe(error.message);
   });

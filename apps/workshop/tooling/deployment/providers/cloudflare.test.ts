@@ -463,6 +463,10 @@ describe('Cloudflare Workshop deployment input', () => {
       DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: '{"schemaVersion":1}',
       DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://objects.example',
       PUBLIC_SITE_ORIGIN: 'https://preview.example',
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
     });
     try {
       const environment = await cloudflareWorkersBuildEnvironment(projectRoot, {
@@ -473,12 +477,14 @@ describe('Cloudflare Workshop deployment input', () => {
         DAOYUAN_AUTH_SESSION_SECRET: 'must-not-survive',
         STORAGE_PROD_DATABASE_URL: 'must-not-survive',
         VERCEL_ENV: 'production',
+        SENTRY_AUTH_TOKEN: 'must-not-survive',
       }, input);
 
       expect(environment).toMatchObject(input);
       expect(environment.DAOYUAN_AUTH_SESSION_SECRET).toBe('');
       expect(environment.STORAGE_PROD_DATABASE_URL).toBe('');
       expect(environment.VERCEL_ENV).toBe('');
+      expect(environment.SENTRY_AUTH_TOKEN).toBe('');
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }

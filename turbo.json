@@ -75,6 +75,7 @@
       "dependsOn": ["^build"],
       "env": [
         "CI",
+        "DAOYUAN_SENTRY_SOURCE_MAPS",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "VERCEL_ENV",
@@ -86,7 +87,7 @@
         "NEXT_PUBLIC_SITE_URL",
         "VERCEL_BRANCH_URL"
       ],
-      "outputs": ["public/scripts/*/latest/**"]
+      "outputs": ["public/scripts/*/latest/**", ".sentry-sourcemaps/**"]
     },
     "dev:cloudflare": {
       "cache": false,

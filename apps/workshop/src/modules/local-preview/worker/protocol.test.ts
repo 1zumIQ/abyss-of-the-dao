@@ -126,6 +126,22 @@ describe('Workshop preview Worker message protocol', () => {
     }
   });
 
+  it('preserves original errors and causes through the local structured-clone channel', () => {
+    const cause = new SyntaxError('Invalid regular expression: /[/');
+    const exception = new Error('Preview check failed', { cause });
+    const encoded = encodeWorkshopPreviewWorkerResponse({
+      kind: 'error', sessionRevision: 1, actionId: 'worker_error',
+      failure: { category: 'internal', code: 'INTERNAL', stage: null, exception },
+    });
+    const decoded = decodeWorkshopPreviewWorkerResponse(structuredClone(encoded));
+    expect(decoded).toMatchObject({
+      kind: 'error', failure: { exception: {
+        message: exception.message, stack: exception.stack,
+        cause: { message: cause.message, stack: cause.stack },
+      } },
+    });
+  });
+
   it('accepts input failures with optional bounded resource diagnostics', () => {
     const baseline = { schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
       kind: 'error', sessionRevision: 1, actionId: 'invalid_input',

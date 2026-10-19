@@ -521,7 +521,11 @@ export class WorkshopPreviewWorkerRuntime {
           subsystem: 'local-preview',
           operation: 'worker action',
         });
-        if (failureId) failure = { ...failure, failureId };
+        failure = {
+          ...failure,
+          ...(failureId ? { failureId } : {}),
+          ...(error instanceof Error ? { exception: error } : {}),
+        };
       }
       this.#emit({
         kind: 'error',

@@ -8,6 +8,7 @@ import {
   readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
   WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
@@ -45,10 +46,12 @@ export function registerWorkshopObservability(): void {
         dsn,
         environment: readWorkshopFailureEnvironment(process.env),
         normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
+        maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
         sendDefaultPii: false,
         sendClientReports: false,
         enableLogs: false,
         defaultIntegrations: false,
+        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH })],
         skipOpenTelemetrySetup: true,
         tracePropagationTargets: [],
         beforeSend: sanitizeWorkshopSentryEvent,

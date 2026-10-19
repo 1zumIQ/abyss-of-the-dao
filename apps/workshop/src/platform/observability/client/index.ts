@@ -10,12 +10,12 @@ import {
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
-const capturedErrors = new WeakSet<Error>();
-let remoteReporter: ((failure: SanitizedWorkshopFailure, error?: Error) => void) | undefined;
+const capturedErrors = new WeakSet<object>();
+let remoteReporter: ((failure: SanitizedWorkshopFailure, error?: unknown) => void) | undefined;
 
 /** Installed only by the optional browser SDK bootstrap after user consent. */
 export function setWorkshopClientRemoteReporter(
-  reporter: (failure: SanitizedWorkshopFailure, error?: Error) => void,
+  reporter: (failure: SanitizedWorkshopFailure, error?: unknown) => void,
 ): void {
   remoteReporter = reporter;
 }
@@ -46,16 +46,17 @@ export function reportWorkshopClientFailure(
 ): string | null {
   const localFailureId = reportCaughtWorkshopBrowserFailure(error, context);
 
-  const capturedError = options.capture === undefined
-    ? error instanceof Error ? error : null
-    : options.capture;
-  if (capturedError === null || remoteReporter === undefined) return localFailureId;
+  const capturedError = options.capture ?? error;
+  if (remoteReporter === undefined) return localFailureId;
 
   try {
-    if (hasServerDigest(capturedError) || capturedErrors.has(capturedError)) {
+    if (capturedError instanceof Error && hasServerDigest(capturedError)) {
       return localFailureId;
     }
-    capturedErrors.add(capturedError);
+    if ((typeof capturedError === 'object' && capturedError !== null) || typeof capturedError === 'function') {
+      if (capturedErrors.has(capturedError)) return localFailureId;
+      capturedErrors.add(capturedError);
+    }
     const failure = createSanitizedWorkshopFailure(capturedError, 'browser', {
       ...context,
       ...(localFailureId === null ? {} : { failureId: localFailureId }),

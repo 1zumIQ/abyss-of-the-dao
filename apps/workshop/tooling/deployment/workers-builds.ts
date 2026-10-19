@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
+import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 
 import {
   cloudflareWorkersBuildEnvironment,
@@ -23,11 +24,13 @@ const actionSchema = z.enum(['prepare', 'deploy', 'upload']);
 async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
   const input = parseCloudflareWorkersBuildInput(environment);
   const target = input.DAOYUAN_ENVIRONMENT;
+  await readSentryUploadConfiguration(monorepoRoot, target, environment);
   const isolatedEnvironment = await cloudflareWorkersBuildEnvironment(
     projectRoot,
     environment,
     input,
   );
+  isolatedEnvironment[SENTRY_SOURCE_MAPS_ENV] = 'true';
   await runWorkshopCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...'],
