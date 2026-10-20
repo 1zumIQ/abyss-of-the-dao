@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { SearchHighlightProvider } from '@/shared/ui';
+import { SearchHighlightProvider } from '@/shared/ui/SearchHighlight';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {
   encodeFavoriteListPreference,

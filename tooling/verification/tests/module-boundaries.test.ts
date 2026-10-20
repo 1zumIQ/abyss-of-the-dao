@@ -263,7 +263,7 @@ describe('module boundary verification', () => {
       writeProjectFile(
         projectRoot,
         'src/app/composition.ts',
-        "import { privateValue } from '../services/private';\nexport const composed = privateValue;\n",
+        "import { value } from '@/modules/catalog/public';\nimport { privateValue } from '../services/private';\nexport const composed = privateValue + value;\n",
       );
       expect(evaluateModuleBoundaries(buildGraph(projectRoot), appConfig).issues).toEqual([
         expect.objectContaining({
@@ -302,6 +302,7 @@ describe('module boundary verification', () => {
           '#publishing/agent-friendly': './src/modules/catalog/publishing/config/agent-friendly.mjs',
         },
       }, null, 2)}\n`,
+      'src/app/page.ts': "import '@/modules/catalog/consumer';\n",
       'src/modules/catalog/consumer/index.ts': "import { enabled } from '#publishing/agent-friendly';\nexport { enabled };\n",
       'src/modules/catalog/publishing/config/agent-friendly.mjs': 'export const enabled = true;\n',
       'src/modules/catalog/publishing/config/agent-friendly.d.mts': 'export const enabled: true;\n',
@@ -360,6 +361,8 @@ describe('module boundary verification', () => {
       allowedEntryEdges: [{ from: 'catalog.a', to: 'catalog.b' }],
     };
     usingProject({
+      'src/app/page.ts':
+        "import '@/modules/catalog/a';\nimport '@/modules/catalog/b';\nimport '@/modules/catalog/b/read';\n",
       'src/modules/catalog/a/index.ts': "import { value } from '@/modules/catalog/b/internal';\nexport { value };\n",
       'src/modules/catalog/b/index.ts': "export { value } from './internal';\n",
       'src/modules/catalog/b/read.ts': "export { value } from './internal';\n",
@@ -409,6 +412,7 @@ describe('module boundary verification', () => {
       ],
     };
     usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/reader';\nimport '@/modules/catalog/stale';\n",
       'src/modules/catalog/reader/index.ts':
         "import { value } from '@/modules/catalog/used';\nexport const reader = value;\n",
       'src/modules/catalog/used/index.ts': 'export const value = 1;\n',
@@ -422,6 +426,48 @@ describe('module boundary verification', () => {
           to: 'catalog.stale',
         }),
       ]);
+    });
+  });
+
+  it('reports public entries that no production or tooling import outside their area reaches', () => {
+    const entryConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          ...publicEntry('catalog.reader', 'reader'),
+          additionalEntries: ['internal', 'tested', 'tool'].map((leaf) => ({
+            entryFile: `src/modules/catalog/reader/${leaf}.ts`,
+            importPath: `@/modules/catalog/reader/${leaf}`,
+          })),
+        },
+        { ...publicEntry('catalog.package', 'package'), importPath: '@scope/catalog/package' },
+      ],
+    };
+    usingProject({
+      'src/app/page.ts': "import { reader } from '@/modules/catalog/reader';\nexport default reader;\n",
+      'src/app/page.test.ts': "import { tested } from '@/modules/catalog/reader/tested';\nvoid tested;\n",
+      'src/modules/catalog/reader/index.ts': "import { internal } from './internal';\nexport const reader = internal;\n",
+      'src/modules/catalog/reader/internal.ts': 'export const internal = 1;\n',
+      'src/modules/catalog/reader/tested.ts': 'export const tested = 1;\n',
+      'src/modules/catalog/reader/tool.ts': 'export const tool = 1;\n',
+      'src/modules/catalog/package/index.ts': 'export const value = 1;\n',
+      'tooling/profile.ts': "import { tool } from '@/modules/catalog/reader/tool';\nvoid tool;\n",
+    }, (projectRoot) => {
+      const graph = buildGraph(projectRoot);
+      const unusedEntries = (...toolingRoots: string[]) => evaluateModuleBoundaries(
+        graph,
+        entryConfig,
+        toolingRoots.length > 0 ? buildGraph(projectRoot, toolingRoots) : undefined,
+      ).issues.map(({ rule, from }) => ({ rule, from }));
+
+      expect(unusedEntries()).toEqual(['internal', 'tested', 'tool'].map((leaf) => ({
+        rule: 'unused-public-entry',
+        from: `src/modules/catalog/reader/${leaf}.ts`,
+      })));
+      expect(unusedEntries('tooling')).toEqual(['internal', 'tested'].map((leaf) => ({
+        rule: 'unused-public-entry',
+        from: `src/modules/catalog/reader/${leaf}.ts`,
+      })));
     });
   });
 
@@ -440,6 +486,7 @@ describe('module boundary verification', () => {
       }],
     };
     usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/eligible';\nimport '@/modules/catalog/outside';\n",
       'src/modules/catalog/eligible/index.ts':
         "import { value } from '@/modules/catalog/target';\nexport const eligible = value;\n",
       'src/modules/catalog/outside/index.ts':
