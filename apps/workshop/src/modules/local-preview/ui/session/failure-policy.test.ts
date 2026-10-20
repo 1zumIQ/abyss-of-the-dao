@@ -8,15 +8,15 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewImportError,
   WorkshopPreviewActionSupersededError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import {
   WorkshopPrivateArtifactReadError,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 
 import type { Locale } from '@daoyuan/i18n/core';
 
-import { classifyWorkshopPreviewFailure } from './workshop-preview-failure-policy';
-import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
+import { classifyWorkshopPreviewFailure } from './failure-policy';
+import { presentWorkshopPreviewUiMessage } from './failure-messages';
 
 function text(result: ReturnType<typeof classifyWorkshopPreviewFailure>, locale: Locale = 'en'): string {
   return presentWorkshopPreviewUiMessage(result.ui!.error.message, locale);

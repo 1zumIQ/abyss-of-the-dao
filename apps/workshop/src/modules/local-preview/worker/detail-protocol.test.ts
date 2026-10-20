@@ -7,7 +7,7 @@ import {
   encodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   WorkshopLocalPreviewDetailMessageSchemaVersion,
-} from './local-preview-detail-protocol';
+} from './detail-protocol';
 
 const PACKAGE_ID = 'dlc:daoyuan.detail_protocol';
 const VERSION = '1.2.3';

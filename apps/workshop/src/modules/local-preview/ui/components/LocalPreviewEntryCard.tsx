@@ -19,7 +19,7 @@ import {
   entryFacts,
   entryKindLabel,
   entryTitle,
-} from './local-preview-entry';
+} from './entry-presentation';
 import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewEntryCardProps {

@@ -28,9 +28,9 @@ import {
   WorkshopPrivateArtifactReadError,
   type WorkshopPrivateArtifactReadFailureReason,
   type WorkshopPrivateArtifactReadStage,
-} from './workshop-preview-errors';
+} from './errors';
 
-export { WorkshopPrivateArtifactReadError } from './workshop-preview-errors';
+export { WorkshopPrivateArtifactReadError } from './errors';
 
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
 const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 60_000;

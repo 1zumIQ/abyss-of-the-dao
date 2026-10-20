@@ -111,8 +111,8 @@ import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
-import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
-import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/workshop-preview-errors';
+import { presentWorkshopPreviewUiMessage } from './failure-messages';
+import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/errors';
 import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,

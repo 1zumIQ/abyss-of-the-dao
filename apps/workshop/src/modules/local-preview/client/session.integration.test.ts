@@ -21,11 +21,11 @@ import {
 
 import {
   WorkshopPreviewBootstrapError,
-} from './workshop-preview-errors';
+} from './errors';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
-} from './workshop-preview-session';
+} from './session';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-session-integration-v1';

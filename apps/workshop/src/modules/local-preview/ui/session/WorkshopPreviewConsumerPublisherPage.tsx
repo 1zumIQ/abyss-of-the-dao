@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 
 import { ConsumerPublisherPage } from '@/modules/registry/ui/client/ConsumerPublisherPage';
 
-import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './workshop-preview-registry-action-slots';
+import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './registry-action-slots';
 import { useInstalledPackageIds, usePackageUpdateAvailability } from './use-installed-package-ids';
 
 type PublisherPageProps = Omit<

@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 
 import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
 
-import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './workshop-preview-registry-action-slots';
+import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './registry-action-slots';
 
 type ExactReleasePageProps = Omit<
   ComponentProps<typeof ConsumerExactReleasePage>,

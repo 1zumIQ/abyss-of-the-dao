@@ -4,7 +4,7 @@ import {
   createWorkshopPreviewRegistryResourceBytesPort,
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryBytesPort,
-} from '@/modules/local-preview/client/preview-session-runtime';
+} from '@/modules/local-preview/client/session-runtime';
 
 export type WorkshopPreviewWorkerFactory = () => Worker;
 

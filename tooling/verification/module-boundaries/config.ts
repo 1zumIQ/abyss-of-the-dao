@@ -2191,9 +2191,9 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/preview-session-runtime.ts',
+          'apps/workshop/src/modules/local-preview/client/session-runtime.ts',
         importPath:
-          '@/modules/local-preview/client/preview-session-runtime',
+          '@/modules/local-preview/client/session-runtime',
       },
       {
         entryFile:
@@ -2233,15 +2233,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/workshop-preview-errors.ts',
+          'apps/workshop/src/modules/local-preview/client/errors.ts',
         importPath:
-          '@/modules/local-preview/client/workshop-preview-errors',
+          '@/modules/local-preview/client/errors',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/workshop-preview-session.ts',
+          'apps/workshop/src/modules/local-preview/client/session.ts',
         importPath:
-          '@/modules/local-preview/client/workshop-preview-session',
+          '@/modules/local-preview/client/session',
       },
     ],
     runtimeKind: 'client',
@@ -2314,8 +2314,8 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
       },
       {
-        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/workshop-preview-failure-messages.ts',
-        importPath: '@/modules/local-preview/ui/session/workshop-preview-failure-messages',
+        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/failure-messages.ts',
+        importPath: '@/modules/local-preview/ui/session/failure-messages',
       },
       {
         entryFile:

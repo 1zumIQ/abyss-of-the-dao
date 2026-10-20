@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopPreviewBootstrapError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import type {
   WorkshopPreviewSession,
-} from '@/modules/local-preview/client/workshop-preview-session';
+} from '@/modules/local-preview/client/session';
 
-import { loadBrowserWorkshopPreviewSession } from './load-workshop-preview-session';
+import { loadBrowserWorkshopPreviewSession } from './load-session';
 
 const registryBytes = Object.freeze({
   loadForWorker: async () => ({

@@ -25,7 +25,7 @@ import {
   type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -34,7 +34,7 @@ import type {
 import {
   workshopPreviewTextMessage as text,
   type WorkshopPreviewUiMessage,
-} from './workshop-preview-failure-messages';
+} from './failure-messages';
 
 export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];

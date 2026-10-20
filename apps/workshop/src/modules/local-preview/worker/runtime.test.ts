@@ -50,7 +50,7 @@ import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-} from './local-preview-detail-protocol';
+} from './detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,

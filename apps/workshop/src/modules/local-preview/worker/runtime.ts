@@ -95,7 +95,7 @@ import {
   encodeWorkshopLocalPreviewDetailResponse,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-} from './local-preview-detail-protocol';
+} from './detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
@@ -122,7 +122,7 @@ import {
 import {
   profileViolationForError,
   respondToLocalPreviewDetailRequest,
-} from './runtime-local-preview-detail';
+} from './runtime-detail';
 import { respondToTavernApplyRequest } from './runtime-tavern-apply';
 import {
   canCreateWorkshopTavernApplySourceV1,

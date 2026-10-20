@@ -16,7 +16,7 @@ import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopLocalPreviewDetailRequest,
   WorkshopLocalPreviewDetailResponse,
-} from './local-preview-detail-protocol';
+} from './detail-protocol';
 
 /** The closure error speaks the registry protocol's budget names. */
 const closureBudgetNameByRegistryName = Object.freeze({
