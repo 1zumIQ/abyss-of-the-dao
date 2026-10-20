@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 6
+Iteration: 7
 
 ## Baseline
 
@@ -45,7 +45,7 @@ leads are unverified until promoted to a task.
 3. [x] Admin route gate pipelines — issues → T5 (DONE), D1 (decision: gate order). Zone flag `=== 'true'` repeated at ~37 entry points is a fixed fail-closed contract re-checked on purpose; not a task. — `W/app/workshop/api/admin/**`, `W/modules/administration/server`,
    `W/modules/notifications/server/handlers.ts`, `W/app/workshop/api/_lib`. Lead: five
    gate copies with differing step order (order change is externally visible).
-4. [ ] Workshop identity and publisher administration — `W/modules/identity/{server,domain}`.
+4. [x] Workshop identity and publisher administration — issue → T6 (DONE) — `W/modules/identity/{server,domain}`.
    Lead: `manage_roles` checked in service and persistence; pass-through request service.
 5. [ ] Admin query/URL codecs — `W/modules/administration/{routes,ui/data}`,
    `W/app/workshop/[locale]/(site)/(private)/admin/_lib`, `W/modules/client-data/domain/keys.ts`.
@@ -253,6 +253,42 @@ leads are unverified until promoted to a task.
 - Result: route code has one definition of each predicate (was two each); the
   notifications module copy remains for the dependency-direction reason above.
   Full suite (including module boundaries) green.
+
+### T6 — Publisher administration authorizes once, inside the transaction
+
+- Status: DONE — `42d42cf74`
+- Anti-pattern: 7 (redundant re-validation) / 1 (one authorization rule, two owners).
+- Paths: `W/modules/identity/server/publisher-administration-service.ts:51-53` and its
+  five read methods; authoritative owner `W/modules/identity/server/drizzle-publisher-administration.ts`
+  (`readCurrentAdmin`, lines 146-182, first statement of every read at 754, 810, 828,
+  873, 941; `lockMutationContext` line 351 for mutations).
+- Evidence: the service calls `requireWorkshopCapability(actor, 'manage_roles')` on the
+  request-time actor snapshot for reads only; persistence then re-reads profile
+  status and active role grants inside the same transaction and calls the same
+  `requireWorkshopCapability`. `readActor` derives the snapshot from the same profile
+  status and grants, and the handler pre-parses every query with the same schemas,
+  so the pre-check can only differ from the in-transaction check in a
+  grant/revoke race (where the transaction state is the correct answer). The
+  integration test "stale active actor → `PROFILE_BANNED`" already proves
+  persistence is the effective gate. Mutations are already authorized only in
+  persistence.
+- Callers: production — `api/admin/_lib/handlers.ts` via
+  `createWorkshopPublisherAdministrationRuntime`; tests — the Drizzle integration
+  suite (admin or stale-admin actors only).
+- Costly change today: changing who may administer publishers (capability, status
+  rule, or a new delegated role) means keeping two checks in agreement for reads but
+  one for writes, and a reader cannot tell which is authoritative.
+- Repair: drop the service-level `authorize` and its five calls; document that
+  persistence owns the check.
+- Acceptance: `manage_roles` for publisher administration is enforced in exactly
+  one layer (persistence) for reads and writes; integration and handler tests pass
+  unchanged.
+- Result: before — reads checked twice (service snapshot + persistence), writes
+  once; after — persistence is the single gate for both, documented on the service
+  factory. 17 focused tests and the full suite green with no test changes.
+  Survey leads not taken: the request service owns actor lookup and transaction
+  lifecycle (a real responsibility, not a pass-through); the service's input
+  re-parse is its `unknown` boundary used directly by the integration suite.
 
 ## Decisions needed
 
