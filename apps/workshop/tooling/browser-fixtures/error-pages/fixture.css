@@ -1,0 +1,20 @@
+.error-fixture-status {
+  position: fixed;
+  inset-inline-end: 0.75rem;
+  inset-block-end: 0.75rem;
+  z-index: 9999;
+  max-inline-size: calc(100% - 1.5rem);
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel);
+  font: 0.75rem/1.4 var(--font-sans);
+  pointer-events: none;
+}
+
+.error-fixture-partial {
+  inline-size: min(50rem, 100%);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+}
