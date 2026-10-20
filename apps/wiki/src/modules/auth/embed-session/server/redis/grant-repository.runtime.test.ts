@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEmbedGrant, redeemEmbedGrant } from '../embed-grant';
-import { createRuntimeEmbedGrantRepository } from './redis-embed-grant-repository';
+import { createRuntimeEmbedGrantRepository } from './grant-repository';
 
 const REDIS_ENV = {
   KV_REST_API_URL: 'https://redis.example.com',

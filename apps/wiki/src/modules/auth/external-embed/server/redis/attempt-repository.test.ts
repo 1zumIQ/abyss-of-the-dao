@@ -4,7 +4,7 @@ import type { RedisStore } from '@/platform/redis/server';
 import {
   CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
   RedisExternalEmbedAttemptRepository,
-} from './redis-external-attempt-repository';
+} from './attempt-repository';
 
 function redisStore(): Mocked<RedisStore> {
   const store = {

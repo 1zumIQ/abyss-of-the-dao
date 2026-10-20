@@ -77,11 +77,11 @@ function scannedCodecFiles(): string[] {
 /** Registered production codec owners and their supported lineages. */
 const FIXTURE_FILES: Record<string, string> = {
   // apps/wiki
-  'apps/wiki/src/modules/auth/dpop-consumer/server/redis/redis-dpop-attempt-repository.ts':
+  'apps/wiki/src/modules/auth/dpop-consumer/server/redis/attempt-repository.ts':
     'DPoP attempt state v2 (created/completed variants)',
-  'apps/wiki/src/modules/auth/embed-session/server/redis/redis-embed-grant-repository.ts':
+  'apps/wiki/src/modules/auth/embed-session/server/redis/grant-repository.ts':
     'embed grant legacy scalar + v1',
-  'apps/wiki/src/modules/auth/external-embed/server/redis/redis-external-attempt-repository.ts':
+  'apps/wiki/src/modules/auth/external-embed/server/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
   'apps/wiki/src/modules/catalog/applause/client/quota.ts':
     'quota session v2-v4 and broadcast v2-v4',

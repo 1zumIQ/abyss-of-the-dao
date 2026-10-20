@@ -25,4 +25,4 @@ export {
   RedisExternalEmbedAttemptRepository,
   createRuntimeExternalEmbedAttemptRepository,
   type RedisExternalEmbedAttemptRepositoryConfig,
-} from './redis/redis-external-attempt-repository';
+} from './redis/attempt-repository';

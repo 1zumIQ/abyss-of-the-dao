@@ -15,7 +15,7 @@ import {
   readRedisRestConfig,
 } from '@/platform/redis/server';
 import { EMBED_GRANT_TTL_SECONDS, redeemEmbedGrant } from '../embed-grant';
-import { RedisEmbedGrantRepository } from './redis-embed-grant-repository';
+import { RedisEmbedGrantRepository } from './grant-repository';
 
 describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash Auth embed grant repository provider contract', () => {
   const environment = 'development' as const;
