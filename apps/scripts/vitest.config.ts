@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import vue from '@vitejs/plugin-vue';
+import { vitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -12,7 +13,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: false,
     // Capacity cases retain large payloads; bound competing file workers.
-    maxWorkers: '33%',
+    maxWorkers: vitestMaxWorkers,
     include: [
       'src/**/*.test.{ts,tsx}',
       'tooling/**/*.test.{ts,tsx}',
