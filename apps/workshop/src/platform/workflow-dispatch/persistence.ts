@@ -24,6 +24,7 @@ import {
   validationExecutionReportDataSchemaV1,
   validationSnapshotCodec,
 } from '@/modules/validation/domain';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopPublicationAttempts,
@@ -77,15 +78,9 @@ export interface WorkshopWorkflowDispatchPersistence<Transaction> {
   ): Promise<boolean>;
 }
 
-function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
-
 function encodedDispatchFailure(failure: WorkshopWorkflowDispatchFailure) {
   const envelope = workshopWorkflowDispatchFailureCodec.encode(failure);
-  return Object.freeze({ envelope, hash: canonicalHash(envelope) });
+  return Object.freeze({ envelope, hash: canonicalJsonSha256(envelope) });
 }
 
 const dispatchLeaseInterval = sql.raw(
@@ -321,7 +316,7 @@ async function failValidation(
     ) return false;
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
     if (
-      canonicalHash(snapshot.trustedCatalog) !== snapshot.catalogHash
+      canonicalJsonSha256(snapshot.trustedCatalog) !== snapshot.catalogHash
       || snapshot.packageRecordId !== identity.packageRecordId
       || snapshot.workItemId !== identity.workItemId
       || snapshot.draftId !== identity.draftId
@@ -359,7 +354,7 @@ async function failValidation(
     dispatchLeaseExpiresAt: null,
     dispatchUpdatedAt: sql`statement_timestamp()`,
     reportEnvelope,
-    reportHash: canonicalHash(reportEnvelope),
+    reportHash: canonicalJsonSha256(reportEnvelope),
     completedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
@@ -410,7 +405,7 @@ async function failPublication(
     dispatchFailureHash: dispatchFailure.hash,
     dispatchUpdatedAt: sql`statement_timestamp()`,
     failureEnvelope: executionFailure,
-    failureHash: canonicalHash(executionFailure),
+    failureHash: canonicalJsonSha256(executionFailure),
     finishedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
