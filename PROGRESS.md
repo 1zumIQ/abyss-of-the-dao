@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 18
+Iteration: 19
 
 ## Baseline
 
@@ -84,7 +84,7 @@ leads are unverified until promoted to a task.
     `CATALOG_SEARCH_MATCH_TIER`.
 17. [x] Wiki composition layer and lore directory → T17 (DONE) — `apps/wiki/src/app/composition`,
     `apps/wiki/src/modules/catalog/lore`. Lead: uncontrolled `LoreDirectory` path used only by tests.
-18. [ ] Wiki preferences, gallery and modal → T18 — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
+18. [x] Wiki preferences, gallery and modal → T18 (DONE) — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
     `packages/catalog/src/modal`. Lead: preference re-sanitising effects.
 19. [ ] Embed protocol and Scripts Workshop integration → T19 — `packages/catalog/src/embed`,
     `apps/scripts/src/modules/workshop`, `apps/scripts/src/platform`.
@@ -515,13 +515,34 @@ leads are unverified until promoted to a task.
   through the real shell. Acceptance: one query/result source for the directory and one
   lore ranking path; Wiki lore tests and full suite green.
   Result: `LoreDirectory` and `LoreMobileControls` share one controlled props type;
-  four fallback ranking functions and the per-render discarded computation are gone
-  (5 files, net −90 lines). Tests: the deleted `filterLoreEntries` unit test covered only
+  four fallback ranking functions and the per-render discarded computation are gone. Tests: the deleted `filterLoreEntries` unit test covered only
   the removed fallback; the prefetch test still asserts canonical links and filtered
   rendering and now also query forwarding. 51 lore/prefetch/mobile-shell tests and the
-  full suite green.
-- T18 (item 18, TODO) — `UserPreferencesProvider.tsx:121-137` re-sanitises
-  codec-decoded values and two write-back effects that can never fire. 1-2 files.
+  full suite green. (Diff: 5 files, +40/−122, net −82 lines.)
+- T18 (item 18, DONE — `730c6faa9`) — anti-patterns 2 and 7 (effect-based synchronization of
+  a fact that is already canonical). `apps/wiki/src/modules/catalog/preferences/client/UserPreferencesProvider.tsx`
+  derives `favoriteList = sanitizeFavoriteList(stored)` and
+  `defaultVersion = sanitizeStoredVersion(stored, initialVersion)`, then two effects write
+  the "sanitized" values back to storage when they differ, and `toggleFavorite`
+  sanitizes again. The storage owner already guarantees both values:
+  `useLocalStorageState` only ever holds its typed initial value, a codec-decoded value
+  (`favoriteListSchema = z.array(z.string())`; version schema requires
+  `normalizeVersionKey(v) === v`, legacy values are normalized by the codec), or typed
+  setter input; every published `VersionKey` normalizes to itself (checked at runtime).
+  Corrupt storage is repaired by the hook's own persistence effect after it falls back
+  to the initial value. So neither write-back effect can fire and both derivations are
+  identities. Costly change today: a storage-format change must keep three places in
+  agreement (codec, hook fallback, provider re-sanitisation/write-back), and readers
+  must reason about a second repair path that never runs. Repair: use the stored values
+  directly, delete both effects, `hasSameStringItems`, the toggle's re-sanitisation, and
+  the then test-only `sanitizeStoredVersion` (its unit test covered only that helper;
+  the codec and provider "corrupt version" tests keep covering the fallback).
+  Acceptance: the codec + hook are the single normalization/repair path;
+  `UserPreferencesProvider.test.tsx` (including both corrupt-storage repair tests),
+  hook/codec tests and full suite green.
+  Result: two effects, one helper, one re-sanitisation and one domain function removed
+  (3 files); 188 preference/gallery tests — including "repairs corrupt favorites" and
+  "normalizes corrupt version storage" — and the full suite green.
 - T19 (item 19, TODO) — identical origin normaliser in
   `apps/scripts/src/platform/embedded/external-auth-host.ts:36-44` and the applause
   widget runtime `:649-656`. 3 files.
