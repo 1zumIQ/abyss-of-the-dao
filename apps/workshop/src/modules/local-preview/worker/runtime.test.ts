@@ -3058,8 +3058,17 @@ describe('Workshop preview Worker runtime', () => {
               entries: expect.arrayContaining([
                 expect.objectContaining({
                   entryId: missingEntryId,
+                  title: missingEntryKind === 'worldbook'
+                    ? 'Deleted managed Worldbook'
+                    : 'Deleted managed Regex',
                   enabled: { installed: null, next: true, default: true },
                   editable: true,
+                  content: expect.objectContaining({
+                    installedStatus: 'missing',
+                    nextStatus: 'exact',
+                    detailAvailable: false,
+                    canRestoreOriginal: false,
+                  }),
                 }),
                 expect.objectContaining({
                   entryId,
@@ -3097,6 +3106,93 @@ describe('Workshop preview Worker runtime', () => {
       }));
     },
   );
+
+  it('shows signed titles and ready recovery when all managed package entries are missing', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest, {
+      missingEntryKind: 'worldbook',
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_all_managed_package_entries_missing';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, card.manifest.source.formalName, false, [],
+        { ledgerPackageIndexes: [0] },
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
+    });
+
+    expect(await harness.detailNode(packageId, 'package')).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            entries: expect.arrayContaining([
+              expect.objectContaining({
+                entryId,
+                title: 'Worker fixture entry',
+                enabled: { installed: null, next: true, default: true },
+                editable: true,
+                content: expect.objectContaining({
+                  installedStatus: 'missing',
+                  nextStatus: 'exact',
+                  detailAvailable: false,
+                  canRestoreOriginal: false,
+                }),
+              }),
+              expect.objectContaining({
+                entryId: missingEntryId,
+                title: 'Deleted managed Worldbook',
+                enabled: { installed: null, next: true, default: true },
+                editable: true,
+                content: expect.objectContaining({
+                  installedStatus: 'missing',
+                  nextStatus: 'exact',
+                  detailAvailable: false,
+                  canRestoreOriginal: false,
+                }),
+              }),
+            ]),
+          }),
+        }),
+      }),
+    );
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({
+        type: 'apply-plan',
+        plan: expect.objectContaining({
+          source: expect.objectContaining({
+            packages: [],
+          }),
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId, version }),
+              installationOwnership: 'manual',
+              entries: expect.arrayContaining([
+                { entryId, kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
+                { entryId: missingEntryId, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } },
+              ]),
+            })],
+          }),
+          evidence: [expect.objectContaining({ packageId, version })],
+        }),
+        releaseDocuments: [expect.objectContaining({
+          release: expect.objectContaining({ packageId, version }),
+        })],
+      }),
+    );
+  });
 
   it('carries Worker-owned package body provenance into Tavern planning', async () => {
     const card = await customRegexCardFixture();

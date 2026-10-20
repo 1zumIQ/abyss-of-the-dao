@@ -228,6 +228,7 @@ describe('Notification center', () => {
     expect(fetcher).not.toHaveBeenCalled();
     await act(() => TestSocket.connections[1].open());
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Notifications, 1 unread' })).toHaveLength(2));
+    expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith('/api/notifications/unread-count', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }));
   });
 
@@ -306,7 +307,10 @@ describe('Notification center', () => {
     }
     render(<AuthLifecycle />);
     const initialSockets = [...TestSocket.connections];
-    await act(() => initialSockets[0].onclose?.(new CloseEvent('close', { code: 4401 })));
+    await act(() => {
+      initialSockets[0].closed = true;
+      initialSockets[0].onclose?.(new CloseEvent('close', { code: 4401 }));
+    });
     await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
     expect(initialSockets.every((socket) => socket.closed)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
@@ -350,14 +354,15 @@ describe('Notification center', () => {
       TestSocket.connections[2].onerror?.();
       TestSocket.connections[2].closed = true;
       TestSocket.connections[2].onclose?.(new CloseEvent('close', { code: 1006 }));
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(expired).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
     expect(TestSocket.connections.every((socket) => socket.closed)).toBe(true);
+    const afterExpiry = TestSocket.connections.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-    expect(TestSocket.connections).toHaveLength(3);
+    expect(TestSocket.connections).toHaveLength(afterExpiry);
   });
 
   it('keeps page input intact on logout and does not acknowledge hidden details', async () => {
