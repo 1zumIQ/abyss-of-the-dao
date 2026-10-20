@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 1
+Iteration: 2
 
 ## Baseline
 
@@ -90,7 +90,7 @@ leads are unverified until promoted to a task.
 
 ### T1 — Remove obsolete `publishRegistrySnapshot` combinator
 
-- Status: TODO
+- Status: DONE — `6f235da4a`
 - Anti-pattern: 8 (dead/obsolete path) and 4 (pass-through).
 - Paths: `W/modules/publication/domain/execution.ts:753-756` (interface member,
   documented "Historical WDK step"), `W/modules/registry/server/publication/release-steps.ts:480-487,603`
@@ -114,6 +114,11 @@ leads are unverified until promoted to a task.
 - Acceptance: `publishRegistrySnapshot` has zero references in `apps/`; the Registry
   step service exposes exactly the operations the Cloudflare Workflow runs; all
   previously asserted behaviours still asserted.
+- Result: before — three Registry publish entry points (seal, commit, combinator)
+  plus two mocks of the unused one; after — two, matching the Workflow steps.
+  `git grep publishRegistrySnapshot apps packages` is empty; the 12 Registry service
+  test call sites run seal then commit via a test-local helper with unchanged
+  assertions; the ADR's deferred-removal note is updated. Full baseline suite green.
 
 ## Decisions needed
 
