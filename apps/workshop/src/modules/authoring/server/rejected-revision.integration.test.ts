@@ -10,6 +10,7 @@ import {
   createDraftEntry,
   projectRejectedSubmissionToAuthoringDraft,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -115,7 +116,7 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
 }
 
 type SeedOptions = Readonly<{
-  authoringMode?: 'full' | 'single_character';
+  authoringMode?: WorkshopAuthoringMode;
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
