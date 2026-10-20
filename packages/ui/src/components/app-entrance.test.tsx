@@ -304,6 +304,24 @@ describe('useAppEntranceReadiness', () => {
     expect(progressbar.getAttribute('aria-valuenow')).toBe('100');
   });
 
+  it('gives a framed row no separate schedule: its stylesheet reads the card wave timing', async () => {
+    // A row's painted border and its marker are decoration outside the cards. If they got their own durations they
+    // would drift from the cards they wrap and pop in ahead of them, so app-entrance.css must read the card
+    // properties. Asserting the shared properties exist pins the contract the stylesheet depends on.
+    runBootstrap();
+
+    for (const property of ['--app-entrance-card-delay', '--app-entrance-card', '--app-entrance-card-stagger']) {
+      expect(document.documentElement.style.getPropertyValue(property), property).toMatch(/^[\d.]+m?s?$/u);
+    }
+
+    render(<Page />);
+    await flushEvaluation();
+    vi.advanceTimersByTime(APP_ENTRANCE_WINDOW_MS);
+
+    expect(document.documentElement.style.getPropertyValue('--app-entrance-card-delay')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--app-entrance-card')).toBe('');
+  });
+
   it('has no effect after the timeout or in documents that never started the sequence', async () => {
     render(<Page reporters={[{ ready: true }]} />);
     await flushEvaluation();
