@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type FrameLocator, type Page, type Request } from '@playwright/test';
 import { DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
-import { startCookieAuthFixture } from './fixtures/cookie-auth-server';
-import { skipUnavailableCloudWebkit } from './fixtures/cloud-browser-coverage';
+import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
+import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
 
 skipUnavailableCloudWebkit('Cookie flow');
 

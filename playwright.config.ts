@@ -14,7 +14,7 @@ export default defineConfig({
   // Streaming-perf harness uses its own static server via playwright.streaming-perf.config.ts
   testIgnore: [
     '**/streaming-perf-harness.spec.ts',
-    ...(wikiProvider ? [] : ['**/wiki-auth-runtime.spec.ts']),
+    ...(wikiProvider ? [] : ['**/auth/wiki-runtime.spec.ts']),
   ],
   outputDir: '/tmp/daoyuan-playwright-results',
   timeout: 30_000,
