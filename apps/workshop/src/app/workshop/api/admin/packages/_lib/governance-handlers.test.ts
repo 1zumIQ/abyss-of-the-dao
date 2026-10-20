@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import type {
   WorkshopPackageGovernanceRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/package-governance';
 
 import {
   createWorkshopPackageGovernanceHttpHandlers,

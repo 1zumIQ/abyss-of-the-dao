@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WorkshopModerationError } from '@/modules/moderation/domain';
-import type { WorkshopModerationRequestService } from '@/modules/moderation/server';
+import type { WorkshopModerationRequestService } from '@/modules/moderation/server/package-moderation';
 
 import { createWorkshopModerationHttpHandlers } from './handlers';
 

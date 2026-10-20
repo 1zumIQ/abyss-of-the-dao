@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopPackageReleaseReadRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/release-governance';
 
 import {
   createWorkshopPackageReleaseGovernanceHttpHandlers,

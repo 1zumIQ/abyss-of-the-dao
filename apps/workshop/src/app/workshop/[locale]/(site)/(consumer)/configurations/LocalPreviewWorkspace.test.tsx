@@ -27,7 +27,7 @@ import {
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/protocol';
 
 import {
   WorkshopBrowserAuthProvider,
