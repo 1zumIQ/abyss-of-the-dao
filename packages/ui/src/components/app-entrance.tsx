@@ -65,8 +65,9 @@ const PRELOADER_EXIT_MS = 320;
  * Each component enters in its own way, chosen for its position, size and role, on one shared timeline that
  * starts once the overlay has mostly faded, so the motion itself is what the reader sees: the main region and
  * its lead first, the list controls opening just behind them, the top bar unfolding, the sidebar sweeping in
- * like a drawer, mobile navigation springing up, the cards rising in a wave, and the floating preview dock
- * docking last. Regions with a child cascade start it after their own motion is under way.
+ * like a drawer, mobile navigation springing up, framed row groups settling around their cards, the cards rising
+ * in a wave, and the floating preview dock docking last. Regions with a child cascade start it after their own
+ * motion is under way.
  */
 const REGION_TIMINGS = {
   main: { delayMs: 120, durationMs: 600 },
