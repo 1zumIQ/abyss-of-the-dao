@@ -4,7 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 export const DownloadRankingSchemaVersion = 1 as const;
 export const PackageDownloadCountsMaxItems = 60 as const;

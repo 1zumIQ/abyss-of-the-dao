@@ -15,10 +15,8 @@ import {
   normalizedTextSchema,
   packageVersionSchema,
 } from '@/modules/content/domain';
-import {
-  compareBinaryText,
-  packageIdSchemaV1,
-} from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,

@@ -21,7 +21,7 @@ import {
   packageSummarySchema,
   packageTitleSchema,
 } from '@/modules/content/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,

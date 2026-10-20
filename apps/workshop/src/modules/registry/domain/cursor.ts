@@ -10,7 +10,7 @@ import { sha256Schema } from '@/modules/content/domain';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,
