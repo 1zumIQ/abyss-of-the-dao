@@ -7,7 +7,8 @@
     "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts",
     "./tracing": "./src/tracing/index.ts",
-    "./failure-phase": "./src/failure-phase.ts"
+    "./failure-phase": "./src/failure-phase.ts",
+    "./redaction": "./src/redaction.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -29,7 +30,6 @@
   },
   "imports": {
     "#monitoring/control-flow": "./src/tracing/control-flow.ts",
-    "#monitoring/redaction": "./src/tracing/redaction.ts",
     "#monitoring/tracing-provider": {
       "workerd": "./src/tracing/cloudflare.ts",
       "default": "./src/tracing/vercel.ts"

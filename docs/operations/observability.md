@@ -35,6 +35,16 @@ through structured clone, so the browser can report the original Worker stack
 and cause. They do not publish those exceptions through the Tavern wire protocol
 or persist them in exported configurations.
 
+Signed URLs carry credentials in their query string. Before delivery, the
+Workshop server and browser `beforeSend` replace the query of every `http(s)`
+URL with `?[Redacted]` in the event message, exception values (including
+LinkedErrors causes), breadcrumb messages and data, extra data and contexts
+(where ExtraErrorData puts error properties). The origin and path stay intact,
+as do stack frames, which hold code locations rather than error text. This
+shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry`,
+built on `redactUrlQueries` from the browser-safe `@daoyuan/monitoring/redaction`,
+which Workers Logs and failed spans also use.
+
 Consent is checked at capture and delivery. Attachments accompany an approved
 error event; standalone SDK telemetry and replayed envelopes remain blocked.
 Revoking consent also blocks queued diagnostic attachments. Workers Logs records

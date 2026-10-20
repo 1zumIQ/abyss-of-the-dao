@@ -3,7 +3,7 @@ import 'server-only';
 import { tracing } from 'cloudflare:workers';
 
 import { isFrameworkControlFlow, type OperationAttributes } from '#monitoring/control-flow';
-import { redactUrlQueries } from '#monitoring/redaction';
+import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
 export function traceOperation<Result>(
   name: string,

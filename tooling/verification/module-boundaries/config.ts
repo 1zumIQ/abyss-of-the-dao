@@ -4892,7 +4892,10 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 ];
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'monitoring.failure-phase', to: 'monitoring.redaction' },
   { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
+  { from: 'monitoring.tracing', to: 'monitoring.redaction' },
+  { from: 'monitoring.sentry', to: 'monitoring.redaction' },
   { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },
   { from: 'workshop.providers.server', to: 'monitoring.failure-phase' },
   { from: 'workshop.providers.server', to: 'monitoring.tracing' },

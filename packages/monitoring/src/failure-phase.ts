@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { isFrameworkControlFlow, redactUrlQueries, traceOperation } from '@daoyuan/monitoring/tracing';
+import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
 
