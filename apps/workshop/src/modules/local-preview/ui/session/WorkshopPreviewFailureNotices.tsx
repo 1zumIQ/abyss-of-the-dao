@@ -10,7 +10,7 @@ import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorBut
 import type {
   WorkshopPreviewContextValue,
 } from './WorkshopPreviewProvider';
-import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
+import { presentWorkshopPreviewUiMessage } from './failure-messages';
 
 export type WorkshopPreviewFailureNoticesProps = Pick<
   WorkshopPreviewContextValue,

@@ -2,8 +2,8 @@
 
 export {
   createWorkshopPreviewRegistryResourceBytesPort,
-} from './preview-release-document-fetch';
+} from './release-document-fetch';
 export {
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryBytesPort,
-} from './workshop-preview-session';
+} from './session';

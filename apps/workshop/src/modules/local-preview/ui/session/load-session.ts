@@ -2,15 +2,15 @@
 
 import {
   WorkshopPreviewBootstrapError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import type {
   WorkshopPreviewRegistryBytesPort,
   WorkshopPreviewSession,
-} from '@/modules/local-preview/client/workshop-preview-session';
+} from '@/modules/local-preview/client/session';
 
 import type {
   WorkshopPreviewWorkerFactory,
-} from './create-workshop-preview-session';
+} from './create-session';
 
 type WorkshopPreviewSessionModule = Readonly<{
   createBrowserWorkshopPreviewSession(

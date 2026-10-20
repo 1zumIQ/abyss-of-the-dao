@@ -28,7 +28,7 @@ import {
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
-import { WorkshopTavernSessionTerminatedError } from './workshop-preview-errors';
+import { WorkshopTavernSessionTerminatedError } from './errors';
 
 afterEach(() => {
   vi.useRealTimers();

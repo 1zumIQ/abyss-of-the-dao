@@ -40,7 +40,7 @@ import {
   localPreviewConflictNodeAction,
   localPreviewConflictNodeActionLabel,
   type LocalPreviewConflictNodeAction,
-} from '../local-preview-conflict-action';
+} from '../conflict-action';
 import {
   localPreviewGraphEdgeAccessibleText,
   localPreviewGraphNodeAccessibleText,

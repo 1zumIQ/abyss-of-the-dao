@@ -23,7 +23,7 @@ import { loadWorkshopBrowserObservability } from '@/platform/observability/clien
 import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
 import { formatWorkshopFailureDetails } from '@/platform/observability/support';
 import { describeWorkshopTavernClientFailure, reportWorkshopTavernClientFailure } from './tavern-diagnostics';
-import { WorkshopTavernBridgeActionError, WorkshopTavernBridgeTransportError } from './workshop-preview-errors';
+import { WorkshopTavernBridgeActionError, WorkshopTavernBridgeTransportError } from './errors';
 
 function outgoingEvents(): ErrorEvent[] {
   return delivered.flatMap(([, items]) => items

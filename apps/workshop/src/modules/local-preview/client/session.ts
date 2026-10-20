@@ -55,7 +55,7 @@ import {
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
   WorkshopTavernApplyPlanError,
-} from './workshop-preview-errors';
+} from './errors';
 
 export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
   'current',

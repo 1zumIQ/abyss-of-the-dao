@@ -22,7 +22,7 @@ import {
   LOCAL_PREVIEW_ENTRY_PAGE_SIZE,
   LocalPreviewEntryPager,
 } from './LocalPreviewEntryPager';
-import { entryKindLabel } from './local-preview-entry';
+import { entryKindLabel } from './entry-presentation';
 import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-visuals.module.css';
 

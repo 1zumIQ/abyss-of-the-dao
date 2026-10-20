@@ -27,7 +27,7 @@ import type {
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
 import type {
   LocalPreviewConflictNodeAction,
-} from './local-preview-conflict-action';
+} from './conflict-action';
 import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import {

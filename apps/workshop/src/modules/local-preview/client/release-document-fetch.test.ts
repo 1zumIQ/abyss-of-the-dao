@@ -9,10 +9,10 @@ import {
 import {
   WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,
-} from './preview-release-document-fetch';
+} from './release-document-fetch';
 import {
   WorkshopPreviewReleaseDocumentReadError,
-} from './workshop-preview-session';
+} from './session';
 
 function jsonResponse(bytes: Uint8Array, headers: HeadersInit = {}): Response {
   return new Response(Uint8Array.from(bytes).buffer, {
