@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 4
+Iteration: 5
 
 ## Baseline
 
@@ -36,7 +36,7 @@ leads are unverified until promoted to a task.
    `publication/server/runtime-configuration.ts:47-79` and
    `registry/server/publication/runtime.ts:63-82`; unimplemented port types in
    `publication/server/persistence.ts:349-427`.
-2. [ ] Workshop runtime environment and public-origin resolution —
+2. [x] Workshop runtime environment and public-origin resolution — issue → T4 (DONE) —
    `W/platform/runtime-environment`, `W/platform/providers/cloudflare/runtime-environment.ts`,
    `W/platform/blob/server/r2-runtime-config.ts`, `W/modules/publication/server/runtime-config.ts`,
    `W/modules/registry/server/materialized-read-runtime.ts`, `W/modules/dymod/server/key-environment.ts`.
@@ -190,6 +190,46 @@ leads are unverified until promoted to a task.
 - Result: before — two cleanup persistence interfaces and two never-implemented
   ports exported from the publication server barrel; after — one live contract.
   80 lines and three now-unused type imports removed; full baseline suite green.
+
+### T4 — One owner for `DAOYUAN_ENVIRONMENT` parsing and deployment mapping
+
+- Status: DONE — `dda2309b8`
+- Anti-pattern: 5 (one-value parameter), 4 (binding layer) and 1 (strict
+  deployment mapping copied three times).
+- Paths: `W/platform/runtime-environment/index.ts`,
+  `W/platform/providers/cloudflare/runtime-environment.ts`,
+  `W/platform/blob/server/r2-runtime-config.ts:80-92`,
+  `W/modules/publication/server/runtime-config.ts:47-58`,
+  `W/modules/registry/server/materialized-read-runtime.ts:96-121`,
+  `W/modules/administration/server/cleanup-request-service.ts:100-104`.
+- Evidence: every platform function takes `variableName: WorkshopRuntimeEnvironmentVariable`,
+  whose only member is `'DAOYUAN_ENVIRONMENT'`; the Cloudflare provider leaf exists
+  only to bind that constant, and two callers bypass it with the string literal.
+  The strict rule "variable required; `production` → production, anything else →
+  preview" is written inline in R2 config, publication runtime config and
+  materialized Registry runtime (the lenient variant already lives in platform).
+- Costly change today: adding or renaming a deployment target or the variable means
+  editing the platform module, the provider binding, two literal call sites and
+  three inline ternaries that must agree for storage/trust isolation.
+- Repair: platform owns `WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE`, the bound
+  read/resolve functions and a strict `requireWorkshopDeploymentEnvironment`; the
+  provider leaf re-exports them (the `#workshop/provider/*` seam stays per ADR
+  2026-10-20); the three strict callers use the shared mapper inside their existing
+  try/catch so their own error types and `variableName`s are unchanged; the two
+  literal callers use the bound functions.
+- Acceptance: one definition of the variable name (was 4 spellings), one strict and
+  one lenient deployment mapper (strict was 3 inline copies), no `variableName`
+  parameter; error classes and messages seen by callers unchanged.
+- Result: `platform/runtime-environment` defines the variable once and exports
+  `readWorkshopRuntimeEnvironment`, `resolveWorkshopRuntimeEnvironment`,
+  `resolveWorkshopDeploymentEnvironment` (lenient) and `requireWorkshopDeploymentEnvironment`
+  (strict); the provider leaf is a 9-line re-export keeping all 29 alias importers
+  unchanged; R2, publication and materialized Registry config share the strict
+  mapper inside their existing try/catch. 6 files, net −33 lines; full suite green.
+  Not changed: the three `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` schemas differ in
+  accepted values (bare origin vs content-base URL), so unifying them would change
+  validation; the Vite build adapter `shared-runtime-environment.ts` serves shared
+  packages and is a separate contract.
 
 ## Decisions needed
 
