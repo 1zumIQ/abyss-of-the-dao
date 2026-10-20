@@ -24,7 +24,7 @@ const actor: WorkshopActor = {
 };
 const transaction = Object.freeze({ kind: 'transaction' });
 const request = new Request('https://daoyuan.example/workshop/api/submissions');
-const environment = Object.freeze({ VERCEL_ENV: 'preview' });
+const environment = Object.freeze({ DAOYUAN_ENVIRONMENT: 'preview' });
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';

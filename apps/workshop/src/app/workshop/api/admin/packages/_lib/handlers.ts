@@ -1,30 +1,19 @@
 import 'server-only';
 
+import { z } from 'zod';
+
 import {
   projectWorkshopPackageModerationHttpMutation,
   restoreWorkshopPackageCommandSchemaV1,
   softDeleteWorkshopPackageCommandSchemaV1,
   workshopModerationPackageRecordIdSchema,
   workshopPackageModerationHttpResponseCodec,
-  workshopPackageModerationMutationSchemaV1,
+  type WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopModerationRequestService,
-} from '@/modules/moderation/server/request-service';
-import {
-  hasNoQueryParameters,
-  parseWorkshopJson,
-  readWorkshopRouteParameters,
-} from '@/app/workshop/api/_lib/http';
-import type {
-  WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
-import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
   createWorkshopModerationRuntime,
-} from '@/modules/moderation/server/runtime';
+  type WorkshopModerationRequestService,
+} from '@/modules/moderation/server/package-moderation';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
@@ -34,170 +23,75 @@ import {
 } from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
-  WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  projectWorkshopModerationHttpError,
-  workshopModerationHttpError,
+  handleWorkshopModerationMutation,
+  workshopModerationJsonResponse,
+  type WorkshopModerationMutationGateDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 const packageParametersSchema = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
 });
 
-export type WorkshopModerationHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopModerationRequestService;
-  requirePrimarySession: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => Promise<void>;
-  evaluateMutationRequest: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => WorkshopBrowserMutationGuardResult;
-  environment: WorkshopEnvironment;
-}>;
+export type WorkshopModerationHandlerDependencies =
+  WorkshopModerationMutationGateDependencies & Readonly<{
+    getRequestService: () => WorkshopModerationRequestService;
+  }>;
 
-function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
+function respond(mutation: WorkshopPackageModerationMutationV1): Response {
+  return workshopModerationJsonResponse(
+    workshopPackageModerationHttpResponseCodec,
+    projectWorkshopPackageModerationHttpMutation(mutation),
+  );
+}
+
+function targetsPackage(
+  command: Readonly<{ data: Readonly<{ packageRecordId: string }> }>,
+  parameters: z.infer<typeof packageParametersSchema>,
+): boolean {
+  return command.data.packageRecordId === parameters.packageRecordId;
 }
 
 export function createWorkshopModerationHttpHandlers(
   dependencies: WorkshopModerationHandlerDependencies,
 ) {
-  function disabled(): Response | null {
-    return isWorkshopEnabled(dependencies.environment)
-      ? null
-      : workshopModerationHttpError('NOT_FOUND');
-  }
-
-  function assertMutationBoundary(request: Request): Response | null {
-    const result = dependencies.evaluateMutationRequest(
-      request,
-      dependencies.environment,
-    );
-    if (result.ok) return null;
-    return workshopModerationHttpError(
-      result.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-    );
-  }
-
-  async function assertPrimarySession(
-    request: Request,
-    operation: string,
-  ): Promise<Response | null> {
-    try {
-      await dependencies.requirePrimarySession(
-        request,
-        dependencies.environment,
-      );
-      return null;
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'moderation',
-        operation,
-        projectWorkshopModerationHttpError,
-        request,
-      );
-    }
-  }
-
-  async function softDeletePackage(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'soft_delete_package');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
-    if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const body = await parseWorkshopJson(
-      request,
-      softDeleteWorkshopPackageCommandSchemaV1,
-    );
-    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
-    if (body.value.data.packageRecordId !== parameters.packageRecordId) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV1.parse(
-          await dependencies.getRequestService().softDeletePackage(
-            request,
-            body.value,
-            dependencies.environment,
-          ),
+  return Object.freeze({
+    softDeletePackage: (request: Request, params: Promise<DynamicParameters>) => (
+      handleWorkshopModerationMutation(dependencies, request, params, {
+        operation: 'soft_delete_package',
+        parametersSchema: packageParametersSchema,
+        commandSchema: softDeleteWorkshopPackageCommandSchemaV1,
+        targetsRoute: targetsPackage,
+        execute: (command) => dependencies.getRequestService().softDeletePackage(
+          request,
+          command,
+          dependencies.environment,
         ),
-      );
-      return workshopBrowserJsonResponse(
-        workshopPackageModerationHttpResponseCodec.currentSchema,
-        workshopPackageModerationHttpResponseCodec.encode(result),
-        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'soft_delete_package', projectWorkshopModerationHttpError, request);
-    }
-  }
+        respond,
+      })
+    ),
 
-  async function restorePackage(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'restore_package');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
-    if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const body = await parseWorkshopJson(
-      request,
-      restoreWorkshopPackageCommandSchemaV1,
-    );
-    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
-    if (body.value.data.packageRecordId !== parameters.packageRecordId) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV1.parse(
-          await dependencies.getRequestService().restorePackage(
-            request,
-            body.value,
-            dependencies.environment,
-          ),
+    restorePackage: (request: Request, params: Promise<DynamicParameters>) => (
+      handleWorkshopModerationMutation(dependencies, request, params, {
+        operation: 'restore_package',
+        parametersSchema: packageParametersSchema,
+        commandSchema: restoreWorkshopPackageCommandSchemaV1,
+        targetsRoute: targetsPackage,
+        execute: (command) => dependencies.getRequestService().restorePackage(
+          request,
+          command,
+          dependencies.environment,
         ),
-      );
-      return workshopBrowserJsonResponse(
-        workshopPackageModerationHttpResponseCodec.currentSchema,
-        workshopPackageModerationHttpResponseCodec.encode(result),
-        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_package', projectWorkshopModerationHttpError, request);
-    }
-  }
-
-  return Object.freeze({ softDeletePackage, restorePackage });
+        respond,
+      })
+    ),
+  });
 }
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: ReturnType<typeof createWorkshopModerationRuntime> | undefined;
+let requestService: WorkshopModerationRequestService | undefined;
 
 export const workshopModerationHttpHandlers = createWorkshopModerationHttpHandlers({
   getRequestService: () => (

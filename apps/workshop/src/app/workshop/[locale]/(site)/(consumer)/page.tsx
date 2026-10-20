@@ -33,9 +33,7 @@ export async function generateMetadata({ params }: {
 
 /**
  * The page shell returns at once: the directory chrome is the Suspense fallback, and the default projection's
- * Registry read streams inside the boundary. Cloudflare retains the rendered projection as long-lived ISR; the
- * historical Vercel provider defers only this Registry read to request time because its build environment cannot
- * access the runtime Registry.
+ * Registry read streams inside the boundary. Cloudflare retains the rendered projection as long-lived ISR.
  */
 export default function WorkshopDirectoryPage() {
   return (

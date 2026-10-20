@@ -1,11 +1,9 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { projectSubmissionContentToAuthoringDraft } from '@/modules/authoring/domain';
 import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
 import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export type AuthoringPackageReleaseRow = Readonly<{
   releaseId: string;
@@ -39,10 +37,6 @@ export type AuthoringPackageReleaseAssetRow = Readonly<{
   byteLength: number;
 }>;
 
-function canonicalSha256(value: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
-}
-
 /**
  * Decodes a PackageRelease-owned snapshot without trusting denormalized JSONB.
  * Every identity is checked against relational release facts before the strict
@@ -71,7 +65,7 @@ export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
       || snapshot.sourceSubmissionId !== release.submissionId
       || snapshot.sourceContentHash !== release.contentHash
       || snapshot.snapshotHash !== release.authoringSnapshotHash
-      || canonicalSha256(snapshot.snapshotEnvelope) !== snapshot.snapshotHash
+      || canonicalJsonSha256(snapshot.snapshotEnvelope) !== snapshot.snapshotHash
     ) {
       return null;
     }

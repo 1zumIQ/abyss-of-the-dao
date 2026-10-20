@@ -91,7 +91,7 @@ function ReviewQueueDataPage({
       title={translateCopy("reviewqueuedatapage.reviewQueue")}
     >
       {data ? (
-        <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
+        <ReviewStaleData error={error} onRetry={mutate}>
           <ReviewQueue
             packageType={query.data.packageType}
             pager={queuePages.pager('queue', {
@@ -122,7 +122,6 @@ function ReviewQueueDataPage({
       {operations.data ? (
         <ReviewStaleData
           error={operations.error}
-          active={Boolean(operations.error)}
           onRetry={operations.mutate}
         >
           <PublicationOperations

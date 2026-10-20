@@ -65,22 +65,41 @@ export function createDiscordAuthorizeUrl(
 type DiscordProviderRequest = 'code' | 'token' | 'user';
 type DiscordProviderReason = 'invalid_code' | 'status' | 'content_type' | 'schema';
 
+const MAX_PROVIDER_BODY_LENGTH = 4_096;
+
 /** Keeps the shipped message while recording which provider step rejected the login. */
 export class DiscordProviderError extends Error {
+  readonly providerStatus?: number;
+  /** Body of a rejected response. Accepted responses can carry tokens and are never kept. */
+  readonly providerBody?: string;
+
   constructor(
     readonly request: DiscordProviderRequest,
     readonly reason: DiscordProviderReason,
-    readonly providerStatus?: number,
+    details: Readonly<{ providerStatus?: number; providerBody?: string; cause?: unknown }> = {},
   ) {
-    super('Discord response failed');
+    super('Discord response failed', details.cause === undefined ? undefined : { cause: details.cause });
     this.name = 'DiscordProviderError';
+    if (details.providerStatus !== undefined) this.providerStatus = details.providerStatus;
+    if (details.providerBody !== undefined) this.providerBody = details.providerBody;
   }
+}
+
+async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
+  let providerBody: string | undefined;
+  try {
+    const body = await response.text();
+    providerBody = body.length <= MAX_PROVIDER_BODY_LENGTH ? body : `${body.slice(0, MAX_PROVIDER_BODY_LENGTH)}…`;
+  } catch {
+    providerBody = undefined;
+  }
+  return new DiscordProviderError(request, 'status', { providerStatus: response.status, providerBody });
 }
 
 async function readJson(response: Response, request: DiscordProviderRequest): Promise<unknown> {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('application/json')) {
-    throw new DiscordProviderError(request, 'content_type', response.status);
+    throw new DiscordProviderError(request, 'content_type', { providerStatus: response.status });
   }
   return response.json();
 }
@@ -108,9 +127,11 @@ export async function exchangeDiscordCode(
     cache: 'no-store',
     signal: AbortSignal.timeout(8_000),
   });
-  if (!tokenResponse.ok) throw new DiscordProviderError('token', 'status', tokenResponse.status);
+  if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
   const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
-  if (!tokenBody.success) throw new DiscordProviderError('token', 'schema', tokenResponse.status);
+  if (!tokenBody.success) {
+    throw new DiscordProviderError('token', 'schema', { providerStatus: tokenResponse.status, cause: tokenBody.error });
+  }
   const accessToken = tokenBody.data.access_token;
 
   const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
@@ -121,9 +142,11 @@ export async function exchangeDiscordCode(
     cache: 'no-store',
     signal: AbortSignal.timeout(8_000),
   });
-  if (!userResponse.ok) throw new DiscordProviderError('user', 'status', userResponse.status);
+  if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
   const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
-  if (!user.success) throw new DiscordProviderError('user', 'schema', userResponse.status);
+  if (!user.success) {
+    throw new DiscordProviderError('user', 'schema', { providerStatus: userResponse.status, cause: user.error });
+  }
   const displayName = user.data.global_name || user.data.username;
   return {
     id: user.data.id,

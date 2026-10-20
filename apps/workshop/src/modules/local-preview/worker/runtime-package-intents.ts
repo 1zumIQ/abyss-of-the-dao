@@ -112,6 +112,17 @@ export class WorkshopPreviewPackageIntentCoordinator {
     this.synchronizeDesired();
   }
 
+  captureUndo(packageId: string): WorkshopPreviewPackageIntentUndo {
+    return Object.freeze({
+      packageId,
+      previousIntent: copyWorkshopPreviewPackageIntent(
+        this.#current.get(packageId),
+      ),
+      previousLock: this.#locks.get(packageId),
+      previousExcluded: this.#exclusions.has(packageId),
+    });
+  }
+
   restoreUndo(undo: WorkshopPreviewPackageIntentUndo): void {
     if (undo.previousIntent) {
       this.#current.set(undo.packageId, undo.previousIntent);

@@ -8,7 +8,7 @@ import { ArrowUpCircle, Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
 
 import type {
   LocalPreviewInteractionNodeV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { localPreviewNodeLabelText } from './node-label-text';
 

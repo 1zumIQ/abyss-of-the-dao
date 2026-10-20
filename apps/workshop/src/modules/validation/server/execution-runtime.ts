@@ -55,12 +55,3 @@ export function createWorkshopValidationWorkflowExecutionService(
     createWorkshopDatabaseExecutor(),
   );
 }
-
-let executionService:
-WorkshopValidationService<WorkshopDatabaseTransaction> | undefined;
-
-export function getWorkshopValidationExecutionService():
-WorkshopValidationService<WorkshopDatabaseTransaction> {
-  executionService ??= createWorkshopValidationExecutionService();
-  return executionService;
-}

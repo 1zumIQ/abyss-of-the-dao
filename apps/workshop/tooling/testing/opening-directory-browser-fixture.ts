@@ -107,7 +107,7 @@ async function main(): Promise<void> {
   const allowedSubject = '123456789012345678';
   // Loopback HTTP needs development cookie attributes, while the policy must
   // execute its released Preview access checks instead of the local bypass.
-  const accessEnvironment = {DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'};
+  const accessEnvironment = {DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'};
   const accessPolicy = createWorkshopAccessPolicy({
     readSession: (request, _environment, options) => readVerifiedAuthSession(request, authEnvironment, options),
     accessProvider: {evaluate: async subject => subject === allowedSubject},

@@ -136,7 +136,7 @@ import {
 
 const environment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  VERCEL_ENV: 'production',
+  DAOYUAN_ENVIRONMENT: 'production',
 });
 
 beforeEach(() => {

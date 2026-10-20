@@ -395,6 +395,36 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('reports explicit edges that no import uses', () => {
+    const edgeConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        publicEntry('catalog.reader', 'reader'),
+        publicEntry('catalog.used', 'used'),
+        publicEntry('catalog.stale', 'stale'),
+      ],
+      allowedEntryEdges: [
+        { from: 'catalog.reader', to: 'catalog.used' },
+        { from: 'catalog.reader', to: 'catalog.stale' },
+      ],
+    };
+    usingProject({
+      'src/modules/catalog/reader/index.ts':
+        "import { value } from '@/modules/catalog/used';\nexport const reader = value;\n",
+      'src/modules/catalog/used/index.ts': 'export const value = 1;\n',
+      'src/modules/catalog/stale/index.ts': 'export const stale = 1;\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), edgeConfig);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          rule: 'unused-entry-edge',
+          from: 'catalog.reader',
+          to: 'catalog.stale',
+        }),
+      ]);
+    });
+  });
+
   it('allows an entry family only for its exact eligible sources and targets', () => {
     const familyConfig: ModuleBoundaryConfig = {
       ...emptyConfig,

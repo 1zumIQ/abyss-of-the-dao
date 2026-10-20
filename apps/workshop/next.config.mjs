@@ -8,9 +8,8 @@ import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
-const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
-  process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
-);
+// Cloudflare is Workshop's only platform; keep the explicit selection fail-closed.
+z.literal('cloudflare').parse(process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER);
 const appEntranceCss = transformSync(`@layer app-entrance {${[
   '@daoyuan/ui/tokens.css',
   '@daoyuan/ui/app-entrance.css',
@@ -18,10 +17,7 @@ const appEntranceCss = transformSync(`@layer app-entrance {${[
   loader: 'css',
   minify: true,
 }).code;
-const runtimeEnvironmentVariable = platformProvider === 'cloudflare'
-  ? 'DAOYUAN_ENVIRONMENT'
-  : 'VERCEL_ENV';
-const runtimeEnvironment = process.env[runtimeEnvironmentVariable];
+const runtimeEnvironment = process.env.DAOYUAN_ENVIRONMENT;
 
 const registryBuildTrustRoot = readRegistryBuildTrustRoot();
 const registryAssetRemotePatterns = registryBuildTrustRoot.contentBaseUrl === ''
@@ -89,10 +85,9 @@ const nextConfig = {
   compiler: {
     // Only the entrance styles precede the cacheable application stylesheet.
     defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
-    // Inline the Registry trust material through `compiler.define` so Next
-    // production builds define it for every module, including Worker chunks.
-    // The Vite dev pipeline inlines the same values via a transform plugin;
-    // both read from the shared `readRegistryBuildTrustRoot` module.
+    // Inline the Registry trust material through `compiler.define` for every
+    // module, including Worker chunks. The Vite pipeline inlines the same
+    // values via a transform plugin; both read `readRegistryBuildTrustRoot`.
     define: {
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_ENVIRONMENT':
         runtimeEnvironment ?? 'unknown',
@@ -160,8 +155,4 @@ const nextConfig = {
   },
 };
 
-const workshopConfig = platformProvider === 'vercel'
-  ? (await import('workflow/next')).withWorkflow(nextConfig)
-  : nextConfig;
-
-export default workshopConfig;
+export default nextConfig;

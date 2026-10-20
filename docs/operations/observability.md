@@ -35,10 +35,20 @@ through structured clone, so the browser can report the original Worker stack
 and cause. They do not publish those exceptions through the Tavern wire protocol
 or persist them in exported configurations.
 
+Signed URLs carry credentials in their query string. Before delivery, the
+Workshop server and browser `beforeSend` replace the query of every `http(s)`
+URL with `?[Redacted]` in the event message, exception values (including
+LinkedErrors causes), breadcrumb messages and data, extra data and contexts
+(where ExtraErrorData puts error properties). The origin and path stay intact,
+as do stack frames, which hold code locations rather than error text. This
+shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry`,
+built on `redactUrlQueries` from the browser-safe `@daoyuan/monitoring/redaction`,
+which Workers Logs and failed spans also use.
+
 Consent is checked at capture and delivery. Attachments accompany an approved
 error event; standalone SDK telemetry and replayed envelopes remain blocked.
-Revoking consent also blocks queued diagnostic attachments. This richer Sentry
-path does not widen the safe operational format used by Workers Logs.
+Revoking consent also blocks queued diagnostic attachments. Workers Logs records
+carry the same original exception; see [exceptions in Workers Logs](#exceptions-in-workers-logs).
 
 ## Workers configuration
 
@@ -64,8 +74,9 @@ conditional imports select Cloudflare's native `tracing.enterSpan()` under the
 `workerd` condition. Vercel and Node tooling use the default implementation;
 selecting Cloudflare app adapters alone does not load Worker-only APIs into Node.
 Business modules do not import providers or native Span types.
-Rejected Cloudflare operations set span status to `error`; tracing does not log,
-classify exceptions, copy raw errors into attributes or install another SDK.
+Rejected Cloudflare operations set span status to `error` and record the
+exception's name, message and stack with the native `recordException`; tracing
+does not log, classify exceptions or install another SDK.
 Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
 `unauthorized()` and dynamic-rendering bailouts, recognised by their stable
 `digest`) is not a failure: it leaves the span status unset and records no
@@ -78,19 +89,44 @@ diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
 transfer through an owner's error mapping. It preserves the originating error for
 application classifiers while exposing only phase/time through `readFailurePhase`.
 The synchronous helper records diagnostics without creating spans for small
-synchronous operations. `readRuntimeFailureFacts` projects only a fixed error-type
-label (`AbortError`, `TimeoutError`, `TypeError`, `ZodError`, `Error`, `other`…)
-and the documented Workers/Durable Object exception flags `retryable`,
-`overloaded` and `remote`; it never reads messages, stacks or other properties.
-Workshop uses it as the fallback classification (`cancelled`, `network_timeout`,
+synchronous operations. `readRuntimeFailureFacts` reports the original failure's
+error type, the documented Workers/Durable Object exception flags `retryable`,
+`overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
+produces that exception on its own.
+Workshop uses the flags as the fallback classification (`cancelled`, `network_timeout`,
 `provider_capacity`, `provider_transient`) when no allowlisted code matches. Workshop retains its allowlisted error classification and
-safe report projection; those business rules are not part of the shared tracker.
+report projection; those business rules are not part of the shared tracker.
+
+### Exceptions in Workers Logs
+
+Every structured failure record carries the `exception` that caused it: `name`,
+`message`, `stack`, own `properties` and the `cause` chain. When an owner mapping
+replaced the error and transferred its failure phase, `origin` is the original
+failure, so a public-boundary mapping no longer hides the provider error from
+logs. Errors received over Workers RPC keep the remote name, message, own
+properties and cause; their stack is the caller's. Serialization is bounded to
+depth 8, 16 KiB strings and 50 keys or items per object, and marks circular
+references. It reads data properties and the engine accessors for V8 `stack` and
+DOMException `message`, never an application getter.
+
+Credentials stay out of telemetry. Properties whose names contain
+authorization, cookie, password, secret, token, API key, credential, private key,
+session key or signature are recorded as `[Redacted]`, and the query of any
+`http(s)` URL in a message, stack or string property, and in a failed span's
+recorded exception, becomes `?[Redacted]`, since signed URLs carry credentials
+there. Messages are otherwise recorded as thrown,
+so code must not put other credentials into error messages. OAuth codes and
+state, provider tokens and session cookies are never logged; configuration errors
+name invalid variables, never their values; a rejected Discord response keeps up
+to 4 KiB of its body, an accepted one never. Workers Logs stores the request
+`cookie` header as `REDACTED`; client IP headers are retained.
 
 The operation names contain no request, package, draft, Redis key or asset IDs:
 
 - Workshop keeps existing diagnostic phases such as `registry_read`,
-  `registry_current_read`, `registry_index_read`, `download_counts_snapshot`,
-  database, identity, draft, validation and submission phases.
+  `registry_current_read`, `registry_current_body_read`, `registry_index_read`,
+  `download_counts_snapshot`, database, identity, draft, validation and
+  submission phases.
 - Publication uses `publication.register_attempt`, `publication.publish_assets`,
   `publication.build_artifact`, `publication.prepare_registry_publication` and
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
@@ -103,7 +139,11 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   present; their sampling, rate limiting and response contracts are unchanged.
 
 Platform fetch, R2, Hyperdrive and framework spans still own individual platform
-calls. The application spans identify business work across those calls.
+calls. The application spans identify business work across those calls. R2
+binding spans already record `cloudflare.r2.error.code` and `.message`, so the
+Registry adds no span around `get`. The object body streams after that call
+settles; `registry_current_body_read` covers its bounded read as a child of
+`registry_current_read`.
 
 There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
@@ -121,13 +161,26 @@ log. Correlate that log with operation spans using its invocation and trace IDs.
   add timers, dummy I/O or a minimum duration to fabricate timing precision.
 - An Issue's trail is a snapshot taken at the failure, not a completed waterfall.
   An `ongoing` trail entry does not by itself prove a leaked span. CPU termination
-  can also prevent application cleanup from completing.
+  can also prevent application cleanup from completing. The trail is recorded
+  without trace sampling and names the last spans, including the RPC method
+  (`unreadState`, `fetch`), so it identifies which binding call failed.
+- Durable Object invocation events are not guaranteed for every call that ran:
+  a minority of successful RPCs have no matching event. A missing event does not
+  prove that a request never reached the object; the caller's `exception` and
+  the object's own Issue are the evidence.
 - Native span duration and invocation wall/CPU time describe different scopes.
   `error.durationMs` describes only the deepest annotated failed phase. None is a
   substitute for the others.
 
-Workshop console records retain the existing strict `workshop.failure` format.
-Its identity fields are not interchangeable:
+Workshop console records keep the strict `workshop.failure` projection and add
+the serialized `exception` that produced it, including on warnings. A projection
+that fails validation is not dropped: `workshop.observability.internal_failure`
+records its boundary, subsystem, operation and exception. The Registry reader,
+Registry readiness, download-count snapshot and artifact download step mappings
+keep the original error as `cause` behind their fixed public message, so the
+chain, and Sentry's LinkedErrors, show the provider failure while HTTP responses
+stay unchanged.
+The `workshop.failure` identity fields are not interchangeable:
 
 | Field | Meaning |
 | --- | --- |
@@ -164,8 +217,11 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 
 Wiki has no Sentry client. Its unexpected failures are single JSON console
 records (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`,
-`applause_api_failure`, `wiki_readiness_failure`) with fixed stage/operation
-labels, runtime facts and failure phase. Expected domain rejections and missing
+`applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
+runtime facts including the `exception`, and failure phase. Notification records
+add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
+inbox's invocations) and `notificationId`; image records add `assetPath` and
+`width`. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 

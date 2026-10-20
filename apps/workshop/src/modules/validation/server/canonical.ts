@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
@@ -21,6 +21,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import { canonicalJsonIdentity } from '@/platform/canonical-hash';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 
 import { deepFreeze } from './deep-freeze';
@@ -49,11 +50,8 @@ export function sha256CanonicalJson(value: unknown): Readonly<{
   canonicalJson: string;
   sha256: string;
 }> {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    canonicalJson,
-    sha256: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
-  });
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+  return Object.freeze({ canonicalJson, sha256 });
 }
 
 function equalHash(actual: string, expected: string): boolean {

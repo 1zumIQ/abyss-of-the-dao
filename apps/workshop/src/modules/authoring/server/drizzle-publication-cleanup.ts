@@ -1,11 +1,9 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { privateStoreIdentityForEnvironment } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
+  publicationCanonicalHash,
 } from '@/modules/publication/server/canonical';
 import type {
   WorkshopDatabaseTransaction,
@@ -24,12 +22,6 @@ import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 const cleanupRecordIdSchema = z.uuidv7();
-
-function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
 
 export type LockedPublicationCleanupHandoff = Readonly<{
   sourcePublicationIds: readonly string[];
@@ -120,7 +112,7 @@ export async function lockPublicationCleanupHandoff(
   const cleanupPlans = sourcePublicationIds.map((releasePublicationId) => {
     const publication = publicationById.get(releasePublicationId);
     if (!publication) throw new Error('Publication cleanup source disappeared while locked');
-    if (canonicalHash(publication.inputEnvelope) !== publication.inputHash) {
+    if (publicationCanonicalHash(publication.inputEnvelope) !== publication.inputHash) {
       throw new Error('Publication cleanup source failed its frozen build-plan hash');
     }
     const plan = decodePersistedPublicationBuildPlan(

@@ -1,8 +1,6 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export type WorkshopCreationCommandIdentity =
   | Readonly<{
@@ -23,7 +21,5 @@ export type WorkshopCreationCommandIdentity =
 export function workshopCreationCommandHash(
   identity: WorkshopCreationCommandIdentity,
 ): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(identity), 'utf8')
-    .digest('hex');
+  return canonicalJsonSha256(identity);
 }

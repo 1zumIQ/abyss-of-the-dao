@@ -36,7 +36,6 @@ import {
   type PublicationWorkflowFence,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
-  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV2,
   type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
@@ -286,27 +285,6 @@ export async function prepareRegistryPublicationOperation(
     }),
   );
   return publicationWorkflowPrepareRegistryStepOutputCodec.encode(outcome);
-}
-
-export async function publishRegistrySnapshotOperation(
-  persisted: unknown,
-  context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV2> {
-  const input = registryInput(persisted);
-  const workflowRunId = runId(context.workflowRunId);
-  if (input.fence.workflowRunId !== workflowRunId) {
-    throw new PublicationWorkflowBoundaryError(
-      'Registry publication Workflow fence is invalid',
-    );
-  }
-  const service = getWorkshopRegistryPublicationWorkflowStepService();
-  const outcome = await executeRegistryQueueOperation(
-    service,
-    context,
-    publicationWorkflowPublishRegistryResultSchema,
-    () => service.publishRegistrySnapshot(input),
-  );
-  return publicationWorkflowPublishRegistryStepOutputCodec.encode(outcome);
 }
 
 export async function sealRegistrySnapshotOperation(

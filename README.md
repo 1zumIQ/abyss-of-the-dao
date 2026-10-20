@@ -12,7 +12,8 @@ its original language.
 
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
 the default development, build and verification target; explicit Vercel commands
-support the retained Vercel runtime.
+support the retained Wiki, Scripts and Check IP Vercel runtimes. Workshop runs
+only on Cloudflare.
 
 ## Repository structure
 
@@ -62,10 +63,9 @@ filled with development/Preview values.
 ```bash
 pnpm dev                         # All Cloudflare zones; ports 3000–3003
 pnpm dev:cloudflare               # Explicit Cloudflare equivalent
-pnpm dev:vercel                   # All linked Vercel zones
+pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
 pnpm dev:wiki                     # Wiki only
 pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
-pnpm dev:workshop:vercel          # Workshop Vercel runtime
 pnpm dev:scripts                  # Scripts with its zone enabled
 pnpm dev:check-ip                 # Check IP only
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
@@ -112,7 +112,7 @@ assets and requires no Scripts zone. The command only builds locally. See the
 [creator release runbook](./docs/operations/character-creator-release.md).
 
 `pnpm build` and `pnpm build:cloudflare` build the Cloudflare target;
-`pnpm build:vercel` builds its counterpart. They do not connect Redis, write R2
+`pnpm build:vercel` builds the Wiki, Scripts and Check IP Vercel counterparts. They do not connect Redis, write R2
 or release CDN assets. Vercel Wiki requires explicit nonempty
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
 

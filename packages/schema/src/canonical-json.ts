@@ -183,3 +183,13 @@ export function canonicalizeJson(input: unknown): string {
 export function requireCanonicalJson(input: unknown): string {
   return canonicalizeJson(input);
 }
+
+/**
+ * Compares two values by their RFC 8785 serialization. A value that is not
+ * strict JSON throws, as in `canonicalizeJson`, instead of reading as a
+ * mismatch: a caller that skips a write on equality would otherwise treat
+ * malformed state as a change to apply.
+ */
+export function canonicalJsonEquals(left: unknown, right: unknown): boolean {
+  return canonicalizeJson(left) === canonicalizeJson(right);
+}

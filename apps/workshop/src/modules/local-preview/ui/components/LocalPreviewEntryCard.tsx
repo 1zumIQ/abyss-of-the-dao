@@ -10,7 +10,7 @@ import { useId, type ReactNode } from 'react';
 
 import type {
   LocalPreviewInteractionEntryV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { LocalPreviewStatusPoint } from './LocalPreviewStatusPoint';
 import {

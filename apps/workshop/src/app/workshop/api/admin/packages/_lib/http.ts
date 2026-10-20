@@ -15,11 +15,18 @@ import {
 } from '@/modules/administration/server/http-access-error';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
+  hasNoQueryParameters,
+  parseWorkshopJson,
+  readWorkshopRouteParameters,
   workshopApiJsonErrorCodeSchema,
 } from '@/app/workshop/api/_lib/http';
+import type {
+  WorkshopBrowserMutationGuardResult,
+} from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 export const WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION =
   WorkshopModerationHttpErrorSchemaVersion;
@@ -120,6 +127,18 @@ const releaseModerationErrors = Object.freeze({
   RELEASE_MODERATION_DATA_INTEGRITY_FAILED: transportErrors.SERVICE_UNAVAILABLE,
 } as const satisfies Record<WorkshopReleaseModerationErrorCode, ErrorMapping>);
 
+/** Hides package/release existence and internal integrity failures. */
+function publicModerationCode(code: WorkshopModerationHttpErrorCode) {
+  if (code === 'PACKAGE_NOT_FOUND' || code === 'RELEASE_NOT_FOUND') return 'NOT_FOUND';
+  if (
+    code === 'MODERATION_DATA_INTEGRITY_FAILED'
+    || code === 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED'
+  ) {
+    return 'SERVICE_UNAVAILABLE';
+  }
+  return code;
+}
+
 export const WORKSHOP_MODERATION_NO_STORE_HEADERS = Object.freeze({
   ...WORKSHOP_API_NO_STORE_HEADERS,
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -140,16 +159,18 @@ export function workshopModerationHttpError(
   )[code]
     ?? transportErrors[code as keyof typeof transportErrors]
     ?? transportErrors.SERVICE_UNAVAILABLE;
-  const publicCode = code === 'PACKAGE_NOT_FOUND' || code === 'RELEASE_NOT_FOUND'
-    ? 'NOT_FOUND'
-    : code === 'MODERATION_DATA_INTEGRITY_FAILED'
-      || code === 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED'
-      ? 'SERVICE_UNAVAILABLE'
-      : code;
+  return moderationHttpErrorResponse(code, mapping, status);
+}
+
+function moderationHttpErrorResponse(
+  code: WorkshopModerationHttpErrorCode,
+  mapping: ErrorMapping,
+  status?: number,
+): Response {
   return workshopBrowserJsonResponse(workshopModerationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
     data: {
-      code: publicCode,
+      code: publicModerationCode(code),
       message: mapping.message,
     },
   }, {
@@ -158,32 +179,174 @@ export function workshopModerationHttpError(
   });
 }
 
+/** Maps domain errors through their own family's table, since codes overlap. */
 export function projectWorkshopModerationHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
+  let response: Response | null = null;
   let code: WorkshopModerationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopModerationError) {
     const parsed = workshopModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) code = parsed.data;
+    if (parsed.success) {
+      code = parsed.data;
+      response = moderationHttpErrorResponse(code, moderationErrors[parsed.data]);
+    }
   }
   else if (error instanceof WorkshopReleaseModerationError) {
     const parsed = workshopReleaseModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) code = parsed.data;
+    if (parsed.success) {
+      code = parsed.data;
+      response = moderationHttpErrorResponse(code, releaseModerationErrors[parsed.data]);
+    }
   }
   else {
     const accessCode = workshopAdministrationAccessHttpErrorCode(error);
     if (accessCode) code = accessCode;
   }
-  const publicCode = code === 'PACKAGE_NOT_FOUND' || code === 'RELEASE_NOT_FOUND'
-    ? 'NOT_FOUND'
-    : code === 'MODERATION_DATA_INTEGRITY_FAILED'
-      || code === 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED'
-      ? 'SERVICE_UNAVAILABLE'
-      : code;
-  const response = workshopModerationHttpError(code);
-  return Object.freeze({ response, code: publicCode, status: response.status });
+  response ??= workshopModerationHttpError(code);
+  return Object.freeze({
+    response,
+    code: publicModerationCode(code),
+    status: response.status,
+  });
 }
 
 export function mapWorkshopModerationHttpError(error: unknown): Response {
   return projectWorkshopModerationHttpError(error).response;
+}
+
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+
+export type WorkshopModerationGateDependencies = Readonly<{
+  requirePrimarySession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
+  environment: WorkshopEnvironment;
+}>;
+
+export type WorkshopModerationMutationGateDependencies =
+  WorkshopModerationGateDependencies & Readonly<{
+    evaluateMutationRequest: (
+      request: Request,
+      environment: WorkshopEnvironment,
+    ) => WorkshopBrowserMutationGuardResult;
+  }>;
+
+export function reportWorkshopModerationFailure(
+  error: unknown,
+  operation: string,
+  request: Request,
+): Response {
+  return mapAndReportWorkshopHttpFailure(
+    error,
+    'moderation',
+    operation,
+    projectWorkshopModerationHttpError,
+    request,
+  );
+}
+
+export function workshopModerationJsonResponse<Data>(
+  codec: Readonly<{
+    currentSchema: z.ZodType<unknown>;
+    encode: (data: Data) => unknown;
+  }>,
+  data: Data,
+): Response {
+  return workshopBrowserJsonResponse(codec.currentSchema, codec.encode(data), {
+    headers: WORKSHOP_MODERATION_NO_STORE_HEADERS,
+  });
+}
+
+/** Applies the exact zone gate, then requires the primary administration session. */
+export async function openWorkshopModerationRequest(
+  dependencies: WorkshopModerationGateDependencies,
+  request: Request,
+  operation: string,
+): Promise<Response | null> {
+  if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    return workshopModerationHttpError('NOT_FOUND');
+  }
+  try {
+    await dependencies.requirePrimarySession(request, dependencies.environment);
+    return null;
+  } catch (error) {
+    return reportWorkshopModerationFailure(error, operation, request);
+  }
+}
+
+/**
+ * Returns the single-valued query parameters when every key is allowed;
+ * repeated, unknown or unparsable parameters are null.
+ */
+export function readWorkshopModerationQuery(
+  request: Request,
+  allowedKeys: ReadonlySet<string>,
+): ReadonlyMap<string, string> | null {
+  let searchParams: URLSearchParams;
+  try {
+    searchParams = new URL(request.url).searchParams;
+  } catch {
+    return null;
+  }
+  const values = new Map<string, string>();
+  for (const [key, value] of searchParams) {
+    if (values.has(key) || !allowedKeys.has(key)) return null;
+    values.set(key, value);
+  }
+  return values;
+}
+
+export type WorkshopModerationMutationRoute<Parameters, Command, Mutation> = Readonly<{
+  operation: string;
+  parametersSchema: z.ZodType<Parameters>;
+  commandSchema: z.ZodType<Command>;
+  /** Whether the command targets exactly the resource named by the route. */
+  targetsRoute: (command: Command, parameters: Parameters) => boolean;
+  execute: (command: Command) => Promise<Mutation>;
+  respond: (mutation: Mutation) => Response;
+}>;
+
+/**
+ * Runs every moderation mutation through the same fail-closed order: zone,
+ * primary session and browser-mutation boundary before reading any input,
+ * then exact route, query and body validation before the command executes.
+ */
+export async function handleWorkshopModerationMutation<Parameters, Command, Mutation>(
+  dependencies: WorkshopModerationMutationGateDependencies,
+  request: Request,
+  params: Promise<unknown>,
+  route: WorkshopModerationMutationRoute<Parameters, Command, Mutation>,
+): Promise<Response> {
+  const closed = await openWorkshopModerationRequest(
+    dependencies,
+    request,
+    route.operation,
+  );
+  if (closed) return closed;
+  const boundary = dependencies.evaluateMutationRequest(
+    request,
+    dependencies.environment,
+  );
+  if (!boundary.ok) {
+    return workshopModerationHttpError(
+      boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
+    );
+  }
+  const parameters = await readWorkshopRouteParameters(params, route.parametersSchema);
+  if (!parameters) return workshopModerationHttpError('NOT_FOUND');
+  if (!hasNoQueryParameters(request)) {
+    return workshopModerationHttpError('INVALID_REQUEST');
+  }
+  const body = await parseWorkshopJson(request, route.commandSchema);
+  if (!body.ok) return workshopModerationHttpError(body.code, body.status);
+  if (!route.targetsRoute(body.value, parameters)) {
+    return workshopModerationHttpError('INVALID_REQUEST');
+  }
+  try {
+    return route.respond(await route.execute(body.value));
+  } catch (error) {
+    return reportWorkshopModerationFailure(error, route.operation, request);
+  }
 }

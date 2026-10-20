@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
-import type { LocalPreviewDiagnosticOverlayItemV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewDiagnosticOverlayItemV1 } from '@/modules/local-preview/view-model';
 import { localPreviewDiagnosticItemMessageKeys } from './diagnostic-message-keys';
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 

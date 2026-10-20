@@ -23,7 +23,7 @@ import {
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 export const ValidationSnapshotSchemaVersion = 2 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;

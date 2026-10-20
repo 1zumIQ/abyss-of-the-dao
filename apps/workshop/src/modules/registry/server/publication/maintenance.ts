@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import {
   cardManifestCodec,
   cardManifestDataSchemaV1,
@@ -35,6 +33,7 @@ import {
   RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 export const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
@@ -184,9 +183,7 @@ async function verifyCurrentMaintenanceBase(
       base.descriptor,
       base.verifiedIndex.identity.bytes,
     );
-    const descriptorHash = createHash('sha256')
-      .update(requireCanonicalJson(base.descriptor), 'utf8')
-      .digest('hex');
+    const descriptorHash = canonicalJsonSha256(base.descriptor);
     if (
       descriptorHash !== base.descriptorHash
       || base.verifiedIndex.identity.sha256 !== verifiedIndex.identity.sha256
@@ -221,9 +218,7 @@ export function createRegistryCardManifestSetV1(
       .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion));
     createCardManifestExactNameIndex(manifests);
     const envelopes = manifests.map((manifest) => cardManifestCodec.encode(manifest));
-    const hash = createHash('sha256')
-      .update(requireCanonicalJson(envelopes), 'utf8')
-      .digest('hex');
+    const hash = canonicalJsonSha256(envelopes);
     return Object.freeze({
       hash,
       manifests: Object.freeze(manifests.map((manifest) => (
