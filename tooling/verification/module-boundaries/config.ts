@@ -2319,12 +2319,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewRegistryPages.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage.tsx',
         importPath:
           '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
