@@ -4,9 +4,6 @@ import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { wasWorkshopErrorReported, workshopFailureFingerprint } from './sanitizer';
 
-export const WORKSHOP_SENTRY_NORMALIZE_DEPTH = 8;
-export const WORKSHOP_SENTRY_MAX_VALUE_LENGTH = 16_384;
-
 /**
  * Keep SDK diagnostics intact apart from URL queries, which signed URLs use for
  * credentials; the safe failure is correlation metadata, not an event whitelist.

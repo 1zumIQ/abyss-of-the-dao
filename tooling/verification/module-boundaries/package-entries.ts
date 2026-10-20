@@ -35,6 +35,7 @@ const defaultToId = (prefix: string) => (key: string) =>
 
 const catalogKinds: Record<string, ModuleRuntimeKind> = {
   './embed/ui/modal-bridge': 'client',
+  './embed/ui/status': 'client',
   './modal/layout': 'browser-safe',
   './modal/entry': 'client',
   './modal/frame': 'client',
@@ -106,6 +107,8 @@ const sources: ExportSource[] = [
       './app-entrance.css': 'ui.app-entrance-styles',
       './skeleton.css': 'ui.skeleton-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
+      './state-panel.css': 'ui.state-panel-styles',
+      './diagnostics.css': 'ui.diagnostics-styles',
     },
     grouping: 'file',
   },
@@ -177,7 +180,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/monitoring/package.json',
     idPrefix: 'monitoring',
     importPrefix: '@daoyuan/monitoring',
-    runtimeKind: (key) => key === './sentry' || key === './redaction' ? 'browser-safe' : 'server',
+    runtimeKind: (key) => key === './sentry' || key === './redaction' ? 'browser-safe'
+      : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     grouping: 'file',
   },
   {

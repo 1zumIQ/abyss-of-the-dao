@@ -23,21 +23,22 @@ async function compileApp(app: 'wiki' | 'workshop') {
       nodePaths: [fileURLToPath(new URL('node_modules/', directory))],
       entryPoints: {
         bundle: fileURLToPath(new URL('app.tsx', fixture)),
-        ...(app === 'wiki' ? { framework: fileURLToPath(new URL('framework.tsx', fixtureDirectory)) } : {}),
       },
       alias: {
         'next/link': stubs,
         'next/navigation': stubs,
-        'fixture-default-global-error': fileURLToPath(new URL('node_modules/vinext/dist/shims/default-global-error.js', directory)),
       },
-      plugins: app === 'workshop' ? [{
+      plugins: [{
         name: 'fixture-reporting',
         setup(builder) {
-          builder.onResolve({ filter: /^@\/platform\/observability(?:\/client)?$/ }, () => ({
+          const reporter = app === 'workshop'
+            ? /^@\/platform\/observability(?:\/client)?$/
+            : /^@\/platform\/observability\/client-failure$/;
+          builder.onResolve({ filter: reporter }, () => ({
             path: fileURLToPath(new URL('observability-stub.ts', fixture)),
           }));
         },
-      }] : [],
+      }],
       conditions: ['cloudflare', 'style'],
       define: { 'process.env': '{}', 'process.env.NODE_ENV': '"production"' },
       loader: { '.css': 'empty', '.min.js': 'file' },
@@ -65,18 +66,11 @@ async function compileApp(app: 'wiki' | 'workshop') {
   }
   assets.set(`/${app}/bundle.css`, Buffer.from(css));
   assets.set(`/${app}/`, Buffer.from(html.replaceAll('"/', `"/${app}/`)));
-  if (app === 'wiki') {
-    assets.set('/wiki/framework.html', Buffer.from(html.replaceAll('"/', '"/wiki/').replace('/wiki/bundle.js', '/wiki/framework.js')));
-  }
 }
 
 await Promise.all([compileApp('wiki'), compileApp('workshop')]);
 assets.set('/', await readFile(new URL('index.html', fixtureDirectory)));
 assets.set('/cases.json', Buffer.from(JSON.stringify([
-  ...[
-    { id: 'framework-client-error', label: 'Unhandled client exception', group: 'Framework fallback', source: 'vinext/dist/shims/default-global-error.js' },
-    { id: 'framework-server-error', label: 'Server error with digest', group: 'Framework fallback', source: 'vinext/dist/shims/default-global-error.js' },
-  ].map((item) => ({ ...item, app: 'wiki' })),
   ...wikiCases.map((item) => ({ ...item, app: 'wiki' })),
   ...workshopCases.map((item) => ({ ...item, app: 'workshop' })),
 ])));
@@ -90,8 +84,7 @@ const server = createServer((request, response) => {
   response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'none'");
   if (pathname === '/favicon.ico') { response.writeHead(204).end(); return; }
   const normalized = pathname === '/wiki' || pathname === '/workshop' ? `${pathname}/` : pathname;
-  const key = normalized === '/wiki/' && url.searchParams.get('case')?.startsWith('framework-') ? '/wiki/framework.html' : normalized;
-  const body = assets.get(key);
+  const body = assets.get(normalized);
   if (!body) { response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Fixture resource not found.'); return; }
   const contentType = pathname.endsWith('.js') ? 'text/javascript' : pathname.endsWith('.css') ? 'text/css' : pathname.endsWith('.json') ? 'application/json' : 'text/html';
   response.writeHead(200, { 'Content-Type': `${contentType}; charset=utf-8` }).end(body);

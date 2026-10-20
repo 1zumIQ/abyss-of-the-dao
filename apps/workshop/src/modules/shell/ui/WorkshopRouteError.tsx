@@ -1,10 +1,10 @@
 'use client';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { StatePanel } from '@/modules/shell/static-ui';
 import { reportCaughtWorkshopBrowserFailure, type WorkshopFailureSubsystem } from '@/platform/observability';
 import { WorkshopFailureDetails } from './WorkshopFailureDetails';
 
@@ -18,15 +18,12 @@ export interface WorkshopRouteErrorProps {
   operation: string;
 }
 
-export function WorkshopRouteError({
-  title,
-  description,
-  actionLabel,
-  retry,
-  error,
-  subsystem,
-  operation,
-}: Readonly<WorkshopRouteErrorProps>) {
+/** Reports a route boundary's error once and returns the failure ID for its diagnostics. */
+export function useWorkshopRouteFailureId(
+  error: Error,
+  subsystem: WorkshopFailureSubsystem,
+  operation: string,
+): string | null {
   const [report, setReport] = useState<Readonly<{ error: Error; failureId: string | null }> | null>(null);
   // A route error replaces the page, so a pending site preloader must not hide its retry action.
   useAppEntranceReadiness({ ready: false, failed: true });
@@ -39,6 +36,19 @@ export function WorkshopRouteError({
       .then((failureId) => { if (active) setReport({ error, failureId }); });
     return () => { active = false; };
   }, [error, operation, subsystem]);
+  return report?.error === error ? report.failureId : null;
+}
+
+export function WorkshopRouteError({
+  title,
+  description,
+  actionLabel,
+  retry,
+  error,
+  subsystem,
+  operation,
+}: Readonly<WorkshopRouteErrorProps>) {
+  const failureId = useWorkshopRouteFailureId(error, subsystem, operation);
 
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true">
@@ -51,7 +61,7 @@ export function WorkshopRouteError({
             {actionLabel}
           </Button>
         )}
-        details={<WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />}
+        details={<WorkshopFailureDetails failureId={failureId} operation={operation} />}
       />
     </div>
   );
