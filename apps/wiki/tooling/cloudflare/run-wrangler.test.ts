@@ -251,6 +251,36 @@ describe('Cloudflare Wrangler command boundary', () => {
     });
   });
 
+  it('materializes the Sentry reporter variables and rejects an enabled reporter without a valid DSN', () => {
+    const input = parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public_key@sentry.example/42',
+      NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'false',
+      NEXT_PUBLIC_SENTRY_DSN: '',
+    }, TARGET_ORIGINS.preview);
+    const config = materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{ pattern: 'preview.example.com', custom_domain: true }],
+    }, input, '/tmp/wiki/dist/server');
+    expect(config.vars).toMatchObject({
+      DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public_key@sentry.example/42',
+    });
+
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+    }, TARGET_ORIGINS.preview)).toThrow('SENTRY_DSN');
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'invalid',
+    }, TARGET_ORIGINS.preview)).toThrow('NEXT_PUBLIC_SENTRY_DSN');
+  });
+
   it('rejects a partial or insecure scripts zone configuration', () => {
     expect(() => parseDeploymentInput('preview', {
       ...deploymentInput('preview'),

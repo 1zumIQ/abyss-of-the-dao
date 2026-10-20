@@ -26,8 +26,8 @@ export function parseSentryDsn(value: unknown): string | null {
   }
 }
 
-/** A deployment's browser reporter is configured only when its flag is exactly `true` and the DSN is valid. */
-export function readBrowserSentryDsn(
+/** A deployment's reporter is configured only when its flag is exactly `true` and the DSN is valid. */
+export function readEnabledSentryDsn(
   enabled: string | undefined,
   dsn: string | undefined,
 ): string | null {

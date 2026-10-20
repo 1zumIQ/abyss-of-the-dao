@@ -1,6 +1,6 @@
 # Sentry source maps
 
-The existing Workshop, Wiki browser and Tavern error reporters use the `mayuworld` organization.
+The existing Workshop, Wiki and Tavern error reporters use the `mayuworld` organization.
 Preview builds upload to `daoyuan-workshop-preview`; Production builds upload to
 `daoyuan-workshop`. The project mapping and build credential reader belong to
 `@daoyuan/cli/sentry`.
@@ -55,14 +55,30 @@ Include `tooling/cli/**` in each trigger's watched paths.
 
 ## Wiki remote build
 
-The Wiki browser reporter shares the Workshop projects. Its existing Workers
-Builds commands upload browser source maps only when the trigger enables the
-reporter with `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED=true` and a valid
-`NEXT_PUBLIC_SENTRY_DSN`. Preparation then requires `SENTRY_AUTH_TOKEN`, builds
-hidden client maps, stages them in `apps/wiki/.sentry-sourcemaps/client` and
-injects Debug IDs; deploy and version upload send them to Sentry before invoking
-Wrangler. The token stays out of the application compiler, and public client
-assets contain no `.map` files. With the reporter disabled the build is unchanged.
+The Wiki browser and server reporters share the Workshop projects. Its existing
+Workers Builds commands upload source maps only for the reporters the trigger
+enables:
+
+- Browser: `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED=true` with a valid
+  `NEXT_PUBLIC_SENTRY_DSN` builds hidden client maps and stages them in
+  `apps/wiki/.sentry-sourcemaps/client`. Public client assets contain no `.map`
+  files.
+- Server: `DAOYUAN_WIKI_SENTRY_ENABLED=true` stages the Worker's JavaScript and
+  maps from `dist/server` in `apps/wiki/.sentry-sourcemaps/server`. The maps
+  stay in the private Worker artifact so Wrangler's own source-map upload keeps
+  serving Workers Logs and Issues.
+
+Either one makes preparation require `SENTRY_AUTH_TOKEN` and inject Debug IDs.
+Deploy and version upload then send the staged artifacts to Sentry before
+invoking Wrangler. The token stays out of the application compiler. With both
+reporters disabled the build is unchanged.
+
+The server reporter itself reads Worker variables, not build inputs. Set
+`DAOYUAN_WIKI_SENTRY_ENABLED=true` and `SENTRY_DSN` (the Workshop server's DSN)
+on the `daoyuan-wiki` and `daoyuan-wiki-preview` Workers, where `keep_vars`
+preserves them across deployments. Set the same flag on each trigger so its
+maps are uploaded. The direct `cf:*` deployment commands materialize both
+variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
 
 ## Scripts CDN release
 

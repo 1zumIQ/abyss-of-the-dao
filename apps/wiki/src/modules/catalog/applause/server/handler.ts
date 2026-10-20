@@ -29,6 +29,7 @@ import {
   getApplauseRankingSnapshotFreshUntilMs,
 } from './ranking-cache';
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 import {
   applauseErrorResponse,
@@ -65,7 +66,7 @@ type HandlerDependencies = {
   getRuntimeServices: () => ApplauseRuntimeServices;
   now: () => Date;
   random: () => number;
-  logFailure: (record: ApplauseFailureLog) => void;
+  logFailure: (record: ApplauseFailureLog, error?: unknown) => void;
   monotonicNow: () => number;
   allowServiceFailureLog: (record: ApplauseFailureLog) => boolean;
 };
@@ -76,7 +77,7 @@ const defaultDependencies = {
   },
   now: () => new Date(),
   random: Math.random,
-  logFailure: (record) => console.error(JSON.stringify(record)),
+  logFailure: logWikiServerFailure,
   monotonicNow: () => performance.now(),
 } satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
 
@@ -179,7 +180,7 @@ function report(
     ...readFailurePhase(error),
   };
   if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
-  deps.logFailure(record);
+  deps.logFailure(record, error);
 }
 
 function serviceUnavailable(

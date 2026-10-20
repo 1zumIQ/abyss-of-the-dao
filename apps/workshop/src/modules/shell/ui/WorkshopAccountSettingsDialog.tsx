@@ -10,7 +10,7 @@ import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
-import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
   AccountSettingsDialog,
   type AccountSettingsDialogProps,
@@ -140,7 +140,7 @@ export function WorkshopAccountSettingsDialog({
     setLogoutPending(false);
   }
 
-  const errorReportingSection = useErrorReportingSettingsSection(readBrowserSentryDsn(
+  const errorReportingSection = useErrorReportingSettingsSection(readEnabledSentryDsn(
     process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
     process.env.NEXT_PUBLIC_SENTRY_DSN,
   ) !== null);
