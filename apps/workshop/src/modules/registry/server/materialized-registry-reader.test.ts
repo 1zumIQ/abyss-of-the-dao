@@ -237,12 +237,13 @@ describe('materialized Registry SSR reader', () => {
       phase: 'registry_descriptor_verify',
       code: 'REGISTRY_CANONICAL_WIRE_BYTES_INVALID',
     });
-    pointer.mockRejectedValueOnce(Object.assign(new Error('synthetic private provider unavailable'), {
+    const providerError = Object.assign(new Error('synthetic private provider unavailable'), {
       code: 'ETIMEDOUT',
-    }));
+    });
+    pointer.mockRejectedValueOnce(providerError);
     const unavailable = await load().catch((error: unknown) => error);
     expect(unavailable).toEqual(new MaterializedRegistryReadError());
-    expect(unavailable).not.toHaveProperty('cause');
+    expect(unavailable).toHaveProperty('cause', providerError);
     expect(readWorkshopFailurePhase(unavailable)).toMatchObject({
       phase: 'registry_current_read',
       classification: 'network_timeout',
@@ -548,11 +549,12 @@ describe('materialized Registry SSR reader', () => {
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
   });
 
-  it('does not leak or retry an immutable fetch failure', async () => {
+  it('keeps an immutable fetch failure as the cause of a fixed message without retrying', async () => {
     const chain = await createSignedChain();
     const readCurrentPointer = chainPointerReader(chain);
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
-      throw new Error(`private provider failure for ${url}`);
+    const providerError = new Error(`private provider failure for ${chain.indexUrl}`);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async () => {
+      throw providerError;
     });
     const load = createMaterializedRegistryReader({
       readCurrentPointer,
@@ -563,7 +565,7 @@ describe('materialized Registry SSR reader', () => {
     const error = await load().catch((caught: unknown) => caught);
 
     expect(error).toEqual(new MaterializedRegistryReadError());
-    expect(error).not.toHaveProperty('cause');
+    expect(error).toHaveProperty('cause', providerError);
     expect(String(error)).not.toMatch(/private|provider|workshop-content/iu);
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'registry_index_read',
