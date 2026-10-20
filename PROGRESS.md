@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 7
+Iteration: 8
 
 ## Baseline
 
@@ -47,10 +47,10 @@ leads are unverified until promoted to a task.
    gate copies with differing step order (order change is externally visible).
 4. [x] Workshop identity and publisher administration — issue → T6 (DONE) — `W/modules/identity/{server,domain}`.
    Lead: `manage_roles` checked in service and persistence; pass-through request service.
-5. [ ] Admin query/URL codecs — `W/modules/administration/{routes,ui/data}`,
+5. [x] Admin query/URL codecs — reviewed, no substantiated problem: page URLs and the shipped API URLs are separate contracts with different strictness (API accepts `limit`/`schemaVersion`; pages pin `limit` 50 and reject repeated keys); the page codecs changed once since 2026-07-01, so sharing one codec would couple two contracts for a change cost that has not occurred. — `W/modules/administration/{routes,ui/data}`,
    `W/app/workshop/[locale]/(site)/(private)/admin/_lib`, `W/modules/client-data/domain/keys.ts`.
    Lead: each list query encoded/decoded in four places.
-6. [ ] Workshop authoring — `W/modules/authoring` (272 files). Leads: package-id split
+6. [ ] Workshop authoring (package-id split → T7 DONE; remaining leads pending) — `W/modules/authoring` (272 files). Leads: package-id split
    (`mod:<publisher>.<name>`) re-implemented in `authoring/server/draft-diff.ts:57-77`,
    `validation/domain/submission-content.ts:315-333`, `review/server/transport.ts:120-127`
    (grammar owner `content/domain/manifest.ts`); mutation-failure classification
@@ -289,6 +289,39 @@ leads are unverified until promoted to a task.
   Survey leads not taken: the request service owns actor lookup and transaction
   lifecycle (a real responsibility, not a pass-through); the service's input
   re-parse is its `unknown` boundary used directly by the integration suite.
+
+### T7 — One owner for splitting package IDs into name and publisher
+
+- Status: DONE — `bdb61bd43`
+- Anti-pattern: 1 (duplicated rule, already drifting).
+- Paths: owner `W/modules/content/domain/manifest.ts` (package ID grammar);
+  copies in `W/modules/authoring/server/draft-diff.ts:58,75`,
+  `W/modules/validation/domain/submission-content.ts:319,324,331`,
+  `W/modules/review/server/transport.ts:122-124`,
+  `W/modules/registry/domain/snapshot-index.ts:525`,
+  `W/modules/registry/domain/snapshot-verification.ts:128`.
+- Evidence: five sites strip the `dlc:`/`mod:` prefix and/or take the publisher ID as
+  the mod name's first `.` segment, with three different spellings
+  (`split('.', 1)[0] ?? ''`, `indexOf('.', 4)` with `''` fallback,
+  `slice(4, indexOf('.'))`, which drops a character when no `.` exists). Every input is
+  already grammar-validated (`packageIdSchemaV1` or the dlc/mod ID regexes in the
+  review lineage, submission source, Registry V3/V4 package schemas) except the
+  draft-diff source read from the DB column, whose projection is decoded downstream;
+  on valid IDs all spellings agree.
+- Costly change today: any change to the package ID grammar (a new package type, a
+  publisher ID that may contain `.`, a new separator) must be found and mirrored in
+  five modules, including hashed submission content and Registry wire expansion.
+- Repair: add `packageNameFromId` and `publisherIdFromModPackageId` beside
+  `packageIdSchemaV1` and call them from the five sites.
+- Acceptance: the grammar module is the only place that knows how a package ID
+  splits; no `'mod:'.length`/`'dlc:'.length` slicing remains outside it; outputs for
+  valid IDs unchanged (submission-content hash fixtures, Registry index tests,
+  review transport tests green).
+- Result: before — five hand-written splits in four modules with three
+  behaviours on dot-less input; after — two grammar-owned helpers, no prefix-length
+  slicing outside `content/domain/manifest.ts`. 381 focused tests (validation
+  domain, review server, Registry domain, content domain, draft diff), module
+  boundaries and the full suite green.
 
 ## Decisions needed
 
