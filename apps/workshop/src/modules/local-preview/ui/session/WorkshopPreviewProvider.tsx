@@ -26,12 +26,12 @@ import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
   WorkshopPreviewSession,
-} from '@/modules/local-preview/client/workshop-preview-session';
+} from '@/modules/local-preview/client/session';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import {
   localPreviewClosureWatermarksV1,
 } from '@/modules/local-preview/domain';
@@ -53,7 +53,7 @@ import {
 } from '@/platform/observability/client';
 import {
   loadBrowserWorkshopPreviewSession,
-} from './load-workshop-preview-session';
+} from './load-session';
 import {
   createWorkshopPreviewPackageSelection,
   emptyWorkshopPreviewPackageSelection,
@@ -64,17 +64,17 @@ import {
   classifyWorkshopPreviewFailure,
   type WorkshopPreviewFailureUi,
   type WorkshopPreviewUiError,
-} from './workshop-preview-failure-policy';
+} from './failure-policy';
 import {
   INITIAL_TAVERN_STATE,
   WorkshopTavernApplyController,
   type WorkshopPreviewArtifactAuthorizationPort,
-} from './workshop-tavern-apply-controller';
+} from './tavern-apply-controller';
 
 export type {
   WorkshopPreviewUiError,
   WorkshopPreviewUiErrorCode,
-} from './workshop-preview-failure-policy';
+} from './failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
 export type { WorkshopPreviewArtifactAuthorizationPort };
 
@@ -931,7 +931,7 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
   }), [auth.facade, auth.requestConsumerAuthorization]);
   const createSession = useMemo<WorkshopPreviewSessionFactory>(() => (
     () => loadBrowserWorkshopPreviewSession({
-      loadModule: () => import('./create-workshop-preview-session'),
+      loadModule: () => import('./create-session'),
       loadWorkerFactory: () => import(
         '#workshop/provider/preview-worker'
       ).then((provider) => provider.createWorkshopPreviewWorker),

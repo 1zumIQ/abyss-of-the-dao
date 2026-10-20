@@ -5,7 +5,7 @@ import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contract
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopPackageTagsSchema } from '../workshop-package-tags';
-import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
+import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern/contracts';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,

@@ -1,5 +1,7 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
+import { packageNameFromId } from '@/modules/content/domain';
+
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -125,7 +127,7 @@ function expectedPackageIdentity(
   const shared = {
     type: pkg.type,
     id: pkg.packageId,
-    name: pkg.packageId.slice(pkg.type === 'dlc' ? 'dlc:'.length : 'mod:'.length),
+    name: packageNameFromId(pkg.packageId),
     version: release.version,
     displayName: release.displayName,
   } as const;

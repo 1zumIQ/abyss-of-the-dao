@@ -81,7 +81,7 @@ export {
 export {
   createDrizzleWorkshopPublisherAdministrationPersistence,
   createDrizzleWorkshopOperatorRoleGrantPersistence,
-} from './drizzle-publisher-administration';
+} from './publisher-administration/drizzle-persistence';
 export {
   createWorkshopOperatorRoleGrantService,
   WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
@@ -93,18 +93,18 @@ export {
   type WorkshopPublisherAdministrationPersistence,
   type WorkshopPublisherRoleMutationRecord,
   type WorkshopPublisherStatusMutationRecord,
-} from './publisher-administration-persistence';
+} from './publisher-administration/persistence';
 export {
   createWorkshopPublisherAdministrationService,
   type WorkshopPublisherAdministrationClock,
   type WorkshopPublisherAdministrationIdGenerator,
   type WorkshopPublisherAdministrationService,
-} from './publisher-administration-service';
+} from './publisher-administration/service';
 export {
   createWorkshopPublisherAdministrationRequestService,
   type WorkshopPublisherAdministrationRequestService,
   type WorkshopPublisherAdministrationTransactionRunner,
-} from './publisher-administration-request-service';
+} from './publisher-administration/request-service';
 export {
   createWorkshopPublisherAdministrationRuntime,
-} from './publisher-administration-runtime';
+} from './publisher-administration/runtime';

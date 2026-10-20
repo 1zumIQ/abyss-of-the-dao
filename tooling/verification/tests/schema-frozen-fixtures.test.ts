@@ -77,11 +77,11 @@ function scannedCodecFiles(): string[] {
 /** Registered production codec owners and their supported lineages. */
 const FIXTURE_FILES: Record<string, string> = {
   // apps/wiki
-  'apps/wiki/src/modules/auth/dpop-consumer/server/redis/redis-dpop-attempt-repository.ts':
+  'apps/wiki/src/modules/auth/dpop-consumer/server/redis/attempt-repository.ts':
     'DPoP attempt state v2 (created/completed variants)',
-  'apps/wiki/src/modules/auth/embed-session/server/redis/redis-embed-grant-repository.ts':
+  'apps/wiki/src/modules/auth/embed-session/server/redis/grant-repository.ts':
     'embed grant legacy scalar + v1',
-  'apps/wiki/src/modules/auth/external-embed/server/redis/redis-external-attempt-repository.ts':
+  'apps/wiki/src/modules/auth/external-embed/server/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
   'apps/wiki/src/modules/catalog/applause/client/quota.ts':
     'quota session v2-v4 and broadcast v2-v4',
@@ -124,12 +124,12 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/catalog/src/applause/protocol/wire-codecs.ts':
     'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
   'packages/catalog/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
-  'packages/catalog/src/embed/protocol/workshop-tavern.ts':
+  'packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
   'packages/catalog/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
   'packages/catalog-data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',
-  'packages/catalog-data/src/terms/term-summary-contract.ts': 'term summary flat v1 + v2',
+  'packages/catalog-data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
   'packages/catalog-data/src/workshop/card-manifests/definition/contracts.ts':
     'card manifest v1 envelope',
   // apps/workshop

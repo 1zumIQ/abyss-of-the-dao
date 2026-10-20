@@ -25,7 +25,7 @@ import {
 } from '@/modules/administration/domain';
 import type {
   WorkshopCleanupAdministrationRequestService,
-} from '@/modules/administration/server/cleanup-request-service';
+} from '@/modules/administration/server/cleanup/request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
@@ -35,7 +35,7 @@ import {
 } from '@/modules/administration/server/access-policy';
 import {
   createWorkshopCleanupAdministrationRuntime,
-} from '@/modules/administration/server/cleanup-runtime';
+} from '@/modules/administration/server/cleanup/runtime';
 
 import {
   WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,

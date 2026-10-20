@@ -35,11 +35,6 @@ type TextFieldDefinition<Key extends string> = Readonly<{
   paragraph?: boolean;
 }>;
 
-export const OPENING_VALUE_LABELS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries([...PROTAGONIST_FIELDS, ...COMPANION_FIELDS].map(({ key, label }) => [key, label])),
-  description: 'Description', type: 'Type', proficiency: 'Proficiency',
-};
-
 export function openingModeLabel(mode: keyof typeof OPENING_MODE_LABELS, locale: Locale = DEFAULT_LOCALE): string {
   return translate(contentPresentationMessages, locale, `mode.${mode}`);
 }

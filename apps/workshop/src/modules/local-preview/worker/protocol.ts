@@ -499,5 +499,5 @@ export function decodeWorkshopPreviewWorkerResponse(
 ): WorkshopPreviewWorkerResponse {
   return responseCodec.decode(input).data;
 }
-export * from './local-preview-detail-protocol';
+export * from './detail-protocol';
 export * from './tavern-apply-protocol';

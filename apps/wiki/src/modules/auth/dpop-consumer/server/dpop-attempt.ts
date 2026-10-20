@@ -8,13 +8,13 @@ import {
   type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
 } from '@daoyuan/auth/contracts';
+import { getDpopConsumerPolicy } from '@daoyuan/auth/server/dpop-consumer';
 import { z } from 'zod';
 import type {
   DpopAttemptCompletion,
   DpopAttemptRepository,
   DpopAttemptState,
 } from './dpop-attempt-repository';
-import { getPersistentDpopConsumerPolicy } from './consumer-registry';
 
 type RandomBytes = (size: number) => Uint8Array;
 
@@ -63,8 +63,7 @@ export async function createDpopConsumerAttempt(
   getRandomBytes: RandomBytes = randomBytes,
 ): Promise<DpopAttemptCreateResponse> {
   const attempt = boundDpopAttemptCodec.decode(attemptValue);
-  const policy = getPersistentDpopConsumerPolicy(attempt.data.consumerPolicyId);
-  if (!policy) throw new Error('DPoP consumer policy unavailable');
+  const policy = getDpopConsumerPolicy(attempt.data.consumerPolicyId);
   const pollSecret = Buffer.from(getRandomBytes(32)).toString('base64url');
   if (!dpopPollSecretSchema.safeParse(pollSecret).success) {
     throw new Error('DPoP attempt unavailable');

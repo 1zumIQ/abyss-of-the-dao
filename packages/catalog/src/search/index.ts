@@ -25,17 +25,17 @@ export {
   type CatalogSearchScope,
   type CatalogSearchScopeDescriptor,
   type SearchRevisionDescriptor,
-} from './search-contract';
+} from './contracts';
 export {
   buildSearchText,
   matchCatalogSearchDocumentsSubstring,
   matchesSearchText,
   normalizeSearchQuery,
   searchMatchPriority,
-} from './substring-search';
+} from './substring';
 export {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
   type CatalogSearchArtifactKind,
   type CatalogSearchResource,
-} from './search-resource';
+} from './resource';

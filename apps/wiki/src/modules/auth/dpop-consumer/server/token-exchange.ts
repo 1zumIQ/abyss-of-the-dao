@@ -6,12 +6,12 @@ import type {
   DpopTokenExchangeSuccess,
 } from '@daoyuan/auth/contracts';
 import {
+  getDpopConsumerPolicy,
   verifyDpopGrant,
   verifyDpopGrantExchangeProof,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import { mintDpopConsumerAccessToken } from './access-token';
-import { getPersistentDpopConsumerPolicy } from './consumer-registry';
 import type { DpopSecurityRepository } from './dpop-security-repository';
 
 const MAX_DPOP_PROOF_CHARS = 8_192;
@@ -61,8 +61,7 @@ export async function exchangeDpopConsumerToken(
   );
   if (!grant) return { kind: 'error', error: 'reauth-required' };
 
-  const policy = getPersistentDpopConsumerPolicy(input.consumerPolicyId);
-  if (!policy) return { kind: 'error', error: 'consumer-not-authorized' };
+  const policy = getDpopConsumerPolicy(input.consumerPolicyId);
 
   const proofVerification = await verifyDpopGrantExchangeProof({
     proof,

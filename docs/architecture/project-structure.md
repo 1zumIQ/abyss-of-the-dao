@@ -28,7 +28,7 @@ apps/        wiki, workshop, scripts, check-ip
 packages/    auth, catalog, catalog-data, cloudflare-waf, config, i18n,
              monitoring, notifications, rule-engine, schema, search, ui, webmcp
 tooling/     cli, dev, verification; codex contains non-workspace setup scripts
-e2e/         non-deployed browser acceptance, android, cross-zone, fixtures
+e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
 assets/ docs/ patches/ third-party/
 ```

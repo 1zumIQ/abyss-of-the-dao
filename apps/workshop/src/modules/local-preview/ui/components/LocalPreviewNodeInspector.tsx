@@ -42,8 +42,8 @@ import {
   LocalPreviewPackageIntentActions,
   type LocalPreviewPackageIntent,
 } from './LocalPreviewPackageIntentActions';
-import { entryTitle } from './local-preview-entry';
-import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
+import { entryTitle } from './entry-presentation';
+import { resolveLocalPreviewEntryPageSize } from './inspector-pagination';
 import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-inspector.module.css';
 

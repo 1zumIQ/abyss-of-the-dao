@@ -21,7 +21,6 @@ import {
   workshopPackageAuditEvents,
   workshopPackageReleases,
   workshopPackages,
-  workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
   and,
@@ -38,6 +37,7 @@ import type {
   WorkshopRestorePackageReleaseRecord,
   WorkshopYankPackageReleaseRecord,
 } from './persistence';
+import { lockPublishedPackage } from './published-package-row';
 
 type WorkshopPackageReleaseModerationAction = 'yank' | 'restore';
 type WorkshopPackageReleaseModerationRecord =
@@ -97,56 +97,6 @@ const releaseRowProjection = Object.freeze({
   availabilityRevision: workshopPackageReleases.availabilityRevision,
   availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
 });
-
-async function lockPublishedPackage(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-): Promise<string | null> {
-  const [hint] = await transaction.select({
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  )).limit(1);
-  if (!hint?.firstPublishedAt || !hint.packageId) return null;
-  if (
-    (hint.packageType === 'mod' && hint.ownerProfileId === null)
-    || (hint.packageType === 'dlc' && hint.ownerProfileId !== null)
-  ) {
-    return null;
-  }
-  const owner = hint.ownerProfileId === null
-    ? null
-    : (await transaction.select({
-        profileId: workshopPublisherProfiles.profileId,
-      }).from(workshopPublisherProfiles).where(eq(
-        workshopPublisherProfiles.profileId,
-        hint.ownerProfileId,
-      )).limit(1).for('update'))[0] ?? null;
-  if (hint.packageType === 'mod' && owner === null) return null;
-
-  const [pkg] = await transaction.select({
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  )).limit(1).for('update');
-  if (
-    !pkg?.firstPublishedAt
-    || !pkg.packageId
-    || pkg.packageType !== hint.packageType
-    || pkg.ownerProfileId !== (owner?.profileId ?? null)
-  ) {
-    return null;
-  }
-  return pkg.packageId;
-}
 
 async function lockRelease(
   transaction: WorkshopDatabaseTransaction,
@@ -405,11 +355,11 @@ async function mutateRelease(
     };
   }
 
-  const canonicalPackageId = await lockPublishedPackage(
+  const lockedPackage = await lockPublishedPackage(
     transaction,
     record.command.packageRecordId,
   );
-  if (canonicalPackageId === null) {
+  if (lockedPackage.status !== 'found') {
     return notFound;
   }
   const row = await lockRelease(
@@ -417,7 +367,7 @@ async function mutateRelease(
     record.command.packageRecordId,
     record.command.releaseId,
   );
-  if (row === null || row.packageId !== canonicalPackageId) {
+  if (row === null || row.packageId !== lockedPackage.row.packageId) {
     return notFound;
   }
   const before = projectState(row);

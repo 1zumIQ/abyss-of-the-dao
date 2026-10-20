@@ -22,8 +22,10 @@ import {
   packageIdentitySchemaV1,
   packageSummarySchema,
   packageTitleSchema,
+  packageNameFromId,
   packageTypeSchemaV1,
   packageVersionSchema,
+  publisherIdFromModPackageId,
   regexEntrySchemaV1,
   semverRangeSchema,
   workshopPackageTagsSchema,
@@ -316,19 +318,18 @@ function packageIdentity(source: SubmissionProjectionSourceV1): unknown {
     return {
       type: 'dlc',
       id: source.packageId,
-      name: source.packageId.slice('dlc:'.length),
+      name: packageNameFromId(source.packageId),
       version: draft.data.version,
       displayName: draft.data.displayName,
     };
   }
-  const name = source.packageId.slice('mod:'.length);
   return {
     type: 'mod',
     id: source.packageId,
-    name,
+    name: packageNameFromId(source.packageId),
     version: draft.data.version,
     displayName: draft.data.displayName,
-    publisherId: name.split('.', 1)[0],
+    publisherId: publisherIdFromModPackageId(source.packageId),
   };
 }
 

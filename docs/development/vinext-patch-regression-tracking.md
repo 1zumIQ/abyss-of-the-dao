@@ -407,9 +407,9 @@ instead of assuming network throttling will necessarily expose a fallback on HIT
 
 ### Reproduction entrypoints
 
-The focused suites live under `apps/wiki/tooling/platform`. Run the eleven
-`vinext-*.test.ts`/capability-verifier files linked by this document using the
-Wiki `vitest run` command. Use the existing root `pnpm check` and
+The focused suites live under `apps/wiki/tooling/vinext`. Run the ten
+regression suites and the capability verifier linked by this document using
+the Wiki `vitest run` command. Use the existing root `pnpm check` and
 `pnpm build:cloudflare` gates when the runtime patch changes.
 
 For the recorded Wiki browser selection, first start a fresh Cloudflare production
@@ -479,19 +479,19 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [vinext-patch]: ../../patches/vinext@1.1.0.patch
 [cf-patch]: ../../patches/@vinext__cloudflare@1.1.0.patch
 [lockfile]: ../../pnpm-lock.yaml
-[verifier]: ../../apps/wiki/tooling/platform/verify-vinext-patches.ts
+[verifier]: ../../apps/wiki/tooling/vinext/verify-patches.ts
 [wiki-runtime]: ../architecture/wiki-cloudflare-runtime.md
-[prefetch-tests]: ../../apps/wiki/tooling/platform/vinext-prefetch-cache.test.ts
-[interception-tests]: ../../apps/wiki/tooling/platform/vinext-interception-ownership.test.ts
-[manifest-tests]: ../../apps/wiki/tooling/platform/vinext-browser-route-manifest.test.ts
-[admission-tests]: ../../apps/wiki/tooling/platform/vinext-cdn-admission.test.ts
-[scope-tests]: ../../apps/wiki/tooling/platform/vinext-request-scopes.test.ts
-[encoded-tests]: ../../apps/wiki/tooling/platform/vinext-encoded-route-cache.test.ts
-[locale-cache-tests]: ../../apps/wiki/tooling/platform/vinext-locale-cache.test.ts
-[canonical-tests]: ../../apps/wiki/tooling/platform/vinext-canonical-rsc-request.test.ts
+[prefetch-tests]: ../../apps/wiki/tooling/vinext/prefetch-cache.test.ts
+[interception-tests]: ../../apps/wiki/tooling/vinext/interception-ownership.test.ts
+[manifest-tests]: ../../apps/wiki/tooling/vinext/browser-route-manifest.test.ts
+[admission-tests]: ../../apps/wiki/tooling/vinext/cdn-admission.test.ts
+[scope-tests]: ../../apps/wiki/tooling/vinext/request-scopes.test.ts
+[encoded-tests]: ../../apps/wiki/tooling/vinext/encoded-route-cache.test.ts
+[locale-cache-tests]: ../../apps/wiki/tooling/vinext/locale-cache.test.ts
+[canonical-tests]: ../../apps/wiki/tooling/vinext/canonical-rsc-request.test.ts
 [json-tests]: ../../apps/wiki/src/app/testing/integration/public-json-cache.test.ts
-[invalidation-tests]: ../../apps/wiki/tooling/platform/vinext-response-store-invalidation.test.ts
-[transport-tests]: ../../apps/wiki/tooling/platform/vinext-response-store-transport.test.ts
+[invalidation-tests]: ../../apps/wiki/tooling/vinext/response-store-invalidation.test.ts
+[transport-tests]: ../../apps/wiki/tooling/vinext/response-store-transport.test.ts
 [budget-tests]: ../../e2e/wiki-prefetch-budget.spec.ts
 [modal-tests]: ../../e2e/gallery-modal-routing.spec.ts
 [scroll-tests]: ../../e2e/wiki-scroll-navigation.spec.ts

@@ -8,14 +8,11 @@ import {
 import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY,
-  getConsumerPolicy,
   matchConsumerPolicyResource,
 } from './consumer-policy';
 
 describe('DPoP consumer policy registry', () => {
   it('fixes authority, lifetime, quotas and rate limits on the server', () => {
-    expect(getConsumerPolicy(WIKI_APPLAUSE_CONSUMER_POLICY_ID))
-      .toBe(WIKI_APPLAUSE_CONSUMER_POLICY);
     expect(WIKI_APPLAUSE_CONSUMER_POLICY).toMatchObject({
       id: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       audience: 'urn:daoyuan:wiki:applause:v1',

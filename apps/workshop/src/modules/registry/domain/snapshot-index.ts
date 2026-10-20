@@ -15,6 +15,7 @@ import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageVersionSchema,
+  publisherIdFromModPackageId,
   workshopPackageTagsSchema,
 } from '@/modules/content/domain';
 import {
@@ -522,7 +523,7 @@ function expandRegistryIndexV4(index: z.infer<typeof registryIndexCompactSchemaV
         ...('publisher' in pkg ? {
           type: 'mod' as const,
           publisher: {
-            publisherId: pkg.packageId.slice('mod:'.length, pkg.packageId.indexOf('.')),
+            publisherId: publisherIdFromModPackageId(pkg.packageId),
             currentDisplayName: pkg.publisher.currentDisplayName,
             currentAvatarUrl: pkg.publisher.currentAvatarUrl ?? null,
           },

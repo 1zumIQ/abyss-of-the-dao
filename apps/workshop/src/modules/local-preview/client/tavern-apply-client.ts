@@ -14,7 +14,7 @@ import {
 } from '@/modules/local-preview/worker/protocol';
 import type {
   WorkshopTavernApplyPlanDraftV1,
-} from './workshop-preview-session';
+} from './session';
 
 export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;

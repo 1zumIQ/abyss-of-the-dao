@@ -750,10 +750,6 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
   commitRegistrySnapshot(
     input: PublishRegistrySnapshotWorkflowStepInput,
   ): Promise<PublicationWorkflowPublishRegistryResult>;
-  /** Historical WDK step calls the same two operations in sequence. */
-  publishRegistrySnapshot(
-    input: PublishRegistrySnapshotWorkflowStepInput,
-  ): Promise<PublicationWorkflowPublishRegistryResult>;
   classifyFailure(
     phase: PublicationWorkflowRegistryFailurePhase,
     error: unknown,

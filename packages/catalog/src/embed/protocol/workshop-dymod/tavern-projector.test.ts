@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '../workshop-tavern';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '../workshop-tavern/contracts';
 import type {
   WorkshopDymodRegexEntryV1,
   WorkshopDymodWorldbookEntryV1,

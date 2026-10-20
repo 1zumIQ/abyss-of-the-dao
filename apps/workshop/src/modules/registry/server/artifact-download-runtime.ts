@@ -22,14 +22,14 @@ export {
 } from './artifact-download-service';
 export {
   createMaterializedArtifactAdmissionLoader,
-} from './materialized-artifact';
+} from './materialized/artifact';
 export {
   getWorkshopMaterializedRegistryRuntime,
-} from './materialized-runtime';
+} from './materialized/runtime';
 export type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './materialized/registry-reader';
 export {
   readDrizzlePrivateArtifactFact,
   type PrivateArtifactFactV1,

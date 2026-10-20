@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { presentWorkshopTavernActionError } from './tavern-action-error';
-import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+import { WorkshopTavernBridgeActionError } from './errors';
 
 describe('Tavern action failure presentation', () => {
   it('requires verification after an apply acknowledgement times out', () => {

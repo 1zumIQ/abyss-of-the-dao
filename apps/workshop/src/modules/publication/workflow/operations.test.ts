@@ -65,7 +65,6 @@ const {
     prepareRegistryPublication: vi.fn(),
     sealRegistrySnapshot: vi.fn(),
     commitRegistrySnapshot: vi.fn(),
-    publishRegistrySnapshot: vi.fn(),
     classifyFailure: vi.fn(),
     recordExecutionFailure: vi.fn(),
   } as Mocked<WorkshopRegistryPublicationWorkflowStepService>,
@@ -214,7 +213,6 @@ describe('publication Workflow durable operations', () => {
     expect(mockRegistryStepService.commitRegistrySnapshot).toHaveBeenCalledExactlyOnceWith(
       registryInput.data,
     );
-    expect(mockRegistryStepService.publishRegistrySnapshot).not.toHaveBeenCalled();
   });
 
   it.each([

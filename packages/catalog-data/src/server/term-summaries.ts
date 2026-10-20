@@ -8,7 +8,7 @@ import {
   TERM_SUMMARY_GENERATED_BY_MANUAL,
   termSummaryFileCodec,
   type TermSummaryFile,
-} from '../terms/term-summary-contract';
+} from '../term-summaries/contracts';
 import { termSummaryLoaders } from '../../generated/catalog/manifest';
 
 const decodedFiles = new Map<ConcreteVersionKey, Promise<TermSummaryFile>>();

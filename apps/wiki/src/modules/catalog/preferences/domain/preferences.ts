@@ -1,5 +1,4 @@
-import { DEFAULT_VERSION_KEY, type VersionKey } from '@daoyuan/catalog/versioning/policy';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   OPT_IN_CHARACTER_IMAGE_THEMES,
   normalizePortraitVariant,
@@ -51,10 +50,6 @@ export function excludedImageThemesFor(preferences: ImagePreferences): ReadonlyS
 export function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === 'string');
-}
-
-export function sanitizeStoredVersion(value: unknown, fallback: VersionKey = DEFAULT_VERSION_KEY): VersionKey {
-  return normalizeVersionKey(value) ?? fallback;
 }
 
 export function portraitPreferencesForVariant(variant: PortraitVariant): PortraitPreferences {
