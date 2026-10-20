@@ -11,8 +11,8 @@ import {
   shouldWithdrawWorkshopData,
   workshopDataAccessKind,
 } from '@/modules/client-data';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import {
-  StatePanel,
   WorkshopDataFailure,
   WorkshopStaleData,
 } from '@/modules/shell/ui';

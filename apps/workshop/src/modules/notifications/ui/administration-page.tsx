@@ -9,7 +9,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { AdministrationPage, AdministrationReturnActions } from '@/modules/administration/ui/admin-page';
-import { StatePanel } from '@/modules/shell/ui';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
 import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';

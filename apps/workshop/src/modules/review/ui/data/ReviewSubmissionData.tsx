@@ -33,7 +33,7 @@ import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
 import {
   ReviewInlineDataState,
 } from '@/modules/review/ui/client/inline-data-state';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import {
   WorkshopNavigationLink,
 } from '@/modules/shell/ui/WorkshopNavigationLink';

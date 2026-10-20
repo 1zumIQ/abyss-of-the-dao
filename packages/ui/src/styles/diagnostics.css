@@ -1,0 +1,128 @@
+/* Optional diagnostic report, shared by error pages and inline failure feedback. */
+.c-diagnostics {
+  margin-block-start: 0.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: 0.8125rem;
+}
+
+.c-diagnostics__summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  inline-size: fit-content;
+  /* Matches the sm copy button below. */
+  min-block-size: 1.75rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  border-radius: 999rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-diagnostics__summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-diagnostics__summary:hover {
+  color: var(--text);
+  background: var(--muted);
+}
+
+.c-diagnostics__chevron {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  transition: rotate 160ms var(--ease-standard);
+}
+
+.c-diagnostics[open] .c-diagnostics__chevron {
+  rotate: 180deg;
+}
+
+.c-diagnostics__report {
+  margin-block: 0.75rem 1rem;
+  padding: 1rem 1.25rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-card-md);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.c-diagnostics-copy {
+  max-inline-size: 100%;
+  gap: 0.5rem;
+  padding-inline: 1.25rem;
+  border-color: var(--line-strong);
+  border-radius: 999rem;
+  background: var(--panel);
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.c-diagnostics > .c-diagnostics-copy {
+  display: flex;
+  inline-size: min(13rem, 100%);
+  margin-inline: auto;
+}
+
+.c-diagnostics-copy:hover {
+  border-color: var(--text-muted);
+  background: var(--panel-strong);
+  color: var(--text);
+}
+
+.c-diagnostics-copy[data-state="copied"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.c-diagnostics-copy[data-state="failed"] {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.c-diagnostics-copy__failure {
+  display: block;
+  margin-block-start: 0.5rem;
+  color: var(--red);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* Touch targets below 40rem. */
+@media (max-width: 40rem) {
+  .c-diagnostics__summary,
+  .c-diagnostics-copy {
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .c-diagnostics-copy {
+    border-color: ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .c-diagnostics-copy[data-state="copied"] {
+    border-color: Highlight;
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .c-diagnostics-copy[data-state="failed"] {
+    border-color: LinkText;
+    color: LinkText;
+  }
+}

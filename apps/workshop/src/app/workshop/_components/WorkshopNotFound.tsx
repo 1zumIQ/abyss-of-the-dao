@@ -8,7 +8,7 @@ import { Button } from '@daoyuan/ui/button';
 import { FileQuestion } from 'lucide-react';
 import Link from 'next/link';
 
-import { StatePanel } from '@/modules/shell/static-ui';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 
 export default function WorkshopNotFound() {
   const translateCopy = useTranslations(messages);

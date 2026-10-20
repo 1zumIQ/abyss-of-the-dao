@@ -3,30 +3,34 @@ import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect } from 'react';
-import {
-  EmbedModalBridge,
-  postEmbedError,
-} from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { EmbedCloseSurface } from '@/modules/catalog/modal/embed/client/EmbedCloseSurface';
+import { postEmbedError } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { Button } from '@daoyuan/ui/button';
+import { CircleAlert } from 'lucide-react';
+
+import { useWikiRouteFailure, WikiFailureDetails } from '@/app/composition/WikiRouteError';
 
 export default function EmbedError({
   error,
+  unstable_retry,
 }: {
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
   const t = useTranslations(messages);
+  const failure = useWikiRouteFailure(error, 'render_embed');
   useEffect(() => {
-    console.error(error);
     postEmbedError('Wiki embed failed', '/embed/error');
   }, [error]);
 
   return (
-    <EmbedModalBridge canonicalPath="/embed/error">
-      <EmbedCloseSurface
-        title={t('embedUnavailable')}
-        description={t('hostPageAvailable')}
-      />
-    </EmbedModalBridge>
+    <EmbedStatus
+      canonicalPath="/embed/error"
+      icon={<CircleAlert strokeWidth={1.5} />}
+      title={t('embedUnavailable')}
+      description={t('hostPageAvailable')}
+      action={<Button type="button" onClick={unstable_retry}>{t('retry')}</Button>}
+      details={<WikiFailureDetails failure={failure} />}
+    />
   );
 }
