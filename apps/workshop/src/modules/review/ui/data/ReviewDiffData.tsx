@@ -80,7 +80,6 @@ export function ReviewDiffData({
   if (state.data && metadataMatches(metadata, state.data)) {
     return (
       <WorkshopStaleData
-        active={Boolean(state.error)}
         error={state.error}
         description={translateCopy("reviewdiffdata.theCompleteDiffCouldNotBeRefreshedShowingThe")}
         legend={translateCopy("reviewdiffdata.outdatedReviewDiffInteractionPaused")}
