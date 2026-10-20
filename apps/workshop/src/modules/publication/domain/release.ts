@@ -26,7 +26,7 @@ import {
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
 } from '@/modules/dymod/domain';
-import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
+import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,

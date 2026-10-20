@@ -13,7 +13,7 @@ import {
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
 } from '@/modules/registry/server/artifact-download-runtime';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
