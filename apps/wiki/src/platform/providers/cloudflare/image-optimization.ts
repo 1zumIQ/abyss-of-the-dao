@@ -143,9 +143,10 @@ function optimizedImageResponse(response: Response): Response {
 
 type ImageFailureStage = 'source_response' | 'transform' | 'transform_response';
 
-/** Safe image failure facts; asset paths, URLs and provider messages are excluded. */
+/** Image pipeline failure with its source asset, provider status and original exception. */
 function logImageFailure(
   stage: ImageFailureStage,
+  image: Readonly<{ assetPath: string; width: number }>,
   facts: Readonly<{ providerStatus?: number; error?: unknown }>,
 ): void {
   try {
@@ -155,6 +156,8 @@ function logImageFailure(
     console.error(JSON.stringify({
       event: 'wiki_image_failure',
       stage,
+      assetPath: image.assetPath,
+      width: image.width,
       ...(facts.providerStatus === undefined ? {} : { providerStatus: facts.providerStatus }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
       ...(facts.error === undefined ? {} : {
@@ -189,7 +192,7 @@ export async function handleWikiImageOptimization(
     if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
       await source.body?.cancel();
       // A missing source is an expected 404, not an image pipeline failure.
-      if (source.status !== 404) logImageFailure('source_response', { providerStatus: source.status });
+      if (source.status !== 404) logImageFailure('source_response', imageRequest, { providerStatus: source.status });
       return errorResponse(source.status === 404 ? 404 : 502, 'Image source unavailable');
     }
 
@@ -208,12 +211,12 @@ export async function handleWikiImageOptimization(
     const response = transformed.response();
     if (!response.ok || !response.body) {
       await response.body?.cancel();
-      logImageFailure('transform_response', { providerStatus: response.status });
+      logImageFailure('transform_response', imageRequest, { providerStatus: response.status });
       return errorResponse(502, 'Image transformation failed');
     }
     return optimizedImageResponse(response);
   } catch (error) {
-    logImageFailure('transform', { error });
+    logImageFailure('transform', imageRequest, { error });
     return errorResponse(502, 'Image transformation failed');
   }
 }

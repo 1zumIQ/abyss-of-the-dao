@@ -1,22 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const BUILD_ENVIRONMENT_NAMES = [
+  'DAOYUAN_ENVIRONMENT',
   'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
   'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
   'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-  'VERCEL_ENV',
 ] as const;
 
 type WorkshopNextConfigModule = Readonly<{
-  default(
-    phase: string,
-    context: object,
-  ): Promise<Readonly<{
+  default: Readonly<{
     compiler?: Readonly<{
       define?: Readonly<Record<string, string>>;
     }>;
-  }>>;
+  }>;
 }>;
 
 async function importNextConfig(label: string): Promise<WorkshopNextConfigModule> {
@@ -27,7 +24,7 @@ async function importNextConfig(label: string): Promise<WorkshopNextConfigModule
 
 function clearBuildEnvironment(): void {
   for (const name of BUILD_ENVIRONMENT_NAMES) vi.stubEnv(name, undefined);
-  vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'vercel');
+  vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'cloudflare');
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -42,8 +39,7 @@ describe('Workshop Next build trust boundary', () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN', '');
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
 
-    const configModule = await importNextConfig('secretless');
-    const config = await configModule.default('phase-test', {});
+    const { default: config } = await importNextConfig('secretless');
 
     expect(config.compiler?.define).toMatchObject({
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY':

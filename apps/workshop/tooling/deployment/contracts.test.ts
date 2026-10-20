@@ -105,19 +105,19 @@ describe('Workshop deployment selection', () => {
 
   it('selects an explicit provider and deployment target from the command', () => {
     expect(resolveWorkshopDeploymentRequest(
-      ['deploy', 'vercel', 'production'],
-      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare' },
+      ['deploy', 'cloudflare', 'production'],
+      {},
     )).toEqual({
       action: 'deploy',
-      provider: 'vercel',
+      provider: 'cloudflare',
       target: 'production',
     });
   });
 
   it('supports provider-explicit standalone builds without a target', () => {
-    expect(resolveWorkshopDeploymentRequest(['build', 'vercel'], {})).toEqual({
+    expect(resolveWorkshopDeploymentRequest(['build', 'cloudflare'], {})).toEqual({
       action: 'build',
-      provider: 'vercel',
+      provider: 'cloudflare',
       target: null,
     });
   });
@@ -133,6 +133,18 @@ describe('Workshop deployment selection', () => {
       'unknown provider',
       ['build', 'auto'],
       {},
+      'provider',
+    ],
+    [
+      'retired Vercel provider',
+      ['deploy', 'vercel', 'production'],
+      {},
+      'provider',
+    ],
+    [
+      'retired Vercel internal build provider',
+      ['build'],
+      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel' },
       'provider',
     ],
     [

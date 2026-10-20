@@ -1,4 +1,5 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
+import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { wasWorkshopErrorReported, workshopFailureFingerprint } from './sanitizer';
@@ -6,7 +7,10 @@ import { wasWorkshopErrorReported, workshopFailureFingerprint } from './sanitize
 export const WORKSHOP_SENTRY_NORMALIZE_DEPTH = 8;
 export const WORKSHOP_SENTRY_MAX_VALUE_LENGTH = 16_384;
 
-/** Keep SDK diagnostics intact; the safe failure is correlation metadata, not an event whitelist. */
+/**
+ * Keep SDK diagnostics intact apart from URL queries, which signed URLs use for
+ * credentials; the safe failure is correlation metadata, not an event whitelist.
+ */
 export function sanitizeWorkshopSentryEvent(
   event: ErrorEvent,
   hint: EventHint,
@@ -14,10 +18,12 @@ export function sanitizeWorkshopSentryEvent(
   const parsed = sanitizedWorkshopFailureSchema.safeParse(
     event.extra?.failure ?? event.contexts?.workshop,
   );
-  if (!parsed.success) return wasWorkshopErrorReported(hint.originalException) ? null : event;
+  if (!parsed.success) {
+    return wasWorkshopErrorReported(hint.originalException) ? null : redactSentryEventUrlQueries(event);
+  }
   const failure = parsed.data;
   const projected = failure.error;
-  return {
+  return redactSentryEventUrlQueries({
     ...event,
     level: failure.level,
     environment: failure.environment === 'unknown' ? event.environment : failure.environment,
@@ -39,5 +45,5 @@ export function sanitizeWorkshopSentryEvent(
       ...(projected.providerStatus === undefined ? {} : { 'workshop.provider_status': String(projected.providerStatus) }),
     },
     contexts: { ...event.contexts, workshop: failure },
-  };
+  });
 }

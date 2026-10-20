@@ -15,7 +15,7 @@ describe('Workshop validation HTTP errors', () => {
 
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('x-robots-tag')).toBe(
       WORKSHOP_VALIDATION_NO_STORE_HEADERS['X-Robots-Tag'],

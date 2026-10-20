@@ -9,8 +9,8 @@ afterEach(() => vi.unstubAllEnvs());
 function expectHealthzHeaders(response: Response): void {
   expect([...response.headers]).toEqual([
     ['cache-control', 'no-store'],
+    ['cloudflare-cdn-cache-control', 'no-store'],
     ['referrer-policy', 'no-referrer'],
-    ['vercel-cdn-cache-control', 'no-store'],
     ['x-content-type-options', 'nosniff'],
     ['x-daoyuan-monitor-component', 'workshop-runtime'],
     ['x-daoyuan-zone', 'workshop'],

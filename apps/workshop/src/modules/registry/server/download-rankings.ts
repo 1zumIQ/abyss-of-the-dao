@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   DownloadRankingSchemaVersion,
@@ -116,17 +116,31 @@ function projectSnapshot(
   });
 }
 
+function sharedMaxAgeSeconds(authorityMs: number, nowMs: number): number {
+  const remainingSharedMs = Math.max(
+    0,
+    authorityMs + DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS
+      - DOWNLOAD_RANKING_CACHE_HEADROOM_MS
+      - nowMs,
+  );
+  return Math.min(
+    DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
+    Math.floor(remainingSharedMs / 1_000),
+  );
+}
+
 function cacheFresh(
   snapshot: DownloadRankingSnapshotDataV1,
   registryIdentity: string,
   nowMs: number,
 ): boolean {
   const authorityMs = Date.parse(snapshot.asOf);
+  // A hit must still be shareable: a zero TTL becomes no-store, which the
+  // response-store regenerator rejects as uncacheable.
   return snapshot.registryIdentity === registryIdentity
     && Number.isFinite(authorityMs)
     && authorityMs <= nowMs
-    && authorityMs + DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS - nowMs
-      > DOWNLOAD_RANKING_CACHE_HEADROOM_MS;
+    && sharedMaxAgeSeconds(authorityMs, nowMs) > 0;
 }
 
 function cacheMetadata(
@@ -135,18 +149,9 @@ function cacheMetadata(
   nowMs: number,
 ): DownloadRankingSnapshotRead {
   const authorityMs = Date.parse(snapshot.asOf);
-  const remainingSharedMs = Math.max(
-    0,
-    authorityMs + DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS
-      - DOWNLOAD_RANKING_CACHE_HEADROOM_MS
-      - nowMs,
-  );
   return Object.freeze({
     snapshot,
-    sharedMaxAgeSeconds: Math.min(
-      DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
-      Math.floor(remainingSharedMs / 1_000),
-    ),
+    sharedMaxAgeSeconds: sharedMaxAgeSeconds(authorityMs, nowMs),
     authorityAgeSeconds: Math.max(0, Math.floor((nowMs - authorityMs) / 1_000)),
     cacheTag: downloadRankingCacheTag(environment),
   });
@@ -202,10 +207,8 @@ export function createDownloadRankingService(options: Readonly<{
       envelope = await flight;
     } catch (cause) {
       // Each caller needs its own report identity even when the authority read
-      // was shared. Preserve safe diagnostics without exposing provider detail.
-      const error = new Error('Download count snapshot is unavailable');
-      transferFailurePhase(cause, error);
-      throw error;
+      // was shared; the shared cause keeps the original diagnostics and phase.
+      throw new Error('Download count snapshot is unavailable', { cause });
     }
     const snapshot = envelope.data;
     const metadata = cacheMetadata(snapshot, options.environment, now());

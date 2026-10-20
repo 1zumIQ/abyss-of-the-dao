@@ -13,7 +13,7 @@ function productionEnvironment(
 ) {
   return {
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-    VERCEL_ENV: 'production',
+    DAOYUAN_ENVIRONMENT: 'production',
     CRON_SECRET: cronSecret,
     DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
     ...overrides,
@@ -42,12 +42,12 @@ describe('Workshop maintenance transport', () => {
   it('fails closed on invalid environment or overlapping secret scopes', () => {
     for (const environment of [
       productionEnvironment({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }),
-      productionEnvironment({ VERCEL_ENV: 'staging' }),
+      productionEnvironment({ DAOYUAN_ENVIRONMENT: 'staging' }),
       productionEnvironment({ CRON_SECRET: 'too-short' }),
       productionEnvironment({ DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: cronSecret }),
       {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-        VERCEL_ENV: 'preview',
+        DAOYUAN_ENVIRONMENT: 'preview',
         DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
         CRON_SECRET: cronSecret,
       },

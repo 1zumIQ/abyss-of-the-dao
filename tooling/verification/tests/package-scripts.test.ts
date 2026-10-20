@@ -63,7 +63,6 @@ const appTurbo = {
 } as const;
 const vercelConfigs = [
   readJson<VercelConfig>('apps/wiki/vercel.json'),
-  readJson<VercelConfig>('apps/workshop/vercel.json'),
   readJson<VercelConfig>('apps/scripts/vercel.json'),
   readJson<VercelConfig>('apps/check-ip/vercel.json'),
 ];
@@ -99,12 +98,16 @@ describe('monorepo operational safety', () => {
   it('defaults to Cloudflare and selects one consistent build provider', () => {
     expect(rootPackage.scripts?.build?.split(/\s+/u)).toContain('build:cloudflare');
     expect(rootPackage.scripts?.dev?.split(/\s+/u)).toContain('dev:cloudflare');
-    for (const provider of ['cloudflare', 'vercel']) {
-      const command = rootPackage.scripts?.[`build:${provider}`];
-      for (const zone of ['WIKI', 'WORKSHOP']) {
-        expect(command?.split(/\s+/u)).toContain(`DAOYUAN_${zone}_PLATFORM_PROVIDER=${provider}`);
-      }
+    const cloudflare = rootPackage.scripts?.['build:cloudflare']?.split(/\s+/u);
+    for (const zone of ['WIKI', 'WORKSHOP']) {
+      expect(cloudflare).toContain(`DAOYUAN_${zone}_PLATFORM_PROVIDER=cloudflare`);
     }
+    // Workshop is Cloudflare-only; the Vercel build keeps Wiki and excludes Workshop.
+    const vercel = rootPackage.scripts?.['build:vercel']?.split(/\s+/u);
+    expect(vercel).toContain('DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel');
+    expect(vercel).toContain('--filter=!@daoyuan/workshop');
+    expect(vercel?.some((part) => part.startsWith('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=')))
+      .toBe(false);
   });
 
   it('preserves the supported public commands without duplicating their implementations', () => {
@@ -131,20 +134,27 @@ describe('monorepo operational safety', () => {
       deploy: 'deploy',
     } as const;
 
-    for (const provider of ['cloudflare', 'vercel'] as const) {
-      for (const target of ['preview', 'production'] as const) {
-        for (const [commandAction, runnerAction] of Object.entries(actions)) {
-          const workspaceName = commandAction === 'deploy'
-            ? `deploy:${provider}:${target}`
-            : `deploy:${commandAction}:${provider}:${target}`;
-          const rootName = `workshop:${workspaceName}`;
+    for (const target of ['preview', 'production'] as const) {
+      for (const [commandAction, runnerAction] of Object.entries(actions)) {
+        const workspaceName = commandAction === 'deploy'
+          ? `deploy:cloudflare:${target}`
+          : `deploy:${commandAction}:cloudflare:${target}`;
+        const rootName = `workshop:${workspaceName}`;
 
-          expect(workshopPackage.scripts?.[workspaceName]?.split(/\s+/u).slice(-3))
-            .toEqual([runnerAction, provider, target]);
-          expect(rootPackage.scripts?.[rootName]?.split(/\s+/u)).toContain(workspaceName);
-        }
+        expect(workshopPackage.scripts?.[workspaceName]?.split(/\s+/u).slice(-3))
+          .toEqual([runnerAction, 'cloudflare', target]);
+        expect(rootPackage.scripts?.[rootName]?.split(/\s+/u)).toContain(workspaceName);
       }
     }
+    const retiredWorkshopCommands = Object.keys({
+      ...rootPackage.scripts,
+      ...workshopPackage.scripts,
+    }).filter((name) => (
+      /(?:^|:)vercel(?::|$)/u.test(name)
+      && (name.startsWith('workshop:') || name.startsWith('dev:workshop')
+        || Object.hasOwn(workshopPackage.scripts ?? {}, name))
+    ));
+    expect(retiredWorkshopCommands).toEqual([]);
 
     for (const ambiguousName of [
       'deploy:workshop',
@@ -224,10 +234,8 @@ describe('monorepo operational safety', () => {
     for (const name of [
       'build',
       'dev:cloudflare',
-      'dev:vercel',
       'preview:cloudflare',
       'preview:vinext-auth',
-      'preview:vercel',
     ]) {
       expect(workshopPackage.scripts?.[name] ?? '').not.toMatch(forbidden);
     }
@@ -279,9 +287,13 @@ describe('monorepo operational safety', () => {
         'CI',
         'NODE_ENV',
         'SOURCE_DATE_EPOCH',
-        'VERCEL_ENV',
       ]));
     }
+    for (const buildEnv of [buildEnvByZone.wiki, buildEnvByZone.scripts]) {
+      expect(buildEnv).toContain('VERCEL_ENV');
+    }
+    expect(buildEnvByZone.workshop).toContain('DAOYUAN_ENVIRONMENT');
+    expect(buildEnvByZone.workshop).not.toContain('VERCEL_ENV');
 
     expect(buildEnvByZone.wiki).toEqual(expect.arrayContaining([
       'CLOUDFLARE_WEB_ANALYTICS_TOKEN',
@@ -317,6 +329,8 @@ describe('monorepo operational safety', () => {
   it('keeps Cloudflare Workflow orchestration tests in the Workshop gate', () => {
     expect(workshopPackage.scripts).toHaveProperty('test:workflow:cloudflare');
     expect(workshopPackage.scripts?.test).toContain('test:workflow:cloudflare');
+    expect(workshopPackage.scripts).not.toHaveProperty('test:workflow');
+    expect(rootPackage.scripts).not.toHaveProperty('test:workflow');
   });
 
   it('declares all verification tasks and their cache inputs', () => {
@@ -325,7 +339,6 @@ describe('monorepo operational safety', () => {
     const testTasks = [
       'test:unit',
       'test:resolver-wasm',
-      'test:workflow',
       'test:workflow:cloudflare',
     ];
     const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries'];
@@ -401,16 +414,14 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/config/testing/**',
       ]),
     });
-    for (const taskName of ['test:workflow', 'test:workflow:cloudflare']) {
-      expect(appTurbo.workshop.tasks?.[taskName]).toMatchObject({
-        dependsOn: ['^typecheck'],
-        env: ['CI', 'NODE_ENV'],
-        inputs: expect.arrayContaining([
-          '$TURBO_DEFAULT$',
-          '$TURBO_ROOT$/packages/config/testing/**',
-        ]),
-      });
-    }
+    expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
+      dependsOn: ['^typecheck'],
+      env: ['CI', 'NODE_ENV'],
+      inputs: expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        '$TURBO_ROOT$/packages/config/testing/**',
+      ]),
+    });
     for (const task of testTasks) expect(rootPackage.scripts?.test).toContain(task);
     for (const pkg of [e2ePackage, devToolingPackage]) {
       expect(pkg.scripts).toHaveProperty('typecheck');
@@ -467,7 +478,7 @@ describe('monorepo operational safety', () => {
     const vercel = rootPackage.scripts?.['verify:vercel'] ?? '';
     expect(vercel).toContain('pnpm build:vercel');
     expect(vercel).toContain('verify:route-runtime-boundaries --assume-fresh');
-    expect(vercel).toContain('verify:next-build-budgets --assume-fresh');
+    expect(vercel).not.toContain('@daoyuan/workshop');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
   });

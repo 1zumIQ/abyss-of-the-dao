@@ -11,7 +11,7 @@ import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/cli
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
@@ -717,6 +717,49 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(repair, reconciled));
 
     await expect(imported).resolves.toEqual(reconciled);
+  });
+
+  it('does not run the automatic check after importing an unsupported card', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const card = {
+      status: 'unsupported-card' as const,
+      coreVersion: '5.3.0',
+    };
+    const imported = session.importCardBytes(new Uint8Array([1]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
+    });
+    const prepareActual = fake.requests[2]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepareActual.sessionRevision,
+      actionId: prepareActual.actionId,
+      requestId: prepareActual.actionId,
+      resources: [],
+    });
+    await vi.waitFor(() => {
+      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
+    });
+    const hydrated = viewState({
+      card,
+      projection: projectionWithComponentSelectionReset(),
+    });
+    fake.emit(responseFor(fake.requests[3]!, hydrated));
+
+    await expect(imported).resolves.toEqual(hydrated);
+    expect(fake.requests).toHaveLength(4);
   });
 
   it('loads only request-bound local node details from the shared Worker', async () => {

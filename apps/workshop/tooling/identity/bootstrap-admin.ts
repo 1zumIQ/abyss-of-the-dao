@@ -115,7 +115,7 @@ export async function runWorkshopBootstrapAdminCli(
 ) {
   const selectedEnvironment = {
     ...environment,
-    VERCEL_ENV: options.environment,
+    DAOYUAN_ENVIRONMENT: options.environment,
   };
   const service = createBootstrapService(selectedEnvironment);
   const input = { targetPublisherId: options.targetPublisherId };

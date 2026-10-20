@@ -177,7 +177,7 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/monitoring/package.json',
     idPrefix: 'monitoring',
     importPrefix: '@daoyuan/monitoring',
-    runtimeKind: (key) => key === './sentry' ? 'browser-safe' : 'server',
+    runtimeKind: (key) => key === './sentry' || key === './redaction' ? 'browser-safe' : 'server',
     grouping: 'file',
   },
   {

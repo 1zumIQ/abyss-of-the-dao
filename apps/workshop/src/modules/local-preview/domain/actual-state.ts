@@ -4,6 +4,7 @@ import {
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
@@ -250,12 +251,6 @@ const actualDiagnosticOrder = new Map(
   localPreviewActualDiagnosticCodes.map((code, index) => [code, index] as const),
 );
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 /** Deep-freezes JSON-like local preview projections without retaining raw input. */
 export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value> {
   if (typeof value !== 'object' || value === null) return value;
@@ -410,7 +405,7 @@ function componentCatalogAndStates(
   }
 
   const availableComponents = [...binding.manifest.components]
-    .sort((left, right) => compareBinaryText(left.id, right.id))
+    .sort((left, right) => compareUtf16CodeUnits(left.id, right.id))
     .map((component): LocalPreviewAvailableComponentV1 => {
       const implementationProjection = implementationByComponentId.get(component.id);
       const implementation: LocalPreviewComponentImplementationV1 | null =
@@ -423,7 +418,7 @@ function componentCatalogAndStates(
               observation: implementationProjection.group.observation,
             });
       const entries = Object.freeze([...component.memberEntryIds]
-        .sort(compareBinaryText)
+        .sort(compareUtf16CodeUnits)
         .map((entryId): LocalPreviewAvailableEntryV1 => {
           const definition = definitions.get(entryId);
           if (!definition) {
@@ -629,7 +624,7 @@ function verifiedPackageEntries(
   )));
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
   const entries = Object.freeze(Object.entries(hydrated.document.entries)
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
       const claim = claims.get(entryId);
       claims.delete(entryId);
@@ -829,11 +824,11 @@ function packageStates(
     return Object.freeze({ packages, hasMissingDocument });
   }
   const packages = Object.freeze([...releasesByPackage.entries()]
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([packageId, unsortedReleases]): LocalPreviewActualPackageV1 => {
       const releases = [...unsortedReleases].sort((left, right) => (
-        compareBinaryText(left.version, right.version)
-        || compareBinaryText(left.artifactSha256Prefix, right.artifactSha256Prefix)
+        compareUtf16CodeUnits(left.version, right.version)
+        || compareUtf16CodeUnits(left.artifactSha256Prefix, right.artifactSha256Prefix)
       ));
       const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = releases.flatMap(
         ({ diagnostics }) => diagnostics.map(({ code }) => recognitionDiagnosticCode(code)),

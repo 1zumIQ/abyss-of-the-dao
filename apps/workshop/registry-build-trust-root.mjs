@@ -47,11 +47,10 @@ function readCanonicalHttpsOrigin(raw) {
 }
 
 /**
- * Build-inlined Workshop Registry trust material shared by the Next and Vite
- * build pipelines. Next production builds inline both values through
- * `compiler.define`; the Vite dev pipeline inlines them with a transform
- * plugin, because Worker scripts do not receive Next's client `process.env`
- * shim.
+ * Build-inlined Workshop Registry trust material shared by the Next config and
+ * the Vite build. `compiler.define` covers Next-config consumers; the Vite
+ * pipeline inlines both values with a transform plugin, because Worker scripts
+ * do not receive Next's client `process.env` shim.
  */
 export function readRegistryBuildTrustRoot() {
   const workshopZoneEnabled =
@@ -69,13 +68,7 @@ export function readRegistryBuildTrustRoot() {
     return Object.freeze({ publicKeyRegistryJson: '', contentBaseUrl: '' });
   }
 
-  const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
-    process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
-  );
-  const runtimeEnvironmentVariable = platformProvider === 'cloudflare'
-    ? 'DAOYUAN_ENVIRONMENT'
-    : 'VERCEL_ENV';
-  const runtimeEnvironment = process.env[runtimeEnvironmentVariable];
+  const runtimeEnvironment = process.env.DAOYUAN_ENVIRONMENT;
   const deployment = z.enum(['production', 'preview', 'development']).optional()
     .safeParse(runtimeEnvironment);
   const expectedTrustDomain = deployment.success

@@ -6,10 +6,7 @@ import { messages } from '@/modules/administration/ui/data/messages';
 import { useSWRConfig } from 'swr';
 
 import { packageGovernanceRoute } from '@/modules/administration/routes';
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataInvalidations,
-} from '@/modules/client-data';
+import { workshopDataInvalidations } from '@/modules/client-data';
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
@@ -17,11 +14,7 @@ import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PackageGovernance } from '../package-governance';
-import {
-  AdministrationDataFailure,
-  AdministrationDataLoading,
-  AdministrationStaleData,
-} from './AdministrationDataState';
+import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackages } from './hooks';
 
 export function AdministrationPackagesData({
@@ -50,19 +43,15 @@ export function AdministrationPackagesData({
       section="packages"
       title={translateCopy("administrationpackagesdata.contentManagement")}
     >
-      {shouldWithdrawWorkshopData(state.error) ? (
-        <AdministrationDataFailure
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : state.data ? (
-        <AdministrationStaleData
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-        >
+      <AdministrationDataState
+        loadingDescription={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
+        loadingTitle={translateCopy("administrationpackagesdata.loadingContentManagement")}
+        returnTo={returnTo}
+        state={state}
+      >
+        {(packages, actionsDisabled) => (
           <PackageGovernance
-            actionsDisabled={Boolean(state.error)}
+            actionsDisabled={actionsDisabled}
             deletion={query.deletion}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPackageChanged({
@@ -71,25 +60,14 @@ export function AdministrationPackagesData({
               }).map((key) => mutate(key)),
             )}
             packageType={query.packageType}
-            packages={state.data}
+            packages={packages}
             pager={pages.pager('packages', {
-              nextCursor: state.data?.nextCursor,
+              nextCursor: packages.nextCursor,
               pending: state.isLoading,
             })}
           />
-        </AdministrationStaleData>
-      ) : state.error ? (
-        <AdministrationDataFailure
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : (
-        <AdministrationDataLoading
-          title={translateCopy("administrationpackagesdata.loadingContentManagement")}
-          description={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
-        />
-      )}
+        )}
+      </AdministrationDataState>
     </AdministrationPage>
   );
 }

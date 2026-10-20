@@ -51,8 +51,8 @@ function createDependencies(
 describe('Workshop access policy', () => {
   it.each([
     ['local unset', {}],
-    ['local empty', { VERCEL_ENV: '' }],
-    ['Development', { VERCEL_ENV: 'development' }],
+    ['local empty', { DAOYUAN_ENVIRONMENT: '' }],
+    ['Development', { DAOYUAN_ENVIRONMENT: 'development' }],
   ] as const)('opens %s before session or provider I/O', async (_name, environment) => {
     const dependencies = createDependencies();
 
@@ -68,7 +68,7 @@ describe('Workshop access policy', () => {
     const dependencies = createDependencies();
 
     await expect(dependencies.policy(request, {
-      VERCEL_ENV: 'staging',
+      DAOYUAN_ENVIRONMENT: 'staging',
     })).resolves.toEqual({
       kind: 'unavailable',
       reason: 'deployment-environment',
@@ -80,7 +80,7 @@ describe('Workshop access policy', () => {
   it('requires the access flag in Preview', async () => {
     const dependencies = createDependencies();
     const environment = {
-      VERCEL_ENV: 'preview',
+      DAOYUAN_ENVIRONMENT: 'preview',
       FLAGS: 'configured-for-test',
     };
 
@@ -98,20 +98,20 @@ describe('Workshop access policy', () => {
   it('distinguishes missing, rejected, and allowed Production sessions', async () => {
     const unauthenticated = createDependencies(null);
     await expect(unauthenticated.policy(request, {
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       FLAGS: 'configured-for-test',
     })).resolves.toEqual({ kind: 'unauthenticated' });
     expect(unauthenticated.evaluateFlag).not.toHaveBeenCalled();
 
     const denied = createDependencies(verifiedSession(), false);
     await expect(denied.policy(request, {
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       FLAGS: 'configured-for-test',
     })).resolves.toEqual({ kind: 'denied' });
 
     const allowed = createDependencies();
     const environment = {
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       FLAGS: 'configured-for-test',
     };
     await expect(allowed.policy(request, environment)).resolves.toEqual({
@@ -144,7 +144,7 @@ describe('Workshop access policy', () => {
     });
 
     await expect(sessionFailure(request, {
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       FLAGS: 'configured-for-test',
     })).resolves.toEqual({
       kind: 'unavailable',
@@ -157,7 +157,7 @@ describe('Workshop access policy', () => {
       new Error('provider unavailable'),
     );
     await expect(flagFailure.policy(request, {
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       FLAGS: 'configured-for-test',
     })).resolves.toEqual({
       kind: 'unavailable',
@@ -166,7 +166,7 @@ describe('Workshop access policy', () => {
   });
 
   it('checks anonymous database consumers without turning the flag into authentication', async () => {
-    const environment = { VERCEL_ENV: 'production' };
+    const environment = { DAOYUAN_ENVIRONMENT: 'production' };
     for (const flagValue of [false, true]) {
       const dependencies = createDependencies(null, flagValue);
       expect(await dependencies.policy(request, environment, { allowAnonymous: true }))
@@ -182,7 +182,7 @@ describe('Workshop access policy', () => {
     try {
       const dependencies = createDependencies();
       dependencies.evaluateFlag.mockRejectedValueOnce(new Error('secret provider endpoint and identity'));
-      expect(await dependencies.policy(request, { VERCEL_ENV: 'production' }))
+      expect(await dependencies.policy(request, { DAOYUAN_ENVIRONMENT: 'production' }))
         .toEqual({ kind: 'unavailable', reason: 'flags' });
       expect(report).toHaveBeenCalledOnce();
       const [error, context, reportedRequest] = report.mock.calls[0]!;
@@ -190,8 +190,8 @@ describe('Workshop access policy', () => {
         errorProjection: { kind: 'WorkshopAccessUnavailable', reason: 'flags' } });
       expect(`${String(error)} ${JSON.stringify(context)}`).not.toMatch(/secret provider|opaque-verified-subject/);
       expect(reportedRequest).toBeUndefined();
-      await createDependencies(null).policy(request, { VERCEL_ENV: 'production' });
-      await createDependencies(verifiedSession(), false).policy(request, { VERCEL_ENV: 'production' });
+      await createDependencies(null).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
+      await createDependencies(verifiedSession(), false).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
       expect(report).toHaveBeenCalledOnce();
     } finally {
       installWorkshopFailureReporter(() => undefined);

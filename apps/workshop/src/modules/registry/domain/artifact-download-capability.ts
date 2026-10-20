@@ -8,7 +8,7 @@ import {
   dymodKeyIdSchema,
   packageVersionSchema,
 } from '@/modules/content/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 import { registryArtifactIdentitySchemaV1 } from './snapshot-common';
 

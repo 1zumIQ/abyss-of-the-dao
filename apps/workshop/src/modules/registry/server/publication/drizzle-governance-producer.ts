@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import semver from 'semver';
@@ -27,6 +25,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopPackageReleases,
   workshopPackages,
@@ -86,12 +85,6 @@ function fail(
   );
 }
 
-function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
-
 function parseFrozenReleaseSource(
   envelope: unknown,
   expectedHash: string,
@@ -99,7 +92,7 @@ function parseFrozenReleaseSource(
   kind: 'release_published';
 }> {
   try {
-    if (canonicalHash(envelope) !== expectedHash) {
+    if (canonicalJsonSha256(envelope) !== expectedHash) {
       throw new TypeError('Registry source hash mismatch');
     }
     const source = registrySnapshotPublicationSourceCodec.decode(envelope).data;

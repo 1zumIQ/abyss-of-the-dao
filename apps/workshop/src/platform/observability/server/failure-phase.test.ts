@@ -111,7 +111,7 @@ describe('Workshop failure phase diagnostics', () => {
     expect(readWorkshopFailurePhase(mapped)).toEqual(readWorkshopFailurePhase(original));
   });
 
-  it('merges safe diagnostics with owner identity without exposing original errors', () => {
+  it('merges diagnostics with owner identity in a projection of labels, not the original error', () => {
     const error = Object.assign(new Error('postgres://user:secret@host/db'), {
       name: 'private SQL name', code: '23505', detail: 'private row',
     });

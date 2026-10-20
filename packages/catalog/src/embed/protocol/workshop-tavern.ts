@@ -1182,6 +1182,88 @@ export const workshopTavernPlanTargetPackageSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
+/**
+ * Apply rules shared by the Workshop planner and the Scripts host. The host
+ * still verifies every plan itself; both sides call these definitions so a
+ * plan Workshop builds is judged by the same rule the host enforces.
+ */
+type WorkshopTavernEntryInventoryIdentityV1 = Readonly<{
+  entryId: string;
+  kind: z.infer<typeof workshopTavernPlanSourceEntrySchemaV1>['kind'];
+}>;
+
+/** One Registry release coordinate: a package version, not its exact bytes. */
+export function workshopTavernReleaseCoordinateKeyV1(
+  packageId: string,
+  version: string,
+): string {
+  return `${packageId}\u0000${version}`;
+}
+
+/** The exact four-field release identity a plan, ledger or evidence names. */
+export function workshopTavernPlanReleaseKeyV1(
+  release: WorkshopTavernPlanReleaseV1,
+): string {
+  return workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)
+    + `\u0000${release.artifactSha256}\u0000${release.releaseDocumentSha256}`;
+}
+
+/**
+ * Whether an installed ledger package is exactly the plan release. The version
+ * coordinate alone is not enough: current content stands for a release only
+ * when its artifact and ReleaseDocument hashes match too.
+ */
+export function isWorkshopTavernPlanReleaseExactV1<
+  Installed extends WorkshopTavernPlanReleaseV1,
+>(
+  installed: Installed | undefined,
+  release: WorkshopTavernPlanReleaseV1,
+): installed is Installed {
+  return installed !== undefined
+    && installed.packageId === release.packageId
+    && installed.version === release.version
+    && installed.artifactSha256 === release.artifactSha256
+    && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
+}
+
+/**
+ * Whether two inventories hold the same entries with the same kinds in the
+ * same order. A signed release lists Worldbook entries and then Regex entries
+ * in ReleaseDocument order, and the ledgers and plan targets written from it
+ * keep that order, so order is part of a complete inventory.
+ */
+export function isWorkshopTavernEntryInventoryExactV1(
+  actual: readonly WorkshopTavernEntryInventoryIdentityV1[],
+  expected: readonly WorkshopTavernEntryInventoryIdentityV1[],
+): boolean {
+  return actual.length === expected.length
+    && actual.every((entry, index) => {
+      const desired = expected[index];
+      return desired !== undefined
+        && entry.entryId === desired.entryId
+        && entry.kind === desired.kind;
+    });
+}
+
+/**
+ * Whether every entry appears, with the same kind, in an inventory whose entry
+ * IDs are unique. It does not require completeness or order. A plan source
+ * describes the captured physical entries, which can be fewer than the ledger
+ * lists after a partial apply or a local deletion, and recovery restores the
+ * missing entries from signed material. Use the exact check where an
+ * inventory must be complete.
+ */
+export function isWorkshopTavernEntryInventoryContainedV1(
+  entries: readonly WorkshopTavernEntryInventoryIdentityV1[],
+  inventory: readonly WorkshopTavernEntryInventoryIdentityV1[],
+): boolean {
+  const kinds = new Map(inventory.map(({ entryId, kind }) => (
+    [entryId, kind] as const
+  )));
+  return kinds.size === inventory.length
+    && entries.every(({ entryId, kind }) => kinds.get(entryId) === kind);
+}
+
 const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   sourceId: opaqueIdSchema,
   entryId: boundedIdentifierSchema,
@@ -1340,7 +1422,7 @@ function addPlanPackageIssues(
   const releaseKeys = new Set<string>();
   const entryIds = new Set<string>();
   for (const [packageIndex, pkg] of packages.entries()) {
-    const releaseKey = planReleaseKey(pkg.release);
+    const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
     if (releaseKeys.has(releaseKey)) {
       context.addIssue({
         code: 'custom',
@@ -1422,17 +1504,10 @@ const workshopTavernApplyTargetSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
-function planReleaseKey(
-  release: z.infer<typeof workshopTavernPlanReleaseSchemaV1>,
-): string {
-  return `${release.packageId}\u0000${release.version}\u0000`
-    + `${release.artifactSha256}\u0000${release.releaseDocumentSha256}`;
-}
-
 function evidenceReleaseKey(
   release: z.infer<typeof workshopTavernReleaseIdentitySchemaV1>,
 ): string {
-  return planReleaseKey({
+  return workshopTavernPlanReleaseKeyV1({
     packageId: release.packageId,
     version: release.version,
     artifactSha256: release.artifact.sha256,
@@ -1483,10 +1558,10 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   );
 
   const sourceReleases = new Map(plan.source.packages.map((pkg) => (
-    [planReleaseKey(pkg.release), pkg] as const
+    [workshopTavernPlanReleaseKeyV1(pkg.release), pkg] as const
   )));
   const targetReleases = new Map(plan.target.packages.map((pkg) => (
-    [planReleaseKey(pkg.release), pkg] as const
+    [workshopTavernPlanReleaseKeyV1(pkg.release), pkg] as const
   )));
   for (const [key, sourcePackage] of sourceReleases) {
     const targetPackage = targetReleases.get(key);
@@ -1512,8 +1587,11 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   const releaseIdentityByCoordinate = new Map<string, string>();
   for (const state of [plan.source, plan.target]) {
     for (const pkg of state.packages) {
-      const coordinate = `${pkg.release.packageId}\u0000${pkg.release.version}`;
-      const identity = planReleaseKey(pkg.release);
+      const coordinate = workshopTavernReleaseCoordinateKeyV1(
+        pkg.release.packageId,
+        pkg.release.version,
+      );
+      const identity = workshopTavernPlanReleaseKeyV1(pkg.release);
       const existing = releaseIdentityByCoordinate.get(coordinate);
       if (existing !== undefined && existing !== identity) {
         context.addIssue({
@@ -1569,10 +1647,12 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   }
 
   for (const [packageIndex, pkg] of plan.target.packages.entries()) {
-    const sourcePackage = sourceReleases.get(planReleaseKey(pkg.release));
+    const sourcePackage = sourceReleases.get(
+      workshopTavernPlanReleaseKeyV1(pkg.release),
+    );
     for (const [entryIndex, entry] of pkg.entries.entries()) {
       if (entry.body.mode === 'restore-signed') {
-        if (!evidenceKeys.has(planReleaseKey(pkg.release))) {
+        if (!evidenceKeys.has(workshopTavernPlanReleaseKeyV1(pkg.release))) {
           context.addIssue({
             code: 'custom',
             path: ['target', 'packages', packageIndex, 'entries', entryIndex, 'body'],

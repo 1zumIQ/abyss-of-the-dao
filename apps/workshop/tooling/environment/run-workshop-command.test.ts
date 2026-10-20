@@ -65,7 +65,7 @@ describe('Workshop database command environment', () => {
         PGHOST: 'wrong-inherited-host', VERCEL_TOKEN: 'provider-secret',
       }, directory);
       expect(previewEnvironment).toMatchObject({
-        ...preview, DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview',
+        ...preview, DAOYUAN_ENVIRONMENT: 'preview',
         STORAGE_PREVIEW_DATABASE_URL:
           'postgresql://neondb_owner:preview-secret@ep-preview-pooler.neon.tech/neondb?sslmode=verify-full&channel_binding=require',
       });
@@ -105,7 +105,7 @@ describe('Workshop database command environment', () => {
       CLOUDFLARE_API_TOKEN: 'provider-secret', DAOYUAN_AUTH_SESSION_SECRET: 'application-secret',
     });
     expect(environment).toMatchObject({ PATH: '/usr/bin', HOME: '/home/operator', HTTPS_PROXY: 'http://127.0.0.1:8080' });
-    expect(environment.VERCEL_ENV).toBe('production');
+    expect(environment.DAOYUAN_ENVIRONMENT).toBe('production');
     expect(environment.STORAGE_PROD_DATABASE_URL).toContain('database.example.com');
     expect(new URL(environment.STORAGE_PROD_DATABASE_URL!).searchParams.get('sslmode')).toBe('verify-full');
     expect(environment.STORAGE_PREVIEW_DATABASE_URL).toBeUndefined();

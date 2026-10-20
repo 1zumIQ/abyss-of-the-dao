@@ -172,8 +172,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/server/runtime.ts',
       'apps/workshop/src/modules/validation/workflow/',
     ],
-    forbiddenImports: ['#resolver-wasm', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['#resolver-wasm'],
   },
   {
     group: 'G3',
@@ -266,10 +265,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/blob/bounded-read.ts',
       'apps/workshop/src/platform/blob/server/',
       'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
-      'apps/workshop/src/platform/providers/vercel/blob-read.ts',
     ],
-    forbiddenImports: ['#resolver-wasm', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['#resolver-wasm'],
   },
   {
     group: 'G5',
@@ -347,7 +344,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
       'apps/workshop/src/platform/maintenance/',
       'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
-      'apps/workshop/src/platform/providers/vercel/image-normalizer.ts',
     ],
     forbiddenImports: ['sharp'],
   },
@@ -392,19 +388,15 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/',
       'apps/workshop/src/modules/validation/',
       'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
-      'apps/workshop/src/platform/blob/server/vercel-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
       'apps/workshop/src/platform/providers/cloudflare/blob.ts',
-      'apps/workshop/src/platform/providers/vercel/blob.ts',
     ],
     forbiddenImports: [
       '#resolver-wasm',
       '#workshop/provider/blob',
       'drizzle-orm',
       'sharp',
-      'workflow',
     ],
-    forbiddenImportPrefixes: ['workflow/'],
   },
   {
     group: 'G9',
@@ -437,8 +429,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules-support.ts',
       'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
     ],
-    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp', 'workflow'],
-    forbiddenImportPrefixes: ['node:', 'workflow/'],
+    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp'],
+    forbiddenImportPrefixes: ['node:'],
   },
   {
     group: 'G11',
@@ -463,8 +455,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/maintenance/',
       'apps/wiki/src/platform/providers/cloudflare/notifications/',
     ],
-    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp'],
   },
   {
     group: 'G11',
@@ -584,9 +575,7 @@ describe('Workshop public initial runtime graph', () => {
       .filter(({ specifier }) => {
         const normalized = specifier.toLowerCase();
         return normalized.includes('sharp')
-          || normalized.includes('libvips')
-          || specifier === 'workflow'
-          || specifier.startsWith('workflow/');
+          || normalized.includes('libvips');
       })
       .map((edge) => (
         `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`

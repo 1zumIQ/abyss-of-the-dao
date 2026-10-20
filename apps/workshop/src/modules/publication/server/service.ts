@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
@@ -73,6 +70,7 @@ import type {
 } from './persistence';
 import {
   decodePersistedPublicationBuild,
+  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from './canonical';
 
@@ -106,12 +104,6 @@ type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   generateId?: PublicationIdGenerator;
   now?: () => string;
 }>;
-
-function sha256Canonical(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
 
 function encodePublicationBuildWithVerifiedPlan(
   data: PublicationBuildData,
@@ -400,7 +392,7 @@ export function createWorkshopPublicationStepService<Transaction>(
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
               buildPlanHash: read.buildPlan.hash,
-              buildProfileHash: sha256Canonical(plan.buildProfile),
+              buildProfileHash: publicationCanonicalHash(plan.buildProfile),
               objectInventoryHash: inventory.objectInventoryHash,
               artifactObjectId: artifact.objectId,
               assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),

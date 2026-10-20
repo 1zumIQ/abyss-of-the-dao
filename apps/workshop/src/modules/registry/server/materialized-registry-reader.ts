@@ -20,7 +20,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@/modules/registry/domain/snapshot-verification';
-import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 export type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
@@ -58,8 +58,8 @@ export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnaps
 export class MaterializedRegistryReadError extends Error {
   readonly code = 'MATERIALIZED_REGISTRY_READ_FAILED' as const;
 
-  constructor() {
-    super('Materialized Registry is unavailable');
+  constructor(options?: ErrorOptions) {
+    super('Materialized Registry is unavailable', options);
     this.name = 'MaterializedRegistryReadError';
   }
 }
@@ -304,11 +304,10 @@ export function createMaterializedRegistryReader(
       inflightSnapshots.set(descriptorIdentity, tracked);
       return await tracked;
     } catch (error) {
-      // Never expose provider URLs, response bodies, key IDs, or verifier detail
-      // through the public read-model boundary.
-      const mapped = new MaterializedRegistryReadError();
-      transferFailurePhase(error, mapped);
-      throw mapped;
+      // The fixed message keeps provider URLs, response bodies, key IDs and
+      // verifier detail out of public responses. The cause carries them, and
+      // its recorded phase, to the owning failure reporter.
+      throw new MaterializedRegistryReadError({ cause: error });
     }
   };
 }

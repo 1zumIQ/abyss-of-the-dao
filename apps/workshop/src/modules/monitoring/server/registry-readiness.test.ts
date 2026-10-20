@@ -122,8 +122,9 @@ async function signedChain(
 
 function environment(rawPublicKey: Uint8Array) {
   return {
-    BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'private-test-token',
-    BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'public-test-token',
+    DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: 'a'.repeat(32),
+    DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'readiness-test-access-key',
+    DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'readiness-test-secret-key',
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
       schemaVersion: 1,
       data: {
@@ -139,7 +140,7 @@ function environment(rawPublicKey: Uint8Array) {
       },
     }),
     DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicOrigin,
-    VERCEL_ENV: 'preview',
+    DAOYUAN_ENVIRONMENT: 'preview',
   } as const;
 }
 
@@ -672,17 +673,20 @@ describe('Workshop Registry production readiness composition', () => {
     }
   });
 
-  it('normalizes database failures without exposing provider details', async () => {
+  it('normalizes database failures and keeps the provider error as their cause', async () => {
     const chain = await signedChain();
+    const providerError = new Error('database host internal.example is unavailable');
     const database: WorkshopRegistryReadinessDatabasePort = {
       environment: 'preview',
       readCurrentState: vi.fn(async () => {
-        throw new Error('database host internal.example is unavailable');
+        throw providerError;
       }),
     };
 
-    await expect(probe(chain, readinessBlob(chain), database)).rejects.toThrow(
-      /^Workshop Registry readiness verification failed$/u,
-    );
+    const error = await probe(chain, readinessBlob(chain), database).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      message: 'Workshop Registry readiness verification failed',
+      cause: providerError,
+    });
   });
 });

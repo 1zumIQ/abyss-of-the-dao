@@ -15,7 +15,7 @@ import type {
 import type {
   WorkshopPreviewActions,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { LocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
 
 import styles from './workshop-preview-panel.module.css';
 

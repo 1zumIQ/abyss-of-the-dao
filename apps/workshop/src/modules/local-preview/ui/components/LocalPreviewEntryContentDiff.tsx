@@ -13,7 +13,7 @@ import { useEffect, useId, useState } from 'react';
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
   type LocalPreviewInteractionEntryContentDetailV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import styles from './local-preview-inspector.module.css';
 

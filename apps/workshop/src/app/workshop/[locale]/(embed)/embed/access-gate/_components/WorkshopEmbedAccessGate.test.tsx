@@ -43,7 +43,7 @@ describe('Workshop embedded access gate', () => {
   });
 
   it.each(['preview', 'production'])('preserves Preview account switching in the denied embed (%s)', async (environment) => {
-    vi.stubEnv('VERCEL_ENV', environment);
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', environment);
     vi.stubEnv('PUBLIC_SITE_ORIGIN', homeOrigin);
     const returnTo = '/workshop/embed/opening-presets';
     render(await WorkshopEmbedAccessGatePage({

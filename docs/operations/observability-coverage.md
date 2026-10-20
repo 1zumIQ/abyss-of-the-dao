@@ -19,12 +19,12 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning | Vercel Workflow adapter has no native spans |
 | Workflow recovery (`*/10` Cron) | `scheduled` → `workflow-recovery` | `workshop.recovery.publication`, `.validation` | `recover_*` errors, `recover_*_restarted` warnings, `workItemId` + `executionId` | — |
 | Maintenance (`10 */2` Cron) | `scheduled` → `scheduled-maintenance` | `workshop.maintenance.<operation>` | `reconcile_*` errors, `observe_overdue_*` warnings | — |
-| Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.asset_expiry/asset_gc/publication` with `daoyuan.attempt` | `consume_*` + `attempt` | Service-level `retryable` results retry silently by design; `terminal` results are acknowledged without a record |
+| Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.<topic>` (`asset_expiry`, `asset_gc`, `publication_cleanup`) with `daoyuan.attempt` | `consume_*` + `attempt` | Service-level `retryable` results retry silently by design; `terminal` results are acknowledged without a record |
 | Registry metadata Queue | `queue` → `registry-metadata-consumer` | `consume_registry_metadata_*` phases | `consume_registry_metadata_*` + `attempt`, `workItemId` | — |
-| Registry reads, current/Index | `api/registry`, `workshop-static` → `materialized-registry-reader` | `registry_read`, `registry_current_read`, `registry_index_read`, `registry_descriptor_verify` | `subsystem: registry` | — |
+| Registry reads, current/Index | `api/registry`, `workshop-static` → `materialized-registry-reader` | `registry_read`, `registry_current_read` → `registry_current_body_read`, `registry_descriptor_verify`, `registry_index_read`, `registry_index_verify`; R2/fetch platform spans | `subsystem: registry` | — |
 | Downloads, counters | registry artifact/ranking handlers | `registry_read`, `download_counts_snapshot`; Redis/R2 platform spans | `subsystem: registry` | — |
 | Asset upload/normalization | `api/assets`, `api/drafts/*/assets` | `request_decode`; Images/R2 platform spans | `subsystem: assets` | Normalization lifecycle has no named stage spans |
-| Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, safe classification/flags, `X-Workshop-Failure-Id` | Raw RPC exception deliberately not sent to Sentry |
+| Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
 
@@ -32,8 +32,8 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx | — |
-| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) | Post-upgrade close/error frames are not logged (client-driven, high volume) |
+| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId` | — |
+| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
 | Actor discovery/deletion recovery | Actor RPC/Alarm | — | `notification_failure` warnings, `outcome: rescheduled` | Alarm exhaustion after platform retries appears only as an invocation failure |
 | Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure` | — |
 | Weekly Cron revalidation | `scheduled` → `cron-revalidate` | fetch dispatch | `[applause-cron]` info; failure throws → failed scheduled invocation | No dedicated failure record |
@@ -64,9 +64,11 @@ Workers Logs (Query Builder or `wrangler`):
 - A validation run across dispatches: filter `workItemId = "<validationRunId>"`.
 - Queue retries: filter `operation = "consume_asset_gc"` and group by `attempt`.
 - Wiki notifications: `event = "notification_failure" AND outcome = "failed"`,
-  group by `operation`, `phase`, `retryable`, `overloaded`.
+  group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
+  Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
+  invocations.
 
 Unsampled traces: Production traces are head-sampled at 10%, so a failure record
-can exist without a trace. The record's own `phase`, `durationMs`,
+can exist without a trace. The record's own `exception`, `phase`, `durationMs`,
 `classification` and attempt plus invocation `wallTimeMs`/`cpuTimeMs` remain the
 evidence; do not infer causality from neighbouring timestamps.
