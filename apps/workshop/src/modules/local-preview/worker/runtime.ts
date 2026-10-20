@@ -1713,6 +1713,7 @@ export class WorkshopPreviewWorkerRuntime {
       state: createLocalPreviewEffectiveProposalStateV1(input),
       graph: projection.graph,
       packageContent: input.packageContent,
+      closure: input.closure,
       registryIndex: input.registryIndex,
       readOnly: this.#readOnly,
     });

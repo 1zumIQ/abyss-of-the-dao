@@ -67,6 +67,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const pendingHistory = useRef<number | null>(null);
   const activeDetailId = useRef(detailId);
   const activeListVisible = useRef(listVisible);
+  const feedRecovery = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const detailRecovery = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requests = useRef(new Set<AbortController>());
   const mutations = useRef(new Map<string, Promise<void>>());
   const dismissalWrites = useRef(0);
@@ -80,6 +82,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     disposed.current = false;
     return () => {
       disposed.current = true;
+      clearTimeout(feedRecovery.current);
+      feedRecovery.current = undefined;
       for (const controller of requests.current) controller.abort();
       requests.current.clear();
     };
@@ -88,6 +92,10 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     activeDetailId.current = detailId;
     activeListVisible.current = listVisible;
   }, [detailId, listVisible]);
+  useEffect(() => () => {
+    clearTimeout(detailRecovery.current);
+    detailRecovery.current = undefined;
+  }, [detailId]);
 
   const request = useCallback(async (url: string, body?: string): Promise<unknown> => {
     if (disposed.current) throw new DOMException('Notification scope closed', 'AbortError');
@@ -140,6 +148,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     setLoadingMore(false);
   }, []);
   const refreshFeeds = useEffectEvent(() => {
+    clearTimeout(feedRecovery.current);
+    feedRecovery.current = undefined;
     markHistoryStale();
     // Mutation completion refreshes both snapshots after all queued dismiss/Undo writes.
     if (dismissalWrites.current > 0) return;
@@ -147,14 +157,23 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     if (listVisible) void list.mutate().catch(() => undefined);
   });
   const refreshDetail = useEffectEvent(() => {
+    clearTimeout(detailRecovery.current);
+    detailRecovery.current = undefined;
     if (detailId) void refresh().catch(() => undefined);
   });
+  const recoverFeeds = useEffectEvent(() => {
+    if (feedRecovery.current === undefined) feedRecovery.current = setTimeout(refreshFeeds, RECOVERY_INTERVAL_MS);
+  });
+  const recoverDetail = useEffectEvent(() => {
+    if (detailId && detailRecovery.current === undefined) detailRecovery.current = setTimeout(refreshDetail, RECOVERY_INTERVAL_MS);
+  });
   const stopForAuth = useCallback(() => setAuthRejected(true), []);
-  const globalReady = useChangedSocket(authRejected ? null : '/api/notifications/socket/global', refreshFeeds, stopForAuth);
-  const accountReady = useChangedSocket(authRejected ? null : '/api/notifications/socket/account', refreshFeeds, stopForAuth);
+  const globalReady = useChangedSocket(authRejected ? null : '/api/notifications/socket/global', refreshFeeds, recoverFeeds, stopForAuth);
+  const accountReady = useChangedSocket(authRejected ? null : '/api/notifications/socket/account', refreshFeeds, recoverFeeds, stopForAuth);
   const detailReady = useChangedSocket(
     detailId && !authRejected && rejectedDetailId !== detailId ? `/api/notifications/socket/detail/${encodeURIComponent(detailId)}` : null,
     refreshDetail,
+    recoverDetail,
     stopForAuth,
   );
   const feedsReady = !authRejected && globalReady && accountReady;
@@ -221,14 +240,18 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
 
   useEffect(() => {
-    if (authRejected) return;
-    // Returning to a tab fires both visibilitychange and focus; one read recovers both.
-    let recoveredAt = Number.NEGATIVE_INFINITY;
+    if (authRejected) {
+      clearTimeout(feedRecovery.current);
+      clearTimeout(detailRecovery.current);
+      feedRecovery.current = undefined;
+      detailRecovery.current = undefined;
+      return;
+    }
     function recover() {
-      if (document.visibilityState === 'hidden' || Date.now() - recoveredAt < RECOVERY_INTERVAL_MS) return;
-      recoveredAt = Date.now();
-      refreshFeeds();
-      refreshDetail();
+      if (document.visibilityState === 'hidden') return;
+      // Both feed channels and tab/network events recover one HTTP snapshot.
+      recoverFeeds();
+      recoverDetail();
     }
     window.addEventListener('focus', recover);
     window.addEventListener('online', recover);
