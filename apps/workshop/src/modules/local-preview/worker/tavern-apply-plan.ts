@@ -33,6 +33,7 @@ import type {
 } from '@/modules/local-preview/domain/proposal';
 import {
   createLocalPreviewPackageContentStateV1,
+  localPreviewPackageContentKeyV1,
   projectLocalPreviewPackageBodyIntentV1,
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
@@ -1252,7 +1253,10 @@ export function createWorkshopTavernApplyPlanDraft(
       ? input.proposal.packages.map((proposed) => createTargetPackage(
           input,
           proposed,
-          input.packageContent.get(releaseKey(proposed.id, proposed.version ?? '')),
+          input.packageContent.get(localPreviewPackageContentKeyV1(
+            proposed.id,
+            proposed.version ?? '',
+          )),
           installedRegexIds,
           evidenceKeys,
         ))

@@ -45,7 +45,7 @@ import type {
   WorkshopPackageReleaseReadPersistence,
   WorkshopRestorePackageReleaseRecord,
   WorkshopYankPackageReleaseRecord,
-} from './release-persistence';
+} from './persistence';
 
 type WorkshopPackageReleaseModerationAction = 'yank' | 'restore';
 type WorkshopPackageReleaseModerationRecord =

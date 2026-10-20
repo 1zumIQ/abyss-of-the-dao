@@ -11,7 +11,7 @@ import {
   WorkshopPreviewPanelContent,
   type WorkshopPreviewPanelContentProps,
 } from '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model/empty-projection';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
 import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
 import { WorkshopConsumerRegistryContext } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 

@@ -4,7 +4,7 @@ import { LocalPreviewNodeInspector } from '@/modules/local-preview/ui/components
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
   LocalPreviewInteractionNodeV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import 'tailwindcss/preflight.css';
 import './fixture.css';

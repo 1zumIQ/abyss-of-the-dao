@@ -4,7 +4,7 @@ import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/compone
 
 import type {
   LocalPreviewInteractionEntryV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import type { LocalPreviewStatusPointTone } from './LocalPreviewStatusPoint';
 

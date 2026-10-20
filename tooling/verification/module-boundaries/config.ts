@@ -2203,6 +2203,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/local-preview/client/settle-before-abort.ts',
+        importPath:
+          '@/modules/local-preview/client/settle-before-abort',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
         importPath:
           '@/modules/local-preview/client/tavern-apply-client',
@@ -2242,19 +2248,19 @@ const workshopEntries: PublicEntryDefinition[] = [
   },
   {
     id: 'workshop.local-preview.view-model',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/view-model',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/view-model/index.ts',
-    importPath: '@/modules/local-preview/ui/view-model',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/view-model',
+    entryFile: 'apps/workshop/src/modules/local-preview/view-model/index.ts',
+    importPath: '@/modules/local-preview/view-model',
     additionalEntries: [{
       entryFile:
-        'apps/workshop/src/modules/local-preview/ui/view-model/empty-projection.ts',
+        'apps/workshop/src/modules/local-preview/view-model/empty-projection.ts',
       importPath:
-        '@/modules/local-preview/ui/view-model/empty-projection',
+        '@/modules/local-preview/view-model/empty-projection',
     }, {
       entryFile:
-        'apps/workshop/src/modules/local-preview/ui/view-model/package-update.ts',
+        'apps/workshop/src/modules/local-preview/view-model/package-update.ts',
       importPath:
-        '@/modules/local-preview/ui/view-model/package-update',
+        '@/modules/local-preview/view-model/package-update',
     }],
     runtimeKind: 'browser-safe',
   },
@@ -2416,34 +2422,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/governance-request-service.ts',
-        importPath:
-          '@/modules/moderation/server/governance-request-service',
+          'apps/workshop/src/modules/moderation/server/package-governance.ts',
+        importPath: '@/modules/moderation/server/package-governance',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/governance-runtime.ts',
-        importPath: '@/modules/moderation/server/governance-runtime',
+          'apps/workshop/src/modules/moderation/server/package-moderation.ts',
+        importPath: '@/modules/moderation/server/package-moderation',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/release-request-service.ts',
-        importPath:
-          '@/modules/moderation/server/release-request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/release-runtime.ts',
-        importPath: '@/modules/moderation/server/release-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/request-service.ts',
-        importPath: '@/modules/moderation/server/request-service',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/moderation/server/runtime.ts',
-        importPath: '@/modules/moderation/server/runtime',
+          'apps/workshop/src/modules/moderation/server/release-moderation.ts',
+        importPath: '@/modules/moderation/server/release-moderation',
       },
     ],
     runtimeKind: 'server',
@@ -3805,6 +3795,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/mutation-outcome.ts',
     importPath: '@/platform/mutation-outcome',
     runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.canonical-hash',
+    sourceRoot: 'apps/workshop/src/platform/canonical-hash.ts',
+    entryFile: 'apps/workshop/src/platform/canonical-hash.ts',
+    importPath: '@/platform/canonical-hash',
+    runtimeKind: 'server',
   },
   {
     id: 'workshop.cloudflare-queue-api',
@@ -5172,6 +5169,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.validation.domain', to: 'workshop.content.domain' },
   { from: 'workshop.validation.domain', to: 'workshop.resolution.domain' },
+  { from: 'workshop.validation.server', to: 'workshop.canonical-hash' },
   { from: 'workshop.validation.server', to: 'workshop.assets.domain' },
   { from: 'workshop.validation.server', to: 'workshop.assets.server' },
   { from: 'workshop.validation.server', to: 'workshop.cleanup.server' },
@@ -5469,6 +5467,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.server', to: 'workshop.dymod.server' },
   { from: 'workshop.publication.server', to: 'workshop.identity.domain' },
   { from: 'workshop.publication.server', to: 'workshop.identity.server' },
+  { from: 'workshop.publication.server', to: 'workshop.canonical-hash' },
   { from: 'workshop.publication.server', to: 'workshop.mutation-outcome' },
   { from: 'workshop.publication.server', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.server', to: 'workshop.observability' },
@@ -5506,6 +5505,11 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.client', to: 'workshop.browser-timers' },
   { from: 'workshop.registry.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.client', to: 'workshop.registry.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.canonical-hash' },
+  { from: 'workshop.content-diff.server', to: 'workshop.canonical-hash' },
+  { from: 'workshop.review.server', to: 'workshop.canonical-hash' },
+  { from: 'workshop.registry.server', to: 'workshop.canonical-hash' },
+  { from: 'workshop.canonical-hash', to: 'schema.canonical-json' },
   { from: 'workshop.registry.server', to: 'workshop.blob' },
   { from: 'workshop.registry.server', to: 'workshop.blob.server' },
   { from: 'workshop.registry.server', to: 'catalog.applause.protocol' },
@@ -5767,6 +5771,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.canonical-hash' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.providers.server' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.contract' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.database.schema' },

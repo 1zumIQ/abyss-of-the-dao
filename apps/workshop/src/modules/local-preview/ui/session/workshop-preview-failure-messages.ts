@@ -11,7 +11,7 @@ import type {
   LocalSnapshotDecodeErrorCode,
   LocalSnapshotResourceViolation,
 } from '@/modules/local-preview/domain/errors';
-import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
 import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
 import { presentWorkshopRegistryFailure } from '@/modules/registry/ui/client/registry-failure-presentation';
 

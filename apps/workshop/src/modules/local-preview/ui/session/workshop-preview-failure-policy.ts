@@ -26,7 +26,7 @@ import {
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/workshop-preview-errors';
-import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
