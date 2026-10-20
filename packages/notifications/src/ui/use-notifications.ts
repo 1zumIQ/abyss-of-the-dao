@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import useSWR, { useSWRConfig } from 'swr';
 
 import {
+  compareNotificationReminderFacts,
   dismissNotificationCommandCodec,
   dismissNotificationResultCodec,
   notificationDetailsCodec,
@@ -29,17 +30,16 @@ export class NotificationRequestError extends Error {
   }
 }
 
-/** Open polls, other unread, then read; reminder time and ID order each tier. */
 function compareNotificationSummaries(left: NotificationSummary, right: NotificationSummary): number {
-  const rank = (item: NotificationSummary) => ({
-    tier: item.pollCount > 0 && item.currentStage === 1 ? 0 : item.unread ? 1 : 2,
-    reminderAt: item.currentStage === 2 ? item.closesAt ?? item.publishedAt : item.publishedAt,
+  const facts = (item: NotificationSummary) => ({
+    id: item.id,
+    voting: item.pollCount > 0,
+    stage: item.currentStage,
+    unread: item.unread,
+    publishedAt: item.publishedAt,
+    closesAt: item.closesAt,
   });
-  const leftRank = rank(left);
-  const rightRank = rank(right);
-  return leftRank.tier - rightRank.tier
-    || rightRank.reminderAt - leftRank.reminderAt
-    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  return compareNotificationReminderFacts(facts(left), facts(right));
 }
 
 const RECOVERY_INTERVAL_MS = 1_000;
