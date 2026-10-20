@@ -31,7 +31,7 @@ import {
 
 import type {
   WorkshopCleanupAdministrationPersistence,
-} from './cleanup-administration-persistence';
+} from './persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 

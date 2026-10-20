@@ -12,7 +12,7 @@ import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
-} from '@/modules/administration/server/drizzle-cleanup-administration';
+} from '@/modules/administration/server/cleanup/drizzle-persistence';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
