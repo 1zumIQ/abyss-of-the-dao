@@ -2,37 +2,49 @@ import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
+  ListWorkshopPackageGovernanceQueryV1,
+  ListWorkshopPackageReleaseGovernanceQueryV1,
   RestoreWorkshopPackageCommandDataV1,
+  RestoreWorkshopPackageReleaseCommandDataV1,
   SoftDeleteWorkshopPackageCommandDataV1,
+  WorkshopModerationErrorCode,
+  WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageModerationMutationV1,
+  WorkshopPackageReleaseGovernanceReadModelV1,
+  WorkshopPackageReleaseModerationMutationV1,
+  WorkshopReleaseModerationErrorCode,
+  YankWorkshopPackageReleaseCommandDataV1,
 } from '@/modules/moderation/domain';
 
-type WorkshopModerationMutationRecord = Readonly<{
+/** Persistence ports implemented by the Drizzle adapters in this module. */
+
+export type WorkshopModerationCommandRecord<Command> = Readonly<{
   actor: WorkshopActor;
+  command: Command;
   createOccurredAt: () => string;
 }>;
 
-export type WorkshopSoftDeletePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: SoftDeleteWorkshopPackageCommandDataV1;
+export type WorkshopModerationWriteResult<Mutation, FailureCode extends string> =
+  | Readonly<{ ok: true; value: Mutation; registryRequestId: string | null }>
+  | Readonly<{ ok: false; code: FailureCode }>;
+
+export type WorkshopPackageGovernancePersistence<Transaction> = Readonly<{
+  listPublishedPackages: (
+    transaction: Transaction,
+    query: ListWorkshopPackageGovernanceQueryV1,
+  ) => Promise<WorkshopPackageGovernanceReadModelV1>;
 }>;
 
-export type WorkshopRestorePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: RestoreWorkshopPackageCommandDataV1;
-}>;
+export type WorkshopSoftDeletePackageRecord =
+  WorkshopModerationCommandRecord<SoftDeleteWorkshopPackageCommandDataV1>;
 
-export type WorkshopModerationPersistenceFailureCode =
-  | 'PACKAGE_NOT_FOUND'
-  | 'PACKAGE_STATE_CONFLICT'
-  | 'MUTATION_ID_CONFLICT'
-  | 'MODERATION_DATA_INTEGRITY_FAILED';
+export type WorkshopRestorePackageRecord =
+  WorkshopModerationCommandRecord<RestoreWorkshopPackageCommandDataV1>;
 
-export type WorkshopModerationPersistenceResult =
-  | Readonly<{
-      ok: true;
-      value: WorkshopPackageModerationMutationV1;
-      registryRequestId: string | null;
-    }>
-  | Readonly<{ ok: false; code: WorkshopModerationPersistenceFailureCode }>;
+export type WorkshopModerationPersistenceResult = WorkshopModerationWriteResult<
+  WorkshopPackageModerationMutationV1,
+  WorkshopModerationErrorCode
+>;
 
 export type WorkshopModerationPersistence<Transaction> = Readonly<{
   softDeletePackage: (
@@ -43,4 +55,35 @@ export type WorkshopModerationPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     record: WorkshopRestorePackageRecord,
   ) => Promise<WorkshopModerationPersistenceResult>;
+}>;
+
+export type WorkshopPackageReleaseReadPersistence<Transaction> = Readonly<{
+  readPackageReleases: (
+    transaction: Transaction,
+    packageRecordId: string,
+    query: ListWorkshopPackageReleaseGovernanceQueryV1,
+  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1 | null>;
+}>;
+
+export type WorkshopYankPackageReleaseRecord =
+  WorkshopModerationCommandRecord<YankWorkshopPackageReleaseCommandDataV1>;
+
+export type WorkshopRestorePackageReleaseRecord =
+  WorkshopModerationCommandRecord<RestoreWorkshopPackageReleaseCommandDataV1>;
+
+export type WorkshopPackageReleaseModerationPersistenceResult =
+  WorkshopModerationWriteResult<
+    WorkshopPackageReleaseModerationMutationV1,
+    WorkshopReleaseModerationErrorCode
+  >;
+
+export type WorkshopPackageReleaseModerationPersistence<Transaction> = Readonly<{
+  yankRelease: (
+    transaction: Transaction,
+    record: WorkshopYankPackageReleaseRecord,
+  ) => Promise<WorkshopPackageReleaseModerationPersistenceResult>;
+  restoreRelease: (
+    transaction: Transaction,
+    record: WorkshopRestorePackageReleaseRecord,
+  ) => Promise<WorkshopPackageReleaseModerationPersistenceResult>;
 }>;

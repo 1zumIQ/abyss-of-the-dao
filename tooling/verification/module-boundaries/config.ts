@@ -2416,34 +2416,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/governance-request-service.ts',
-        importPath:
-          '@/modules/moderation/server/governance-request-service',
+          'apps/workshop/src/modules/moderation/server/package-governance.ts',
+        importPath: '@/modules/moderation/server/package-governance',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/governance-runtime.ts',
-        importPath: '@/modules/moderation/server/governance-runtime',
+          'apps/workshop/src/modules/moderation/server/package-moderation.ts',
+        importPath: '@/modules/moderation/server/package-moderation',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/moderation/server/release-request-service.ts',
-        importPath:
-          '@/modules/moderation/server/release-request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/release-runtime.ts',
-        importPath: '@/modules/moderation/server/release-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/request-service.ts',
-        importPath: '@/modules/moderation/server/request-service',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/moderation/server/runtime.ts',
-        importPath: '@/modules/moderation/server/runtime',
+          'apps/workshop/src/modules/moderation/server/release-moderation.ts',
+        importPath: '@/modules/moderation/server/release-moderation',
       },
     ],
     runtimeKind: 'server',

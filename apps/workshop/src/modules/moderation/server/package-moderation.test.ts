@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 
+import {
+  createWorkshopModerationService,
+} from './package-moderation';
 import type { WorkshopModerationPersistence } from './persistence';
-import { createWorkshopModerationService } from './service';
 
 const ids = {
   packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac39001',
