@@ -5,8 +5,11 @@ import type {
 
 export const env = {} as Cloudflare.Env;
 export const tracing = {
-  enterSpan<T>(_name: string, callback: (span: { setStatus(status: { code: 'error' }): void }) => T): T {
-    return callback({ setStatus() {} });
+  enterSpan<T>(_name: string, callback: (span: {
+    setStatus(status: { code: 'error' }): void;
+    setAttributes(attributes: Readonly<Record<string, string | number | boolean>>): void;
+  }) => T): T {
+    return callback({ setStatus() {}, setAttributes() {} });
   },
 };
 

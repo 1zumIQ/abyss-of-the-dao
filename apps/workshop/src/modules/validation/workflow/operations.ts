@@ -26,6 +26,7 @@ function requireSettled(
     ]
   >>,
   operation: 'execute_validation' | 'settle_validation',
+  workflowRunId: string,
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
     const error = new ValidationWorkflowRetryError(result.retryAfterSeconds * 1_000);
@@ -34,6 +35,7 @@ function requireSettled(
       boundary: 'workflow',
       subsystem: 'validation',
       operation: `retry_${operation}`,
+      executionId: workflowRunId,
       retryable: true,
     });
     throw error;
@@ -67,12 +69,14 @@ export async function executeValidationRunOperation(
   rawWorkflowRunId: string,
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   const input = decodeInput(persistedInput);
+  const workflowRunId = runId(rawWorkflowRunId);
   return requireSettled(
     await getWorkshopValidationWorkflowStepService().executeValidationAttempt(
       input.validationRunId,
-      runId(rawWorkflowRunId),
+      workflowRunId,
     ),
     'execute_validation',
+    workflowRunId,
   );
 }
 
@@ -81,11 +85,13 @@ export async function settleValidationRunOperation(
   rawWorkflowRunId: string,
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   const input = decodeInput(persistedInput);
+  const workflowRunId = runId(rawWorkflowRunId);
   return requireSettled(
     await getWorkshopValidationWorkflowStepService().settleValidationRun(
       input.validationRunId,
-      runId(rawWorkflowRunId),
+      workflowRunId,
     ),
     'settle_validation',
+    workflowRunId,
   );
 }

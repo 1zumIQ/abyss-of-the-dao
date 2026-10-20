@@ -1,7 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { WorkshopIdentityError } from '@/modules/identity/domain/contracts';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 import { createNotificationAdministrationHandlers } from './handlers';
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+  vi.restoreAllMocks();
+});
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const notice = { id, title: 'Site update', body: 'News', polls: [], closesAt: null, audience: 'global' as const, publishedAt: 1, contentRevision: 1 };
@@ -67,5 +75,44 @@ describe('notification administration HTTP boundary', () => {
     const { handlers, backend } = setup({ requireAccess: async () => { throw new WorkshopIdentityError('FORBIDDEN', 'Denied'); } });
     expect((await handlers.remove(deleteRequest(), id)).status).toBe(403);
     expect(backend.remove).not.toHaveBeenCalled();
+  });
+  it('reports storage failures with safe runtime facts while expected rejections stay silent', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    const exceptions: unknown[] = [];
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installWorkshopFailureReporter((error, context) => {
+      exceptions.push(error);
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const { handlers, backend } = setup();
+    backend.create.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CREATE_INTENT_CONFLICT' }) as never);
+    expect((await handlers.create(createRequest())).status).toBe(409);
+    expect(reports).toEqual([]);
+
+    const rpcFailure = Object.assign(new Error('Recipient 123456789012345678 unavailable'), {
+      retryable: true, overloaded: false, remote: true,
+    });
+    backend.create.mockRejectedValueOnce(rpcFailure);
+    const failed = await handlers.create(createRequest());
+    expect(failed.status).toBe(503);
+    backend.remove.mockResolvedValueOnce(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }));
+    expect((await handlers.remove(deleteRequest(), id)).status).toBe(503);
+
+    expect(reports).toEqual([
+      expect.objectContaining({
+        boundary: 'http', subsystem: 'administration', operation: 'notifications_create',
+        method: 'POST', httpStatus: 503, httpCode: 'UNAVAILABLE',
+        error: { kind: 'NotificationStorageError', classification: 'provider_transient', retryable: true },
+      }),
+      expect.objectContaining({
+        operation: 'notifications_remove', httpCode: 'DISCOVERY_UPDATE_FAILED',
+        error: { kind: 'NotificationStorageResult', code: 'DISCOVERY_UPDATE_FAILED' },
+      }),
+    ]);
+    expect(failed.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(exceptions).not.toContain(rpcFailure);
+    expect(JSON.stringify(reports)).not.toContain('123456789012345678');
   });
 });

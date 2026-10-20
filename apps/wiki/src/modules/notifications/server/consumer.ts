@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { getNotificationBindings } from '#wiki/provider/notifications';
 import {
   NOTIFICATION_ERROR_HTTP_STATUS,
@@ -34,6 +35,7 @@ import {
   type NotificationBindings,
 } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
+import { logNotificationFailure } from './diagnostics';
 import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@/platform/http';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
@@ -42,45 +44,83 @@ function notificationFailure(code: NotificationErrorCode): Response {
   return Response.json(notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: privateHeaders });
 }
 
-function successOrError(result: unknown, codec: Readonly<{ decode(value: unknown): unknown }>): Response {
+type NotificationApiOperation = 'unread_count' | 'list' | 'details' | 'vote' | 'read' | 'dismiss';
+
+/** Storage-reported 5xx codes are failures; other codes are expected rejections. */
+function successOrError(
+  result: unknown,
+  codec: Readonly<{ decode(value: unknown): unknown }>,
+  operation: NotificationApiOperation,
+): Response {
   const error = notificationErrorCodec.safeDecode(result);
-  if (error.success) return notificationFailure(error.data.data.code);
-  return Response.json(codec.decode(result), { headers: privateHeaders });
+  if (!error.success) return Response.json(codec.decode(result), { headers: privateHeaders });
+  const response = notificationFailure(error.data.data.code);
+  if (response.status >= 500) {
+    logNotificationFailure({
+      surface: 'api', operation, errorCode: error.data.data.code, status: response.status,
+    });
+  }
+  return response;
+}
+
+function expectedRejection(error: unknown): Response | null {
+  if (error instanceof NotificationDomainError) return notificationFailure(error.code);
+  if (error instanceof z.ZodError) return notificationFailure('INVALID_REQUEST');
+  return null;
 }
 
 async function authenticated(
   request: Request,
+  name: NotificationApiOperation,
   operation: (bindings: NotificationBindings, accountKey: string) => Promise<Response>,
 ): Promise<Response> {
   try {
-    const session = await readNotificationSession(request);
+    const session = await runFailurePhase('wiki.notifications.session', () => readNotificationSession(request));
     if (!session) return notificationFailure('UNAUTHENTICATED');
     if (request.method !== 'GET' && !hasNotificationOrigin(request)) return notificationFailure('FORBIDDEN');
     const bindings = await getNotificationBindings();
-    if (!bindings) return notificationFailure('UNAVAILABLE');
-    return await operation(bindings, bindings.accountKey(session.subject));
+    if (!bindings) {
+      logNotificationFailure({ surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503 });
+      return notificationFailure('UNAVAILABLE');
+    }
+    // Domain rejections resolve inside the phase so its span stays successful.
+    return await runFailurePhase(`wiki.notifications.${name}.storage`, async () => {
+      try {
+        return await operation(bindings, bindings.accountKey(session.subject));
+      } catch (error) {
+        const rejection = expectedRejection(error);
+        if (rejection) return rejection;
+        throw error;
+      }
+    });
   } catch (error) {
-    return notificationFailure(error instanceof NotificationDomainError ? error.code
-      : error instanceof z.ZodError ? 'INVALID_REQUEST' : 'UNAVAILABLE');
+    const rejection = expectedRejection(error);
+    if (rejection) return rejection;
+    logNotificationFailure({ surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503 }, error);
+    return notificationFailure('UNAVAILABLE');
   }
 }
 
 /** Resolves a notification that the account can see before running its operation. */
 async function visibleNotification(
   request: Request,
+  name: NotificationApiOperation,
   notificationId: string,
   operation: (bindings: NotificationBindings, accountKey: string, id: string) => Promise<Response>,
 ): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
+  return authenticated(request, name, async (bindings, accountKey) => {
     const id = notificationIdSchema.parse(notificationId);
     const feed = bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
-    if (!await hasVisibleNotificationReference(feed, bindings.inbox(accountKey), id)) return notificationFailure('NOT_FOUND');
+    const visible = await runFailurePhase('wiki.notifications.visibility', () => (
+      hasVisibleNotificationReference(feed, bindings.inbox(accountKey), id)
+    ));
+    if (!visible) return notificationFailure('NOT_FOUND');
     return operation(bindings, accountKey, id);
   });
 }
 
 export async function getNotificationUnreadCount(request: Request): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
+  return authenticated(request, 'unread_count', async (bindings, accountKey) => {
     const now = Date.now();
     const personal = inboxUnreadStateCodec.decode(await bindings.inbox(accountKey).unreadState(now)).data;
     const globalCount = await bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(
@@ -92,7 +132,7 @@ export async function getNotificationUnreadCount(request: Request): Promise<Resp
 }
 
 export async function getNotifications(request: Request): Promise<Response> {
-  return authenticated(request, async (bindings, accountKey) => {
+  return authenticated(request, 'list', async (bindings, accountKey) => {
     const query = notificationListQuerySchema.parse({ page: new URL(request.url).searchParams.get('page') ?? undefined });
     const now = Date.now();
     const offset = query.page * NOTIFICATION_PAGE_SIZE;
@@ -128,8 +168,8 @@ export async function getNotifications(request: Request): Promise<Response> {
 }
 
 export async function getNotification(request: Request, notificationId: string): Promise<Response> {
-  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => (
-    successOrError(await bindings.NotificationActor.getByName(id).details(accountRequestCodec.encode({ accountKey })), notificationDetailsCodec)
+  return visibleNotification(request, 'details', notificationId, async (bindings, accountKey, id) => (
+    successOrError(await bindings.NotificationActor.getByName(id).details(accountRequestCodec.encode({ accountKey })), notificationDetailsCodec, 'details')
   ));
 }
 
@@ -146,24 +186,24 @@ async function readMutationBody(request: Request): Promise<unknown> {
 }
 
 export async function voteNotification(request: Request, notificationId: string): Promise<Response> {
-  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
+  return visibleNotification(request, 'vote', notificationId, async (bindings, accountKey, id) => {
     const command = voteNotificationCommandCodec.decode(await readMutationBody(request));
-    return successOrError(await bindings.NotificationActor.getByName(id).vote(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec);
+    return successOrError(await bindings.NotificationActor.getByName(id).vote(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec, 'vote');
   });
 }
 
 export async function readNotification(request: Request, notificationId: string): Promise<Response> {
-  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
+  return visibleNotification(request, 'read', notificationId, async (bindings, accountKey, id) => {
     const command = readNotificationCommandCodec.decode(await readMutationBody(request));
-    return successOrError(await bindings.NotificationActor.getByName(id).acknowledge(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec);
+    return successOrError(await bindings.NotificationActor.getByName(id).acknowledge(accountRequestCodec.encode({ accountKey }), command), notificationDetailsCodec, 'read');
   });
 }
 
 export async function dismissNotification(request: Request, notificationId: string): Promise<Response> {
-  return visibleNotification(request, notificationId, async (bindings, accountKey, id) => {
+  return visibleNotification(request, 'dismiss', notificationId, async (bindings, accountKey, id) => {
     const { dismissed } = dismissNotificationCommandCodec.decode(await readMutationBody(request)).data;
     if (dismissed) {
-      return successOrError(await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey })), dismissNotificationResultCodec);
+      return successOrError(await bindings.NotificationActor.getByName(id).dismiss(accountRequestCodec.encode({ accountKey })), dismissNotificationResultCodec, 'dismiss');
     }
     await bindings.inbox(accountKey).clearDismissed(id);
     return Response.json(dismissNotificationResultCodec.encode({ id, dismissed }), { headers: privateHeaders });

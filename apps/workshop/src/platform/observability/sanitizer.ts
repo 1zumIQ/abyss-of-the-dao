@@ -98,6 +98,16 @@ export function createWorkshopFailureId(): string {
   }
 }
 
+function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt'>(
+  key: Key,
+  value: unknown,
+): Partial<Record<Key, SanitizedWorkshopFailure[Key]>> {
+  const parsed = sanitizedWorkshopFailureSchema.shape[key].safeParse(value);
+  return parsed.success && parsed.data !== undefined
+    ? { [key]: parsed.data } as Partial<Record<Key, SanitizedWorkshopFailure[Key]>>
+    : {};
+}
+
 export function createSanitizedWorkshopFailure(
   error: unknown,
   runtime: WorkshopFailureRuntime,
@@ -125,6 +135,11 @@ export function createSanitizedWorkshopFailure(
       ...(context.routeType === undefined ? {} : { routeType: context.routeType }),
       ...(context.method === undefined ? {} : { method: context.method }),
       ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
+      // Provider identities are correlation hints: an invalid one is omitted
+      // rather than discarding the failure it belongs to.
+      ...correlationField('executionId', context.executionId),
+      ...correlationField('workItemId', context.workItemId),
+      ...correlationField('attempt', context.attempt),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
       error: context.errorProjection === undefined
         ? projectWorkshopError(error)

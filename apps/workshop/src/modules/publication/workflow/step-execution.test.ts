@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type {
@@ -7,7 +7,28 @@ import type {
   PublicationWorkflowOperationPhase,
 } from '@/modules/publication/domain';
 
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+
 import { executePublicationWorkflowOperation } from './step-execution';
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+  vi.restoreAllMocks();
+});
+
+function captureReports(): SanitizedWorkshopFailure[] {
+  const reports: SanitizedWorkshopFailure[] = [];
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  installWorkshopFailureReporter((error, context) => {
+    const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+    if (report) reports.push(report);
+    return report;
+  });
+  return reports;
+}
 
 const infrastructureFailure = Object.freeze({
   code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
@@ -146,4 +167,59 @@ describe('publication Workflow step execution policy', () => {
     expect(result).toEqual({ status: 'failed', failure });
   });
 
+  it('reports each original failure once with its attempt and Workflow instance', async () => {
+    const reports = captureReports();
+    const workflowRunId = 'publication-01890d57-02d8-7cc1-98a1-123456789a00';
+    const run = (attempt: number) => executePublicationWorkflowOperation({
+      service: classifier(),
+      phase: 'build_artifact',
+      valueSchema: z.object({ artifactSha256: z.string() }),
+      operation: async () => { throw new Error('private signing provider detail'); },
+      attempt,
+      workflowRunId,
+      maxRetries: 1,
+    });
+    await run(1);
+    await run(2);
+
+    expect(reports.map(report => [report.level, report.operation, report.attempt])).toEqual([
+      ['warning', 'retry_build_artifact', 1],
+      ['error', 'fail_build_artifact', 2],
+    ]);
+    expect(reports[1]).toMatchObject({
+      boundary: 'workflow',
+      executionId: workflowRunId,
+      retryable: true,
+      error: {
+        code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+        classification: 'infrastructure',
+        phase: 'build_artifact',
+      },
+    });
+    expect(reports[1]).not.toHaveProperty('requestId');
+    expect(JSON.stringify(reports)).not.toContain('private');
+  });
+
+  it('keeps the original failure diagnosable when classification itself fails', async () => {
+    const reports = captureReports();
+    const result = await executePublicationWorkflowOperation({
+      service: { classifyFailure: () => { throw new Error('classifier bug'); } },
+      phase: 'publish_assets',
+      valueSchema: z.object({ verifiedCount: z.number() }),
+      operation: async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); },
+      attempt: 1,
+      maxRetries: 3,
+    });
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      failure: { code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED' },
+    });
+    expect(reports).toEqual([expect.objectContaining({
+      level: 'error',
+      operation: 'classify_publish_assets',
+      attempt: 1,
+      error: expect.objectContaining({ classification: 'network_connection', code: 'ECONNRESET' }),
+    })]);
+  });
 });

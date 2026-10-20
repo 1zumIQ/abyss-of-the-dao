@@ -56,6 +56,7 @@ export {
   createOAuthStartErrorResponse,
   createOAuthState,
   createPkcePair,
+  DiscordProviderError,
   exchangeDiscordCode,
   fetchDiscordAvatar,
   normalizeAuthReturnTo,
