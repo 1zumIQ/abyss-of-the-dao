@@ -6,7 +6,12 @@ import type {
   SanitizedWorkshopError,
   WorkshopFailureContext,
 } from '@/platform/observability';
-import { readFailureErrorChain, readFailurePhase, type FailurePhase } from '@daoyuan/monitoring/failure-phase';
+import {
+  readFailureErrorChain,
+  readFailurePhase,
+  readRuntimeFailureFacts,
+  type FailurePhase,
+} from '@daoyuan/monitoring/failure-phase';
 
 type WorkshopFailureClassification =
   | 'unknown'
@@ -26,11 +31,15 @@ type WorkshopFailureClassification =
   | 'schema_validation'
   | 'integrity'
   | 'provider_response'
+  | 'provider_capacity'
+  | 'provider_transient'
+  | 'cancelled'
   | 'response_size';
 
 type SafeFailureClassification = Readonly<{
   classification: WorkshopFailureClassification;
   code?: string;
+  retryable?: boolean;
 }>;
 
 type WorkshopFailurePhaseMetadata = SafeFailureClassification & Partial<FailurePhase>;
@@ -118,11 +127,23 @@ function classifyFailure(chain: readonly object[]): SafeFailureClassification {
   return Object.freeze({ classification: 'unknown' });
 }
 
+/** Documented runtime flags classify failures that carry no allowlisted code. */
+function classifyRuntimeFailure(error: unknown): SafeFailureClassification {
+  const facts = readRuntimeFailureFacts(error);
+  const retryable = facts.retryable === undefined ? {} : { retryable: facts.retryable };
+  if (facts.errorType === 'AbortError') return Object.freeze({ classification: 'cancelled' });
+  if (facts.errorType === 'TimeoutError') return Object.freeze({ classification: 'network_timeout' });
+  if (facts.overloaded === true) return Object.freeze({ classification: 'provider_capacity', ...retryable });
+  if (facts.retryable === true) return Object.freeze({ classification: 'provider_transient', ...retryable });
+  return Object.freeze({ classification: 'unknown', ...retryable });
+}
+
 /** Add Workshop's allowlisted classification to the shared phase diagnostics. */
 export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMetadata {
   try {
+    const classified = classifyFailure(readFailureErrorChain(error));
     return {
-      ...classifyFailure(readFailureErrorChain(error)),
+      ...(classified.classification === 'unknown' ? classifyRuntimeFailure(error) : classified),
       ...readFailurePhase(error),
     };
   } catch {
@@ -137,7 +158,11 @@ export function enrichWorkshopFailureContext(
 ): WorkshopFailureContext {
   try {
     const metadata = readWorkshopFailurePhase(error);
-    if (metadata.phase === undefined && metadata.classification === 'unknown') return context;
+    if (
+      metadata.phase === undefined
+      && metadata.classification === 'unknown'
+      && metadata.retryable === undefined
+    ) return context;
     // The final reporter validates the merged projection before serialization.
     const projection: SanitizedWorkshopError = context.errorProjection === undefined
       ? { kind: 'UnknownFailure' }
@@ -154,6 +179,8 @@ export function enrichWorkshopFailureContext(
           ? { durationMs: metadata.durationMs } : {}),
         ...(projection.code === undefined && metadata.code !== undefined
           ? { code: metadata.code } : {}),
+        ...(projection.retryable === undefined && metadata.retryable !== undefined
+          ? { retryable: metadata.retryable } : {}),
       },
     };
   } catch {

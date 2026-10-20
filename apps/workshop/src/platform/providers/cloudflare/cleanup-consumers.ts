@@ -15,6 +15,7 @@ import type {
   WorkshopPublicationCleanupService,
 } from '@/modules/publication/server';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
   workshopCleanupQueueNames,
@@ -45,13 +46,24 @@ function reportConsumerFailure(
   error: unknown,
   subsystem: 'assets' | 'publication',
   operation: string,
+  message: WorkshopCloudflareQueueMessage,
 ): void {
   reportWorkshopFailure(error, {
     boundary: 'maintenance',
     subsystem,
     operation,
+    attempt: message.attempts,
     retryable: true,
   });
+}
+
+/** One span per delivered message; Queue retries appear as separate attempts. */
+function traceCleanup<Result>(
+  name: string,
+  message: WorkshopCloudflareQueueMessage,
+  operation: () => Promise<Result>,
+): Promise<Result> {
+  return traceOperation(name, operation, { 'daoyuan.attempt': message.attempts });
 }
 
 function retryInfrastructure(message: WorkshopCloudflareQueueMessage): void {
@@ -83,10 +95,10 @@ export async function handleAssetExpiryBatch(
   await pMap(batch.messages, async (message) => {
     try {
       const envelope = assetExpiryMessageCodec.decode(message.body);
-      service ??= getService();
-      const result = await service.runExpiryCleanup(
-        envelope.data.uploadIntentId,
-      );
+      const expiryService = service ??= getService();
+      const result = await traceCleanup('workshop.cleanup.asset_expiry', message, () => (
+        expiryService.runExpiryCleanup(envelope.data.uploadIntentId)
+      ));
       switch (result.status) {
         case 'completed':
         case 'terminal':
@@ -120,7 +132,7 @@ export async function handleAssetExpiryBatch(
         }
       }
     } catch (error) {
-      reportConsumerFailure(error, 'assets', 'consume_asset_expiry');
+      reportConsumerFailure(error, 'assets', 'consume_asset_expiry', message);
       retryInfrastructure(message);
     }
   }, { concurrency: ASSET_MESSAGE_CONCURRENCY });
@@ -136,8 +148,10 @@ export async function handleAssetGcBatch(
   await pMap(batch.messages, async (message) => {
     try {
       const envelope = assetGcMessageCodec.decode(message.body);
-      service ??= getService();
-      const result = await service.runGcCleanup(envelope.data.privateObjectId);
+      const gcService = service ??= getService();
+      const result = await traceCleanup('workshop.cleanup.asset_gc', message, () => (
+        gcService.runGcCleanup(envelope.data.privateObjectId)
+      ));
       switch (result.status) {
         case 'completed':
         case 'terminal':
@@ -171,7 +185,7 @@ export async function handleAssetGcBatch(
         }
       }
     } catch (error) {
-      reportConsumerFailure(error, 'assets', 'consume_asset_gc');
+      reportConsumerFailure(error, 'assets', 'consume_asset_gc', message);
       retryInfrastructure(message);
     }
   }, { concurrency: ASSET_MESSAGE_CONCURRENCY });
@@ -187,12 +201,14 @@ export async function handlePublicationCleanupBatch(
   await pMap(batch.messages, async (message) => {
     try {
       const envelope = publicationCleanupMessageCodec.decode(message.body);
-      service ??= getService();
+      const publicationService = service ??= getService();
       const startedAt = now();
-      const result = await service.runCleanupById(
-        envelope.data.cleanupBatchId,
-        { deadlineAt: startedAt + PUBLICATION_WORK_WINDOW_MS },
-      );
+      const result = await traceCleanup('workshop.cleanup.publication', message, () => (
+        publicationService.runCleanupById(
+          envelope.data.cleanupBatchId,
+          { deadlineAt: startedAt + PUBLICATION_WORK_WINDOW_MS },
+        )
+      ));
       switch (result.status) {
         case 'completed':
         case 'terminal':
@@ -245,7 +261,7 @@ export async function handlePublicationCleanupBatch(
         }
       }
     } catch (error) {
-      reportConsumerFailure(error, 'publication', 'consume_publication_cleanup');
+      reportConsumerFailure(error, 'publication', 'consume_publication_cleanup', message);
       retryInfrastructure(message);
     }
   }, { concurrency: PUBLICATION_MESSAGE_CONCURRENCY });

@@ -14,6 +14,7 @@ import type {
 } from '@/modules/registry/server/publication/metadata-queue';
 import type { SanitizedWorkshopError } from '@/platform/observability';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import type {
   WorkshopCloudflareQueueBatch,
@@ -49,7 +50,7 @@ async function runConsumerOperation<Result>(
   execute: () => Promise<Result>,
 ): Promise<Result> {
   try {
-    return await execute();
+    return await runFailurePhase(operation, execute);
   } catch (error) {
     throw new RegistryMetadataConsumerOperationError(operation, error);
   }
@@ -71,7 +72,8 @@ type RegistryMetadataConsumerDependencies = Readonly<{
 function reportConsumerFailure(
   error: unknown,
   operation: string,
-  requestId?: string,
+  message: WorkshopCloudflareQueueMessage,
+  workItemId?: string,
   retryable = true,
   errorProjection?: SanitizedWorkshopError,
 ): void {
@@ -79,7 +81,8 @@ function reportConsumerFailure(
     boundary: 'maintenance',
     subsystem: 'registry',
     operation,
-    ...(requestId === undefined ? {} : { requestId }),
+    attempt: message.attempts,
+    ...(workItemId === undefined ? {} : { workItemId }),
     retryable,
     ...(errorProjection === undefined ? {} : { errorProjection }),
   });
@@ -137,6 +140,7 @@ async function handleDrainResult(
       reportConsumerFailure(
         new Error('Workshop Registry metadata reconciliation is required'),
         'consume_registry_metadata_reconciliation',
+        message,
         result.requestId,
       );
       message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
@@ -145,6 +149,7 @@ async function handleDrainResult(
       reportConsumerFailure(
         new Error('Workshop Registry metadata request failed'),
         'consume_registry_metadata_terminal_failure',
+        message,
         result.requestId,
         result.failure.retryable,
       );
@@ -204,10 +209,10 @@ async function consumeMessage(
   message: WorkshopCloudflareQueueMessage,
   dependencies: RegistryMetadataConsumerDependencies,
 ): Promise<void> {
-  let requestId: string | undefined;
+  let workItemId: string | undefined;
   try {
     const envelope = registryMetadataQueueMessageCodec.decode(message.body);
-    requestId = envelope.data.kind === 'request_committed'
+    workItemId = envelope.data.kind === 'request_committed'
       ? envelope.data.requestId
       : undefined;
     if (
@@ -236,7 +241,8 @@ async function consumeMessage(
     reportConsumerFailure(
       cause,
       operation,
-      requestId,
+      message,
+      workItemId,
       true,
       operation === 'consume_registry_metadata_refresh'
         ? projectWorkshopCloudflareMaintenanceRequestFailure(cause)
