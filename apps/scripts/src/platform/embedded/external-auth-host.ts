@@ -33,7 +33,8 @@ type TauriTavernWindow = Window & {
   __TAURITAVERN__?: TauriTavernHostAbi;
 };
 
-function normalizedHttpOrigin(value: string): string | null {
+/** The origin of an `http:`/`https:` URL, or null for anything else. */
+export function normalizeHttpOrigin(value: string): string | null {
   try {
     const url = new URL(value);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
@@ -70,7 +71,7 @@ function hasExactQuery(url: URL, expectedKeys: readonly string[]): boolean {
 }
 
 export function isAllowedExternalAuthStartUrl(href: string, appOrigin: string): boolean {
-  const normalizedOrigin = normalizedHttpOrigin(appOrigin);
+  const normalizedOrigin = normalizeHttpOrigin(appOrigin);
   if (!normalizedOrigin) return false;
   try {
     const url = new URL(href);
@@ -118,7 +119,7 @@ export function createExternalAuthHostBridge({
   appOrigin,
   navigator,
 }: ExternalAuthHostBridgeOptions): ExternalAuthHostBridge | undefined {
-  const normalizedOrigin = normalizedHttpOrigin(appOrigin);
+  const normalizedOrigin = normalizeHttpOrigin(appOrigin);
   if (!normalizedOrigin) return undefined;
   // A creator may itself live in a same-origin message iframe. Keep messages
   // bound to that direct parent; only navigation uses the accessible host ABI.

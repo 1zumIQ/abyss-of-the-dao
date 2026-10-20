@@ -8,6 +8,7 @@ export {
   createExternalAuthHostBridge,
   isAllowedExternalAuthStartUrl,
   isTauriTavernHost,
+  normalizeHttpOrigin,
   type ExternalAuthHostBridge,
   type ExternalAuthHostBridgeOptions,
 } from './external-auth-host';

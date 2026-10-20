@@ -4,11 +4,11 @@ import {
   type ApplauseEmbedMessage,
 } from '@daoyuan/catalog/applause/protocol';
 import { createEmbedRandomId } from '@/platform/embed';
+import { normalizeHttpOrigin } from '@/platform/embedded';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
   installApplauseSurfaceRuntime,
-  normalizeApplauseOrigin,
   type ApplauseElementConfig,
   type ApplauseErrorScope,
   type ApplauseRuntimeState,
@@ -62,7 +62,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
   if (customElements.get(DAOYUAN_APPLAUSE_TAG)) return;
   const versionPolicy = requireVersionPolicy();
 
-  const requestedOrigin = normalizeApplauseOrigin(
+  const requestedOrigin = normalizeHttpOrigin(
     findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
   ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const surfaceHost = getApplauseSurfaceRuntime(surfaceWindow)

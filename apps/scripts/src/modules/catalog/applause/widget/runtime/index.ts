@@ -19,6 +19,7 @@ import {
 } from '@daoyuan/catalog/applause/protocol';
 import {
   createExternalAuthHostBridge,
+  normalizeHttpOrigin,
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
@@ -111,7 +112,7 @@ export function installApplauseSurfaceRuntime(
   surfaceWindow: Window,
   appOrigin: string = DEFAULT_APPLAUSE_APP_ORIGIN,
 ): ApplauseSurfaceRuntimeHost {
-  const normalizedOrigin = normalizeApplauseOrigin(appOrigin)
+  const normalizedOrigin = normalizeHttpOrigin(appOrigin)
     ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const runtimeWindow = surfaceWindow as SurfaceRuntimeWindow;
   const existing = runtimeWindow[SURFACE_RUNTIME_KEY];
@@ -644,15 +645,6 @@ export function translateApplauseGestureIntent(
     clientX: intent.clientX + offset.left,
     clientY: intent.clientY + offset.top,
   };
-}
-
-export function normalizeApplauseOrigin(value: string): string | undefined {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function viewportOffset(
