@@ -15,7 +15,7 @@ import {
   createUpstashRedisStoreFromClient,
   readRedisRestConfig,
 } from '@/platform/redis/server';
-import { RedisExternalEmbedAttemptRepository } from './redis-external-attempt-repository';
+import { RedisExternalEmbedAttemptRepository } from './attempt-repository';
 
 describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed Auth attempt provider contract', () => {
   const environment = 'development' as const;

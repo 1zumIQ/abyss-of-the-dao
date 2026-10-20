@@ -6,7 +6,7 @@ import type { RedisRestConfig } from '@/platform/redis';
 import type { RedisExpiry } from '../contracts/redis-string-store';
 import { createRedisOperationDeadline } from '../operation-deadline';
 import type { RedisStore } from '../redis-store';
-import { createRedisScriptExecutor } from './upstash-script-executor';
+import { createRedisScriptExecutor } from './script-executor';
 
 export type UpstashRedisStoreConfig = RedisRestConfig & {
   operationDeadlineMs?: number;

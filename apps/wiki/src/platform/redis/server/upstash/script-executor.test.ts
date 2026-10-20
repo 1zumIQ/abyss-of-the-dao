@@ -7,7 +7,7 @@ import { errors } from '@upstash/redis';
 import {
   createRedisScriptExecutor,
   isExplicitNoScriptError,
-} from './upstash-script-executor';
+} from './script-executor';
 
 const TEST_SCRIPT = 'return ARGV[1]';
 

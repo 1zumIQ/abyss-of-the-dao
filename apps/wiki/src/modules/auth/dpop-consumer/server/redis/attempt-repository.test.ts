@@ -10,7 +10,7 @@ import {
 import type { RedisStore } from '@/platform/redis/server';
 import {
   RedisDpopAttemptRepository,
-} from './redis-dpop-attempt-repository';
+} from './attempt-repository';
 
 const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),

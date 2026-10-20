@@ -7,7 +7,7 @@ import { errors } from '@upstash/redis';
 import {
   createUpstashRedisStoreFromClient,
   probeUpstashRedisReadinessFromClient,
-} from './upstash-redis-store';
+} from './redis-store';
 
 describe('createUpstashRedisStoreFromClient', () => {
   type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;

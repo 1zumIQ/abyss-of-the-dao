@@ -23,4 +23,4 @@ export {
   probeUpstashRedisReadiness,
   probeUpstashRedisReadinessFromClient,
   type UpstashRedisStoreConfig,
-} from './upstash/upstash-redis-store';
+} from './upstash/redis-store';
