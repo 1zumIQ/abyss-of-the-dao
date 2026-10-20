@@ -18,17 +18,11 @@ concurrency:
 jobs:
   check:
     name: pnpm check
-    runs-on: ubuntu-latest
-    # A cold run took about 12 minutes for static tasks and over 30 for the
-    # unit suites, where Workshop's 618 files run in one fork.
-    timeout-minutes: 90
+    # The repository's self-hosted runner (20 cores, 48 GB) runs every task at
+    # the root `check` defaults.
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
     env:
-      # The private-repository runner has 2 vCPUs and 7 GB of RAM. Type-aware
-      # ESLint peaks at about 4.1 GB RSS for Workshop and 3.1 GB for Wiki, so
-      # static tasks run one at a time, and the heap cap is raised above the
-      # roughly 1.75 GB V8 would pick for this machine.
-      DAOYUAN_CHECK_CONCURRENCY: '1'
-      NODE_OPTIONS: --max-old-space-size=4096
       # Stream task output as it arrives; grouped output stays silent for the
       # whole of a long suite and looks like a hang.
       TURBO_LOG_ORDER: stream
