@@ -21,11 +21,11 @@ import {
 } from './DirectoryScopeFilters';
 import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
-import { ConsumerMissingContent } from './ConsumerMissingContent';
+import { ConsumerMissingContent } from '../ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
-import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
+import { usePinnedDirectoryProjection } from '../use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';

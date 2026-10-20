@@ -22,7 +22,7 @@ import {
 
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 
-vi.mock('./use-package-download-counts', () => ({
+vi.mock('../use-package-download-counts', () => ({
   usePackageDownloadCounts: () => ({ counts: new Map(), failed: false, retry: vi.fn() }),
 }));
 

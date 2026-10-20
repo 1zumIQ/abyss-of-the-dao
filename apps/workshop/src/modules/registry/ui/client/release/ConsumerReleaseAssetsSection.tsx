@@ -9,7 +9,7 @@ import type { ConsumerReleaseAssetItemV1 } from '@/modules/registry/domain/relea
 import {
   ReleaseImageGallery,
   type ReleaseGalleryImage,
-} from './ReleaseImageGallery';
+} from '../ReleaseImageGallery';
 
 export function ConsumerReleaseAssetsSection({
   images,

@@ -12,7 +12,7 @@ import {
   ReviewShowcaseErrorNote,
 } from '@/modules/review/ui/display/ReviewShowcaseSection';
 import { SeverityBadge } from '@/modules/review/ui/display/SeverityBadge';
-import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
+import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
